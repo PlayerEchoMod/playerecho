@@ -37,8 +37,17 @@ All commands live under `/playerecho` (short alias `/pecho`, requires OP level 2
 Or launch a structured 1v1 PvP spar (auto-equips matching kits, resets health/hunger, prints a post-fight breakdown):
 
 ```text
-/pecho dev spar player preset:null:soldier kit sword tier 2
+/pecho dev spar player preset:null:commander kit sword tier 1
 ```
+
+**Common spawn / spar parameters** *(any order, Tab-completed)*:
+- `player <preset>` — inherit kit, style, proficiency, and skin from a preset bot (e.g. `preset:person:Wemmbu`, `preset:null:commander`).
+- `kit <kit>` — override equipment (`mctiers sword|mace|nethop|pot|axe|uhc|smp`, `person:Wemmbu`, `eras <family> <era>`, or `custom <n>`).
+- `tier <1–5>` — skill level (`1` strongest, `5` weakest).
+- `style <id>` / `proficiency <id>` — override combat style or proficiency (`preset:<id>` or `custom:<n>`).
+- `skin <skin>` — `vanilla`, `null`, `wraith`, built-in character name, or Mojang username *(async lookup in `0.9.10+`, falls back to vanilla offline)*.
+- `at <x> <y> <z>` / `tag <tag>` / `team <team>` — spawn position, vanilla entity tag, and vanilla scoreboard team (teammates never fight each other).
+- `ffa` *(in `0.9.10+`)* — free-for-all flag: automatically treats all non-teammate players and bots as hostile on spawn.
 
 **Option 2 — Lead an army with the commander panel**
 

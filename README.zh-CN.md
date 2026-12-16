@@ -37,8 +37,17 @@
 或者直接开启陪练对局（自动配发同款 kit、补满状态，结束后在聊天栏输出命中/暴击/盾挡/图腾数据简报）：
 
 ```text
-/pecho dev spar player preset:null:soldier kit sword tier 2
+/pecho dev spar player preset:null:commander kit sword tier 1
 ```
+
+**常用生成 / 陪练参数**（顺序随意，支持 **Tab** 自动补全）：
+- `player <预设>` — 继承指定预设 Bot 的装备、打法、熟练度与皮肤（如 `preset:person:Wemmbu`、`preset:null:commander`）。
+- `kit <套装>` — 单独指定装备（`mctiers sword|mace|nethop|pot|axe|uhc|smp`、`person:Wemmbu`、`eras <家族> <时期>` 或 `custom <编号>`）。
+- `tier <1–5>` — 强度等级（`1` 最强，`5` 最弱）。
+- `style <id>` / `proficiency <id>` — 单独覆盖打法或熟练度（`preset:<id>` 或 `custom:<编号>`）。
+- `skin <皮肤>` — `vanilla`（原版）、`null`、`wraith`、内置人物名或正版玩家 ID（`0.9.10+` 支持后台异步向 Mojang 拉取，离线回退原版皮肤）。
+- `at <x> <y> <z>` / `tag <标签>` / `team <队伍>` — 生成坐标、原版实体标签与原版计分板队伍（同队不互打）。
+- `ffa`（`0.9.10+`）— 自由混战开关：落地自动对所有非同原版 `/team` 的存活玩家与 Bot 开战。
 
 **方式二：持信物指挥军团与首领面板**
 
