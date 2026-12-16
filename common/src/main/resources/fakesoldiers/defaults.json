@@ -1,0 +1,1681 @@
+{
+  "schema": 1,
+  "status": "全局默认（param_layers §1.1）；迁移第 ① 步从旧 styles.json _base 搬来（搬家脚本与冻结的旧文件第 5 步末已删）",
+  "pyramid": {"1": 0.55, "2": 0.35, "3": 0.10},
+  "jitter": {"-1": 0.15, "0": 0.70, "1": 0.15},
+  "floor": 0,
+  "attention": {
+    "status": "交战分档 = 注意力档（docs/design/engage_tiers.md §9，各键一句话理由在那里）；AI 助手代定 11-12，所有兵同一份，不分熟练度；周期只许 1 / 2 / 4",
+    "nearFull": 24, "reach": 3, "ttcFull": 40, "ttcHalf": 100, "midRange": 48,
+    "aimedRange": 48, "aimedDeg": 15, "aimedEvery": 2, "lowHp": 8, "alertTicks": 30,
+    "allyHurtRange": 8, "leaderHurtRange": 16, "allyFightRange": 12, "allyFightEvery": 2, "watchRange": 24,
+    "leaderTurnDeg": 30, "leaderTurnWindow": 10, "leaderTurnHalf": 20, "pathTurnDeg": 30, "pathLateral": 0.9,
+    "fastSpeed": 1.0, "fastRange": 96, "hopFall": 1.3, "hopVy": 0.45, "hopTicks": 14, "dropDepth": 4,
+    "halfPeriod": 2, "autoPeriod": 4
+  },
+  "hearing": {
+    "status": "听觉总开关（docs/design/hearing_off.md）：作者 11-12「听觉全部关掉先」，默认 false = 兵不听声音、SoundTape 不记；JVM -Dplayerecho.hearing=true|false 覆盖；听觉各参数在 habits.hearing",
+    "enabled": false
+  },
+  "tierKeys": ["keepRange", "hitSelect", "pCrit", "backstab", "kbDisplacement", "hitBait", "axeBreak", "aim", "reaction",
+    "jumpCrit", "sprintReset", "swing", "jumpReset", "strafe", "shieldUse", "pursuit", "airSteer",
+    "pearlThrow", "windThrow", "place", "glide", "armorSwap", "maceSmash", "firework", "quickSwap", "spearStab",
+    "maceDefence", "drift", "bridge", "compose", "tradeHit", "swim", "blastDefence", "webPlace", "bowShot", "crossbowVolley"],
+  "habits": {
+    "leftHanded": {"value": 0.02, "status": "12-15：原版左撇子偏好（HumanoidArm.LEFT），默认极低概率 2%，Swight 固定为 1"},
+    "follow": {"start": {"median0": 12, "median3": 3, "sigma": 0.35, "min": 1, "max": 60}, "absentFree": {"perUnit": {"dist": "uniform", "lo": 200, "hi": 600, "int": true}, "evidence": "作者 11-28 选择题：跟随时首领长时间不在同一世界 / 掉线「超时后自由活动（推荐）」，时长约 10–30 s", "status": "AI 助手代定（BF1128 #3）：跟随中首领连续不在满这么多 tick 后按自由活动打（FollowCombatScope.released），首领回来即恢复；性格，不受档位影响"}, "jumpGrace": {"perUnit": {"dist": "uniform", "lo": 100, "hi": 500, "int": true}, "evidence": "作者 12-10「注意思考士兵跟随 boss 牵引距离的灵活性」", "status": "AI 助手代定（gate_network_1210 §3.1）：首领穿门 / 一下子跳出跟随圈后，旧位置的圈再算这么多 tick（后方圈），在那边打着的兵打完再归队；性格，不受档位影响"}},
+    "invisibility": {"renew": 0, "refreshBelow": 600, "retryTicks": 40},
+    "arrival": {"buffs": {"value": 1, "status": "player_layer_1213 §4 第 2 条：出兵 / 召唤那一刻喝自带增益药、吃金苹果（EntryActions.leaveStaging）；1 = 喝，0 = 不喝；续隐身（invisibility.renew > 0）的兵另喝一瓶自带隐身药（EntryConcealment）"}},
+    "splash": {
+      "settle": 20,
+      "draw": {
+        "aim": {"dist": "categorical", "p": {"up": 0.5, "feet": 0.5}},
+        "status": "AI 助手代定（stance_v3 §5 喷隐身）：单独喷隐身时往正上方扔（落回自己头上）还是往脚下扔，每兵抽一次 50 / 50；团里合用一瓶时扔的那名一律扔脚下；未按录像校准"
+      },
+      "status": "补药停稳（first_principles_1104 S2-2，A3）：快捷栏有药时战中也扔，停稳最多等 settle tick。原交战门（threatRange / calmTicks：敌人近或刚挨打不开背包取药）11-06 撤掉：作者「要用时当场拿，1 tick（含战斗中）」，取药走取物原子（design/hotbar_v2.md §2）。中心 AI 助手代定（11-04 晚），每兵 × threshold.groups.splashSettle 的倍数"
+    },
+    "menu": {
+      "blockBan": 200,
+      "status": "右键容器守卫（first_principles_1104 S2-3，A12）：意外打开界面的方块记入失败记忆 blockBan tick，期间对它右键一律按潜行。中心 AI 助手代定（11-04 晚），每兵 × threshold.groups.menuBan 的倍数"
+    },
+    "inv": {
+      "stepGap": 0,
+      "stepGapAtom": "armorSwap",
+      "stepGapLo": [3, 2, 1, 0],
+      "stepGapHi": [5, 3, 2, 0],
+      "evidence": "作者 11-04「背包、容器相关的完美默认只需要 1 tick」；低档沿用现有分布 skills/mace.json armorSwap.clickGap（档 0 U{4..6}、1 U{3..4}、2 U{2..3}、3 固定 1，旧协议两步间至少 1 tick），映射 stepGap = clickGap − 1；backpack.swapLo/Hi（U{1..2}，与档无关）落在档 2 的区间内，并入本项不另抽",
+      "status": "背包 / 容器事务节奏（first_principles_1104 S2-6，invTxn 原子）：开、各点击、关之间每两步额外隔 stepGap tick，档 3 = 0 即整个事务 1 tick。每兵按 tier.<stepGapAtom> 取 U{stepGapLo[档]..stepGapHi[档]}，浮点档在相邻两档的上下界间插值；assign/InvPaceDraw 在抽签链最后用自己的随机流（seed ^ 0x57E96A9），不改动已有习惯的抽值。stepGap 0 是抽签前的占位值。映射口径 AI 助手代定（11-04 晚），无录像数据",
+      "fetchTicks": {
+        "value": 1,
+        "evidence": "作者 11-06「打开背包移东西动作暂定 1tick」",
+        "status": "取物原子 Fetch（design/hotbar_v2.md §2）：开背包 → 把背包主区那一件换到目标格（快捷栏 / 副手 / 胸甲槽）→ 关，整套占几 tick（各步均摊，不看 stepGap）；所有档同值，以后真实化再按档拉开。宿主取方块 / 挖掘工具、挖掘的取物开销（MiningChoice）也读它"
+      }
+    },
+    "travel": {"preferFlight": 0, "windLaunch": 0.35},
+    "equipment": {"groundElytra": 0},
+    "cooldownTarget": 0.9,
+    "mistake": {
+      "scale": {
+        "value": 1,
+        "evidence": "作者 10-29「手误可以给低级 bot 复制」：快切失误率 = 档表 quickSwap.lungeClickEarly / maceClickEarly（按 tier.quickSwap 插值）× 本值（AC-FSK-4）",
+        "status": "1 = 档表原样；0 = 不出失误（GameTest 的 TierFrac.testMode 写 0）。每兵差异来自档内小数，不另抽（AI 助手代定）"
+      }
+    },
+    "tap": {
+      "noResetRate": {
+        "perUnit": {"dist": "beta", "a": 1.9, "b": 6.6},
+        "evidence": "远端 17 人各 ≥ 15 次、共 868 次疾跑击退，20 tick 内不重置率 beta-binomial 拟合（fit_2026-10-25 §2）",
+        "status": "有据（远端）"
+      },
+      "sShare": {
+        "perUnit": {"dist": "beta", "a": 2.8, "b": 17.2},
+        "evidence": "作者重置做法 S 占 0.14（n = 357）；个体间离散度 κ = 20 AI 助手代定",
+        "status": "均值有据（只有作者）；离散度外推"
+      },
+      "strafeHold": {"value": 0.68, "evidence": "作者松 W 时同时按着 A/D 占 68%（n = 357）", "status": "有据（只有作者）"},
+      "releaseOnset": {
+        "dist": "bucketPmf",
+        "buckets": {"0-2": 0.47, "3-6": 0.25, "7-12": 0.19, "13-20": 0.09},
+        "scale": {"perUnit": {"dist": "lognormal", "median": 1.0, "sigma": 0.5}},
+        "evidence": "作者松键起点（命中后 tick）分桶，n = 357；每兵乘 LogNormal(0, 0.5)",
+        "status": "PMF 有据，缩放外推"
+      },
+      "releaseTicks": {
+        "dist": "exgauss",
+        "mu": {"perUnit": {"dist": "normal", "mu": 2.5, "sd": 2.5, "lo": 0}},
+        "sigma": 2.6,
+        "tau": 3.2,
+        "lo": 1,
+        "hi": 20,
+        "int": true,
+        "evidence": "作者 μ 2.96（n = 328）；跨人离散度按远端 17 人校准",
+        "status": "外推（假设远端上行延迟 1 tick）"
+      },
+      "shiftShare": 0,
+      "shieldShare": 0,
+      "blockOnset": {"dist": "bucketPmf", "buckets": {"0-0": 0.65, "1-1": 0.28, "2-2": 0.07}},
+      "shiftTicks": {"dist": "uniform", "lo": 3, "hi": 6, "int": true},
+      "shieldTicks": {"dist": "uniform", "lo": 3, "hi": 7, "int": true},
+      "draw": {
+        "shiftShare": {"dist": "zeroInflatedBeta", "p0": 0.92, "a": 2, "b": 3},
+        "shieldShare": {"dist": "zeroInflatedBeta", "p0": 0.85, "a": 2, "b": 4},
+        "evidence": "作者 2026-10-26 第 2 轮：有人用潜行（shift-tap）、举盾（shield-tap）重置疾跑；作者自己 0 / 357（只有作者）。1.21.11 字节码：潜行姿态与用不许疾跑的物品只挡开始疾跑、不停止疾跑，所以要在命中后下一 tick（服务端标志同步回来清掉客户端疾跑的那一 tick）挡着才重置得了（SprintHit.Reset）",
+        "status": "临时设计值（AI 助手代定）：潜行重置 8% 的兵会用、会的兵每次命中 Beta(2, 3) 的比例用；举盾重置 15% 的兵（且副手是盾）、Beta(2, 4)；挡的起点 0 / 1 / 2 tick = 0.65 / 0.28 / 0.07（2 tick 已晚、重置不了）；人群仍以 W（拟合 0.84）/ S（0.14）为主；出兵时由 assign/GaitDraw 抽"
+      }
+    },
+    "sprintHit": {"releaseAt": 0.85, "hitAt": 0.95},
+    "strafe": {
+      "reversalTicks": [8, 20],
+      "keepDistance": [2.4, 3.0],
+      "leftBias": 0.5,
+      "angleDeg": 70,
+      "adTap": {
+        "use": 0,
+        "median": 4,
+        "sigma": 0.45,
+        "intensity": 0.5,
+        "holdW": 0,
+        "draw": {
+          "use": {"dist": "bernoulli", "p": 0.28},
+          "median": {"dist": "uniform", "lo": 3, "hi": 6},
+          "sigma": {"dist": "uniform", "lo": 0.3, "hi": 0.6},
+          "intensity": {"dist": "beta", "a": 3, "b": 3},
+          "holdW": {"dist": "bernoulli", "p": 0.5},
+          "evidence": "作者 2026-10-26 第 2 轮：有人近身时 A / D 快速交替（约 2–8 tick 一换、不规则），让自己难打中、扰乱对方瞄准；与原有侧移（换向 8–20 tick 均匀）不同。无录像数据",
+          "status": "临时设计值（AI 助手代定）：28% 的兵会；换向间隔 LogNormal(median 3–6, sigma 0.3–0.6) 截到 [2, 12]；intensity Beta(3, 3) 决定对手快能出手时进入这一模式的倾向；一半的兵做的时候按着 W（不停疾跑）；出兵时由 assign/GaitDraw 抽"
+        }
+      }
+    },
+    "jumpReset": {
+      "use": {
+        "perUnit": {"dist": "zeroInflatedBeta", "p0": 0.85, "a": 2, "b": 12},
+        "evidence": "远端 146 人 1,345 次着地被命中，受击 tick 起跳 2.2%，低于各人随机起跳期望；总体均值 0.021、p95 0.17（fit_2026-10-25 §1、§6）",
+        "status": "外推（刻意卸力在样本里分不出来）；作者具名档案写 0（有据，n = 1,417）"
+      },
+      "triggerHitsInRow": 2
+    },
+    "attack": {
+      "allyAvoid": {
+        "dist": "beta",
+        "a": 30,
+        "b": 1,
+        "evidence": "0.6.0（replay_2026-10-26e §6）：准星下是自己人时忍住不点的概率，每兵一次；Beta(30, 1) 均值 0.968、p10 约 0.93。0.4.0（只在准星正落在目标上才点）近战误伤 0.7%，0.5.0 实战 5.7%",
+        "status": "推理：真人看得见准星下的队友；目标近战误伤 ≤ 约 1%（AC-FF-1）"
+      },
+      "clickK": {
+        "mace": {
+          "dist": "exgauss",
+          "mu": 33,
+          "sigma": 1.6,
+          "tau": 5,
+          "lo": 12,
+          "hi": 60,
+          "int": true,
+          "evidence": "MACE §4.7 design value; own per-unit mu/tau are resolved by MaceDraw; no owner ground-mace sample；作者 11-06 夜：提前挥刀（满冷却前出手）压到 10%，μ 右移，原 24 名真人校准值作参考：重锤满冷却 33.3 tick（攻速 0.6），k ≤ 32 的份额现值已约 10%，μ 不动（ClickKCooldownShareTest）"
+        },
+        "sword": {
+          "dist": "exgauss",
+          "mu": {"perUnit": {"dist": "normal", "mu": 11.5, "sd": 0.75}},
+          "sigma": 0.9,
+          "tau": {"perUnit": {"dist": "lognormal", "median": 4.0, "sigma": 0.4}},
+          "lo": 5,
+          "hi": 40,
+          "int": true,
+          "evidence": "k = 距上次挥手或切格的 tick；每兵 μ = 12 + N(−2.5, 0.75)、σ 0.9、τ ~ LogNormal(ln 4, 0.4)，按 24 名远端玩家每人 k 中位数与 P(k ≥ 11) 校准，作者剑 173（fit §3、§6）；截断 [5, 40] AI 助手代定；作者 11-06 夜：提前挥刀（满冷却前出手）压到 10%，μ 右移，原 24 名真人校准值作参考（μ 中心 9.5 → 11.5，即 12 + N(−0.5, 0.75)；蓄力 (k + 0.5) / 12.5 < 1 即 k ≤ 11 的份额 38% → 10%，ClickKCooldownShareTest）",
+          "status": "有据（原校准）；中心按作者 11-06 夜裁决右移"
+        },
+        "axe": {
+          "dist": "exgauss",
+          "mu": {"perUnit": {"dist": "normal", "mu": 19.5, "sd": 0.75}},
+          "sigma": 1.6,
+          "tau": {"perUnit": {"dist": "lognormal", "median": 5.9, "sigma": 0.4}},
+          "lo": 8,
+          "hi": 50,
+          "int": true,
+          "evidence": "μ = 20 + N(−0.5, 0.75)、σ 1.6、τ ~ LogNormal(ln 5.9, 0.4)，作者斧 195（fit §3、§6）；作者 11-06 夜：提前挥刀（满冷却前出手）压到 10%，μ 右移，原 24 名真人校准值作参考：斧满冷却 20 tick（钻石 / 下界合金斧攻速 1.0），k ≤ 19 的份额现值已约 10%，μ 不动（ClickKCooldownShareTest）",
+          "status": "外推（只有作者，跨人离散度借自剑）"
+        }
+      }
+    },
+    "shield": {
+      "raiseFraction": 0.145,
+      "preRaiseDistance": 4.5,
+      "faceDot": 0.5,
+      "raiseOnApproach": false,
+      "raiseDurationTicks": 18,
+      "rhythm": {
+        "draw": {"p": {"dist": "fixed", "v": 1}},
+        "p": 1,
+        "proposedDraw": {"dist": "beta", "a": 2, "b": 3},
+        "evidence": "作者交战举盾占比 0.084（n = 3,713 tick，待确认）、其他真人 0.08–0.21（style_profiles §2、§4）；改前兵 0.213（0.8.0 part 10 ac_q4_2 单跑 128 / 600）",
+        "status": "0.8.0 part 10（AC-COMP-6，TODO 4w F4 收窄分支）：GaitDraw 末尾追加（compose.lull 之后）。p = 每段（自己两次出手之间）举不举盾的概率（含自保，整段不举）。**暂抽固定 1（= 改前行为），等作者裁**：按 proposedDraw Beta(2, 3)（人群中位占比约 0.08）收窄后，AC-Q4-2 单跑未过——疾跑一击尾段的举盾重置（sprintHit:tail，1 tick）和出手前不足 5 tick 才举起、被 T−1 合成松盾截断的盾不再被常态举盾盖住（docs/AC.md AC-COMP-6）"
+      },
+      "maxHold": {
+        "perUnit": {"dist": "uniform", "lo": 40, "hi": 80, "int": true},
+        "bestBot": 60,
+        "evidence": "12-01 混战录像（本机 data/20261202_brawl/report.txt #2）：兵在敌人 3.5 格内单次举盾 ≥3 s 的 265 次、最长 49 s，对面没斧的剑兵跟着 ≥3 s 不出刀；作者交战举盾 56 次平均约 14 tick 一次（design/shield_axe_093.md F5）",
+        "status": "AI 助手代定（fix/shield-standoff）：交战中一次举盾按满这么多 tick 还没被自己的出手松掉，ShieldUse 放下 ShieldUse.DROP tick 再举（露空档 / 诱对手出手）；自保 REFLEX 期间不放。2–4 s，每兵一个数；bestBot 60"
+      }
+    },
+    "spacing": {
+      "hitDistance": {
+        "perUnit": {"dist": "normal", "mu": 1.95, "sd": 0.3, "lo": 1.4, "hi": 2.6},
+        "evidence": "8 名真人出手距离中位：作者剑 1.74 / 空手 1.93，对手A 2.53、对手B 1.47、对手C 2.13、对手D 1.80、对手E 1.98、对手F 1.90、对手G 2.10（style_profiles §2、§4）；均值 1.95、sd 约 0.3；keepRange 进场的终点",
+        "status": "有据（远端 ±2 tick，跨人）"
+      },
+      "waitDistance": 3.0,
+      "hitTolerance": {"value": 0.4, "status": "设计值：出手距离约束 d_hit + 0.4 之外先走近（SKILLS §4.7）；d_hit 上限 2.6 时正好是触及边缘 3.0"},
+      "closeTicks": {"value": 10, "status": "设计值：走近最多 10 tick，之后照常出手（对手一直退时不无限追）"}
+    },
+    "waitOut": {
+      "use": 0.5,
+      "draw": {"use": {"dist": "uniform", "lo": 0, "hi": 1}},
+      "status": "最高档安全冷却窗口的个人选择。初始范围待原生对照校准。"
+    },
+    "xbowHop": {
+      "rate": 0,
+      "lateOk": 3,
+      "draw": {"rate": {"dist": "zeroInflatedBeta", "p0": 0.2, "a": 2, "b": 6}, "lateOk": {"dist": "lognormal", "median": 3, "sigma": 0.5}},
+      "tier": {"0": 0.4, "1": 0.6, "2": 0.8, "3": 1.0},
+      "lateOkTier": {"0": 1.6, "1": 1.3, "2": 1.0, "3": 0.7},
+      "evidence": "作者 11-21「装填完等待发射的时候的走位可以加上跳跃」（movement_fit_o11 §9 第 12 条补充）；无录像数据",
+      "status": "临时设计值（AI 助手代定）：80% 的兵会，会的兵每个着地等待 tick 起跳概率 Beta(2, 6)（均值 0.25，约每 4 个着地 tick 跳一次）× 按 tier.base 的档系数；出兵时由 assign/GaitDraw 抽。W2-5 ②③ 临时设计值（L5 代理代定）：能接受晚开枪的 tick 尺度 lateOk ~ 对数正态（中位 3 tick）× 按 tier.base 的档系数（高档更在意开火时机）；晚开枪 tick 数 late = max(0, Primitives.JUMP − 距开火 tick 数)，起跳概率 × exp(−late / lateOk)"
+    },
+    "windSmash": {
+      "interruptAversion": 1.2,
+      "draw": {"interruptAversion": {"dist": "uniform", "lo": 1.0, "hi": 1.5}},
+      "tier": {"0": 0.4, "1": 0.6, "2": 0.8, "3": 1.0},
+      "evidence": "BILI1207 取证（docs/waves/UT1206.md「U2 复现与实施」、BILI1207.md「B1 取证」）与 BM1207 混战普查（docs/waves/BM1207.md「全技能往返分诊」）：风弹锤 / pearlWind 开场时对手已在 3.5 格内，20 tick 内被打离地失败 38%（3.5 格外 21%），失败后 20 tick 内再开 40%；无录像数据",
+      "status": "临时设计值（AI 助手代定，docs/design/bili_1207.md B1″）：起跳宏（windJumpSmash:*、pearlWind:*）选择时效用 × max(0, 1 − r · a)，r = 开场到离地的暴露窗口（Primitives.WIND_LIFT_EXPOSE / PEARL_LIFT_EXPOSE）内对手进触及且能出手的概率估计（OpenRisk），a = 本值 × 按 tier.base 的档系数；档 3 的 a ≥ 1，r = 1 时这一招权重为 0、让给其他可行技能。出兵时由 assign/GaitDraw 抽"
+    },
+    "keepRange": {
+      "use": {
+        "perUnit": {"dist": "beta", "a": 1.5, "b": 4.5},
+        "evidence": "8 人出手间隙距离中位里只有作者剑 3.92 / 空手 3.49 在触及外，其余 7 人 2.11–3.03 在触及内（style_profiles §2、§4）；每个出手周期做卡边距的概率，均值 0.25",
+        "status": "外推"
+      },
+      "waitDistance": {
+        "perUnit": {"dist": "normal", "mu": 3.6, "sd": 0.2, "lo": 3.3, "hi": 4.2},
+        "evidence": "作者等待距离剑 3.92、空手 3.49（style_profiles §2）；3.3 = 对手触及外的下限",
+        "status": "外推"
+      },
+      "sHoldTicks": {"dist": "uniform", "lo": 4, "hi": 10, "int": true, "status": "设计值"},
+      "draw": {
+        "flipMid": {"dist": "normal", "mu": 14, "sd": 2, "lo": 10, "hi": 18},
+        "evidence": "原来全军 8 + U{0..12}（中点 14）",
+        "status": "AI 助手代定（0.7.9 part 4 参数审查 B3）：assign/GaitDraw 末尾追加；等待段左右换向间隔 = flipMid − 6 + U{0..12} tick"
+      },
+      "flipMid": 14
+    },
+    "descend": {
+      "draw": {
+        "weights": {"elytra": 0.35, "pearl": 0.30, "wind": 0.20, "water": 0.15},
+        "hesitate": {"dist": "uniform", "lo": 10, "hi": 30, "int": true},
+        "evidence": "无真人数据：顺序权重 AI 助手代定（作者鞘翅锤为主，鞘翅先；落地水失手代价最大，最后）",
+        "status": "设计值（DESCEND.md §5）；出兵时由 assign/DescendDraw 用另一条随机流抽，写成 descend.order / descend.hesitate；原子的档走统一继承链（param_layers §2.1，assign/TierChain）"
+      },
+      "order": "elytra,pearl,wind,water",
+      "only": "",
+      "hesitate": 15
+    },
+    "retreatHp": {
+      "draw": {
+        "enter": {"dist": "normal", "mu": 8, "sd": 1, "lo": 6.5, "hi": 9.5},
+        "exit": {"dist": "normal", "mu": 14, "sd": 1, "lo": 12.5, "hi": 15.5},
+        "evidence": "原来全军 8 / 14 的固定值作中位",
+        "status": "AI 助手代定（0.7.9 part 4 参数审查 B3，research/param_audit_1029.md）：assign/GaitDraw 末尾追加；散度无录像数据；lo / hi 保证退出线 > 进入线"
+      },
+      "enter": 8,
+      "exit": 14
+    },
+    "healAt": {
+      "enter": {
+        "perUnit": {"dist": "normal", "mu": 11, "sd": 1.5, "lo": 10, "hi": 14},
+        "owner": "作者 11-04「最好低于 10 生命值就开吃」：进入线下限 10（低于 10 必进回血），每兵仍在 [10, 14] 各抽，中位 11、sd 1.5 AI 助手定；原录像中位 9.5 / sd 2.6 / [6, 14] 作废",
+        "evidence": "6 人开吃时血量（health，不含吸收）的中位数当进入线：对手A 7.5（n 32）、对手C 9.5（27）、对手F 8.8（23）、对手E 14.2（28）、作者锚套 6.9（79）、水晶套 10.0（25），均值 9.48、sd 2.59（style_profiles §1、§4）；截断 [6, 14] AI 助手代定",
+        "status": "外推：开吃时血量 ≤ 进入线，这样估偏低；剑盾套无作者数据"
+      },
+      "exit": {"perUnit": {"dist": "uniform", "lo": 14.5, "hi": 18}, "evidence": "未测；现行 14；下限高于进入线上限 14，保证退出线 > 进入线", "status": "设计值"}
+    },
+    "heal": {
+      "moveWhileEating": {
+        "perUnit": {"dist": "categorical", "p": {"strafe": 0.55, "back": 0.35, "none": 0.1}},
+        "evidence": "作者 11-11「吃金苹果的时候只会按左右和向前？可以考虑一边吃一边跳着一边左 / 右」；作者 10-29「吃的时候背对着敌方慢走，属于习惯」；录像进食期间水平速度 0.05–0.08 格/tick 的 9/11 段原记作近乎原地，口径错：吃东西时原版移动输入 ×0.2，按住前进键着地平衡速度约 0.043 格/tick，0.05–0.08 是吃着走的满速（research/owner_spear_mace_1029.md §5、A5，n = 11）",
+        "status": "0.9.2 第二批 E1（AC-EAT-MOVE-1，AI 助手代定，design/pvp_092b.md）：两句作者原话都是习惯，按每兵抽签并存，strafe 为主；档 3 的兵（底子 tier.base = 3）抽到 none 按 strafe（EatMove.mode）。原 back 0.55 / strafe 0.15 / none 0.3（0.7.9 part 6），更早 0.5 / 0.3 / 0.2"
+      },
+      "strafeBack": {
+        "within": 8,
+        "weight": 0.5,
+        "status": "0.9.2 第二批 E1（AC-EAT-MOVE-1，AI 助手代定）：strafe 走法在看得见的对手 within 格内时叠 weight 倍的后撤单位向量（经 StepAtom）再归一（横移为主、后撤为辅，约偏 27°）；within 外纯横移"
+      },
+      "gapDistance": 12,
+      "facing": {
+        "perUnit": {"dist": "categorical", "p": {"toward": 0.4, "away": 0.6}},
+        "evidence": "作者 10-29「背对着敌方」；录像进食中点与最近敌方位差 < 10° 4/8、> 75° 4/8（n = 8）",
+        "status": "0.7.9 part 6（AC-PA-2③，AI 助手代定）：away 略多（back + away = 作者的背对慢走，约 0.33）；原 0.75 / 0.25"
+      },
+      "jump": {
+        "perUnit": {"dist": "categorical", "p": {"true": 0.7, "false": 0.3}},
+        "evidence": "作者 11-11「可以考虑一边吃一边跳着一边左 / 右」；磁带（SMP 局，兵吃东西 1015 tick）腾空 23%、水平速度中位 0.057 格 / tick：用物品时地面移动输入 ×0.2，跳起来才带得动速度",
+        "status": "0.9.2 第二批 E1（AC-EAT-MOVE-1，AI 助手代定）：每兵抽，true 0.7；看得见对手且着地才起跳（没看见对手不原地蹦）。perUnit 按路径各一条独立随机流（HabitDraw.stream），新加这一条不改别的习惯的抽值。原固定 false"
+      },
+      "enchantedApple": {
+        "perUnit": {"dist": "categorical", "p": {"emergency": 0.3, "save": 0.3, "topUp": 0.4}},
+        "evidence": "作者 2026-10-26「有人留着附魔金苹果，有人早早就吃」；作者录像满血、吸收 0 时吃附魔金苹果补吸收 5 段（research/owner_spear_mace_1029.md §6 第 8 条、A5）",
+        "status": "SKILLS §4.7 Eat：普通金苹果总是优先、没有普通的就吃附魔的；血量（含吸收）≤ retreatHp.enter 时 emergency / topUp 直接吃附魔的，save 照样先吃普通的；topUp 另在满血、吸收 0、有目标且有空档时吃附魔的补吸收（AC-PA-2②）。份额 0.7.9 part 6 AI 助手代定（作者 = topUp），原 emergency / save 各 0.5"
+      },
+      "shieldInterleave": {"value": false, "status": "未实现（C6 不做，见 SKILLS §4.7）：Eat 不读它，档案里只能写 false"}
+    },
+    "mend": {
+      "kiteJump": {
+        "perUnit": {"dist": "categorical", "p": {"true": 0.6, "false": 0.4}},
+        "evidence": "作者 11-11「一边用经验瓶一边跑 / 跑跳拉扯远离」；磁带：作者手持经验瓶时 100% 疾跑、水平速度中位 0.39、多数在远离（兵 0.000，对手 25 格外）",
+        "status": "0.9.2 第二批 E2（AC-MEND-KITE-1，AI 助手代定，design/pvp_092b.md）：每兵抽，true 0.6 = 跑着修甲时着地就起跳（跑跳），false = 只疾跑；MendRepair 读。perUnit 按路径各一条独立随机流，新加这一条不改别的习惯的抽值"
+      }
+    },
+    "eatInterrupt": {
+      "dist": 3.5,
+      "k": {"golden_apple": 32, "enchanted_golden_apple": 32, "food": 16},
+      "status": "现行值；k = 承诺 1 的兵剩余 tick ≤ k 就吃完（REALISM §7.1b），32 tick 的金苹果 / 牛排下与旧写法\"吃了不到 16 tick 放下、金苹果吃完\"逐 tick 相同；附魔金苹果也是 32 tick，k 同普通金苹果；11-05 夜 D3 起生效打断线 = k × commit.eat（Eat.line，AI 助手代定（11-05 夜，作者授权）：承诺低的兵剩多少都肯丢，承诺 1 的兵开吃就吃完金苹果）；个体分布待测"
+    },
+    "pearl": {"escapeTarget": {"away": 0.7, "cover": 0.2, "ally": 0.1}, "engageTarget": "behindTarget", "arc": "low"},
+    "escapeExtraTrigger": {"hitsInRow": 4},
+    "terrain": {"willingness": 1.0},
+    "lungeSwap": {"methodPref": {"sameTick": 0.5, "hold": 0.5}},
+    "elytraDive": {"twoStageRate": 0},
+    "commit": {
+      "eat": {
+        "value": 0.5,
+        "status": "承诺锁（N3 §2.2，brain_model §3）：编码子代理 11-05 初值，待校准；固定值不抽签，GameTest 按兵覆盖（AC-N3-2 钉 1 / 0）。11-05 夜 D3 起也乘进进食的生效打断线（eatInterrupt.k × commit.eat）：0.5 时金苹果剩余 > 16 tick 对手进放下距离就放下",
+        "evidence": "无录像数据。需要层换需要时新需要要多超出 commit.eat × 进度（开吃 0.5、吃过一半 1）。对照 needs.json：残血贴身在吃时回血 1.0、避险 1.0（+ 被连击 0.3 = 1.3），余量 0.1，故 0.5 的兵开吃后段（锁 0.5）被连击也吃完，开吃前段（锁 0.25）略低于 0.2 门槛时才弃吃先逃"
+      },
+      "bridge": {
+        "value": 0.5,
+        "status": "承诺锁（N3 §2.2）：倒退搭路进行中（Navigator.bridging）= commit.bridge × tier.bridge / 3；编码子代理 11-05 初值，待校准；固定值不抽签",
+        "evidence": "无录像数据；brain_model §3「桥搭到一半（先站到安全格）」：本值只延迟换需要，先站到安全格的动作未实现"
+      },
+      "knock": {
+        "value": 0.5,
+        "status": "承诺锁（v3_contracts §6 M5-A）：疾跑击退拉开打出那一下之后（转身、跑跳）= commit.knock；编码子代理 11-05 夜初值，待校准；固定值不抽签",
+        "evidence": "无录像数据。残血贴身时避险 1.2、拉开后（6 格外）避险 0.4 对回血 0.9：0.5 的锁让跑跳做完再交回需要层（0.9 < 0.4 + 0.1 + 0.5），不在半路转身去吃"
+      }
+    },
+    "select": {
+      "cutFrac": 0.25,
+      "commitment": 0.3,
+      "failCooldown": 10,
+      "k": {
+        "value": 0,
+        "status": "选招松紧系数（param_layers §4.3）：次一档权重 × k、低 2 档以下 0；作者 10-31 Q8 = 0（只在最高整数档里抽，这一档用不了才轮到下一档）。原 select.proficiency 熟练度系数 0.8.3 第 6 步删除（I5）"
+      }
+    },
+    "bossLock": {
+      "onHit": {
+        "perUnit": {"dist": "categorical", "p": {"ignore": 0.3334, "retaliate": 0.3333, "nearest": 0.3333}},
+        "bestBot": 0,
+        "evidence": "作者 11-19：Boss 军锁定期间被别的敌人近身打中时的反应分三种偏好、每兵抽一种（JamatoP 本人也抽）：ignore = 不还手只追锁定目标；retaliate = 临时还手，打退 / 对方离开近身范围或一段时间后回锁定目标；nearest = 近身的敌人优先，近身无人后回锁定目标；默认三种各 1/3",
+        "status": "作者定份额。近身 = BotUnit.BUSY_WITHIN 4.5 格（召来途中「反击记录里且在 4.5 格内可打」的同一条线，Stance）；临时还手多久 = 受击记录 hitFrom 的保留期 HIT_FROM_KEEP 60 tick（它 60 tick 没再打中我就回去）；只在 JamatoBoss.lockFor 锁定期间生效（LockReact）。bestBot 0 = ignore：能力测试的最好的兵保持 11-19 锁定上线时验过的现状"
+      }
+    },
+    "target": {
+      "switchByDelta": {
+        "edges": [-1, 0.5, 2, 5],
+        "p": [0.036, 0.10, 0.26, 0.61, 0.61],
+        "n": ["5/140", "9/89", "16/61", "19/31", "19/31（并入 2–5）"],
+        "evidence": "真人相邻两次命中之间换目标率按 Δ = d(原目标) − d(最近另一候选) 分段（fit_2026-10-25 §4，n = 367），只取原目标还活着且在 6 格内的对（n = 321）：选择器只在这种时候掷签，原目标死了 / 跑出 6 格的换目标（真人 Δ ≥ 2 的 74 对里 43 对是这两种，其中 35 对换了）由放弃规则和准星自然产生，表里再算一遍就重复了（b1fix 2026-10-26，replay_2026-10-26d §1：0.4.0 Δ ≥ 2 里原目标在 6 格内的 66 / 75 = 0.88，真人同口径 19 / 31 = 0.61）",
+        "status": "有据（真人合并，不分个体）；≥ 5 格在条件口径下没有样本，并入 2–5"
+      },
+      "acquireRange": 128,
+      "dropRange": 144,
+      "unseenTicks": 60,
+      "forgetTicks": 200,
+      "considerEvery": 20,
+      "considerMinDelta": 2,
+      "hitRadius": 6,
+      "status": "unseenTicks / forgetTicks 照原版 TrackTargetGoal 60 tick、CANT_REACH_WALK_TARGET_SINCE 200 tick（vanilla_ai P1 / P2）；hitRadius 同 fit §4 口径 6 格；放弃半径滞回 4 格、周期 20 tick、明显更近 2 格为 AI 助手代定",
+      "leaderBonus": {"dist": "normal", "mu": 1.35, "sd": 2},
+      "assistRange": 192,
+      "leaderMemoryTicks": 100,
+      "threat": {"perDamage": 1.0, "perHit": 1.0, "engaged": 6.0, "meleeRatio": 1.1, "rangedRatio": 1.3, "reach": 4.0, "halfLife": 100, "hold": 40, "status": "作者 12-01「优先做仇恨优化」，design/threat_1201.md：换目标阈值 110% / 130% 取自开源 MMO 仇恨管理（TrinityCore ThreatManager）；perDamage / engaged / halfLife / hold 为 AI 助手代定，待混战复测"},
+      "visionStatus": "0.6.0：acquireRange / dropRange / assistRange 由 32 / 36 / 48 乘 4（作者 10-26「我觉得可以乘四倍」，真人看得比 32 格远得多），滞回按比例（36/32 = 144/128）；视野角度、听觉距离、喊话半径、名牌距离不乘；敌对生物另按 36 格查（SKILLS §3.9）",
+      "leaderStatus": "首领目标先验（SKILLS §6.10，C7）：只用兵亲眼见到的首领交手；每次比较抽 b ~ N(1.35, 2)，首领的目标 / 攻击者按 d − b 比较（等距时选它的概率 Φ(0.675) ≈ 0.75），assistRange 内可获取；leaderMemoryTicks 同原版 getAttacker 的 100 tick；全部 AI 助手代定，待录像校准"
+    },
+    "volley": {
+      "allyRisk": {"dist": "uniform", "lo": 0.05, "hi": 0.25},
+      "lineClearance": 2.0,
+      "holdTicks": 20,
+      "status": "AI 助手代定（2026-10-25 作者：误伤自己人是射击习惯不是硬门槛；10-27 作者：误伤正常但调低一点）：allyRisk = 出兵时每名将军抽一个容忍度（0.6.1 的 U[0, 0.5] 下 08:54 录像打中自己人 2139 次、law 261 次，改 U[0.05, 0.25]，仍不为 0）；弹道 2 格内的自己人记 1、目标爆炸半径 5 格内的记 2，这一发照射的概率 = allyRisk^权重，不射就横移 holdTicks 再看"
+    },
+    "view": {
+      "fov": {
+        "dist": "empirical",
+        "values": {"70": 0.2, "80": 0.15, "90": 0.4, "100": 0.1, "110": 0.15},
+        "evidence": "原版视野设置（竖直视角）；作者 10-26「视角宽度 90，我平时都 90」；70 是原版默认，PvP 玩家多开 90–110",
+        "status": "临时（中心取作者 90，展开到 70–110 为 AI 助手代定）；每兵一次，另一条随机流"
+      }
+    },
+    "memory": {
+      "extrapTicks": {"value": 10, "status": "设计值：看不见后按最后的速度最多外推 10 tick（作者 10-26 任务：短外推 ≤ 10 tick）"},
+      "forgetMean": {
+        "dist": "lognormal",
+        "median": 200,
+        "sigma": 0.35,
+        "lo": 100,
+        "hi": 400,
+        "evidence": "SKILLS §3.3 B2 原设计「丢失视线后记 5–10 s」；12-15 实机复核：原 6s 叠 searchHazard×3 致绕背 0.5–1.5s 即忘，调至中位 10s（5–20s）",
+        "status": "推理（没有真人数据；replay_2026-10-26c §4 的挡住段中位 20–22 tick，太短，量不出遗忘）"
+      },
+      "graceTicks": {"value": 100, "status": "推理：最后看见 / 听到后 5 s 内不忘（12-15 从 2 s 调至 5 s，防近身绕背与短时低头失忆）"},
+      "searchHazard": {"value": 1.5, "status": "推理：走到估计位置还没看见，放弃略快（危险率 × 1.5，12-15 从 × 3 下调）"},
+      "arriveRadius": {"value": 1.5, "status": "设计值：离估计位置 1.5 格内算到了，开始四处看"},
+      "lookHold": {"dist": "uniform", "lo": 10, "hi": 20, "int": true, "status": "推理：四处看时每个方向停 0.5–1 s"},
+      "lookSwing": {"dist": "uniform", "lo": 40, "hi": 110, "status": "推理：四处看的左右偏角（度）"},
+      "orientTicks": {"dist": "uniform", "lo": 8, "hi": 20, "int": true, "status": "推理：只凭声音取到目标时先站住朝声音看 0.4–1 s 再过去"}
+    },
+    "hearing": {
+      "status": "听觉参数；开不开看顶层 hearing.enabled（11-12 起默认关）",
+      "minGain": {"value": 0.02, "status": "推理：原版线性衰减后响度低于 2% 听不到（脚步音量 0.15 → 约 14 格）"},
+      "sureGain": {"value": 0.1, "status": "推理：响度到 10% 一定注意到，之下注意到的概率 = 响度 / 0.1（战斗中嘈杂）"},
+      "bearingSd": {"value": 6, "status": "推理：立体声的方位误差标准差 6° 起"},
+      "bearingPerBlock": {"value": 0.8, "status": "推理：方位误差每格 +0.8°（远处声音左右差小）"},
+      "distSigma": {"value": 0.3, "status": "推理：按响度估距离，对数正态 σ 0.3（±35%）"},
+      "frontBack": {"value": 0.25, "status": "机制 + 推理：原版默认立体声（HRTF 关）只有左右声道差，前后听不出；真人靠转头和场景能分出大半，取镜像概率 0.25"},
+      "keepTicks": {"value": 60, "status": "设计值：听到的位置 3 s 内可用于获取 / 刷新记忆"}
+    },
+    "callout": {
+      "delay": {"dist": "uniform", "lo": 4, "hi": 12, "int": true},
+      "cooldown": 40,
+      "busyWithin": 4.5,
+      "lookTicks": 40,
+      "runBeyond": 12,
+      "arriveWithin": 4,
+      "answerSpeed": 4.3,
+      "status": "呼救（SKILLS §6.10，C7；first_principles_1104 C9）：兵被敌人打中、首领被敌人打中都喊，投给玩家视距 80% 内没有目标的兵（作者 11-07，取代原 radius 12 格），每名接收者抽 delay 后听到（B1 反应延迟的占位，待测）；兵对同一攻击者 cooldown tick 内不重喊（首领 20 tick，HelpCall.LEADER_COOLDOWN）；接到时离攻击者超过 runBeyond（原喊话半径）就跑过去、跑到 arriveWithin 内改站住转头看 lookTicks，耐心 = lookTicks + 按 answerSpeed（原版步行 4.3 格 / 秒）走完的时间；busyWithin 只剩旧 TargetSelector 用；全部 AI 助手代定"
+    },
+    "bridge": {
+      "draw": {
+        "link": {"dist": "zeroInflatedLognormal", "p0": 0.25, "median": 0.3, "sigma": 0.7, "lo": 0.03, "hi": 1},
+        "widen": {"dist": "zeroInflatedLognormal", "p0": 0.35, "median": 0.2, "sigma": 0.8, "lo": 0.02, "hi": 1},
+        "extra": {"dist": "zeroInflatedLognormal", "p0": 0.75, "median": 0.03, "sigma": 0.7, "lo": 0.005, "hi": 0.2}
+      }
+    },
+    "idle": {
+      "fidgetScale": 1,
+      "draw": {
+        "shieldLove": {"dist": "zeroInflatedLognormal", "p0": 0.15, "median": 3, "sigma": 1.4, "lo": 0.2, "hi": 90},
+        "shieldSeed": {"dist": "uniform", "lo": 0, "hi": 1000000000, "int": true}
+      },
+      "style": {
+        "perUnit": {"dist": "categorical", "p": {"stand": 0.20, "lookAround": 0.35, "walk": 0.20, "fidget": 0.25}},
+        "evidence": "未测：空闲时站着 / 四处看 / 溜达的个人差异（replay_2026-10-26d §6 只有作者一个人的空闲段，且多是赶路，不能当分布）",
+        "status": "临时设计值（b1fix，SKILLS §4.7 Idle；2026-10-26 加 fidget = 小动作多的一端，作者空闲起跳 / 切格频率只当这一端的参照）：四种都抽得到，每种再按 skills/idle.json 每兵抽转移矩阵；S3 按录像测完整空闲习惯"
+      },
+      "compose": {"engagement": {"value": "draw", "status": "compose 引擎的投入度：draw = 按半马尔可夫链走；afk / wander / restless = 钉住（调试、GameTest 用）"}},
+      "engine": {
+        "value": "draw",
+        "status": "空闲引擎（0.7.3，AC-IDLE-13..16；4w2 起 compose.share = 1，draw 即全部 compose，AC-IDLE-19）：chain = 旧的互斥活动链（回退）、compose = 每通道一条小链 + 共享投入度、draw = 每兵按 skills/idle.json compose.share 抽一次（Idle 的随机流，第一次空闲时，不改别的习惯）；作者可改成 chain / compose 统一切换"
+      },
+      "social": {
+        "punchRate": -1,
+        "react": "draw",
+        "status": "空闲时空手捶队友的每兵习惯（skills/idle.json social）：-1 / draw = 第一次空闲时从 Idle 的随机流抽；数值 / 反应名（punchBack、crouch、look、ignore）= 固定（调试、GameTest 用）"
+      }
+    },
+    "ceremony": {
+      "draw": {
+        "armorStart": {"dist": "lognormal", "median": 8, "sigma": 0.5, "lo": 2, "hi": 20},
+        "armorGap": {"dist": "lognormal", "median": 4, "sigma": 0.5, "lo": 1, "hi": 12},
+        "seed": {"dist": "uniform", "lo": 0, "hi": 1000000000, "int": true},
+        "status": "AI 助手代定（ceremony_v2 11-07 第 4 条，作者「穿甲脱甲引入一点点随机时间」）：每兵抽穿脱甲开始前的等待 armorStart 与件间等待 armorGap（tick），每次实际等待再乘 [0.5, 1.5) 的均匀抖动（本兵自己的流，种子 seed）；未按录像校准"
+      }
+    },
+    "gait": {
+      "draw": {
+        "style": {"dist": "categorical", "p": {"walk": 0.15, "sprint": 0.35, "mixed": 0.30, "sprintJump": 0.20}},
+        "dwellScale": {"dist": "lognormal", "median": 1.0, "sigma": 0.3, "lo": 0.5, "hi": 2.0},
+        "walkWithin": {"dist": "uniform", "lo": 5, "hi": 12},
+        "chaseCrit": {"dist": "zeroInflatedBeta", "p0": 0.4, "a": 4, "b": 3},
+        "jumpBias": {"dist": "normal", "mu": 0, "sd": 0.7},
+        "critMargin": {"dist": "normal", "mu": 1.0, "sd": 0.35, "lo": 0.2, "hi": 2.0},
+        "evidence": "作者 2026-10-26：赶路方式（走 / 疾跑 / 疾跑跳 / 混合）是习惯，每兵各抽一种，人群覆盖真人的各种做法，作者比例只是一个样本（ROADMAP §8 第 5 步）。作者非交战疾跑跳占移动 37.5%、每 100 疾跑着地 tick 起跳 7.8 次（replay_2026-10-26b §9，n = 2,233 次起跳），只是一个人；17 份录像疾跑占比 0.17–0.98 说明同一个人场景间差别也大。coordinator 2026-10-26：回阵位 / 闲逛的短途多半走，离阵位远才跑（walkWithin）",
+        "status": "临时设计值（AI 助手代定）：风格份额、驻留缩放 LogNormal(1, 0.3)、走路距离 5–12 格、追击留暴击概率（40% 从不，其余 Beta(4, 3)）都待 S3 按录像测；出兵时由 assign/GaitDraw 用另一条随机流抽，写成 gait.style / gait.dwellScale / gait.walkWithin / gait.chaseCrit（docs/NAVIGATION.md §5.1）"
+      },
+      "style": "mixed",
+      "dwellScale": 1.0,
+      "walkWithin": 8,
+      "chaseCrit": 0.0,
+      "jumpBias": 0.0,
+      "critMargin": 1.0,
+      "force": "",
+      "probStatus": "2026-10-26 第 2 轮（作者「用概率模型不要过于僵硬」）：jumpBias = 本兵起跳 logistic 的截距 N(0, 0.7)；critMargin = 本兵留暴击 logistic 的中心（触及外多少格开始想松疾跑）N(1.0, 0.35) 截断 [0.2, 2]；force = 调试 / GameTest 钉住步态状态（空 = 不钉）；全部临时设计值"
+    },
+    "crit": {
+      "delayScale": 1,
+      "chase": {
+        "weight": {"perUnit": {"dist": "lognormal", "median": 1.0, "sigma": 0.3}},
+        "horizon": 40,
+        "edgeHits": 3,
+        "status": "CH1129 design/chase_utility.md §4：追打效用的偏好，AI 助手代定、无录像数据。weight = 追击时间折算成伤害的倍数 λ；horizon = 追击代价最多算多少 tick；edgeHits = 把对手推下致命落差值几下"
+      },
+      "postHitJump": 0,
+      "postHitJumpStatus": "作者 11-17「算档 2 的 cd 和起跳规律，挪到档 3，后续真实化」：档 3 剑兵命中后按真人延迟起跳（E3，pvp_092b）默认关，档 3 按冷却倒数起跳；1 = 开，留给后续真实化",
+      "sideSwitchP": {
+        "perUnit": {"dist": "beta", "a": 4, "b": 1.5},
+        "evidence": "作者 11-06「连续跳劈暴击（顺带跳跃重置）重在绕着对面左右跳走位」「每跳换边」「或者按概率抽换边」；调查：原横移换向间隔 8–20 tick 与起跳不同步。无录像数据",
+        "status": "代定（R4-10，design/v3_fixes_1105.md）：暴击流每次起跳那一 tick 以这个概率切换横移方向（Footwork 抽，兵自己一条流；Strafe 翻转），暴击流下 Strafe 不再按计时换向；均值约 0.73，不按档"
+      },
+      "shieldJump": {
+        "use": 0,
+        "sd": 1.0,
+        "draw": {
+          "use": {"dist": "zeroInflatedBeta", "p0": 0.75, "a": 3, "b": 3},
+          "sd": {"dist": "lognormal", "median": 1.0, "sigma": 0.4, "lo": 0.3, "hi": 3},
+          "evidence": "作者 2026-10-26 第 2 轮：举着盾原地跳、在最高点附近松盾、下落段出手暴击，起跳时盾在挡。原版：松右键与左键之间至少 1 tick（在用物品的 tick 左键被丢弃，SKILLS §5.5）。无录像数据",
+          "status": "临时设计值（AI 助手代定）：25% 的兵会（副手是盾时），会的兵每次跳劈 Beta(3, 3) 的概率用这一做法；松盾时刻 = 最高点 + N(0, sd) tick，sd 每兵 LogNormal(1.0, 0.4) 截到 [0.3, 3]；出兵时由 assign/GaitDraw 抽"
+        }
+      }
+    },
+    "knows": {
+      "draw": {
+        "headHitter": {"dist": "bernoulli", "p": 0.25},
+        "evidence": "作者 2026-10-26「低天花板跑跳也有加速的」：两格高的地方连跳撞头、滞空 3 tick（开阔处 12），模拟速度 0.484 格 / tick，开阔连跳 0.353、疾跑 0.280（NAVIGATION.md §5.1，字节码核对）；会这招的人占多少无数据",
+        "status": "临时设计值 0.25（AI 助手代定）；出兵时由 assign/GaitDraw 用步态那条随机流在步态之后抽"
+      },
+      "headHitter": 0
+    },
+    "regroup": {
+      "delay": {
+        "perUnit": {"dist": "uniform", "lo": 0, "hi": 20, "int": true},
+        "evidence": "未测：真人打死目标后多半先看一眼周围再回队",
+        "status": "设计值（C7）；待测（录像按目标死亡到开始朝首领方向移动的 tick 差统计）"
+      },
+      "followRadius": 2.5,
+      "status": "followRadius 现行 2.5（旧 BotUnit 跟随半径）"
+    },
+    "home": {
+      "draw": {
+        "extra": {"dist": "lognormal", "median": 3.2, "sigma": 0.55, "hi": 10},
+        "disconnect": {"dist": "normal", "mu": 8, "sd": 2, "lo": 4, "hi": 12},
+        "evidence": "作者 10-27「闲置时分布太密集，用某个分布，中间密集、边缘稀疏但有几只」「偏态分布，小于三格的尽量少但存在，中间的多」「允许贴人，我就是想营造出集合也有点随机的感觉」",
+        "status": "11-04 夜加上限 hi 10（r ≤ 12）：无上限时长尾抽到 extra 21（3.4σ），兵站在离群 23 格处仍判站定（SharedRoad inflight 回归，bisect 30c52fac）；截掉 extra > 10 约 1.8%，r > 10 的边缘兵仍有（extra 8–10）。TODO 4h（docs/COLLAB.md §10）：离首领距离 r = base + extra，extra ~ LogNormal(中位 3.2, σ 0.55) → P(r < 3) ≈ 1.7%、中位 ≈ 5.2、P(r > 10) ≈ 4.8%（BrainTest / CommandHomeTest 核对）；出兵时由 assign/GaitDraw 用步态那条随机流在最后抽"
+      },
+      "base": 2,
+      "extra": 3.2,
+      "disconnect": 8,
+      "settleLo": 0.4,
+      "settleHi": 0.6,
+      "arrive": 0.3,
+      "rerollAfter": 60,
+      "relocate": {"stand": 0.0, "lookAround": 0.0002, "walk": 0.001, "fidget": 0.0004},
+      "status": "AI 助手代定（4h）：首领离上次站定点超过 r × U(0.4, 0.6) 才重新跟（作者「首领小范围走动（< 偏好距离的一半左右）不跟着重新站位」）；跟过去走到离站位 0.3 格内算站定（从首领那侧走来时停早了会整体偏内）（挤不进时在跟随半径内 20 tick 没走近也算）；站定满 60 tick 后的重新跟随才重抽方位（一路跟着走不换边）；relocate = 站定时每 tick 按 idle.style 自己换个方位走过去的概率（walk 约每 50 s 一次，stand 从不），即「爱走动的兵自己闲逛」重抽方位；全部临时设计值"
+    },
+    "cutOff": {
+      "draw": {
+        "use": {"dist": "zeroInflatedBeta", "p0": 1.0, "a": 2, "b": 3},
+        "evidence": "作者 10-27「追击敌人时跑到敌人前面把敌人打回去的人比较少」：会抄前面的是少数、因人而异；无录像份额",
+        "status": "10-27 停用（p0 = 1.0，没人抄前面）：作者澄清本意是人多时包围（散开到前方 / 两侧），抄前面将并入包围行为重做；代码与单元测试保留。原设计 TODO 4i（docs/COLLAB.md §11）AI 助手代定：一半的兵从不抄前面，其余每段追击以 Beta(2, 3)（均值 0.4）× 熟练度系数（sprintHit 的关键原子 sprintReset 的档，Proficiency）截到 1 的概率抄前面；出兵时由 assign/GaitDraw 在最后抽"
+      },
+      "use": 0
+    },
+    "choiceJitter": {
+      "prefs": ["engage", "escape", "heal", "approach", "chase", "idle"],
+      "prefsSigma": 0.4,
+      "items": ["airEscape", "windLunge.via", "pearl.escapeTarget", "maceDef.response"],
+      "itemSigma": 0.5,
+      "status": "0.7.9 part 6（AC-WEIGHT-4，TODO 4u G2①）：出兵时 assign/ChoiceDraw 抽每兵倍数，独立随机流、不动已有抽签。prefs 列出的表里每个候选 × LogNormal(中位 1, prefsSigma) 写成 prefsUnit.<表>.<候选>（ResolvedProfile.prefs 取表时乘）；items 列出的物品 / 做法选择表每项 × LogNormal(1, itemSigma) 写回；选的时候去掉用不了的再归一。σ AI 助手代定（prefs 0.4、物品 0.5 同 fallRescue）"
+    },
+    "fallRescue": {
+      "w": {"steer": 0.35, "water": 0.25, "block": 0.15, "wind": 0.12, "elytra": 0.08, "pearl": 0.05},
+      "sigma": 0.5,
+      "status": "作者可改：失足下落预测摔伤 ≥ 当前血量 10% 时的自救做法基础权重 w（docs/AC.md AC-FALL-4..7、AC-WEIGHT-1..3）。每兵出兵时各做法再乘一个对数正态倍数（中位 1、sigma 如上；assign/DescendDraw 用另一条随机流抽，写成 fallRescue.unit.<做法>，不改别的习惯的抽签）；选的时候去掉身上没有 / 此刻用不了的做法再归一。steer = 空中按 WASD 拐进附近的水，water = 落地前放水桶再收回，block = 落地前在落点放史莱姆块 / 干草块 / 蜘蛛网，wind = 落地前朝下扔风弹，elytra = 空中穿鞘翅滑翔，pearl = 朝下扔珍珠。基础权重按代价从低到高排（不花东西、不掉血的在前），AI 助手代定 10-28，待作者定"
+    },
+    "voidRescue": {
+      "w": {"elytra": 0.6, "pearl": 0.4},
+      "sigma": 0.5,
+      "evidence": "作者 10-30「很多被扫飞但是没有用珍珠自救掉进了虚空」「我觉得用鞘翅的起码要会飞上来自救吧」",
+      "status": "作者可改：虚空坠落（AC-END-1）时两种做法都可用的基础权重 w（docs/AC.md AC-END-2）。每兵出兵时各乘一个对数正态倍数（中位 1、sigma 如上；assign/DescendDraw 同一条随机流在 fallRescue 之后追加，写成 voidRescue.unit.<做法>）；选的时候去掉此刻用不了的（鞘翅：烟花不够又滑不回去；珍珠：解不出落在可站地面顶面的弹道）再归一。基础权重 AI 助手代定 10-30（鞘翅加烟花飞回去不掉血，珍珠掉 5 血），待作者定"
+    },
+    "airEat": {
+      "glide": 0.8,
+      "draw": {"glide": {"dist": "beta", "a": 8, "b": 2}},
+      "evidence": "作者 10-29「我喜欢风爆鞘翅空中吃食物或者烟花鞘翅空中吃食物」",
+      "status": "0.8.0 part 5（AC-AIREAT-1）：每兵一条，GaitDraw 末尾追加。= 要吃回血时选「穿鞘翅边滑边吃」的偏好：AirEscape 两种都能用时鞘翅的权重 = airEscape.glide × glide、珍珠 = airEscape.pearl × (1 − glide)（有这条习惯时取代原来的 × 档位 (1 + tier) / 4，档位不进偏好；基础权重仍是作者可改的 airEscape）；≥ 0.5 的兵滑翔中也能开始回血吃（Eat.ready 原来滑翔中不吃）。Beta(8, 2)：均值 0.8，2% 的兵 < 0.5（作者偏好高，人群分散；分布 AI 助手代定）"
+    },
+    "chainDive": {
+      "directH": 8,
+      "draw": {"directH": {"dist": "lognormal", "median": 8, "sigma": 0.2}},
+      "evidence": "作者 10-29「烟花的话太矮的话可能会向上拉升做二段式，高的话会俯冲」",
+      "status": "0.8.0 part 5（AC-BOUNCE-2）：每兵一条，GaitDraw 末尾追加（airEat 之后）。砸后再起飞展开时高出目标脚下 ≥ directH 直接第二段俯冲，否则（有烟花）走两段式爬升。档 3 不读（几何下限 8.1）；中位 8 = 档 3 的几何值、σ 0.2 AI 助手代定（作者砸后序列的阈值没量）"
+    },
+    "elytraSpear": {
+      "use": 0.3,
+      "above": 2,
+      "holdEta": 16,
+      "rocketBelow": 1.2,
+      "leadErr": 0,
+      "secondPass": 0.5,
+      "interceptGain": 6,
+      "draw": {
+        "use": {"dist": "beta", "a": 2, "b": 4},
+        "above": {"dist": "uniform", "lo": 1, "hi": 3.5},
+        "holdEta": {"dist": "normal", "mu": 16, "sd": 3, "lo": 10, "hi": 26},
+        "rocketBelow": {"dist": "uniform", "lo": 0.9, "hi": 1.4},
+        "leadErr": {"dist": "normal", "mu": 0, "sd": 0.15, "lo": -0.4, "hi": 0.4},
+        "secondPass": {"dist": "beta", "a": 2, "b": 2},
+        "interceptGain": {"dist": "lognormal", "median": 6, "sigma": 0.3}
+      },
+      "evidence": "作者 11-15「烟花鞘翅+矛右键」「不要 spear lunge 要长按右键那种打法」「矛兵特别克制鞘翅重锤」；没有真人长按冲锋录像可量",
+      "status": "每兵一组，GaitDraw 末尾追加（各项独立随机流，原有抽值不变）。use = 锤兵空战组里烟花矛的份额（同 lunge.use 量级）；above = 爬到猎物眼高之上几格再进场；holdEta = 离接触几 tick 开始按住右键（下界合金矛 delay 8 tick，档 1 每趟再加 N(0, 3)）；rocketBelow = 进场水平速度低于它（格/tick）补烟花；leadErr = 提前量比例误差（档 3 不读）；secondPass = 再来一趟的概率（最多 2 趟）；interceptGain = 看到鞘翅锤手时权重倍数。分布全为 AI 助手代定（docs/design/elytra_spear_1115.md）"
+    },
+    "glideStyle": {
+      "levelPitch": 3,
+      "climbPitch": 15,
+      "divePitch": 15,
+      "wander": 0,
+      "draw": {
+        "levelPitch": {"dist": "normal", "mu": 3, "sd": 2.5, "lo": -2, "hi": 9},
+        "climbPitch": {"dist": "uniform", "lo": 10, "hi": 24},
+        "divePitch": {"dist": "uniform", "lo": 9, "hi": 22},
+        "wander": {"dist": "uniform", "lo": 0.5, "hi": 3}
+      },
+      "evidence": "作者 11-15 晚「鞘翅角度比较单调」；录像 2026-11-15T15_18_29：普通兵 43 段滑翔的俯仰中位四分位全是 3°（NetPilot 巡航写死 3 / 15 / −15）",
+      "status": "每兵一组，GaitDraw 末尾追加（按键各自的随机流，原有抽值不变）。平飞角、往上 / 往下的角与慢晃幅度的分布 AI 助手代定（没有真人滑翔录像可量），进场落地那段仍按推演（pitchFor），不受这里影响；-Dplayerecho.glideStyle=false 回到固定值"
+    },
+    "maceDef": {
+      "draw": {
+        "height": {"dist": "uniform", "lo": 3, "hi": 6},
+        "near": {"dist": "uniform", "lo": 3, "hi": 6},
+        "mainTotemUse": {"dist": "zeroInflatedBeta", "p0": 0.3, "a": 4, "b": 2},
+        "lateness": {"dist": "uniform", "lo": 0, "hi": 3, "int": true}
+      },
+      "response": {"sidestep": 0.50, "shield": 0.35, "cover": 0.15, "web": 0.55, "landingWeb": 0.50},
+      "web": {"roofBonus": 1.0, "distanceCost": 0.5, "preferredRange": 4.5, "counterGain": 0.25},
+      "evidence": "design/mace_defence_drift_design.md A6；response = 应对的基础权重（侧闪 / 盾 / 顶棚沿用 S07，自网和落点网按时间余量及反打收益加权，无录像，可改），× ChoiceDraw 每兵倍数 LogNormal(1, itemSigma 0.5)（choiceJitter.items 末尾追加 maceDef.response）× 战中漂移，缺盾 / 不可行项去掉再归一；cover（顶棚）v1 未实现、恒不可行；height / near = SITUATIONS S07 的 maceHeight / maceNear U[3, 6]（S07 未实现，此处是唯一定义）",
+      "status": "0.8.0 part 7（AC-MDEF-10）：GaitDraw 末尾追加（chainDive 之后）。mainTotemUse 只对 offhand.default ∈ {shield, mixed} 的兵生效，totem 兵由 DefenceDraw 写 0；lateness 只影响档 2 侧闪起步；tier.maceDefence 走统一继承链（param_layers §2.1）。全部临时设计值，无作者防锤数据"
+    },
+    "drift": {
+      "draw": {
+        "kOn": {"dist": "bernoulli", "p": 0},
+        "kMag": {"dist": "lognormal", "median": 0.6, "sigma": 0.5, "lo": 0, "hi": 1.5},
+        "tau": {"dist": "uniform", "lo": 100, "hi": 300, "int": true}
+      },
+      "tags": {
+        "engage": {
+          "sprintHit": 0.5,
+          "critTiming": 0.5,
+          "hitSelect": 0,
+          "kbDisplacement": 0.3,
+          "hitBait": -0.3,
+          "keepRange": -0.6,
+          "axeBreak": 0,
+          "backstab": 0.3
+        },
+        "approach": {"pursue": 1, "lungeSwap_approach": 1, "keepRange": -1},
+        "chase": {"pursue": 1, "lungeSwap_chase": 1, "pearlThrow_chase": 1},
+        "maceDef": {"sidestep": 0.3, "shield": -0.3, "cover": -0.5}
+      },
+      "evidence": "design/mace_defence_drift_design.md B3 / B4；结构借 VexBot ADAPTIVE（只借思路）",
+      "status": "12-07 关闭（作者试玩「我感觉打法漂移没啥必要好像，这让 wemmbu 显得很怂」）：kOn p 0.75 → 0，全员 k = 0（StyleDrift k = 0 逐位不变），代码、tags 与各兵种 kMag 覆盖（锤兵减半，design/s2c_single_view.md:351）保留，开回 = p 改回 0.75。原设计：0.8.0 part 7（AC-DRIFT-*）：GaitDraw 末尾追加（maceDef 之后）。k = kOn × kMag（DefenceDraw 写 drift.k：开启时 P(0) = 0.25，非零部分 LogNormal 中位 0.6、σ 0.5、截 [0, 1.5]）；tau U_int[100, 300]；tier.drift 走统一继承链（只影响对手血估计 Ĥ 的质量，k 是性格不随档）。tags = 候选的进攻标签（候选名里的 ':' 写成 '_'；缺省 0 = 不漂移）：只在被决策点读到的表里生效（v1：engage、maceDef；approach / chase 表现在没有代码读，keepRange 不在 engage 表里，这两处标签暂不起作用）。全部临时设计值（AI 助手代定），无真人『战况 → 打法』测量"
+    },
+    "compose": {
+      "march": {
+        "draw": {
+          "glanceGap": {"dist": "uniform", "lo": 40, "hi": 120},
+          "yawSd": {"dist": "uniform", "lo": 15, "hi": 35},
+          "mateShare": {"dist": "beta", "a": 2, "b": 5},
+          "walkHop": {"dist": "zeroInflatedLognormal", "p0": 0.5, "median": 1.5, "sigma": 0.8, "lo": 0, "hi": 8},
+          "microTurn": {"dist": "lognormal", "median": 8, "sigma": 0.35, "lo": 4, "hi": 15},
+          "microTurnPeriod": {"dist": "uniform", "lo": 10, "hi": 30}
+        },
+        "glanceGap": 80,
+        "yawSd": 25,
+        "mateShare": 0.25,
+        "walkHop": 0,
+        "microTurn": 8,
+        "microTurnPeriod": 20,
+        "backwalkP": 0.03,
+        "backwalkMin": 40,
+        "backwalkMax": 80,
+        "evidence": "作者空闲（实为赶路）环顾 0.21、幅度 9.7°（n = 44,317 tick，replay_2026-10-26d §6）；慢走起跳 2.9 次 / 100 着地 tick（534 / 18,268，replay_2026-10-26b §9）",
+        "status": "0.8.0 part 10（AC-COMP-1 / 3，design/compose_4w_design.md §3 F1 / F2、§7）：GaitDraw 末尾追加（bridgeLadder 之后）。glanceGap = 行军换视线间隔中位（tick，单次 LogNormal(中位, 0.6)）、yawSd = 相对看路朝向的偏航标准差（截到档位 maxOffset 30 / 45 / 60 / 60°）、mateShare = 换视线时看队友的概率、walkHop = 走路时每 100 着地 tick 单跳次数（50% 的兵 0）。全部 AI 助手代定。R6-4（作者 11-06「加真人式微转向」「行军加一个 3% 概率朝后看倒着往前走几秒」，ComposeDrive 行军段 MarchTurn）：microTurn = 微转向幅度（度，LogNormal 中位 8、σ 0.35 截 [4, 15]）、microTurnPeriod = 漂开—修正一个来回的周期（tick，U(10, 30)），每半周期换到行进方向另一侧、偏角 = 幅度 × U(0.6, 1)（11-06 校准：首版中位 6、σ 0.4 截 [2, 15]、U(0.3, 1)、周期 U(15, 45) 时 r6c 实测 AC-COMP-1 ① 0.119 没动——换边多在 aim throwDeg 10° 以下、每半周期只 1 tick 计入，看路自由只占移动 tick 约 21%）；backwalkP = 倒走概率，口径 = 行军看路自由且安全（TravelDrift 门）的 tick 每攒满 20 个（1 秒）判一次，0.03 = 作者原话的 3% 按每秒计；backwalkMin / Max = 每次倒走 tick 数 U[40, 80]（2–4 秒）。幅度中位 8、σ 0.35、周期、按每秒计、时长均为 AI 助手代定（11-06），AC-COMP-1 ① 以作者录像 0.21 校准"
+      },
+      "lull": {
+        "draw": {
+          "sneak": {"dist": "zeroInflatedLognormal", "p0": 0.25, "median": 3.5, "sigma": 0.7},
+          "hotbar": {"dist": "zeroInflatedLognormal", "p0": 0.3, "median": 6, "sigma": 0.8}
+        },
+        "sneak": 0,
+        "hotbar": 0,
+        "evidence": "作者对峙间隙潜行按下 3.07 次/分（n = 59）、换手持物 11.0 次/分（211），其他真人 2.86 / 13.6（scratchpad lull_rates_1029.md，外服录像，lull = 最近玩家 3–8 格、40 tick 无交手）；间隙原地跳 1.3 ≈ 空闲 1.1，不加跳",
+        "status": "0.8.0 part 10（AC-COMP-4，design §3 F3、§7 第 4 条）：GaitDraw 末尾追加（compose.march 之后）。sneak = 间隙潜行按下次数 / 分（单次 LogNormal(3, 0.4) 截 [1, 6] tick），hotbar = 间隙滚格串数 / 分（每串 1 + LogNormal(1.5, 0.6) 格，滚完或间隙结束切回主武器；间隙段短、串常被截断，中位取 6）。潜行人群均值约 3.3 次/分、换格约 8 次/分（AC-COMP-4 单元；档 2 锚 = 作者 3.07 / 11.0）；分布形状 AI 助手代定"
+      }
+    },
+    "bridgeLadder": {
+      "draw": {
+        "u": {"dist": "uniform", "lo": 0, "hi": 1},
+        "mHold": {"dist": "lognormal", "median": 1, "sigma": 0.5, "lo": 0.05, "hi": 5},
+        "mDiagHold": {"dist": "lognormal", "median": 1, "sigma": 0.5, "lo": 0.05, "hi": 5},
+        "mNinja": {"dist": "lognormal", "median": 1, "sigma": 0.5, "lo": 0.05, "hi": 5},
+        "mDiagNinja": {"dist": "lognormal", "median": 1, "sigma": 0.5, "lo": 0.05, "hi": 5},
+        "diagPitch": {"dist": "normal", "mu": 76, "sd": 1.5, "lo": 73, "hi": 79},
+        "diagYaw": {"dist": "normal", "mu": 45, "sd": 3, "lo": 38, "hi": 52},
+        "diagLeft": {"dist": "bernoulli", "p": 0.5}
+      },
+      "base": {"hold": 0.85, "diagHold": 0.15, "ninja": 1.2, "diagNinja": 0.6},
+      "evidence": "design/bridge_ladder_design.md §2–§3（仿真 tools/sim/bridge/ladder.py）；作者搭路录像 n = 0（design/owner_bridging_1029.md），档 2 一行是占位",
+      "status": "0.8.0 part 9（AC-BRIDGE-7..11，AI 助手代定）：GaitDraw 末尾追加（drift 之后），原有抽值逐项不变。tier.bridge 走统一继承链（param_layers §2.1，NULL 下限 1）；技巧 = base × 每兵倍数 m* 在本档允许的技巧里归一后按 u 取（档 1 hold / diagHold，档 2 再加 ninja，档 3 完美体只留 ninja / diagNinja）；正后退俯仰用 bridgeRun.pitch（hold 截 [77.5, 86]、ninja 截 [78, 82]），斜向用 diagPitch / diagYaw，diagLeft 定偏左还是偏右"
+    },
+    "escapeCourse": {
+      "side": {"perUnit": {"dist": "uniform", "lo": -1, "hi": 1}},
+      "climb": {"perUnit": {"dist": "uniform", "lo": 0, "hi": 2}}
+    },
+    "airEscape": {
+      "glide": {"value": 0.6},
+      "pearl": {"value": 0.4},
+      "status": "作者可改：锤兵残血空中逃生选鞘翅滑走还是扔珍珠的基础权重（再乘档位 (1 + tier) / 4，去掉用不了的归一；AC-WEIGHT-1..3）。0.6 / 0.4 = 0.7.3 之前写在代码里的默认值，行为不变"
+    },
+    "offhand": {
+      "default": {
+        "perUnit": {"dist": "categorical", "p": {"shield": 0.4, "totem": 0.3, "mixed": 0.3}},
+        "evidence": "作者 2026-10-26：副手放什么、何时换是每兵习惯，不是拟人缺陷；作者自己的份额只是一个人的习惯，不作目标，三种都要抽得到",
+        "status": "临时设计值（SKILLS §3.7.4），S3 按录像测"
+      },
+      "totemAt": {
+        "perUnit": {"dist": "normal", "mu": 9, "sd": 1.5, "lo": 5, "hi": 12},
+        "evidence": "换图腾的 HUD 血量（含吸收）线；作者空 → 图腾的触发之一是 HP ≤ 10 且对手 ≤ 8 格（replay_2026-10-26b §9，20 / 147 次）；legacy 原为固定 6",
+        "status": "临时设计值（SKILLS §3.7.4），S3 按录像测"
+      },
+      "mixedEngage": {"value": 8, "status": "mixed 习惯在目标这么近时副手放盾，否则图腾；8 格取作者空 → 盾的主要情境（对手 ≤ 8 格，14 / 26 次，replay_2026-10-26b §9）"},
+      "riptide": {"value": 0, "status": "雨天/涉水时副手常驻激流三叉戟的偏好（Jaden_MAN 与 Wraith 三叉戟重锤开，默认 0 不影响其余兵）"}
+    },
+    "buildYield": {
+      "draw": {
+        "gap": {"dist": "normal", "mu": 1.6, "sd": 0.25, "lo": 1.2, "hi": 2.2},
+        "evidence": "作者 10-30「搭方块时人挤人」；无录像依据，间距按碰撞箱宽 0.6 + 原版互推半径留一格余量",
+        "status": "临时设计值（AI 助手代定，0.8.1，AC-BRIDGE-13）：assign/GaitDraw 末尾追加；移动方向朝着正在搭的自己人且水平距离小于 gap 时这一 tick 不按移动键"
+      },
+      "gap": 1.6
+    },
+    "portalFollow": {
+      "draw": {
+        "radius": {"dist": "lognormal", "median": 48, "sigma": 0.3, "lo": 24, "hi": 96},
+        "delayK": {"dist": "lognormal", "median": 1.0, "sigma": 0.3, "lo": 0.5, "hi": 2.0},
+        "evidence": "作者 10-30「做，跟过门」；无录像依据",
+        "status": "临时设计值（AI 助手代定，0.8.2，AC-PORTAL-1；PORTALFAST1213 作者 12-13 选粉丝版：radius 中位 24→48、延迟档基值 30/20/8→10/6/3 tick）：assign/GaitDraw 末尾追加；radius = 首领过门时离门多远以内跟，delayK = 出发延迟档基值的每兵倍数（PortalFollow.delay）"
+      },
+      "radius": 48,
+      "delayK": 1.0
+    },
+    "free": {
+      "draw": {
+        "roamRadius": {"dist": "lognormal", "median": 20, "sigma": 0.5, "lo": 4, "hi": 48},
+        "evidence": "作者 10-31「驻守和自由活动我感觉差不多，毕竟自由活动没几个人跑到远处（建议增加）」；无录像依据",
+        "status": "临时设计值（AI 助手代定，AC-CMD-6）：assign/GaitDraw 末尾追加；自由活动时漫步目的地在中心周围这个半径内任取（FreeRoam）。是性格不是本事，不受档位影响；阵营 habitSpread 照乘"
+      },
+      "roamRadius": 20
+    },
+    "file": {
+      "stillSpeed": 0.03,
+      "stillPatience": 20,
+      "evidence": "first_principles_1104 S2-4（A7）：窄地同向跟随，前车水平速度 ≤ stillSpeed（格/tick）且自己不在排队算静止；静止满 stillPatience tick 不再等，宽 ≥ 2 格侧挪，否则照走（原版推挤）",
+      "status": "设计值（AI 助手 11-04 定，档 3 先给最强值）；每兵分布与熟练度档待录像校准"
+    },
+    "supply": {
+      "recoverRange": 24,
+      "abandonPatience": 400,
+      "walkTicks": {"perUnit": {"dist": "lognormal", "median": 4.65, "sigma": 0.15, "lo": 3.5, "hi": 6.5}, "evidence": "SA1210 §3：走一格去现成箱子的代价（tick，约 4.3 格/秒走路）；与 ownTripTicks 75 的平衡点 = 作者 11-16 的 16 格", "status": "设计值（AI 助手 12-10），每兵偏好待录像校准"},
+      "ownTripTicks": {"perUnit": {"dist": "lognormal", "median": 75, "sigma": 0.25, "lo": 40, "hi": 140}, "evidence": "SA1210 §3：自己放、开、敲、捡一趟的代价（tick），按 tier.reaction 缩放：×(1 + (2 − 档) / 6)", "status": "设计值（AI 助手 12-10）"},
+      "combatWalk": 2.67,
+      "allyUse": {"perUnit": {"dist": "lognormal", "median": 0.5, "sigma": 0.4, "lo": 0.1, "hi": 2.0}, "evidence": "SA1210 §3：留下自己放的末影箱，16 格内每名队友的用处（ItemValue 价值单位）", "status": "设计值（AI 助手 12-10）"},
+      "returnGain": {"perUnit": {"dist": "lognormal", "median": 1.0, "sigma": 0.4, "lo": 0.2, "hi": 3.0}, "evidence": "SA1210 §3：最近 fightWindow tick 在这里交过战（还会回来）留下末影箱的价值", "status": "设计值（AI 助手 12-10）"},
+      "fightWindow": 600,
+      "breakTicks": 60,
+      "tickValue": 0.01,
+      "stashWeight": {"perUnit": {"dist": "lognormal", "median": 0.5, "sigma": 0.4, "lo": 0.1, "hi": 1.5}, "evidence": "SA1210 §4：不缺、捡了存进末影箱的掉落物的拾取效用权重（缺的 = 1）", "status": "设计值（AI 助手 12-10）"},
+      "stashBelow": 3,
+      "invisValue": {"value": 15, "evidence": "SA1210 §9：续隐身的兵（invisibility.renew > 0）长效隐身喷溅的边际值起点（ItemValue，与图腾 14 同量级、高于方块 / 杂物）和满值件数（同 pickupNeeded want.POTION）；不续的兵按普通药水算", "status": "设计值（AI 助手 12-10）"},
+      "invisKeep": 6,
+      "evidence": "first_principles_1104 S2-5（H1）：盒子在 recoverRange 格内、且不是跟随中首领已离盒超过 recoverRange 才回收；前提失效的暂离超过 abandonPatience tick 只放弃这一个补给任务",
+      "status": "设计值（AI 助手 11-04 定，档 3 先给最强值）；每兵分布与熟练度档待录像校准"
+    },
+    "realism": {
+      "draw": {
+        "routeJitter": {
+          "dist": "uniform",
+          "lo": 0,
+          "hi": 0.6
+        },
+        "pillarRestK": {
+          "dist": "lognormal",
+          "median": 1.0,
+          "sigma": 0.5,
+          "lo": 0.3,
+          "hi": 3.0
+        },
+        "queuePatience": {
+          "dist": "lognormal",
+          "median": 1.0,
+          "sigma": 0.5,
+          "lo": 0.3,
+          "hi": 3.0
+        },
+        "queueGap": {
+          "dist": "uniform",
+          "lo": 3.0,
+          "hi": 4.5
+        }
+      },
+      "routeJitter": 0.3,
+      "pillarRestK": 1.0,
+      "queuePatience": 1.0,
+      "queueGap": 3.5,
+      "pillarRestByTier": [
+        8,
+        6,
+        4,
+        0
+      ],
+      "evidence": "复用 realism_pass_1 的路线与搭建节奏先验；本批不增加起步延迟或低档危险失误。",
+      "status": "占位分布（design/nav_build_mining_pass.md）：每兵固定路线偏好、桥头耐心和安全站距；垫柱间歇按 bridge 档位缩短，档 3 为 0。尚未按真人录像校准。"
+    },
+    "build": {
+      "draw": {
+        "blockSaving": {"dist": "lognormal", "median": 1.0, "sigma": 0.4, "lo": 0.4, "hi": 2.5},
+        "climbBias": {"dist": "lognormal", "median": 1.0, "sigma": 0.35, "lo": 0.5, "hi": 2.0},
+        "digVsDetour": {"dist": "lognormal", "median": 1.0, "sigma": 0.5, "lo": 0.3, "hi": 3.0},
+        "sneakFrom": {"dist": "uniform", "lo": 0.65, "hi": 1.5},
+        "fallRisk": {"dist": "uniform", "lo": 0.6, "hi": 1.0},
+        "parkour": {"dist": "zeroInflatedBeta", "p0": 0.15, "a": 4, "b": 2},
+        "stuckDigTicks": {"dist": "uniform", "lo": 60, "hi": 100},
+        "evidence": "无录像依据：Baritone 把放块 / 挖块罚分、潜行、摔落上限做成全局常数（docs/research/baritone_notes.md §1），我们按 ROADMAP §7 第 6 条做成每兵习惯：抠方块与随手垫、先爬成阶梯与先平搭、肯挖与宁可绕、潜行到边的早晚、肯吃多少摔落伤害",
+        "status": "临时设计值（AI 助手代定，0.7.2）：assign/GaitDraw 的独立随机流抽（NODES 末尾追加，不改已有抽签）；blockSaving 乘放块罚分，climbBias 乘垫高 / 阶梯的放块罚分，digVsDetour 乘挖块罚分，sneakFrom = 搭路时离边多远开始潜行（格），fallRisk 乘跳下规则平时的伤害上限 damageFrac（只往下乘：作者 10-26 定的 10% 是上限，有人更怕摔、没人更敢跳；紧急规则不变）；parkour = 肯不肯疾跑跳过 2–4 格的坑（4x，作者 10-28；0 = 从不跳，15% 的兵；< 0.1 不跳（Moves.PARKOUR_MIN），坑底会摔伤的深坑不另设门槛（11-20 取消原来的 ≥ 0.5），罚分 4 + 40 × (1 − 意愿) tick、深坑 × 3、4 格坑另加 Moves.GAP4_RISK）；stuckDigTicks = 卡住兜底（D，作者 11-08「每兵 3–5 秒」）：往目的地走却找不到路 / 没进展多少 tick 后朝目的地挖开一步（Navigator.stuckDig，NAVIGATION §6）；物理耗时不进习惯"
+      },
+      "blockSaving": 1.0,
+      "climbBias": 1.0,
+      "digVsDetour": 1.0,
+      "sneakFrom": 0.8,
+      "fallRisk": 1.0,
+      "parkour": 0.6,
+      "stuckDigTicks": 80
+    },
+    "encircle": {
+      "draw": {
+        "use": {"dist": "zeroInflatedBeta", "p0": 0.15, "a": 3, "b": 2},
+        "hold": {"dist": "beta", "a": 2, "b": 2},
+        "evidence": "作者 10-27「士兵尽量能包围人多的时候，而不是一直追着」「各自按习惯 × 熟练度决定占位还是直接冲」；无群战录像份额",
+        "status": "临时设计值（AI 助手代定，0.7.7，4l，docs/COLLAB.md §12）：assign/GaitDraw 的独立随机流（NODES 末尾追加）；use = 人数占优时第 k ≥ 1 个到的兵去占方位的概率，再乘 sprintHit 的熟练度系数截到 1（15% 的兵从不去，其余 Beta(3, 2) 均值 0.6）；hold = 占了方位后停在方位点等（否则绕到方位附近直接冲）"
+      },
+      "use": 0,
+      "hold": 0
+    },
+    "threshold": {
+      "sigma": 0.15,
+      "groups": {"gap": ["gapGate.near", "gapGate.far", "eatInterrupt.dist"], "surround": ["surround.inner", "surround.outer"], "pearl": ["escapePearl.near"], "critDelay": {"sigma": 0.1, "paths": ["crit.delayScale"]}, "emptyCare": {"sigma": 0.4, "paths": ["escape.emptyCare"]}, "splashSettle": {"sigma": 0.3, "paths": ["splash.settle"]}, "menuBan": {"sigma": 0.3, "paths": ["menu.blockBan"]}, "retreat": ["retreat.patience"], "knock": {"sigma": 0.2, "paths": ["knock.turnTicks", "knock.lateStep"]}},
+      "evidence": "作者 10-31 Q5「改」：AC 写死的三个阈值改成每兵数值习惯，中心 = 现行值；σ 0.15 AI 助手代定；成对阈值共用一个倍数（10-31 审计 #9）；吃到一半放下的距离 eatInterrupt.dist 是同一条规则的另一面（敌人太近不吃），用本兵的近门：同组同倍数、中心同为 3.5（协调者 10-31 裁决，不是第四个阈值）",
+      "status": "param_layers §6、I16：每组一个倍数 LogNormal(中位 1, habitSpread × sigma)，组内各阈值 = 中心 × 倍数；每组一条独立随机流（assign/ThresholdDraw）。critDelay 组（0.8.3 第 6b 步）不是阈值：暴击出手时刻 = 档表 cooldownDelay 抽值 × crit.delayScale，每兵 LogNormal(1, 0.10 × habitSpread)（tier_table_mapping 协调者裁决 #1，σ AI 助手代定）"
+    },
+    "gapGate": {"near": 3.5, "far": 6, "status": "Sustain 开吃空档（AC-C6-3）：目标在 far 外，或在 near 外且正被击退才开吃；每兵 × threshold.groups.gap 的倍数"},
+    "knock": {
+      "edge": {
+        "value": 2.9,
+        "atom": "sprintReset",
+        "byTier": [
+          {"dist": "normal", "mu": 2.4, "sd": 0.2, "lo": 2.0, "hi": 2.9},
+          {"dist": "normal", "mu": 2.6, "sd": 0.15, "lo": 2.3, "hi": 2.95},
+          {"dist": "normal", "mu": 2.75, "sd": 0.1, "lo": 2.5, "hi": 3.0},
+          {"dist": "normal", "mu": 2.9, "sd": 0.05, "lo": 2.75, "hi": 3.0}
+        ],
+        "evidence": "作者 11-06「连续击退重要的在于控距」「冷却好就在触及边缘出手」、冲突裁决「击退流按边缘，暴击流按录像」；高档兵更贴边缘、低档更近（作者选择题）。无录像数据（8 人录像的出手距离中位 1.47–2.53 是混合打法，按作者裁决不用于击退流）",
+        "status": "代定（R4-10，design/v3_fixes_1105.md）：击退流（sprintHit 被选中时）出手的触及边缘，眼→碰撞箱口径（与原版触及 3.0 同口径）。每兵按 tier.<atom>（= sprintReset）的档取 byTier[档]（档 3 N(2.9, 0.05)[2.75, 3.0]、档 2 N(2.75, 0.1)[2.5, 3.0]、档 1 N(2.6, 0.15)[2.3, 2.95]、档 0 N(2.4, 0.2)[2.0, 2.9]），浮点档在相邻两档的 mu / sd / lo / hi 间线性插值；assign/KnockEdgeDraw 在抽签链最后用自己的随机流抽（不改已有习惯的抽值），value 2.9 是抽签前的占位值"
+      },
+      "waitMargin": {
+        "perUnit": {"dist": "uniform", "lo": 0.3, "hi": 0.6},
+        "evidence": "作者 11-06 裁决：冷却没好时停在触及外一点等、不往前凑",
+        "status": "代定（R4-10）：等待圈 = knock.edge + waitMargin（眼→碰撞箱，触及外），冷却没到出手点时站在圈上前后微调不越过；每兵一次，不按档"
+      },
+      "pref": 1, "turnTicks": 2, "lateStep": 1, "jumps": 4, "away": 8, "gain": 5, "patience": 60, "approachTicks": 20, "status": "疾跑击退 + 跑跳拉开（SprintKnockbackGap，brain_v3_target §9，作者 11-05，v3_contracts §6 M5-A）：编码子代理 11-05 夜初值，待校准。pref = 做法偏好（兜底层 1，同层没有别的做法，固定 1 不抽签）；turnTicks = 档 3 打出后转身背离用的 tick（每低一档 × 1.5），lateStep = 落地后再起跳每低一档晚的 tick（档 3 落地即跳），两项每兵 × threshold.groups.knock 的倍数（独立随机流）；jumps = 最多跑跳次数；away = 离敌人这么远算拉开（> enemyNear 的 6 格，避险随之消退）；gain = 跳完时比开始多拉开这么多也算成功（§9 验收 ≥ 5 格）；patience / approachTicks = 整段与接近的时限", "evidence": "无录像数据：转身与连跳节奏没有测量（作者原话只给了动作顺序）；档 3 的 2 tick 转身 = 约 90°/tick 的快速转身，落地即跳 = 按住空格的连跳"},
+    "retreat": {"patience": 20, "status": "残血拉开（RetreatGap，first_principles_1104 S2-1 A2）：HEAL 且没有开吃窗口时拉开距离，patience tick 内距离没增加 = 这次拉开失败，回近战打一轮再试；中心 20 tick AI 助手定（11-04），每兵 × threshold.groups.retreat 的倍数（独立随机流）"},
+    "surround": {"inner": 4, "outer": 6, "status": "被围（WindPearlEscape.surrounded）：outer 内看得见的敌人 ≥ 2 且 inner 内 ≥ 1；每兵 × threshold.groups.surround 的倍数"},
+    "escapePearl": {
+      "draw": {
+        "use": {"dist": "zeroInflatedBeta", "p0": 0.3, "a": 2, "b": 2},
+        "evidence": "地图 Wemmbu / LettuceK 残血先珍珠后吃（research/lawfight_npcs.md §3.5）；作者 10-27 被围时风弹 → 空中珍珠 → 吃；无士兵群战录像份额",
+        "status": "临时设计值（AI 助手代定，0.7.8，TODO 4g，AC-PE-1）：assign/GaitDraw 末尾追加；use = 每段残血里掷中就珍珠拉开再吃（30% 的兵从不这样做，其余 Beta(2, 2) 均值 0.5）"
+      },
+      "use": 0,
+      "near": 6
+    },
+    "escape": {
+      "draw": {
+        "pearlDist": {"dist": "uniform", "lo": 24, "hi": 34},
+        "windLunge": {"dist": "zeroInflatedBeta", "p0": 0.5, "a": 2, "b": 3},
+        "side": {"dist": "beta", "a": 2, "b": 8},
+        "walkAway": {"dist": "beta", "a": 8, "b": 2},
+        "eatSwap": {"dist": "uniform", "lo": 5, "hi": 7, "int": true},
+        "eatGap": {"dist": "uniform", "lo": 2, "hi": 3, "int": true},
+        "evidence": "地图 Wemmbu / LettuceK 逃生珍珠偏航 +110°、俯仰 -4°（research/lawfight_npcs.md §3.5），原版弹道平地落在 20.9 格外；作者 10-27「扔的有点近」",
+        "status": "临时设计值（AI 助手代定，0.7.9，TODO 4s①②，AC-PE-5 / AC-WL-1）：assign/GaitDraw 末尾追加；pearlDist = 逃生珍珠想要的落点距离（格，U[24, 34]，作者录像 2026-10-29T06_21_05 出手点 → 落点中位 27.6、落点离最近敌中位 30.9，owner_spear_mace_1029.md §4）；side = 扔向选侧后 110° 的份额（均值 0.2，作者正背向为主 5 / 9）；walkAway = 落地后背对敌人走着吃的份额（均值 0.8，作者 10-29 更正）；eatSwap / eatGap = 出手到切苹果 / 切苹果到开吃（作者 5–7 / 8–10 tick）；windLunge = 逃生入口里选风弹长矛的份额（50% 的兵从不选，其余 Beta(2, 3) 均值 0.4）"
+      },
+      "emptyCare": 1,
+      "emptyCareTier": [0.5, 1.5, 3, 6],
+      "turnTie": 1,
+      "turnMargin": 6,
+      "turnWaitCap": 30,
+      "status": "逃生珍珠扔向与放弃时限（AC-PE-4；作者 10-31「扔珍珠哪个角度都可以其实，找少人的地方扔就行」，协调者 10-31 裁决；数值全部 AI 助手代定）：每 20° 一个扔向、落点要安全（离敌 ≥ MIN_AWAY + 2，挑不到退到 MIN_AWAY），权重 = exp(−β · 该方向两侧 45° 内的敌人密度 − turnTie · 要转的角度 / 90)，每名敌人记 1 / (1 + 距离 / 8)；β = emptyCare × emptyCareTier[本兵 pearlThrow 档，插值]——emptyCare 中心 1、每兵 × LogNormal(1, 0.4 × habitSpread)（assign/ThresholdDraw 的 emptyCare 组，独立随机流），档 3 × 6 稳定挑最空的方向、档 0–1 × 0.5–1.5 更随意；turnTie 只在几个方向差不多空时决定（不为一样空的方向转 180°）。RISE / PEARL 段放弃时限 = 本兵转到扔向要的 tick（AimModel 主运动时长，同 BotUnit.aimModel 的参数）+ turnMargin，不低于原来的 15 / 20 tick，不高于 turnWaitCap。escape.draw.side（原侧后 110° 份额）0.8.3 起没有代码读，抽签照留（删了会移动 GaitDraw 的随机流）"
+    },
+    "windLunge": {
+      "draw": {
+        "entry": {"dist": "zeroInflatedBeta", "p0": 0.4, "a": 2, "b": 4},
+        "spearAt": {"dist": "uniform", "lo": 5, "hi": 13, "int": true},
+        "backAt": {"dist": "uniform", "lo": 1, "hi": 2, "int": true},
+        "pitch": {"dist": "uniform", "lo": 11, "hi": 29},
+        "twice": {"dist": "beta", "a": 4, "b": 6},
+        "evidence": "作者录像 2026-10-29T06_21_05（research/owner_spear_mace_1029.md §2.4，换矛突进 n = 15）：风爆 → 出手 5 / 14 / 25 tick（进场 5–12）、pitch 11 / 18 / 29°、出手 → 切回 1 / 1 / 2 tick、逃离两连发 4 对间隔 8 tick；via = 起跳方式 WeightedChoice 基础权重（作者 10-29：没风弹普通跳也行）",
+        "status": "临时设计值（AI 助手代定，0.7.9，TODO 4s②③，AC-WL-2）：assign/GaitDraw 末尾追加；作者录像 2026-10-29T06_21_05 的逐帧带量出后换数"
+      },
+      "entryMin": 7,
+      "entryMax": 16,
+      "via": {"wind": 0.85, "jump": 0.15}
+    },
+    "edgeSneak": {
+      "draw": {
+        "mode": {"dist": "categorical", "p": {"none": 1}},
+        "evidence": "作者 10-29 追加：走到边上要潜行；0.7.8 录像靠边时潜行 9.6%（n = 460）/ 18.5%（n = 119），多是空闲蹲起不是靠边反应（research/soldier_nav_replay_1029.md §3.1）",
+        "status": "作者 11-20 撤掉靠边潜行习惯（「边上要潜行是因为士兵有小动作和人挤人，如果小动作不寻到那边的路那就行了」；小动作不去边沿见 Idle.clearWalk / knockSafe，被挤时的挂边保护 LedgeGuard 照留），现全为 none；tap / hold 代码保留可再开。原：临时设计值（AI 助手代定，0.7.9，TODO 4s⑤ D，AC-EDGE-2）：assign/GaitDraw 末尾追加；mode = 走向落差 > maxFall（skills/pursue.json 共用段，3 格；BotInput.edgeSneak → EdgeSupport.nearEdge / cliffAhead）的边时 none 不按 / tap 到边点 4 tick / hold 靠边一直按（有习惯的约 70%，tap / hold 各半）"
+      },
+      "mode": "none",
+      "pass": {"0": 1, "1": 1, "2": 1, "3": 0,
+               "evidence": "作者 11-20 地形录像（docs/research/o11_stage_c_1120.md §3.3）：边下 ≥ 4 格（含虚空）的边上 294 tick 潜行 0（只一人，#3 / #4 / #5 / #6 / #10 / #12）；兵 ko 12–46 %",
+               "status": "O11 D1（AI 助手 11-20 初值，待 O11 拟合）：按 tier.base 档，有靠边习惯的兵按着方向键走过边时也按潜行的概率（每兵一个固定 U(0, 1) 比）；不按时只在站在边上（没按方向键）时按。档 3 = 作者 0；档 0–2 沿用改前（1），等低档录像"}
+    },
+    "bridgeRun": {
+      "draw": {
+        "sneak": {"dist": "categorical", "p": {"hold": 0.5, "ninja": 0.5}},
+        "pitch": {"dist": "normal", "mu": 81, "sd": 2.5, "lo": 77.5, "hi": 86},
+        "yawOff": {"dist": "normal", "mu": 0, "sd": 6, "lo": -15, "hi": 15},
+        "evidence": "作者 10-29 确认：连续倒退潜行搭路（背对前进方向按 S，准星一落到脚下那块的外侧面就右键，块与块之间不停）；俯仰几何可行带见 research/soldier_nav_replay_1029.md §4.3（潜行眼高 1.27、身体中心越边 ≤ 0.3 格时约 77–88°）",
+        "status": "临时设计值（AI 助手代定，0.7.9，TODO 4s⑤ D，AC-BRIDGE-5）：assign/GaitDraw 末尾追加；sneak = hold 全程按住潜行（上限 1.30 格 / s）/ ninja 只在越边前一 tick 点潜行；pitch = 偏好俯仰中心（°），每段搭路再抖 N(0, 1.5) 并截到当时眼高下的可行带；yawOff = 偏离正后方的偏航（°）"
+      },
+      "sneak": "hold",
+      "pitch": 81,
+      "yawOff": 0
+    },
+    "spearFall": {
+      "hold": {"spear": 0.25, "sword": 0.25, "axe": 0.25, "mace": 0.25},
+      "heightMedian": 1.3,
+      "draw": {
+        "mainU": {"dist": "uniform", "lo": 0, "hi": 1},
+        "loyalty": {"dist": "beta", "a": 36, "b": 4},
+        "heightHabit": {"dist": "lognormal", "median": 1, "sigma": 0.2},
+        "evidence": "作者 10-29「合金剑/斧头也可以秒切锤」「我建议秒切锤归到习惯，一个士兵使用的秒切锤武器最好比较固定，但是整体分散分布」「按客户端来就行，然后搞个随机分布」；切锤离地 p10 0.5 / p50 1.3 / p90 2.8（research/owner_spear_mace_1029.md §2.2，n = 37）",
+        "status": "0.7.9 part 4（AC-SF-4、AC-SF-5）：assign/GaitDraw 末尾追加。mainU = 这名兵的主秒切武器在 hold 基础权重累积分布上的位置（主武器 = 按 hold 基础权重抽，基础权重只写在 hold 一处）；loyalty = 每段用主武器的概率（Beta(36, 4) 均值 0.9，AI 助手代定），其余段在身上有的别的武器里按基础权重抽；没抽这两条的档案（未经 GaitDraw）按 hold 基础权重逐段抽。heightHabit = 切锤高度 h_ep 中位的每兵倍数（σ 0.2 AI 助手代定）；h_ep = LogNormal(heightMedian × heightHabit × 档倍数, 档 σ)，档表在 skills/mace.json maceSmash.swapHeight*"
+      },
+      "heightHabit": 1,
+      "burst": {"lo": 3, "hi": 5},
+      "bounce": {"lo": 6, "hi": 9},
+      "evidence": "作者录像 2026-10-29T06_21_05（research/owner_spear_mace_1029.md §2.1–2.2）：风爆 / 砸中弹起后切长矛并一直拿着 87 / 92 段；风弹段风爆 → 切矛 3 / 4 / 5 tick（p10 / p50 / p90，n = 18），弹起段 6 / 8 / 9（n = 17）；目标进长矛出手距离时同 tick 切锤 + 左键 36 / 37（作者 10-29 更正：不是固定高度）",
+      "status": "AC-SF-1 / AC-SF-5：hold = WeightedChoice 基础权重，作者可改（长矛：快捷栏有矛和锤、quickSwap ≥ 2；剑 / 斧：有该武器和锤、quickSwap ≥ 1；四项基础权重 = 作者 10-29「默认权重改为 25 25 25 25」）；burst / bounce = 每段下落按 U{lo..hi} 抽（不是每兵习惯，不进抽签表）"
+    },
+    "aim": {
+      "speed": {"perUnit": {"dist": "lognormal", "median": 1.0, "sigma": 0.2}, "evidence": "AimModel 主运动时长的个体系数（SKILLS §3.7.3）", "status": "设计值"},
+      "sensitivity": {
+        "perUnit": {"dist": "uniform", "lo": 0.30, "hi": 0.60},
+        "evidence": "作者两个录像的小幅转头格点 0.120° 对应 s ≈ 0.44（SKILLS §3.4）",
+        "status": "范围 AI 助手代定"
+      }
+    },
+    "firework": {"mace": 1},
+    "mace": {
+      "riptideBias": 1.0,
+      "spearBias": 1.0,
+      "draw": {
+        "status": "pearlWind.use 退役（一套大脑 S4，design/one_brain.md §3）：珍珠风弹的份额改由开局表 prefs.maceOpener.pearlWind 给；habits 里这一项只占随机流的位置（后面各项的抽值不变），没有代码读",
+        "habits": {
+          "mace.swapLead": {
+            "dist": "categorical",
+            "p": {
+              "alwaysHeld": 0.25,
+              "afterJump": 0.45,
+              "lastMoment": 0.3
+            }
+          },
+          "mace.swapDelay": {
+            "dist": "uniform",
+            "lo": 2,
+            "hi": 6,
+            "int": true
+          },
+          "mace.minFall": {
+            "dist": "uniform",
+            "lo": 3,
+            "hi": 5
+          },
+          "mace.groundWeapon": {
+            "dist": "categorical",
+            "p": {
+              "axe": 0.55,
+              "mace": 0.3,
+              "sword": 0.15
+            }
+          },
+          "windJump.minHp": {
+            "dist": "normal",
+            "mu": 14,
+            "sd": 3,
+            "lo": 8,
+            "hi": 20
+          },
+          "dive.minDist": {
+            "dist": "uniform",
+            "lo": 10,
+            "hi": 16
+          },
+          "dive.cruiseAbove": {
+            "dist": "uniform",
+            "lo": 10.5,
+            "hi": 18
+          },
+          "dive.swapDist": {
+            "dist": "uniform",
+            "lo": 5,
+            "hi": 10
+          },
+          "dive.angle": {
+            "dist": "uniform",
+            "lo": 20,
+            "hi": 45
+          },
+          "dive.takeoff": {
+            "dist": "categorical",
+            "p": {
+              "ground": 0.403,
+              "wind": 0.597
+            }
+          },
+          "firework.climbPitch": {
+            "dist": "normal",
+            "mu": -20,
+            "sd": 8,
+            "lo": -38,
+            "hi": -5
+          },
+          "elytra.holdChest": {
+            "dist": "beta",
+            "a": 2.5,
+            "b": 1.5,
+            "streamAs": {
+              "dist": "beta",
+              "a": 2,
+              "b": 2
+            }
+          },
+          "chain.use": {
+            "dist": "beta",
+            "a": 5,
+            "b": 2
+          },
+          "diveRedive.use": {
+            "dist": "beta",
+            "a": 9,
+            "b": 1
+          },
+          "glideSmash.use": {
+            "dist": "beta",
+            "a": 3,
+            "b": 2
+          },
+          "recover.minDamage": {
+            "dist": "uniform",
+            "lo": 1,
+            "hi": 3
+          },
+          "follow.dist": 5,
+          "windJump.escapeUse": {
+            "dist": "beta",
+            "a": 3,
+            "b": 2
+          },
+          "windJump.shieldLow": {
+            "dist": "beta",
+            "a": 3,
+            "b": 1
+          },
+          "stun.standoff": {
+            "dist": "uniform",
+            "lo": 0.8,
+            "hi": 1.2
+          },
+          "elytra.steepScale": {
+            "dist": "lognormal",
+            "median": 1,
+            "sigma": 0.3,
+            "lo": 0.4,
+            "hi": 2
+          },
+          "dive.rediveDelay": {
+            "dist": "uniform",
+            "lo": 4,
+            "hi": 12,
+            "int": true
+          },
+          "pearlWind.use": {
+            "dist": "beta",
+            "a": 2,
+            "b": 4
+          },
+          "pearlWind.k": {
+            "dist": "empirical",
+            "values": {
+              "2": 64,
+              "3": 149,
+              "4": 42
+            }
+          },
+          "knows.reachSwap": {
+            "dist": "bernoulli",
+            "p": 0.65
+          },
+          "reachSwap.use": {
+            "dist": "beta",
+            "a": 2,
+            "b": 3
+          },
+          "attrSwap.use": {
+            "dist": "beta",
+            "a": 2,
+            "b": 3
+          },
+          "quickMace.use": {
+            "dist": "beta",
+            "a": 2,
+            "b": 3
+          },
+          "quickMace.source": {
+            "dist": "categorical",
+            "p": {
+              "sword": 0.3,
+              "axe": 0.5,
+              "spear": 0.2
+            }
+          },
+          "elytraStun.use": {
+            "dist": "beta",
+            "a": 2,
+            "b": 4
+          },
+          "lunge.use": {
+            "dist": "beta",
+            "a": 2,
+            "b": 4
+          },
+          "lungeSwap.methodPref.sameTick": {
+            "dist": "beta",
+            "a": 3,
+            "b": 2
+          },
+          "attack.clickK.mace.mu": {
+            "dist": "normal",
+            "mu": 33,
+            "sd": 1.5
+          },
+          "attack.clickK.mace.tau": {
+            "dist": "lognormal",
+            "median": 5,
+            "sigma": 0.4
+          },
+          "firework.steepPitch": {
+            "dist": "normal",
+            "mu": -70,
+            "sd": 8,
+            "lo": -88,
+            "hi": -50
+          },
+          "dive.aimAbove": {
+            "dist": "uniform",
+            "lo": 2.5,
+            "hi": 4.5
+          },
+          "dive.boost.use": {
+            "dist": "beta",
+            "a": 2,
+            "b": 6
+          },
+          "dive.wallAversion": {
+            "dist": "lognormal",
+            "median": 1.0,
+            "sigma": 0.5,
+            "lo": 0.25,
+            "hi": 4
+          },
+          "windJump.runUp": {
+            "dist": "beta",
+            "a": 6,
+            "b": 2
+          },
+          "strike.style": {
+            "dist": "categorical",
+            "p": {
+              "timed": 0.6,
+              "spam": 0.4
+            }
+          },
+          "strike.spamGap": {
+            "dist": "uniform",
+            "lo": 2,
+            "hi": 3,
+            "int": true
+          },
+          "pearlWind.elytra": {
+            "dist": "beta",
+            "a": 7.04,
+            "b": 0.96,
+            "streamAs": {
+              "dist": "beta",
+              "a": 6,
+              "b": 2
+            }
+          },
+          "escape.comboWindow": {
+            "dist": "uniform",
+            "lo": 40,
+            "hi": 80,
+            "int": true
+          },
+          "strike.retryGap": {
+            "dist": "uniform",
+            "lo": 3,
+            "hi": 5,
+            "int": true
+          },
+          "strike.patience": {
+            "dist": "uniform",
+            "lo": 1,
+            "hi": 3,
+            "int": true
+          },
+          "strike.giveUpCone": {
+            "dist": "normal",
+            "mu": 25,
+            "sd": 3,
+            "lo": 19,
+            "hi": 31
+          },
+          "firework.afterLift": {
+            "dist": "beta",
+            "a": 2,
+            "b": 12.3
+          },
+          "pearlWind.angled": {
+            "dist": "beta",
+            "a": 1,
+            "b": 19
+          },
+          "stunSlam.use": {
+            "dist": "bernoulli",
+            "p": 0.85
+          }
+        }
+      },
+      "decideEvery": {
+        "dist": "uniform",
+        "lo": 10,
+        "hi": 20,
+        "int": true
+      },
+      "pursueWeight": 0.4
+    },
+    "engage": {
+      "air": 0.5,
+      "status": "AI 助手代定（S4 定标，数字见 AC）：Engage 决策点（一套大脑 S4，design/one_brain.md §3）近了时空战组每项 × air、地面组 × (1 − air)，偏好表覆盖不乘。定标：现行 int087（cecfc0b）指挥官在 AC-M3 群战组（ac_m3_crowd2 / 3 / 2b / 3b）与 AC-M3 地面混战（ac_m3_ground）3 组种子里，空战组与地面组同在最高整数档的决策点空战份额 536 / 616 = 0.870，本值 0.5 下 482 / 554 = 0.870（odds 6.70 vs 6.69），取 0.5；全部近处决策点空战份额 0.550（n 3259）vs 0.514（n 3785），差在跑次之间的波动内（同一 environment 不同种子 0.16–0.74）。AC-P2 空战场景都钉了候选（maceFixPrep / airRate），没有可量的自然份额。士兵没锤，空战组全被滤掉，这一项不起作用"
+    },
+    "style": {
+      "knock": {"value": 1.0, "evidence": "无录像数据：打法份额（多少兵偏爱弓 / 弩 / 锤 / 游击）没有测量", "status": "击退流（KnockStyle，s2_design S2b 由原 MeleeStyle 拆）的偏好"},
+      "crit": {"value": 1.0, "evidence": "无录像数据：打法份额（多少兵偏爱弓 / 弩 / 锤 / 游击）没有测量", "status": "暴击流（CritStyle，s2_design S2b 由原 MeleeStyle 拆）的偏好"},
+      "skirmish": {"value": 1.0, "evidence": "无录像数据：打法份额（多少兵偏爱弓 / 弩 / 锤 / 游击）没有测量", "status": "游击（SkirmishStyle）的偏好；可行性看阵型（命令参数），阵型不是游击时不进候选"},
+      "bow": {"perUnit": {"dist": "lognormal", "median": 0.3, "sigma": 0.35, "lo": 0.15, "hi": 0.6}, "status": "弓的个人选择权重；CART1211 作者 12-11「我并不希望弓获得这么大权重」中位 1.0 → 0.3，高度差靠其余招式走近时间自然让给弓"},
+      "crossbow": {"perUnit": {"dist": "lognormal", "median": 1.0, "sigma": 0.35, "lo": 0.5, "hi": 2}, "status": "弩的个人选择权重，暂用与弓相同的分布"},
+      "mace": {"value": 1.0, "evidence": "无录像数据：打法份额（多少兵偏爱弓 / 弩 / 锤 / 游击）没有测量", "status": "锤（EngageSlot 平时位）的偏好；空战组与地面组之间的份额仍是 engage.air × mace.opener"},
+      "tntCart": {"value": 1.3, "evidence": "tntCart.json 默认权重", "status": "单兵 TNT 矿车（TntCart）的偏好，专职矿车手可覆盖"},
+      "dragonWait": {"value": 1.0, "evidence": "无录像数据：打法份额（多少兵偏爱弓 / 弩 / 锤 / 游击）没有测量", "status": "等高空龙（DragonWaitStyle）的偏好"},
+      "chase": {"value": 1.0, "evidence": "设计值（CART1211）", "status": "追（ChaseStyle）的偏好：到了以后近战的伤害按走到的时间折，和弓弩同层比"},
+      "status": "v3 M3a（v3_contracts §1.6，作者 11-05 晚裁定③）：FIGHT 下打法选择的偏好 = 本值 × 熟练度 × 情境修正（StyleDecl）。暂为固定 1、不抽签（不动出兵抽签链）；现行挑法不读它（仍按挂载顺序 + 门），M3 选择框架接线后生效。每兵分布待定：先做最好的一版（作者 11-01），按档削弱与真实化以后加，届时在抽签链末尾用自己的随机流"
+    },
+    "breachSwap": {
+      "use": {
+        "perUnit": {"dist": "bernoulli", "p": 0.85},
+        "evidence": "作者 11-11「有破甲锤和剑的士兵有没有剑秒切 -> 破甲锤跳劈的地面战技能」「两种都要吧」；无真人样本（n = 0），份额是设计值",
+        "status": "0.9.3 F4（AC-BREACH-SWAP-1，AI 助手代定，design/shield_axe_093.md F4）：每兵抽，1 = 会在地面跳劈下落出手 / 疾跑一击出手那一 tick 切破甲锤（对手看得见的护甲 ≥ 3 件钻石或下界合金），0 = 不会；会的按 tier.quickSwap 档：档 3 每次、档 2 每次 0.5、档 0–1 不切（BreachSwap.RATE）。perUnit 按路径一条独立随机流，新加这一条不改别的习惯的抽值"
+      }
+    },
+    "densityHighFall": {
+      "use": {
+        "value": 0.0,
+        "status": "高空下落锤击致密锤偏好：下落距离 >= 8 格时优先使用致密锤而非属性切破甲锤（默认 0.0 不改变既有兵行为，由 Wemmbu 等特定角色在 bosses/*.json 覆写）"
+      }
+    },
+    "maceShield": {
+      "use": {
+        "perUnit": {"dist": "bernoulli", "p": 0.8},
+        "evidence": "作者 11-12「上方有危险时主手切到盾举」（P-98）；无真人样本（n = 0），份额是设计值",
+        "status": "0.9.4 F7（AC-MACE-SHIELD-1，AI 助手代定，design/shield_axe_093.md F7）：每兵抽，1 = 锤视图里头上有持锤者砸下来、来得及时切快捷栏的盾到主手举起（防锤 MaceDefence），0 = 不会；档 0（无防锤）恒不会。perUnit 按路径一条独立随机流，新加这一条不改别的习惯的抽值"
+      }
+    },
+    "knockShare": {
+      "perUnit": {"dist": "beta", "a": 2.5, "b": 1.2},
+      "bestBot": 0.7,
+      "evidence": "research/sword_duel_1111.md 与 design/sword_realism.md §1：九名真人击退占命中 6–75%、暴击 0–81%，打法是个人的不是水平的（赢作者的四人里击退型 72%、击退加暴击 59 / 36%、几乎全暴击 81%）；每人 12–256 次命中，样本内",
+      "status": "拟真 R1（design/sword_realism.md，作者 11-12 同意每兵抽）：本兵持剑、副手不是盾时 prefs.engage 剑那一行的 sprintHit : critTiming = p : 1 − p（两项之和不变，ResolvedProfile.prefs 按该行的 share 段改写；AC-WEIGHT-4 的每兵倍数照乘）。Beta(2.5, 1.2) 均值约 0.68，约 6% 的兵 < 0.3（暴击型；每兵倍数照乘后实际份额 < 0.3 的约 9%），5–95% 分位 0.27–0.97；不按档。bestBot = 最好的兵（Rng.Centre，GameTest bestBot）与评测台档 3 一方取 0.7（D6 后验过的现状，作者 11-01 先做最好的一版）。perUnit 按路径一条独立随机流，新加这一条不改别的习惯的抽值"
+    },
+    "postHitJump": {
+      "p": {
+        "perUnit": {"dist": "beta", "a": 4, "b": 3},
+        "bestBot": 0,
+        "evidence": "research/sword_duel_1111.md：命中后 14 tick 内起跳，九名真人 36–75%、作者 59%、真人对手合计 57%，起跳延迟众数 3–4 tick",
+        "status": "拟真 R5（design/sword_realism.md，AI 助手代定的接法）：本兵持剑命中后起跳的目标份额。跳劈（E3）本来就要跳，每次都跳；疾跑一击命中之后（SprintHit 尾段）按 q = (p − c) / (1 − c) 起跳，c = 1 − knockShare（本兵的跳劈偏好），使「命中后起跳」总份额约为 p。判断只在 Footwork.postHitJump。bestBot 0 = 疾跑一击之后不跳（档 3 验过的控距，作者 11-01）"
+      },
+      "mu": {
+        "perUnit": {"dist": "normal", "mu": 3.5, "sd": 0.5, "lo": 1, "hi": 7},
+        "bestBot": 3.5,
+        "evidence": "research/sword_duel_1111.md：真人起跳延迟众数 3–4 tick（作者 3、真人对手合计 4、Dryshoe_ 4）",
+        "status": "拟真 R5：本兵命中后起跳延迟的中心（tick，从命中那一 tick 的挥手数起，同 E3 的 J）；每次 J = round(mu + sd × N(0, 1)) 截到 [1, 7]。中心 3.5 = E3 原先的全体值；bestBot 3.5 = 最好的兵与评测台档 3 一方取原行为"
+      },
+      "sd": 1,
+      "status": "拟真 R5（design/sword_realism.md）：每兵的命中后起跳。sd = 每次在本兵中心上的抖动（固定 1，真人单人起跳延迟分布的宽度，未逐人拟合）"
+    },
+    "blast": {
+      "shieldPref": {
+        "perUnit": {"dist": "beta", "a": 2, "b": 3},
+        "bestBot": 0.2,
+        "status": "防爆（design/blast_defence.md §4，AI 助手代定，无真人录像）：跑出去和举盾都来得及时举盾的概率，每段抽一次。Beta(2, 3) 均值 0.4；偏跑的理由 = 盾不挡爆炸击退（§1.1 第 6 条）还耗耐久。bestBot 0.2 = 最好的兵与评测台档 3 一方。perUnit 按路径一条独立随机流，排在习惯树最后，不改别的习惯的抽值"
+      }
+    },
+    "webPlay": {
+      "use": {
+        "perUnit": {"dist": "zeroInflatedBeta", "p0": 0.2, "a": 4, "b": 1.5},
+        "bestBot": 1,
+        "status": "放网（作者 12-09：蜘蛛网偏好设为 80%）：八成兵会用网（p0=0.2，非零 Beta(4, 1.5) 均值约 0.73），并结合 WebPlay 里的爆发/追击/存量情境效用调制。bestBot 1 = 最好的兵与评测台档 3 一方（评测台的 kit 没有网，钉住不改基线）"
+      },
+      "hit": {
+        "perUnit": {"dist": "beta", "a": 3, "b": 2},
+        "bestBot": 1,
+        "status": "打中之后网落点（W-A）：一刀符合条件时放网的概率（× use）。Beta(3, 2) 均值 0.6；bestBot 1（完美体每次都放，冷却管频率）"
+      },
+      "gap": {
+        "perUnit": {"dist": "beta", "a": 2, "b": 2},
+        "bestBot": 1,
+        "status": "用网拉开（W-B）：避险 / 回血的拉开做法里网的偏好（× use，同层还有珍珠等道具做法时按偏好分）。Beta(2, 2) 均值 0.5；bestBot 1"
+      },
+      "cooldown": {
+        "perUnit": {"dist": "uniform", "lo": 140, "hi": 220},
+        "bestBot": 140,
+        "status": "放过一张网后多久不再打中放网（tick）：VexBot hit-web 成功后 140–220（vexbot_reference §2.3），每兵一个数；bestBot 140"
+      }
+    },
+    "bow": {
+      "shiftUse": {"perUnit": {"dist": "beta", "a": 8, "b": 2}, "evidence": "作者 12-11「正常玩家玩远程，在团战的时候基本不可能呆在原地一直拉弓射吧，肯定拉完一发就往前跳几步跑几步/转头往后左右跳几步跑几步」；基线：bf_gw / bf_redstone 两场 Boss 混战持弓射击 1 秒窗 242 个，55–59% 移动不到 1 格（中位 0.57–0.61 格）；无真人录像测量", "status": "临时设计值（design/bow_shift_1211.md）：射出一箭后挪位的概率，均值 0.8"},
+      "shiftTicks": {"perUnit": {"dist": "uniform", "lo": 8, "hi": 24, "int": true}, "evidence": "同 shiftUse", "status": "临时设计值：一次挪位持续 tick（0.4–1.2 秒，约跑跳 2–5 格）"},
+      "shiftHop": {"perUnit": {"dist": "beta", "a": 5, "b": 3}, "evidence": "同 shiftUse", "status": "临时设计值：一次挪位里边走边跳的概率"},
+      "drawStrafe": {"perUnit": {"dist": "beta", "a": 3, "b": 3}, "evidence": "同 shiftUse", "status": "临时设计值：拉弓时沿挪位的侧向慢慢横移的概率（原版拉弓移速 ×0.2）"},
+      "reachPatience": {
+        "perUnit": {"dist": "uniform", "lo": 20, "hi": 80, "int": true},
+        "evidence": "作者 12-10「重锤砸砸砸，一到某个高度很明显一部分保持刻意的距离射箭……大部分人反应没那么快，至少得多长一段时间才算够不到切换远程」；无录像测量",
+        "status": "临时设计值：近战中的目标持续够不到这么多 tick（1–4 秒）才收近战掏弓（BowShot.meleeZone）"
+      },
+      "meleeWithin": {
+        "perUnit": {"dist": "uniform", "lo": 5, "hi": 9},
+        "bestBot": 7,
+        "evidence": "无录像数据：切换距离没有真人测量；VexBot WeaponSelector 固定 7 格（vexbot_rest_1105.md RangedController）",
+        "status": "作者 12-03「我们总不能固定七格吧？」同意每兵 5–9 格（design/bow_switch_habit_1203.md）：弓 → 近战的基础切换距离（格），BowShot 在它上面加逼近提前、回弓滞回；区间内无偏好取均匀。bestBot 7 = 改前共用值。perUnit 按路径一条独立随机流，排在习惯树最后，不改别的习惯的抽值"
+      }
+    }
+  },
+  "prefs": {
+    "engage": {
+      "w": {"critTiming": 0.6, "sprintHit": 0.4, "plainHit": 0.05, "hitSelect": 0.1, "tradeHit": 2.0, "pCrit": 0.5, "kbDisplacement": 0.05, "hitBait": 0.03},
+      "when": [
+        {"if": {"targetWebbed": true}, "w": {"critTiming": 1.0, "plainHit": 0.2, "tradeHit": 2.0, "pCrit": 0.5}},
+        {"if": {"targetBlocking": true}, "w": {"axeBreak": 1.0, "backstab": 0.3, "plainHit": 0.05}},
+        {"if": {"chaseCrit": true}, "w": {"critTiming": 1.0}},
+        {"if": {"cutOffFront": true}, "w": {"sprintHit": 1.0}},
+        {"if": {"encircleOut": true}, "w": {"critTiming": 0.6, "plainHit": 0.05, "hitSelect": 0.1, "pCrit": 0.5, "hitBait": 0.03}},
+        {"if": {"weapon": "sword", "offhandShield": false}, "w": {"critTiming": 0.3, "sprintHit": 0.7, "plainHit": 0.05, "hitSelect": 0.1, "tradeHit": 2.0, "pCrit": 0.5, "kbDisplacement": 0.05, "hitBait": 0.03}, "share": {"habit": "knockShare", "a": "sprintHit", "b": "critTiming"}}
+      ],
+      "status": "0.8.3 第 6 步 I17（协调者 10-31）：原 NULL 层整张覆盖的 legacy 表并进全局中心，NULL 层不再写 engage（= 全局中心 × 无 mul）；plainHit 0.05 取自原全局表（w 与 encircleOut 桶），去掉了第 ① 步挂的零倍数。critTiming : sprintHit = 现行 6 : 4；1b 技巧权重为设计值（SKILLS §4.7）；pCrit 只在机会出现时比（§6.5 E5）；chaseCrit（追击最后一跳在空中）只选暴击；cutOffFront 只选疾跑击退；encircleOut 去掉疾跑一击与击退位移（AC-ENC-8）。targetWebbed（design/web_play.md §6，AI 助手代定）：目标脚在网里时击退被网吃掉（velocity 每次 move 清零、只走 1/4），不选疾跑击退 / 击退位移 / 等对手先打，跳劈为主、平砍兜底，排在最前（网里的人举着盾也照这一行：先打得到）；tradeHit 2.0（AI 助手代定，design/sword_092.md D2）：挨打还手的机会候选，同 pCrit 只在机会出现时比；对跳劈 0.6 同档时换过去约 0.77（强对手 3 tick 内还手 64%）；只写在 w，when 各行（举盾、追击暴击、抄前、包围外）不带。weapon = sword 一行（AI 助手代定，design/sword_092.md D6）：剑的打法份额按录像 sprintHit 0.7 : critTiming 0.3（真人击退 53–72%、暴击 14–17%），其余项照 w；when 行命中即整张替换、按顺序第一行生效，所以放在最后、抄全其余项，前面几行照旧优先；斧、锤不动。share 段（拟真 R1，design/sword_realism.md）：该行的 sprintHit 与 critTiming 按本兵习惯 knockShare 重分（和不变，p : 1 − p），习惯缺省时照表",
+      "archiveBase": {
+        "w": {"critTiming": 0.6, "sprintHit": 0.4, "plainHit": 0.05, "hitSelect": 0.1, "pCrit": 0.5, "kbDisplacement": 0.05, "hitBait": 0.03},
+        "when": [
+          {"if": {"targetBlocking": true, "airborne": true}, "w": {"stunSlam": 1.0, "axeBreak": 0.5, "maceSmash": 0.3}},
+          {"if": {"targetBlocking": true}, "w": {"axeBreak": 1.0, "waitOut": 0.3, "backstab": 0.3}},
+          {"if": {"cutOffFront": true}, "w": {"sprintHit": 1.0}},
+          {"if": {"encircleOut": true}, "w": {"critTiming": 0.6, "plainHit": 0.05, "hitSelect": 0.1, "pCrit": 0.5, "hitBait": 0.03}}
+        ],
+        "status": "原 _base.prefs.engage，没有代码读；按 param_layers §4.5 / §10.4 保留（对手举盾且自己在空中时的空中破盾桶、waitOut 的来源）"
+      }
+    },
+    "escape": {
+      "w": {
+        "pearlThrow:escape": 0.5,
+        "windJump:escape": 0.3,
+        "lungeSwap:escape": 0.2,
+        "webPlace:webSelf": 0.1,
+        "webPlace:webEnemy": 0.1,
+        "windChargeShot:escape": 0.1,
+        "retreat:escape": 0.2
+      },
+      "status": "设计值"
+    },
+    "heal": {"w": {"eat:heal": 1.0, "retreat:gap": 0.5}, "status": "设计值"},
+    "approach": {
+      "w": {
+        "arcApproach": 0.6,
+        "lungeSwap:approach": 0.2,
+        "windJump:approach": 0.1,
+        "elytraDive": 0.3,
+        "pearlWindBoost:approach": 0.05,
+        "crossbowVolley": 1.0,
+        "keepRange": 1.0,
+        "eat:buff": 0.1
+      },
+      "status": "设计值；弩两项只在有弩时门控为真"
+    },
+    "chase": {
+      "w": {
+        "pursue": 1.0,
+        "lungeSwap:chase": 0.3,
+        "pearlThrow:chase": 0.2,
+        "elytraDive": 0.3,
+        "pearlWindBoost:chase": 0.1,
+        "crossbowVolley": 1.0
+      },
+      "status": "设计值；地形手段在 Pursue 内部"
+    },
+    "maceWebShape": {
+      "w": {"single": 1.0, "double": 1.4, "triple": 1.6, "spam": 1.2},
+      "status": "俯冲落点网的形状偏好，按余量、网存量和贴面条件过滤。自网固定脚、头两格后出珠。"
+    },
+    "maceOpener": {
+      "w": {"elytra": 0.6, "windJump": 0.3, "ground": 0.15, "pearlWind": 0.1},
+      "status": "锤兵开局份额的群体中心（原 mace.draw.opener 的 alpha）；每兵 × LogNormal(1, choiceJitter.prefsSigma × habitSpread) 再归一写进 mace.opener（I18，0.8.3 第 6 步取代 Dirichlet 浓度 4，param_layers §4.5）；阵营 / 兵种只写 mul（指挥官 ground × 0.2，作者 10-31 Q6）。pearlWind（一套大脑 S4，design/one_brain.md §3）：珍珠风弹独立成一项（原 = windJump × pearlWind.use，额外加一份），中心按作者录像打击序列首次起飞里珍珠起飞的份额 27 / 161 = 0.168（research/owner_elytra_mace.md §2 表 1c，CI 0.12–0.23）定：0.168 / (1 − 0.168) × (elytra + windJump) = 0.171；pearlWindAngled 是它的子选项（竖直 × (1 − pearlWind.angled)、斜角 × pearlWind.angled）。11-01 作者次序裁决（MACE §4.4.9「烟花适用任何空战，风弹其次，珍珠风弹应该概率最低」）：三种拉升的中心改为 elytra 0.6 / windJump 0.3 / pearlWind 0.1（AI 助手代定），ground 0.15 不变；原中心 0.45 / 0.4 / 0.171"
+    },
+    "idle": {"w": {"followSlot": 0.7, "wander": 0.2, "eat:feed": 1.0, "eat:buff": 0.0}},
+    "idleFidget": {"w": {"frequency": 1}}
+  },
+  "_requiredNumericHabits": "AG1128 R18：null 引用上面的内置习惯值，数字是该习惯未解析为数值时的旧行为。",
+  "requiredNumericHabits": {
+    "aim.sensitivity": 0.45,
+    "aim.speed": 1,
+    "airEat.glide": 1,
+    "airEscape.glide": null,
+    "airEscape.pearl": null,
+    "arrival.buffs": null,
+    "attack.allyAvoid": 0.97,
+    "blast.shieldPref": 0.4,
+    "bow.meleeWithin": 7,
+    "bow.reachPatience": 40,
+    "bow.shiftUse": 0.8,
+    "bow.shiftTicks": 16,
+    "bow.shiftHop": 0.625,
+    "bow.drawStrafe": 0.5,
+    "breachSwap.use": 0,
+    "bridgeRun.pitch": null,
+    "bridgeRun.yawOff": null,
+    "build.blockSaving": null,
+    "build.climbBias": null,
+    "build.digVsDetour": null,
+    "build.fallRisk": null,
+    "build.parkour": null,
+    "build.sneakFrom": null,
+    "build.stuckDigTicks": null,
+    "buildYield.gap": null,
+    "callout.answerSpeed": null,
+    "callout.arriveWithin": null,
+    "callout.cooldown": null,
+    "callout.lookTicks": null,
+    "callout.runBeyond": null,
+    "chain.use": 0.7,
+    "chainDive.directH": null,
+    "compose.lull.hotbar": null,
+    "compose.lull.sneak": null,
+    "compose.march.glanceGap": null,
+    "compose.march.mateShare": null,
+    "compose.march.walkHop": null,
+    "compose.march.yawSd": null,
+    "cooldownTarget": null,
+    "crit.delayScale": null,
+    "crit.postHitJump": null,
+    "crit.shieldJump.sd": null,
+    "crit.shieldJump.use": null,
+    "densityHighFall.use": null,
+    "descend.hesitate": null,
+    "dive.aimAbove": 3.5,
+    "dive.angle": 30,
+    "dive.boost.use": 0.25,
+    "dive.cruiseAbove": 12,
+    "dive.rediveDelay": 6,
+    "dive.swapDist": 7,
+    "dive.wallAversion": 1,
+    "diveRedive.use": 0.9,
+    "eatInterrupt.dist": null,
+    "eatInterrupt.k.food": null,
+    "elytra.holdChest": 0.5,
+    "elytra.steepScale": 1,
+    "elytraSpear.above": null,
+    "elytraSpear.holdEta": null,
+    "elytraSpear.interceptGain": null,
+    "elytraSpear.leadErr": null,
+    "elytraSpear.rocketBelow": null,
+    "elytraSpear.secondPass": null,
+    "elytraSpear.use": null,
+    "elytraStun.use": 0,
+    "engage.air": null,
+    "equipment.groundElytra": null,
+    "escape.comboWindow": 60,
+    "escape.emptyCare": 0,
+    "escape.turnMargin": 0,
+    "escape.turnTie": 0,
+    "escapeCourse.climb": 1,
+    "escapeCourse.side": 0,
+    "escapeExtraTrigger.hitsInRow": null,
+    "escapePearl.use": null,
+    "file.stillPatience": null,
+    "file.stillSpeed": null,
+    "firework.afterLift": 0.14,
+    "firework.climbPitch": -20,
+    "firework.mace": null,
+    "firework.steepPitch": -50,
+    "follow.absentFree": 400,
+    "follow.jumpGrace": 300,
+    "free.roamRadius": null,
+    "gait.chaseCrit": null,
+    "gait.critMargin": null,
+    "gait.dwellScale": null,
+    "gait.jumpBias": null,
+    "gait.walkWithin": null,
+    "glideSmash.use": 0.6,
+    "glideStyle.climbPitch": null,
+    "glideStyle.divePitch": null,
+    "glideStyle.levelPitch": null,
+    "glideStyle.wander": null,
+    "heal.strafeBack.weight": null,
+    "heal.strafeBack.within": null,
+    "healAt.enter": 8,
+    "healAt.exit": 14,
+    "hearing.bearingPerBlock": null,
+    "hearing.bearingSd": null,
+    "hearing.distSigma": null,
+    "hearing.frontBack": null,
+    "hearing.keepTicks": null,
+    "hearing.minGain": null,
+    "hearing.sureGain": null,
+    "home.arrive": null,
+    "home.base": null,
+    "home.extra": null,
+    "home.rerollAfter": null,
+    "home.settleHi": null,
+    "home.settleLo": null,
+    "idle.fidgetScale": null,
+    "idle.social.punchRate": null,
+    "inv.stepGap": null,
+    "invisibility.refreshBelow": null,
+    "invisibility.renew": null,
+    "jumpReset.use": 0,
+    "keepRange.flipMid": null,
+    "keepRange.use": 0,
+    "knock.edge": 3,
+    "knock.pref": null,
+    "knock.waitMargin": 0,
+    "knockShare": 1,
+    "knows.headHitter": null,
+    "knows.reachSwap": 0,
+    "leftHanded": null,
+    "lungeSwap.methodPref.sameTick": null,
+    "mace.opener.elytra": 0.6,
+    "mace.opener.ground": 0.15,
+    "mace.opener.pearlWind": 0.1,
+    "mace.opener.windJump": 0.3,
+    "mace.swapDelay": 4,
+    "maceDef.response.shield": 0,
+    "maceDef.response.web": 0,
+    "maceDef.response.landingWeb": 0,
+    "maceDef.response.sidestep": 0,
+    "maceShield.use": 0,
+    "memory.arriveRadius": null,
+    "memory.extrapTicks": null,
+    "memory.graceTicks": null,
+    "memory.searchHazard": null,
+    "mistake.scale": 0,
+    "offhand.mixedEngage": null,
+    "offhand.totemAt": 6,
+    "pearlWind.angled": 0.05,
+    "pearlWind.elytra": 0.75,
+    "portalFollow.delayK": null,
+    "portalFollow.radius": null,
+    "postHitJump.p": 0,
+    "realism.pillarRestK": null,
+    "realism.queueGap": null,
+    "realism.queuePatience": null,
+    "realism.routeJitter": null,
+    "recover.minDamage": 2,
+    "regroup.delay": 0,
+    "regroup.followRadius": null,
+    "retreat.patience": null,
+    "retreatHp.enter": null,
+    "retreatHp.exit": null,
+    "select.commitment": null,
+    "select.cutFrac": null,
+    "select.failCooldown": null,
+    "select.k": null,
+    "shield.faceDot": null,
+    "shield.maxHold": 60,
+    "shield.preRaiseDistance": null,
+    "shield.rhythm.p": null,
+    "spacing.closeTicks": null,
+    "spacing.hitDistance": 2,
+    "spacing.hitTolerance": null,
+    "spearFall.heightHabit": null,
+    "spearFall.heightMedian": null,
+    "spearFall.hold.spear": 0,
+    "strafe.adTap.holdW": null,
+    "strafe.adTap.intensity": null,
+    "strafe.adTap.median": null,
+    "strafe.adTap.sigma": null,
+    "strafe.adTap.use": null,
+    "strafe.keepDistance.0": null,
+    "strafe.keepDistance.1": null,
+    "strafe.leftBias": null,
+    "strafe.reversalTicks.0": null,
+    "strafe.reversalTicks.1": null,
+    "strike.retryGap": 4,
+    "strike.spamGap": 2,
+    "stun.standoff": 1.8,
+    "stunSlam.use": 0,
+    "supply.abandonPatience": null,
+    "supply.allyUse": 0.5,
+    "supply.breakTicks": null,
+    "supply.combatWalk": null,
+    "supply.fightWindow": null,
+    "supply.invisKeep": null,
+    "supply.invisValue": null,
+    "supply.ownTripTicks": 75,
+    "supply.recoverRange": null,
+    "supply.returnGain": 1.0,
+    "supply.stashBelow": null,
+    "supply.stashWeight": 0.5,
+    "supply.tickValue": null,
+    "supply.walkTicks": 4.65,
+    "tap.noResetRate": 0,
+    "tap.releaseOnset.scale": 1,
+    "tap.sShare": 0,
+    "tap.shieldShare": null,
+    "tap.shiftShare": null,
+    "tap.strafeHold": 0,
+    "tier.aim": 2,
+    "tier.axeBreak": -1,
+    "tier.bridge": 2,
+    "tier.drift": 2,
+    "tier.firework": 0,
+    "tier.jumpCrit": -1,
+    "tier.keepRange": -1,
+    "tier.pearlThrow": 0,
+    "tier.perfect": 0,
+    "tier.place": 0,
+    "tier.quickSwap": 0,
+    "tier.reaction": 2,
+    "tier.windThrow": 0,
+    "waitOut.use": null,
+    "webPlay.cooldown": 140,
+    "webPlay.gap": 0,
+    "webPlay.hit": 1,
+    "windJump.escapeUse": 0.6,
+    "windJump.minHp": 14,
+    "windJump.runUp": 0.8,
+    "windJump.shieldLow": 0.75,
+    "windLunge.entryMax": null,
+    "windLunge.entryMin": null,
+    "windLunge.via.jump": null,
+    "windLunge.via.wind": null,
+    "windSmash.interruptAversion": null,
+    "xbowHop.lateOk": 0,
+    "xbowHop.rate": null
+  }
+}

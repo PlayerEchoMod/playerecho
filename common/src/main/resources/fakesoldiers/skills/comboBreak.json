@@ -1,0 +1,15 @@
+{
+  "id": "comboBreak", "purposes": [], "channels": ["JUMP"], "maxTier": 3,
+  "shared": {
+    "jumpAt": 2, "pearlAt": 4, "jumpCooldown": 12, "pearlCooldown": 60, "chainFresh": 12, "armTicks": 30,
+    "hopDelayMax": 4, "hopSkip": 0.18
+  },
+  "tiers": {
+    "0": { "method": "reactive", "status": "档位削弱参数先留键，现按档 3（作者 11-01「先做最好的一版再削弱」）" },
+    "1": { "method": "reactive", "status": "档位削弱参数先留键，现按档 3" },
+    "2": { "method": "reactive", "status": "档位削弱参数先留键，现按档 3" },
+    "3": { "method": "reactive", "status": "完美体：每多挨一下给一次起跳机会，必跳；珍珠交给现有珍珠逃生" }
+  },
+  "note": "jumpAt / pearlAt = 连续挨打几下（Snapshot.SelfView.hitsInRow）起跳 / 交给珍珠逃生扔一发拉开；每个连击数只给一次机会（多挨一下再给一次）。jumpCooldown / pearlCooldown = 起跳 / 申请珍珠之后多少 tick 不再给机会（tick）。chainFresh = 距上次挨打超过这么多 tick 算这串连击断了，不再给新机会。armTicks = 给了起跳机会之后最多等多少 tick（被击飞在空中、落地后的随机间隔都算在内），过了就作废。hopDelayMax / hopSkip = 连跳节奏：落地后（或刚给机会时已在地上）均匀等 0..hopDelayMax tick 再跳，每个周期以 hopSkip 的概率跳过这一跳、重掷间隔（真人节奏，档 3 也保留）",
+  "evidence": "VexBot ComboBreakController（JUMP_AT 2、PEARL_AT 4、JUMP_COOLDOWN 12、PEARL_COOLDOWN 60、CHAIN_FRESH_TICKS 12）与 BunnyHopController（MAX_HOP_DELAY 4、SKIP_CHANCE 0.18），vexbot_rest.md；armTicks AI 助手代定（击退滞空约 11 tick + 间隔 4 + 跳过重掷）", "status": "设计值（pvp_skills_0806 §4，未核）"
+}

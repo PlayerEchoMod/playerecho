@@ -1,0 +1,130 @@
+package io.github.noncontextual.playerecho.kits;
+
+import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
+import io.github.noncontextual.playerecho.world.ManagedProfile;
+import com.mojang.authlib.GameProfile;
+
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** 家族身份、默认时期与当前时期，供装备列表、时期页和命令共用。 */
+public final class KitFamilies {
+    private KitFamilies() {}
+
+    private static final class Names {
+        static final Set<String> KNOWN = known();
+        static final Map<String, String> ALIASES = PlayerNames.aliases(KNOWN);
+        static final Set<String> USED_NAMES = usedNames();
+
+        private static Set<String> known() {
+            var names = new HashSet<>(Kits.wraithNames());
+            KitEras.families().keySet().stream().map(Kits::personName).forEach(names::add);
+            for (String kit : Kits.allBuiltinIds()) {
+                String name = Kits.person(kit);
+                if (name != null) names.add(name);
+            }
+            for (String faction : ContentRegistry.get().factionIds())
+                for (var person : FactionDefs.persons(faction)) names.add(person.name());
+            return Set.copyOf(names);
+        }
+
+        private static Set<String> usedNames() {
+            var names = new HashSet<String>();
+            KNOWN.stream().filter(PlayerNames::encodable).map(PlayerNames::key).forEach(names::add);
+            ALIASES.values().stream().map(PlayerNames::key).forEach(names::add);
+            return Set.copyOf(names);
+        }
+    }
+
+    public static String playerName(String name) {
+        if (PlayerNames.encodable(name)) return name;
+        String alias = Names.ALIASES.get(PlayerNames.key(name));
+        return alias != null ? alias : PlayerNames.available(name, Names.USED_NAMES);
+    }
+
+    public static GameProfile playerProfile(GameProfile profile) {
+        return ManagedProfile.withPlayerName(profile, playerName(profile.name()));
+    }
+
+    public static boolean savedMemberName(String key) {
+        return key.equals(PlayerNames.key(key)) && (PlayerNames.encodable(key) || Names.ALIASES.containsKey(key));
+    }
+
+    public static String family(String kit) {
+        String key = kit;
+        // 数据包路径里的点是 id 的一部分，不是内置时期分隔符。
+        if (key == null || Kits.packIds().contains(key)) return key;
+        KitEras.Era imported = KitEras.era(key);
+        if (imported != null) return imported.family();
+        int dot = key.indexOf('.');
+        return dot < 0 ? key : key.substring(0, dot);
+    }
+
+    public static Map<String, List<String>> catalog() {
+        Map<String, Set<String>> groups = new LinkedHashMap<>();
+        for (String id : Kits.allBuiltinIds())
+            groups.computeIfAbsent(family(id), k -> new java.util.LinkedHashSet<>()).add(id);
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        groups.forEach((key, ids) -> out.put(key, List.copyOf(ids)));
+        return out;
+    }
+
+    public static String defaultKit(String family) {
+        KitEras.Family imported = KitEras.families().get(family);
+        return imported == null ? family : imported.defaultKey();
+    }
+
+    public static String find(Map<String, List<String>> catalog, String text) {
+        String key = family(text.contains(":") ? text : KitIds.PERSON + text);
+        return catalog.keySet().stream().filter(id -> id.equalsIgnoreCase(key)).findFirst().orElse(null);
+    }
+
+    public static String findEra(String family, List<String> ids, String text) {
+        String key = "default".equalsIgnoreCase(text) ? defaultKit(family)
+                : text.contains(":") ? text : family + "." + text;
+        return ids.stream().filter(id -> id.equalsIgnoreCase(key)).findFirst().orElse(null);
+    }
+
+    public static String current(String family, List<String> ids, FactionDefs.Era era) {
+        for (String kit : era.roster().values())
+            if (ids.contains(kit) && Kits.troopId(kit)) return kit;
+        String fallback = defaultKit(family);
+        return ids.contains(fallback) ? fallback : ids.getFirst();
+    }
+
+    public static boolean personFamily(String family) {
+        return family != null && family.startsWith(KitIds.PERSON);
+    }
+
+    public static String claimCurrent(String family, List<String> ids, FactionDefs.Era era, UUID player) {
+        if (personFamily(family)) {
+            String preferred = Kits.preferredEra(player, family);
+            if (preferred != null && ids.contains(preferred)) return preferred;
+        }
+        return current(family, ids, era);
+    }
+
+    public static List<String> ordered(List<String> ids, String current) {
+        return ids.stream().sorted(Comparator.<String, Boolean>comparing(id -> !id.equals(current))
+                .thenComparing(KitFamilies::period, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(Comparator.naturalOrder())).toList();
+    }
+
+    public static String period(String key) {
+        String period = Kits.periodText(key);
+        if (period != null) return period;
+        return key.equals(defaultKit(family(key))) ? "默认" : key.substring(key.indexOf('.') + 1);
+    }
+
+    public static String source(String key) {
+        if (key != null && Kits.packIds().contains(key)) return key;
+        if (Kits.bossKit(key)) return "手工定稿";
+        KitEras.Era imported = KitEras.era(key);
+        return imported == null ? "内置" : "VexBot " + imported.source();
+    }
+}

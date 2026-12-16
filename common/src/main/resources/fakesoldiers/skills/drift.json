@@ -1,0 +1,12 @@
+{
+  "tierAnchor": "未核：无真人『战况 → 打法』测量", "id": "drift", "purposes": ["ENGAGE"], "channels": [],
+  "maxTier": 3, "tierShift": 0,
+  "tiers": {
+    "0": { "method": "noEstimate", "status": "设计值（B4）：不估对手血，diffT = 0，只剩自身血 / 被连 / 逼近" },
+    "1": { "method": "countHits", "status": "设计值：只数受伤次数 × 4，置信度上限 0.5" },
+    "2": { "method": "weaponArmor", "status": "设计值：我的武器 + 暴击、看得见的护甲；看见吃完 +4 / 吸收 +4；不算自然回血" },
+    "3": { "method": "full", "status": "完美体：档 2 + 不受伤每 80 tick +1；看见爆图腾置 1 + 8 未接（AC-DRIFT-4②）" }
+  },
+  "note": "档位只改对手血估计 Ĥ 的质量；漂移强度 k 是每兵性格（drift.k），不随档",
+  "evidence": "design/mace_defence_drift_design.md B1–B4", "status": "设计值"
+}

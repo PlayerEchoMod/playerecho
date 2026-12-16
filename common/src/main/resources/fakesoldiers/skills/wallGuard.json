@@ -1,0 +1,9 @@
+{
+  "id": "wallGuard", "purposes": [], "channels": ["MOVE_PLANAR"], "maxTier": 0,
+  "tiers": {
+    "0": { "method": "inputFilter", "status": "不是技能：仲裁之后、写输入之前的一层按键过滤（pvp_skills_0806.md §4），这里只放参数" }
+  },
+  "probe": 0.55,
+  "note": "probe = 沿自身朝向往前探多远（格）：那一点的脚格与头格都有碰撞形状时，近战中（情境 ENGAGE、有目标）着地的这一 tick 不按前进（Move 去掉 W，Steer 去掉沿朝向向前的分量），侧移、后退照常；只改按键，不碰速度（I5）。ESCAPE 以上的移动（逃生、下高处）与带离地计划的移动不过滤",
+  "evidence": "VexBot MeleeWallGuard（PROBE = 0.55，MeleeWallGuard.java:73；vexbot_rest.md）；AI 助手 11-05 定稿改为脚格与头格都实心才算墙（只有脚格实心是能跳上去的台阶）", "status": "设计值（pvp_skills_0806 §4，未核）"
+}

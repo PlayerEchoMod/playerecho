@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "label": "NULL",
+  "labelEn": "NULL",
+  "roster": ["soldier", "general", "commander", "wraith", "wraith_spear", "wraith_cart"],
+  "_roster": "能生成的兵种，至多 8 个（design/army_model.md §4.1、S5.1）。下标 = 未编队池的序号（池编号 28 + 下标）与存档里编成计数的下标：只能在末尾加，不能调换。每行的身份字段在 ranks.<键>：label、brain、naming（alnum / underscored / letters / pool）、vanguard（出兵与补兵排在前面）、loadout（general = 快捷栏按 kit 格位、应急武器含弩）、survivesToken",
+  "abilities": ["witherCannon", "totemRecall", "spokeNight", "deathSound"],
+  "_abilities": "不分时期的阵营能力（design/army_model.md §4.1「能力分两层」）：凋零轨道炮、滞留图腾、光效、音效。时期管的五项在 eras.<id>.features。首领面板按这两层出格：阵营没有的不出现，别的时期有、这个时期没有的灰掉写原因",
+  "status": "NULL 阵营（param_layers §5.1）",
+  "eras": {
+    "spoke": {"label": "SpokeIsHere", "leaderKits": ["null:SpokeIsHere"], "defaults": {"soldier": "preset:null:soldier", "general": "preset:null:general", "commander": "preset:null:commander", "wraith": "preset:null:wraith", "wraith_spear": "preset:null:wraith_spear", "wraith_cart": "preset:null:wraith_cart"}, "roster": {"soldier": "null:soldier", "general": "null:general", "commander": "null:commander", "wraith": "null:wraith", "wraith_spear": "null:wraith_spear", "wraith_cart": "null:wraith_cart"}, "persons": ["person:_slicee", "person:_________"], "features": ["pearlOrbital", "mobOrbital", "tntMinecart", "netherGate", "horn"], "devAbilities": ["totemRecall"], "_devAbilities": "阵营能力在这个时期要开发者面板打开才有（作者 11-15：滞留图腾原剧只有 JamatoP 有）"},
+    "jamato": {"label": "JamatoP", "leaderKits": ["null:JamatoP"], "defaults": {"soldier": "preset:null:soldier.jamato", "general": "preset:null:general.jamato", "commander": "preset:null:commander.jamato"}, "roster": {"soldier": "null:soldier.jamato", "general": "null:general.jamato", "commander": "null:commander.jamato"}, "persons": ["person:_________"], "features": ["netherGate"], "prefs": {"idleFidget": {"mul": {"frequency": 0.1}}}}
+  },
+  "deploy": {
+    "gate": {"cadences": ["batch", "surge", "pairs"], "default": "batch", "pairGap": 20, "pairWait": 60, "pairStep": 2},
+    "_doc": "地狱门出兵的节拍（design/army_model.md S6.1）：分批 / 单波 / 成对（作者 11-15：成对「给 null 的地狱门出兵也加上，放在单波爆多波那边」）。pairGap = 成对时同一座门两对之间最短隔几 tick，pairWait = 上一对没走开最多等几 tick，pairStep = 前方安全时先走几格（三个数 AI 助手代定）。号角不写 = 想象号角"
+  },
+  "pyramid": {
+    "1": 0.55,
+    "2": 0.35,
+    "3": 0.1
+  },
+  "floor": 1,
+  "skills": null,
+  "habits": {
+    "offhand": {
+      "default": {
+        "perUnit": {"dist": "categorical", "p": {"totem": 0.8, "shield": 0.1, "mixed": 0.1}},
+        "evidence": "作者 12-10「null 统一为 80% 副手图腾偏好」：全阵营各兵种同一分布，兵种层不再单独覆盖"
+      }
+    },
+    "shield": {
+      "preRaiseDistance": 4.5,
+      "faceDot": 0.5
+    },
+    "strafe": {
+      "reversalTicks": [
+        8,
+        20
+      ]
+    },
+    "heal": {
+      "gapDistance": 0
+    },
+    "select": {
+      "cutFrac": 0.0,
+      "commitment": 0.0,
+      "failCooldown": 0
+    }
+  },
+  "prefs": {
+    "escape": {
+      "w": {}
+    },
+    "heal": {
+      "w": {
+        "eat:heal": 1.0
+      }
+    }
+  },
+  "persons": {
+    "slicee": {"name": "_slicee", "profile": {"faction": "null", "rank": "slicee"}, "kit": "person:_slicee", "capLabel": "重锤手上限", "survivesToken": true},
+    "underscore": {"name": "_________", "profile": {"faction": "null", "rank": "commander"}, "kit": "person:_________"},
+    "_doc": "NULL 的两名人物，同 LAW / 下界王国的人物一样从这里建（作者 11-20「人物 vs 外援」：kit 标 NULL 的 freak kit 都是 NULL 首领的人物，不是外援）。id、固定名与改前 UnitSpec 里的常量相同；原剧打法与档位在 faction_kits.json personCards（generation_1206 G4.5），SquadPersons.SLICEE / UNDERSCORE 现在是从人物表取的别名。capLabel = 人数满时的说法（缺省「人物与重锤手上限」）；survivesToken = 信物触发后留下（design/army_relations.md §2.6）"
+  },
+  "token": {
+    "item": {
+      "id": "minecraft:totem_of_undying",
+      "name": "The Totem of Null",
+      "enchantments": {"minecraft:vanishing_curse": 1},
+      "strip": [],
+      "glint": true,
+      "rarity": "rare",
+      "lore": ["主手右键 首领面板", "主手右键己方 Bot 查看信息", "左键 执行已选命令"]
+    },
+    "open": "use",
+    "voidOnPop": true,
+    "onLeaderDeath": "vanish",
+    "_doc": "信物模块（design/army_model.md §4.1）。item = 发出去的物品；enchantments = 信物带的附魔，整理时补上（作者 11-15 晚「所有 null 图腾都要有消失诅咒」「带诅咒，死亡即消失」：首领死了信物照原版消失，取代同日早些时候的「掉在地上等人捡」）；strip = 整理时摘掉的附魔；glint / rarity = 不靠真附魔的光效和名字颜色；open = use 主手右键开面板 / sneakUse 主手潜行 + 右键；voidOnPop = 在带着的人手上被触发后全军坠虚空（survivesToken 的留下，NullArmy.voidAll）"
+  },
+  "ranks": {
+    "soldier": {
+      "iconStack": "minecraft:netherite_chestplate[minecraft:trim={pattern:\"minecraft:flow\",material:\"minecraft:netherite\"}]",
+      "label": "士兵",
+      "tier": {"shieldUse": {"add": 1}},
+      "naming": "alnum"
+    },
+    "general": {
+      "iconStack": "minecraft:netherite_chestplate[minecraft:trim={pattern:\"minecraft:flow\",material:\"minecraft:redstone\"}]",
+      "label": "将军",
+      "tierAll": 1,
+      "naming": "underscored",
+      "pathBlock": "obsidian"
+    },
+    "commander": {
+      "iconStack": "minecraft:netherite_chestplate[minecraft:trim={pattern:\"minecraft:flow\",material:\"minecraft:quartz\"}]",
+      "habits": {"drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.3, "sigma": 0.5, "lo": 0, "hi": 1.5}}}, "elytraSpear": {"draw": {"use": {"dist": "beta", "a": 1, "b": 40}}}},
+      "label": "指挥官",
+      "naming": "letters",
+      "vanguard": true,
+      "tierAll": 0,
+      "tier": {
+        "maceSmash": {
+          "add": 1
+        },
+        "windThrow": {
+          "add": 1
+        },
+        "glide": {
+          "add": 1
+        },
+        "firework": {
+          "add": 1
+        },
+        "armorSwap": {
+          "add": 1
+        },
+        "quickSwap": {
+          "add": 1
+        },
+        "pearlThrow": {
+          "add": 1
+        },
+        "spearStab": {
+          "add": 1
+        },
+        "axeBreak": {
+          "add": 1
+        },
+        "maceDefence": {
+          "add": 1
+        }
+      },
+      "prefs": {
+        "maceOpener": {
+          "mul": {
+            "ground": 0.2,
+            "elytra": 0.05
+          }
+        }
+      },
+      "status": "MA1210：12-10 作者「降」，锤十项 add 2 → 1（期望 2.92 → 2.40）；P2 specialist; timing evidence docs/research/owner_elytra_mace.md; dispersion design values; 锤空战十个原子 add +2（作者 10-30，param_layers §5.1，Q7 B 各自抽）；锤兵习惯（mace.*、attack.clickK.mace）0.8.3 起定义在 defaults.json，指挥官与重锤手相同，不再各写一份（AC-PARAM-1①）。P-112（12-03 定：指挥官风弹跳砸 3 : 烟花 1，原约烟花 3 : 风弹 1）：maceOpener.elytra × 0.05（原剧下风弹 × 2 后开局中心 风弹 0.6 : 鞘翅 0.03），烟花矛 elytraSpear.use 改抽 Beta(1, 40)（均值 0.024，原 Beta(2, 4) 均值 0.33）；倍数按 12-03 镜像混战定（本机 data/20261203_p112）；同一条随机流，别的抽值不变。Wraith（11-03 同指挥官，ContentRegistry 叠本层）与 profile = commander 的人物 _________ 也跟着改"
+    },
+    "slicee": {
+      "habits": {"drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.3, "sigma": 0.5, "lo": 0, "hi": 1.5}}}, "elytraSpear": {"draw": {"use": {"dist": "beta", "a": 1, "b": 40}}}},
+      "prefs": {"maceOpener": {"mul": {"elytra": 0.05}}},
+      "_prefs": "12-10 作者「slicee 不喜欢烟花」：鞘翅烟花开场 × 0.05、烟花矛 elytraSpear.use 抽 Beta(1, 40)，与 NULL 指挥官 P-112 同一写法",
+      "kit": "person:_slicee",
+      "tier": {
+        "maceSmash": {
+          "add": 2
+        },
+        "windThrow": {
+          "add": 2
+        },
+        "glide": {
+          "add": 2
+        },
+        "firework": {
+          "add": 2
+        },
+        "armorSwap": {
+          "add": 2
+        },
+        "quickSwap": {
+          "add": 2
+        },
+        "pearlThrow": {
+          "add": 2
+        },
+        "spearStab": {
+          "add": 2
+        },
+        "axeBreak": {
+          "add": 2
+        },
+        "maceDefence": {
+          "add": 2
+        }
+      },
+      "status": "P2 specialist; timing evidence docs/research/owner_elytra_mace.md; dispersion design values; 锤空战十个原子 add +2（作者 10-30，param_layers §5.1，Q7 B 各自抽）；锤兵习惯（mace.*、attack.clickK.mace）0.8.3 起定义在 defaults.json，指挥官与重锤手相同，不再各写一份（AC-PARAM-1①）"
+    },
+    "wraith": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={protection:4,unbreaking:3,mending:1,vanishing_curse:1},minecraft:trim={pattern:\"minecraft:rib\",material:\"minecraft:emerald\"}]", "label": "Wraith", "naming": "pool", "survivesToken": true, "habits": {"invisibility": {"renew": 1}, "style": {"crossbow": {"perUnit": {"dist": "uniform", "lo": 2.2, "hi": 3.0}}, "mace": 3.5, "tntCart": 0.064}, "mace": {"riptideBias": 1.6}, "offhand": {"riptide": 1}, "drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.3, "sigma": 0.5, "lo": 0, "hi": 1.5}}}, "elytraSpear": {"draw": {"use": {"dist": "beta", "a": 1, "b": 40}}}}, "status": "MA1210（docs/design/mace_align_1210.md）：12-10 作者「拆开」，不再复用 ranks.commander；熟练度、开场偏好与 drift / elytraSpear 习惯按拆开时的指挥官原样写在本层（锤十项 add 2，期望 2.92）。Kit、身份、隐身入场、续药与三叉戟重锤性格偏移（12-09）照旧。WCART1213（docs/design/role_mix_1213.md）：锤 Wraith 的矿车偏好 style.tntCart 1.3 → 0.064 = 1.3 × 0.3^2.5，抵掉 CARTCAL1212 只给矿车的 1/0.3 校准经锐化放大的 ×20；矿车手层自写 4.5 不受影响", "tierAll": 0, "tier": {"maceSmash": {"add": 2}, "windThrow": {"add": 2}, "glide": {"add": 2}, "firework": {"add": 2}, "armorSwap": {"add": 2}, "quickSwap": {"add": 2}, "pearlThrow": {"add": 2}, "spearStab": {"add": 2}, "axeBreak": {"add": 2}, "maceDefence": {"add": 2}}, "prefs": {"maceOpener": {"mul": {"ground": 0.2, "elytra": 0.05}}}},
+    "wraith_spear": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={protection:4,unbreaking:3,mending:1,vanishing_curse:1},minecraft:trim={pattern:\"minecraft:rib\",material:\"minecraft:emerald\"}]", "label": "Wraith 矛锤手", "profile": "wraith", "habits": {"mace": {"spearBias": 2.0}, "windLunge": {"draw": {"entry": {"dist": "beta", "a": 5, "b": 2}}}, "elytraSpear": {"draw": {"use": {"dist": "beta", "a": 4, "b": 5}}}}},
+    "wraith_cart": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:unbreaking\":3,\"minecraft:protection\":4,\"minecraft:mending\":1},minecraft:trim={material:\"minecraft:diamond\",pattern:\"minecraft:rib\"}]", "label": "Wraith 矿车手", "profile": "wraith",
+      "habits": {"style": {"tntCart": 4.5}, "drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.6, "sigma": 0.5, "lo": 0, "hi": 1.5}}}}}
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "tierAnchor": "本表 1–3 档代码不读（只读共用段（shared））；实际风弹误差在 mace.json windThrow.*：档 2 pitchSd 2°（P(≥ 88°) ≈ 0.68 vs 作者 42/55 = 0.76）≈ 作者，档 3 1° 更好；档 ≥ 2 起跳 Δ 用作者分布（AC-PA-3）", "id": "windJump", "purposes": ["HEIGHT", "APPROACH", "ESCAPE", "ASCEND"], "channels": ["HOTBAR", "MOUSE_R", "LOOK", "JUMP"], "maxTier": 3,
+  "range": { "ESCAPE": [0.0, 6.0] },
+  "shared": { "triggerDist": 4.5, "cooldown": 30 },
+  "tiers": {
+    "0": null,
+    "1": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；风弹误差的真值在 mace.json windThrow.pitchSd / windThrow.deltaSd" },
+    "2": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；风弹误差的真值在 mace.json windThrow.pitchSd / windThrow.deltaSd" },
+    "3": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；风弹误差的真值在 mace.json windThrow.pitchSd / windThrow.deltaSd" }
+  },
+  "evidence": "SKILLS §7.2 W 表", "status": "设计值，待测"
+}

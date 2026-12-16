@@ -1,0 +1,44 @@
+{
+  "atom": "glide",
+  "note": "mace.json 的 \"glide.<键>\" 各档参数（vexbot_mpr_1116 批 1 拆出；加载时并回 mace 表同一档，读者照旧按前缀键读）",
+  "tiers": {
+    "0": {
+      "openDelay": {
+        "dist": "uniform",
+        "lo": 6,
+        "hi": 10,
+        "int": true
+      },
+      "diveFloorMean": 70,
+      "diveFloorSd": 14
+    },
+    "1": {
+      "openDelay": {
+        "dist": "uniform",
+        "lo": 3,
+        "hi": 6,
+        "int": true
+      },
+      "diveFloorMean": 70,
+      "diveFloorSd": 14
+    },
+    "2": {
+      "openDelay": {
+        "dist": "uniform",
+        "lo": 2,
+        "hi": 4,
+        "int": true
+      },
+      "diveFloorMean": 75,
+      "diveFloorSd": 10
+    },
+    "3": {
+      "openDelay": {
+        "dist": "fixed",
+        "v": 1
+      },
+      "diveFloorMean": 79,
+      "diveFloorSd": 0
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "mace",
+  "purposes": [
+    "ATTACK",
+    "APPROACH",
+    "HEIGHT",
+    "ESCAPE"
+  ],
+  "channels": [
+    "MOVE_PLANAR",
+    "JUMP",
+    "SPRINT",
+    "SNEAK",
+    "LOOK",
+    "HOTBAR",
+    "MOUSE_L",
+    "MOUSE_R"
+  ],
+  "maxTier": 3,
+  "followLift": {
+    "engageRadius": 32,
+    "evidence": "first_principles_1104 C7 / S3-3：有看得见且距离 ≤ engageRadius 的目标时不为跟随起飞（FollowFlight.engaged）",
+    "status": "engageRadius 32 编码子代理暂定，待 AI 助手定。draw 段（FlightDraw 加权抽签）11-21 删：飞不飞由选路 M0 定（o11_decision_registry #36）"
+  },
+  "parts": [
+    "windThrow",
+    "glide",
+    "firework",
+    "armorSwap",
+    "maceSmash",
+    "quickSwap",
+    "axeBreak",
+    "pearlThrow"
+  ],
+  "tiers": {
+    "0": {},
+    "1": {},
+    "2": {},
+    "3": {}
+  },
+  "evidence": "docs/MACE.md sections 6, 7; owner timing in research/owner_elytra_mace.md",
+  "status": "P2. 0.8.0 part 3: tier 3 = perfect form (owner 10-29 'tier 3 is the perfect form, design tier 3 first then derive downwards'; docs/design/tier3_perfect_table.md): execution errors 0, same-tick rates 1.0, mistakes 0, timings fixed at the vanilla minimum verified by javap (axeBreak.g 1, glide.openDelay 1, firework.gap 0, armorSwap.* 1, windThrow.settle 0, pearlThrow.settle 0); maceSmash.swapHeightSigma 0.15 approximates the 'last in-crosshair tick' rule. Tier 2 = owner where owner data exists (axeBreak.g stump distribution n = 148, maceSameTick 36/37, axeReachSameTick 172/189, maceSmash.swapHeight* AC-SF-4); quickSwap.lungeClickEarly / maceClickEarly tier 2 = owner bad-state 13/28 and 14/68 (coordinator ruling B, float_skill_design 3.4), tier 1/0 = excess x 1.6 (not read: tier < 2 never tries same-tick). pearlThrow.aimSd is the single source for pearl angle spread (descend.json inherits it); tiers 0-2 took the smaller of the two former tables. Other tier 0-2 values: design values by the primary model."
+}

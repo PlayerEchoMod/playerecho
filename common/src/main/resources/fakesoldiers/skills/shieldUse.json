@@ -1,0 +1,11 @@
+{
+  "id": "shieldUse", "purposes": ["ATTACK"], "channels": ["MOUSE_R"], "maxTier": 3, "keyAtoms": ["shieldUse"],
+  "shared": { "axeThreat": 4, "status": "各档共用（tier_table_mapping 协调者裁决 #7，0.8.3 第 6b 步从 共用段搬出）：对手拿斧且距离 < 4（斧触及 3 + 余量 1）时放盾，ShieldUse 与 ShieldReact 共用" },
+  "tiers": {
+    "0": null,
+    "1": { "method": "preRaise", "status": "设计值" },
+    "2": { "method": "preRaiseSwingWatch", "status": "设计值" },
+    "3": { "method": "preRaiseSwingWatch", "status": "完美体（0.8.0 part 3）：预举时机误差 0；作者 = 档 2（举盾样本 77% 来自一个录像）" }
+  },
+  "evidence": "SKILLS §7.2 H 表", "status": "设计值"
+}

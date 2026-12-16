@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "playerecho",
+  "version": "${version}",
+  "name": "PlayerEcho",
+  "description": "Bot players that fight like real players: the NULL army and other Unstable SMP factions, led by a player through chest-menu panels, with gate sieges, orbital cannons and bosses.",
+  "authors": ["上下文鱼"],
+  "contact": {
+    "homepage": "https://github.com/PlayerEchoMod/playerecho",
+    "sources": "https://github.com/PlayerEchoMod/playerecho",
+    "issues": "https://github.com/PlayerEchoMod/playerecho/issues"
+  },
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "entrypoints": { "main": ["io.github.noncontextual.playerecho.boot.fabric.FabricEntry"] },
+  "mixins": ["fakesoldiers.mixins.json", "fakesoldiers.tickprof.mixins.json", { "config": "fakesoldiers.client.mixins.json", "environment": "client" }],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

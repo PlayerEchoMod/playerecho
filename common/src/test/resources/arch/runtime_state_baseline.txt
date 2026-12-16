@@ -1,0 +1,83 @@
+# RuntimeStateGuardTest：有 static 可变状态、无需世界或重载清理的类。
+# 文件<TAB>生命周期标签（多个以逗号连接）<TAB>字段用途与保留理由。
+# jvm-constant 包含启动配置、绑定、固定表和纯缓存。per-run-diagnostics 由诊断会话持有。test-only 由夹具复位。
+# 世界状态和重载缓存必须登记在 RuntimeState。登记或移除状态后删行。
+army/GenerationDraft.java	jvm-constant	启动注入的 Dev 编成召唤接口（generation_1206 G5d）。
+army/LeaderOrderSpec.java	jvm-constant,test-only	leader_orders.json 内置规则，测试通过夹具替换并复原。
+army/ListenerCount.java	jvm-constant,per-run-diagnostics	监听器开关从 JVM 读取；broken 是本次进程的诊断熔断。
+army/PerfNoAdvancements.java	jvm-constant	原版进度监听性能对照，JVM 启动默认值。
+army/PerfNoTrack.java	jvm-constant	实体追踪和定位栏性能对照，JVM 启动默认值。
+army/NameRules.java	jvm-constant	昵称规则表 JSON 的只读缓存。
+army/SmpNames.java	jvm-constant	内置姓名权重 JSON 的只读缓存。
+army/Squad.java	jvm-constant	池表纯函数读取启动时固定的兵种与人物索引；不持有世界对象。
+brain/Brain.java	per-run-diagnostics,test-only	同步诊断主体 ticking 在 finally 清；生产日志由 debug 装配，故障和治疗探针由测试持有。
+brain/SkillClaims.java	jvm-constant	技能声明、占用和优先级索引由静态初始化构建。
+brain/assign/TierFrac.java	test-only	档位抽样的测试模式。
+brain/assign/UnitDraw.java	test-only	最佳 Bot 测试夹具。
+brain/control/HotbarRecency.java	per-run-diagnostics	active 是正在跑技能的那名兵的使用记录，Brain 跑技能时设、finally 清。
+brain/control/nav/CombatNav.java	jvm-constant,test-only	追击接回与惰性改地形的 JVM 回退默认；对照可临时改写。
+brain/control/nav/JumpSim.java	jvm-constant,per-run-diagnostics	BANDS 推演常量；模拟调用、检查和计时是剖析计数。
+brain/control/nav/LeapOdds.java	jvm-constant,test-only	站立跃跳概率表；standing 供对照切换。
+brain/control/nav/PathFollow.java	per-run-diagnostics	TRACE_CLEAR 打印清除路径的调用栈。
+brain/control/nav/PathSearch.java	jvm-constant,per-run-diagnostics	UNBOXED 的启动回退、搜索常量；展开、合并和下高处统计用于剖析。
+brain/control/nav/Retarget.java	jvm-constant,test-only	追击改目标回退默认；PlainNav 与测试暂存恢复。
+brain/control/nav/WalkRejoin.java	jvm-constant,test-only	步行路接回默认；PlainNav 与测试暂存恢复。
+brain/control/nav/WaterExit.java	jvm-constant,per-run-diagnostics	NONE 固定空数组；lastNodes 是最近一次出口搜索的节点数。
+brain/control/route/Goals.java	jvm-constant	Boss 活动范围的启动回退默认。
+brain/control/route/MoveIntent.java	jvm-constant,per-run-diagnostics,test-only	动作来源表固定；不可达监听器装入需用的订阅，决策监听器由剖析和测试成对订退。
+brain/control/route/Primitives.java	jvm-constant	固定物理表和不读取世界的珍珠弹道计算缓存。
+brain/control/route/RouteParams.java	jvm-constant	固定情境权重、节点档和派生调参键；缓存归 ContentRegistry。
+brain/control/route/RouteScorer.java	jvm-constant	路线手段与枚举索引在静态初始化构建。
+brain/control/route/coarse/CoarseLeg.java	jvm-constant,test-only	粗路与走廊的启动回退默认；测试可做关开对照。
+brain/core/AbSide.java	test-only	自对战 A/B 的边与开关（开发用，默认关）；由 -Dplayerecho.ab 或 dev ab 设，停服不清（同一次开服的对照组）。
+brain/core/ClaimCensus.java	per-run-diagnostics	debug 类别 claim 的每兵争抢计数（BM1207），约每 200 tick 打一行后清零；类别关时不进来。
+brain/core/CommandLayer.java	jvm-constant,test-only	正弦表和先飞回退默认；测试可临时改写回退开关。
+brain/core/Crowd.java	jvm-constant,test-only	拥挤缩放启动默认；对照临时切换。
+brain/core/Dbg.java	jvm-constant,per-run-diagnostics	启动层注入的诊断接口长期持有；diag 由诊断开关控制。
+brain/core/HotbarCensus.java	per-run-diagnostics	debug 类别 hotbar 的每兵快捷栏普查（hotbar_lru_1207 §5），类别关时不进来；current 是正在跑技能的兵名。
+brain/core/Hypot.java	jvm-constant	距离算术的 JVM 性能对照。
+brain/core/NeedLayer.java	jvm-constant	内置需求表的惰性只读缓存、需求枚举与参数路径。
+brain/core/ItemCategories.java	jvm-constant	物品类别表 JSON 的只读缓存。
+brain/core/NeedTransitions.java	jvm-constant	内置需求转换规则的惰性只读缓存。
+brain/core/Prof.java	jvm-constant,per-run-diagnostics	计数键缓存只由固定段生成；计数、采样钩子和暂存标签归剖析会话。
+brain/core/Situations.java	jvm-constant	情境位号和谓词表在启动时装配；拾取谓词经注入实时取注册表。
+brain/mech/ItemCaps.java	jvm-constant	令牌和物品说明的启动注入函数、物品类别表的 TagKey 缓存。
+brain/perception/SnapshotBuilder.java	jvm-constant,per-run-diagnostics	启动注入的输入事实接口与原版物品注册名纯缓存；盾牌调试回调由日志会话安装。
+brain/skill/Proficiency.java	jvm-constant	技能到原子熟练度标签的固定映射。
+brain/skill/command/CommandCommon.java	test-only	命令技能分支的测试跟踪回调。
+brain/skill/escape/SprintKnockbackGap.java	per-run-diagnostics	通用 debug 安装的后撤击退日志回调。
+brain/skill/idle/ComposeDrive.java	jvm-constant,test-only	步态偏移表；步态切换和队列探针用于行为对照。
+brain/skill/mace/AirSmash.java	jvm-constant,per-run-diagnostics,test-only	重锤暴击回退初值；WHY 是诊断计数；基准与测试可临时切换暴击路径。
+brain/skill/mace/MaceAir.java	test-only	重锤空中技能的旧测试日志槽。
+brain/skill/melee/ClickProbe.java	test-only	攻击点击形态的 GameTest 探针。
+brain/skill/melee/MainSlot.java	test-only	近战手持槽决策和分布漂移由测试探测。
+brain/skill/melee/SprintHit.java	test-only	冲刺攻击分支的测试回调。
+brain/skill/mobility/BowlRefuge.java	test-only	碗形地形避险的试验对照。
+brain/skill/reflex/MaceDefence.java	test-only	盾优先和近战重锤防守关开对照。
+brain/skill/reflex/TotemSwap.java	jvm-constant,test-only	下落换图腾 JVM 回退初值；测试可暂改。
+brain/skill/sustain/BuffSplash.java	jvm-constant,per-run-diagnostics	药水状态标签固定；通用 debug 安装喷溅跟踪回调。
+brain/skill/sustain/ShulkerRestock.java	jvm-constant,per-run-diagnostics	潜影盒状态和放置偏移固定；debug 回调记录状态变化。
+deploy/StrikeLayouts.java	jvm-constant	内置投送阵形与相邻顺序的只读缓存。
+dev/CritAudit.java	jvm-constant,per-run-diagnostics	暴击条件名称固定；记录集和详细输出属于审计会话。
+dev/ItemSourceTrace.java	per-run-diagnostics	物品来源的调试开关、计数与去重归采样会话。
+dev/NavTrace.java	per-run-diagnostics	JVM 启动的导航文件跟踪，包括缓冲写出与写出熔断。
+dev/PerfTicks.java	jvm-constant,per-run-diagnostics	计时段列表固定；采样数组和计时会话由 profile 命令控制。
+dev/SnapChange.java	jvm-constant	仅按 Java 类查找字段的反射缓存。
+dev/TickProfEvents.java	jvm-constant,per-run-diagnostics	事件计时包装器装一次；各事件的计时和调用数归剖析会话。
+dev/TickProfIo.java	jvm-constant,per-run-diagnostics	固定采样指标及 JVM 管理 bean；窗口、采样线程和统计归记录会话。
+dev/TickProfLog.java	per-run-diagnostics	日志抓取和日志框架过滤器由剖析会话安装并卸载。
+input/HotbarAudit.java	per-run-diagnostics	热键栏调试日志接通用 input 类别。
+input/InputGuard.java	jvm-constant,test-only	输入保护的启动回退初值；只在对照中改写。
+input/LedgeGuard.java	jvm-constant,per-run-diagnostics	台沿策略和惯性常量；失足、起飞和拦截计数由诊断采样。
+input/MenuGuard.java	test-only	未知菜单方块的测试谓词。
+kits/KitEras.java	jvm-constant	jar 中 kit_eras.json 的家族和时期只读缓存。
+kits/KitRandom.java	jvm-constant	kit 随机化默认表 JSON 的只读缓存。
+kits/NullKits.java	jvm-constant	jar 中 kit_null.json 的默认装备只读缓存。
+move/FlightSpace.java	per-run-diagnostics	飞行净空构建和回退的测量计数，不保留世界引用。
+move/SwimControl.java	jvm-constant,per-run-diagnostics	启动注入游泳控制器查询；drownEvents 是诊断反射次数。
+move/TravelIntent.java	jvm-constant	启动注入的自家门查询接口（gate_network_1210 §3）。
+platform/Hooks.java	jvm-constant,per-run-diagnostics	生命周期钩子与观察者装一次；Timing 包装为 JVM 剖析设施。
+ui/PanelSpec.java	jvm-constant	面板控件规范在类初始化建表。
+unit/MtSense.java	jvm-constant	内核 id 注册一次；主线程查询键复用原始值缓冲。
+unit/OthersView.java	jvm-constant,test-only	队友查询惰性性能回退初值；测试可暂改。
+unit/SoldierHost.java	jvm-constant	启动注入宿主观察者、固定键类。

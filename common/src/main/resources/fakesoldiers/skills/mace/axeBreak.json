@@ -1,0 +1,70 @@
+{
+  "atom": "axeBreak",
+  "note": "mace.json 的 \"axeBreak.<键>\" 各档参数（vexbot_mpr_1116 批 1 拆出；加载时并回 mace 表同一档，读者照旧按前缀键读）",
+  "tiers": {
+    "0": {
+      "g": {
+        "dist": "empirical",
+        "values": {
+          "3": 40,
+          "4": 60,
+          "5": 35,
+          "6": 15
+        }
+      },
+      "judge": {
+        "dist": "uniform",
+        "lo": 8,
+        "hi": 12,
+        "int": true
+      }
+    },
+    "1": {
+      "g": {
+        "dist": "empirical",
+        "values": {
+          "2": 1,
+          "3": 60,
+          "4": 60,
+          "5": 20,
+          "6": 7
+        }
+      },
+      "judge": {
+        "dist": "uniform",
+        "lo": 6,
+        "hi": 10,
+        "int": true
+      }
+    },
+    "2": {
+      "g": {
+        "dist": "empirical",
+        "values": {
+          "2": 2,
+          "3": 99,
+          "4": 44,
+          "5": 3
+        }
+      },
+      "judge": {
+        "dist": "uniform",
+        "lo": 4,
+        "hi": 8,
+        "int": true
+      }
+    },
+    "3": {
+      "g": {
+        "dist": "fixed",
+        "v": 1
+      },
+      "judge": {
+        "dist": "uniform",
+        "lo": 3,
+        "hi": 4,
+        "int": true
+      }
+    }
+  }
+}

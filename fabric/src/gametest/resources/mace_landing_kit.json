@@ -1,0 +1,9 @@
+{
+  "name": "侧闪落点网",
+  "items": {
+    "hotbar.0": {"id": "minecraft:netherite_sword"},
+    "hotbar.1": {"id": "minecraft:cobweb", "count": 16},
+    "armor.chest": {"id": "minecraft:netherite_chestplate"},
+    "weapon.offhand": {"id": "minecraft:totem_of_undying"}
+  }
+}

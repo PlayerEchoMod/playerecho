@@ -1,0 +1,204 @@
+plugins {
+    id 'fabric-loom'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+evaluationDependsOn(':common')
+def commonProject = project(':common')
+sourceSets.main {
+    java.srcDir commonProject.file('src/main/java')
+    resources.srcDir commonProject.file('src/main/resources')
+}
+layout.buildDirectory.set(rootProject.layout.buildDirectory)
+base { archivesName = project.archives_base_name }
+
+repositories {
+    // Carpet（开发运行用）从 Modrinth 的 Maven 取，版本号 = Modrinth 上的 version_number（carpet_version），不再手放 libs/
+    exclusiveContent {
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    // 只在开发环境里跑：地图 Carpet 假人的共存测试与测试里驱动对手（requireCarpet）用；兵由自有 BotPlayer 生成，发布的 jar 不依赖 Carpet。
+    // -PnoCarpet：不装 Carpet 跑（neoforge_port P2 验收：不装 Carpet 能召唤、出兵、遣散；requireCarpet 的测试自行跳过）
+    if (!project.hasProperty('noCarpet')) modLocalRuntime "maven.modrinth:carpet:${project.carpet_version}"
+    // AC-ENV-2..4 的对照运行：-PcritFixJar=<carpet-crit-attack-fix-1.0.jar> 时把作者的地图要求的第三方 mod 放进开发运行时；不进发布 jar，默认不加载
+    if (project.hasProperty('critFixJar')) modLocalRuntime files(project.critFixJar)
+    // 性能对照（作者 11-29 同意）：-Plithium 时把 Lithium（Modrinth 官方，LGPL-3.0；离线构建盒用 -PcritFixJar=<lithium jar> 加载）放进开发运行时；不进发布 jar，默认不加载
+    if (project.hasProperty('lithium')) modLocalRuntime "maven.modrinth:lithium:mc1.21.11-0.21.4-fabric"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") { expand "version": project.version }
+}
+
+jar { from(rootProject.files('LICENSE', 'THIRD_PARTY.md')) { rename { "${it}_${base.archivesName.get()}" } } }
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 21; it.options.encoding = 'UTF-8' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+
+// GameTest（docs/ENGINEERING.md §6 E2）：src/gametest 是单独的测试 mod，不进发布 jar；./gradlew runGameTest 无人值守跑完，退出码反映通过与否
+loom {
+    mods {
+        playerecho { sourceSet sourceSets.main }
+    }
+}
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "fakesoldiers-gametest"
+        enableGameTests = true
+        enableClientGameTests = project.hasProperty('clientVisual')
+    }
+}
+sourceSets.gametest.java.srcDir project(':common').file('src/testFixtures/java')
+loom.runs.gameTest.runDir = '../build/run/gameTest'
+// Opt-in rendered acceptance; never part of the ordinary server/JUnit build.
+if (project.hasProperty('clientVisual')) {
+    loom.runs.clientGameTest.vmArg "-Xmx3g"
+    // Carpet's in-process fake connections cannot acknowledge the client test packet barrier.
+    loom.runs.clientGameTest.vmArg "-Dfabric.client.gametest.disableNetworkSynchronizer=true"
+    loom.runs.clientGameTest.vmArg "-Dplayerecho.lod=${project.findProperty('lod') ?: 'false'}"
+    loom.runs.clientGameTest.vmArg "-Dplayerecho.perfSearchCap=${project.findProperty('searchCap') ?: 'false'}"
+}
+// 每次从空目录起（Loom 的 clearRunDirectory 只管客户端 GameTest）：假人名字随种子固定，留下的 playerdata 会让同名兵带着上次的背包、标签和药水效果上线
+tasks.register('cleanGameTestRunDir', Delete) { delete layout.buildDirectory.dir('run/gameTest') }
+tasks.named('runGameTest') { dependsOn 'cleanGameTestRunDir' }
+// 堆上限 3 GB（默认是物理内存的 1/4 = 4 GB；本机 16 GB、多个 JVM 同时在时后台任务被内存不足中止过）
+loom.runs.gameTest.vmArg "-Xmx3g"
+// LOD 生产默认开（perf_1106 P2）；GameTest 默认关、行为同 P2 之前，-Plod=true 整轮打开，看 LOD 的用例自己开
+loom.runs.gameTest.vmArg "-Dplayerecho.lod=${project.findProperty('lod') ?: 'false'}"
+// 寻路墙钟上限生产默认开（NavBudget.searchCap，作者 11-13）；结果随机器负载变，GameTest 默认关，-PsearchCap=true 整轮打开
+loom.runs.gameTest.vmArg "-Dplayerecho.perfSearchCap=${project.findProperty('searchCap') ?: 'false'}"
+// 悬空直线搭过去 / 搭路的路线噪声（作者 11-13，PathSearch.EDIT_GREED_VOID / EDIT_JITTER）：GameTest 与生产同值 18 / 4（11-13 晚起；
+// 之前 GameTest 按旧值 9 / 0 跑，新搜索没被全集检验过）。-PnavVoidGreed=9 -PnavEditJitter=0 回旧搜索做对照
+// 分批上线（docs/design/staggered_spawn.md）：GameTest 默认不排队（几百项夹具按「生成那一 tick 就发上线命令」写的）；-PjoinsPerTick=4 整轮按生产值
+loom.runs.gameTest.vmArg "-Dplayerecho.joinsPerTick=${project.findProperty('joinsPerTick') ?: '0'}"
+// 配置保存范围（ConfigurationScope）：生产没选过模式 = 共享（作者 11-18）；GameTest 按隔离跑（几十项夹具从世界文件读回刚存的设置），-PconfigScopeDefault=shared 整轮按生产值
+loom.runs.gameTest.vmArg "-Dplayerecho.configScopeDefault=${project.findProperty('configScopeDefault') ?: 'isolated'}"
+loom.runs.gameTest.vmArg "-Dplayerecho.navVoidGreed=${project.findProperty('navVoidGreed') ?: '18'}"
+loom.runs.gameTest.vmArg "-Dplayerecho.navEditJitter=${project.findProperty('navEditJitter') ?: '4'}"
+// 别的假人不当观察者 / 定位栏接收者（tick_profile.md F1 / F2）：GameTest 里假人常当真人的替身，默认关；-PnoTrackFakes=true 打开
+loom.runs.gameTest.vmArg "-Dplayerecho.perfNoTrackFakes=${project.findProperty('noTrackFakes') ?: 'false'}"
+loom.runs.gameTest.vmArg "-Dplayerecho.perfNoWaypointRxFakes=${project.findProperty('noTrackFakes') ?: 'false'}"
+// 交战分档（docs/design/engage_tiers.md）：生产默认开，只在 LOD 开时起作用；-PengageTiers=false 关（ac_engage_tiers_close 的金带用它录）
+loom.runs.gameTest.vmArg "-Dplayerecho.engageTiers=${project.findProperty('engageTiers') ?: 'true'}"
+// 防爆（docs/design/blast_defence.md §8）：生产默认开；-PblastDefence=false = 今天的行为（技能不申请、宿主不建表）
+loom.runs.gameTest.vmArg "-Dplayerecho.blastDefence=${project.findProperty('blastDefence') ?: 'true'}"
+// 放网（docs/design/web_play.md §8）：生产默认开；-PwebPlay=false = 今天的行为（打中之后网落点、用网拉开都不做）
+loom.runs.gameTest.vmArg "-Dplayerecho.webPlay=${project.findProperty('webPlay') ?: 'true'}"
+// 多线程大脑（docs/design/perf_mt.md §6）：-PbrainThreads=0/1（MT-0 只有这两条路径，≥2 按 1 跑）、-PmtVerify=true（主线程射线另按 ChunkView 表再射一次比对）、
+// -PmtTrace=<文件>（每兵每次决策一行摘要，tools/mt/trace_diff.py 比较两次运行）
+loom.runs.gameTest.vmArg "-Dplayerecho.brainThreads=${project.findProperty('brainThreads') ?: '0'}"
+loom.runs.gameTest.vmArg "-Dplayerecho.mtVerify=${project.findProperty('mtVerify') ?: 'false'}"
+if (project.hasProperty('mtTrace')) loom.runs.gameTest.vmArg "-Dplayerecho.mtTrace=${project.mtTrace}"
+loom.runs.gameTest.vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.file('reports/gametest/junit.xml').get().asFile}"
+// 决策记录的 golden（ac_engage_tiers_close 的关开关对照，DecisionTape）：比较时读这里；-PgoldenRecord 时重录
+loom.runs.gameTest.vmArg "-Dplayerecho.golden.dir=${file('src/gametest/resources/golden')}"
+// O11 地形（tools/replay/terrain_gen.py 生成）：TerrainRunGameTests 读它放地形，录像存档与 terrain_runs.py 用的是同一份
+loom.runs.gameTest.vmArg "-Dplayerecho.terrain.layout=${rootProject.file('tools/replay/terrain_layout.json')}"
+if (project.hasProperty('goldenRecord')) loom.runs.gameTest.vmArg "-Dplayerecho.golden.record=true"
+// 只跑一部分：./gradlew runGameTest -PgametestFilter='fakesoldiers-gametest:*ac_e2_6*'
+if (project.hasProperty('gametestFilter')) loom.runs.gameTest.vmArg "-Dfabric-api.gametest.filter=${project.gametestFilter}"
+// 按文件里的 environment 顺序只跑这些（查整套才出的失败：重放某轮日志里的顺序、二分前序；src/gametest gtmixin/BatchesOrderMixin）
+if (project.hasProperty('gtOrder')) loom.runs.gameTest.vmArg "-Dfakesoldiers.gtOrder=${rootProject.file(project.gtOrder).absolutePath}"
+// N2 need gate A/B: -PneedGate=false runs the game tests with the gate off (default on since 11-04)
+if (project.hasProperty('gtDebug')) loom.runs.gameTest.vmArg "-Dplayerecho.debug=true"
+// 调试开销（docs/design/tick_profile.md §15 A）：测试服默认 debugFull——测试打开 debug 时物理审计等诊断全开、调试行不限频（读逐 tick 行与审计计数的测试照旧）；
+// -PdebugFull=false 按作者那边的口径（诊断要 dev diag、重复行限频）
+loom.runs.gameTest.vmArg "-Dplayerecho.debugFull=${project.findProperty('debugFull') ?: 'true'}"
+// 大脑工作线程上取区块的守卫（MtChunkGuardMixin）只在 -Dplayerecho.mtGuard=true 时加载（MixinGate）；GameTest 照旧带着它
+loom.runs.gameTest.vmArg "-Dplayerecho.mtGuard=true"
+// 跟随寻路 N3 / N4 的 A/B 与逐兵追查（docs/design/nav_backoff.md）：-PnavReuse=false / -PnavClimbSlots=false / -PnavTrace=<文件>
+['shieldRoom', 'flyFirst', 'leaderAway', 'followPlayerAsLeader', 'diveCut', 'stealthAutoReveal', 'navNoLastHop', 'navReuse', 'navClimbSlots', 'navClimbSlotsN', 'navClimbSlotShare', 'navTrace', 'followSettled', 'navWalkRejoin', 'navWaterSurface', 'navKeepAllyBlocks', 'navWaiterLane', 'snapVerify', 'snapInvCache', 'snapIdleSort', 'snapMateNear', 'snapSpearLane', 'snapXhairOnce', 'snapThreatTeams', 'groundFirst', 'swim', 'dbgCheap', 'inputLean', 'brainLean', 'bodyLean', 'swordEdge'].each { k -> if (project.hasProperty(k)) loom.runs.gameTest.vmArg "-Dplayerecho.${k}=${project.property(k)}" }
+// 听觉总开关（docs/design/hearing_off.md，作者 11-12 默认关）：-Phearing=true 整轮打开；要听的用例自己设 HearingSwitch.override
+if (project.hasProperty('hearing')) loom.runs.gameTest.vmArg "-Dplayerecho.hearing=${project.hearing}"
+if (project.hasProperty('needGate')) loom.runs.gameTest.vmArg "-Dplayerecho.needGate=${project.needGate}"
+// M0 探针（brain_v3_target §5 M0 ②）：-PholderProbe=true 时每兵每决策 tick 记身体资源的持有技能与当前需要，每 6000 tick / 关服打 [holder-probe] 汇总（只记日志，默认关，生产不开）
+if (project.hasProperty('holderProbe')) loom.runs.gameTest.vmArg "-Dplayerecho.holderProbe=${project.holderProbe}"
+// v3 开关（v3_contracts §3 G2；§6 M5-A 起默认开）：-Pv3Select=false 关主技能选择 + 续做规则，作回退（v3Commands 开关 S3a 已删）；S3b 删
+if (project.hasProperty('v3Select')) loom.runs.gameTest.vmArg "-Dplayerecho.v3Select=${project.v3Select}"
+if (project.hasProperty('gtOrigin')) loom.runs.gameTest.vmArg "-Dplayerecho.testOrigin=${project.gtOrigin}"
+// 对照：-PcritFixCompat=false 关掉 Crit Fix 抵消层（AC-ENV-2..4 照报的负对照）；-PmixinExport 导出变换后的类（查注入顺序）
+if (project.hasProperty('critFixCompat')) loom.runs.gameTest.vmArg "-Dfakesoldiers.critFixCompat=${project.critFixCompat}"
+// 性能剖析：-PgtJfr=<文件> 给测试服开 JFR（按调用栈归组件见 tools/perf/jfr_components.py）
+if (project.hasProperty('gtJfr')) loom.runs.gameTest.vmArg "-XX:StartFlightRecording=filename=${project.gtJfr},settings=profile"
+// 规模：-PperfMace（AirEscapeLoadGameTests 的 20 / 300）
+if (project.hasProperty('perfMace')) loom.runs.gameTest.vmArg "-Dfakesoldiers.perfMace=${project.perfMace}"
+if (project.hasProperty('perfBaseline')) loom.runs.gameTest.vmArg "-Dfakesoldiers.perfBaseline=true"
+// 状态画像（design/state_profile.md）：-PstateProf=force 整轮开着（证不改行为），=off 不自动开
+if (project.hasProperty('stateProf')) loom.runs.gameTest.vmArg "-Dplayerecho.stateProf=${project.stateProf}"
+if (project.hasProperty('mixinExport')) loom.runs.gameTest.vmArg "-Dmixin.debug.export=true"
+// 换种子查波动：-PgtSalt=<n> 让 reset 的测试种子与按测试名定的种子都加盐（不设 = 原种子）
+if (project.hasProperty('gtSalt')) loom.runs.gameTest.vmArg "-Dfakesoldiers.seedSalt=${project.gtSalt}"
+// 确定性（docs/design/determinism.md）：-Pdigest=<文件> 每兵每决策一行摘要（tools/replay/diverge.py 比较）；-PhashSalt=<n> 每个测试开局在服务端线程上
+// 先取 n 次身份哈希（同一构建里模拟「无关改动」）；-PgtJvm='<JVM 参数…>' 原样加给测试服，如 '-XX:+UnlockExperimentalVMOptions -XX:hashCode=2'
+if (project.hasProperty('digest')) loom.runs.gameTest.vmArg "-Dplayerecho.digest=${project.digest}"
+if (project.hasProperty('hashSalt')) loom.runs.gameTest.vmArg "-Dplayerecho.hashSalt=${project.hashSalt}"
+if (project.hasProperty('gtJvm')) project.gtJvm.toString().trim().split(/\s+/).each { loom.runs.gameTest.vmArg it }
+// 测试服默认同步出假人（gtmixin/CarpetSyncProfileMixin）；-PasyncSpawn=true 恢复 Carpet 原来的异步查档案，作对照
+if (project.hasProperty('asyncSpawn')) loom.runs.gameTest.vmArg "-Dplayerecho.asyncSpawn=${project.asyncSpawn}"
+// 测试第一 tick 对齐到服务器 tick 的倍数（gtmixin/TestStartAlignMixin，默认 600）；-PgtAlign=0 恢复原版（区块好了就开始）
+if (project.hasProperty('gtAlign')) loom.runs.gameTest.vmArg "-Dplayerecho.gtAlign=${project.gtAlign}"
+// Loom 把 runGameTest 挂在 check 上；build 保持 DoD 第 2 条的口径（编译、单元测试、checkBrainPurity），GameTest 单独跑
+tasks.named('check') { setDependsOn(dependsOn.findAll { !(it instanceof String && it == 'runGameTest') }) }
+// JUnit runs in :common; Fabric keeps its separate GameTest source set.
+tasks.named('test') { enabled = false }
+
+// 开发服务端查 Mojang 档案要走代理时：gradle 属性 devProxy=主机:端口（写在用户目录的 gradle.properties，不进仓库）
+if (project.hasProperty('devProxy')) {
+    def (proxyHost, proxyPort) = project.devProxy.toString().split(':')
+    loom.runs.server.vmArgs "-Dhttps.proxyHost=$proxyHost", "-Dhttps.proxyPort=$proxyPort"
+}
+
+// AC-PARAM-12④：打包后的模组 jar 单独加载一次新数据布局（defaults.json 定位资源根，param_layers §5）
+tasks.register('jarLoadCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'remapJar', ':common:testClasses'
+    def jarFile = tasks.named('remapJar').flatMap { it.archiveFile }
+    inputs.file(jarFile)
+    classpath = commonProject.sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.noncontextual.playerecho.brain.data.JarLoadCheck'
+    argumentProviders.add({ [jarFile.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+}
+tasks.named('check') { dependsOn ':common:check', 'jarLoadCheck' }
+
+// 网易版包（docs/design/skins_bundle.md「版权」、ENGINEERING E5）：真号签名皮与本地覆盖 PNG 不进外发 jar；
+// SkinBundle 读不到 skins.json = 空包，面板头退回按名字取、Bot 身体用档案自带皮肤。主 jar 不变，私用照旧
+tasks.register('neteaseJar', Zip) {
+    group = 'build'
+    dependsOn 'remapJar'
+    def src = tasks.named('remapJar').flatMap { it.archiveFile }
+    from({ zipTree(src.get().asFile) }) {
+        exclude 'fakesoldiers/skins.json', 'assets/playerecho/textures/skins/**'
+    }
+    archiveFileName = "${base.archivesName.get()}-${project.version}-netease.jar"
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    doLast {
+        def out = archiveFile.get().asFile
+        def left = new java.util.zip.ZipFile(out).withCloseable { z ->
+            z.entries().toList()*.name.findAll { it == 'fakesoldiers/skins.json' || it.startsWith('assets/playerecho/textures/skins/') }
+        }
+        if (left) throw new GradleException("neteaseJar still carries skins: ${left}")
+        def jar = new java.util.zip.ZipFile(out).withCloseable { z -> z.getEntry('fabric.mod.json') != null && z.getEntry('assets/playerecho/textures/entity/null.png') != null }
+        if (!jar) throw new GradleException('neteaseJar lost fabric.mod.json or the self-made NULL skin')
+    }
+}
+tasks.register('neteaseJarLoadCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'neteaseJar', ':common:testClasses'
+    def jarFile = tasks.named('neteaseJar').flatMap { it.archiveFile }
+    inputs.file(jarFile)
+    classpath = commonProject.sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.noncontextual.playerecho.brain.data.JarLoadCheck'
+    argumentProviders.add({ [jarFile.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+}

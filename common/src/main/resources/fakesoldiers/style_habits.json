@@ -1,0 +1,16 @@
+{
+  "_doc": "打法页展示的习惯子集，按此顺序排列。打法可设定 defaults.json 中有默认值的习惯。",
+  "habits": [
+    "arrival.buffs",
+    "firework.mace",
+    "invisibility.renew",
+    "invisibility.refreshBelow",
+    "offhand.default",
+    "offhand.totemAt",
+    "knockShare",
+    "style.crit",
+    "style.knock",
+    "supply.invisKeep",
+    "supply.stashBelow"
+  ]
+}

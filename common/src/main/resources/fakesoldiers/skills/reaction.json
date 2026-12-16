@@ -1,0 +1,16 @@
+{
+  "tierAnchor": "judge：档 2 ≈ 作者（木桩举盾 → 切斧 p25 5.25，n = 106），档 3 更快，档 1 更慢（AC-PA-3）；simple：未核（无作者数据）", "id": "reaction", "purposes": [], "channels": [], "maxTier": 3, "assignMin": 1, "tierShift": 0,
+  "base": { "observe": 1, "interp": 1, "resampleTicks": 10 },
+  "shared": { "totem": {"dist": "uniform", "lo": 2, "hi": 4, "int": true} },
+  "tiers": {
+    "0": null,
+    "1": { "refractory": 6, "simple": {"dist": "exgauss", "mu": 2.5, "sigma": 0.7, "tau": 1.3, "lo": 1, "hi": 8, "int": true},
+           "judge": {"dist": "exgauss", "mu": 3.0, "sigma": 1.2, "tau": 2.4, "lo": 1, "hi": 20, "int": true}, "status": "设计值（SKILLS §3.7.2）；档 1 比作者慢（P(链 ≤ 5) = 0.09），不改" },
+    "2": { "refractory": 4, "simple": {"dist": "exgauss", "mu": 2.0, "sigma": 0.6, "tau": 0.9, "lo": 1, "hi": 8, "int": true},
+           "judge": {"dist": "exgauss", "mu": 2.3, "sigma": 1.3, "tau": 1.3, "lo": 1, "hi": 20, "int": true}, "status": "档 2 ≈ 作者（AC-PA-3，0.7.9 part 6）：举盾 → 切斧链 2 + judge + 1 的 P(≤ 5) = 0.28，作者木桩 p25 5.25（n = 106）≈ 0.25；原 (2.5, 1.1, 1.6) 给 0.19。simple 无作者数据，未核" },
+    "3": { "refractory": 3, "simple": {"dist": "exgauss", "mu": 1.5, "sigma": 0.4, "tau": 0.3, "lo": 1, "hi": 8, "int": true},
+           "judge": {"dist": "exgauss", "mu": 1.8, "sigma": 0.9, "tau": 0.5, "lo": 1, "hi": 20, "int": true}, "status": "完美体（0.8.0 part 3）：μ 不前移（判断性反应不取 0），σ / τ 削掉走神长尾；judge σ 取 0.9 保 AC-B1-6（混合后最多单一值离线 0.191）；P(链 ≤ 5) ≈ 0.59" }
+  },
+  "evidence": "标定目标：举盾 → 切斧 = 2 + judge + 1 ≈ 作者木桩 p25 5.25（n = 106）；背对受击转回 ≈ 作者中位 14 / 远端 12（replay_2026-10-26 §2）",
+  "status": "§14-2 ex-Gaussian；参数设计值，开发服按 AC-B1-5/6 校准"
+}

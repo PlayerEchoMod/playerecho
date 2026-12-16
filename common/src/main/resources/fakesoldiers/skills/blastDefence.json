@@ -1,0 +1,17 @@
+{
+  "id": "blastDefence", "purposes": ["ESCAPE"], "channels": ["LOOK", "MOUSE_R", "MOVE_PLANAR", "SPRINT", "JUMP", "HOTBAR"],
+  "maxTier": 3, "tierShift": 0,
+  "tiers": {
+    "0": { "wall": 0, "method": "inViewOnly", "memory": 0, "reactMul": 1.6, "etaNoise": 0.4, "distNoise": 0.3, "margin": 8, "freeze": 0.25, "wrongShield": 0.3, "ignoreHp": 3, "cover": 0, "late": 0, "jump": 0, "sprintJump": 0, "overrideHold": 1,
+           "status": "AI 助手代定（design/blast_defence.md §4）：只对眼前（屏幕上）的爆炸物反应，背后膨胀的苦力怕不知道；反应慢、时间与距离估得粗、四分之一的段愣住；有盾时三成该跑却举盾" },
+    "1": { "wall": 0, "method": "remember", "memory": 40, "reactMul": 1.3, "etaNoise": 0.3, "distNoise": 0.2, "margin": 6, "freeze": 0.12, "wrongShield": 0.25, "ignoreHp": 2, "cover": 0, "late": 0, "jump": 1, "sprintJump": 0, "overrideHold": 1,
+           "status": "AI 助手代定：视野外记 2 秒；反应偏慢、有时愣住、有时该跑却举盾；跑不掉时最后一刻起跳" },
+    "2": { "wall": 1, "method": "remember", "memory": 100, "reactMul": 1.1, "etaNoise": 0.15, "distNoise": 0.1, "margin": 4, "freeze": 0.03, "wrongShield": 0.05, "ignoreHp": 1.5, "cover": 1, "late": 0, "jump": 1, "sprintJump": 1, "overrideHold": 1,
+           "status": "AI 助手代定：会找掩体、疾跑跳；误差小" },
+    "3": { "wall": 2, "method": "exact", "memory": 200, "reactMul": 1.0, "etaNoise": 0, "distNoise": 0, "margin": 3, "freeze": 0, "wrongShield": 0, "ignoreHp": 1, "cover": 1, "late": 1, "jump": 1, "sprintJump": 1, "overrideHold": 1,
+           "status": "完美体：本兵正常判断反应内反应，时间与距离按原版公式估准（帧龄已扣），余量 3 tick；举盾先转过去、到「转身 + 5 + 1 + 3」才按右键（同防锤 late）" }
+  },
+  "wallStatus": "作者 11-13「防爆还有一种很快的：在脚前面爆炸物之间放个方块」（design/blast_defence.md §4b）：wall = 0 不会；1 = 只会放脚前那一格（约挡下半身）；2 = 挑放了之后挨得最少的格（一般贴着爆炸物）、时间够再叠一块。档 2 = 1、档 3 = 2（AI 助手代定）",
+  "note": "memory = 视野外还记得多少 tick；reactMul = r_judge 的倍数；etaNoise / distNoise = 每段一份的相对误差 N(0, sd)；margin = 跑的时间余量（tick）；freeze = 每段愣住的概率；wrongShield = 该跑时却举盾的概率（有盾时）；ignoreHp = 低于它不理；cover = 会找掩体；late = 举盾等到最后一刻；jump = 跑不掉时最后一刻起跳；sprintJump = 跑时疾跑跳；overrideHold = 坚守原地的兵也躲（1，作者可改，§10）",
+  "evidence": "design/blast_defence.md §1（javap）、§4", "status": "设计值（AI 助手代定，无真人防爆录像）"
+}

@@ -1,0 +1,54 @@
+{
+  "atom": "quickSwap",
+  "note": "mace.json 的 \"quickSwap.<键>\" 各档参数（vexbot_mpr_1116 批 1 拆出；加载时并回 mace 表同一档，读者照旧按前缀键读）",
+  "tiers": {
+    "0": {
+      "maceSameTick": 0,
+      "axeReachSameTick": 0,
+      "delay": {
+        "dist": "uniform",
+        "lo": 1,
+        "hi": 3,
+        "int": true
+      },
+      "lungeClickEarly": 1.0,
+      "maceClickEarly": 0.54
+    },
+    "1": {
+      "maceSameTick": 0,
+      "axeReachSameTick": 0,
+      "delay": {
+        "dist": "uniform",
+        "lo": 1,
+        "hi": 2,
+        "int": true
+      },
+      "lungeClickEarly": 0.74,
+      "maceClickEarly": 0.34
+    },
+    "2": {
+      "maceSameTick": 0.97,
+      "axeReachSameTick": 0.91,
+      "delay": {
+        "dist": "uniform",
+        "lo": 1,
+        "hi": 1,
+        "int": true
+      },
+      "lungeClickEarly": 0.46,
+      "maceClickEarly": 0.21
+    },
+    "3": {
+      "maceSameTick": 1.0,
+      "axeReachSameTick": 1.0,
+      "delay": {
+        "dist": "uniform",
+        "lo": 1,
+        "hi": 1,
+        "int": true
+      },
+      "lungeClickEarly": 0,
+      "maceClickEarly": 0
+    }
+  }
+}

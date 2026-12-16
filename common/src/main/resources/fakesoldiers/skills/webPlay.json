@@ -1,0 +1,17 @@
+{
+  "id": "webPlay", "purposes": [], "channels": ["HOTBAR", "LOOK", "MOUSE_L", "MOUSE_R", "MOVE_PLANAR", "SPRINT"],
+  "maxTier": 3,
+  "tiers": {
+    "0": { "hit": 0, "gap": 0, "heal": 0, "enclose": 0, "react": 8, "noise": 1.2, "aimPatience": 16, "use": 1, "failTicks": 100,
+           "status": "AI 助手代定（design/web_play.md §7）：不放网" },
+    "1": { "hit": 0, "gap": 0, "heal": 0, "enclose": 0, "react": 6, "noise": 1.0, "aimPatience": 10, "use": 1, "failTicks": 100,
+           "status": "作者 12-15 裁决：蜘蛛网仅档 3 使用" },
+    "2": { "hit": 0, "gap": 0, "heal": 0, "enclose": 0, "react": 3, "noise": 0.6, "aimPatience": 10, "use": 1, "failTicks": 100,
+           "status": "作者 12-15 裁决：蜘蛛网仅档 3 使用" },
+    "3": { "hit": 1, "gap": 1, "heal": 1, "enclose": 0, "react": 0, "noise": 0, "aimPatience": 8, "use": 1, "failTicks": 100,
+           "status": "档 3 专用且极速出网（12-15）：0 tick 反应，8 tick 瞄准上限放不出立刻切回武器" }
+  },
+  "note": "hit / gap / heal = 会不会这一用法（1 会，0 不会；W-A 打中之后网落点 / W-B 应急网与避险拉开 / W-B 回血前拉开），整数档取；enclose = W-B 网上追兵脚格后接着网它的头格（两格都在网里打不了人、要砍两张）；react = 看见击退后多等几 tick 才开始；noise = 落点估计误差（格，每次一份 N(0, sd)，每轴）；aimPatience = 多少 tick 内没点出去算失败；use = 全局倍数（作者可改：大群战不想满地是网时调小，0 = 全军不放），乘在每兵习惯 webPlay.use 上；failTicks = 失败记忆（PLACE, 格）到期。每兵习惯（defaults.json habits.webPlay）：use = 这名兵用不用网（多数兵很少），hit = 打中之后放网的概率，gap = 拉开做法里网的偏好，cooldown = 放过一张后多久不再打中放网",
+  "evidence": "design/web_play.md §1（javap）、vexbot_reference §2.3（VexBot CobwebTrapController hit-web：出手后 2 tick 推落点、26 tick 总时限、成功后 140–220 冷却）",
+  "status": "设计值（AI 助手代定 11-12，阈值未核）"
+}

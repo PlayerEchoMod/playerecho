@@ -1,0 +1,28 @@
+{
+  "_doc": "kit 级随机化的默认函数与表（design/player_layer_1213.md §2b）。出生装 kit 时按 替换 → 杂物 → 附魔 → 耐久 → 数量 抽一次，只动背包 41 格（末影箱、潜影盒补给不动）；每套 kit 在 kitRandom 里绑定一个方案引用；方案 = 预设（presets，相对本表的差异）或自建 kitPlans 行（沿 base 最多三层自建，逐项取最近一层的差异）。差异键：步骤开关 <步骤>.enabled；细项开关 <路径>.enabled（缺省开，步骤关优先）；细项值 replace.armor/sword/tools/blocks/supplies、junk.kinds 写 categorical，replace.dye.chance、replace.trim.chance、junk.pieces、junk.count、enchant.chance、enchant.level、durability.left、count.factor 写函数。关替换子类 = 原样保留；关杂物件数或种类、附魔概率 = 跳过该步；关每件个数或附魔等级 = 取 1；关耐久、数量 = 原物不动。replace：每类一个 categorical，kit 里属于这一类的物品逐件抽（盔甲逐件 → 杂搭）；盔甲 / 剑 / 工具按材质前缀认（xxx_helmet、xxx_sword、xxx_pickaxe…），方块、补给只认表里列出的物品；数量与槽位不变，换出来的物品不带原附魔。dye / trim = 换出皮革甲时染色、换出盔甲时加纹饰的概率。junk：往背包主区空格放杂物，件数 pieces、每件种类 kinds、每件个数 count，给捡东西留 Snapshot.InventoryView.RESERVE 格。enchant：每件能附魔、本身没附魔的物品（书除外）按 chance 抽附不附，附的按原版附魔台 level 级挑。durability：剩余耐久比例。count：可堆叠格的数量倍率，取整后限在 [1, 堆叠上限]。单格设置存 kitCells[kit][格]（pecho_ui_1214 §4.4 第 2 层）：chance 出现概率、count 数量、replace 本格替换候选（物品 id 的 categorical）、durability.left 剩余耐久，replace / enchant / trim.enabled = false 让本格不参与方案的替换、附魔、纹饰与染色；本格写了的值优先于方案，步骤关着也生效。",
+  "replace": {
+    "armor": {"dist": "categorical", "p": {"leather": 0.25, "chainmail": 0.15, "iron": 0.3, "golden": 0.15, "diamond": 0.15}},
+    "sword": {"dist": "categorical", "p": {"wooden": 0.2, "stone": 0.3, "iron": 0.3, "golden": 0.1, "diamond": 0.1}},
+    "tools": {"dist": "categorical", "p": {"wooden": 0.2, "stone": 0.3, "iron": 0.3, "golden": 0.1, "diamond": 0.1}},
+    "blocks": {"dist": "categorical", "p": {"minecraft:cobblestone": 0.3, "minecraft:oak_planks": 0.2, "minecraft:dirt": 0.15, "minecraft:stone": 0.1, "minecraft:oak_log": 0.1, "minecraft:andesite": 0.05, "minecraft:cobbled_deepslate": 0.1}},
+    "supplies": {"dist": "categorical", "p": {"minecraft:cooked_beef": 0.25, "minecraft:bread": 0.2, "minecraft:cooked_porkchop": 0.15, "minecraft:baked_potato": 0.15, "minecraft:golden_carrot": 0.1, "minecraft:cooked_chicken": 0.1, "minecraft:apple": 0.05}},
+    "dye": {"dist": "bernoulli", "p": 0.05},
+    "trim": {"dist": "bernoulli", "p": 0.03}
+  },
+  "junk": {
+    "pieces": {"dist": "uniform", "lo": 0, "hi": 5, "int": true},
+    "kinds": {"dist": "categorical", "p": {"minecraft:dirt": 0.15, "minecraft:stick": 0.12, "minecraft:wheat_seeds": 0.1, "minecraft:bone": 0.08, "minecraft:rotten_flesh": 0.1, "minecraft:string": 0.08, "minecraft:poppy": 0.05, "minecraft:dandelion": 0.05, "minecraft:torch": 0.08, "minecraft:gravel": 0.07, "minecraft:flint": 0.05, "minecraft:feather": 0.07}},
+    "count": {"dist": "uniform", "lo": 1, "hi": 16, "int": true}
+  },
+  "enchant": {
+    "chance": {"dist": "bernoulli", "p": 0.4},
+    "level": {"dist": "uniform", "lo": 1, "hi": 30, "int": true}
+  },
+  "durability": {"dist": "beta", "a": 8, "b": 2},
+  "count": {"dist": "uniform", "lo": 0.5, "hi": 1.0},
+  "presets": {
+    "none": {"name": "无（不随机）", "changes": {}},
+    "light": {"name": "轻度（只随机耐久）", "changes": {"durability.enabled": true}},
+    "heavy": {"name": "重度（五步全开）", "changes": {"replace.enabled": true, "junk.enabled": true, "enchant.enabled": true, "durability.enabled": true, "count.enabled": true}}
+  }
+}

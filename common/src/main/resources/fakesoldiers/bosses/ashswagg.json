@@ -1,0 +1,79 @@
+{
+  "schema": 4,
+  "id": "ashswagg",
+  "name": "Ashswagg",
+  "army": "mafia",
+  "aliases": [
+    "Mafia"
+  ],
+  "squads": [
+    {
+      "era": "ashswagg",
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 9600,
+        "mode": "stealth",
+        "front": 6
+      },
+      "after": "attack",
+      "positions": [
+        {
+          "id": "m1",
+          "value": {
+            "treatment": {
+              "troop": "untrimmed"
+            },
+            "bot": null,
+            "count": 4,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m2",
+          "value": {
+            "treatment": {
+              "troop": "copper"
+            },
+            "bot": null,
+            "count": 4,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m3",
+          "value": {
+            "treatment": {
+              "troop": "iron"
+            },
+            "bot": null,
+            "count": 3,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m4",
+          "value": {
+            "treatment": {
+              "troop": "gold"
+            },
+            "bot": null,
+            "count": 2,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m5",
+          "value": {
+            "treatment": {
+              "troop": "diamond"
+            },
+            "bot": null,
+            "count": 1,
+            "reserve": false
+          }
+        }
+      ]
+    }
+  ],
+  "settings": {}
+}

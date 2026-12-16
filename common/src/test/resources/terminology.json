@@ -1,0 +1,34 @@
+{
+  "_doc": "术语门禁的数据（TerminologyGateTest 读这里；人读的版本是 docs/design/glossary.md，两边一起改）。banned：每条一个禁用字 / 词；regex（可选）= 按这个正则找，不写就按 word 原样找；onlyIf（可选）= 文字里能找到这个正则才查；allow 是含它但允许出现的写法（兵种名、难度名、作者定了保留的动作词、指别人家假人的说法），先从文字里删掉再查；legacy = 文件路径 → 只在那个文件里放行的旧版物品说明原文（SpecialItemText 用来认旧物品，不显示，不能改；同一句出现在别处照样判红）。sources：扫哪里——java = 这些目录下全部 .java 的字符串字面量（注释不扫；含 logLine 的那一行不扫，日志不面向玩家）；json = 这些文件里这些键的字符串值，数组里的元素算数组所在的键（\"*\" = 全部键）",
+  "banned": [
+    {
+      "word": "兵",
+      "use": "Bot / 我方 Bot",
+      "source": "作者 11-17「欢迎文本或者什么文本多用 Bot 和我方 Bot 这种词，别用 \"兵\"」；出兵 / 补兵 / 补充兵力、入门兵 / 普通兵 作者 11-17 定保留",
+      "allow": ["士兵", "兵种", "新兵", "老兵", "出兵", "补兵", "兵力", "入门兵", "普通兵", "杂兵"]
+    },
+    {
+      "word": "bot",
+      "regex": "(?<![A-Za-z0-9_])bot(?![A-Za-z0-9_])",
+      "onlyIf": "\\p{IsHan}",
+      "use": "Bot",
+      "source": "作者 11-17 选择题 3：面向玩家文字里的小写 bot 统一成 Bot；别人家的 Carpet 假人 / 地图 NPC 叫「假人」（AI 助手按作者「统一大写 Bot」裁定），不留白名单。只查含汉字的文字：纯英文的是异常信息、日志格式（bot=%s）、bench 输出",
+      "allow": [],
+      "legacy": {"common/src/main/java/io/github/noncontextual/playerecho/ui/SpecialItemText.java": ["主手右键己方 bot 查看信息", "绑定 [0-9]+ 名待命 bot"]}
+    }
+  ],
+  "sources": {
+    "java": ["common/src/main/java"],
+    "logLine": "\\bLOG(GER)?\\.",
+    "json": [
+      {"path": "common/src/main/resources/fakesoldiers/join_notice.json", "keys": ["text", "fresh", "kept"]},
+      {"path": "common/src/main/resources/fakesoldiers/leader_orders.json", "keys": ["label", "note"]},
+      {"path": "common/src/main/resources/fakesoldiers/faction_kits.json", "keys": ["name", "note"]},
+      {"path": "common/src/main/resources/fakesoldiers/repertoires.json", "keys": ["label"]},
+      {"path": "common/src/main/resources/fakesoldiers/factions/law.json", "keys": ["label", "lore"]},
+      {"path": "common/src/main/resources/fakesoldiers/factions/nether.json", "keys": ["label", "lore"]},
+      {"path": "common/src/main/resources/fakesoldiers/factions/null.json", "keys": ["label", "lore"]},
+      {"path": "common/src/main/resources/assets/playerecho/lang/zh_cn.json", "keys": ["*"]}
+    ]
+  }
+}

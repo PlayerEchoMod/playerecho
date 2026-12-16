@@ -1,0 +1,22 @@
+{
+  "id": "webEscape", "purposes": [], "channels": ["HOTBAR", "LOOK", "MOUSE_L", "MOUSE_R", "MOVE_PLANAR", "JUMP", "SPRINT", "SNEAK"], "maxTier": 3,
+  "tiers": {
+    "0": { "react": 8, "pickupMiss": 0.3, "status": "设计值（AI 助手代定，未核）：低档发现被困后多愣一会儿、倒完水常忘了收" },
+    "1": { "react": 5, "pickupMiss": 0.15, "status": "设计值（AI 助手代定，未核）" },
+    "2": { "react": 2, "pickupMiss": 0.05, "status": "设计值（AI 助手代定，未核）" },
+    "3": { "react": 0, "pickupMiss": 0.0, "status": "档 3 完美体（作者 11-01「先做最好的一版再削弱」）：不额外等、必收水" }
+  },
+  "habits": {
+    "cut": {"dist": "lognormal", "median": 0.6, "sigma": 0.3},
+    "water": {"dist": "lognormal", "median": 0.25, "sigma": 0.3},
+    "pearl": {"dist": "lognormal", "median": 0.15, "sigma": 0.3},
+    "patience": {"dist": "normal", "mu": 20, "sd": 4, "lo": 12, "hi": 30}
+  },
+  "situation": { "chasePearl": 2.0, "chaseSpeed": 0.05, "nearEnemy": 4.0, "hitCut": 0.5, "hitPearl": 2.0, "hitWater": 0.5, "hitWindow": 40 },
+  "proficiency": { "0": 1.0, "1": 1.0, "2": 1.0, "3": 1.0 },
+  "water": { "clickGap": 4, "aimPatience": 20, "pickupPatience": 30 },
+  "pearl": { "radius": 5, "dy": 2, "prefer": 4, "dyPenalty": 1.0, "wallBonus": 1.5, "enemyPenalty": 1.0, "candidates": 24, "aimTol": 3.0, "aimPatience": 20, "flight": 25 },
+  "failTicks": 200,
+  "note": "【0.10.1 重开扔珍珠出网（pearl 权重回到设计中心 0.15）：0.8.6 关它的那次「头脚都在网里扔出去没出网、卡到超时」（11-05 两次复跑，都在第 4 回合）根因在 GameTest 收尾——同批另一项测试结束时 clearProjectiles 清掉全服所有末影珍珠，正好清掉了这名兵还在飞的那颗；11-06 5d210316 起只清不属于别的在跑测试的，design/web_play.md §2。珍珠在飞时自己那颗没了（ownPearls 归零）而人没动，立刻判失败换做法，不再等 flight】被网困住三选一（vexbot_reference §2.4）。habits = 每兵抽的做法权重中心 CUT 0.6 / WATER 0.25 / PEARL 0.15 与网未冲掉的耐心（tick），由 WebEscapeDraw 抽进 webEscape.*；situation = 情境乘子：追击中（目标水平速度背离我 > chaseSpeed 格/tick）PEARL × chasePearl，挨打中（hitsInRow ≥ 1 且 hitWindow tick 内挨过打，或看得见的敌人在 nearEnemy 格内）CUT × hitCut、PEARL × hitPearl、WATER × hitWater（[推] 水会改近战环境）；有剪刀一律砍。proficiency = 关键原子（CUT→dig、WATER→place、PEARL→pearlThrow）整数档的权重系数：原熟练度系数 f 已由作者 10-30 删除、选招三步只留最高档又会把习惯分布压成一种做法，这里先全 1（键留着，档位削弱时再填）。tiers：react = 发现被困后多等几 tick（档按 tier.reaction），pickupMiss = 倒完水不收的概率（档按 tier.place）。water：clickGap = 两次右键至少隔几 tick（防一桶水点两下又舀回来），aimPatience = 准星对不上倒水格多久算失败，pickupPatience = 收水最多花几 tick。pearl：落点枚举（PearlPlan.WebParams）、aimTol = 视角离解几度内出手、aimPatience = 转不到位多久算失败、flight = 扔出后多久没落到网外算失败。failTicks = 失败记忆（PLACE 倒水格 / USE 珍珠 / DIG 网格）到期",
+  "evidence": "vexbot_reference §2.4 规格草案；VexBot CobwebEscapeController.java:118-164、268-303、348-422", "status": "设计值（AI 助手代定 11-05，阈值未核）"
+}

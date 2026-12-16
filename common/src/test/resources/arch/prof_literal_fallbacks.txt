@@ -1,0 +1,2 @@
+# ProfParams 字面量兜底基线（AG1128 R12；DataSingleSourceTest.proficiencyLiteralFallbacksOnlyShrink）
+# 每行「文件 次数」，只准减。必备参数走 need，缺键作为分支的判断用 Double.NaN。

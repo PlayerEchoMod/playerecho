@@ -1,0 +1,10 @@
+{
+  "id": "strafe", "purposes": ["ATTACK"], "channels": ["MOVE_PLANAR", "LOOK"], "maxTier": 3, "keyAtoms": ["strafe"],
+  "tiers": {
+    "0": null,
+    "1": { "method": "timedReversal", "status": "设计值" },
+    "2": { "method": "reversalKeepDistance", "status": "设计值" },
+    "3": { "method": "reversalOnFacing", "status": "设计先验，待测" }
+  },
+  "evidence": "SKILLS §7.2 T 表；连续控制器（§4.5）", "status": "设计值"
+}

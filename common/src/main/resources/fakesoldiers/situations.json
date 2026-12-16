@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "reflexes": ["totemSwap", "shieldReact", "jumpReset", "equipmentNormalizer"],
+  "hp": { "escape": { "enter": "habit:retreatHp.enter", "exit": "habit:retreatHp.exit", "metric": { "sum": ["health", "absorption"] } },
+          "heal":   { "enter": "habit:healAt.enter",    "exit": "habit:healAt.exit",    "metric": { "sum": ["health"] } } },
+  "distance": [
+    { "id": "melee", "enter": { "base": "kitReach", "add": 0.5 }, "exit": { "base": "kitReach", "add": 1.5 } },
+    { "id": "mid",   "enter": 20.0, "exit": 22.0, "evidence": "style_profiles §1 接近阶段 4.5–20 格" },
+    { "id": "far" }
+  ],
+  "situations": {
+    "ESCAPE":   { "band": "ESCAPE", "nearHysteresis": 1.5,
+                  "candidates": ["pearlThrow:escape", "windJump:escape", "lungeSwap:escape", "pearlWindBoost:escape",
+                                 "webPlace:webSelf", "webPlace:webEnemy", "windChargeShot:escape", "retreat:escape"],
+                  "parallel": ["aimTrack"], "fallback": ["HEAL", "ENGAGE"] },
+    "HEAL":     { "candidates": ["eat:heal", "retreat:gap"], "mode": "sequence", "parallel": ["aimTrack"], "fallback": ["ENGAGE"] },
+    "ENGAGE":   { "candidates": ["critTiming", "sprintHit", "plainHit", "axeBreak", "stunSlam", "maceSmash",
+                                 "windJump:height", "spearPoke", "waitOut", "crossbowVolley",
+                                 "pearlThrow:engage", "windChargeShot:attack",
+                                 "hitSelect", "tradeHit", "pCrit", "backstab", "kbDisplacement", "hitBait"],
+                  "phases": "maceCombo",
+                  "parallel": ["crowd", "strafe", "keepRange", "shieldUse", "aimTrack"], "fallback": ["plainHit"] },
+    "APPROACH": { "candidates": ["arcApproach", "lungeSwap:approach", "windJump:approach", "elytraDive",
+                                 "pearlWindBoost:approach", "crossbowVolley", "keepRange", "eat:buff"],
+                  "phases": "maceCombo",
+                  "parallel": ["crowd", "shieldUse", "aimTrack"], "fallback": ["arcApproach"] },
+    "CHASE":    { "candidates": ["pursue", "pearlThrow:chase", "lungeSwap:chase", "elytraDive",
+                                 "pearlWindBoost:chase", "crossbowVolley"],
+                  "parallel": ["aimTrack"], "fallback": ["pursue"] },
+    "IDLE":     { "candidates": ["followSlot", "wander", "lungeSwap:travel", "eat:feed", "eat:buff"], "parallel": [] }
+  },
+  "phaseGraphs": {
+    "maceCombo": {
+      "phases": {
+        "prepare":  { "candidates": [], "parallel": ["shieldUse", "aimTrack"], "next": "ascend",
+                      "note": "无选择：EquipmentNormalizer 按拉升槽抽中的技能换鞘翅 / 胸甲；等待时举盾，盾占右键直到拉升开始" },
+        "ascend":   { "candidates": ["windJump:ascend", "pearlWindBoost:ascend", "elytraDive:ascend", "arcApproach"],
+                      "next": "descend" },
+        "descend":  { "candidates": ["elytraDive:descend", "lungeSwap:descend"], "next": "strike",
+                      "note": "两段式是 elytraDive:descend 的做法，由习惯 elytraDive.twoStageRate 抽" },
+        "strike":   { "candidates": ["maceSmash", "stunSlam", "axeBreak"], "next": "followup" },
+        "followup": { "candidates": ["elytraDive:followup", "windJump:ascend", "eat:heal"], "back": ["descend", "ascend"],
+                      "maxLoops": 2 }
+      }
+    }
+  },
+  "tags": {
+    "status": "WS-A（M2，11-05 晚）：情境表（brain_v3_target v3.1 §2.3，v3_contracts §1.2），执行器 brain/core/Situations",
+    "evidence": "一行一个标签，表序 = 位号（最多 64 行；needs.json 的 weights / requires 与 need_transitions.json 的 when 按 id 引用）。fn = 具名谓词（Situations 的函数表，只读快照的事实与目标层结论）：布尔谓词成立取 1 否则 0，数值谓词取数。enter / exit = 滞回：不在时取值 > enter 进入，在时取值 ≤ exit 退出（缺省 0.5 / 0.5 = 无滞回）。notice = 注意延迟：标签连续成立这么多 tick 才算注意到（按本兵 tier.reaction 在 median0（档 0）与 median3（档 3）之间几何插值，不抽签；缺省 0 = 当 tick），不再成立当 tick 消失；hold = 保持（tick）：注意到之后谓词不再成立也再算这么多 tick（最近 hold tick 内注意到过即成立；缺省 0）。改前已有的 15 行与旧六类照抄行全部无滞回、无延迟（行为不变）",
+    "rows": [
+      { "id": "lowHealth",        "fn": "lowHealth",        "source": "healAt.enter（风格漂移平移后），比 health" },
+      { "id": "lowHp",            "fn": "lowHp",            "source": "retreatHp.enter，比 health + absorption；滞回在谓词里（fix-designs D2，同 lowHealth）：进了要回到 retreatHp.exit 才退出（Brain.classify 写的逃逸线滞回桶 s.escapeLow）" },
+      { "id": "comboed",          "fn": "comboed",          "source": "escapeExtraTrigger.hitsInRow" },
+      { "id": "hasTarget",        "fn": "hasTarget",        "source": "v3.1 §2.2：只读目标层结论 Snapshot.targetFacts" },
+      { "id": "targetVisible",    "fn": "targetVisible" },
+      { "id": "targetInReach",    "fn": "targetInReach" },
+      { "id": "voidOrLethalFall", "fn": "lethalFall",       "source": "旧名：needs.json / need_transitions.json / NeedLayer 的致死绕过读它；与 lethalFallPredicted 同谓词，M7 改名" },
+      { "id": "commandMove",      "fn": "commandMove" },
+      { "id": "supplyDue",        "fn": "supplyDue",        "source": "自身物品状态（作者裁定①：道具作想要的东西可以是情境）" },
+      { "id": "eating",           "fn": "eating",           "source": "v3.1 §2.3 usingItem 拆分（M1-b）" },
+      { "id": "blocking",         "fn": "blocking",         "source": "v3.1 §2.3 usingItem 拆分（M1-b）" },
+      { "id": "airborne",         "fn": "airborne" },
+      { "id": "gliding",          "fn": "gliding" },
+      { "id": "enemyNear",        "fn": "enemyNear",        "source": "N3 §2.5（escape_0807 §5.1）" },
+      { "id": "armorLow",         "fn": "armorLow",         "source": "N3 §2.5" },
+      { "id": "trapped",          "fn": "trapped", "enter": 2.5, "exit": 2.5, "notice": { "median0": 8, "median3": 2 },
+        "source": "v3.1 §2.3 新增：脚格或头格是蛛网（取 4），否则身体四周脚与头两格都挡着的水平方向数；≥ 3 成立。注意延迟 WS-A 代定" },
+      { "id": "leaderLeftWorld",  "fn": "leaderLeftWorld", "notice": { "median0": 20, "median3": 5 },
+        "source": "v3.1 §2.3 新增、§3 复审 (f)：跟随首领（锚点 LEADER）且首领在别的维度。注意延迟 WS-A 代定" },
+      { "id": "lethalFallPredicted", "fn": "lethalFall",    "source": "v3.1 §2.3 新增：预测致死（虚空 / 滑翔向虚空 / 落地伤害 ≥ 生命 + 吸收），不论载体能不能救" },
+      { "id": "lethalFallSolvable",  "fn": "lethalFallSolvable",
+        "source": "v3.1 §2.3 新增：预测致死且载体车道有一种做法用得上（同 Descend.rescueUsable 口径的粗判：转向水面 / 放水 / 风弹 / 鞘翅 / 珍珠，不看档位与参数）；无解 = lethalFallPredicted ∧ ¬本标签" },
+      { "id": "sitEscape",        "fn": "situation:ESCAPE",
+        "source": "SituationLayer 分类后由 Brain 写 s.situation，标签与 hpBand 读取本 tick 的分类结果" },
+      { "id": "sitHeal",          "fn": "situation:HEAL" },
+      { "id": "sitEngage",        "fn": "situation:ENGAGE" },
+      { "id": "sitApproach",      "fn": "situation:APPROACH" },
+      { "id": "sitChase",         "fn": "situation:CHASE" },
+      { "id": "hpBand",           "fn": "hpBand",           "source": "旧六类的 hpBand（回血线滞回，s.hpLow）" },
+      { "id": "wantedItemNearby", "fn": "wantedItemNearby",
+        "source": "M5-S（v3_contracts「M5-S 差异清单」）：视距（pickupNeeded.json sight）内有看得见的掉落物是自己缺的（want / requires）；补给到期成立时不算（不叠加）。作者裁定①：缺什么是情境，塞不塞得下 / 走不走得到归捡东西的可行性。在走命令或在打时方块按低水位算（AC-PICKUP-COMMANDED-1，规则见 SKILLS §4.10）" },
+      { "id": "outOfScope",       "fn": "outOfScope", "hold": 20,
+        "source": "v3_contracts §7：跟随 = 自己在视距圈外（首领在、没有指定攻击；11-07 作者裁定 B2 起不再算「挡掉过圈外的敌人」，ConstraintChain.outOfScope）；牵引区 = 挡掉过已知在外线外的敌人或自己在外线外。无注意延迟、无权重：只在换需要那一 tick 由 need_transitions.json 读，打 → 执行命令时记归队原因 outOfScope、置只自卫承诺。hold 20（fix-designs B2，AI 助手代定（11-05 夜，作者授权））：最近 20 tick 内挡掉过圈外敌人或自己在圈外就算——圈外敌人的扫描每 4 tick 一次且有注意延迟，只看本 tick 时换需要那一 tick 常读不到，归队原因被记成 targetLost" },
+      { "id": "pressed",          "fn": "pressed",
+        "source": "fix-designs C3：敌压 = (lowHp ∨ comboed) ∧ enemyNear（残血用 lowHp 同一谓词，含滞回）。无权重：门表事实 ESCAPE_SIT 与空中逃生 AirEscape.needed 读「当前需要是避险 ∧ pressed」（SituationTags.pressedAvoid），致死下落撑起的避险不算——归载体车道 Descend" },
+      { "id": "returnDefending",  "fn": "returnDefending",
+        "source": "fix-designs B3：只自卫回程中（出界 / 首领去了别的维度开的归队，ReturnCommitment.defending，自身状态）。无权重：need_transitions.json 的 deny 行读它——回程中补给（捡东西 / 补给盒）不许插队，回到圈内再捡" },
+      { "id": "targetAttacking",  "fn": "targetAttacking",
+        "source": "作者 11-06 傍晚暴击流偏向「对手在进攻」：当前目标最近 20 tick（SituationTags.TARGET_ATTACKING）内打中过我（宿主受击来源记录 BotUnit.struckBy → Snapshot.targetHitAgo），别的攻击者不算。受击是兵自己感到的：无注意延迟、无滞回。无需要权重：只有 StyleDecl.CRIT 读（AI 助手 11-06 夜代定）" },
+      { "id": "buffLow", "fn": "buffLow", "enter": -1, "exit": -1, "source": "UT1206 U1" }
+    ]
+  }
+}

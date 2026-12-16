@@ -1,0 +1,45 @@
+{
+  "schema": 4,
+  "id": "wemmbu",
+  "name": "Wemmbu",
+  "army": "none",
+  "squads": [
+    {
+      "entrance": {
+        "path": "instant",
+        "invisibilityTicks": 0,
+        "mode": "instant"
+      },
+      "after": "attack",
+      "entrances": {
+        "lead": {
+          "path": "instant",
+          "invisibilityTicks": 0,
+          "mode": "instant",
+          "front": 5
+        }
+      },
+      "positions": [
+        {
+          "id": "lead",
+          "value": {
+            "treatment": {
+              "leader": true,
+              "as": "commander",
+              "skills": [
+                "orbitalCannon"
+              ]
+            },
+            "bot": "preset:person:Wemmbu",
+            "count": 1,
+            "reserve": false
+          }
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "targetRadius": 96,
+    "abilityCooldown": 360
+  }
+}

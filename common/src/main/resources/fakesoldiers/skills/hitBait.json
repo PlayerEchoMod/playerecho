@@ -1,0 +1,11 @@
+{
+  "id": "hitBait", "purposes": ["ATTACK"], "channels": ["MOVE_PLANAR", "SPRINT", "MOUSE_L", "MOUSE_R", "HOTBAR", "LOOK"],
+  "maxTier": 3, "tierShift": -1,
+  "tiers": {
+    "0": null,
+    "1": { "method": "baitAfterHit", "status": "设计值：刚出手后立即诱" },
+    "2": { "method": "baitOnCooldown", "status": "设计值：对手推算冷却 ≥ 0.75 才诱" },
+    "3": { "method": "baitOnCooldownClose", "status": "设计值：同 2，另要求 dist ≤ 3.8" }
+  },
+  "evidence": "techniques #45（melee#6）；点空也发挥手包，ServerPlayerEntity.swingHand 清零攻击冷却（techniques §0 第 4 条）；松开左键时客户端 attackCooldown 清零（handleBlockBreaking(false)）", "status": "设计值"
+}

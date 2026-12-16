@@ -1,0 +1,4 @@
+{
+  "type": "minecraft:game_rules",
+  "rules": { "minecraft:spawn_mobs": false, "minecraft:spawn_monsters": false, "minecraft:advance_time": false, "minecraft:advance_weather": false, "minecraft:mob_griefing": false }
+}

@@ -1,0 +1,52 @@
+{
+  "id": "gait", "purposes": ["TRAVEL", "APPROACH", "CHASE"], "channels": ["JUMP", "SPRINT"], "maxTier": 0,
+  "tiers": { "0": null },
+  "note": "步态习惯（docs/NAVIGATION.md §5.1）：半马尔可夫链，状态 WALK（不疾跑）/ SPRINT（疾跑不跳）/ CHAIN（疾跑跳连跳，每次落地就起跳）。每兵出兵时由 assign/GaitDraw 抽 gait.style / dwellScale / walkWithin / chaseCrit（习惯树 _base.habits.gait.draw）。dwell：WALK、SPRINT 是着地 tick 数，CHAIN 是起跳次数；离开一个状态时按当前情境的 w 在其余状态里抽下一个；情境变了按新情境的 w 重抽状态。情境：travelNear = 无目标且离目的地 ≤ walkWithin；travel = 无目标、更远；combat = 有目标且没在拉开；chase = 目标在拉开（径向速度平滑后 > chase.enter）",
+  "travelDrift": {
+    "gap": {"dist": "uniform", "lo": 100, "hi": 220, "int": true},
+    "duration": {"dist": "uniform", "lo": 60, "hi": 100, "int": true},
+    "yaw": 3.5, "pitch": 1.5,
+    "status": "AI 助手定稿边界内的临时值，未录像校准；仅完整平地、无敌且无动作瞄准时使用，独立每兵随机流"
+  },
+  "styles": {
+    "walk": {
+      "dwell": { "WALK": {"dist": "lognormal", "median": 80, "sigma": 0.5}, "SPRINT": {"dist": "lognormal", "median": 40, "sigma": 0.5},
+                 "CHAIN": {"dist": "uniform", "lo": 1, "hi": 2, "int": true} },
+      "w": { "travelNear": {"WALK": 1.0, "SPRINT": 0.0, "CHAIN": 0.0}, "travel": {"WALK": 1.0, "SPRINT": 0.5, "CHAIN": 0.05},
+             "combat": {"WALK": 0.0, "SPRINT": 1.0, "CHAIN": 0.05}, "chase": {"WALK": 0.0, "SPRINT": 1.0, "CHAIN": 0.25} }
+    },
+    "sprint": {
+      "dwell": { "WALK": {"dist": "lognormal", "median": 30, "sigma": 0.5}, "SPRINT": {"dist": "lognormal", "median": 120, "sigma": 0.6},
+                 "CHAIN": {"dist": "uniform", "lo": 1, "hi": 2, "int": true} },
+      "w": { "travelNear": {"WALK": 0.7, "SPRINT": 0.3, "CHAIN": 0.0}, "travel": {"WALK": 0.1, "SPRINT": 1.0, "CHAIN": 0.1},
+             "combat": {"WALK": 0.0, "SPRINT": 1.0, "CHAIN": 0.15}, "chase": {"WALK": 0.0, "SPRINT": 1.0, "CHAIN": 0.5} }
+    },
+    "mixed": {
+      "dwell": { "WALK": {"dist": "lognormal", "median": 40, "sigma": 0.5}, "SPRINT": {"dist": "lognormal", "median": 30, "sigma": 0.6},
+                 "CHAIN": {"dist": "lognormal", "median": 3, "sigma": 0.5} },
+      "w": { "travelNear": {"WALK": 0.8, "SPRINT": 0.2, "CHAIN": 0.0}, "travel": {"WALK": 0.3, "SPRINT": 1.0, "CHAIN": 0.8},
+             "combat": {"WALK": 0.0, "SPRINT": 1.0, "CHAIN": 0.6}, "chase": {"WALK": 0.0, "SPRINT": 0.6, "CHAIN": 1.0} }
+    },
+    "sprintJump": {
+      "dwell": { "WALK": {"dist": "lognormal", "median": 20, "sigma": 0.5}, "SPRINT": {"dist": "lognormal", "median": 10, "sigma": 0.6},
+                 "CHAIN": {"dist": "lognormal", "median": 8, "sigma": 0.5} },
+      "w": { "travelNear": {"WALK": 0.6, "SPRINT": 0.2, "CHAIN": 0.2}, "travel": {"WALK": 0.02, "SPRINT": 1.0, "CHAIN": 1.0},
+             "combat": {"WALK": 0.0, "SPRINT": 0.6, "CHAIN": 1.0}, "chase": {"WALK": 0.0, "SPRINT": 0.3, "CHAIN": 1.0} }
+    }
+  },
+  "chase": { "enter": 0.05, "exit": 0.02, "smoothing": 0.2, "slope": 0.012, "rate": 0.25, "dwellScale": {"WALK": 1.0, "SPRINT": 0.5, "CHAIN": 1.5},
+             "critSlope": 0.35, "critClosing": 4.0, "critHazard": 0.5,
+             "status": "AI 助手代定：径向速度（目标离我的速度，格 / tick，按看到的位置）指数平滑 0.2；每 tick 以 rate × logistic((r − enter) / slope) 开始追、rate × logistic((exit − r) / slope) 不追（取代原来的硬阈值滞回，2026-10-26 作者「用概率模型」）；追击时疾跑段缩短一半、连跳长 1.5 倍；留暴击：下落段每 tick 以 critHazard × gait.chaseCrit × logistic((本兵 critMargin − (距离 − 触及)) / critSlope + critClosing × 接近速度) 的概率松疾跑" },
+  "missingScenario": { "faceoff": 0, "faceoffChain": 1 },
+  "scenario": { "travelNear": {"WALK": 1.0, "SPRINT": 1.0, "CHAIN": 0.2}, "travel": {"WALK": 0.8, "SPRINT": 0.6, "CHAIN": 4.0},
+                "combat": {"WALK": 1.0, "SPRINT": 1.0, "CHAIN": 1.5}, "chase": {"WALK": 1.0, "SPRINT": 0.4, "CHAIN": 4.0},
+                "faceoff": 6.0, "faceoffChain": 0.05,
+                "status": "4x（作者 10-28）：疾跑跳比疾跑快约三成，追击 / 长路跟随 / 归队真人几乎都跑跳，回阵位小挪、对峙时走或疾跑不跳。各情境的倍率同时乘在所有风格的下一状态权重和驻留上（风格之间的差别保留：walk 风格长路仍多半走）；有目标、没在追、离目标 < 6 格（对峙）时 CHAIN × 0.05。贴边不跳、吃东西不跳本来就是起跳硬限制（clearAhead、用物品时不跳）。倍率为 AI 助手代定，待录像校准" },
+  "near": { "scale": 1.5, "leaderLookahead": 40, "status": "AI 助手代定：回阵位近 / 远的分界不再是硬的 walkWithin：nearness = logistic((walkWithin − 距离) / 1.5)，每趟赶路抽一个 U(0, 1) 门槛，nearness 超过它就按近距离（多半走）。跟着在走的首领时距离 = 到阵位的距离 + 看到的首领速度 × 40 tick（4f，0.6.2：首领一直在走时阵位总在几格外，原来几乎全按近距离走；首领走路 0.216 格 / tick 约加 8.6 格，疾跑约 11 格）" },
+  "jumpModel": { "b0": -1.0, "straight": 0.7, "straightCap": 6, "facing": 0.9, "headKnow": 2.0, "headNot": -5.0,
+                 "status": "AI 助手代定：CHAIN 状态每个着地 tick 起跳的概率 = logistic(b0 + 本兵 gait.jumpBias + 0.7 × min(直路格数, 6) − 0.9 × 朝向偏差 / 10° + 头顶低时 headKnow（会撞头跳，+2）/ headNot（不会，−5））。直路 3 格、朝向对准时约 0.75，1 格约 0.43，6 格 0.96，偏 30° 约 0.17；头顶低处会的兵约 0.99、不会的 0.14（直路 6 格）；取代原来的硬门槛（接下来 3 个路点同向、朝向 ≤ 10°）" },
+  "safety": { "aheadBlocks": 5, "stallTicks": 20,
+              "status": "硬限制只留会出事的：前方 5 格（一直连跳时一跳水平约 4.3 格，落低 1 格时约 4.9 格，数见 nav/SprintJump.CHAIN / CHAIN_DOWN1）沿起跳方向、当前朝向、当前速度方向三条线都要：身体两格能过、不过门 / 水 / 危险格、不撞危险天花板、高度只许不变或下 1 格；头顶第二格是实心天花板时记为 LOW（撞头跳，更快，NAVIGATION.md §5.1）；CHAIN 状态连续 20 个着地 tick 不能跳就结束这段连跳" },
+  "evidence": "机制（1.21.11 字节码，docs/NAVIGATION.md §5.1）：LivingEntity.jump 疾跑时沿朝向加 0.2 水平速度；空中输入 0.026（疾跑）/ 0.02、阻力 0.91；着地输入 0.13 × 0.98、阻力 0.546 → 平地连跳约 0.355 格 / tick，疾跑 0.281（+26%）。录像（replay_2026-10-26b §9）：作者非交战疾跑着地 30.2% / 疾跑腾空 37.5% / 走 15.6%，每 100 疾跑着地 tick 起跳 7.8 次（n = 2,233 / 28,465）；17 份录像疾跑占比 0.17–0.98；0.3.0 士兵 77.0% / 3.4%、0.05 次。各风格参数无逐人数据",
+  "status": "临时设计值（AI 助手代定，2026-10-26）：风格、各状态驻留分布、各情境权重都待 S3 按录像测；作者只是一个样本，不作目标（ROADMAP §7）"
+}

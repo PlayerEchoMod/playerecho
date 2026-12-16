@@ -1,0 +1,7 @@
+{
+  "situationRow": { "enter": 0.5, "hold": 0 },
+  "idleCouple": { "sprintHop": 0, "sneakWalk": 0 },
+  "skill": { "tierShift": 0, "assignMin": 0 },
+  "fallRescue": { "sigma": 0 },
+  "voidRescue": { "sigma": 0 }
+}

@@ -1,0 +1,90 @@
+{
+  "summon": {
+    "front": 5,
+    "gates": 6,
+    "abilityCooldown": 700,
+    "wolfCount": 24,
+    "targetRadius": 96
+  },
+  "jamatop": {
+    "top": {
+      "waveGap": 300,
+      "raidFirst": 20,
+      "front": 6,
+      "walkOut": 3,
+      "every": 20,
+      "rest": 60,
+      "targetRadius": 96,
+      "cannonQuiet": 3000,
+      "grudge": 6000
+    },
+    "entrance": {
+      "closeInterval": 6,
+      "gates": 10,
+      "batches": 3,
+      "minRadius": 8,
+      "maxRadius": 20,
+      "spacing": 10,
+      "floating": 1,
+      "interval": 3,
+      "jitter": 5,
+      "linger": 80,
+      "spawnEvery": 2
+    },
+    "desire": {
+      "dy": 6
+    },
+    "scaling": {
+      "count": 0.5,
+      "cooldown": 0.25,
+      "minCooldown": 0.5
+    }
+  },
+  "recipe": {
+    "cooldown": 600,
+    "interval": 2,
+    "closeInterval": 4,
+    "jitter": 2,
+    "total": -1
+  },
+  "abilities": {
+    "gate.reinforce": {
+      "_doc": "UNIFY1211：三位首领（SpokeIsHere / ClownPierce / JamatoP）共用这一行，模板技能行只写名字（作者 12-11「统一一下 jamatop 和 spoke 的出兵技能，还有远程开门技能」）",
+      "cooldown": 600,
+      "radius": 16,
+      "below": 12,
+      "max": 6,
+      "top": 12,
+      "arc": 6,
+      "gates": 3
+    },
+    "gate.raid": {
+      "_doc": "UNIFY1211：同上共用。两批稀疏门（首领身后 arc 格一批出兵、目标身边一批），都进门网；目标在本军兵选目标时距离按 ÷ favor 算、持续一个冷却（RaidFavor），首领与兵按门网自己选路。max = targetRadius 96，sight 0 = 不要求看得见",
+      "cooldown": 900,
+      "total": 6,
+      "min": 20,
+      "max": 96,
+      "gates": 4,
+      "arc": 6,
+      "favor": 3,
+      "sight": 0
+    },
+    "gate.popWave": {
+      "batches": 2,
+      "minRadius": 8,
+      "maxRadius": 20,
+      "spacing": 8,
+      "gates": 6
+    },
+    "witherCannon": {
+      "unreachable": 200,
+      "count": 24
+    },
+    "antiMaceGate": {
+      "height": 6,
+      "landing": 4,
+      "above": 3,
+      "total": 1
+    }
+  }
+}

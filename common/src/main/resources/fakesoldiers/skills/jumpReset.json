@@ -1,0 +1,13 @@
+{
+  "tierAnchor": "未核：作者刻意卸力 0（n = 1,417），准确率档表与作者无对应（AC-PA-3、4u C7）", "id": "jumpReset", "purposes": [], "channels": ["JUMP"], "maxTier": 3, "keyAtoms": ["jumpReset"],
+  "tiers": {
+    "0": null,
+    "1": { "method": "predictive", "pAccurate": 0.25, "earlyShare": 0.5, "maxDist": 3.5, "selfFaceDot": 0.5, "earlyTicksMin": 1, "earlyTicksMax": 2, "anticipateFull": 0.9, "anticipateCooldown": 0.75, "anticipateFaceDot": 0.5,
+           "status": "pAccurate 待确认（fit_2026-10-25 §6）；预判窗口参数 AI 助手代定；按看到的挥手节奏预判、只在疾跑且面朝对手时尝试（2026-10-26 AI 助手定）" },
+    "2": { "method": "predictive", "pAccurate": 0.45, "earlyShare": 0.5, "maxDist": 3.5, "selfFaceDot": 0.5, "earlyTicksMin": 1, "earlyTicksMax": 2, "anticipateFull": 0.9, "anticipateCooldown": 0.75, "anticipateFaceDot": 0.5,
+           "status": "pAccurate 待确认（fit §6）；预判窗口参数 AI 助手代定" },
+    "3": { "method": "predictive", "pAccurate": 1.0, "earlyShare": 0.5, "maxDist": 3.5, "selfFaceDot": 0.5, "earlyTicksMin": 1, "earlyTicksMax": 2, "anticipateFull": 0.9, "anticipateCooldown": 0.75, "anticipateFaceDot": 0.5,
+           "status": "pAccurate 待确认（fit §6，档 3 只有 13 次可观测）；早 : 晚 = 1 : 1 粗估自两名有超额的远端玩家 8 : 5；准 = 在「上次看到挥手 + 看到的挥手间隔指数平均」那一 tick 起跳，早 = 提前 1–2 tick（fit §1「提前 1–2 tick」）；看到的间隔不足 2 个时退回推算冷却 0.9 / 0.75" }
+  },
+  "evidence": "SKILLS §7.2 J；fit_2026-10-25 §1、§6", "status": "使用率外推、准确率待确认"
+}

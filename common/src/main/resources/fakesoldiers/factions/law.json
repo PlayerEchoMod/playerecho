@@ -1,0 +1,248 @@
+{
+  "schema": 1,
+  "label": "LAW",
+  "labelEn": "LAW",
+  "deployMode": "stealth",
+  "status": "LAW 阵营（首领 LettuceK；design/law_faction.md、design/army_model.md §4.1、S5.4）。兵种、人物、kit 照 wiki（docs/research/wiki_1114/law-*.txt）；熟练度金字塔与阵营层习惯沿用 NULL 的写法（AI 助手代定，不是从资料来的）",
+  "roster": [
+    "grunt",
+    "lawman",
+    "elite",
+    "elytramacer"
+  ],
+  "abilities": [],
+  "_abilities": "LAW 没有凋零轨道炮、滞留图腾、光效、音效（简报：LAW 只有沉思号角）",
+  "eras": {
+    "lettuce": {
+      "label": "LettuceK",
+      "leaderKits": ["law:LettuceK"],
+      "defaults": {"grunt": "preset:law:grunt", "lawman": "preset:law:lawman", "elite": "preset:law:elite", "elytramacer": "preset:law:elytramacer"}, "roster": {
+        "grunt": "law:grunt",
+        "lawman": "law:lawman",
+        "elite": "law:elite",
+        "elytramacer": "law:elytramacer"
+      },
+      "persons": [
+        "person:Deputy_Ace",
+        "person:SargeLAW",
+        "person:SargeRaxby",
+        "person:the_Oroboros",
+        "person:TheG0DofWar",
+        "person:Purpled",
+        "person:OrionCat",
+        "person:Morr0w"
+      ],
+      "features": [
+        "horn"
+      ]
+    }
+  },
+  "deploy": {
+    "horn": {
+      "variant": "ponder",
+      "label": "沉思号角",
+      "instrument": "minecraft:ponder_goat_horn",
+      "sites": {
+        "spacing": 6,
+        "rings": 3
+      },
+      "invisibilityTicks": 200,
+      "reveal": "auto",
+      "call": false,
+      "_doc": "沉思号角（作者 11-14 夜：「更分散的隐身士兵且自动进入无仪态」= 隐身 → 分散生成 → 到位后仍隐身、自己穿甲回编队仪态）。spacing = 落点之间至少隔几格（AI 助手代定 4）；rings = 一簇（半径 12 的圆盘，间隔 4 时 28–29 个落点）放不下时往外加几圈簇，3 圈 = 49 簇，够 700 名；reveal auto = 到位后不等首领左键；call false = 没有召来人物的用法"
+    }
+  },
+  "pyramid": {
+    "1": 0.55,
+    "2": 0.35,
+    "3": 0.1
+  },
+  "floor": 1,
+  "skills": null,
+  "habits": {
+    "shield": {
+      "preRaiseDistance": 4.5,
+      "faceDot": 0.5
+    },
+    "strafe": {
+      "reversalTicks": [
+        8,
+        20
+      ]
+    },
+    "heal": {
+      "gapDistance": 0
+    },
+    "select": {
+      "cutFrac": 0.0,
+      "commitment": 0.0,
+      "failCooldown": 0
+    }
+  },
+  "prefs": {
+    "escape": {
+      "w": {}
+    },
+    "heal": {
+      "w": {
+        "eat:heal": 1.0
+      }
+    },
+    "idleFidget": {
+      "mul": {
+        "frequency": 0.1
+      }
+    }
+  },
+  "_prefs": "idleFidget ×0.1：作者 11-14 夜「jamatop 和 law 阵营下的士兵，小动作更少」「幅度为十分之一」。LAW 写在阵营层（JamatoP 的写在时期层）",
+  "persons": {
+    "Deputy_Ace": {
+      "name": "Deputy_Ace",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:Deputy_Ace"
+    },
+    "SargeLAW": {
+      "name": "SargeLAW",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:SargeLAW"
+    },
+    "SargeRaxby": {
+      "name": "SargeRaxby",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:SargeRaxby"
+    },
+    "the_Oroboros": {
+      "name": "the_Oroboros",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:the_Oroboros"
+    },
+    "TheG0DofWar": {
+      "name": "TheG0DofWar",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:TheG0DofWar"
+    },
+    "Purpled": {
+      "name": "Purpled",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:Purpled"
+    },
+    "OrionCat": {
+      "name": "OrionCat",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:OrionCat"
+    },
+    "Morr0w": {
+      "name": "Morr0w",
+      "profile": {"faction": "law", "rank": "commander"},
+      "kit": "person:Morr0w"
+    },
+    "_doc": "LettuceK 手下有名字的八名（law_faction.md §3 的五名 + 作者 11-20 认定的 Purpled、OrionCat、Morr0w）。kit 的 faction 标「LAW」的人物都归这里（squad_templates.md「人物 vs 外援」）。profile = 原剧打法指向的兵种卡 {faction 出身阵营, rank 兵种}（G1.6），习惯与熟练度解析到它、也决定跑哪个大脑（commander = 剑盾、士兵大脑）；kit = 现有的人物 kit。全服唯一，信物弹掉这件事 LAW 没有（盾不会弹）"
+  },
+  "token": {
+    "item": {
+      "id": "minecraft:shield",
+      "name": "",
+      "banner": {
+        "base": "black",
+        "patterns": [
+          {
+            "pattern": "minecraft:flower",
+            "color": "yellow"
+          }
+        ]
+      },
+      "enchantments": {},
+      "strip": [],
+      "glint": false,
+      "rarity": null,
+      "unbreakable": true,
+      "lore": [
+        "主手 潜行 + 右键 首领面板",
+        "主手潜行 + 右键己方 Bot 查看信息",
+        "左键 执行已选命令"
+      ]
+    },
+    "open": "sneakUse",
+    "voidOnPop": false,
+    "onLeaderDeath": "drop",
+    "_doc": "信物 = LAW 徽记旗帜盾：黑底、黄色花朵（作者 11-15「law 的信物也用盾吧」）。不会坏；不是不死图腾，不会弹掉，首领死了掉在地上、兵留下。盾的名字不是从资料来的"
+  },
+  "ranks": {
+    "grunt": {
+      "iconStack": "minecraft:shield[minecraft:base_color=\"white\",minecraft:banner_patterns=[{pattern:\"minecraft:flower\",color:\"yellow\"}]]",
+      "label": "Grunt",
+      "tierAll": -1,
+      "naming": "smp",
+      "status": "作者 11-28「Law 杂兵」：照 VexBot Lawchungie（铁 / 金装、铁剑、盾、牛排）；只有 LAW 有杂兵"
+    },
+    "lawman": {
+      "iconStack": "minecraft:shield[minecraft:base_color=\"white\",minecraft:banner_patterns=[{pattern:\"minecraft:flower\",color:\"yellow\"}]]",
+      "label": "Lawman",
+      "tierAll": -1,
+      "tier": {"shieldUse": {"add": 1}},
+      "naming": "smp",
+      "status": "wiki Lawman：保护 II 钻石甲、锋利 II 钻石剑、白旗盾。剑盾；参数只有阵营层（比 NULL 士兵弱的部分来自装备）"
+    },
+    "elite": {
+      "iconStack": "minecraft:shield[minecraft:base_color=\"black\",minecraft:banner_patterns=[{pattern:\"minecraft:flower\",color:\"yellow\"}]]",
+      "label": "Elite",
+      "tierAll": 1,
+      "naming": "smp",
+      "status": "wiki Elite：保护 IV 下界合金甲、锋利 V 下界合金剑、黑旗盾。相当于 NULL 将军的位置，但不带弩（剑盾）"
+    },
+    "commander": {
+      "personProfile": true,
+      "label": "LAW Commander",
+      "naming": "smp",
+      "vanguard": true
+    },
+    "elytramacer": {
+      "iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:mending\":1,\"minecraft:protection\":4,\"minecraft:unbreaking\":3}]",
+      "habits": {"drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.3, "sigma": 0.5, "lo": 0, "hi": 1.5}}}, "offhand": {"default": "totem"}},
+      "label": "Elytramacer",
+      "naming": "smp",
+      "tierAll": 0,
+      "tier": {
+        "maceSmash": {
+          "add": 1
+        },
+        "windThrow": {
+          "add": 1
+        },
+        "glide": {
+          "add": 1
+        },
+        "firework": {
+          "add": 1
+        },
+        "armorSwap": {
+          "add": 1
+        },
+        "quickSwap": {
+          "add": 1
+        },
+        "pearlThrow": {
+          "add": 1
+        },
+        "spearStab": {
+          "add": 1
+        },
+        "axeBreak": {
+          "add": 1
+        },
+        "maceDefence": {
+          "add": 1
+        }
+      },
+      "prefs": {
+        "maceOpener": {
+          "mul": {
+            "ground": 0.2,
+            "elytra": 2.0
+          }
+        }
+      },
+      "status": "wiki Elytramacer：下界合金甲、鞘翅、锤（密度 V、风爆 I、火焰附加 II），有能力烟花锤。相当于 NULL 指挥官：熟练度块与 NULL commander 相同（锤空战十个原子 add +2）；「原剧」打法下不受限（repertoires.json 的 law 一节不写它）。起名用字母数字，不占指挥官的 26 个字母名额"
+    }
+  }
+}

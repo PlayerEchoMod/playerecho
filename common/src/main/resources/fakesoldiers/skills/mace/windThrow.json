@@ -1,0 +1,44 @@
+{
+  "atom": "windThrow",
+  "note": "mace.json 的 \"windThrow.<键>\" 各档参数（vexbot_mpr_1116 批 1 拆出；加载时并回 mace 表同一档，读者照旧按前缀键读）",
+  "tiers": {
+    "0": {
+      "deltaSd": 1.5,
+      "pitchSd": 6,
+      "settle": {
+        "dist": "uniform",
+        "lo": 6,
+        "hi": 10,
+        "int": true
+      }
+    },
+    "1": {
+      "deltaSd": 2,
+      "pitchSd": 4,
+      "settle": {
+        "dist": "uniform",
+        "lo": 3,
+        "hi": 6,
+        "int": true
+      }
+    },
+    "2": {
+      "deltaSd": 1,
+      "pitchSd": 2,
+      "settle": {
+        "dist": "uniform",
+        "lo": 1,
+        "hi": 4,
+        "int": true
+      }
+    },
+    "3": {
+      "deltaSd": 0,
+      "pitchSd": 0,
+      "settle": {
+        "dist": "fixed",
+        "v": 0
+      }
+    }
+  }
+}

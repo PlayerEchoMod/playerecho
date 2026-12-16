@@ -1,0 +1,17 @@
+{
+  "id": "crowd", "purposes": [], "channels": ["MOVE_PLANAR", "SPRINT"], "maxTier": 0,
+  "tiers": { "0": null },
+  "habits": {
+    "spaceUse": {"dist": "beta", "a": 4, "b": 2},
+    "capN": {"dist": "empirical", "values": {"2": 0.15, "3": 0.60, "4": 0.25}},
+    "capRespect": {"dist": "fixed", "v": 0},
+    "capSwitch": {"dist": "fixed", "v": 0},
+    "ringRadius": {"dist": "normal", "mu": 5, "sd": 0.4, "lo": 4.3, "hi": 6},
+    "joinHalf": {"dist": "normal", "mu": 4, "sd": 1.5, "lo": 1.5, "hi": 8},
+    "joinStay": {"dist": "beta", "a": 2, "b": 10}
+  },
+  "evidence": "docs/COLLAB.md §4；全部是推理值，没有真人群战数据",
+  "status": "设计值，5b；外圈等待（capRespect）与拥挤换目标（capSwitch）作者 11-05 取消，两键固定 0，CrowdRule.cap / BotUnit.crowdScan 在两者皆 0 时直接跳过；贴身间距（spaceUse）保留",
+  "joinNote": "R1126 H7 同目标人数饱和（PursuerRanks）：第 k 名追同一目标的收益 exp(−k / joinHalf)，低于 joinStay 就不追；AI 助手代定，待拟合",
+  "note": "常驻控制器，不分技能档。CrowdDraw 在独立随机流上每兵一次；CrowdRule 管反应、事件、短横移、不应期与外圈等待。"
+}

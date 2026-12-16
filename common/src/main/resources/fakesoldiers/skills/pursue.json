@@ -1,0 +1,8 @@
+{
+  "id": "pursue", "purposes": ["CHASE", "APPROACH", "TRAVEL"], "channels": ["MOVE_PLANAR", "JUMP", "SPRINT", "SNEAK", "LOOK", "HOTBAR", "MOUSE_L", "MOUSE_R"], "maxTier": 0,
+  "shared": { "nodesPerTick": 2000, "minGrant": 200, "searchNodes": 4000, "marginXZ": 24, "marginY": 8, "heuristicWeight": 1.5, "maxFall": 3, "maxFallWater": 64, "riskFall": 64, "maxBreakTicks": 60, "breakPenalty": 20, "placePenalty": 60, "doorTicks": 6, "directMax": 32, "directEvery": 4, "repathEvery": 10, "goalMoved": 2.0, "deviation": 2.0, "stuckTicks": 20, "stuckMove": 0.05, "progressMin": 2.0, "giveUpTicks": 40, "reservedWait": 20, "tickNanos": 6000000, "failEdgeTicks": 100, "failLimit": 3, "webCutTicks": 20, "climbSlots": 6, "climbSlotShare": 0.6, "climbSlotMinRise": 3, "climbRetry": 60, "trailPoints": 256, "trailScan": 32, "trailEvery": 4, "trailGap": 5 },
+  "tiers": {
+    "0": null
+  },
+  "evidence": "docs/NAVIGATION.md §3–§8", "status": "AI 助手代定；档 1–3（寻路熟练度）未设计"
+}

@@ -1,0 +1,23 @@
+{
+  "tierAnchor": "未核：无作者防锤数据（design/mace_defence_drift_design.md C2）", "id": "maceDefence", "purposes": ["ESCAPE"], "channels": ["LOOK", "MOUSE_L", "MOUSE_R", "MOVE_PLANAR", "SPRINT", "HOTBAR"],
+  "maxTier": 3, "tierShift": 0,
+  "tiers": {
+    "0": null,
+    "1": { "method": "seenFalling", "forecast": 0, "glideBranch": 0, "etaNoise": 0, "glideReset": 0, "glint": 0, "margin": -1, "axeMemory": 0, "dirSd": 35, "late": 0, "select": 2, "setup": 0, "shieldArc": 0,
+           "status": "设计值（A5）：不推演，dy ≥ maceDef.height ∧ 水平 ≤ maceDef.near ∧ 在下落就反应；不估伤害，hp ≤ offhand.totemAt 才开主手图腾；只看当前手持斧；不算可行性" },
+    "2": { "method": "ballistic", "forecast": 1, "glideBranch": 0, "etaNoise": 0.15, "glideReset": 0, "glint": 1, "margin": 1.0, "axeMemory": 200, "dirSd": 20, "late": 0, "select": 1, "setup": 0, "shieldArc": 0,
+           "status": "≈ 作者（未核）：滑翔者当弹道；每段下落一份 ETA 相对噪声 Normal(0, 0.15)；光效当密度 V；只去掉不可行项、按习惯抽；看到就闪（+ maceDef.lateness）" },
+    "3": { "method": "glideBranches", "forecast": 1, "glideBranch": 1, "etaNoise": 0, "glideReset": 1, "glint": 2, "margin": 1.10, "axeMemory": 600, "dirSd": 0, "late": 1, "select": 0, "setup": 1, "shieldArc": 1,
+           "status": "完美体（A3）：滑翔 + 任一 tick 换甲转弹道两分支；鞘翅清零；光效取密度 V / 破甲 IV 中对我更狠的；致死边际 1.10 只覆盖下落距离估计误差；先筛预计受伤最小（+1 HP）再按习惯抽；侧闪最晚还来得及才起步；不管 / 应对按期望血量差比（UTIL1211，取代 ignoreFrac：挨这一下 + 致死风险 ≤ 举盾那几 tick 少打出的伤害才不管）；part 9：setup 读起手（上升 / 顶点 / 停滑的持锤者按到顶点后最坏的俯冲算威胁，决策在落下前做完）、shieldArc 按原版水平 ±90° 格挡判转头、late 也管举盾（先盯住，ETA 到转头 + 5 + 1 + 3 才举）" }
+  },
+  "webShapes": {
+    "single": [[0,0,0]],
+    "double": [[0,0,0],[0,1,0]],
+    "triple": [[0,0,0],[0,1,0],[0,2,0]],
+    "spam": [[0,0,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]]
+  },
+  "ground": { "near": 4, "hopDy": 1.5, "popVy": 0.3, "keep": 5.5, "backTicks": 20, "cooldown": 40, "forget": 20,
+              "status": "设计值（first_principles_1104 S3-2 D5，AI 助手 11-04 晚定，未核）：水平 near 格内看得见有人持锤——站地上，或风弹小跳（离地且竖直速度 ≥ popVy 格 / tick 的上冲，或比我高 ≥ hopDy 格且在下落）——过 r_judge 后按习惯 maceDef.response.shield 对 sidestep 的权重举盾或看着他倒退到 keep 格外；站地上的只在 backTicks 的后撤窗口里应对、之后冷却 cooldown tick（不整场只退不打）；forget tick 没看到算这一段结束。档 < 1 只后撤" },
+  "note": "margin = 致死边际 m（−1 = 不估伤害）；glint 0 忽略 / 1 当密度 V / 2 取最坏；select 0 先筛最优 / 1 只去不可行 / 2 不算可行性；axeMemory = 看见斧后多少 tick 内不选盾（0 = 只看当前手持）；setup 1 = 读起手（part 9）；shieldArc 1 = 举盾转头只要求偏航进 ±90°（原版 getDamageBlockedAmount）。顶棚分支 v1 未做",
+  "evidence": "design/mace_defence_drift_design.md §0.1（javap）、A2–A5", "status": "设计值"
+}

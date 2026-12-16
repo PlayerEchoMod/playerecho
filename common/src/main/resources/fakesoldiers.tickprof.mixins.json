@@ -1,0 +1,28 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "plugin": "io.github.noncontextual.playerecho.boot.MixinGatePlugin",
+  "package": "io.github.noncontextual.playerecho.dev.mixin.tickprof",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "TpServerMixin",
+    "TpWorldMixin",
+    "TpChunkManagerMixin",
+    "TpChunkLoadingMixin",
+    "TpTrackerEntryMixin",
+    "TpNetworkMixin",
+    "TpChunkSenderMixin",
+    "TpFunctionsMixin",
+    "TpEntityMixin",
+    "TpLivingMixin",
+    "TpPlayerMixin",
+    "TpCarpetMixin",
+    "TpCarpetServerMixin",
+    "TpCommandMixin",
+    "TpSelectorMixin",
+    "TpWaypointMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "atom": "maceSmash",
+  "note": "mace.json 的 \"maceSmash.<键>\" 各档参数（vexbot_mpr_1116 批 1 拆出；加载时并回 mace 表同一档，读者照旧按前缀键读）",
+  "tiers": {
+    "0": {
+      "swapHeightMul": 1.5,
+      "swapHeightSigma": 0.871,
+      "swapLeaveP": 0.5
+    },
+    "1": {
+      "swapHeightMul": 1.5,
+      "swapHeightSigma": 0.871,
+      "swapLeaveP": 0.5
+    },
+    "2": {
+      "swapHeightMul": 1.0,
+      "swapHeightSigma": 0.67,
+      "swapLeaveP": 0.85
+    },
+    "3": {
+      "swapHeightMul": 1.0,
+      "swapHeightSigma": 0.15,
+      "swapLeaveP": 1.0
+    }
+  }
+}

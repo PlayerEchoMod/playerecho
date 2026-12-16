@@ -1,0 +1,25 @@
+{
+  "id": "mendRepair", "purposes": [], "channels": ["HOTBAR", "LOOK", "MOUSE_L", "MOUSE_R", "MOVE_PLANAR", "JUMP", "SPRINT", "SNEAK"],
+  "maxTier": 0,
+  "tiers": {
+    "0": { "method": "xpBottles", "status": "设计值（pvp_skills_0806 §3）：已穿的带经验修补的护甲低耐久时，低头往脚下连扔经验瓶，靠原版经验球修补" }
+  },
+  "startBelow": 0.15,
+  "stopAbove": 0.90,
+  "critical": 0.08,
+  "noRepairRange": 6,
+  "retreatRange": 16,
+  "retreatTicks": 30,
+  "kiteRange": 40,
+  "pitchStill": 85,
+  "pitchKite": 65,
+  "windup": 3,
+  "interval": 3,
+  "effectWindow": 20,
+  "failBottles": 5,
+  "failTicks": 200,
+  "tossPatience": 5,
+  "retryTicks": 20,
+  "note": "耐久比例 = 1 − 损伤 / 最大耐久，只看已穿 4 件带经验修补的护甲。startBelow = 任一件 ≤ 它开修；stopAbove = 全部 > 它停（滞回）；critical = 有一件 ≤ 它时不先背离，只要 noRepairRange 内没有看得见的敌人就修；noRepairRange = 看得见的敌人在这么近不修（正在修的也停，滞回清零）；retreatRange / retreatTicks = 非危急时敌人在这个距离内先背离敌人移动这么多 tick 再修；kiteRange = 看得见的敌人在这个距离内就一直背离敌人跑着扔（0.9.2 第二批 E2，作者 11-11「一边用经验瓶一边跑 / 跑跳拉扯远离」；方向经 StepAtom，能疾跑就疾跑，着地按每兵 mend.kiteJump 跑跳），外面没有敌人就站住扔；pitchStill = 站住时俯仰到这么多度才扔；pitchKite = 跑着扔时视线顺着跑的方向、俯仰这么多度（± 8°、朝向偏跑的方向 30° 内才扔；作者 11-11「经验瓶投掷角度可以不一样」，瓶落在前方，跑过去吸经验球）；windup = 首瓶预备 tick；interval = 之后每几 tick 一瓶；effectWindow = 扔出后这么多 tick 内任一件耐久上升算修上；failBottles = 连续这么多瓶没修上判失败（未确认的瓶攒满也不再扔）；failTicks = 失败记忆 AtomFailMemory(USE, 经验瓶) 的时长；tossPatience = use 原子等 USED 统计上升的耐心；retryTicks = 前提不满足 / 取瓶事务失败后多久再试。档位削弱（低档加预备、拉长间隔、放宽俯仰）的键先不加，默认档 3（作者 11-01「先做最好的一版再削弱」）",
+  "evidence": "pvp_skills_0806 §3；VexBot MendingController.java:92-193（LOW 0.15 / REPAIRED 0.9 / CRITICAL 0.08 / WINDUP 3 / 每 3 tick 一瓶 / 脱离 30 tick，scratchpad vexbot_rest.md）。pitchKite（0.9.2 第二批 E2，AC-MEND-KITE-1）：GameTest 夹具 = 钻石胸甲 10% 修到全部 > 0.9、64 瓶，跑的兵在第一瓶后身后 20 格放追兵（0.25 格 / tick）、跑跳；修到 stopAbove 的瓶数 / 胸甲修回点数每瓶：站着 41 / 10.44；跑跳俯仰 20° 47 / 9.19、35° 38 / 11.26、50° 45 / 9.42、65° 37 / 11.57、80° 45 / 9.69（每格 n = 1，经验瓶每瓶 3–11 经验随机，格间差在噪声内；都 ≤ 站着的 1.15 倍），取实测最好的 65°；50° 时只疾跑不跳 37 瓶、跑跳 42 瓶", "status": "设计值（AI 助手 11-05 定稿）；kiteRange / pitchKite AI 助手代定（11-11），pitchKite 按上面的扫描取"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "plainHit", "purposes": ["ATTACK"], "channels": ["MOUSE_L", "HOTBAR", "LOOK"], "maxTier": 1, "keyAtoms": ["swing"],
+  "tiers": {
+    "0": null,
+    "1": { "method": "plain", "status": "无阶梯基线，恒为档 1" }
+  },
+  "evidence": "SKILLS §7.2 无阶梯的基线技能", "status": "基线"
+}

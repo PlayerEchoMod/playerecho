@@ -1,0 +1,16 @@
+{
+  "id": "pickupNeeded", "purposes": [], "channels": ["HOTBAR", "LOOK", "MOVE_PLANAR", "JUMP", "SPRINT", "SNEAK"],
+  "maxTier": 0,
+  "tiers": {
+    "0": { "method": "seenDrop", "status": "设计值（first_principles_1104 S3-2 D6）：无目标时，看得见的掉落物是自己缺的资源就走过去捡；背包装不下先丢价值最低的一组" }
+  },
+  "sight": 12,
+  "direct": 2.0,
+  "quiet": 40,
+  "retryAfter": 200,
+  "dropPatience": 20,
+  "pickupPatience": { "base": 60, "perBlock": 15 },
+  "lostGrace": 10,
+  "note": "sight = 掉落物水平距离上限（格）；direct = 这么近时直接按 W 走过去，更远交给寻路；quiet = 有目标 / 挨打 / 逃生后静默多少 tick；retryAfter = 同一个掉落物 / 丢物失败后多久再试（原子失败记忆）；dropPatience = drop 原子等掉落物出现的耐心（tick）；pickupPatience = pickup 原子的耐心 base + perBlock × 距离（含原版 40 tick 捡起延迟）；lostGrace = 物品暂时看不见时按最后看到的位置继续走多少 tick；拾取目标、前提与忙时方块线见 item_categories.json；背包满时丢哪一组按 brain/core/ItemValue 的边际损失（SA1210 §9，不在这里另立价值表），种类名 = SnapshotBuilder.kind",
+  "evidence": "first_principles_1104 D6（#21 烟花用完、背包满，捡不了首领扔来的烟花然后乱走）", "status": "设计值（AI 助手 11-04 晚定，未核）"
+}

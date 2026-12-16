@@ -1,0 +1,96 @@
+{
+  "schema": 4,
+  "id": "saparata",
+  "name": "Saparata",
+  "army": "cinder",
+  "aliases": [
+    "Saps",
+    "Cinder",
+    "Cindercrest"
+  ],
+  "squads": [
+    {
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 200,
+        "mode": "airdrop"
+      },
+      "after": "attack",
+      "era": "saparata",
+      "entrances": {
+        "lead": {
+          "path": "instant",
+          "invisibilityTicks": 0,
+          "mode": "instant",
+          "front": 6
+        }
+      },
+      "positions": [
+        {
+          "id": "lead",
+          "value": {
+            "treatment": {
+              "leader": true,
+              "as": "soldier",
+              "skills": [
+                "cinderRaid",
+                "cinderReinforce"
+              ]
+            },
+            "bot": "preset:person:Saparata",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m1",
+          "value": {
+            "treatment": {
+              "troop": "soldier"
+            },
+            "bot": null,
+            "count": 16,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m2",
+          "value": {
+            "treatment": {
+              "troop": "captain"
+            },
+            "bot": null,
+            "count": 4,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m3",
+          "value": {
+            "treatment": {
+              "aux": "ShoeBilly_"
+            },
+            "bot": "preset:person:ShoeBilly_",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "r1",
+          "value": {
+            "treatment": {
+              "troop": "soldier"
+            },
+            "bot": null,
+            "count": 16,
+            "reserve": true
+          }
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "targetRadius": 96,
+    "abilityCooldown": 700
+  }
+}

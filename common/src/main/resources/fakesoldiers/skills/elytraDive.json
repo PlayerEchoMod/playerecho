@@ -1,0 +1,11 @@
+{
+  "id": "elytraDive", "purposes": ["APPROACH", "CHASE", "ASCEND", "DESCEND", "FOLLOWUP"], "channels": ["HOTBAR", "MOUSE_R", "MOUSE_L", "LOOK", "JUMP"], "maxTier": 3,
+  "shared": { "triggerDist": 12, "triggerDy": 5, "maxDist": 64, "cooldown": 160, "firstCooldown": 40 },
+  "tiers": {
+    "0": null,
+    "1": { "method": "straightDive", "status": "设计值" },
+    "2": { "method": "aimedDive", "status": "设计值" },
+    "3": { "method": "twoStage", "status": "验收目标：真人锤砸 216 次，87% 前置鞘翅，落地命中 89.4%" }
+  },
+  "evidence": "SKILLS §7.2 M 表", "status": "设计值"
+}

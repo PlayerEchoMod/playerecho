@@ -1,0 +1,11 @@
+{
+  "id": "breachSwap", "purposes": ["ATTACK"], "channels": ["HOTBAR", "MOUSE_L"], "maxTier": 3,
+  "tiers": {
+    "0": { "rate": 0, "status": "不会" },
+    "1": { "rate": 0, "status": "不会" },
+    "2": { "rate": 0.5, "status": "约一半的符合条件的出手切锤" },
+    "3": { "rate": 1, "status": "每次符合条件的出手都切" }
+  },
+  "note": "rate = 符合条件（对手四件里 ≥ 3 件钻石 / 下界合金、红闪剩 ≤ 2 tick、蓄力 > 0.9）的一次近战出手，同 tick 切到破甲锤出手的概率；档按 tier.quickSwap 的整数部分取；习惯 breachSwap.use 为 0 的兵不切。vexbot_mpr_1116 批 1 从 BreachSwap.RATE 搬出，值不变",
+  "evidence": "design/shield_axe_093.md F4；AI 助手代定（BreachSwap.RATE 原值）", "status": "设计值，无录像"
+}

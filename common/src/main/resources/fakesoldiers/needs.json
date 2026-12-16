@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "status": "AI 助手 11-04 初值，待 N1 数据校准",
+  "evidence": "brain_model §9 N1 只观察：急迫度 = needs.<id>.base + Σ(成立标签 × weights[标签][需要]) + 习惯 need.<id>.offset；取最高；requires = 前提（列出的标签任一成立，空 = 恒成立），前提不成立的需要不参选，当前需要前提失效立即重选。数值无录像数据，相对大小按 §5 打断表的先后排：致死 > 回血 > 打 > 补给 > 执行命令 > 闲置",
+  "switchMargin": {
+    "value": 0.1,
+    "status": "AI 助手 11-04 初值，待 N1 数据校准",
+    "evidence": "新需要须超出当前需要这么多才切换；习惯 need.switchMargin 有值时以习惯为准"
+  },
+  "minDwell": {
+    "value": 10,
+    "status": "AI 助手 11-04 初值，待 N1 数据校准",
+    "evidence": "承诺加分线性衰减到 0 的 tick；习惯 need.minDwell 有值时以习惯为准（UT1206 U1）"
+  },
+  "commitBonus": {
+    "value": 0.3,
+    "status": "UT1206 U1 初值",
+    "evidence": "当前需要的初始承诺加分；习惯 need.commitBonus 有值时以习惯为准"
+  },
+  "infeasibleCooldown": {
+    "value": 20,
+    "status": "编码子代理 11-04 初值（N2 实施细则只给了键名），待门控 A/B 数据校准",
+    "evidence": "N2 门控开时：排进前二的需要判为不可行（没有服务它的挂载可行）后，这么多 tick 内按不可行算、不再重问；候选技能报了「何时再可行」（珍珠冷却结束等，Skill.feasibleAgainAt）时改按报的 tick（brain_v3_target §2.4 M1-c；有候选没报则不晚于这个冷却）；可行的结果另按 4 tick 缓存"
+  },
+  "needs": {
+    "avoid": {
+      "base": 0,
+      "requires": [
+        "voidOrLethalFall",
+        "lowHp",
+        "comboed",
+        "trapped"
+      ]
+    },
+    "heal": {
+      "base": 0,
+      "requires": [
+        "lowHealth",
+        "lowHp",
+        "armorLow"
+      ]
+    },
+    "fight": {
+      "base": 0,
+      "requires": [
+        "hasTarget"
+      ]
+    },
+    "command": {
+      "base": 0,
+      "requires": [
+        "commandMove",
+        "leaderLeftWorld"
+      ]
+    },
+    "supply": {
+      "base": 0,
+      "requires": [
+        "supplyDue",
+        "wantedItemNearby",
+        "buffLow"
+      ]
+    },
+    "idle": {
+      "base": 0.1,
+      "requires": []
+    }
+  },
+  "weights": {
+    "lowHealth": {
+      "heal": 0.7,
+      "fight": -0.2
+    },
+    "lowHp": {
+      "heal": 0.2,
+      "avoid": 0.4
+    },
+    "comboed": {
+      "avoid": 0.3
+    },
+    "hasTarget": {
+      "fight": 0.5,
+      "command": -0.1
+    },
+    "targetVisible": {
+      "fight": 0.1
+    },
+    "targetInReach": {
+      "fight": 0.1
+    },
+    "voidOrLethalFall": {
+      "avoid": 2.0
+    },
+    "commandMove": {
+      "command": 0.4
+    },
+    "supplyDue": {
+      "supply": 0.75,
+      "fight": -0.15
+    },
+    "buffLow": {
+      "supply": {"curve": "linear", "x0": 600, "x1": 0, "y0": 0, "y1": 0.75}
+    },
+    "eating": {
+      "heal": 0.1
+    },
+    "blocking": {},
+    "airborne": {},
+    "gliding": {},
+    "enemyNear": {
+      "avoid": 0.8,
+      "supply": -1.2
+    },
+    "armorLow": {
+      "heal": 0.5
+    },
+    "leaderLeftWorld": {
+      "command": 1.0
+    },
+    "wantedItemNearby": {
+      "supply": 0.4
+    },
+    "trapped": {
+      "avoid": 1.0
+    }
+  },
+  "offsetStatus": "每兵偏移 need.<id>.offset：N1 不进 defaults.json——往默认参数树加任何键（即使值为 0、不抽签）都会改变全军的习惯抽签结果（11-04 AC-CMD-1 录像逐字节对照证实），读不到时按 0；将来抽签放链末独立流，并先修抽签对参数树结构的依赖",
+  "enemyNearStatus": "N3 §2.5（escape_0807 §5.1，AI 助手 11-05 晚稿）：看得见的敌人水平 ≤ 6 格时避险 +0.6（M1-d 起 +0.8，见句末）。不进 avoid.requires：避险仍要 lowHp / comboed / 致死。单一需要后逃生只服务避险，lowHp 时回血 0.9 > 避险 0.4，没有这一项珍珠拉开永远起不来，故随第 1 步（角色单一化）一起进；道具不进权重——没有珍珠 / 鞘翅 / 风弹由避险的可行性判不可行。M1-d（brain_v3_target §2.4 场景权重核，11-05 晚）：0.6 → 0.8——0.6 时残血贴身在吃的避险 1.0 与回血 1.0（0.7 + 0.2 + eating 0.1）打平，从头选靠浮点误差选中避险、回血任一权重 +0.05 即翻；承诺 0 的在吃兵留在回血只靠 eating 的 +0.1 抵住余量。0.8 起避险 1.2：没在吃 / 承诺 0 时先逃，默认承诺（commit.eat 0.5 → 0.25 / 0.5）吃完这口，逐个权重 ±0.05、eating 置 0 都不翻（NeedWeightRobustnessTest）；改结论的只有这几处打平，加一处近打平：被连击 + 在吃 + 默认承诺前半口（改前 1.3 对 1.35，差 0.05）改为放下先逃，过半照旧吃完；避险本就赢的局面不变",
+  "armorLowStatus": "N3 §2.5（escape_0807 §5.1，AI 助手 11-05 晚稿）：穿着的经验修补护甲有一件耐久 ≤ 15% 时回血的前提成立、回血 +0.5（修甲归回血）。0.5 低于看得见目标的打（0.6–0.7）、高于执行命令（0.4）+ 余量：没敌人时先修甲，有敌人先打。经验瓶不进标签——没有瓶由修甲挂载的可行性（XP_MENDING）判不可行；修到一半回到 15% 以上由修甲的维持类放行修完（滞回在技能里）",
+  "eatingStatus": "v3.1 §2.3（M1-b，11-05 晚）：原 usingItem（任何物品在读条，含举盾 / 拉弓）拆为 eating（只算进食 / 喝药）与 blocking（举盾）；回血 +0.1 只留在 eating，举盾不再给回血加分。blocking 暂无权重，留给打法选择",
+  "leaderLeftWorldStatus": "WS-A（M2，v3.1 §3 复审 (f)，11-05 晚）：跟随的首领离开本维度（注意延迟后）时执行命令成立（requires 加 leaderLeftWorld：交战中命令层不走，commandMove 不成立）并 +1.0。有目标时执行命令 1.0 − 0.1 = 0.9 ≥ 打 0.7 + 余量 0.1，非致命交战下跟过门；残血回血 0.9（lowHealth + lowHp）与之打平、看得见的敌人贴身时避险 1.2 胜出，预测致死避险 2.0 起绕过一切。过门后打的需要按 need_transitions 缺省挂起，回来按前提恢复或放弃",
+  "wantedItemNearbyStatus": "M5-S（11-05 夜，v3_contracts「M5-S 差异清单」）：捡东西（PickupNeeded）由姿态改挂补给，地上有缺的东西 = 补给的前提之一、+0.6（与 supplyDue 同值：高于执行命令 0.4 + 余量，有目标时 0.4 低于打）。谓词在补给到期成立时不算，补给急迫度不叠加",
+  "supplyStatus": "11-04 N2 A/B 校准：supplyDue 0.45 → 0.6——0.45 只比执行命令 0.4 高 0.05，小于切换余量 0.1，处在执行命令时永远切不到补给（门控开补给 0/4）；0.6 仍低于打（0.5+可见 0.1+触及 0.1）"
+}

@@ -1,0 +1,76 @@
+# GameTest ID (fakesoldiers-gametest namespace)	maxTicks ceiling	reason
+atom_s32game_tests_ac_s32_ground_mace_hop_defence	9000	20 sequential mace-hop defence trials
+brain_game_tests_ac_brain_4	24000	Sequential wind/empty-hand brain trials across tiers
+breach_swap_game_tests_ac_breach_swap_1	18000	Sequential gear-wear, swap and re-equip phases
+chase_game_tests_ac_comp_5_lull_no_delay	48000	Paired shield-duel samples across COMP5_SEEDS
+chase_game_tests_ac_t1_compose_flicker	7200	Sequential spawn and 600-tick combat samples
+city_route_game_tests_city_route_a_jamatop_to_hill	9000	8000-tick city traversal observation
+city_route_game_tests_city_route_b_north_wall_30	7000	6000-tick 30-bot city traversal plus setup
+city_route_game_tests_city_route_c_pit	7000	6000-tick city pit observation plus setup
+city_route_game_tests_city_route_load_300	6500	6000-tick five-squad city load observation plus setup
+city_route_game_tests_city_route_m_three_squads	7000	6000-tick default three-squad observation plus setup
+command_game_tests_dev_preset_baselines	9500	Sequential developer built-in faction preset encounters
+command_game_tests_hostile_preset_baselines	9500	Sequential hostile built-in faction preset encounters
+crossbow_jump_game_tests_a_crossbow_general_hops_while_waiting_to_fire	10000	Six paired hop-on/off seed rounds
+end_game_tests_ac_end_14_remembered_foothold	24000	Sequential remembered-foothold void trials by tier
+end_game_tests_ac_end_19_elytra_net	40000	Void elytra net and rescue trials across tiers
+end_game_tests_ac_end_19_overworld	20000	Overworld ledge/lava elytra rescue trials across tiers
+end_game_tests_ac_end_1_void_rescue	24000	Sequential void rescue trials across tiers
+mace_defence_game_tests_ac_mdef_3_shield	16000	40 sequential shield defence trials
+mace_defence_game_tests_ac_mdef_3b_late_swap	16000	40 sequential late shield swap trials
+mace_defence_game_tests_ac_mdef_4_sidestep	16000	40 sequential mace sidestep trials
+mace_defence_game_tests_ac_mdef_5_totem_lethal	20000	30 sequential lethal mace / totem trials
+mace_shield_game_tests_ac_mace_shield_drop	9000	Two 20-trial mace drop defence samples
+move_guard_game_tests_ac_move_guard_1_step_edge	60000	Repeated step-edge trial matrix across soldiers
+nav_game_tests_ac_nav_shapes_support_and_walk	15000	Sequential navigation traversals over partial block shapes
+pvp_bench_game_tests_ac_bench_axe_t3v1	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_axe_t3v3	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_mace_t3v1	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_mace_t3v3	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_nethop_t3v1	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_nethop_t3v3	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_pot_t3v1	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_pot_t3v3	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_smp_t3v1	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_smp_t3v3	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_sword_t3v1	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_sword_t3v1_trace	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_sword_t3v2	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_sword_t3v3	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_uhc_t3v1	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+pvp_bench_game_tests_ac_bench_uhc_t3v3	60000	Sequential PvP bench rounds with configurable round counts and per-round timeout
+soldier_game_tests_ac_bounce_1_second_smash	9000	Sequential first and second smash observations
+soldier_game_tests_ac_crit_2_tier3	7000	Four weapon classes sampled sequentially
+soldier_game_tests_ac_desc_water	8000	Six water descent trials per tier across two tiers
+soldier_game_tests_ac_desc_wind	12000	Six descent trials per tier across four tiers
+soldier_game_tests_ac_ely_6_flight_durations	12000	Four elytra duration samples per tier
+soldier_game_tests_ac_m3_ground_fight	24000	Ground-fight sample across seeds with six trials per seed
+soldier_game_tests_ac_m3_one_rocket_two_legs	9000	10 two-leg flight trials at 500 ticks each plus setup
+soldier_game_tests_ac_m3_owner_bar_elytra_t2	12000	Repeated tier-2 elytra flight profile observations
+soldier_game_tests_ac_m3_owner_bar_wind_t2	12000	Repeated tier-2 wind jump profile observations
+soldier_game_tests_ac_m3_owner_bar_wind_t3	12000	Repeated tier-3 wind jump profile observations
+soldier_game_tests_ac_o4_idle_hazards	21500	Sequential idle and hazard observations over seven block types
+soldier_game_tests_ac_p2_53_pearlwind_t3	12000	Repeated pearl and wind lift samples
+soldier_game_tests_ac_p2_air_boosted_dive	12000	Repeated boosted elytra dives against a moving opponent
+soldier_game_tests_ac_p2_air_elytra_moving	9000	12 elytra trials at 500 ticks each plus setup
+soldier_game_tests_ac_p2_air_elytra_twostage	8000	Repeated two-stage elytra attack trials
+soldier_game_tests_ac_p2_air_strike_styles	7000	16 air strike trials at 300 ticks each plus setup
+soldier_game_tests_ac_p2_air_wind_moving	12000	24 wind approach trials at 300 ticks each plus setup
+soldier_game_tests_ac_p2_elytra_dive	8000	Six elytra dive trials per tier across three tiers
+soldier_game_tests_ac_p2_elytra_owner_bands	12000	Repeated owner-derived flight-band samples
+soldier_game_tests_ac_p2_fix_windjump_drift	12000	Repeated wind jump drift samples across movement styles
+soldier_game_tests_ac_p2_swap_target_miss	7000	Sequential target-swap and miss recovery trials
+soldier_game_tests_ac_p2_twostage_swaps_after_reopen	9000	12 elytra reopen trials at 400 ticks each plus setup
+soldier_game_tests_ac_p2_windburst_chain	6500	Repeated two-wind-burst chain trials
+soldier_game_tests_ac_p2_windburst_fall	7000	Repeated wind-burst fall trials including retries
+soldier_game_tests_ac_p2_windjump_calib	7500	70 wind jump calibration samples
+soldier_game_tests_ac_p2_windjump_smash	10000	Six wind jump smash trials per tier across four tiers
+step_ledge_probe_game_tests_ac_leap_odds_probe	18000	Sequential leap odds probe matrix
+step_ledge_probe_game_tests_ac_step_ledge_probe	14000	Sequential step and ledge probe matrix
+stun_slam_game_tests_ac_stun_slam_1	16000	36 sequential axe-to-mace shield stun trials
+w5route_game_tests_ac_w5_stuckdig_chain	6400	Long chase followed by dig-out observation
+w5route_game_tests_ac_w5_stuckdig_corridor	6400	Long chase followed by corridor dig-out observation
+web_play_game_tests_ac_web_retreat_off	7000	Matched web-disabled retreat and re-engagement observation
+web_play_game_tests_ac_web_retreat_on	7000	Full multi-bot retreat and re-engagement observation
+boss_melee_perf_game_tests_self_play_brawl_without_jamato_p	12600	Brawl runs until one minute passes without a death (owner 11-30), capped at 10 min
+kit_gym_game_tests_kit_gym_serve	1000000000	GYM1211 resident training gym, a service loop stopped by STOP (GameTestLimits.GYM_MAX_TICKS); retires before the cap and tools/gym/serve.sh restarts it

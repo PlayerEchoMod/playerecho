@@ -1,0 +1,11 @@
+{
+  "id": "eat", "purposes": ["HEAL", "FEED", "BUFF"], "channels": ["HOTBAR", "MOUSE_R", "MOVE_PLANAR", "LOOK"], "maxTier": 3, "assignMin": 1,
+  "shared": { "gapHurtTime": 5, "feedEnemyDist": 12, "feedBelow": 14, "feedHurtBelow": 18, "healEnter": 8, "healExit": 14 },
+  "tiers": {
+    "0": null,
+    "1": { "method": "standStill", "status": "设计值" },
+    "2": { "method": "eatMove", "status": "设计值" },
+    "3": { "method": "eatMove", "status": "设计值" }
+  },
+  "evidence": "SKILLS §7.2 E 表；档 0 仍保留 feed", "status": "设计值"
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "status": "N3 第 3 步（11-05 晚，编码子代理按 AI 助手稿 n3_need_layer §2.3 写）：brain_model §5 打断表 14 行逐行入数据（ref = §5 第几行），外加 v2 §10 第 10 条补的「补给 / 首领挨打」",
+  "evidence": "执行器（Brain）在需要层切换的那一 tick 按 (旧需要 from, 新需要 to, 原因 cause, 情境标签 when) 取表序第一条匹配的行，都不匹配取 default。reason（v3_contracts §7）：这次切换开一段归队（ReturnCommitment）并记原因 outOfScope / targetLost / leaderLeftWorld，命令层据此给 REGROUP；outOfScope 另置只自卫承诺。reason 不受 N2 门控开关影响（门控关时去向不执行，归队照开）。cause：satisfied = 旧需要前提失效（满足 / 目标没了），infeasible = 旧需要被判此路不通，outranked = 被急迫度超过（含承诺锁被超过）。fate：suspend = 现有门控挂起（技能留进度，回来续做；承诺锁被超过时报了承诺的技能当场挂起），abandon = 旧需要的做法硬结束（forceEnd，进度与 checkpoint 一并清；负责身体物理状态的与同一实例还服务新需要的不动），replace = 同 abandon；deny = 不许切换（需要层在 when 成立时不让 to 参选，去向查询跳过这种行；不带 cause / reason）。applies ≠ need 的行不是换需要（同需要换参数、目标层、技能层、原子锁），只登记 §5 出处，执行器不看",
+  "default": "suspend",
+  "rows": [
+    {"ref": "§5-1", "from": "*", "to": "avoid", "when": "voidOrLethalFall", "fate": "suspend", "why": "任意 → 预测致死（虚空 / 岩浆 / 摔死 / 锤砸）→ 避险（反射）：旧需要挂起；这种切换不受承诺锁与最短保持限制（NeedLayer，v3.1 §2.4）"},
+    {"ref": "§5-2", "from": "fight", "to": "heal", "fate": "suspend", "why": "打 → 血量 < 开吃线 → 回血：挂起（目标仍记着）"},
+    {"ref": "§5-3", "from": "heal", "to": "*", "cause": "satisfied", "fate": "suspend", "why": "回血 → 吃完（≥ 离开线）→ 续挂起的打，无则执行命令：回血结束、无可续之物；按挂起处理，在吃的那一口由 Sustain.ownsCarrier 吃完"},
+    {"ref": "§5-4", "from": "heal", "to": "*", "cause": "infeasible", "fate": "abandon", "why": "回血 → 没有回血物 / 此路不通 → 打或避险（珍珠拉开），按急迫度：回血的做法放弃"},
+    {"ref": "§5-5", "from": "command", "to": "fight", "fate": "suspend", "why": "执行命令（跟随）→ 跟随视距圈内看见敌人 → 打：挂起，打完归队"},
+    {"ref": "§5-6", "from": "command", "to": "fight", "fate": "suspend", "why": "执行命令（驻扎 / 巡逻 / 自由活动）→ 敌人进到牵引区接敌线内 → 打（不追出牵引区：约束 LeashZone 管，v3_contracts §7 作者裁定续）：挂起；与上一行同一对需要，上一行先匹配"},
+    {"ref": "§7-1", "from": "fight", "to": "command", "when": "leaderLeftWorld", "fate": "suspend", "reason": "leaderLeftWorld", "why": "打 → 首领去了别的维度 → 执行命令：打挂起（首领回来按前提恢复，WS-A），开一段归队（原因 leaderLeftWorld，不置只自卫承诺：首领不在本身就只自卫）"},
+    {"ref": "§7-2", "from": "fight", "to": "command", "cause": "satisfied", "when": "outOfScope", "fate": "abandon", "reason": "outOfScope", "why": "打 → 跟随时自己追出了视距圈（11-07 作者裁定 B2），驻扎 / 巡逻 / 自由活动时目标被牵引区过滤或自己在区外（v3_contracts §7）→ 执行命令（归队）：打的做法放弃，开一段归队并置只自卫承诺；跟随回到圈内一段余量或到站位解除，驻扎 / 巡逻 / 自由活动回到区心跟随半径内解除"},
+    {"ref": "§5-7", "from": "fight", "to": "command", "cause": "satisfied", "fate": "abandon", "reason": "targetLost", "why": "打 → 目标死亡 / 丢失超过记忆（打的前提 hasTarget 失效）→ 执行命令（归队）：打的做法放弃（空中负责落地的不动），开一段归队（原因 targetLost，停顿后走回阵位）"},
+    {"ref": "§5-8", "from": "command", "to": "fight", "fate": "suspend", "why": "执行命令 → 看见首领挨打 → 打（护主）：命令挂起；与第 5 行同一对需要，第 5 行先匹配"},
+    {"ref": "§5-8", "from": "fight", "to": "fight", "fate": "replace", "applies": "target", "why": "打 → 看见首领挨打 → 打（目标 = 攻击者）：不换需要，目标选择替换"},
+    {"ref": "§5-9", "from": "fight", "to": "fight", "fate": "abandon", "applies": "skill", "why": "打（空中技能）→ 目标看不见超过反应时间 → 落地后由需要层重选：空中技能放弃（技能层），打保留"},
+    {"ref": "§5-10", "from": "supply", "to": "fight", "fate": "suspend", "why": "补给 → 可感知威胁出现 / 首领挨打（v2 §10 第 10 条）→ 打：挂起（背包开着则先关：原子锁）"},
+    {"ref": "§5-10", "from": "supply", "to": "heal", "fate": "suspend", "why": "补给 → 可感知威胁出现 → 回血：挂起（背包开着则先关：原子锁）"},
+    {"ref": "§5-11", "from": "supply", "to": "command", "fate": "abandon", "applies": "skill", "why": "补给 → 盒子超出回收距离 / 暂离超过耐心 → 执行命令：只放弃这一个补给任务，ShulkerRestock 自己判（abandonDue / recoverable）。不按换需要放弃：补给前提在两次扫描之间会短暂为假，硬结束会白等 100 tick"},
+    {"ref": "§5-12", "from": "command", "to": "command", "fate": "replace", "applies": "command", "why": "执行命令 → 听到新命令 → 新命令：同一需要换参数，CommandLayer 替换"},
+    {"ref": "§5-13", "from": "*", "to": "*", "fate": "suspend", "applies": "atom", "why": "任意 → 误触打开界面 → 不换需要：当 tick 关闭并续做（原子锁：界面开着的头 2 tick 承诺记 1，Brain.ATOM_LOCK）"},
+    {"ref": "§5-14", "from": "idle", "to": "*", "fate": "suspend", "why": "闲置 → 任何其他需要出现 → 该需要：闲置结束，无可续之物"},
+    {"ref": "fix-B3", "from": "*", "to": "supply", "when": "returnDefending", "fate": "deny", "why": "出界 / 首领离开维度的只自卫回程中，补给（捡东西 / 补给盒）不插队，回到圈内（只自卫承诺解除）再捡。AI 助手代定（11-05 夜，作者授权）：作者裁定「边走边还手」只放行自卫，捡东西不是自卫"}
+  ]
+}

@@ -1,0 +1,167 @@
+package io.github.noncontextual.playerecho.brain.mech;
+
+import io.github.noncontextual.playerecho.brain.mt.MtWorld;
+import io.github.noncontextual.playerecho.mixin.EntityAccessor;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.core.WebView;
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.control.nav.BreakSpeed;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlockContainer;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+
+/**
+ * WebEscape 的感知适配器（vexbot_reference §2.4，0.8.6 第 6 项）：自己脚、头两格是不是网，倒水格、准星此刻会把水放在哪 / 能不能舀到水。
+ * 准星按原版物品的射线规则算（OUTLINE 形状，倒水不看液体、舀水只认水源），与兵的输入层执行右键时原版自己做的那条射线相同。
+ * 只读，不改世界
+ */
+public final class WebProbe {
+    private WebProbe() {}
+
+    /** 收水 / 找水源的范围：身体所在格水平 ±2、竖直 −1..+3（倒水格最高在脚上 2 格） */
+    private static final int SOURCE_R = 2, SOURCE_DOWN = 1, SOURCE_UP = 3;
+
+    public record Body(BlockPos head, BlockPos feet, boolean headWeb, boolean feetWeb, boolean lava) {}
+
+    public static Body readBody(net.minecraft.world.level.BlockGetter world, BlockPos head, BlockPos feet, boolean lava) {
+        return new Body(head, feet, world.getBlockState(head).is(Blocks.COBWEB),
+                world.getBlockState(feet).is(Blocks.COBWEB), lava);
+    }
+
+    public static BlockPos cutCell(ServerPlayer p, Body body) {
+        if (body == null) body = readBody(p.level(), BlockPos.containing(p.getX(), p.getEyeY(), p.getZ()), p.blockPosition(), p.isInLava());
+        if (body.headWeb) return body.head;
+        if (body.feetWeb) return body.feet;
+        if (((EntityAccessor) p).fakesoldiers$stuckSpeed().lengthSqr() == 0) return null;
+        for (BlockPos at : BlockPos.betweenClosed(p.getBoundingBox().deflate(1e-5)))
+            if (p.level().getBlockState(at).is(Blocks.COBWEB)) return at.immutable();
+        return null;
+    }
+
+    public static void fill(Snapshot s, ServerPlayer p, boolean active, Vec3 pouring, boolean lavaPearl, Body prepared) {
+        WebView v = s.web;
+        ServerLevel w = p.level();
+        Body body = prepared == null ? readBody(w, BlockPos.containing(p.getX(), p.getEyeY(), p.getZ()),
+                p.blockPosition(), p.isInLava()) : prepared;
+        BlockPos head = body.head, feet = body.feet;
+        boolean h = body.headWeb, f = body.feetWeb;
+        v.lava = body.lava;
+        BlockPos cut = cutCell(p, body);
+        v.trapped = cut != null || v.lava && lavaPearl;
+        v.headWeb = h;
+        // 头格先：同 Navigator.cutWeb（准星从眼睛出发先碰到头格那张）
+        v.cutCell = cut == null ? null : cell(cut);
+        v.slowCut = false;
+        if (v.cutCell != null) {
+            var tool = s.inv.where(s.inv.has(ItemIds.SHEARS) ? ItemIds.SHEARS : ItemIds.SWORD);
+            if (tool.has()) {
+                float speed = McBlockGrid.breakDelta(p, p.getInventory().getItem(tool.slot()), Blocks.COBWEB.defaultBlockState());
+                v.slowCut = BreakSpeed.holdTicks(speed) > WebView.QUICK_TICKS;
+            }
+        }
+        if (!v.trapped && !active) {
+            v.clearDetail();
+            return;
+        }
+        v.waterAllowed = !Boolean.TRUE.equals(w.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, p.blockPosition()));
+        // 倒水格：本列最上面那张网的上一格，要是空气（没有液体）
+        BlockPos pour = null;
+        net.minecraft.world.phys.Vec3 aim = null;
+        if (h || f) {
+            BlockPos top = h ? head : feet;
+            BlockPos up = top.above();
+            if (open(w, up)) {
+                pour = up;
+                // 眼睛在网里：瞄脚底中心（竖直占优，命中面取反 = 朝上）；头格空：瞄脚格网的顶面中心
+                aim = h ? new net.minecraft.world.phys.Vec3(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5) : new net.minecraft.world.phys.Vec3(feet.getX() + 0.5, feet.getY() + 1.0, feet.getZ() + 0.5);
+            } else if (h) {
+                // 网头顶不空（墙缝里的网，O11 阶段 C #13；作者录像 11-20 对着网的侧面倒水）：倒进头格那张网旁边的空格。水源下面空着时先往下流、
+                // 下面那格成了水就往两边流，冲进头格和脚格两张网。眼睛在网里，射线起点在网的轮廓内、命中面取视线主方向的反面：
+                // 水平朝反方向看，水就放进这一侧的那格
+                net.minecraft.world.phys.Vec3 eye = p.getEyePosition();
+                for (Direction d : SIDES) {
+                    BlockPos side = head.relative(d);
+                    if (!open(w, side)) continue;
+                    pour = side;
+                    aim = eye.add(-2.0 * d.getStepX(), 0, -2.0 * d.getStepZ());
+                    if (!open(w, side.below())) break;
+                }
+            }
+        }
+        v.waterCell = pour == null ? null : cell(pour);
+        v.waterAim = aim == null ? null : new Vec3(aim.x, aim.y, aim.z);
+        BlockPos target = pouring != null ? BlockPos.containing(pouring.x(), pouring.y(), pouring.z()) : pour;
+        v.waterAimed = target != null && target.equals(bucketTarget(p));
+        v.waterPlaced = target != null && w.getFluidState(target).is(FluidTags.WATER);
+        v.source = source(w, p, target);
+        v.drainAimed = drainTarget(p) != null;
+    }
+
+    /** 按此刻的朝向用水桶右键，原版 BucketItem 放水的那一格：命中格是可含水方块就是它本身，否则沿命中面外移一格；没命中为 null */
+    static BlockPos bucketTarget(ServerPlayer p) {
+        BlockHitResult hit = ray(p, ClipContext.Fluid.NONE);
+        if (hit == null) return null;
+        BlockState st = p.level().getBlockState(hit.getBlockPos());
+        return st.getBlock() instanceof LiquidBlockContainer ? hit.getBlockPos() : hit.getBlockPos().relative(hit.getDirection());
+    }
+
+    /** 按此刻的朝向用空桶右键会舀到的水源格；舀不到为 null */
+    static BlockPos drainTarget(ServerPlayer p) {
+        BlockHitResult hit = ray(p, ClipContext.Fluid.SOURCE_ONLY);
+        if (hit == null) return null;
+        FluidState fs = p.level().getFluidState(hit.getBlockPos());
+        return fs.is(FluidTags.WATER) && fs.isSource() ? hit.getBlockPos() : null;
+    }
+
+    private static BlockHitResult ray(ServerPlayer p, ClipContext.Fluid fluids) {
+        net.minecraft.world.phys.Vec3 from = p.getEyePosition();
+        net.minecraft.world.phys.Vec3 to = from.add(p.getViewVector(1.0f).scale(p.blockInteractionRange()));
+        BlockHitResult hit = MtWorld.raycast(p.level(), new ClipContext(from, to, ClipContext.Block.OUTLINE, fluids, p));
+        return hit.getType() == HitResult.Type.MISS ? null : hit;
+    }
+
+    /** 身边最近的静止水源（正在倒的那一格是水源时就是它） */
+    private static Vec3 source(ServerLevel w, ServerPlayer p, BlockPos prefer) {
+        if (prefer != null && still(w, prefer)) return cell(prefer);
+        BlockPos at = p.blockPosition();
+        net.minecraft.world.phys.Vec3 eye = p.getEyePosition();
+        BlockPos best = null;
+        double bestD = Double.POSITIVE_INFINITY;
+        for (BlockPos q : BlockPos.betweenClosed(at.offset(-SOURCE_R, -SOURCE_DOWN, -SOURCE_R), at.offset(SOURCE_R, SOURCE_UP, SOURCE_R))) {
+            if (!still(w, q)) continue;
+            double d = q.getCenter().distanceToSqr(eye);
+            if (d < bestD) {
+                bestD = d;
+                best = q.immutable();
+            }
+        }
+        return best == null ? null : cell(best);
+    }
+
+    /** 侧面倒水先试的方向：倒水格下面有地（水当场往两边流）的那一侧优先，其余按这个顺序 */
+    private static final Direction[] SIDES = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
+
+    private static boolean open(ServerLevel w, BlockPos q) {
+        return w.getBlockState(q).isAir() && w.getFluidState(q).isEmpty();
+    }
+
+    private static boolean still(ServerLevel w, BlockPos q) {
+        FluidState fs = w.getFluidState(q);
+        return fs.is(FluidTags.WATER) && fs.isSource();
+    }
+
+    private static Vec3 cell(BlockPos q) {
+        return new Vec3(q.getX(), q.getY(), q.getZ());
+    }
+}

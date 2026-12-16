@@ -1,0 +1,3 @@
+# 尚在根包的虚拟模块（AG1128 R1；划分见本机 data/20261128_ag_survey/1_layers_deps.md §1.3）。
+# 一行「模块: 类 类 …」。ArchitectureGuardTest.rootFilesHaveAModule 核对当前根包。
+# 搬包时删除相应登记，物理包层序和反向边分别看 ArchScan.LAYERS 与 back_edges.txt。

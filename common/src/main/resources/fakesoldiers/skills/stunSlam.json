@@ -1,0 +1,16 @@
+{
+  "id": "stunSlam", "purposes": ["ATTACK"], "channels": ["HOTBAR", "MOUSE_L", "LOOK"], "maxTier": 3,
+  "tiers": {
+    "0": null,
+    "1": null,
+    "2": { "decide": 0.5, "noSpear": 0.3, "nextTick": 0,
+           "status": "AI 助手代定（0.9.4 F8）：一半的下落会做；没长矛 × 0.3（作者 10-27「空中没有长矛的斧 → 锤破盾人也难」，原 stun.use 的三成）；不出下一 tick，间隔按 mace.json 档 2 的 axeBreak.g（作者木桩 2–5 tick，n = 148，没有 1 tick）" },
+    "3": { "decide": 1.0, "noSpear": 1.0, "nextTick": 0.85,
+           "status": "AI 助手代定（0.9.4 F8）：每次下落都做；下一 tick 出锤 0.85（照地面档 3 的同 tick 率 0.85，作者 11-11「最高档破盾稍微削弱」的口径），否则 2 tick" }
+  },
+  "perfect": { "decide": 1.0, "noSpear": 1.0, "nextTick": 1.0,
+               "status": "完全体（tier.perfect，作者 11-12「参考地面破盾做完全体」、11-01「先做最好的一版再削弱」）：每次下落都做、斧之后下一 tick 必出锤" },
+  "signature": { "anchor": "sound:shield.break by self", "features": { "gap": "tick(sound:mace.smash near tgt) - tick(anchor)" }, "window": 6 },
+  "note": "0.9.4 F8 起本文件是空中斧破盾接锤的数值源（StunSlam 读）：档 = min(tier.axeBreak, tier.quickSwap) 取整；档 0–1 不会（AC-P2-7：档 1 不在空中破盾）。斧 → 锤不是下一 tick 时的间隔与看见举盾后的判断反应仍读 mace.json 的 axeBreak.g / axeBreak.judge（档表测试钉着它们）。每兵习惯 stunSlam.use（defaults.json habits.mace.draw 末尾）",
+  "evidence": "design/shield_axe_093.md F8；SKILLS §4.7 StunSlam", "status": "AI 助手代定（作者木桩为参照）"
+}

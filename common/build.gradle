@@ -1,0 +1,99 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+}
+
+neoForge {
+    enable {
+        neoFormVersion = project.neo_form_version
+        disableRecompilation = true
+    }
+    addModdingDependenciesTo(sourceSets.test)
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 21; it.options.encoding = 'UTF-8' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+
+dependencies {
+    compileOnly 'org.spongepowered:mixin:0.8.7'
+    compileOnly 'io.github.llamalad7:mixinextras-common:0.5.5'
+    compileOnly 'org.ow2.asm:asm-tree:9.9.1'
+    testRuntimeOnly 'org.spongepowered:mixin:0.8.7'
+    testRuntimeOnly 'io.github.llamalad7:mixinextras-common:0.5.5'
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+sourceSets.test.java.srcDir 'src/testFixtures/java'
+
+test {
+    workingDir rootProject.projectDir
+    useJUnitPlatform()
+    systemProperty 'playerecho.lod', 'false'
+    systemProperty 'playerecho.perfSearchCap', 'false'
+    // 架构/卫生/导出/命令守卫测试会读取仓库级文档、工具清单与 fabric GameTest，声明为输入避免 Gradle 误判 UP-TO-DATE 漏验（T6）
+    inputs.files(
+        rootProject.fileTree('fabric/src/gametest') { include '**/*.java', '**/*.json' },
+        rootProject.fileTree('docs') { include '**/*.md' },
+        rootProject.fileTree('tools/gt') { include '*.txt' },
+        rootProject.fileTree('tools/release') { include '**/*' },
+        rootProject.files('README.md', 'ARCHITECTURE.md', 'CONTRIBUTING.md', 'THIRD_PARTY.md', 'LICENSE').filter { it.exists() }
+    ).withPropertyName('repoGuardInputs').withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// brain 的决策代码不得看到 Minecraft 类和身份（docs/SKILLS.md §2.4）；具名档案加进 styles.json 时同步把名字加进这里
+def brainPureDirs = ['core', 'skill', 'control', 'data', 'assign'].collect { file("src/main/java/io/github/noncontextual/playerecho/brain/$it") }
+def brainForbidden = [
+    /\bnet\.minecraft\b/, /\bRank\b/, /\bNullArmy\b/,
+    // 根包里的游戏类：NullSoldier.rank 这类小写字段绕得过上面的词
+    /\bio\.github\.noncontextual\.playerecho\.(?!brain\.)\w+/,
+]
+// 不公开的真人账号名（只在开发仓库；公开导出没有这个文件）
+def privateNames = rootProject.file('tools/release/private_names.txt')
+if (privateNames.exists()) {
+    def names = privateNames.readLines('UTF-8').findAll { it && !it.startsWith('#') }.collect { java.util.regex.Pattern.quote(it.split('\t')[0]) }
+    if (names) brainForbidden << java.util.regex.Pattern.compile('(?i)\\b(' + names.join('|') + ')\\b')
+}
+tasks.register('checkBrainPurity') {
+    group = 'verification'
+    inputs.files(brainPureDirs).withPropertyName('brainSources')
+    doLast {
+        def bad = []
+        brainPureDirs.findAll { it.exists() }.each { dir ->
+            dir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                if (!f.name.endsWith('.java')) return
+                f.readLines('UTF-8').eachWithIndex { line, i ->
+                    brainForbidden.each { p -> if (line =~ p) bad << "${f}:${i + 1}: ${line.trim()}" }
+                }
+            }
+        }
+        if (bad) throw new GradleException("brain purity violated:\n" + bad.join('\n'))
+    }
+}
+tasks.named('check') { dependsOn 'checkBrainPurity' }
+
+tasks.register('checkMaceInputs') {
+    group = 'verification'
+    def sources = files(file('src/main/java/io/github/noncontextual/playerecho/unit/MacePack.java'),
+            file('src/main/java/io/github/noncontextual/playerecho/deploy/Staging.java'),
+            fileTree('src/main/java/io/github/noncontextual/playerecho/brain/skill/mace') { include '*.java' })
+    inputs.files(sources)
+    doLast {
+        def forbidden = /\b(setDeltaMovement|needsSync|setItemSlot|startFallFlying|stopFallFlying|addFreshEntity)\b|BotInput\.(face|look)/
+        def bad = []
+        sources.each { f -> f.readLines('UTF-8').eachWithIndex { line, i ->
+            if (line =~ forbidden) bad << "${f}:${i + 1}: ${line.trim()}"
+        } }
+        if (bad) throw new GradleException('mace input boundary violated:\n' + bad.join('\n'))
+    }
+}
+tasks.named('check') { dependsOn 'checkMaceInputs' }

@@ -1,0 +1,57 @@
+M escape escape ; HANDS LEGS LOOK CARRIER ; (CONT_ACTIVE && CONT_DIRECT || !CONT_ACTIVE && !LEDGER) && CARRIES ; CONT_ACTIVE && CONT_DIRECT || !CONT_ACTIVE && !LEDGER ; ESCAPE_GEAR
+B totem totem ; - ; true ; true ; TOTEM
+B maceDefence maceDefence ; CARRIER@M ; true ; true ; NONE
+B normalizer normalizer ; - ; true ; true ; NONE
+S loadout loadout ; HANDS INVENTORY LEGS ; !EAT_PENDING ; true ; NONE
+M loadout loadout ; HANDS INVENTORY LEGS ; (CARRIES || LOADOUT) && !EAT_PENDING ; true ; MACE
+M descend descend ; - ; DESCEND_VOID || VOID_FALL || GLIDE_VOID || (LIFT_ROUTING && !LIFT_LAUNCHING || LIFT_REVOKED) && RESCUE_NEEDED || !AIR_ENTRY && !(SLOT || ESCAPE) && !RECOVERY && !LOADOUT && !LIFT ; DESCEND_VOID || VOID_FALL || GLIDE_VOID || (LIFT_ROUTING && !LIFT_LAUNCHING || LIFT_REVOKED) && RESCUE_NEEDED || !AIR_ENTRY && !(SLOT || ESCAPE) && !RECOVERY && !LOADOUT && !LIFT ; DESCEND_GEAR
+M bowl bowl ; - ; !(SLOT || ESCAPE) && !SLOT_GROUND && !RECOVERY && !DESCEND && !LOADOUT ; true ; NONE
+M smash smash ; - ; true ; true ; MACE
+B recovery recovery ; - ; !(SLOT || ESCAPE || PEARL) && !CONT_ACTIVE && !DESCEND && !LIFT_LAUNCHING && !AIR_ENTRY && !LIFT_CUT && !CROSSING_LANDING_SAFE ; true ; AIR_RECOVERY_GEAR
+M engageSlotEscape slot ; HANDS LEGS LOOK CARRIER ; SLOT_SIT && (CONT_ACTIVE && CONT_AIR || !CONT_ACTIVE && !LEDGER) ; SLOT_SIT && (CONT_ACTIVE && CONT_AIR || !CONT_ACTIVE && !LEDGER) ; MACE
+B buff buff ; HANDS INVENTORY LOOK ; !ESCAPE_SIT ; true ; SPLASH_BUFF
+B sustain sustain ; HANDS LEGS LOOK ; (!MACE_MODE || ON_GROUND && !GLIDING || SUSTAIN || EAT_WALK) && (SUSTAIN || EAT_WALK || !HEAL_PENDING) ; true ; FOOD
+S retreat retreat ; LEGS LOOK ; true ; true ; NONE
+B restock restock ; HANDS INVENTORY LEGS LOOK ; true ; true ; SHULKER_SUPPLY
+B invisibility invisibility ; HANDS INVENTORY LEGS LOOK ; true ; true ; SPLASH_INVISIBILITY
+M engageSlot slot ; HANDS LEGS LOOK CARRIER ; !SLOT_SIT && (CONT_ACTIVE && CONT_AIR || !CONT_ACTIVE && !LEDGER) ; !SLOT_SIT && (CONT_ACTIVE && CONT_AIR || !CONT_ACTIVE && !LEDGER) ; MACE
+B lift lift ; HANDS LEGS LOOK CARRIER ; (CONT_ACTIVE && CONT_FOLLOW || !CONT_ACTIVE && !LEDGER) && (!MACE_MODE || CARRIES || LIFT) ; CONT_ACTIVE && CONT_FOLLOW || !CONT_ACTIVE && !LEDGER ; LIFT_GEAR
+S descend descend ; - ; DESCEND || VOID_FALL || GLIDE_VOID || !AIR_ENTRY && !LIFT_LAUNCHING ; true ; DESCEND_GEAR
+S bowl bowl ; - ; true ; true ; NONE
+S escape escape ; - ; CONT_ACTIVE && CONT_DIRECT || !CONT_ACTIVE && !LEDGER ; CONT_ACTIVE && CONT_DIRECT || !CONT_ACTIVE && !LEDGER ; ESCAPE_GEAR
+B escape#flight escape ; HANDS LEGS LOOK CARRIER ; !ELYTRA_NET ; true ; ESCAPE_GEAR
+S bow bow ; HANDS LEGS LOOK ; true ; true ; BOW_ARROWS
+B portalExit portalExit ; LEGS LOOK CARRIER ; !(MACE_MODE && HAS_TARGET && !SLOT_APPROACH) && !(MACE_MODE && RECOVERY_OWNED) ; true ; NONE
+B postureKeep postureKeep ; HANDS ; true ; true ; NONE
+S fight fight ; LEGS LOOK ; true ; true ; NONE
+B endRing endRing ; - ; true ; true ; NONE
+B portalFollow portalFollow ; - ; true ; true ; NONE
+B follow follow ; LEGS LOOK ; true ; true ; NONE
+B moveTo moveTo ; LEGS LOOK ; true ; true ; NONE
+B regroup regroup ; LEGS LOOK ; true ; true ; NONE
+B stand stand ; - ; true ; true ; NONE
+B wander wander ; - ; true ; true ; NONE
+B idle idle ; LEGS@M LOOK@M CARRIER@M ; !MACE_MODE || !RECOVERY_OWNED ; true ; NONE
+S jumpReset jumpReset ; - ; true ; true ; NONE
+S shieldReact shieldReact ; - ; true ; true ; SHIELD
+S comboBreak comboBreak ; - ; true ; true ; NONE
+B engage engage ; HANDS@M LEGS@M LOOK@M ; !MACE_MODE || SLOT_GROUND ; true ; NONE
+B sprintTail sprintTail ; HANDS@M LEGS@M LOOK@M ; !MACE_MODE || SLOT_GROUND ; true ; NONE
+B keepRange keepRange ; HANDS@M LEGS@M LOOK@M ; !MACE_MODE || SLOT_GROUND ; true ; NONE
+S crowd crowd ; - ; true ; true ; NONE
+B strafe strafe ; HANDS@M LEGS@M LOOK@M ; !MACE_MODE || SLOT_GROUND ; true ; NONE
+M aimTrack aimTrack ; HANDS LEGS LOOK ; SLOT_GROUND ; true ; NONE
+M jumpReset jumpReset ; HANDS LEGS LOOK ; SLOT_GROUND ; true ; NONE
+M shieldReact shieldReact ; HANDS LEGS LOOK ; SLOT_GROUND ; true ; SHIELD
+B shieldUse shieldUse ; HANDS@M LEGS@M LOOK@M ; !MACE_MODE || SLOT_GROUND ; true ; SHIELD
+S crossbow crossbow ; - ; true ; true ; CROSSBOW
+S aimTrack aimTrack ; - ; true ; true ; NONE
+S compose compose ; - ; true ; true ; NONE
+B pickup pickup ; HANDS INVENTORY LEGS LOOK ; !RESTOCK_WORKING ; true ; NONE
+B webEscape webEscape ; - ; true ; true ; WEB_TOOLS
+B mend mend ; HANDS INVENTORY LEGS LOOK ; !RESTOCK_WORKING ; true ; XP_MENDING
+M comboBreak comboBreak ; HANDS LEGS LOOK ; SLOT_GROUND ; true ; NONE
+B buffHeal buffHeal ; - ; true ; true ; SPLASH_HEAL
+B ceremony ceremony ; - ; true ; true ; NONE
+B blastDefence blastDefence ; - ; true ; true ; NONE
+B webPlay webPlay ; - ; true ; true ; NONE

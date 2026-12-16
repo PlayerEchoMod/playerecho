@@ -1,0 +1,24 @@
+{
+  "id": "riptideMace",
+  "purposes": ["APPROACH"],
+  "channels": ["MOVE_PLANAR", "SPRINT", "LOOK", "HOTBAR", "MOUSE_L", "MOUSE_R"],
+  "keyAtoms": ["maceSmash", "quickSwap"],
+  "evidence": "docs/design/pvp_riptide_mace_cart.md",
+  "status": "首次标定；对准容差改由物理量推出（riptide_1207 A0，原 aimTolerance 1.0 删）；bucketWet = 干着时用水桶自湿的选择乘子（作者 12-07：档 3 会、档 2 偶尔、档 1 不会；0.3 = AI 助手代定的「偶尔」）；12-12 作者「极大降低主动使用水桶+三叉戟的权重」：档 3 1 → 0.1、档 2 0.3 → 0.03",
+  "maxTier": 3,
+  "shared": {
+    "weight": 0.85,
+    "inReachFactor": 0.2,
+    "motionCost": 5,
+    "timeout": 55,
+    "releaseGrace": 3,
+    "timing": {"dist": "uniform", "lo": 0.85, "hi": 1.15},
+    "cooldown": {"dist": "exgauss", "mu": 85, "sigma": 10, "tau": 12, "lo": 60, "hi": 150, "int": true}
+  },
+  "tiers": {
+    "0": null,
+    "1": {"bucketWet": 0, "chargeExtra": {"dist": "exgauss", "mu": 4, "sigma": 1, "tau": 2, "lo": 1, "hi": 12, "int": true}},
+    "2": {"bucketWet": 0.03, "chargeExtra": {"dist": "exgauss", "mu": 2, "sigma": 1, "tau": 1, "lo": 0, "hi": 8, "int": true}},
+    "3": {"bucketWet": 0.1, "chargeExtra": {"dist": "exgauss", "mu": 1, "sigma": 0.5, "tau": 0.5, "lo": 0, "hi": 4, "int": true}}
+  }
+}

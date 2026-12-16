@@ -1,0 +1,13 @@
+{
+  "id": "crossbowVolley", "purposes": ["ATTACK", "APPROACH", "CHASE"], "channels": ["HOTBAR", "MOUSE_R", "LOOK", "MOVE_PLANAR"], "maxTier": 3,
+  "inherit": "bowShot",
+  "note": "shieldHold 和 shieldReact 继承同档的弓参数，aimDot 定义弩档的开火角度。共用段的距离与冷却继续供所有档使用。",
+  "shared": { "cooldown": 30, "closeEnter": 5, "closeExit": 8, "approachBeyond": 16, "backOffWithin": 8, "shootWithin": 24 },
+  "tiers": {
+    "0": null,
+    "1": { "method": "volley", "aimDot": 0.990, "status": "基础装填与射击" },
+    "2": { "method": "volley", "aimDot": 0.994, "status": "进阶瞄准，可应对逼近" },
+    "3": { "method": "volley", "aimDot": 0.996, "status": "完整瞄准与情境响应" }
+  },
+  "evidence": "SKILLS §7.2 V 行", "status": "设计值"
+}

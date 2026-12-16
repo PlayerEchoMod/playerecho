@@ -1,0 +1,528 @@
+{
+  "schema": 1,
+  "status": "X1 第 3+5 步（11-05 夜）：§7.7 AI 助手裁定的抢占行 + 对照修正补出的 4 行 restock（§7.3 末）+ AI 助手 11-05 对 §8.3 的裁定补的 T4 行（22 行）；N3 第 4 步（11-05 晚）删 escape → sustain / retreat / bow 三行：避险对回血是需要层的问题（角色单一化后进食 / 后撤 / 拉弓不服务避险，由门控挂起；正在吃时换不换由承诺锁定），技能层只留同一需要内的资源互斥；legacy_migration S1（11-06 晚）：命令赶路（follow / moveTo / regroup）成为腿的正式持有者，补回血 / 补给 / 喝药 / 修甲 / 捡东西 / 后撤 / 逃生抢占它们的 21 行；B13（11-07）补补隐身抢占它们的 3 行（S1 漏了）",
+  "evidence": "抢占不是资源门，是打断表的一行（§7.7 总原则）。preempting 开始时（占用由无到有），正在跑的 holder 按 fate 处理：suspend = 在 preempting 占着期间不跑（按 holder 的挂载方式：不 tick / 冻住 / 手门为假），preempting 放手后接着做；abandon = 调 holder 声明的中止（没声明则启动报错）；replace = 同 abandon，由 preempting 接手。preempting 开始时还可以不看 holder 的占用（它本身不因 holder 而开始不了）。preempting 没有占用来源的（totem）用 event 表示它在做事。holder / preempting 写注册表条目 id。ignoreHolder=false 的行只管「抢占方开始时被抢方正在跑 → 挂起」，抢占方开始时照旧看被抢方的占用（改前两边的门互相读）",
+  "layers": {
+    "doc": "优先级层（作者 11-08「做！…我觉得是每次修复前的基础」，唯一来源）：1 首领即时指令（一次性 forced）> 2 仪态锁手（只管手：锁住的手谁也拿不走）> 3 保命（回血进食 / 金苹果、图腾、逃生含珍珠 / 飞行、下高处、空中恢复、脱网、后撤）> 4 补给（续隐身、喷药、补给盒、捡东西、修甲、装备归位）> 5 交战 / 打法与指令赶路 > 6 闲时习惯（闲逛 / 站岗、背包整理）。不变量：打断表每一行只许高层（数小）打断低层，同层为层内先后；低层的占用也不许把高层的开始门一直关着（没有打断行也没有 ignore 行就是饿死）。注册表每个条目必须在这里有层（SkillClaims 读时校验），单测 PriorityLayersTest 逐行检查并列出违规；层 1 = 仪态车道 ceremony（首领即时指令的一次性动作在这里执行，与仪态同一车道）；层 2 = 姿态车道的手门 postureKeep",
+    "1": [
+      "ceremony"
+    ],
+    "2": [
+      "postureKeep"
+    ],
+    "3": [
+      "sustain",
+      "totem",
+      "escape",
+      "escape#flight",
+      "escape#mace",
+      "engageSlotEscape",
+      "descend",
+      "recovery",
+      "webEscape",
+      "retreat",
+      "maceDefence",
+      "comboBreak",
+      "buffHeal",
+      "blastDefence"
+    ],
+    "4": [
+      "invisibility",
+      "buff",
+      "restock",
+      "pickup",
+      "mend",
+      "normalizer"
+    ],
+    "5": [
+      "engage",
+      "engageSlot",
+      "fight",
+      "tntCart",
+      "tridentThrow",
+      "bow",
+      "crossbow",
+      "smash",
+      "keepRange",
+      "strafe",
+      "sprintTail",
+      "aimTrack",
+      "compose",
+      "crowd",
+      "jumpReset",
+      "shieldReact",
+      "shieldUse",
+      "bowl",
+      "lift",
+      "follow",
+      "moveTo",
+      "regroup",
+      "portalExit",
+      "portalFollow",
+      "endRing",
+      "webPlay"
+    ],
+    "6": [
+      "idle",
+      "wander",
+      "stand",
+      "loadout"
+    ]
+  },
+  "rows": [
+    {
+      "holder": "bow",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T1 回血抢占弓"
+    },
+    {
+      "holder": "buff",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T1 回血抢占药"
+    },
+    {
+      "holder": "invisibility",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T1 回血抢占隐身"
+    },
+    {
+      "holder": "mend",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T1 回血抢占修甲"
+    },
+    {
+      "holder": "pickup",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T1 回血抢占捡盒"
+    },
+    {
+      "holder": "retreat",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T1 回血抢占后撤"
+    },
+    {
+      "holder": "restock",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T1 同组（对照修正补出：改前进食不看补给、补给的手门看进食）"
+    },
+    {
+      "holder": "bow",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "T1 后撤抢占弓"
+    },
+    {
+      "holder": "buff",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "T1 后撤抢占药（丢药仍可在后撤中开始：SkillClaims ignore buff RETREAT）"
+    },
+    {
+      "holder": "invisibility",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "T1 后撤抢占隐身"
+    },
+    {
+      "holder": "mend",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "T1 后撤抢占修甲"
+    },
+    {
+      "holder": "pickup",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "T1 后撤抢占捡盒"
+    },
+    {
+      "holder": "restock",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "T1 同组（对照修正补出）"
+    },
+    {
+      "holder": "webEscape",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T2 例外：回血抢占脱网"
+    },
+    {
+      "holder": "webEscape",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "T2 例外：逃生抢占脱网"
+    },
+    {
+      "holder": "webEscape",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "T2 例外：下高处抢占脱网"
+    },
+    {
+      "holder": "webEscape",
+      "preempting": "totem",
+      "fate": "suspend",
+      "event": "TOTEM",
+      "why": "T2 例外：换图腾抢占脱网（图腾没有占用来源，按正在换算）"
+    },
+    {
+      "holder": "buff",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "T5 逃生抢占补给类；同时承担 BuffSplash 原写死的逃生判断里「逃生开始时丢药让路」那一半（逃生情境不开始丢药写进 buff 的 when）"
+    },
+    {
+      "holder": "invisibility",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "T5 逃生抢占补给类"
+    },
+    {
+      "holder": "mend",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "T5 逃生抢占补给类"
+    },
+    {
+      "holder": "pickup",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "T5 逃生抢占补给类"
+    },
+    {
+      "holder": "restock",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "T5 逃生抢占补给（对照修正补出）"
+    },
+    {
+      "holder": "buff",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "why": "T5 逃生情境的 Engage 抢占补给类"
+    },
+    {
+      "holder": "invisibility",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "why": "T5 逃生情境的 Engage 抢占补给类"
+    },
+    {
+      "holder": "mend",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "why": "T5 逃生情境的 Engage 抢占补给类"
+    },
+    {
+      "holder": "pickup",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "why": "T5 逃生情境的 Engage 抢占补给类"
+    },
+    {
+      "holder": "restock",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "why": "T5 逃生情境的 Engage 抢占补给（对照修正补出）"
+    },
+    {
+      "holder": "pickup",
+      "preempting": "engageSlot",
+      "fate": "suspend",
+      "why": "T5 交战优先于捡盒"
+    },
+    {
+      "holder": "lift",
+      "preempting": "maceDefence",
+      "fate": "suspend",
+      "why": "T5 防锤是反射，抢占起飞（防锤没有占用来源，起飞不会被挂起，即改前行为；这一行只让防锤在起飞中照旧可开始）"
+    },
+    {
+      "holder": "lift",
+      "preempting": "escape",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——逃生开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "sustain",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——下高处开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "buff",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——下高处开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "invisibility",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——下高处开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "lift",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——下高处开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "engageSlot",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——下高处开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "engageSlotEscape",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——下高处开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "loadout",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——下高处开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "lift",
+      "preempting": "recovery",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——空中恢复开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "loadout",
+      "preempting": "recovery",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——空中恢复开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "sustain",
+      "preempting": "recovery",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——空中恢复开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "engageSlot",
+      "preempting": "recovery",
+      "fate": "suspend",
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——空中恢复开始时正在跑的这一条暂停（改前它的门读抢占方）"
+    },
+    {
+      "holder": "sustain",
+      "preempting": "lift",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——起飞开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "buff",
+      "preempting": "lift",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——起飞开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "invisibility",
+      "preempting": "lift",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——起飞开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "loadout",
+      "preempting": "lift",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——起飞开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "engageSlot",
+      "preempting": "lift",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——起飞开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "sustain",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——逃生情境的 Engage开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "lift",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——逃生情境的 Engage开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "loadout",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "ignoreHolder": false,
+      "why": "AI 助手 11-05 裁定（§8.3 第 1 条）：T4 后果按「保持旧行为」补行——逃生情境的 Engage开始时正在跑的这一条暂停（改前它的门读抢占方）；抢占方开始时照旧等它（ignoreHolder=false，改前抢占方的门也读它）"
+    },
+    {
+      "holder": "follow",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：回血（进食） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "follow",
+      "preempting": "restock",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：补给 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "follow",
+      "preempting": "buff",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：喝药（丢药 / 喷治疗，BUFF 事实含 buffHeal） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "engageSlot",
+      "preempting": "invisibility",
+      "fate": "suspend",
+      "why": "作者 11-06「战斗中也当场取」、11-08 再确认（接受短暂停打）：补隐身可打断交战的 Engage 平时位——Engage 整场持 HANDS LEGS LOOK CARRIER（门表 holder slot），没有这一行时 Wraith 交战中补隐身的门永远关（blockedBy=handsBusy，0.9.0 只在开打前那几 tick 取上）；新动作开始即挂起 Engage，取药 / 丢完放手接着打。仪态锁手（SplashAim.handLocked）照旧挡：非照常时不换手去取 / 扔；逃生情境的 engageSlotEscape 不在此列"
+    },
+    {
+      "holder": "follow",
+      "preempting": "invisibility",
+      "fate": "suspend",
+      "why": "B13（11-07，AI 助手定（工程），群报「首领在面前时不喷」）：补隐身 可打断命令赶路——S1 补这组行时漏了它（隐身也持 HANDS INVENTORY LEGS LOOK），跟随一直在走（首领在身边来回动）时门永远关、blockedBy=handsBusy；新动作开始即挂起赶路，丢完放手接着走"
+    },
+    {
+      "holder": "follow",
+      "preempting": "mend",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：修甲 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "follow",
+      "preempting": "pickup",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：捡东西 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "follow",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：避险（步行后撤，裁决 2；编码子代理补：新动作开始时不看赶路的腿，否则过渡续做与它互相等） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "follow",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：避险（逃生，裁决 2；编码子代理补，理由同 retreat） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：回血（进食） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "restock",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：补给 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "buff",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：喝药（丢药 / 喷治疗，BUFF 事实含 buffHeal） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "invisibility",
+      "fate": "suspend",
+      "why": "B13（11-07，AI 助手定（工程），群报「首领在面前时不喷」）：补隐身 可打断命令赶路——S1 补这组行时漏了它（隐身也持 HANDS INVENTORY LEGS LOOK），跟随一直在走（首领在身边来回动）时门永远关、blockedBy=handsBusy；新动作开始即挂起赶路，丢完放手接着走"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "mend",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：修甲 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "pickup",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：捡东西 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：避险（步行后撤，裁决 2；编码子代理补：新动作开始时不看赶路的腿，否则过渡续做与它互相等） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "moveTo",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：避险（逃生，裁决 2；编码子代理补，理由同 retreat） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：回血（进食） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "restock",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：补给 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "buff",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：喝药（丢药 / 喷治疗，BUFF 事实含 buffHeal） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "invisibility",
+      "fate": "suspend",
+      "why": "B13（11-07，AI 助手定（工程），群报「首领在面前时不喷」）：补隐身 可打断命令赶路——S1 补这组行时漏了它（隐身也持 HANDS INVENTORY LEGS LOOK），跟随一直在走（首领在身边来回动）时门永远关、blockedBy=handsBusy；新动作开始即挂起赶路，丢完放手接着走"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "mend",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：修甲 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "pickup",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：捡东西 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：避险（步行后撤，裁决 2；编码子代理补：新动作开始时不看赶路的腿，否则过渡续做与它互相等） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    },
+    {
+      "holder": "regroup",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "legacy_migration S1「AI 助手定（工程）」：避险（逃生，裁决 2；编码子代理补，理由同 retreat） 可打断命令赶路；切过去、新动作还没占腿的过渡 tick 赶路照走（裁决 2），新动作开始即挂起赶路"
+    }
+  ]
+}

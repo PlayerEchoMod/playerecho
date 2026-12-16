@@ -1,0 +1,19 @@
+{
+  "_doc": "进入世界提示（docs/design/join_notice_1117.md）。每行一个键，按这里的顺序发；ops = true 只发给管理员；{…} 里是可点的指令（点了填进输入框，不执行）。header 的 %s = mod 版本；kitUpdate 只在本版有内置 kit 升级时出，%s 依次填 fresh / kept 两段（只出有的那段，用 sep 连）。各行的事实发版前按代码核一次",
+  "header": {"text": "[PlayerEcho %s] 已加载", "ops": false},
+  "entry": {"text": "{/pecho}  打开主面板，选择装备 Kit 或召唤角色。", "ops": true},
+  "kit": {"text": "{/pecho kit}  领 kit、首领 kit、特殊物品（信物、号角、投送钓竿……）；右下角熔岩桶是垃圾桶：鼠标拿着物品点它，整组销毁、不能找回", "ops": true},
+  "panel": {"text": "首领面板  手拿信物右键打开（主手、副手都行；盾形信物：潜行 + 右键）；出兵、编队、命令都在里面", "ops": true},
+  "summon": {"text": "{/pecho summon JamatoP}  召唤 boss（撤下：{/pecho summon JamatoP remove}）", "ops": true},
+  "spar": {"text": "{/pecho dev spar sword 3}  陪练：生成一名对手和你 1v1（kit 可选 mace / smp / nethop / pot / sword / axe / uhc，档 1–3，不写档默认 3）；{/pecho dev spar stop} 结束", "ops": true},
+  "dev": {"text": "{/pecho dev}  打开开发者面板，调整难度和全服设置。", "ops": true},
+  "help": {"text": "{/pecho help}  全部指令；{/pecho welcome} 再看一遍这条提示", "ops": true},
+  "kitUpdate": {"text": "本版更新了内置 kit：%s", "fresh": "%s 已换成新版", "kept": "你改过的 %s 保留了你的版本（要换新版：kit 编辑里点「恢复默认」）", "sep": "；", "ops": true},
+  "play": {"text": "推荐玩法：", "ops": false},
+  "playCarry": {"text": " · 信物一直带在身上（背包、快捷栏、副手都算）。放进箱子、末影箱或潜影盒就不算带着：军队没了首领，别人一领信物就接管你的 Bot", "ops": false},
+  "playGive": {"text": " · 信物别扔给别人或自己的 Bot：谁拿着谁是首领（Bot 拿着 = 没有首领），你成了外人，打 Bot 会被还手", "ops": false},
+  "playDeath": {"text": " · 首领死了 Bot 会留下。NULL 图腾带消失诅咒，随首领死亡消失，谁领新图腾谁接管；LAW、下界王国的盾掉在原地，谁捡起谁当首领（keepInventory 开着时都留在身上）", "ops": false},
+  "playTrash": {"text": " · 不想当首领了：把信物扔进 kit 界面的垃圾桶（等同首领死亡，Bot 留下）", "ops": true},
+  "playBoss": {"text": " · 召唤 JamatoP 时 NULL 信物不能在任何人身上（有人带着会被拒绝）；他会接管留下的 NULL Bot", "ops": true},
+  "playLoad": {"text": " · Bot 越多越卡，NULL Bot 在场上限 700（{/pecho set unitcap} 可调低）", "ops": false}
+}

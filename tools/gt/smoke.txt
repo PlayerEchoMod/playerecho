@@ -1,0 +1,20 @@
+# 冒烟测试环境与覆盖范围
+trail_follow_l	跟随：首领绕过 L 形墙，兵沿首领足迹跟上
+ac_follow_down	跟随下高处：首领在地面，高台上的兵 1200 tick 内 ≥ 80 % 着地
+ac_p2_follow	跟随中出现敌人：追猎、打完回队
+ac_sword_d1_no_gap	近战（剑）：只有剑、残血也出手，60 秒里不切避险
+ac_melee_wait_on	近战（斧）：攻击冷却等待开着的对打
+ac_mace_shield_ground	锤兵地面战：档 3 指挥官完整 kit 打剑尸壳 600 tick，盾不进主手
+ac_crossbow_tier_one	弩：基础档装填、原版多重射击
+input_pearl	珍珠：投掷经输入头（BotInput）
+ac_desc_pearl3	下高处：档 3 用珍珠下
+ac_desc_elytra	下高处 / 鞘翅：档 1 用鞘翅下
+ac_dig_wall	挖：镐在背包，换出来挖穿 2 格厚墙够到靶子
+ac_dig_long_detour	挖还是绕：绕 20 格 vs 挖 1–4 块，选挖
+ac_city_order	city 夹具与负载计时：驱动、TickClock 的 END 钩子都排在兵的大脑之后
+ac_boss_lock_chase	Boss：锁定 36 格外高台上的敌人后本人追过去、技能照放
+ac_panel_offhand_token	军队与信物：副手信物面板
+ac_leader_v2_panels	首领与军队面板
+ac_main_deploy	投送主流程
+ac_mob_orbital_edit	生物轨道炮编辑
+ac_name_2	玩家命令、权限和编辑页

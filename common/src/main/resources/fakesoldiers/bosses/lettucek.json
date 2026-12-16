@@ -1,0 +1,193 @@
+{
+  "schema": 4,
+  "id": "lettucek",
+  "name": "LettuceK",
+  "army": "law",
+  "aliases": [
+    "Law",
+    "LAW"
+  ],
+  "squads": [
+    {
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 200,
+        "mode": "withLeader"
+      },
+      "after": "attack",
+      "era": "lettuce",
+      "entrances": {
+        "lead": {
+          "path": "horn",
+          "invisibilityTicks": 200,
+          "mode": "horn",
+          "front": 6
+        }
+      },
+      "positions": [
+        {
+          "id": "lead",
+          "value": {
+            "treatment": {
+              "leader": true,
+              "as": "commander",
+              "skills": [
+                "hornRaid",
+                "hornReinforce"
+              ],
+              "addItems": {
+                "10": {
+                  "id": "minecraft:totem_of_undying",
+                  "count": 1
+                },
+                "12": {
+                  "id": "minecraft:totem_of_undying",
+                  "count": 1
+                }
+              }
+            },
+            "bot": "preset:person:LettuceK",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m1",
+          "value": {
+            "treatment": {
+              "troop": "lawman"
+            },
+            "bot": null,
+            "count": 14,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m2",
+          "value": {
+            "treatment": {
+              "troop": "elite"
+            },
+            "bot": null,
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m3",
+          "value": {
+            "treatment": {
+              "troop": "elytramacer"
+            },
+            "bot": null,
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m4",
+          "value": {
+            "treatment": {
+              "aux": "Deputy_Ace"
+            },
+            "bot": "preset:person:Deputy_Ace",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m5",
+          "value": {
+            "treatment": {
+              "aux": "SargeLAW"
+            },
+            "bot": "preset:person:SargeLAW.sargelawbot",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m6",
+          "value": {
+            "treatment": {
+              "aux": "SargeRaxby"
+            },
+            "bot": "preset:person:SargeRaxby",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m7",
+          "value": {
+            "treatment": {
+              "aux": "the_Oroboros"
+            },
+            "bot": "preset:person:the_Oroboros",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m8",
+          "value": {
+            "treatment": {
+              "aux": "TheG0DofWar"
+            },
+            "bot": "preset:person:TheG0DofWar",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m9",
+          "value": {
+            "treatment": {
+              "aux": "Purpled"
+            },
+            "bot": "preset:person:Purpled",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m10",
+          "value": {
+            "treatment": {
+              "aux": "OrionCat"
+            },
+            "bot": "preset:person:OrionCat",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m11",
+          "value": {
+            "treatment": {
+              "aux": "Morr0w"
+            },
+            "bot": "preset:person:Morr0w",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "r1",
+          "value": {
+            "treatment": {
+              "troop": "lawman"
+            },
+            "bot": null,
+            "count": 16,
+            "reserve": true
+          }
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "targetRadius": 96,
+    "abilityCooldown": 700
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "backstab", "purposes": ["ATTACK"], "channels": ["MOVE_PLANAR", "SPRINT", "MOUSE_L", "MOUSE_R", "HOTBAR", "LOOK"],
+  "maxTier": 3, "tierShift": -1,
+  "tiers": {
+    "0": null,
+    "1": null,
+    "2": { "method": "groundRandomSide", "margin": 20, "status": "设计值：地面绕背，随机一侧" },
+    "3": { "method": "shorterSide", "margin": 10, "status": "设计值：地面绕背，转得少的一侧；鞘翅背刺俯冲属 P2，不做" }
+  },
+  "evidence": "techniques #23（verified_melee #43、#44）；盾判定 = 攻击者位置相对格挡者 headYaw 的水平夹角 ≤ 90°（LivingEntity.getDamageBlockedAmount，javap 核对）", "status": "设计值"
+}

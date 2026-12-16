@@ -1,0 +1,21 @@
+{
+  "id": "bowShot", "purposes": ["ATTACK", "CHASE"], "channels": ["HOTBAR", "MOUSE_L", "MOUSE_R", "LOOK", "MOVE_PLANAR", "JUMP", "SPRINT"], "maxTier": 3,
+  "shared": {
+    "switchReact": 12, "meleeCap": 12, "meleeExit": 2, "meleeForget": 20, "standWithin": 24, "maxRange": 35, "fullDraw": 20, "chaseTicks": 20,
+    "velWindow": 5, "inputLag": 1, "bodyAim": 0.5, "confirmTicks": 5, "shieldDrawRange": 7
+  },
+  "tiers": {
+    "0": null,
+    "1": { "method": "draw", "yawTol": 8, "pitchTol": 8, "lead": 0.65,
+           "shieldHold": {"dist": "uniform", "lo": 10, "hi": 25, "int": true}, "shieldReact": {"dist": "uniform", "lo": 3, "hi": 7, "int": true},
+           "status": "留键：削弱值未定（作者 11-01 先做档 3），暂取 VexBot 的 15° 只比偏航；shieldHold / shieldReact AI 助手代定（0.9.3 F1：低档沉不住气，拿得更短、看见放盾反应更慢；11-11 修订 shieldHold 原 5–15）" },
+    "2": { "method": "draw", "yawTol": 4, "pitchTol": 4, "lead": 0.90,
+           "shieldHold": {"dist": "uniform", "lo": 30, "hi": 60, "int": true}, "shieldReact": {"dist": "uniform", "lo": 1, "hi": 4, "int": true},
+           "status": "留键：同档 1；shieldHold / shieldReact AI 助手代定（0.9.3 F1，介于档 1 与档 3 之间；11-11 修订 shieldHold 原 10–25）" },
+    "3": { "method": "draw", "yawTol": 2, "pitchTol": 2, "lead": 1,
+           "shieldHold": {"dist": "uniform", "lo": 60, "hi": 100, "int": true}, "shieldReact": {"dist": "uniform", "lo": 0, "hi": 2, "int": true},
+           "status": "完美体：偏航与俯仰都对准到 2° 内才松手；shieldHold 60–100（11-11 修订，原 20–40）/ shieldReact 0–2 = design/shield_axe_093.md F1（AI 助手代定，作者可否决）" }
+  },
+  "note": "standWithin / maxRange = VexBot RangedController 的 20 / 35 格；切近战线不再是共用 7 格（12-03，design/bow_switch_habit_1203.md）：本兵习惯 bow.meleeWithin（defaults.json，每兵 U(5, 9)）+ 目标朝自己的逼近速度 × switchReact（收弓 1 tick + 剑冷却约 11 tick），封顶 meleeCap；进了近战后要退到线外 meleeExit 格才回弓（滞回），meleeForget tick 没判定过这名目标就作废；fullDraw 20 = 原版满弓；velWindow = 目标速度差分取最近几帧；inputLag = 意图到下一 tick HEAD 才执行；bodyAim = 瞄碰撞箱高度的比例；chaseTicks = 20 格外每射一箭先追多久再停下拉弓；弓只在背包里时取弓走取物原子，不设距离门（hotbar_lru_1207 §2 #14）；shieldDrawRange = 目标正对自己举着盾时，到目标（EnemyView.dist，同切近战线口径）≤ 这么近不开拉 / 不上弦，更远照常预拉、拉满后拿住（11-11 修订：盾只禁止对着它放，不禁止开拉）；shieldHold = 拉满（弩：上弦且本可发射）时目标正对自己举着盾，从拉满起最多拿住等它放下多少 tick，每发抽一次，拿满盾还举着就收弓不射（弩改近战、保持上弦），并对这名目标退避同样多 tick 不预拉；shieldReact = 拿住时看见盾放下后再等几 tick 放（每发抽一次）。只在真被盾挡着时抽数（ShieldHold）。弩经 crossbowVolley.json 的 inherit 读同一档同名键（弩恒档 3）；弩的贴身切换用自己的 closeEnter / closeExit，不读切近战线",
+  "evidence": "design/pvp_skills_0806.md §5；VexBot RangedController.java:84-264（距离带、FULL_DRAW_TICKS 20、SHOOT_FACING_TOL 15、MAX_RANGE 35）；提前量与阻力为本仓库补；切近战线的习惯 / 逼近提前 / 滞回见 design/bow_switch_habit_1203.md（VexBot 固定 7 格无滞回，vexbot_rest_1105.md）", "status": "设计值；switchReact / meleeCap / meleeExit / meleeForget AI 助手代定（作者 12-03 同意做法，例值 cap ≤ 12、滞回 2 格）"
+}

@@ -1,0 +1,77 @@
+{
+  "id": "axeBreak",
+  "purposes": [
+    "ATTACK"
+  ],
+  "channels": [
+    "HOTBAR",
+    "MOUSE_L",
+    "MOUSE_R",
+    "LOOK"
+  ],
+  "maxTier": 3,
+  "tierShift": 0,
+  "shared": { "decideEvery": 20, "decideGrowth": 1 },
+  "tiers": {
+    "0": {
+      "method": "onlyIfHolding",
+      "status": "ATOMS §2：主手已是斧才砍"
+    },
+    "1": {
+      "method": "swapThenHit",
+      "react": {
+        "dist": "uniform",
+        "lo": 4,
+        "hi": 5,
+        "int": true
+      },
+      "status": "设计值；反应 = §7.2 R 判断性反应档 1",
+      "decideBase": 0.02,
+      "decideGrowth": 2
+    },
+    "2": {
+      "method": "sameTick",
+      "sameTickProb": {
+        "dist": "bernoulli",
+        "p": 0.85
+      },
+      "react": {
+        "dist": "uniform",
+        "lo": 3,
+        "hi": 5,
+        "int": true
+      },
+      "evidence": "作者木桩同 tick 切斧出手 84.6%（n=156）",
+      "status": "有据（木桩）：0.7.9 part 4 起作者分布 = 档 2（作者 10-29「最高档不是我的分布」）；原 0.6 外推值作废",
+      "decideBase": 0.05,
+      "decideGrowth": 2
+    },
+    "3": {
+      "method": "sameTick",
+      "sameTickProb": {
+        "dist": "bernoulli",
+        "p": 0.85
+      },
+      "react": {
+        "dist": "uniform",
+        "lo": 2,
+        "hi": 3,
+        "int": true
+      },
+      "leakTrust": 1,
+      "status": "12-15 作者裁决：最高档（玩家视角 t1 / 内部档 3）decideBase 调回 0.4，增强破盾压制；同 tick 率保持 0.85，完全体（tier.perfect）照旧恒同 tick、恒切。",
+      "decideBase": 0.4,
+      "decideGrowth": 2
+    }
+  },
+  "signature": {
+    "anchor": "sound:shield.break by self",
+    "features": {
+      "swapOffset": "tick(equip main=#axe) - tick(anchor)"
+    }
+  },
+  "note": "B1a 起兵的反应读 reaction 档的 judge（SKILLS §3.7.2）；各档的 react 只剩没有 reaction 表的单元测试桩在用",
+  "evidence": "SKILLS §7.2 X 表、§4.7 AxeBreak 的档位做法（1b）",
+  "status": "档 2 同 tick 率有据（作者木桩）；档 3 同 tick 率 0.9.3 F2 起也取作者木桩值",
+  "decideStatus": "C6（作者 11-04 裁决：普通档按实战改真实，完全体保留；同日作者「按对手举盾频率统计没啥用，直接按反应」→ 去掉频率项）：每次看见对手举盾只掷一次切不切斧（档表 decideBase），锁到这次举盾结束；之后照原 judge 反应出斧。依据 style_profiles §1：木桩同 tick 切斧 84.6%（n=156），真人对局对手举盾 56 次只切 2 次（≈4%）；档 2 0.05 ≈ 作者实战，档 3 原 0.25 ≈ 群 11-04 建议「破盾概率 20%」，0.9.3 F2 降到 0.15。完全体（tier.perfect）恒切；对手持续举盾时每 decideEvery（20 tick，AI 助手定）再掷一次——否则一直举盾等于无敌（AC-VEX-1 持续举盾场景）。0.9.3 F5b（design/shield_axe_093.md，NULL 对打僵持）：这次举盾每多撑一个 decideEvery 段，重掷的概率 × decideGrowth（2，上限 1）：档 1 约 100 tick 后 0.64、档 2 约 80 tick 后 0.8、档 3 40 tick 后 0.6；第一次仍是 decideBase，瞬时破盾率不变"
+}

@@ -1,0 +1,154 @@
+package io.github.noncontextual.playerecho.unit;
+
+import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
+
+import io.github.noncontextual.playerecho.brain.core.PlaceProbe;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+
+/**
+ * PlaceProbe 的 Minecraft 一侧（design/web_play.md §4）：可放性按原版（空气、可替换方块算空），点击点按原版右键的准星规则（OUTLINE 射线先碰到的面、
+ * 方块触及内、前面有活体挡着就落在活体上），placesNow 直接问输入层的客户端准星（BotInput.crosshair，与右键执行时同一条规则）。
+ * 放在根包里只为读 BotInput 的包内准星，不改 BotInput
+ */
+final class WebPlaceProbe implements PlaceProbe {
+    /** 每个面试几个点：中心与四个内缩角（离棱 0.15）；邻格是实心方块或蛛网时整面都是轮廓 */
+    private static final double[][] SPOTS = {{0.5, 0.5}, {0.15, 0.15}, {0.85, 0.15}, {0.15, 0.85}, {0.85, 0.85}};
+    /** 触及余量（格）：点击点离眼睛 ≤ 方块触及 − 它（转头还没完全到位时准星落点会偏一点） */
+    private static final double REACH_SLACK = 0.15;
+
+    private final Supplier<ServerPlayer> body;
+
+    WebPlaceProbe(Supplier<ServerPlayer> body) {
+        this.body = body;
+    }
+
+    @Override
+    public int cell(int x, int y, int z) {
+        ServerPlayer p = body.get();
+        if (p == null) return BLOCKED;
+        ServerLevel w = p.level();
+        BlockPos at = new BlockPos(x, y, z);
+        if (!w.hasChunkAt(at)) return BLOCKED;
+        BlockState s = w.getBlockState(at);
+        if (s.is(Blocks.COBWEB)) return WEB;
+        return s.isAir() || s.canBeReplaced() ? EMPTY : BLOCKED;
+    }
+
+    @Override
+    public Vec3 face(int x, int y, int z, Vec3 eyeAt) {
+        ServerPlayer p = body.get();
+        if (p == null) return null;
+        ServerLevel w = p.level();
+        net.minecraft.world.phys.Vec3 eye = new net.minecraft.world.phys.Vec3(eyeAt.x(), eyeAt.y(), eyeAt.z());
+        BlockPos cell = new BlockPos(x, y, z);
+        double reach = p.blockInteractionRange() - REACH_SLACK;
+        net.minecraft.world.phys.Vec3 best = null;
+        double bestD = Double.POSITIVE_INFINITY;
+        // 先地面（朝上那一面）：打对手脚下、落点都是点它脚下方块的顶面；其余邻格按原版右键同样放得进来
+        for (Direction d : new Direction[]{Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.UP}) {
+            BlockPos n = cell.relative(d);
+            BlockState ns = w.getBlockState(n);
+            if (!(ns.is(Blocks.COBWEB) || ns.isCollisionShapeFullBlock(w, n)) || w.getBlockEntity(n) != null) continue;
+            Direction side = d.getOpposite();
+            for (double[] sp : SPOTS) {
+                net.minecraft.world.phys.Vec3 pt = spot(cell, d, sp[0], sp[1]);
+                if (!pt.closerThan(eye, reach)) continue;
+                net.minecraft.world.phys.Vec3 past = pt.add(pt.subtract(eye).normalize().scale(0.05));
+                BlockHitResult hit = w.clip(new ClipContext(eye, past, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+                if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(n) || hit.getDirection() != side) continue;
+                if (occluded(p, w, eye, hit.getLocation())) continue;
+                double dd = pt.distanceToSqr(eye) + (sp[0] == 0.5 ? 0 : 0.05);
+                if (dd < bestD) {
+                    bestD = dd;
+                    best = pt;
+                }
+            }
+            if (best != null && d == Direction.DOWN) break;
+        }
+        return best == null ? null : new Vec3(best.x, best.y, best.z);
+    }
+
+    /** cell 朝 d 那个邻格上贴着 cell 的面里的一点（u、v 是面内两轴的 0–1 坐标） */
+    private static net.minecraft.world.phys.Vec3 spot(BlockPos cell, Direction d, double u, double v) {
+        double cx = cell.getX(), cy = cell.getY(), cz = cell.getZ();
+        return switch (d.getAxis()) {
+            case Y -> new net.minecraft.world.phys.Vec3(cx + u, cy + (d == Direction.DOWN ? 0 : 1), cz + v);
+            case X -> new net.minecraft.world.phys.Vec3(cx + (d == Direction.WEST ? 0 : 1), cy + u, cz + v);
+            case Z -> new net.minecraft.world.phys.Vec3(cx + u, cy + v, cz + (d == Direction.NORTH ? 0 : 1));
+        };
+    }
+
+    /** 眼睛到点击点之间有活体（客户端准星会落在它身上）：原版准星先找方块再在这段里找实体 */
+    private static boolean occluded(ServerPlayer p, ServerLevel w, net.minecraft.world.phys.Vec3 eye, net.minecraft.world.phys.Vec3 at) {
+        AABB span = new AABB(eye, at).inflate(0.5);
+        for (Entity e : w.getEntities(p, span, q -> q instanceof LivingEntity && q.isAlive() && !q.isSpectator())) {
+            AABB b = BotInput.seenBox(p, e).inflate(e.getPickRadius());
+            if (b.contains(eye) || b.clip(eye, at).isPresent()) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean placesNow(int x, int y, int z) {
+        ServerPlayer p = body.get();
+        if (p == null) return false;
+        if (!(BotInput.crosshair(p) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return false;
+        ServerLevel w = p.level();
+        BlockPos clicked = hit.getBlockPos();
+        BlockPos into = w.getBlockState(clicked).canBeReplaced() ? clicked : clicked.relative(hit.getDirection());
+        return into.getX() == x && into.getY() == y && into.getZ() == z;
+    }
+
+    @Override
+    public boolean placeAllowed() {
+        ServerPlayer p = body.get();
+        return p != null && McBlockGrid.placeAllowed.test(p);
+    }
+
+    @Override
+    public Vec3 drainSpot(Vec3 pos, Vec3 eyeAt) {
+        ServerPlayer p = body.get();
+        if (p == null || pos == null || eyeAt == null) return null;
+        ServerLevel w = p.level();
+        net.minecraft.world.phys.Vec3 eye = new net.minecraft.world.phys.Vec3(eyeAt.x(), eyeAt.y(), eyeAt.z());
+        double reach = p.blockInteractionRange() - REACH_SLACK;
+        int bx = (int) Math.floor(pos.x()), by = (int) Math.floor(pos.y()), bz = (int) Math.floor(pos.z());
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        Vec3 best = null;
+        double bestD = Double.POSITIVE_INFINITY;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    m.set(bx + dx, by + dy, bz + dz);
+                    if (!w.hasChunkAt(m)) continue;
+                    var fs = w.getFluidState(m);
+                    if (!fs.isSource() || !fs.is(net.minecraft.tags.FluidTags.WATER)) continue;
+                    net.minecraft.world.phys.Vec3 pt = new net.minecraft.world.phys.Vec3(m.getX() + 0.5, m.getY() + 0.5, m.getZ() + 0.5);
+                    if (!pt.closerThan(eye, reach)) continue;
+                    BlockHitResult hit = io.github.noncontextual.playerecho.brain.mt.MtWorld.raycast(w, new ClipContext(eye, pt, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, p));
+                    if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(m)) continue;
+                    double dd = pt.distanceToSqr(eye);
+                    if (dd < bestD) {
+                        bestD = dd;
+                        best = new Vec3(pt.x, pt.y, pt.z);
+                    }
+                }
+            }
+        }
+        return best;
+    }
+}

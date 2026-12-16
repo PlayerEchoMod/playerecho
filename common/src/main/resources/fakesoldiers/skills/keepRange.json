@@ -1,0 +1,12 @@
+{
+  "tierAnchor": "未核：无作者数据（AC-PA-3）", "id": "keepRange", "purposes": ["ENGAGE", "APPROACH"], "channels": ["MOVE_PLANAR", "SPRINT"],
+  "maxTier": 3, "tierShift": 0,
+  "tiers": {
+    "0": null,
+    "1": { "method": "fixedWait", "waitSd": 0.35, "status": "设计值：固定等待距离 + S-hold" },
+    "2": { "method": "cooldownAware", "waitSd": 0.2, "status": "设计值：加对手冷却估计（刚挥过手提前进场；冷却将满时退到 3.4 格外）" },
+    "3": { "method": "cooldownAware", "waitSd": 0.05, "status": "完美体（0.8.0 part 3）：误差 ≈ 疾跑 1 tick 位移的量化" }
+  },
+  "note": "近战用途（ENGAGE 并行，SKILLS §4.7）已实现；弩手 APPROACH 用途未实现（C8）。档 0 = 不卡边距，Strafe 保持 2.4–3.0 格",
+  "evidence": "techniques #5（melee#10、#18，util#E5）；习惯 keepRange.* 与 spacing.hitDistance 见 styles.json", "status": "设计值"
+}

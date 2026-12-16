@@ -1,0 +1,11 @@
+{
+  "tierAnchor": "未核：无作者数据（AC-PA-3）", "id": "totemSwap", "purposes": [], "channels": ["HOTBAR"], "maxTier": 3,
+  "shared": { "lethalFloor": 6, "safeFloor": 10, "safeMargin": 2 },
+  "tiers": {
+    "0": null,
+    "1": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；新架构的图腾反应读 reaction.json judge" },
+    "2": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；新架构的图腾反应读 reaction.json judge" },
+    "3": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；新架构的图腾反应读 reaction.json judge" }
+  },
+  "evidence": "SKILLS §7.2 G 表", "status": "AI 助手代定"
+}

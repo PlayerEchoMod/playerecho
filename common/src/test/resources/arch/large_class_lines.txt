@@ -1,0 +1,5 @@
+# AG1128 R20: source line limits, only shrink.
+input/BotInput.java 2235
+move/Navigator.java 3604
+ui/StrikePanel.java 1322
+unit/BotUnit.java 3114

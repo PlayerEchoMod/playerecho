@@ -1,0 +1,130 @@
+package io.github.noncontextual.playerecho.brain.skill.escape;
+
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.Rng;
+import io.github.noncontextual.playerecho.brain.core.Situation;
+import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.skill.SkillContext;
+import io.github.noncontextual.playerecho.brain.skill.SkillRun;
+import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
+import org.junit.jupiter.api.Test;
+
+import static io.github.noncontextual.playerecho.brain.skill.escape.SoldierPearlEscapeTest.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * pvp_skills_0806.md §4：防连击 ≥ 4 下交给现有珍珠逃生扔一发拉开——没金苹果也接；条件同珍珠那一路；申请只管下一 tick。
+ * 作者 11-08「满血不扔，血低才扔」：只在逃逸线下（escapeLow / lowHp）接，血量健康时被连击不扔
+ */
+class ComboPearlTest {
+    /** 低血（在逃逸线下）、交战中、没金苹果、敌人正东 3 格；没有被选中（primary 空） */
+    private static Snapshot full() {
+        Snapshot s = snap();
+        s.situation = Situation.ENGAGE;
+        s.self.hp = 6;
+        s.inv.slots.remove(ItemIds.HEAL);
+        return s;
+    }
+
+    @Test
+    void healthyHpNeverPearlsOnACombo() {
+        SoldierPearlEscape e = esc();
+        Snapshot s = full();
+        s.self.hp = 20;
+        s.escapeLow = false;
+        assertFalse(e.comboRequest(s, habit(1)), "满血不扔");
+        s.escapeLow = true;
+        assertTrue(e.comboRequest(s, habit(1)), "血低才扔");
+        SoldierPearlEscape heal = esc();
+        Snapshot h = full();
+        h.escapeLow = false;
+        h.hpLow = true;
+        assertTrue(heal.comboRequest(h, habit(1)), "回血线下（拉开再吃，AC-C6-16）照旧能扔");
+    }
+
+    @Test
+    void comboRequestStartsAPearlOnlyRunNextTick() {
+        SoldierPearlEscape e = esc();
+        Snapshot s = full();
+        assertTrue(e.comboRequest(s, habit(1)));
+        assertTrue(e.comboPending());
+        s.tick++;
+        tick(e, s, 1, Rng.seeded(3));
+        assertEquals(1, e.comboStarts());
+        assertEquals(0, e.starts(), "反射车道借用，不算这个做法被选中的一次");
+        assertFalse(e.comboPending());
+        assertTrue(e.active(), "连招接管（宿主停近战段）");
+    }
+
+    @Test
+    void comboRequestNeedsAUsablePearlAndANearEnemy() {
+        SoldierPearlEscape e = esc();
+        Snapshot cd = full();
+        cd.self.itemCooldowns.put(ItemIds.PEARL, 1);
+        assertFalse(e.comboRequest(cd, habit(1)), "珍珠冷却");
+        Snapshot none = full();
+        none.mace.pearl = -1;
+        assertFalse(e.comboRequest(none, habit(1)), "没珍珠");
+        Snapshot air = full();
+        air.self.onGround = false;
+        assertTrue(e.comboRequest(air, habit(1)), "原版珍珠空中照扔");
+        Snapshot far = full();
+        far.targets.clear();
+        far.targets.add(enemy(1, new Vec3(9, 64, 0)));
+        assertFalse(e.comboRequest(far, habit(1)), "6 格内没人");
+        Snapshot frail = full();
+        frail.self.hp = 2;
+        frail.mace.protection = 0;
+        assertFalse(e.comboRequest(frail, habit(1)), "落地扛不住");
+    }
+
+    /**
+     * R7-4 后续（作者「为啥还在区分是锤兵还是步兵」）：锤视图（身上有锤）被连打 4 下、有珍珠 → 防连击照样申请珍珠，下一 tick 锤视图的逃生挂载扔出只扔珍珠的一段。
+     * 宿主的接线同这里：ComboBreak 直接接 SoldierPearlEscape.comboRequest，不看视图
+     */
+    @Test
+    void maceViewComboStillRequestsThePearl() {
+        SoldierPearlEscape e = esc();
+        EscapeSlot slot = new EscapeSlot(e, () -> true)
+                .mace(new EscapeSlot.Candidate("escape", new WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> 0.0)), null, () -> true);
+        io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak cb = new io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak(e::comboRequest);
+        java.util.Map<String, Double> m = java.util.Map.of("jumpAt", 2.0, "pearlAt", 4.0, "jumpCooldown", 12.0, "pearlCooldown", 60.0, "chainFresh", 12.0,
+                "armTicks", 30.0, "hopDelayMax", 4.0, "hopSkip", 0.0);
+        io.github.noncontextual.playerecho.brain.data.ProfParams prof = new io.github.noncontextual.playerecho.brain.data.ProfParams() {
+            public int tier() { return 3; }
+            public String method() { return "reactive"; }
+            public io.github.noncontextual.playerecho.brain.core.Dist dist(String key) { throw new IllegalArgumentException(key); }
+            public double num(String key, double fallback) { return m.getOrDefault(key, fallback); }
+        };
+        SkillRun reflex = new SkillRun(cb, null, io.github.noncontextual.playerecho.brain.core.Band.REFLEX, 0, 0, null);
+        Snapshot s = full();
+        s.mace.mace = 0;
+        s.fight.set("test", io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.APPROACH);
+        Rng rng = Rng.seeded(9);
+        for (int i = 0; i < 4; i++) {
+            s.self.freshHit = true;
+            s.self.hitsInRow++;
+            cb.tick(reflex, new SkillContext(s, null, prof, habit(1), null, rng), it -> {});
+            s.tick++;
+        }
+        assertEquals(1, cb.pearls(), "4 hits in the mace view: the pearl escape takes the request");
+        assertTrue(e.comboPending());
+        s.self.freshHit = false;
+        slot.tick(new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null), new SkillContext(s, null, null, habit(1), null, rng), it -> {});
+        assertEquals(1, e.comboStarts(), "the mace-view escape mount throws it");
+        assertTrue(e.active());
+    }
+
+    /** 申请只管下一 tick：隔了一 tick 以上条件也不再看 */
+    @Test
+    void staleRequestIsDropped() {
+        SoldierPearlEscape e = esc();
+        Snapshot s = full();
+        assertTrue(e.comboRequest(s, habit(1)));
+        s.tick += 2;
+        tick(e, s, 1, Rng.seeded(4));
+        assertEquals(0, e.comboStarts());
+        assertFalse(e.active());
+    }
+}

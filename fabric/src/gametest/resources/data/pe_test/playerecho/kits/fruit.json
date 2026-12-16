@@ -1,0 +1,7 @@
+{
+  "format": 1, "name": "Fruit",
+  "base": "pe_test:fruit_base",
+  "items": { "1": { "id": "minecraft:carrot" } },
+  "include": ["pe_test:keep_first"],
+  "modifiers": [{ "slots": "all", "count": 7 }]
+}

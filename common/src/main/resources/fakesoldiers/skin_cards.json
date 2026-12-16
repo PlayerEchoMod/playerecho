@@ -1,0 +1,39 @@
+{
+  "_doc": "皮肤表（generation_1206 §1.2、G1.1）：皮肤按卡查，不从 UUID 前缀或昵称推导。skins = 皮肤条目：signed = Mojang 签名皮 {value, signature}（原版客户端也能看到），null = 没有；local = 装了本模组的客户端画的贴图 assets/playerecho/textures/entity/<local>.png（签名皮下载失败时兜底；没有签名皮时服务端在档案里写 playerecho_skin 标记，只有装模组的客户端看得到）。troops = 兵种卡：(出身阵营, 时期, 兵种) 查 eras.<时期>.<兵种> → ranks.<兵种> → default（阵营缺省皮）；表里没有的阵营 = 原版默认皮（各阵营缺省皮的素材待作者定，设计稿 Q2）。persons = 个体卡（键 = 固定名，不分大小写）：skin = 表里的皮肤；没写 = 这名玩家自己的账号皮（skins.json 预下载）；eras = 按卡的时期（目前以 kit 键占时期位，G2 起换成卡 id）给本地覆盖皮的时期标记（skins.json overrides 的 名字@时期）",
+  "skins": {
+    "null": {
+      "signed": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYyMTYzNTM3MzI0NywKICAicHJvZmlsZUlkIiA6ICIyMWUzNjdkNzI1Y2Y0ZTNiYjI2OTJjNGEzMDBhNGRlYiIsCiAgInByb2ZpbGVOYW1lIiA6ICJHZXlzZXJNQyIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8xNDkxZDBiZjhiZWMwNDEzNzc0YjVmOTQyZmYxMjkyY2M5YWRiZjY2ZmRhZmFmZGY0OGI0N2IyZmVmNDMzNGE4IgogICAgfQogIH0KfQ==",
+        "signature": "iVVrEdeTONKlXcAoywO3+6ayRpRH5DP2Bvl5aso6AvfHZyseHcrxskHwmiYRWn+WaN9eRww27eJ3b9d4kVBtjMTKIWucNwd/Jsp3kWxZJ8lgWDB7sHg46e4aKMaoj1dRDKEZ5GwcpcDmM35MrhYpKF4sK33AAncY13Dfz5eCxzd3UssnRiVQQ4f61kW3a85P+fBrl4j3PbCkfbEOH+n1irO7onvJyAgQfl0B4a/3+7SoeaSWNtgR15RW8rOAguYY4RN26gt8a1kGbgS9jai/64hIrz/vqYb756T/fRNEaKMuLur/Wxejc/Arrm8ai9Tr7ODW42fWfpqeUevRet2Mdc0Mb4XRYDA3A4+xh65BTGnb1UVDmiDCG5+CH9uZUS29Yedn12+zQOqGflg76czPF4UVx3DBO2qURe4dQzXqz9PspO5HXHAs6UlRtBoMxD16veLcXcrYeTKxBGAeQraBizlw60ZQTwTC/sMo3DTeJqL52Ovx19mGwTmm4mfyaoj2Xr3785ra2ZqWGFX4SacimGkNEUz34kapoLvUnHCULqQGiLb4d98o8suaMH6TV7vRZxB9YgLspSHQTiHu3RW7uH2lO3/61KoaxbMbd+9K11S7ds7AmQIwcRmgfCU/PD5MzkI4wiMa33SdHtkJOaZgnbVZImNN7Kw47JJ00F09JeI="
+      },
+      "local": "null",
+      "source": "MineSkin shortId 29b67bc3，texture 1491d0bf…，64×64 底层纯黑；签名长期有效"
+    },
+    "wraith": {
+      "signed": null,
+      "local": "wraith",
+      "source": "占位贴图 wraith.png（first_principles_1104 G2）；要所有人可见需真实账号上传取签名"
+    }
+  },
+  "troops": {
+    "null": {
+      "default": "null",
+      "ranks": {
+        "wraith": "wraith",
+        "wraith_spear": "wraith",
+        "wraith_cart": "wraith"
+      }
+    }
+  },
+  "persons": {
+    "_________": {
+      "skin": "null"
+    },
+    "LettuceK": {
+      "eras": {
+        "law:LettuceK": "law",
+        "person:LettuceK": "cinder"
+      }
+    }
+  }
+}

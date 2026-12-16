@@ -1,0 +1,33 @@
+# 设置项字面量棘轮（AG1128 R7 第 3 项；SettingKey 的命令写法 / 存档键在 SettingKey.java 之外写成字符串字面量的次数，逐文件）。
+# 一行「文件 次数」。变多 = 红（用 SettingKey.X.command / .save / .template() / LeaderDispatcher.Action.set）；
+# 剩下的多是同名的别的东西（TNT 的 gates、faction 动作 deploy、值 clear），只准减。
+army/LeaderCommands.java 2
+army/LeaderDispatcher.java 5
+army/LeaderOrderSpec.java 1
+army/NullArmy.java 1
+army/SmpNames.java 1
+army/Squad.java 2
+boss/AutoSkills.java 6
+brain/SkillClaims.java 2
+brain/core/Ceremony.java 3
+brain/mt/MtKey.java 1
+brain/perception/SnapshotBuilder.java 1
+brain/skill/mobility/Descend.java 1
+brain/skill/sustain/MendRepair.java 1
+deploy/StrikeStore.java 2
+dev/SnapChange.java 1
+dev/TickProfIo.java 1
+input/LedgeGuard.java 1
+kits/FactionDefs.java 2
+ui/DevTools.java 2
+ui/SquadOrders.java 3
+ui/StanceFlow.java 1
+ui/StrikeMainPage.java 1
+ui/StrikePanel.java 1
+ui/TerrainPanel.java 1
+ui/UxOps.java 3
+ui/UxSettings.java 1
+unit/ElytraNet.java 1
+unit/MtSense.java 1
+unit/UnitSpec.java 2
+world/ConfigProjection.java 2

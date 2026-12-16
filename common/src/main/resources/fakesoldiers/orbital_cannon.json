@@ -1,0 +1,12 @@
+{
+  "_doc": "NUKE10_1213：Nuke Shot 形状（docs/design/orbital_wolf_cannon_1124.md §2）。目标上方 height 格同一点生成：中心 1 发静止 + rings 环 × perRing 发水平放射，第 r 环速度 r × speedStep；每环半径固定，每发在等分角上独立随机向左或向右偏移 minOffsetDeg 至 maxOffsetDeg 度；引信统一 fuse，同一 tick 引爆",
+  "nuke": {
+    "height": 40,
+    "fuse": 80,
+    "rings": 10,
+    "perRing": 60,
+    "speedStep": 0.2,
+    "minOffsetDeg": 1,
+    "maxOffsetDeg": 5
+  }
+}

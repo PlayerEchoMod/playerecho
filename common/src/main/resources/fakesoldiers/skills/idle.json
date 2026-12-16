@@ -1,0 +1,92 @@
+{
+  "id": "idle", "purposes": [], "channels": ["MOVE_PLANAR", "JUMP", "SPRINT", "SNEAK", "LOOK", "HOTBAR", "MOUSE_L", "MOUSE_R"], "maxTier": 0,
+  "tiers": { "0": null },
+  "note": "空闲（docs/SKILLS.md §4.7 Idle）：半马尔可夫链。活动 STAND / LOOK / WALK / JUMP / CROUCH / HOTBAR / EAT / SWING / UPDOWN；每兵按 idle.style 取一组平均吸引力 a 与连发系数 repeat，转移矩阵第 i 行的均值 ∝ a（第 i 项换成 repeat_i × a_i），每兵每行抽 Dirichlet(kappa × 均值)。驻留：STAND / LOOK / UPDOWN 是 tick（乘本风格 dwellScale），JUMP / CROUCH / HOTBAR / SWING 是次数。情境：settle（刚进空闲）、lookOnly（归队前的停顿，只许站 / 看 / 看天地）；可用性：EAT 要饿着且有吃的，HOTBAR 要快捷栏至少两样东西，SWING 要 4.5 格内没有自己人，看得见队友 / 首领时 CROUCH 的吸引力 × greet",
+  "states": ["STAND", "LOOK", "WALK", "JUMP", "CROUCH", "HOTBAR", "EAT", "SWING", "UPDOWN"],
+  "styles": {
+    "stand":      { "a": {"STAND": 6.0, "LOOK": 3.0, "WALK": 0.5, "JUMP": 0.2, "CROUCH": 0.1, "HOTBAR": 0.3, "EAT": 0.5, "SWING": 0.1, "UPDOWN": 0.3}, "dwellScale": 2.0 },
+    "lookAround": { "a": {"STAND": 1.5, "LOOK": 6.0, "WALK": 1.0, "JUMP": 0.4, "CROUCH": 0.2, "HOTBAR": 0.6, "EAT": 0.5, "SWING": 0.2, "UPDOWN": 0.8}, "dwellScale": 1.0 },
+    "walk":       { "a": {"STAND": 1.5, "LOOK": 3.0, "WALK": 4.0, "JUMP": 0.4, "CROUCH": 0.2, "HOTBAR": 0.5, "EAT": 0.5, "SWING": 0.2, "UPDOWN": 0.4}, "dwellScale": 1.0 },
+    "fidget":     { "a": {"STAND": 0.8, "LOOK": 3.0, "WALK": 1.5, "JUMP": 3.0, "CROUCH": 1.0, "HOTBAR": 3.0, "EAT": 0.8, "SWING": 1.0, "UPDOWN": 0.5}, "dwellScale": 0.7 }
+  },
+  "repeat": {"STAND": 0, "LOOK": 1.0, "WALK": 0, "JUMP": 2.0, "CROUCH": 1.5, "HOTBAR": 0.3, "EAT": 0, "SWING": 1.0, "UPDOWN": 0},
+  "shield": {
+    "hold": {"dist": "lognormal", "median": 40, "sigma": 0.6, "lo": 15, "hi": 120},
+    "gap": {"dist": "lognormal", "median": 30, "sigma": 0.7, "lo": 10, "hi": 120, "int": true},
+    "burst": {"dist": "fixed", "v": 1},
+    "minHp": 16,
+    "status": "11-30 owner: idle shield flicker looked like a bug; slowed and made irregular (hold ~2 s, gap ~1.5 s, one raise per episode; irregularity from hold and gap). Not calibrated against footage."
+  },
+  "kappa": 6,
+  "dwell": {
+    "STAND": {"dist": "lognormal", "median": 50, "sigma": 0.6, "lo": 10, "hi": 400},
+    "LOOK": {"dist": "lognormal", "median": 25, "sigma": 0.5, "lo": 8, "hi": 120},
+    "UPDOWN": {"dist": "lognormal", "median": 20, "sigma": 0.4, "lo": 8, "hi": 80},
+    "JUMP": {"dist": "lognormal", "median": 2, "sigma": 0.6, "lo": 1, "hi": 8},
+    "CROUCH": {"dist": "lognormal", "median": 1.5, "sigma": 0.8, "lo": 1, "hi": 10},
+    "HOTBAR": {"dist": "lognormal", "median": 30, "sigma": 0.6, "lo": 15, "hi": 80},
+    "SWING": {"dist": "uniform", "lo": 1, "hi": 3, "int": true},
+    "glance": {"dist": "uniform", "lo": 6, "hi": 20, "int": true},
+    "crouchHold": {"dist": "uniform", "lo": 2, "hi": 4, "int": true},
+    "hotbarGap": {"dist": "uniform", "lo": 3, "hi": 8, "int": true},
+    "swingGap": {"dist": "uniform", "lo": 4, "hi": 9, "int": true}
+  },
+  "context": {
+    "settleTicks": {"dist": "uniform", "lo": 30, "hi": 80, "int": true},
+    "settle": {"WALK": 0, "SWING": 0, "LOOK": 2.0},
+    "lookOnly": ["STAND", "LOOK", "UPDOWN"],
+    "greet": 2.0, "lookAtMate": 0.5, "swingClear": 4.5, "eatMaxTicks": 45
+  },
+  "social": {
+    "punchRate": {"dist": "zeroInflatedBeta", "p0": 0.7, "a": 2, "b": 5},
+    "punchRateScale": 1.0,
+    "react": {"punchBack": 0.3, "crouch": 0.25, "look": 0.3, "ignore": 0.15},
+    "reactKappa": 4,
+    "reactDelay": {"dist": "uniform", "lo": 6, "hi": 16, "int": true},
+    "punchBack": {"dist": "uniform", "lo": 1, "hi": 2, "int": true},
+    "punchGap": {"dist": "uniform", "lo": 6, "hi": 12, "int": true},
+    "lookAfter": {"dist": "uniform", "lo": 10, "hi": 30, "int": true},
+    "crouchToggles": {"dist": "uniform", "lo": 3, "hi": 6, "int": true},
+    "cooldown": 1200, "minHp": 14, "mateRange": 4.5, "approachTicks": 60,
+    "status": "AI 助手代定（2026-10-26 作者「空手打了一下队友，队友可能也会打回去」）：punchRate = 每分钟主动空手捶队友的次数，每兵抽（70% 从不，其余 Beta(2, 5) 均值约 0.29 次 / 分）；被捶后的反应每兵一组权重（Dirichlet(4 × 均值)）；反应延迟 6–16 tick；回捶 1–2 下，一来一回最多 3 下（发起者 1 + 回捶 ≤ 2，双方随后都进 cooldown 1200 tick）；血量 < 14、有敌人（看得见或 100 tick 内交过手）、有目标时都不做；不主动捶首领，首领先捶才回应"
+  },
+  "compose": {
+    "share": 1,
+    "engagement": {
+      "dwell": {
+        "AFK": {"dist": "lognormal", "median": 600, "sigma": 0.6, "lo": 100, "hi": 3000},
+        "WANDER": {"dist": "lognormal", "median": 400, "sigma": 0.6, "lo": 80, "hi": 2400},
+        "RESTLESS": {"dist": "lognormal", "median": 240, "sigma": 0.6, "lo": 60, "hi": 1200}
+      },
+      "mix": {
+        "stand": {"AFK": 0.55, "WANDER": 0.3, "RESTLESS": 0.15},
+        "lookAround": {"AFK": 0.15, "WANDER": 0.6, "RESTLESS": 0.25},
+        "walk": {"AFK": 0.15, "WANDER": 0.55, "RESTLESS": 0.3},
+        "fidget": {"AFK": 0.1, "WANDER": 0.3, "RESTLESS": 0.6}
+      }
+    },
+    "rate": {
+      "walk": {"AFK": 0.3, "WANDER": 3.0, "RESTLESS": 4.0},
+      "jump": {"AFK": 0.5, "WANDER": 4.0, "RESTLESS": 37.8},
+      "sneak": {"AFK": 0.3, "WANDER": 1.7, "RESTLESS": 6.0},
+      "hotbar": {"AFK": 0.2, "WANDER": 3.0, "RESTLESS": 23.1},
+      "swing": {"AFK": 0.0, "WANDER": 1.0, "RESTLESS": 6.0},
+      "eat": 3.4
+    },
+    "burst": {"jump": 2.5, "hotbar": 2.0},
+    "gazeGap": {
+      "AFK": {"dist": "lognormal", "median": 120, "sigma": 0.6, "lo": 20, "hi": 600},
+      "WANDER": {"dist": "lognormal", "median": 30, "sigma": 0.6, "lo": 6, "hi": 200},
+      "RESTLESS": {"dist": "lognormal", "median": 15, "sigma": 0.6, "lo": 4, "hi": 100}
+    },
+    "gazeScale": {"stand": 1.5, "lookAround": 0.5, "walk": 1.0, "fidget": 0.8},
+    "sprintWalk": {"AFK": 0.0, "WANDER": 0.05, "RESTLESS": 0.2},
+    "couple": {"jumpWhileWalking": 2.0, "sneakLookingAtMate": 3.0, "sprintHop": 0.6, "sneakWalk": 0.2},
+    "shuttle": {"share": {"AFK": 0.0, "WANDER": 0.1, "RESTLESS": 0.35}, "points": {"dist": "uniform", "lo": 2, "hi": 3, "int": true}, "legs": {"dist": "uniform", "lo": 3, "hi": 6, "int": true}},
+    "sneak": {"holdShare": 0.3, "tap": {"dist": "uniform", "lo": 2, "hi": 5, "int": true}, "hold": {"dist": "uniform", "lo": 30, "hi": 120, "int": true}},
+    "restore": {"dist": "uniform", "lo": 40, "hi": 100, "int": true},
+    "status": "空闲第二套引擎 compose（docs/research/input_composition.md，AC-IDLE-13..16，0.7.3 原型）：每通道一条小链 + 共享投入度（AFK / WANDER / RESTLESS）。rate = 每分钟次数，按投入度；jump 是起跳按下次数、hotbar 是切格次数（按 burst 的平均串长成串）。RESTLESS 的 jump 37.8、hotbar 23.1 与 eat 3.4 取作者空闲录像（replay_2026-10-26d §6，一个人，只当一端）；其余全部为 AI 助手代定（10-28），待作者或录像定。share = idle.engine 为 draw 时抽到 compose 的比例（代定 0.5；4w2 起 1，旧互斥链只在钉 chain 时用）。4w2（11-01，AC-IDLE-19，以下全部 AI 助手代定）：couple.sprintHop = 疾跑走动整段连跳的份额，couple.sneakWalk = 步行走动整段按住潜行的份额；shuttle.share = 一次开始走改成附近来回跑跳的份额（按投入度），points 个落点（Idle.walkGoal）间往返 legs 段疾跑；engagement.mix 的 RESTLESS 各风格上调 0.05–0.1（从 AFK 扣）。速率预算不变：连跳的起跳计入 jump、走着蹲的按下计入 sneak、来回跑跳整段算一次开始走"
+  },
+  "evidence": "作者空闲（replay_2026-10-26d §6，一个人，n = 217 段）：起跳 37.8 次 / 分、切快捷栏 23.1 次 / 分、潜行切换 1.7 次 / 分、进食 3.4 次 / 分、站着环顾 20%；只当可能的一端（fidget 风格往那边靠），不是目标（ROADMAP §7）。真人做小动作成串（一串跳、一串切格），所以带连发系数；每兵每行 Dirichlet 让人群分散",
+  "status": "临时设计值（AI 助手代定，2026-10-26）：全部参数待 S3 按录像测；看声音来源没做（声音感知在 4c 目标记忆里做，之后接）"
+}

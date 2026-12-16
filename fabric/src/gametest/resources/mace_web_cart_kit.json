@@ -1,0 +1,15 @@
+{
+  "name": "无盾矿车",
+  "items": {
+    "hotbar.0": {"id": "minecraft:netherite_sword"},
+    "hotbar.1": {"id": "minecraft:cobweb", "count": 16},
+    "hotbar.2": {"id": "minecraft:ender_pearl", "count": 8},
+    "hotbar.3": {"id": "minecraft:bow", "components": {"minecraft:enchantments": {"minecraft:flame": 1}}},
+    "inventory.0": {"id": "minecraft:arrow", "count": 32},
+    "inventory.1": {"id": "minecraft:rail", "count": 8},
+    "inventory.2": {"id": "minecraft:tnt_minecart"},
+    "inventory.3": {"id": "minecraft:flint_and_steel"},
+    "armor.chest": {"id": "minecraft:netherite_chestplate"},
+    "weapon.offhand": {"id": "minecraft:totem_of_undying"}
+  }
+}

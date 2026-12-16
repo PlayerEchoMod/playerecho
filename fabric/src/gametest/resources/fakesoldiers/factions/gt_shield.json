@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "label": "GT 盾军",
+  "token": {
+    "item": {
+      "id": "minecraft:shield",
+      "name": "The Shield of Tests",
+      "banner": {"base": "black", "patterns": [{"pattern": "minecraft:flower", "color": "yellow"}]},
+      "unbreakable": true,
+      "lore": ["主手 潜行 + 右键 首领面板"]
+    },
+    "open": "sneakUse",
+    "voidOnPop": false,
+    "onLeaderDeath": "drop"
+  },
+  "_doc": "只给 GameTest 用的阵营（design/army_model.md §4.1「测试用的阵营」）：信物是一面不会坏的盾。没有 eras / ranks，兵的内容按 NULL 取"
+}

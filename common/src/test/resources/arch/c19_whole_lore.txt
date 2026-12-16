@@ -1,0 +1,13 @@
+# C19 整串说明棘轮（AG1128 R10，U-G6）：GameTest 里把说明拍平成一串再比（LoreAsserts.text、String.valueOf(LoreAsserts.raw(…))），逐文件。
+# 一行「文件 次数」。变多 = 红（按段查：LoreAsserts.kv / action / intro / lines）；只准减。
+AuxiliaryRecruitmentGameTests.java 1
+CeremonyPanelGameTests.java 1
+DeployModeGameTests.java 1
+DevGameTests.java 2
+MultiArmyGameTests.java 3
+PanelArmyGameTests.java 4
+PanelGameTests.java 7
+SavedDeployGameTests.java 1
+SquadTemplateGameTests.java 5
+StealthDeploymentGameTests.java 1
+TotemRecallPanelGameTests.java 1

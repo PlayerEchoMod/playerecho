@@ -1,0 +1,31 @@
+{
+  "name": "全装备展示",
+  "items": {
+    "hotbar.0": {"id": "minecraft:netherite_sword"},
+    "hotbar.1": {"id": "minecraft:netherite_axe"},
+    "hotbar.2": {"id": "minecraft:mace", "components": {"minecraft:enchantments": {"minecraft:density": 5}}},
+    "hotbar.3": {"id": "minecraft:wind_charge", "count": 32},
+    "hotbar.4": {"id": "minecraft:cobweb", "count": 32},
+    "hotbar.5": {"id": "minecraft:ender_pearl", "count": 16},
+    "hotbar.6": {"id": "minecraft:water_bucket"},
+    "hotbar.7": {"id": "minecraft:golden_apple", "count": 16},
+    "hotbar.8": {"id": "minecraft:bow", "components": {"minecraft:enchantments": {"minecraft:flame": 1}}},
+    "inventory.0": {"id": "minecraft:crossbow", "components": {"minecraft:enchantments": {"minecraft:quick_charge": 3}}},
+    "inventory.1": {"id": "minecraft:arrow", "count": 64},
+    "inventory.2": {"id": "minecraft:firework_rocket", "count": 32, "components": {"minecraft:fireworks": {"flight_duration": 1, "explosions": [{"shape": "small_ball", "colors": [16755200]}]}}},
+    "inventory.3": {"id": "minecraft:elytra"},
+    "inventory.4": {"id": "minecraft:trident", "components": {"minecraft:enchantments": {"minecraft:riptide": 3}}},
+    "inventory.5": {"id": "minecraft:rail", "count": 16},
+    "inventory.6": {"id": "minecraft:tnt_minecart"},
+    "inventory.7": {"id": "minecraft:tnt_minecart"},
+    "inventory.8": {"id": "minecraft:flint_and_steel"},
+    "inventory.9": {"id": "minecraft:totem_of_undying"},
+    "inventory.10": {"id": "minecraft:stone", "count": 64},
+    "inventory.11": {"id": "minecraft:firework_rocket", "count": 32},
+    "armor.head": {"id": "minecraft:netherite_helmet"},
+    "armor.chest": {"id": "minecraft:netherite_chestplate"},
+    "armor.legs": {"id": "minecraft:netherite_leggings"},
+    "armor.feet": {"id": "minecraft:netherite_boots"},
+    "weapon.offhand": {"id": "minecraft:shield"}
+  }
+}

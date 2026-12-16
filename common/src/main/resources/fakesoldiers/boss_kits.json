@@ -1,0 +1,2854 @@
+{
+  "null:SpokeIsHere": {
+    "items": [
+      {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:sharpness": 5
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherite_sword",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "Sword of Spoke",
+          "minecraft:enchantments": {
+            "minecraft:looting": 3,
+            "minecraft:sharpness": 5,
+            "minecraft:unbreaking": 3,
+            "minecraft:knockback": 1,
+            "minecraft:fire_aspect": 2,
+            "minecraft:sweeping_edge": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:mace",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:density": 5,
+            "minecraft:wind_burst": 2,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:shield",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3
+          },
+          "minecraft:base_color": "white",
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:border",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:circle",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 32
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:black_shulker_box",
+        "count": 1,
+        "components": {
+          "minecraft:container": [
+            {
+              "slot": 0,
+              "item": {
+                "id": "minecraft:ender_chest",
+                "count": 16
+              }
+            },
+            {
+              "slot": 1,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 2,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 3,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 4,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 5,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 6,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 7,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 8,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_name": "Ender Pearl Orbital",
+                  "minecraft:custom_data": {
+                    "playerecho_pearl_cannon": 1
+                  },
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 9,
+              "item": {
+                "id": "minecraft:redstone",
+                "count": 64
+              }
+            },
+            {
+              "slot": 10,
+              "item": {
+                "id": "minecraft:repeater",
+                "count": 16
+              }
+            },
+            {
+              "slot": 11,
+              "item": {
+                "id": "minecraft:comparator",
+                "count": 8
+              }
+            },
+            {
+              "slot": 12,
+              "item": {
+                "id": "minecraft:piston",
+                "count": 16
+              }
+            },
+            {
+              "slot": 13,
+              "item": {
+                "id": "minecraft:sticky_piston",
+                "count": 8
+              }
+            },
+            {
+              "slot": 14,
+              "item": {
+                "id": "minecraft:observer",
+                "count": 8
+              }
+            },
+            {
+              "slot": 15,
+              "item": {
+                "id": "minecraft:dispenser",
+                "count": 8
+              }
+            },
+            {
+              "slot": 16,
+              "item": {
+                "id": "minecraft:lever",
+                "count": 16
+              }
+            },
+            {
+              "slot": 17,
+              "item": {
+                "id": "minecraft:stone_pressure_plate",
+                "count": 16
+              }
+            },
+            {
+              "slot": 18,
+              "item": {
+                "id": "minecraft:slime_block",
+                "count": 16
+              }
+            },
+            {
+              "slot": 19,
+              "item": {
+                "id": "minecraft:tnt",
+                "count": 64
+              }
+            },
+            {
+              "slot": 20,
+              "item": {
+                "id": "minecraft:tnt",
+                "count": 64
+              }
+            },
+            {
+              "slot": 21,
+              "item": {
+                "id": "minecraft:lead",
+                "count": 16
+              }
+            },
+            {
+              "slot": 22,
+              "item": {
+                "id": "minecraft:water_bucket",
+                "count": 1
+              }
+            },
+            {
+              "slot": 23,
+              "item": {
+                "id": "minecraft:water_bucket",
+                "count": 1
+              }
+            },
+            {
+              "slot": 24,
+              "item": {
+                "id": "minecraft:flint_and_steel",
+                "count": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherite_leggings",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:blast_protection": 4
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_chest",
+        "count": 16
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_name": "Mob Orbital",
+          "minecraft:custom_data": {
+            "playerecho_mob_orbital": "{\"payload\":{},\"potions\":[]}"
+          },
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_name": "Ender Pearl Orbital",
+          "minecraft:custom_data": {
+            "playerecho_pearl_cannon": 1
+          },
+          "!minecraft:lore": {}
+        }
+      },
+      null,
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:experience_bottle",
+        "count": 64
+      },
+      {
+        "id": "minecraft:crossbow",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:quick_charge": 3,
+            "minecraft:multishot": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:infinity": 1,
+            "minecraft:punch": 2,
+            "minecraft:unbreaking": 3,
+            "minecraft:power": 5,
+            "minecraft:flame": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:end_stone",
+        "count": 64
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:netherite_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:efficiency": 5,
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_axe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:efficiency": 5,
+            "minecraft:sharpness": 5,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:goat_horn",
+        "count": 1,
+        "components": {
+          "minecraft:instrument": "minecraft:dream_goat_horn",
+          "minecraft:custom_data": {
+            "playerecho_dream_horn": 1
+          },
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:experience_bottle",
+        "count": 64
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 1,
+            "explosions": [
+              {
+                "shape": "large_ball",
+                "colors": [
+                  1973019
+                ]
+              },
+              {
+                "shape": "large_ball",
+                "colors": [
+                  1973019
+                ]
+              },
+              {
+                "shape": "large_ball",
+                "colors": [
+                  1973019
+                ]
+              },
+              {
+                "shape": "large_ball",
+                "colors": [
+                  1973019
+                ]
+              },
+              {
+                "shape": "large_ball",
+                "colors": [
+                  1973019
+                ]
+              },
+              {
+                "shape": "large_ball",
+                "colors": [
+                  1973019
+                ]
+              },
+              {
+                "shape": "large_ball",
+                "colors": [
+                  1973019
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "minecraft:arrow",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherite_helmet",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:netherite",
+            "pattern": "minecraft:rib"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:amethyst",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_leggings",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:netherite",
+            "pattern": "minecraft:rib"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_boots",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:protection": 4,
+            "minecraft:feather_falling": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:netherite",
+            "pattern": "minecraft:rib"
+          }
+        }
+      },
+      null
+    ],
+    "ender": [
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:breeze_rod",
+        "count": 64
+      },
+      {
+        "id": "minecraft:obsidian",
+        "count": 64
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "null:JamatoP": {
+    "items": [
+      {
+        "id": "minecraft:netherite_sword",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:sharpness": 5
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 1,
+            "explosions": [
+              {
+                "shape": "small_ball",
+                "colors": [
+                  1973019
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "minecraft:shield",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:base_color": "white",
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:border",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:circle",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:crossbow",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:quick_charge": 3,
+            "minecraft:multishot": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_chest",
+        "count": 16
+      },
+      {
+        "id": "minecraft:cobweb",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherrack",
+        "count": 64
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:netherrack",
+        "count": 64
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      null,
+      null,
+      {
+        "id": "minecraft:netherite_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:efficiency": 5,
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      null,
+      null,
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:golden_carrot",
+        "count": 64
+      },
+      {
+        "id": "minecraft:water_bucket",
+        "count": 1
+      },
+      {
+        "id": "minecraft:netherite_helmet",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3
+          },
+          "minecraft:trim": {
+            "material": "minecraft:emerald",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 1,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:emerald",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_leggings",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:emerald",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_boots",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4,
+            "minecraft:feather_falling": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:emerald",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      null
+    ],
+    "ender": [
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:netherrack",
+        "count": 64
+      },
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 64
+      },
+      null,
+      null,
+      null,
+      null,
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_turtle_master"
+          }
+        }
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 3
+          }
+        }
+      }
+    ]
+  },
+  "law:LettuceK": {
+    "items": [
+      {
+        "id": "minecraft:netherite_sword",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:sharpness": 5
+          }
+        }
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:goat_horn",
+        "count": 1,
+        "components": {
+          "minecraft:custom_data": {
+            "playerecho_horn": "ponder",
+            "army": "law"
+          },
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:mace",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:wind_burst": 1,
+            "minecraft:density": 5,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:fire_aspect": 2
+          },
+          "minecraft:custom_name": "Executioner"
+        }
+      },
+      {
+        "id": "minecraft:netherite_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:efficiency": 5,
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_chest",
+        "count": 16
+      },
+      null,
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      null,
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      null,
+      null,
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      null,
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64,
+        "components": {
+          "minecraft:fireworks": {
+            "flight_duration": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:breeze_rod",
+        "count": 64
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      null,
+      {
+        "id": "minecraft:water_bucket",
+        "count": 1
+      },
+      {
+        "id": "minecraft:cobblestone",
+        "count": 64
+      },
+      {
+        "id": "minecraft:cobblestone",
+        "count": 64
+      },
+      {
+        "id": "minecraft:bread",
+        "count": 64
+      },
+      {
+        "id": "minecraft:golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherite_helmet",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:aqua_affinity": 1,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:protection": 4,
+            "minecraft:respiration": 3
+          },
+          "minecraft:trim": {
+            "material": "minecraft:quartz",
+            "pattern": "minecraft:wayfinder"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:gold",
+            "pattern": "minecraft:dune"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_leggings",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:mending": 1,
+            "minecraft:unbreaking": 3,
+            "minecraft:swift_sneak": 3,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:gold",
+            "pattern": "minecraft:dune"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_boots",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:soul_speed": 3,
+            "minecraft:mending": 1,
+            "minecraft:unbreaking": 3,
+            "minecraft:depth_strider": 3,
+            "minecraft:protection": 4,
+            "minecraft:feather_falling": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:quartz",
+            "pattern": "minecraft:dune"
+          }
+        }
+      },
+      {
+        "id": "minecraft:shield",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:base_color": "black",
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:flower",
+              "color": "yellow"
+            }
+          ]
+        }
+      }
+    ],
+    "ender": [
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:cobblestone",
+        "count": 64
+      },
+      {
+        "id": "minecraft:cobblestone",
+        "count": 64
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "nether:ClownPierce": {
+    "items": [
+      {
+        "id": "minecraft:netherite_sword",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:sharpness": 5
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherite_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:efficiency": 5,
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:water_bucket",
+        "count": 1
+      },
+      {
+        "id": "minecraft:netherrack",
+        "count": 64
+      },
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:golden_carrot",
+        "count": 64
+      },
+      {
+        "id": "minecraft:cobweb",
+        "count": 64
+      },
+      {
+        "id": "minecraft:ender_chest",
+        "count": 16
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:breeze_rod",
+        "count": 64
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      null,
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      null,
+      null,
+      null,
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      null,
+      {
+        "id": "minecraft:golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherrack",
+        "count": 64
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_helmet",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:redstone",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:redstone",
+            "pattern": "minecraft:silence"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_leggings",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:redstone",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_boots",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:redstone",
+            "pattern": "minecraft:flow"
+          }
+        }
+      },
+      {
+        "id": "minecraft:shield",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {"minecraft:unbreaking": 3, "minecraft:mending": 1},
+          "minecraft:base_color": "white",
+          "minecraft:banner_patterns": [
+            {
+              "color": "white",
+              "pattern": "minecraft:gradient"
+            },
+            {
+              "color": "white",
+              "pattern": "minecraft:half_horizontal_bottom"
+            },
+            {
+              "color": "red",
+              "pattern": "minecraft:skull"
+            },
+            {
+              "color": "black",
+              "pattern": "minecraft:rhombus"
+            },
+            {
+              "color": "white",
+              "pattern": "minecraft:stripe_center"
+            },
+            {
+              "color": "white",
+              "pattern": "minecraft:gradient_up"
+            }
+          ]
+        }
+      }
+    ],
+    "ender": [
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:long_fire_resistance"
+          }
+        }
+      },
+      null,
+      null,
+      null,
+      null,
+      {
+        "id": "minecraft:enchanted_golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_strength"
+          }
+        }
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherrack",
+        "count": 64
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:splash_potion",
+        "count": 1,
+        "components": {
+          "minecraft:potion_contents": {
+            "potion": "minecraft:strong_swiftness"
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:netherrack",
+        "count": 64
+      }
+    ]
+  },
+  "person:Wemmbu": {
+    "items": [
+      {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:sharpness": 5,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:ender_pearl",
+        "count": 16
+      },
+      {
+        "id": "minecraft:wind_charge",
+        "count": 64
+      },
+      {
+        "id": "minecraft:netherite_sword",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:fire_aspect": 2,
+            "minecraft:sharpness": 5,
+            "minecraft:unbreaking": 3,
+            "minecraft:sweeping_edge": 3,
+            "minecraft:mending": 1,
+            "minecraft:looting": 3
+          },
+          "minecraft:custom_name": "Nightrider"
+        }
+      },
+      {
+        "id": "minecraft:mace",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:fire_aspect": 2,
+            "minecraft:unbreaking": 3,
+            "minecraft:density": 5,
+            "minecraft:wind_burst": 2,
+            "minecraft:mending": 1
+          },
+          "minecraft:custom_name": "Gambit"
+        }
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:golden_apple",
+        "count": 64
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:trident",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:riptide": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:custom_name": "Treasure"
+        }
+      },
+      null,
+      null,
+      {
+        "id": "minecraft:breeze_rod",
+        "count": 64
+      },
+      {
+        "id": "minecraft:mace",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:fire_aspect": 2,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1,
+            "minecraft:breach": 4
+          },
+          "minecraft:custom_name": "Crucible"
+        }
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      },
+      {
+        "id": "minecraft:firework_rocket",
+        "count": 64
+      },
+      null,
+      {
+        "id": "minecraft:ender_chest",
+        "count": 16
+      },
+      {
+        "id": "minecraft:water_bucket",
+        "count": 1
+      },
+      {
+        "id": "minecraft:bread",
+        "count": 64
+      },
+      {
+        "id": "minecraft:shulker_box",
+        "count": 1,
+        "components": {
+          "minecraft:container": [
+            {
+              "slot": 0,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 1,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 2,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 3,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 4,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 5,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 6,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 7,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 8,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 9,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 10,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 11,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 12,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 13,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "stab"
+                  },
+                  "minecraft:custom_name": "Stab Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 14,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 15,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 16,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 17,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 18,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 19,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 20,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 21,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 22,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 23,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 24,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 25,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            },
+            {
+              "slot": 26,
+              "item": {
+                "id": "minecraft:fishing_rod",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 60,
+                  "minecraft:custom_data": {
+                    "playerecho_orbital_cannon": "nuke"
+                  },
+                  "minecraft:custom_name": "Nuke Shot",
+                  "!minecraft:lore": {}
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:cobblestone",
+        "count": 64
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_data": {
+            "playerecho_orbital_cannon": "nuke"
+          },
+          "minecraft:custom_name": "Nuke Shot",
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_data": {
+            "playerecho_orbital_cannon": "nuke"
+          },
+          "minecraft:custom_name": "Nuke Shot",
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_data": {
+            "playerecho_orbital_cannon": "stab"
+          },
+          "minecraft:custom_name": "Stab Shot",
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_data": {
+            "playerecho_orbital_cannon": "stab"
+          },
+          "minecraft:custom_name": "Stab Shot",
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_data": {
+            "playerecho_orbital_cannon": "stab"
+          },
+          "minecraft:custom_name": "Stab Shot",
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:fishing_rod",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 60,
+          "minecraft:custom_data": {
+            "playerecho_orbital_cannon": "nuke"
+          },
+          "minecraft:custom_name": "Nuke Shot",
+          "!minecraft:lore": {}
+        }
+      },
+      {
+        "id": "minecraft:netherite_axe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5,
+            "minecraft:efficiency": 5,
+            "minecraft:silk_touch": 1,
+            "minecraft:unbreaking": 3
+          }
+        }
+      },
+      null,
+      null,
+      null,
+      {
+        "id": "minecraft:netherite_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:mending": 1,
+            "minecraft:efficiency": 5,
+            "minecraft:silk_touch": 1,
+            "minecraft:unbreaking": 3
+          },
+          "minecraft:custom_name": "🔥"
+        }
+      },
+      {
+        "id": "minecraft:netherite_helmet",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:mending": 1,
+            "minecraft:aqua_affinity": 1,
+            "minecraft:respiration": 3,
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:amethyst",
+            "pattern": "minecraft:raiser"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_leggings",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:mending": 1,
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:swift_sneak": 3,
+            "minecraft:thorns": 3
+          },
+          "minecraft:trim": {
+            "material": "minecraft:amethyst",
+            "pattern": "minecraft:sentry"
+          }
+        }
+      },
+      {
+        "id": "minecraft:netherite_boots",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:mending": 1,
+            "minecraft:frost_walker": 2,
+            "minecraft:unbreaking": 3,
+            "minecraft:protection": 4,
+            "minecraft:feather_falling": 4
+          },
+          "minecraft:trim": {
+            "material": "minecraft:amethyst",
+            "pattern": "minecraft:raiser"
+          }
+        }
+      },
+      {
+        "id": "minecraft:shield",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:piglin",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "purple"
+            }
+          ],
+          "minecraft:base_color": "purple",
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      }
+    ]
+  }
+}

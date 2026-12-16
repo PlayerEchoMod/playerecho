@@ -1,0 +1,11 @@
+{
+  "id": "pearlApex", "purposes": [], "channels": ["JUMP", "MOUSE_R"], "maxTier": 3,
+  "tiers": {
+    "0": { "apexThrow": 0.0, "status": "设计值（AI 助手代定，未核）：低档在地面直接扔" },
+    "1": { "apexThrow": 0.35, "status": "设计值（AI 助手代定，未核）" },
+    "2": { "apexThrow": 0.7, "status": "设计值（AI 助手代定，未核）" },
+    "3": { "apexThrow": 1.0, "status": "pvp_skills_0806 §6：档 3 = 1" }
+  },
+  "note": "珍珠顶点出手（vexbot_reference §6、§9 第 7 条）：进攻 / 追击珍珠在地面时先起跳、到顶点（vy < 0.05）再扔，出手点约高 1.25 格、射程更远。apexThrow = 这么做的概率，档按 tier.pearlThrow；习惯 pearl.apexThrow 有值时以它为准。逃命珍珠（含网里逃生）一律不等顶点。执行入口 PearlPlan.apexThrow / atApex",
+  "evidence": "VexBot EnderPearlController.java:128-132、173-177、372-380", "status": "设计值（AI 助手代定 11-05）"
+}

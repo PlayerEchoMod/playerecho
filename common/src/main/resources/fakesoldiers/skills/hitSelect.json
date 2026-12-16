@@ -1,0 +1,12 @@
+{
+  "id": "hitSelect", "purposes": ["ATTACK"], "channels": ["MOVE_PLANAR", "SPRINT", "MOUSE_L", "MOUSE_R", "HOTBAR", "LOOK"],
+  "maxTier": 3, "tierShift": -1,
+  "tiers": {
+    "0": null,
+    "1": null,
+    "2": { "method": "waitForHit", "offset": {"dist": "uniform", "lo": 0, "hi": 2, "int": true}, "maxWait": 8, "aggroWindow": 40, "status": "设计值（techniques：窗口误差 ±2）" },
+    "3": { "method": "waitForHit", "offset": {"dist": "fixed", "v": 0}, "maxWait": 10, "aggroWindow": 40, "status": "完美体（0.8.0 part 3）：窗口误差 0，偏差只来自对手节奏不可预测" }
+  },
+  "aggroWindowStatus": "AI 助手 11-04 定：前提 = 最近 aggroWindow tick 内看见对手挥手（不打人 / 在退的对手不等他先出手）；40 tick ≈ 2 秒，无录像数据",
+  "evidence": "techniques #24（verified_melee #4、#33）：受击同 tick 疾跑满蓄力出手，客户端自身水平速度 ×0.6；档 1 不会", "status": "设计值"
+}

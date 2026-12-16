@@ -1,0 +1,14 @@
+{
+  "period_ticks": 24000,
+  "tracks": {
+    "minecraft:visual/sky_color": {"keyframes": [{"ticks": 0, "value": "#050817"}]},
+    "minecraft:visual/fog_color": {"keyframes": [{"ticks": 0, "value": "#27354f"}]},
+    "minecraft:visual/fog_start_distance": {"keyframes": [{"ticks": 0, "value": 48.0}]},
+    "minecraft:visual/fog_end_distance": {"keyframes": [{"ticks": 0, "value": 256.0}]},
+    "minecraft:visual/sky_fog_end_distance": {"keyframes": [{"ticks": 0, "value": 256.0}]},
+    "minecraft:visual/sky_light_color": {"keyframes": [{"ticks": 0, "value": "#858db8"}]},
+    "minecraft:visual/sky_light_factor": {"keyframes": [{"ticks": 0, "value": 0.18}]},
+    "minecraft:visual/cloud_color": {"modifier":"multiply", "keyframes": [{"ticks": 0, "value": "#ff34394d"}]},
+    "minecraft:visual/star_brightness": {"keyframes": [{"ticks": 0, "value": 0.06}]}
+  }
+}

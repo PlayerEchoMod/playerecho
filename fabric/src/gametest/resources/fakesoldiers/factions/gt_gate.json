@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "label": "GT 门军",
+  "eras": {
+    "only": {"label": "Only", "leaderKits": [],
+             "defaults": {"soldier": "preset:null:soldier", "general": "preset:null:general", "commander": "preset:null:commander"}, "roster": {"soldier": "null:soldier", "general": "null:general", "commander": "null:commander"}, "persons": [], "features": ["netherGate"]}
+  },
+  "abilities": [],
+  "_doc": "只给 GameTest 用的阵营（design/army_model.md §4.1「测试用的阵营」，S4.2）。只开地狱门，一个时期，无人物和 Wraith。三个兵种显式引用 NULL 的默认 Bot。信物沿用 NULL。"
+}

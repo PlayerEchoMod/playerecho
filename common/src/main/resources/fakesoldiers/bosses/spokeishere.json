@@ -1,0 +1,174 @@
+{
+  "schema": 4,
+  "id": "spokeishere",
+  "name": "SpokeIsHere",
+  "army": "null",
+  "aliases": [
+    "Spoke"
+  ],
+  "squads": [
+    {
+      "entrance": {
+        "path": "gate",
+        "invisibilityTicks": 0,
+        "mode": "portal",
+        "gates": 16,
+        "deploy": "surge"
+      },
+      "after": "attack",
+      "era": "spoke",
+      "entrances": {
+        "lead": {
+          "path": "gate",
+          "invisibilityTicks": 0,
+          "mode": "portal",
+          "front": 5
+        }
+      },
+      "positions": [
+        {
+          "id": "lead",
+          "value": {
+            "treatment": {
+              "leader": true,
+              "as": "soldier",
+              "skills": [
+                {
+                  "ability": "antiMaceGate",
+                  "total": 1,
+                  "positions": {}
+                },
+                "mobOrbital",
+                "tntMinecart",
+                {
+                  "ability": "witherCannon",
+                  "tactical": true,
+                  "cooldown": 3600,
+                  "unreachable": 0
+                },
+                {
+                  "ability": "gate.raid",
+                  "positions": {
+                    "r1": 6
+                  }
+                },
+                {
+                  "ability": "gate.reinforce",
+                  "positions": {
+                    "r1": 6
+                  }
+                }
+              ]
+            },
+            "bot": "preset:person:SpokeIsHere",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m1",
+          "value": {
+            "treatment": {
+              "troop": "soldier"
+            },
+            "bot": null,
+            "count": 14,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m2",
+          "value": {
+            "treatment": {
+              "troop": "general"
+            },
+            "bot": null,
+            "count": 2,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m3",
+          "value": {
+            "treatment": {
+              "troop": "commander"
+            },
+            "bot": null,
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m4",
+          "value": {
+            "treatment": {
+              "troop": "wraith"
+            },
+            "bot": null,
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m5",
+          "value": {
+            "treatment": {
+              "troop": "wraith_spear"
+            },
+            "bot": null,
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m6",
+          "value": {
+            "treatment": {
+              "troop": "wraith_cart"
+            },
+            "bot": null,
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m7",
+          "value": {
+            "treatment": {
+              "aux": "slicee"
+            },
+            "bot": "preset:person:_slicee",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "m8",
+          "value": {
+            "treatment": {
+              "aux": "underscore"
+            },
+            "bot": "preset:person:_________",
+            "count": 1,
+            "reserve": false
+          }
+        },
+        {
+          "id": "r1",
+          "value": {
+            "treatment": {
+              "troop": "soldier"
+            },
+            "bot": null,
+            "count": 16,
+            "reserve": true
+          }
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "targetRadius": 96,
+    "abilityCooldown": 1600
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 4,
+  "id": "flamefrags",
+  "name": "FlameFrags",
+  "army": "none",
+  "aliases": [
+    "Flame"
+  ],
+  "squads": [
+    {
+      "entrance": {
+        "path": "instant",
+        "invisibilityTicks": 0,
+        "mode": "instant"
+      },
+      "after": "attack",
+      "entrances": {
+        "lead": {
+          "path": "instant",
+          "invisibilityTicks": 0,
+          "mode": "instant",
+          "front": 5
+        }
+      },
+      "positions": [
+        {
+          "id": "lead",
+          "value": {
+            "treatment": {
+              "leader": true,
+              "as": "soldier",
+              "skills": [
+                "wolfCannon"
+              ]
+            },
+            "bot": "preset:person:FlameFrags",
+            "count": 1,
+            "reserve": false
+          }
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "targetRadius": 96,
+    "abilityCooldown": 800,
+    "wolfCount": 24
+  }
+}

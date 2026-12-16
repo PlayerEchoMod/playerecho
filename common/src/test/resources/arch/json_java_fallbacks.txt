@@ -1,0 +1,24 @@
+# 数字兜底棘轮基线（AG1128 R6 S-T9；DataSingleSourceTest.javaFallbacksForJsonKeysOnlyShrink）
+# 一行「文件 次数」：num("键", 数) 与 has/get 的字面量数字三元兜底。新增默认值走 JSON，存档兼容项按文件只准减少。
+army/LeaderArmy.java 1
+army/Squad.java 1
+boss/JamatoBoss.java 1
+brain/skill/escape/AirEscape.java 2
+brain/skill/mace/AirSmash.java 1
+brain/skill/mace/AirStrike.java 2
+brain/skill/mace/EngageSlot.java 1
+brain/skill/mace/FlightContinuation.java 1
+brain/skill/melee/KeepRange.java 1
+brain/skill/ranged/BowShot.java 1
+brain/skill/sustain/Eat.java 1
+brain/skill/web/WebGap.java 1
+brain/skill/web/WebPlay.java 1
+deploy/GlideCall.java 1
+deploy/PearlRecord.java 1
+move/DescendChoice.java 1
+move/RouteInputs.java 1
+unit/ElytraNet.java 6
+unit/MacePack.java 2
+unit/SoldierHost.java 3
+unit/UnitOrders.java 1
+world/SpokeNight.java 2

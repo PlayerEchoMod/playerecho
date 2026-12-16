@@ -1,0 +1,512 @@
+## VIEW MAIN StrikePanel
+0 crying_obsidian | {dark_purple}生成 / {gray}不可用：{yellow}右键设置数量或填入缺额 / {gray}批量生成 Bot 到末地待命区或补齐编队 /  / {gray}当前：{white}0 名 / {gray}士兵：{white}0{dark_gray} ｜ {gray}将军：{white}0{dark_gray} ｜ {gray}指挥官：{white}0 / {gray}Wraith：{white}0{dark_gray} ｜ {gray}_slicee：{white}0{dark_gray} ｜ {gray}_________：{white}0 / {gray}模式：{aqua}自由新增 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按当前数量生成 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑生成参数
+1 netherite_sword | {light_purple}出兵 / {gray}不可用：{yellow}未配置出兵范围，右键选择编队 / {gray}将末地待命区中的 Bot 投送到战场 /  / {gray}方式：{aqua}地狱门 / {gray}待命：{white}0 名{dark_gray} ｜ {gray}投送中：{white}0 名 / {gray}范围：{aqua}未配置 / {gray}所选待命：{white}0 名 / {gray}节奏：{aqua}分批式 / {gray}每批：{aqua}1 名{dark_gray} ｜ {gray}间隔：{aqua}20 tick /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}向上次确认的编队出兵 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑参数和出兵范围
+2 ender_chest | {aqua}送回待命区 / {gray}把在场 Bot 召回待命区并恢复满状态 /  / {gray}去向：{aqua}末地待命区 / {gray}保留：{aqua}编队与常驻命令 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择编队
+3 oak_door | {yellow}遣散 / {gray}让所选 Bot 退出游戏，保留编队模板 /  / {gray}在场：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开遣散页
+7 chest | {aqua}编队 / {gray}管理军队编队、模板与未编队池 /  / {gray}编队：{aqua}1 个 / {gray}未编队：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开编队界面
+8 writable_book | {green}NULL · SpokeIsHere / {gray}查看当前军队状态并管理自动化开关 /  / {gray}自动化：{gold}关闭 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}换到下一件信物的军队 / {aqua}▶ {white}右键点击{dark_gray} - {gray}自动化 开 / 关 / {light_purple}▶ {white}Shift+左键{dark_gray} - {gray}各编队状态
+9 flint_and_steel | {dark_purple}地狱门 / {gray}开启或关闭地狱门阵，用于出兵、矿车轰炸与全服传送 /  / {gray}开着：{white}0 / 9 批 / {gray}个人去向：{aqua}随机 / {gray}中心：{aqua}我的位置 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开地狱门页（设个人去向、管预设与开关各批）
+10 tnt_minecart | {dark_red}TNT 矿车轰炸 / {gray}不可用：{yellow}先开地狱门：矿车从这一圈门里喷出 / {gray}从开启的地狱门批量喷出 TNT 矿车轰炸目标区域 / {gray}爆炸不分敌我，我方 Bot 在落点附近也会被炸 /  / {gray}速度：{aqua}0.15 格/tick{dark_gray} ｜ {gray}散布：{aqua}10° / {gray}使用门批次：{aqua}自动（当前可用批次） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按当前参数轰炸 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑轰炸参数
+11 fishing_rod | {dark_purple}生物轨道炮 / {gray}高空投放配置的生物与喷溅药水组合 /  / {gray}数量：{aqua}1 根 / {gray}投放：{aqua}主手右键甩竿 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择钓竿
+12 nether_star * | {dark_aqua}凋零轨道炮 / {gray}向目标区域呼叫凋零之首轨道炮打击 /  / {gray}图样：{aqua}圆盘密集 / {gray}弹头：{aqua}1400 发 / {gray}中心：{aqua}准星方块 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按当前参数开炮 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑开炮参数
+27 iron_sword | {aqua}交战姿态 / {gray}设置编队的默认交战积极度与首要目标 /  / {gray}当前：{aqua}主动交战 / {gray}主动交战：{aqua}51 队 / {gray}被动交战：{white}0 队 / {gray}停火：{white}0 队 / {gray}首要目标：{white}0 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开交战姿态页
+28 armor_stand | {aqua}仪态 / {gray}控制站立与战斗时的装备、朝向与动作 /  / {gray}生效方式：{aqua}常驻生效直到修改 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开仪态页
+29 splash_potion | {aqua}即时指令 / {gray}立刻执行一次性的团队动作 /  / {gray}包含：{aqua}喷隐身 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开即时指令页
+30 ender_eye | {aqua}预设 / {gray}一键套用常用团队状态组合 /  / {gray}包含：{aqua}隐身行军 · 恢复战备 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开预设页
+36 cobweb | {aqua}移动命令：坚守原地 / {gray}设置编队的常驻移动指令，直到修改为止 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择编队并确认坚守原地
+37 lodestone | {aqua}移动命令：驻扎 / {gray}设置编队的常驻移动指令，直到修改为止 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选编队，再在世界中选点
+38 lead | {aqua}移动命令：跟随我 / {gray}设置编队的常驻移动指令，直到修改为止 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择跟随目标，再选编队
+39 oak_fence | {aqua}移动命令：巡逻 / {gray}设置编队的常驻移动指令，直到修改为止 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选编队，再在世界中画路线
+40 oak_sapling | {aqua}移动命令：自由活动 / {gray}设置编队的常驻移动指令，直到修改为止 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选编队，再在世界中选点
+45 target | {aqua}敌人设置 / {gray}配置自动攻击的生物、敌对队伍与玩家 /  / {gray}攻击生物：{white}0 种 / {gray}敌人表：{aqua}军队 0 · 队伍 0 · 玩家 0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开敌人设置
+46 end_stone | {aqua}搭路方块 / {gray}设置 Bot 搭路与垫高优先使用的方块 /  / {gray}当前：{aqua}末地石 / {gray}将军默认：{aqua}黑曜石 / {gray}单独设置：{white}0 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择材料，再选编队
+47 iron_pickaxe | {aqua}地形破坏 / {gray}控制挖掘、搭路与垫高等地形交互权限 /  / {gray}军队默认：{aqua}允许 / {gray}单独设置：{white}0 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择地形破坏
+53 end_rod * | {aqua}巡逻粒子 / {gray}切换巡逻路线粒子显示（仅显示你自己画的路线） /  / {gray}当前：{white}开 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+## VIEW PORTAL StrikePanel
+0 snowball | {aqua}形状 / {gray}当前：{aqua}圆形 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择形状
+1 obsidian x8 | {aqua}门数 / {gray}门数 × 层数 ≤ 128 /  / {gray}当前：{aqua}8 座 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10
+2 ladder | {aqua}层数 / {gray}1-8 层，层距 6 格 / {gray}贴地表只有 1 层，混合至少 2 层 /  / {gray}当前：{aqua}1 层 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10
+3 piston | {aqua}密度 / {gray}门位照形状的布局 /  / {gray}当前：{aqua}标准 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一个 / {aqua}▶ {white}右键点击{dark_gray} - {gray}上一个
+9 grass_block | {aqua}放置 / {gray}1 层，门在地面上 /  / {gray}当前：{aqua}贴地表 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择放置
+10 feather | {aqua}浮空高度 / {gray}悬空的门离 TNT 矿车落点至少 10 格 / {gray}贴地表的门不变 /  / {gray}当前：{aqua}标准 / {gray}低：{aqua}6{dark_gray} ｜ {gray}标准：{aqua}10{dark_gray} ｜ {gray}高：{aqua}16{dark_gray} ｜ {gray}很高：{aqua}24 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一个 / {aqua}▶ {white}右键点击{dark_gray} - {gray}上一个
+11 compass | {aqua}开门中心 / {gray}当前：{aqua}我的位置 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择中心
+12 clock x5 | {aqua}开门间隔 / {gray}20 tick = 1 秒 /  / {gray}当前：{aqua}5 tick /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10
+18 hopper | {aqua}关门顺序 / {gray}开门时随这一批记下 /  / {gray}当前：{aqua}一齐 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一个 / {aqua}▶ {white}右键点击{dark_gray} - {gray}上一个
+19 repeater x4 | {aqua}关门间隔 / {gray}一齐关时不用 /  / {gray}当前：{aqua}4 tick /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10
+27 gray_dye | {gray}预设 1 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+28 gray_dye x2 | {gray}预设 2 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+29 gray_dye x3 | {gray}预设 3 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+30 gray_dye x4 | {gray}预设 4 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+31 gray_dye x5 | {gray}预设 5 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+32 gray_dye x6 | {gray}预设 6 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+33 gray_dye x7 | {gray}预设 7 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+34 gray_dye x8 | {gray}预设 8 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+35 gray_dye x9 | {gray}预设 9 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存上面三行参数到本格
+36 obsidian | {gray}第 1 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+37 obsidian x2 | {gray}第 2 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+38 obsidian x3 | {gray}第 3 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+39 obsidian x4 | {gray}第 4 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+40 obsidian x5 | {gray}第 5 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+41 obsidian x6 | {gray}第 6 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+42 obsidian x7 | {gray}第 7 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+43 obsidian x8 | {gray}第 8 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+44 obsidian x9 | {gray}第 9 批 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按照上面三行参数开这批门
+45 oak_door | {yellow}返回：首领面板 / {gray}本页改动不保存 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+53 lime_dye | {green}保存 / {gray}在第四行保存/加载你的预设，在第五行使用开关门技能 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}保存参数，不开关门
+## VIEW ARMY StrikePanel
+0 shield | {gray}士兵 / {gray}剑盾近战 /  / {gray}当前：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+1 shield | {red}将军 / {gray}烟花弩三连发 /  / {gray}当前：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+2 shield | {white}指挥官 / {gray}鞘翅重锤 /  / {gray}当前：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+3 netherite_chestplate | {dark_green}Wraith / {gray}重锤与鞘翅 /  / {gray}当前：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+4 player_head | {dark_gray}_slicee / {gray}已在场或待上线时不重复生成 /  / {gray}生成数量：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+5 player_head | {dark_gray}_________ / {gray}已在场或待上线时不重复生成 /  / {gray}生成数量：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+8 player_head | {aqua}外援 / {gray}NULL · 已选 0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择外援
+36 gray_dye | {gray}预设 1 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+37 gray_dye x2 | {gray}预设 2 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+38 gray_dye x3 | {gray}预设 3 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+39 gray_dye x4 | {gray}预设 4 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+40 gray_dye x5 | {gray}预设 5 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+41 gray_dye x6 | {gray}预设 6 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+42 gray_dye x7 | {gray}预设 7 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+43 gray_dye x8 | {gray}预设 8 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+44 gray_dye x9 | {gray}预设 9 / {yellow}▶ {white}左键点击{dark_gray} - {gray}未保存 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页数量和人物
+45 oak_door | {yellow}返回：首领面板 / {gray}本页改动不保存 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+46 bucket | {yellow}清空本次 / {gray}不改模板或已有 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}本页数量清零
+47 bell x3 | {aqua}填入缺额 / {gray}第 1 队 缺 3 / {gray}先调未编队，仍缺才生成 /  / {gray}范围：{aqua}全部模板队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按缺额填进本页
+53 lime_dye | {green}生成 0 名 / {gray}去向：{aqua}末地待命 / {gray}模式：{aqua}自由新增 / {gray}现在待命：{white}0 名{dark_gray} ｜ {gray}投送中：{white}0 名{dark_gray} ｜ {gray}已出兵：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}按本页草稿生成
+## VIEW DEPLOYMENT StrikePanel
+0 ender_pearl | {light_purple}投送方式 / {gray}当前：{aqua}地狱门 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一个 / {aqua}▶ {white}右键点击{dark_gray} - {gray}上一个
+1 repeater | {aqua}出兵节奏 / {gray}当前：{aqua}分批 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一个 / {aqua}▶ {white}右键点击{dark_gray} - {gray}上一个
+2 paper | {aqua}每批人数 / {gray}每座门每批送几名 /  / {gray}当前：{aqua}1 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10
+3 clock x20 | {aqua}批次间隔 / {gray}20 tick = 1 秒 /  / {gray}当前：{aqua}20 tick /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10
+5 chest | {aqua}出兵范围 / {gray}选择编队后单独确认保存 / {gray}只保存范围，不出兵 / {gray}只用于地狱门出兵 /  / {gray}当前：{aqua}未配置 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择并保存编队
+6 gray_stained_glass_pane | {dark_gray}珍珠竿 / 号角 / {gray}不可用：{yellow}只在珍珠或隐身方式下使用
+9 gray_stained_glass_pane | {dark_gray}回收装备 / {gray}不可用：{yellow}没有可回收的旧装备 / {gray}当前：{white}无
+45 oak_door | {yellow}返回：首领面板 / {gray}本页改动不保存 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+53 lime_dye | {green}保存 / {gray}在第四行保存/加载你的预设，在第五行使用开关门技能 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}保存参数，不开关门
+## VIEW TEMPLATES StrikePanel
+0 filled_map | {aqua}模板 / {gray}仅查看 /  / {gray}当前：{aqua}模板1
+8 gray_stained_glass_pane | {dark_gray}删除模板 / {gray}不可用：{yellow}这个模板还没保存，不用删除
+9 shield | {aqua}士兵 / {gray}当前：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+10 shield | {aqua}将军 / {gray}当前：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+11 shield | {aqua}指挥官 / {gray}当前：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+12 netherite_chestplate | {aqua}Wraith / {gray}当前：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+1 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−1 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10 / {aqua}▶ {white}数字键 1–7{dark_gray} - {gray}设为 100–700
+18 player_head | {gray}_slicee / {gray}模板：{aqua}未加入 / {gray}人物：{aqua}全服唯一 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}加入 / 移出 / {aqua}▶ {white}右键点击{dark_gray} - {gray}加入 / 移出
+19 player_head | {gray}_________ / {gray}模板：{aqua}未加入 / {gray}人物：{aqua}全服唯一 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}加入 / 移出 / {aqua}▶ {white}右键点击{dark_gray} - {gray}加入 / 移出
+27 hopper * | {green}闲散 Bot 补缺 / {gray}闲着的通用 Bot 自动补进缺员的模板队 /  / {gray}当前：{white}开 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+45 oak_door | {yellow}返回：模板设置 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+## VIEW DEV StrikePanel
+0 iron_sword | {gold}难度 / {gray}只影响之后生成的 Bot /  / {gray}当前：{aqua}老兵 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择难度
+1 mace | {aqua}打法 / {gray}只影响之后生成的 NULL 指挥官与 _slicee / {gray}独立于难度档位 /  / {gray}当前：{aqua}原剧 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+2 totem_of_undying | {aqua}Spoke 滞留图腾 / {gray}原剧只有 JamatoP 时期有 /  / {gray}当前：{gold}关 / {gray}开：{aqua}Spoke 时期也有 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+3 feather | {aqua}地图假人摔伤 / {gray}当前：{gold}关 / {gray}开：{aqua}地图假人吃摔伤、失去放宽暴击 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+4 iron_pickaxe | {aqua}Boss 战 Bot 方块破坏 / {gray}控制 Boss 战中 Boss 及其 Bot 的放置与挖掘权限 /  / {gray}放置：{white}开 / {gray}挖掘：{white}开 / {gray}范围：{aqua}Boss 及其 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开 Boss 战 Bot 方块破坏设置
+8 written_book * | {gold}鸣谢 / {gray}珍珠炮： / {gray}  B站 Elenisil-星辰月（UnstableSMP Null Technology 数据包） / {gray}凋零轨道炮（数目与图样参考）： / {gray}  BWC – Blue Wither Cannon（圆盘 1400 / 黄金角） / {gray}  Orbital witherskull Cannon v1.3（半径 24） / {gray}  Orbital Strike Cannon Datapack & Mod（Shanahan_7，半球 1296） / {gray}  Wither Skull Cannon multiround（sudhankar321，多轮 6250） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在聊天栏列出
+9 gray_stained_glass | {aqua}光效 / {gray}当前：{gold}关 / {gray}开：{aqua}晴朗午夜与深蓝夜空 / {gray}关：{aqua}恢复原时间、天气与配色 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+10 wither_skeleton_skull * | {aqua}死亡音效 / {gray}玩家死亡时播凋灵生成声 /  / {gray}当前：{white}开 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+11 tnt | {aqua}爆炸破坏 / {gray}统一控制全服爆炸破坏地形与掉落物 /  / {gray}TNT 矿车：{gold}关 / {gray}TNT 轨道炮：{gold}关 / {gray}凋零轨道炮：{gold}关 / {gray}掉落物：{gold}关 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开爆炸破坏设置
+18 name_tag | {gray}计分板队伍 / {gray}仅查看 / {gray}查看你当前所在的计分板队伍 /  / {gray}队伍：{white}无
+19 shield * | {aqua}队内伤害 / {gray}当前：{white}开 / {gray}范围：{aqua}全部计分板队伍 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+27 written_book * | {aqua}道具说明 / {gray}特殊物品悬停时的说明 /  / {gray}当前：{white}开 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+28 oak_sign * | {aqua}进入世界提示 / {gray}每人每个版本第一次进世界时在聊天栏发一次 /  / {gray}当前：{white}开 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+36 clock | {aqua}MSPT 保护 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+37 spyglass | {aqua}调试 / {gray}调试日志（重复行限频）；物理审计要 /playerecho dev diag /  / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+38 writable_book | {aqua}配置 / {gray}当前：{aqua}存档隔离 / {gray}默认：{aqua}存档共享 / {gray}共享：{aqua}沿用本实例的共享设置 / {gray}隔离：{aqua}恢复本存档原有设置 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+## VIEW DIFFICULTY StrikePanel
+0 wooden_sword | {yellow}新兵（recruit） / {gray}档 1 / 2 / 3 = 85% / 15% / 0% /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}设为这一档
+1 iron_sword * | {green}✔ 老兵（veteran） / {gray}档 1 / 2 / 3 = 55% / 35% / 10% /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}设为这一档
+2 diamond_sword | {yellow}精锐（elite） / {gray}档 1 / 2 / 3 = 25% / 50% / 25% /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}设为这一档
+3 netherite_sword | {yellow}王牌（ace） / {gray}档 1 / 2 / 3 = 0% / 30% / 70% /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}设为这一档
+4 nether_star * | {yellow}完全体（perfect） / {gray}档 1 / 2 / 3 = 0% / 0% / 100% /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}设为这一档
+9 paper | {aqua}档 1 / {gray}仅查看 / {gray}按当前预设 /  / {gray}当前：{aqua}55%
+10 paper | {aqua}档 2 / {gray}仅查看 / {gray}按当前预设 /  / {gray}当前：{aqua}35%
+11 paper | {aqua}档 3（完全体） / {gray}仅查看 / {gray}在场 Bot 底子档 3：0 / 0 /  / {gray}当前：{aqua}10%
+45 oak_door | {yellow}返回：开发者工具 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到开发者工具
+## VIEW EXPLOSION StrikePanel
+0 chest | {aqua}掉落物 / {gray}控制爆炸破坏方块后是否掉落物品 /  / {gray}当前：{gold}关 / {gray}开：{aqua}被炸方块掉落物品 / {gray}关：{aqua}被炸方块不掉落 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+1 tnt_minecart | {aqua}TNT 矿车破坏地形 / {gray}控制 TNT 矿车爆炸是否破坏地形 /  / {gray}当前：{gold}关 / {gray}开：{aqua}跟随规则 tntExplodes / {gray}关：{aqua}只伤实体、不破坏方块 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+2 tnt | {aqua}TNT 轨道炮破坏地形 / {gray}控制轨道炮爆炸是否破坏地形 /  / {gray}当前：{gold}关 / {gray}开：{aqua}跟随规则 tntExplodes / {gray}关：{aqua}只伤实体、不破坏方块 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+3 wither_skeleton_skull | {aqua}凋零轨道炮破坏地形 / {gray}控制凋零轨道炮是否破坏地形 /  / {gray}当前：{gold}关 / {gray}开：{aqua}跟随规则 mobGriefing / {gray}关：{aqua}只伤实体、不破坏方块 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+45 oak_door | {yellow}返回：开发者工具 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到开发者工具
+## VIEW STANCE StrikePanel
+0 iron_sword * | {green}✔ 主动交战 / {gray}见敌就打：敌对生物、带 sr.enemy 的玩家、敌对队伍、冲着我们生气的中立生物 / {gray}选中后选编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并选编队
+1 shield | {aqua}被动交战 / {gray}只打打过我们的（首领或我方 Bot 被它伤到）、首领正在打的和首要目标；不再主动打敌对生物 / {gray}选中后选编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并选编队
+2 white_banner | {aqua}停火 / {gray}站着挨打，不还手、不躲不撤、不应呼救；只打首要目标 / {gray}选中后选编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并选编队
+3 target | {aqua}首要目标 / {gray}敌方玩家或 Bot，可多选；真死或下线后移除 / {gray}停火 + 首要目标 = 只打首要目标 /  / {gray}当前：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择首要目标
+9 oak_door | {yellow}返回：首领面板 / {gray}本页改动不保存 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+## VIEW MOVE StrikePanel
+0 cobweb | {aqua}坚守原地 / {gray}就地站住、脚不动：只打站在原地够得着的（近战触及或远程），被推开就走回原地 / {gray}选编队后直接下令 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并往下走
+1 lodestone | {aqua}驻扎 / {gray}选编队后 在世界中点目的地 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并往下走
+2 lead * | {green}✔ 跟随 / {gray}选跟谁：首领 / 某编队 / 某玩家 /  / {gray}当前：{aqua}首领 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并往下走
+3 oak_fence | {aqua}巡逻 / {gray}选编队后 在世界中画路线 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并往下走
+4 oak_sapling | {aqua}自由活动 / {gray}选编队后 在世界中点目的地 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中并往下走
+9 oak_door | {yellow}返回：首领面板 / {gray}本页改动不保存 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+## VIEW POSTURE StrikePanel
+0 light_gray_dye | {aqua}主手物品 / {gray}当前：{aqua}照常 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择主手物品
+1 light_gray_dye | {aqua}副手物品 / {gray}当前：{aqua}照常 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择副手物品
+2 stone_button | {aqua}左键动作 / {gray}当前：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择左键动作
+3 lever | {aqua}右键动作 / {gray}当前：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择右键动作
+4 iron_chestplate | {aqua}盔甲 / {gray}当前：{aqua}穿 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择盔甲
+9 light_gray_dye | {aqua}水平 / {gray}当前：{aqua}不管 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择水平
+10 spyglass | {aqua}俯仰 / {gray}当前：{aqua}不管 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择俯仰
+18 slime_ball | {aqua}跳 / {gray}当前：{aqua}默认 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择跳
+19 leather_boots | {aqua}蹲 / {gray}当前：{aqua}默认 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择蹲
+27 gray_dye | {gray}预设 1 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+28 gray_dye x2 | {gray}预设 2 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+29 gray_dye x3 | {gray}预设 3 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+30 gray_dye x4 | {gray}预设 4 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+31 gray_dye x5 | {gray}预设 5 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+32 gray_dye x6 | {gray}预设 6 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+33 gray_dye x7 | {gray}预设 7 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+34 gray_dye x8 | {gray}预设 8 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+35 gray_dye x9 | {gray}预设 9 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页草稿
+45 oak_door | {yellow}返回：首领面板 / {gray}本页改动不保存 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+46 water_bucket | {yellow}恢复默认 / {gray}本页各项草稿设回默认 / {gray}仍要 下一步 → 选编队 → 应用 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}本页各项设回默认
+53 gray_stained_glass_pane | {dark_gray}下一步：选编队 / {gray}不可用：{yellow}本页没有改动
+## VIEW CANNON StrikePanel
+0 heavy_weighted_pressure_plate | {aqua}图样 / {gray}当前：{aqua}圆盘密集 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择图样
+1 wither_skeleton_skull | {aqua}弹头数 / {gray}只改当前图样的数 / {gray}一次全部放出 /  / {gray}当前：{aqua}1400 发 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}+100 / {aqua}▶ {white}右键点击{dark_gray} - {gray}−100 / {light_purple}▶ {white}Shift{dark_gray} - {gray}×10
+3 compass | {aqua}打击中心 / {gray}当前：{aqua}准星方块 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择中心
+27 gray_dye | {gray}预设 1 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+28 gray_dye x2 | {gray}预设 2 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+29 gray_dye x3 | {gray}预设 3 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+30 gray_dye x4 | {gray}预设 4 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+31 gray_dye x5 | {gray}预设 5 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+32 gray_dye x6 | {gray}预设 6 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+33 gray_dye x7 | {gray}预设 7 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+34 gray_dye x8 | {gray}预设 8 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+35 gray_dye x9 | {gray}预设 9 / {yellow}▶ {white}左键点击{dark_gray} - {gray}尚未保存，无法载入 / {aqua}▶ {white}右键点击{dark_gray} - {gray}保存本页参数
+45 oak_door | {yellow}返回：首领面板 / {gray}本页改动不保存 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一级
+53 nether_star * | {green}开炮 / {gray}按当前草稿发射 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}保存参数并开炮
+## VIEW BOSS_BLOCKS StrikePanel
+0 cobblestone * | {aqua}放置 / {gray}控制 Boss 战中 Bot 是否允许放置方块 /  / {gray}当前：{white}开 / {gray}开：{aqua}按编队权限放置方块 / {gray}关：{aqua}禁止放置方块 / {gray}范围：{aqua}Boss 及其 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+1 iron_pickaxe * | {aqua}挖掘 / {gray}控制 Boss 战中 Bot 是否允许挖掘方块 /  / {gray}当前：{white}开 / {gray}开：{aqua}按编队权限挖掘方块 / {gray}关：{aqua}停止挖掘方块 / {gray}范围：{aqua}Boss 及其 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+45 oak_door | {yellow}返回：开发者工具 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到开发者工具
+## hostility LeaderChoices
+0 barrier | {gray}没有可设的项
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## terrain LeaderChoices
+0 iron_pickaxe | {aqua}挖掘 / {gray}控制 Bot 挖掘或破坏方块的权限 /  / {gray}当前：保持 / {gray}选项：{white}保持 ｜ 允许 ｜ 不允许 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一个 / {aqua}▶ {white}右键点击{dark_gray} - {gray}上一个
+1 cobblestone | {aqua}放置 / {gray}控制 Bot 搭路或放置方块的权限 /  / {gray}当前：保持 / {gray}选项：{white}保持 ｜ 允许 ｜ 不允许 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一个 / {aqua}▶ {white}右键点击{dark_gray} - {gray}上一个
+9 oak_door | {yellow}返回 / {gray}本页改动不记 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+17 arrow | {aqua}下一步：选编队 / {gray}选择要应用地形破坏权限的现有编队 /  / {gray}挖掘：保持 / {gray}放置：保持 / {gray}范围：{aqua}选中的现有编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择编队
+## blockPreference LeaderChoices
+0 end_stone * | {green}✔ 末地石 / {gray}优先使用已有方块；缺少时使用其他可用方块 / {gray}选中后选编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中
+1 netherrack | {aqua}下界岩 / {gray}优先使用已有方块；缺少时使用其他可用方块 / {gray}选中后选编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中
+2 cobblestone | {aqua}圆石 / {gray}优先使用已有方块；缺少时使用其他可用方块 / {gray}选中后选编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中
+3 obsidian | {aqua}黑曜石 / {gray}优先使用已有方块；缺少时使用其他可用方块 / {gray}选中后选编队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选中
+9 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## stealthCancel LeaderChoices
+45 oak_door | {yellow}返回 / {gray}本页改动不记 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+53 gray_stained_glass_pane | {dark_gray}解除 / {gray}不可用：{yellow}没有待命的隐身批次 / {gray}当前：{white}没有已分配的
+## templateList LeaderChoices
+0 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+1 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+2 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+3 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+4 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+5 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+6 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+7 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+8 paper | {gray}空模板 / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建模板
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
+49 paper | {white}第 1 / 1 页
+50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
+## kitList KitPanel
+0 player_head | {dark_purple}ClownPierce / {gray}阵营首领专属装备，领取后获得指挥权 /  / {gray}阵营：{aqua}Nether Kingdom / {gray}当前状态：{yellow}本次 发 下界王国 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+1 player_head | {dark_purple}JamatoP / {aqua}时期：Null 首领 / {gray}阵营首领专属装备，领取后获得指挥权 /  / {gray}阵营：{aqua}NULL / {gray}当前状态：{yellow}点两次 切到 JamatoP 时期 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+2 player_head | {dark_purple}LettuceK / {aqua}时期：LAW 首领 / {gray}阵营首领专属装备，领取后获得指挥权 /  / {gray}阵营：{aqua}LAW / {gray}当前状态：{yellow}本次 发 LAW 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+3 player_head | {dark_purple}Saparata / {gray}阵营首领专属装备，领取后获得指挥权 /  / {gray}阵营：{aqua}Cindercrest / {gray}当前状态：{yellow}本次 发 Cindercrest 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+4 player_head | {dark_purple}SpokeIsHere / {aqua}时期：NULL 首领 / {gray}阵营首领专属装备，领取后获得指挥权 /  / {gray}阵营：{aqua}NULL / {gray}当前状态：{yellow}本次 只换装备 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+5 shield | {aqua}Cindercrest 士兵 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}Cindercrest /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+6 netherite_chestplate | {aqua}Cindercrest 队长 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}Cindercrest /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+7 shield | {aqua}LAW 指挥官 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+8 shield | {aqua}LAW 法警 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+9 shield | {aqua}LAW 精锐 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+10 netherite_chestplate | {aqua}LAW 鞘翅矛手 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+11 netherite_chestplate | {aqua}LAW 鞘翅锤手 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+12 shield | {aqua}LAW 高阶法警 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+13 shield | {aqua}Nether Kingdom 入门兵 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}Nether Kingdom /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+14 shield | {aqua}Nether Kingdom 指挥官 / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}Nether Kingdom /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+15 shield | {aqua}NULL 士兵 / {aqua}时期：JamatoP / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+16 shield | {aqua}NULL 士兵 / {aqua}时期：SpokeIsHere / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+17 shield | {aqua}NULL 将军 / {aqua}时期：JamatoP / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+18 shield | {aqua}NULL 将军 / {aqua}时期：SpokeIsHere / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+19 shield | {aqua}NULL 指挥官 / {aqua}时期：JamatoP / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+20 shield | {aqua}NULL 指挥官 / {aqua}时期：SpokeIsHere / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+21 netherite_chestplate | {aqua}Wraith / {aqua}时期：SpokeIsHere / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+22 netherite_chestplate | {aqua}Wraith / {aqua}时期：前 SpokeIsHere / {gray}阵营兵种标准制式装备 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+23 player_head | {gold}4Blaze / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}Nether Kingdom /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+24 player_head | {gold}_________ / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+25 player_head | {gold}_slicee / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}NULL /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+26 player_head | {gold}Boosfer / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+27 player_head | {gold}Deputy_Ace / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+28 player_head | {gold}eggchan / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+29 player_head | {gold}EmberRat / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}Nether Kingdom /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+30 player_head | {gold}FerreMC / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}Nether Kingdom /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+31 player_head | {gold}FlameFrags / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+32 player_head | {gold}Fymada / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+33 player_head | {gold}Horace_Altman / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+34 player_head | {gold}Jaden_MAN / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+35 player_head | {gold}JamatoP / {aqua}时期：被 Spoke 击败 / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+36 player_head | {gold}JumperWho / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+37 player_head | {gold}Leow0ok / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}BAT /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+38 player_head | {gold}LettuceK / {aqua}时期：Cindercrest 小队长 / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}Cindercrest /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+39 player_head | {gold}Lomedy / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+40 player_head | {gold}ManePear / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+41 player_head | {gold}Mapicc / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+42 player_head | {gold}Marlowww / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}Invisible Mafia /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+43 player_head | {gold}MinuteTech / {gray}具名角色专属装备与道具 /  / {gray}阵营：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+44 player_head | {gold}Morr0w / {gray}具名角色专属装备与道具 /  / {gray}阵营：{aqua}LAW /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取装备 / {aqua}▶ {white}右键点击{dark_gray} - {gray}编辑背包 / {light_purple}▶ {white}Shift+右键{dark_gray} - {gray}编辑末影箱
+45 ender_pearl | {aqua}特殊物品 / {gray}首领信物、特殊道具、具名武器与盔甲 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开特殊物品（仅管理员可领）
+46 hopper | {aqua}筛选 / {gray}当前：{aqua}全部 / {gray}当前数量：{white}67 套 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换下一个分类 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换上一个分类
+47 anvil | {yellow}新建 kit / {gray}创建一套空白自建装备并打开编辑 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建并编辑
+48 arrow | {yellow}◀ 上一页 / {gray}页码：{white}1 / 2 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}翻到上一页
+49 paper | {gray}第 1 / 2 页 / {gray}当前页码
+50 spectral_arrow | {yellow}下一页 ▶ / {gray}页码：{white}1 / 2 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}翻到下一页
+52 knowledge_book | {aqua}说明 / {gray}领取会清空背包，NULL 图腾保留在副手 / {gray}设了末影箱会一并替换，没设则不动 / {gray}通用 Bot 使用对应兵种 Kit，自建保留编号
+53 lava_bucket | {aqua}垃圾桶 / {gray}销毁鼠标上的整组物品，不可找回 /  / {gray}销毁信物：{yellow}等同首领死亡（Bot 留下） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}销毁手持物品 / {aqua}▶ {white}右键点击{dark_gray} - {gray}同左键
+## kitEditor KitEditor
+0 netherite_spear | -
+1 ender_pearl x16 | -
+2 wind_charge x64 | -
+3 netherite_sword | {-}Sword of Spoke
+4 mace | -
+5 shield | -
+6 enchanted_golden_apple x32 * | -
+7 firework_rocket x64 | -
+8 elytra | -
+9 black_shulker_box | -
+10 splash_potion | -
+11 splash_potion | -
+12 splash_potion | -
+14 totem_of_undying | -
+15 golden_apple x64 | -
+16 firework_rocket x64 | -
+17 netherite_leggings | -
+18 ender_chest x16 | -
+19 ender_pearl x16 | -
+20 fishing_rod | {-}Mob Orbital
+21 fishing_rod | {-}Ender Pearl Orbital
+23 totem_of_undying | -
+24 experience_bottle x64 * | -
+25 crossbow | -
+26 bow | -
+27 end_stone x64 | -
+28 ender_pearl x16 | -
+29 netherite_pickaxe | -
+30 netherite_axe | -
+31 goat_horn | -
+32 totem_of_undying | -
+33 experience_bottle x64 * | -
+34 firework_rocket x64 | -
+35 arrow x64 | -
+36 netherite_helmet | -
+37 netherite_chestplate | -
+38 netherite_leggings | -
+39 netherite_boots | -
+41 oak_sign | {gray}← 第 5 行 / {gray}头盔 / 胸甲 / 护腿 / 靴子 / 副手 / {gray}第 1 行 = 快捷栏，第 2-4 行 = 背包 / {gray}隐身出兵 / 脱甲需要背包留 5 格（现在空 2 格）
+42 gray_stained_glass_pane | {-} 
+43 gray_stained_glass_pane | {-} 
+44 gray_stained_glass_pane | {-} 
+45 oak_door | {yellow}返回（不保存） / {gray}放弃本次改动并还原背包与装备 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到领取页
+46 armor_stand | {aqua}用我身上的装备 / {gray}替换 kit 全部格子 / {gray}你身上的物品不动
+47 bucket | {gray}清空 / {gray}清空 kit 全部格子
+48 gray_stained_glass_pane | {-} 
+49 gray_stained_glass_pane | {-} 
+50 gray_stained_glass_pane | {-} 
+51 water_bucket | {red}恢复默认 / {gray}撤销背包的修改，换回默认 / {gray}点两次确认，背包也还原
+52 knowledge_book | {aqua}说明 / {gray}仅查看 / {gray}拖入或拖出物品来编辑 / {gray}NULL 图腾不能存入，关闭时退还 / {gray}内置 kit 不能改名或删除
+53 emerald | {green}保存 / {gray}保存当前槽位改动并返回装备列表 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}保存并回到装备列表
+## specialItems SpecialItemsPanel
+0 totem_of_undying * | {-}The Totem of Null / {gray}首领信物；重新领取会解散现有的军队、现有 NULL 图腾失效 /  / {gray}当前状态：{yellow}本次 发新信物 旧信物作废 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+1 shield | - / {gray}Cindercrest 首领信物；重新领取会解散现有的 Cindercrest 军、现有信物失效 /  / {gray}当前状态：{yellow}本次 发 Cindercrest 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+2 shield | - / {gray}LAW 首领信物；重新领取会解散现有的 LAW 军、现有信物失效 /  / {gray}当前状态：{yellow}本次 发 LAW 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+3 shield | - / {gray}下界王国 首领信物；重新领取会解散现有的 下界王国 军、现有信物失效 /  / {gray}当前状态：{yellow}本次 发 下界王国 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+4 fishing_rod | {-}Ender Pearl Orbital / {gray}珍珠投送钓竿：绑定待命编队后右键方块投送 /  / {gray}归属：{aqua}属于 NULL 军（你带着它的信物） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+5 fishing_rod | {-}Mob Orbital / {gray}Mob Orbital：左键设置生物与药水效果，右键方块高空投放 /  / {gray}归属：{aqua}属于 NULL 军（你带着它的信物） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+6 fishing_rod | {-}Stab Shot / {gray}Stab Shot：右键方块呼叫垂直穿刺轨道炮 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+7 fishing_rod | {-}Nuke Shot / {gray}Nuke Shot：右键方块呼叫同心环核爆轨道炮 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+8 fishing_rod | {-}Wolf Cannon / {gray}Wolf Cannon：右键方块投放满配狼群（狼铠 · 力量II / 速度II / 抗火） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+9 goat_horn | - / {gray}NULL 想象号角：召来 _________，可隐身投送待命编队 /  / {gray}归属：{aqua}属于 NULL 军（你带着它的信物） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+10 goat_horn | - / {gray}Cindercrest 呼唤号角：高空空降待命编队（缓降落地，鞘翅除外） /  / {gray}归属：{aqua}属于 Cindercrest 军：使用时要带着 Cindercrest 的有效信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+11 goat_horn | - / {gray}LAW 号角：隐身投送待命编队，落点分散，到位后自己穿甲 /  / {gray}归属：{aqua}属于 LAW 军：使用时要带着 LAW 的有效信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+12 salmon_bucket | - / {gray}离水可生存、免疫常规伤害的成年鲑鱼 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+13 blaze_rod * | {-}PlayerEcho 开发者工具 / {gray}开发者工具，仅管理员可用 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+14 netherite_pickaxe | {-}🔥 / {gray}Netherite Pickaxe · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+15 flint_and_steel | {-}🔥 / {gray}Flint and Steel · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+16 netherite_sword | {-}Chaos / {gray}Netherite Sword · 来自 TheG0DofWar /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+17 netherite_sword | {-}Gladius Ferreus / {gray}Netherite Sword · 来自 FerreMC /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+18 netherite_sword | {-}Karma / {gray}Netherite Sword · 来自 Jaden_MAN /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+19 netherite_sword | {-}Nightrider / {gray}Netherite Sword · 来自 Wemmbu /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+20 netherite_sword | {-}PrinceBlade / {gray}Netherite Sword · 来自 PrinceZam /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+21 netherite_sword | {-}Resolve / {gray}Netherite Sword · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+22 netherite_sword | {-}Sword of Spoke / {gray}Netherite Sword · 来自 null:SpokeIsHere /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+23 netherite_sword | {-}The Flame / {gray}Netherite Sword · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+24 netherite_axe | {-}Inferno / {gray}Netherite Axe · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+25 mace | {-}Crucible / {gray}Mace · 来自 Wemmbu /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+26 mace | {-}Executioner / {gray}Mace · 来自 law:LettuceK /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+27 mace | {-}Gambit / {gray}Mace · 来自 Wemmbu /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+28 mace | {-}Incinerator / {gray}Mace · 来自 Lomedy /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+29 mace | {-}Knightfall / {gray}Mace · 来自 MinuteTech /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+30 mace | {-}Vengeance / {gray}Mace · 来自 _slicee /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+31 mace | {-}🐱 / {gray}Mace · 来自 LettuceK /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+32 netherite_spear | {-}Carbonizer / {gray}Netherite Spear · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+33 netherite_spear | {-}Cremator / {gray}Netherite Spear · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+34 netherite_spear | {-}Knightfang / {gray}Netherite Spear · 来自 MinuteTech /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+35 netherite_spear | {-}Manespear / {gray}Netherite Spear · 来自 ManePear /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+36 trident | {-}Treasure / {gray}Trident · 来自 Jaden_MAN /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+37 bow | {-}Eternity / {gray}Bow · 来自 the_Oroboros /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+38 bow | {-}How did you die to me / {gray}Bow · 来自 eggchan /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+39 bow | {-}Incendiary / {gray}Bow · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+40 crossbow | {-}Pyromania / {gray}Crossbow · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+41 netherite_helmet | {-}ManeMask / {gray}Netherite Helmet · 来自 ManePear /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+42 netherite_helmet | {-}🔥 / {gray}Netherite Helmet · 来自 FlameFrags /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+43 netherite_chestplate | {-}Alt / {gray}Netherite Chestplate · 来自 SpokeIsHere /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+44 netherite_chestplate | {-}PearPlate / {gray}Netherite Chestplate · 来自 ManePear /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+45 oak_door | {yellow}返回装备列表 / {gray}页码：{white}1 / 2 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到装备列表
+50 arrow | {yellow}下一页 / {gray}页码：{white}1 / 2 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}翻到下一页
+## entry EntryPanel
+21 diamond_chestplate | {aqua}装备 Kit / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开装备列表
+23 beacon | {gold}召唤角色 / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开召唤面板
+## summon SummonPanel
+barrier | {gold}全部撤下 / {gray}一键撤下场上所有首领与独立角色 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}撤下全部
+oak_door | {yellow}关闭面板 / {gray}退出召唤界面 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}关闭
+player_head | {aqua}ClownPierce / {gray}下界王国国王 /  / {gray}阵营：{white}下界王国 / {gray}状态：{white}未在场 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在面前召唤 / {aqua}▶ {white}右键点击{dark_gray} - {gray}打开角色子页
+player_head | {aqua}LettuceK / {gray}LAW 阵营首领 /  / {gray}阵营：{white}LAW / {gray}状态：{white}未在场 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在面前召唤 / {aqua}▶ {white}右键点击{dark_gray} - {gray}打开角色子页
+player_head | {aqua}Saparata / {gray}Cindercrest 阵营首领 /  / {gray}阵营：{white}Cindercrest / {gray}状态：{white}未在场 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在面前召唤 / {aqua}▶ {white}右键点击{dark_gray} - {gray}打开角色子页
+player_head | {aqua}SpokeIsHere / {gray}NULL 阵营首领 /  / {gray}阵营：{white}NULL / {gray}状态：{white}未在场 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在面前召唤 / {aqua}▶ {white}右键点击{dark_gray} - {gray}打开角色子页
+player_head | {dark_purple}JamatoP / {gray}NULL 阵营首领 /  / {gray}阵营：{white}NULL / {gray}状态：{white}未在场 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在面前召唤 / {aqua}▶ {white}右键点击{dark_gray} - {gray}打开角色子页
+player_head | {gold}FlameFrags / {gray}独立角色 /  / {gray}阵营：{white}独立 / {gray}状态：{white}未在场 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在面前召唤 / {aqua}▶ {white}右键点击{dark_gray} - {gray}打开角色子页
+player_head | {gold}Wemmbu / {gray}独立角色 /  / {gray}阵营：{white}独立 / {gray}状态：{white}未在场 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在面前召唤 / {aqua}▶ {white}右键点击{dark_gray} - {gray}打开角色子页
+## squadMembers1 SquadPanel
+0 gray_stained_glass_pane | {gray}缺 士兵 / {gray}补兵：{aqua}从士兵池调入 / {gray}池里没有：{aqua}去生成界面补兵 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}从未编队池调入
+1 gray_stained_glass_pane | {gray}缺 士兵 / {gray}补兵：{aqua}从士兵池调入 / {gray}池里没有：{aqua}去生成界面补兵 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}从未编队池调入
+2 gray_stained_glass_pane | {gray}缺 将军 / {gray}补兵：{aqua}从将军池调入 / {gray}池里没有：{aqua}去生成界面补兵 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}从未编队池调入
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+46 shears | {yellow}解散编队 / {gray}成员：{aqua}回到各兵种池 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}解散
+47 compass | {aqua}本队命令 / {gray}范围：{aqua}第 1 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
+49 paper | {white}第 1 / 1 页
+50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
+51 slime_ball | {aqua}合并进… / {gray}目标：{aqua}普通队或模板队 / {gray}不符编制：{aqua}留在原队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择目标队
+52 filled_map | {aqua}看模板 / {gray}仅查看 /  / {gray}将军：{aqua}1 / {gray}士兵：{aqua}2
+53 name_tag | {aqua}编队命名 / {gray}编队：{aqua}第 1 队 / {gray}经验费用：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开铁砧
+## squadMembers2 SquadPanel
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+46 shears | {yellow}解散编队 / {gray}成员：{aqua}回到各兵种池 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}解散
+47 compass | {aqua}本队命令 / {gray}范围：{aqua}第 2 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
+49 paper | {white}第 1 / 1 页
+50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
+51 slime_ball | {aqua}合并进… / {gray}目标：{aqua}普通队或模板队 / {gray}不符编制：{aqua}留在原队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择目标队
+53 name_tag | {aqua}编队命名 / {gray}编队：{aqua}第 2 队 / {gray}经验费用：{white}无 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开铁砧
+## squadAssign SquadPanel
+0 shield | {white}未编队·士兵 / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+1 shield | {white}未编队·将军 / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}黑曜石（将军默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+2 shield | {white}未编队·指挥官 / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+3 netherite_chestplate | {white}未编队·Wraith / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+4 player_head | {white}未编队：_slicee / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}分类：{aqua}人物 / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+5 player_head | {white}未编队：_________ / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}分类：{aqua}人物 / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+6 filled_map | {aqua}第 1 队 / {gray}固定编队成员与当前状态 /  / {gray}分类：{aqua}模板队 / {gray}模板：{aqua}快照模板 / {gray}人数：{aqua}0/3 / {gray}缺额：{aqua}将军 1 / {gray}缺额：{aqua}士兵 2 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+7 emerald | {aqua}＋ 新建队伍 / {gray}类型：{aqua}模板队或普通队 / {gray}空编号：{aqua}26 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到首领面板
+46 player_head | {aqua}队员登记 / {gray}登记的玩家 可被珍珠炮投送 /  / {gray}已登记：{white}0 人 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
+49 paper | {white}第 1 / 1 页
+50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
+51 cartography_table | {aqua}模板设置 / {gray}闲散 Bot 补缺：{white}开 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+## squadCrew SquadPanel
+0 barrier | {gray}没有可邀请的玩家 / {gray}在线、不是 Bot、不是首领的玩家才会列出
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
+49 paper | {white}第 1 / 1 页
+50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
+52 knowledge_book | {aqua}说明 / {gray}仅查看 / {gray}登记即同意被首领用珍珠炮投送 / {gray}队员不指挥 Bot，进 sr_army 后 Bot 不打他 / {gray}本人退出 /playerecho crew leave
+## squadOrders1 LeaderChoices
+0 target | {aqua}交战姿态 / {gray}当前：{aqua}主动交战 / {gray}范围：{aqua}第 1 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+1 iron_pickaxe | {aqua}地形破坏 / {gray}控制该编队的挖掘与放置方块权限 /  / {gray}挖掘：{white}允许{dark_gray} ｜ {gray}放置：{white}允许 / {gray}来源：{aqua}跟随全军 / {gray}范围：{aqua}第 1 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+2 ender_eye | {aqua}预设 / {gray}范围：{aqua}第 1 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+3 totem_of_undying | {gray}滞留图腾 / {gray}这个时期没有滞留图腾 /  / {gray}当前：{aqua}不适用
+9 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## activeTargets LeaderChoices
+0 red_wool | {yellow}地图队伍 / {gray}敌对 / 中立 两选一 / {gray}你名下 1 支军队一起改 /  / {gray}当前：{white}0 个 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}编辑
+1 shield | {yellow}别的军队 / {gray}首领左键点别的军队开战 = 这里设成敌对 / {gray}你名下 1 支军队一起改 /  / {gray}当前：{white}0 支 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}编辑
+2 player_head | {yellow}指定玩家 / {gray}僵尸等敌对怪物永远是敌对 / {gray}没列的是中立：打了我们才还手 / {gray}你名下 1 支军队一起改 /  / {gray}当前：{white}0 名 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}编辑
+3 allay_spawn_egg | {aqua}Allay / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+4 armadillo_spawn_egg | {aqua}Armadillo / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+5 axolotl_spawn_egg | {aqua}Axolotl / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+6 bat_spawn_egg | {aqua}Bat / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+7 bee_spawn_egg | {aqua}Bee / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+8 camel_spawn_egg | {aqua}Camel / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+9 cat_spawn_egg | {aqua}Cat / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+10 cave_spider_spawn_egg | {aqua}Cave Spider / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+11 chicken_spawn_egg | {aqua}Chicken / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+12 cod_spawn_egg | {aqua}Cod / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+13 cow_spawn_egg | {aqua}Cow / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+14 dolphin_spawn_egg | {aqua}Dolphin / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+15 donkey_spawn_egg | {aqua}Donkey / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+16 enderman_spawn_egg | {aqua}Enderman / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+17 fox_spawn_egg | {aqua}Fox / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+18 frog_spawn_egg | {aqua}Frog / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+19 glow_squid_spawn_egg | {aqua}Glow Squid / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+20 goat_spawn_egg | {aqua}Goat / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+21 happy_ghast_spawn_egg | {aqua}Happy Ghast / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+22 horse_spawn_egg | {aqua}Horse / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+23 llama_spawn_egg | {aqua}Llama / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+24 mooshroom_spawn_egg | {aqua}Mooshroom / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+25 mule_spawn_egg | {aqua}Mule / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+26 nautilus_spawn_egg | {aqua}Nautilus / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+27 ocelot_spawn_egg | {aqua}Ocelot / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+28 panda_spawn_egg | {aqua}Panda / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+29 parrot_spawn_egg | {aqua}Parrot / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+30 pig_spawn_egg | {aqua}Pig / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+31 piglin_spawn_egg | {aqua}Piglin / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+32 polar_bear_spawn_egg | {aqua}Polar Bear / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+33 pufferfish_spawn_egg | {aqua}Pufferfish / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+34 rabbit_spawn_egg | {aqua}Rabbit / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+35 salmon_spawn_egg | {aqua}Salmon / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+36 sheep_spawn_egg | {aqua}Sheep / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+37 skeleton_horse_spawn_egg | {aqua}Skeleton Horse / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+38 sniffer_spawn_egg | {aqua}Sniffer / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+39 spider_spawn_egg | {aqua}Spider / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+40 squid_spawn_egg | {aqua}Squid / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+41 strider_spawn_egg | {aqua}Strider / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+42 tadpole_spawn_egg | {aqua}Tadpole / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+43 trader_llama_spawn_egg | {aqua}Trader Llama / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+44 tropical_fish_spawn_egg | {aqua}Tropical Fish / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+46 lime_dye | {yellow}全选 / {yellow}▶ {white}左键点击{dark_gray} - {gray}列出的 46 种全部设为攻击
+47 gray_dye | {yellow}全不选 / {yellow}▶ {white}左键点击{dark_gray} - {gray}列出的种类全部设为忽略
+48 arrow | {yellow}◀ 上一页 / {gray}第 1 / 2 页 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}上一页
+49 paper | {white}第 1 / 2 页
+50 spectral_arrow | {yellow}下一页 ▶ / {gray}第 1 / 2 页 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一页
+## hostilityARMY LeaderChoices
+0 barrier | {gray}没有可设的项
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## hostilityTEAM LeaderChoices
+0 barrier | {gray}没有可设的项
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## hostilityPLAYER LeaderChoices
+0 barrier | {gray}没有可设的项
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## hostilityMOB LeaderChoices
+0 barrier | {gray}没有可设的项
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## pearlRods LeaderChoices
+0 black_shulker_box | {aqua}Black Shulker Box / {gray}位置：{aqua}物品栏第10格 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开选竿
+1 fishing_rod | {aqua}Ender Pearl Orbital / {gray}绑定后 剩余4/64，投送一次即损坏 /  / {gray}位置：{aqua}物品栏第22格 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择待命编队
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
+49 paper | {white}第 1 / 1 页
+50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
+## orbitalMain InventoryMenu
+## orbitalRods LeaderChoices
+0 fishing_rod | {aqua}Mob Orbital / {gray}位置：{aqua}物品栏第21格 / {gray}生物：{aqua}未设置 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}设置这根竿
+45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+## orbitalSpecies InventoryMenu
+## orbitalPotions InventoryMenu
+## recovery LeaderChoices
+45 oak_door | {yellow}返回 / {gray}本页改动不记 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
+53 chest | {green}回收 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回收所选角色的旧装备并回到首领面板

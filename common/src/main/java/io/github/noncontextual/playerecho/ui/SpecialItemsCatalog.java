@@ -1,0 +1,188 @@
+package io.github.noncontextual.playerecho.ui;
+
+import io.github.noncontextual.playerecho.army.LeaderArmy;
+import io.github.noncontextual.playerecho.army.Tokens;
+import io.github.noncontextual.playerecho.kits.FactionDefs;
+import io.github.noncontextual.playerecho.kits.KitEras;
+import io.github.noncontextual.playerecho.kits.KitIds;
+import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.SpokeSupplies;
+import io.github.noncontextual.playerecho.world.SupplyMarks;
+import io.github.noncontextual.playerecho.weapons.MobOrbital;
+import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
+import io.github.noncontextual.playerecho.weapons.WolfCannon;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
+
+/** Templates belong to this panel/server registry, never a static cross-world stack cache. */
+public final class SpecialItemsCatalog {
+    /**
+     * icon = 领到手的真实外观（标题按它原样显示，作者 11-05）；note = 标题下一行说明。
+     * token = 这一格是哪支军队的信物（别的格为 null）：信物不走 issue，走 Tokens.claim——这一格就是「带着的人明确要求重发」的手势
+     *（作者 11-15 补充 1；design/army_model.md §2.3）
+     */
+    public record Entry(String note, ItemStack icon, Supplier<ItemStack> issue, boolean unique, String token) {
+        Entry(String note, ItemStack icon, Supplier<ItemStack> issue, boolean unique) {
+            this(note, icon, issue, unique, null);
+        }
+    }
+
+    /** 面板分区：0=首领信物，1=特殊道具，2=武器，3=盔甲 */
+    public static final int CAT_TOKEN = 0, CAT_UTILITY = 1, CAT_WEAPON = 2, CAT_ARMOR = 3;
+
+    private record Named(String source, ItemStack stack) {}
+    private SpecialItemsCatalog() {}
+
+    public static List<Entry> build(MinecraftServer server) {
+        var errors = new ArrayList<>(Kits.characterParseErrors(server));
+        errors.addAll(Kits.factionParseErrors(server));
+        if (!errors.isEmpty()) throw new IllegalStateException("默认特殊物品解析失败：" + errors);
+
+        List<Entry> tokens = new ArrayList<>();
+        List<Entry> utilities = new ArrayList<>();
+        List<Entry> weapons = new ArrayList<>();
+        List<Entry> armor = new ArrayList<>();
+
+        // 1. 首领信物（NULL 固定在 0 号位，其余阵营按注册顺序紧随其后）
+        tokens.add(new Entry("首领信物；重新领取会解散现有的军队、原有首领信物失效",
+                Tokens.preview(server), () -> ItemStack.EMPTY, true, LeaderArmy.ROOT_KEYED));
+        List<Entry> factionHorns = new ArrayList<>();
+        for (String faction : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds()) {
+            if (LeaderArmy.ROOT_KEYED.equals(faction)) continue;
+            String label = LeaderArmy.labelOf(faction);
+            tokens.add(new Entry(label + " 首领信物；重新领取会解散现有的 " + label + " 军、现有信物失效",
+                    Tokens.preview(server, faction), () -> ItemStack.EMPTY, true, faction));
+            if (FactionDefs.horn(faction) != FactionDefs.DREAM) {
+                FactionDefs.HornDef h = FactionDefs.horn(faction);
+                String desc = h.airdrop()
+                        ? label + " " + h.label() + "：高空空降待命编队（缓降落地，鞘翅除外）"
+                        : label + " 号角：隐身投送待命编队，落点分散，到位后自己穿甲";
+                factionHorns.add(new Entry(desc, SpokeSupplies.horn(faction), () -> SpokeSupplies.horn(faction), false));
+            }
+        }
+
+        // 2. 特殊道具（钓竿/轨道炮类 -> 号角类 -> 其他功能道具）
+        utilities.add(new Entry("珍珠投送钓竿：绑定待命编队后右键方块投送", SpokeSupplies.rod(), SpokeSupplies::rod, false));
+        utilities.add(new Entry("Mob Orbital：左键设置生物与药水效果，右键方块高空投放", MobOrbital.rod(), MobOrbital::rod, false));
+        utilities.add(new Entry("Stab Shot：右键方块呼叫垂直穿刺轨道炮", OrbitalCannon.rod(OrbitalCannon.STAB), () -> OrbitalCannon.rod(OrbitalCannon.STAB), false));
+        utilities.add(new Entry("Nuke Shot：右键方块呼叫同心环核爆轨道炮", OrbitalCannon.rod(OrbitalCannon.NUKE), () -> OrbitalCannon.rod(OrbitalCannon.NUKE), false));
+        utilities.add(new Entry("Wolf Cannon：右键方块投放满配狼群（狼铠 · 力量II / 速度II / 抗火）", WolfCannon.rod(WolfCannon.DEFAULT_COUNT), () -> WolfCannon.rod(WolfCannon.DEFAULT_COUNT), false));
+        utilities.add(new Entry("NULL 想象号角：召来 _________，可隐身投送待命编队", SpokeSupplies.horn(), SpokeSupplies::horn, false));
+        utilities.addAll(factionHorns);
+        utilities.add(new Entry("离水可生存、免疫常规伤害的成年鲑鱼", SpokeSupplies.fish(), SpokeSupplies::fish, false));
+        utilities.add(new Entry("开发者工具，仅管理员可用", DevTools.tool(), DevTools::tool, false));
+
+        // 3. 默认具名特殊物品：按 特殊道具 / 武器 / 盔甲 分类，每类内再按细分类别（剑/斧/锤/矛/弓，头/胸/腿/脚/鞘翅/盾）与名称排序
+        List<Named> named = new ArrayList<>();
+        for (String id : Kits.builtinIds(server)) {
+            if (KitEras.has(id)) continue; // SPECIAL1212
+            var defaults = Kits.builtinDefault(server, id);
+            if (defaults == null) throw new IllegalStateException("缺少默认 Kit：" + id);
+            collect(named, id, defaults);
+            collect(named, id, Kits.builtinEnder(server, id));
+        }
+        if (named.isEmpty()) throw new IllegalStateException("未读到默认具名特殊物品");
+
+        Comparator<Named> byTypeThenName = Comparator
+                .comparingInt((Named n) -> subOrder(itemId(n.stack())))
+                .thenComparing(n -> n.stack().getHoverName().getString().toLowerCase(Locale.ROOT))
+                .thenComparing(Named::source);
+
+        List<Named> namedUtil = new ArrayList<>();
+        List<Named> namedWeapon = new ArrayList<>();
+        List<Named> namedArmor = new ArrayList<>();
+        for (Named n : named) {
+            int cat = category(itemId(n.stack()));
+            if (cat == CAT_WEAPON) namedWeapon.add(n);
+            else if (cat == CAT_ARMOR) namedArmor.add(n);
+            else namedUtil.add(n);
+        }
+        namedUtil.sort(byTypeThenName);
+        namedWeapon.sort(byTypeThenName);
+        namedArmor.sort(byTypeThenName);
+
+        for (Named n : namedUtil) utilities.add(toEntry(n));
+        for (Named n : namedWeapon) weapons.add(toEntry(n));
+        for (Named n : namedArmor) armor.add(toEntry(n));
+
+        List<Entry> entries = new ArrayList<>(tokens.size() + utilities.size() + weapons.size() + armor.size());
+        entries.addAll(tokens);
+        entries.addAll(utilities);
+        entries.addAll(weapons);
+        entries.addAll(armor);
+        return List.copyOf(entries);
+    }
+
+    private static Entry toEntry(Named item) {
+        String note = item.stack().getItem().getName().getString() + " · 来自 " + item.source().replace(KitIds.PERSON, "");
+        return new Entry(note, item.stack().copy(), () -> item.stack().copy(), false);
+    }
+
+    private static String itemId(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+    }
+
+    /** 按物品路径归类：武器 / 盔甲 / 其余归入特殊道具 */
+    public static int category(String path) {
+        if (path == null) return CAT_UTILITY;
+        if (path.endsWith("_sword") || path.endsWith("_axe") || "mace".equals(path)
+                || "trident".equals(path) || path.endsWith("_spear") || "bow".equals(path) || "crossbow".equals(path)) {
+            return CAT_WEAPON;
+        }
+        if (path.endsWith("_helmet") || path.endsWith("_chestplate") || path.endsWith("_leggings")
+                || path.endsWith("_boots") || "elytra".equals(path) || "shield".equals(path)) {
+            return CAT_ARMOR;
+        }
+        return CAT_UTILITY;
+    }
+
+    /** 同栏目内按细分类别排序：武器=剑/斧/锤/矛与三叉戟/弓/弩；盔甲=头/胸/腿/脚/鞘翅/盾；道具=镐/铲/锄/钓竿/号角/其余 */
+    public static int subOrder(String path) {
+        if (path == null) return 99;
+        // 武器
+        if (path.endsWith("_sword")) return 10;
+        if (path.endsWith("_axe")) return 20;
+        if ("mace".equals(path)) return 30;
+        if ("trident".equals(path) || path.endsWith("_spear")) return 40;
+        if ("bow".equals(path)) return 50;
+        if ("crossbow".equals(path)) return 60;
+        // 盔甲与防具
+        if (path.endsWith("_helmet")) return 10;
+        if (path.endsWith("_chestplate")) return 20;
+        if (path.endsWith("_leggings")) return 30;
+        if (path.endsWith("_boots")) return 40;
+        if ("elytra".equals(path)) return 50;
+        if ("shield".equals(path)) return 60;
+        // 特殊道具细分
+        if (path.endsWith("_pickaxe")) return 10;
+        if (path.endsWith("_shovel")) return 20;
+        if (path.endsWith("_hoe")) return 30;
+        if ("fishing_rod".equals(path)) return 40;
+        if ("goat_horn".equals(path)) return 50;
+        if ("totem_of_undying".equals(path)) return 60;
+        return 90;
+    }
+
+    private static void collect(List<Named> out, String source, List<ItemStack> stacks) {
+        if (stacks == null) return;
+        for (var stack : stacks) {
+            if (SupplyMarks.box(stack)) {
+                collect(out, source, SupplyMarks.boxContentsCopy(stack));
+                continue;
+            }
+            if (stack.isEmpty() || !stack.has(DataComponents.CUSTOM_NAME) || stack.is(Items.PLAYER_HEAD)
+                    || SpecialItemText.marked(stack)) continue;
+            if (out.stream().anyMatch(old -> ItemStack.isSameItemSameComponents(old.stack(), stack))) continue;
+            out.add(new Named(source, stack.copyWithCount(1)));
+        }
+    }
+}

@@ -1,0 +1,40 @@
+{
+  "atom": "pearlThrow",
+  "note": "mace.json 的 \"pearlThrow.<键>\" 各档参数（vexbot_mpr_1116 批 1 拆出；加载时并回 mace 表同一档，读者照旧按前缀键读）",
+  "tiers": {
+    "0": {
+      "aimSd": 4.0,
+      "settle": {
+        "dist": "uniform",
+        "lo": 0,
+        "hi": 2,
+        "int": true
+      }
+    },
+    "1": {
+      "aimSd": 2.5,
+      "settle": {
+        "dist": "uniform",
+        "lo": 0,
+        "hi": 2,
+        "int": true
+      }
+    },
+    "2": {
+      "aimSd": 1.5,
+      "settle": {
+        "dist": "uniform",
+        "lo": 0,
+        "hi": 2,
+        "int": true
+      }
+    },
+    "3": {
+      "aimSd": 0.3,
+      "settle": {
+        "dist": "fixed",
+        "v": 0
+      }
+    }
+  }
+}

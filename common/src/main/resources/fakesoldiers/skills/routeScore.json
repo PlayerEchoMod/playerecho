@@ -1,0 +1,57 @@
+{
+  "id": "routeScore", "purposes": ["TRAVEL"], "channels": ["MOVE_PLANAR"], "maxTier": 3,
+  "tiers": {
+    "0": { "status": "档并入用时与失手（means.tierTime、risk.*.pFail[档]）" },
+    "1": { "status": "同上" },
+    "2": { "status": "同上" },
+    "3": { "status": "档 3：用时系数 1、失手概率取 pFail[3]" }
+  },
+  "family": {
+    "WALK": 0, "BUILD": 0, "DIG": 0, "PEARL": 0, "WIND": 0, "ELYTRA": 112, "BUCKET": 0, "SWIM": 0, "GATE": 0,
+    "status": "手段族偏移（tick 当量，movement_fit_o11 §2.7 修订 M3）：ELYTRA 112 = 11-21 按 M6 的鞘翅 T（Primitives.elytra）重拟：候选与 T / R / keep 取 Java 打分在作者地形上的影子特征（knockout 1 种子 / 格的首个决策），选择取作者该格首选，U = −(T + R + keep) + off·[ELYTRA 族]，logit 极大似然 off = 112、温度 120，按格 bootstrap 90% [14, ≥300]，n = 22 格（作者首选在打分候选里的格）；argmax 命中对 off 很平（−80..300 都是 10 / 22，0 时 8 / 22，旧值 93 时 9 / 22），识别很弱。旧值 93 是按旧 T（105 + 距离 / 3.3，作者用时直线）拟的（o11_stage_c_1120 §4.2）。其余 0 = 未拟合"
+  },
+  "kPerFamily": 3,
+  "risk": {
+    "EDIT_PATH":    { "pFail": [0.03, 0.01, 0.003, 0], "lossTicks": 200 },
+    "PEARL":        { "pFail": [0.15, 0.08, 0.03, 0.01], "lossTicks": 60 },
+    "WIND_PEARL":   { "pFail": [0.25, 0.12, 0.05, 0.02], "lossTicks": 80 },
+    "ELYTRA":       { "pFail": [0.10, 0.05, 0.02, 0.01], "lossTicks": 100 },
+    "WIND_GLIDE":   { "pFail": [0.10, 0.05, 0.02, 0.01], "lossTicks": 100 },
+    "BUILD_GLIDE":  { "pFail": [0.10, 0.05, 0.02, 0.01], "lossTicks": 100 },
+    "WIND_JUMP":    { "pFail": [0.20, 0.10, 0.04, 0.01], "lossTicks": 40 },
+    "WATER_BUCKET": { "pFail": [0.30, 0.15, 0.05, 0.01], "lossTicks": 0 },
+    "status": "物理风险 R = P(失手 | 手段, 档) × 损失（tick），按档表算，不从作者偏好拟合（§2.7 修订 M3）。EDIT_PATH 的 pFail = Moves.slipForTier 的档值（档 3 = 0），按每块悬空计、损失 = Moves.RISK_TICKS 200；WATER_BUCKET 的损失按落差现算（超出 fallSafe 的格 × hpTicks）。其余 pFail / lossTicks：AI 助手 11-20 初值，待 O11 拟合 / 实测（重试折 tick）"
+  },
+  "keep": {
+    "pearl": 20,
+    "hpSlope": 3,
+    "follow": 2.5,
+    "valueStatus": "12-10（design/pearl_cost_1210.md）：keep 每颗 = pearl × ItemValue.marginal(珍珠, 扔后剩几颗) × 用途系数 × 血量项；pearl 的单位改成 tick / 价值单位。20 × 剩 16 颗时的边际 1.51 = 30.2，跟随 / 旅行在 16 颗时与改前 30 同价；剩 7 颗 3.08、剩 ≤ 5 颗 4（封顶），剩 48 颗 0.54",
+    "status": "珍珠「留作脱身」的机会代价（作者 11-20，movement_fit_o11 §9.6：脱身 > 追敌 > 跟随，血越少越贵）：keep = pearl × RouteParams.keepWeight(用途) × (1 + hpSlope × (1 − hp / maxHp))，每颗珍珠；用途系数表在 RouteParams（B3-2，脱身 0 / 追敌 0.5 / 跟随 1，与 11-20 的 0 / 15 / 30 同值；12-10 珍珠的用途系数改由 Tuning.weight 给：跟随群体值 keep.follow 2.5、每兵另抽 habits.keepFollow / keepChase；风弹仍读 RouteParams 这张表，design/pearl_cost_1210.md）。数值 AI 助手 11-20 初值，待 O11 拟合。注：§2.7 修订要求先去掉分道具代价，这一项是作者裁决保留，是否进 U 待 AI 助手定"
+  },
+  "means": {
+    "walkDetour": 1.3,
+    "placeBridge": 8, "placePillar": 10, "breakTicks": 4,
+    "pearlAim": 10, "pearlHp": 5, "hpTicks": 10,
+    "elytraBase": 4, "elytraSpeed": 1.6, "elytraClimb": 5, "rocketRange": 40,
+    "glideBase": 75, "glideSpeed": 2.0, "edgeGlideRatio": 8, "edgeReach": 6,
+    "windJumpTicks": 13, "windPearlDelta": 1, "pillarGlideMax": 10,
+    "bucketTicks": 10, "fallSafe": 3,
+    "tierTime": 0.15,
+    "status": "placeBridge 8 / placePillar 10：作者 10-29 录像逐块放 6–9 tick（n = 5）、垫高 8–12 tick（n = 7），movement_fit_o11 §1.1。hpTicks 10 = Moves.RISK_TICKS 200 / 20 HP。pearlHp 5 = 原版珍珠落地伤害。鞘翅（Primitives.elytra）= elytraBase + 水平 / elytraSpeed + 往上格数 × elytraClimb，是兵的执行用时（M6 11-20，预测 T 对实测 T）：原 105 + 距离 / 3.3（作者用时直线，stage C §4.1，n = 4）在 M0 knockout 上平地 #1 / #5 / #8 实测 / 预测 0.27–0.30（实测约 34 tick / 45–53 格），上台 #3（+5）/ #10（+6）1.60–1.65（实测约 182 tick / 25–31 格），每地 n 4–6；elytraSpeed 1.6 = 原版烟花推进巡航约 1.6 格 / tick，elytraBase 4 = 平地实测减巡航，elytraClimb 5 = 两个上台地（#3 +5 / 水平 31、#10 +6 / 25）的余量 / 高差，11-21 O11-KO-1 改爬升后 knockout 种子 31 / 32 的 FLIGHT_CHOICE 实测中位 #3 50.5 tick（n = 12）、#10 48（n = 11），减 elytraBase + 水平 / elytraSpeed 后 #3 5.4、#10 4.7（docs/research/o11_ko_fix_1121.md；原 29 是改前一发三级烟花竖直冲 70 格的慢飞），往下无数据不计。注意 family.ELYTRA 93 是按旧 T 拟的，换口径后要重拟。windJumpTicks 13 = 作者 #12 d150 no_elytra 风弹出手到空中扔珍珠的间隔 13 / 13 / 13 / 13 tick（n = 4，录像 2026-11-20T09_14_59 t 22408–22421 等）；windPearlDelta 1 = 峰高取 Ballistics.windJumpPeak(1) 9.09 格，对上同 4 趟出手时脚离地 7.8 / 9.3 / 9.2 / 9.3 格。walkDetour、breakTicks、pearlAim、rocketRange、glide*、edge*、pillarGlideMax、bucketTicks、tierTime：AI 助手 11-20 初值，待 O11 拟合。fallSafe = pursue.json maxFall 的同义值（M1 RouteParams 落地后改读那里）"
+  },
+  "habits": {
+    "WALK":   {"dist": "normal", "mu": 0, "sd": 15},
+    "BUILD":  {"dist": "normal", "mu": 0, "sd": 15},
+    "DIG":    {"dist": "normal", "mu": 0, "sd": 15},
+    "PEARL":  {"dist": "normal", "mu": 0, "sd": 15},
+    "WIND":   {"dist": "normal", "mu": 0, "sd": 15},
+    "ELYTRA": {"dist": "normal", "mu": 0, "sd": 15},
+    "BUCKET": {"dist": "normal", "mu": 0, "sd": 15},
+    "SWIM":   {"dist": "normal", "mu": 0, "sd": 15},
+    "keepFollow": {"dist": "lognormal", "median": 2.5, "sigma": 0.2, "lo": 1.5, "hi": 4},
+    "keepChase": {"dist": "lognormal", "median": 0.25, "sigma": 0.25, "lo": 0.15, "hi": 0.5}
+  },
+  "note": "O11 选路打分（movement_fit_o11 §2.7 修订 M2 / M3）：U = −T − R − keep + family[族] + 每兵族偏移；先选族（族值 = 族内最好变体，每族最多 kPerFamily 个变体），再选变体；只对胜出者做精确可行性，失败换下一个。habits = 每兵出生时抽定的族偏移（tick，RouteDraw 抽进 route.<族>），sd 15 为 AI 助手 11-20 初值。只在 -Dplayerecho.routeShadow=true 时被影子模式读，不改行为",
+  "evidence": "docs/research/o11_stage_c_1120.md §4；docs/design/movement_fit_o11.md §2.7、§3、§9", "status": "影子模式（11-20）：只记日志"
+}

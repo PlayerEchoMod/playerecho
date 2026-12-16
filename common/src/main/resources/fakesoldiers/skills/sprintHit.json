@@ -1,0 +1,17 @@
+{
+  "id": "sprintHit", "purposes": ["ATTACK"], "channels": ["MOVE_PLANAR", "SPRINT", "MOUSE_L", "HOTBAR"], "maxTier": 3, "keyAtoms": ["sprintReset"],
+  "tier0Fallback": "plainHit",
+  "shared": { "wtapTicks": 3, "status": "各档共用（tier_table_mapping 协调者裁决 #7，0.8.3 第 6b 步从 共用段搬出）：出手前最多按住 W + 疾跑 3 tick（原 BotUnit.WTAP_TICKS）" },
+  "tiers": {
+    "0": null,
+    "1": { "method": "wtap", "knockBackOff": 0, "knockPressCharge": 2, "resprintMedianTicks": 8, "timingErrTicks": 3, "noResprint": 0, "status": "外推，待测" },
+    "2": { "method": "wtap", "knockBackOff": 0, "knockPressCharge": 2, "resprintMedianTicks": 4,
+      "habitMedianTicks": 8,
+      "resprintEvidence": "作者 11-17 裁决：档 2 = 11-11 mcbi.top 服务器剑斗作者 3–5 tick 续上（docs/research/sword_duel_1111.md），中位取 4；陪练分布（n = 282，中位 8）下放到档 1；habitMedianTicks = 习惯分布自身的中位，缩放基准", "timingErrTicks": 1, "noResprint": 0, "evidence": "作者空手分布，中位 8 tick（n = 282）",
+           "status": "待确认（sprint 标志启发式未校准）；0.7.9 part 4 起作者分布 = 档 2（原 10 / 2 外推作废）" },
+    "3": { "method": "wtap", "knockBackOff": 1, "knockPressCharge": 0.9, "resprintRule": "beforeNextHit", "resprintMedianTicks": 4, "resprintMedianNote": "作者 11-17 档 2 改 4 后，档 3 不比档 2 慢：同取 4，另有下一击前截线", "timingErrTicks": 0, "noResprint": 0, "status": "完美体（0.8.0 part 3）：规则不是钉值——保证在下一击之前恢复疾跑，恢复 tick 由每兵习惯抽（钉值会复现 legacy 2 tick 尖峰）；挂 共用段、代码暂不读" }
+  },
+  "noResprint": { "evidence": "research/sword_duel_1111.md / design/sword_realism.md §1：不带疾跑的平砍 / 横扫占命中，赢作者的强对手 5–12%、作者 40%、输给作者的 25–71%", "status": "拟真 R3（AI 助手代定，作者 11-12 定的档与真人对应：档 3 ≈ Dryshoe_ / Kissykat10、档 2 ≈ 作者、档 1 ≈ NEFGR / KaiYin_）：疾跑一击这一下不等疾跑续上、冷却到了就出手的概率（SprintHit.noResprintP，按 tier.sprintReset 插值）。目标是命中里「不带疾跑的平砍」份额 档 3 约 10%、档 2 约 35%、档 1 约 55%（± 10 个百分点，合并测试轮量）；档 3 写 0：验过的档 3 不动，它的 10% 来自还手 / 地面出手等本来就不等疾跑的出手；档 2 / 1 的概率是起点，按合并测试轮的磁带调" },
+  "knockEdge": { "status": "design/sword_edge.md §3（设计方 11-12 选 A + C，档 3；门控按 tier.sprintReset 的整数档）：knockBackOff = 击退流等冷却（due > 0）时对手压上来就沿连线直线后退、不横移（1 = 会）；knockPressCharge = 被压进 edge − 0.4 以内、蓄力 ≥ 这个值就不再等出手时刻 / 续疾跑 / 边缘，准星对上就出手（≥ 1 = 不会）。档 1 / 2 照旧" },
+  "evidence": "SKILLS §7.2 S 表", "status": "外推，待测"
+}

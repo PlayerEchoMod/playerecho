@@ -1,0 +1,8 @@
+{
+  "_doc": "昵称规则表（design/player_layer_1213.md §2b，作者 12-13「兵种玩家的昵称值得考虑，得完善昵称层」「都用函数，而不用数量」）。id → 生成器 gen + 参数，参数是 brain/data/DistJson 函数。gen：chars = 从 chars 里逐字抽，长度 length，underscoreRate = 每个字符换成下划线的概率；letters = ____X____ 指挥官字母（26 个名额，用完拒绝）；pool = 从名字池抽，names 写 \"@wraith\"（faction_kits.json roles 里 Wraith 的名字池）或 categorical 名字池 {\"dist\": \"categorical\", \"p\": {名字: 权重}}，按权重抽，抽满池大小次后加数字后缀；smp = names_smp.json 的造词规律。兵种行 naming 与玩家的起名规则都引用这里的 id；不认识的 id 按 alnum。",
+  "alnum": {"gen": "chars", "chars": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", "length": {"dist": "uniform", "lo": 10, "hi": 13, "int": true}},
+  "underscored": {"gen": "chars", "chars": "abcdefghijklmnopqrstuvwxyz0123456789", "length": {"dist": "uniform", "lo": 10, "hi": 12, "int": true}, "underscoreRate": {"dist": "bernoulli", "p": 0.4}},
+  "letters": {"gen": "letters"},
+  "pool": {"gen": "pool", "names": "@wraith"},
+  "smp": {"gen": "smp"}
+}

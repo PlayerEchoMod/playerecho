@@ -1,0 +1,11 @@
+{
+  "id": "kbDisplacement", "purposes": ["ATTACK"], "channels": ["MOUSE_L", "MOUSE_R", "HOTBAR", "LOOK"],
+  "maxTier": 3, "tierShift": -1,
+  "tiers": {
+    "0": null,
+    "1": { "method": "flickRandomSide", "maxDeg": 10, "status": "设计值" },
+    "2": { "method": "flickWithStrafe", "maxDeg": 20, "status": "设计值" },
+    "3": { "method": "flickWithStrafe", "maxDeg": 30, "status": "设计值；选角按最优方向、上限 30°（原注“不超过 B1 转头上限 32° / tick”作废：aim.json 自 §14-1 起没有每 tick 硬上限）" }
+  },
+  "evidence": "techniques #44（exp#48，I16）：服务端击退方向取攻击者 getYaw（上一个移动包），攻击包不带朝向（PlayerEntity.knockbackTarget，javap 核对）", "status": "设计值"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "pCrit", "purposes": ["ATTACK"], "channels": ["MOVE_PLANAR", "SPRINT", "MOUSE_L", "MOUSE_R", "HOTBAR", "LOOK"],
+  "maxTier": 3, "tierShift": -1,
+  "shared": { "counter.maxHold": 2 },
+  "tiers": {
+    "0": null,
+    "1": null,
+    "2": { "method": "borrow", "react": {"dist": "uniform", "lo": 0, "hi": 2, "int": true}, "status": "设计值：借力暴击" },
+    "3": { "method": "borrowCounter", "react": {"dist": "fixed", "v": 0}, "status": "完美体（0.8.0 part 3）：第一个下落 tick 出手（相对已预判的受击，不是 0 tick 反应）；counter.maxHold 2（sword_092 D3，AI 助手代定）：反击等落地时蓄满、够得着、准星对上连续 2 tick 仍未落地，第 3 tick 直接出手" }
+  },
+  "note": "后撤暴击、回身暴击、P-crit 反打只有名字没有时间线（verified_melee 原文不在仓库），不实现；无击退暴击被核验判为夸大",
+  "evidence": "techniques #25（verified_melee #25–#28）；地面受击 vy = min(0.4, vy/2 + 0.4)，暴击要求服务端非疾跑（PlayerEntity.isCriticalHit，javap 核对）", "status": "设计值"
+}

@@ -1,0 +1,26 @@
+{
+  "id": "tridentThrow",
+  "purposes": ["ATTACK"],
+  "channels": ["HOTBAR", "LOOK", "MOUSE_L", "MOUSE_R", "MOVE_PLANAR", "SPRINT"],
+  "evidence": "docs/design/pvp_riptide_mace_cart.md",
+  "status": "首次标定",
+  "maxTier": 3,
+  "shared": {
+    "weight": 1.3,
+    "minRange": 4,
+    "maxRange": 24,
+    "rangeRamp": 4,
+    "oneWayFactor": 0.3,
+    "shieldFactor": 0.25,
+    "bodyAim": 0.62,
+    "inputLag": 1,
+    "timeout": 55,
+    "cooldown": {"dist": "exgauss", "mu": 38, "sigma": 6, "tau": 9, "lo": 30, "hi": 75, "int": true}
+  },
+  "tiers": {
+    "0": null,
+    "1": {"aimTolerance": 1.2, "chargeExtra": {"dist": "uniform", "lo": 4, "hi": 8, "int": true}},
+    "2": {"aimTolerance": 0.9, "chargeExtra": {"dist": "uniform", "lo": 2, "hi": 5, "int": true}},
+    "3": {"aimTolerance": 0.6, "chargeExtra": {"dist": "uniform", "lo": 0, "hi": 3, "int": true}}
+  }
+}
