@@ -74,6 +74,7 @@ public final class MaceAir {
     private Listener listener = (w, s) -> {};
     private Lift lift;
     private Phase phase = Phase.RECOVER;
+    private Status recoveryResult = Status.SUCCESS;
     private boolean elytraDescent, glideOff, cancelled, redive;
     private int redives;
     private long started;
@@ -353,6 +354,21 @@ public final class MaceAir {
         return beginFromGlide(r,c);
     }
 
+    /** 失视高空索敌拉升：走标准 ELYTRA 烟花陡升 → 顶点切甲向下扫视，发现目标无缝衔接下砸。 */
+    SkillRun beginRecon(Skill owner, SkillContext c) {
+        Snapshot s = c.snap;
+        SkillRun r = new SkillRun(owner, Purpose.HEIGHT, Band.MAIN, c.regOrder, s.tick, s.situation);
+        lift = Lift.ELYTRA;
+        glideOff = cancelled = redive = false;
+        redives = 0;
+        started = s.tick;
+        phase = Phase.LIFT;
+        elytraDescent = true;
+        elytra.beginRecon(c);
+        listener.event("lift recon", s);
+        return r;
+    }
+
     /** Net creates this owner before arbitration but starts the macro only after native acceptance. */
     SkillRun beginFromGlide(SkillRun r,SkillContext c) {
         Snapshot s=c.snap;
@@ -381,10 +397,18 @@ public final class MaceAir {
     }
 
     /** A committed receiver whose latest context changed still owns safe recovery. */
-    void beginRecovery(SkillContext c){
-        started=c.snap.tick;cancelled=false;elytra.stopFireworkRequests();
-        recovery.begin(c,c.habit.required("recover.minDamage"));phase=Phase.RECOVER;
-        listener.event("recover",c.snap);
+    void beginRecovery(SkillContext c) {
+        started = c.snap.tick;
+        cancelled = false;
+        beginRecovery(c, Status.SUCCESS);
+    }
+
+    private void beginRecovery(SkillContext c, Status result) {
+        recoveryResult = result;
+        elytra.stopFireworkRequests();
+        recovery.begin(c, c.habit.required("recover.minDamage"));
+        phase = Phase.RECOVER;
+        listener.event("recover", c.snap);
     }
 
     /** 起飞前可让出；离地之后到落地不可打断（空中步骤，中止 = 跑落地保护） */
@@ -429,7 +453,7 @@ public final class MaceAir {
             case AIM -> aim(r, c, out);
             case STRIKE -> strikePhase(r, c, out);
             case ESCAPE -> escapePhase(r, c, out);
-            case RECOVER -> recovery.tick(r, c, out) ? Status.SUCCESS : Status.RUNNING;
+            case RECOVER -> recover(c, r, out);
         };
     }
 
@@ -603,12 +627,11 @@ public final class MaceAir {
 
     private Status recover(SkillContext c, SkillRun r, IntentSink out) {
         if (phase != Phase.RECOVER) {
-            elytra.stopFireworkRequests();
-            recovery.begin(c, c.habit.required("recover.minDamage"));
-            phase = Phase.RECOVER;
-            listener.event("recover", c.snap);
+            // 首次拉升被打断时仍要先安全落地。连砸重回 LIFT 时已经完成了首次拉升。
+            boolean abortedLift = phase == Phase.LIFT && redives == 0;
+            beginRecovery(c, abortedLift ? Status.FAILURE : Status.SUCCESS);
         }
-        return recovery.tick(r, c, out) ? Status.SUCCESS : Status.RUNNING;
+        return recovery.tick(r, c, out) ? recoveryResult : Status.RUNNING;
     }
 
     /** EngageSlot 的候选：一种拉升方法挂到这一个控制器上 */

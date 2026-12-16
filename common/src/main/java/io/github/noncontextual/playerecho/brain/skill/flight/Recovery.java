@@ -204,6 +204,9 @@ public final class Recovery {
             MaceKit.keys(r, out, 0, 0, false, false);
             return false;
         }
+        if (!s.self.gliding && (s.target() == null || !s.target().visible) && s.self.pitch > Ballistics.SETTLE_PITCH)
+            MaceKit.look(r, out, io.github.noncontextual.playerecho.brain.core.Aim.steady(
+                    MaceKit.along(s, s.self.yaw, Ballistics.SETTLE_PITCH)));
         if (!m.wearingElytra) {
             // 穿上：选鞘翅格右键（胸甲换到这一格）
             if (m.elytraHotbar < 0 || !m.elytraUsable) {

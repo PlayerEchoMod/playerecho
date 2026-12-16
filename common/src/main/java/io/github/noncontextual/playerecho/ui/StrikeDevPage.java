@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
+import io.github.noncontextual.playerecho.brain.assign.Repertoire;
 import io.github.noncontextual.playerecho.army.BotJoinLines;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
@@ -39,7 +40,7 @@ final class StrikeDevPage extends StrikePanel {
             case DIFFICULTY -> { return switchTo(View.DIFFICULTY); }
             case EXPLOSION -> { return switchTo(View.EXPLOSION); }
             case BOSS_BLOCKS -> { return switchTo(View.BOSS_BLOCKS); }
-            case REPERTOIRE -> { LeaderNotify.actionBar(viewer, UxSettings.setRepertoire(io.github.noncontextual.playerecho.brain.assign.Repertoire.next())); return false; }
+            case REPERTOIRE -> msg = UxSettings.setRepertoire(Repertoire.next());
             case CREDITS -> {
                 Credits.tell(viewer);
                 LeaderNotify.actionBar(viewer, "鸣谢已列在聊天栏");
@@ -90,7 +91,8 @@ final class StrikeDevPage extends StrikePanel {
         put(slot(DEV_L, Control.DIFFICULTY), cell(StrikeDifficultyPage.diffIcons()[diff.ordinal()], "难度", ChatFormatting.GOLD).intro("只影响之后生成的 Bot"));
         PanelCell repertoire = cell(Items.MACE, "打法", ChatFormatting.AQUA)
                 .intro("只影响之后生成的 NULL 指挥官与 _slicee").intro("独立于难度档位").intro(REPERTOIRE_WIP);
-        for (var option : io.github.noncontextual.playerecho.brain.assign.Repertoire.OPTIONS) repertoire.kv(option.label(), option.note(), Tone.VALUE);
+        repertoire.kv("点击切换到", Repertoire.next().label(), Tone.VALUE);
+        for (var option : Repertoire.OPTIONS) repertoire.kv(option.label(), option.note(), Tone.VALUE);
         put(slot(DEV_L, Control.REPERTOIRE), repertoire);
         PanelCell mspt = devToggle(Items.CLOCK, "MSPT 保护", MsptGuard.STATE.enabled);
         for (String d : msptDetail()) mspt.intro(d);

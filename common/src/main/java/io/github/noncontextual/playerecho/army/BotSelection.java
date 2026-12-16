@@ -24,9 +24,9 @@ public final class BotSelection {
         return Players.player(owner, ref).select(ref, name, options.kit(), face, options.style(), options.proficiency(), options.pin());
     }
 
-    public static final String AT = "at", SKIN = "skin", KIT = "kit", STYLE = "style", PLAYER = "player", PROFICIENCY = "proficiency", TIER = "tier", TAG = "tag", TEAM = "team";
+    public static final String AT = "at", SKIN = "skin", KIT = "kit", STYLE = "style", PLAYER = "player", PROFICIENCY = "proficiency", TIER = "tier", TAG = "tag", TEAM = "team", FFA = "ffa";
     /** 生成选项（顺序随意，各至多一次） */
-    public static final List<String> OPTIONS = List.of(AT, PLAYER, KIT, STYLE, PROFICIENCY, SKIN, TIER, TAG, TEAM);
+    public static final List<String> OPTIONS = List.of(AT, PLAYER, KIT, STYLE, PROFICIENCY, SKIN, TIER, TAG, TEAM, FFA);
 
     public record Parsed(SoloBots.Options options, String error) {}
 
@@ -35,6 +35,7 @@ public final class BotSelection {
         Vec3 at = src.getPosition();
         String skin = null, kit = null, style = null, preset = null, proficiency = null, tag = null, team = null;
         int tier = 0;
+        boolean ffa = false;
         Players.Entries entries = EntryStore.entries(src);
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (int i = 0; i < w.size(); ) {
@@ -42,6 +43,11 @@ public final class BotSelection {
             if (!OPTIONS.contains(key)) return new Parsed(null, "不认得的选项 " + w.get(i) + "；可写 " + String.join(" / ", OPTIONS));
             if (!seen.add(key)) return new Parsed(null, key + " 写了两次");
             int j = Math.min(w.size(), end(w, i));
+            if (FFA.equals(key)) {
+                ffa = true;
+                i = j;
+                continue;
+            }
             List<String> v = w.subList(i + 1, j);
             if (v.isEmpty()) return new Parsed(null, key + " 后面要写值");
             switch (key) {
@@ -52,7 +58,8 @@ public final class BotSelection {
                 }
                 case SKIN -> {
                     skin = one(v);
-                    if (!SoloBots.DEFAULT.equalsIgnoreCase(skin) && entries.skin(skin) == null)
+                    if (!SoloBots.DEFAULT.equalsIgnoreCase(skin) && entries.skin(skin) == null
+                            && !io.github.noncontextual.playerecho.kits.PlayerNames.encodable(skin))
                         return new Parsed(null, "没有这个皮肤：" + skin);
                 }
                 case TAG -> tag = one(v);
@@ -89,12 +96,13 @@ public final class BotSelection {
             if ((key.equals(SKIN) || key.equals(TAG) || key.equals(TEAM)) && v.size() != 1) return new Parsed(null, key + " 只写一个词");
             i = j;
         }
-        return new Parsed(new SoloBots.Options(at, skin, kit, style, preset, proficiency, tier, tag, team), null);
+        return new Parsed(new SoloBots.Options(at, skin, kit, style, preset, proficiency, tier, tag, team, ffa), null);
     }
 
     // Option names are also legal values, including the kit category "tier".
     private static int end(List<String> words, int start) {
         String key = words.get(start);
+        if (FFA.equalsIgnoreCase(key)) return start + 1;
         if (AT.equalsIgnoreCase(key)) return start + 4;
         if (KIT.equalsIgnoreCase(key) && start + 1 < words.size())
             return start + 1 + KitRefs.wordCount(words.get(start + 1));

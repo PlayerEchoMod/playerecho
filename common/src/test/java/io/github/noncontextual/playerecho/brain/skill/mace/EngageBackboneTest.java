@@ -21,6 +21,20 @@ class EngageBackboneTest {
 
     void tick() { f.out.clear(); slot.tick(run, f.ctx, f.out::add); f.s.tick++; }
 
+    @Test void groundedMemoryAtTheFeetDoesNotHoldTheDivingPitch() {
+        f.s.self.onGround = true;
+        f.s.self.eye = new Vec3(0, 1.62, 0);
+        f.s.self.pitch = 85;
+        var t = f.s.target();
+        t.visible = false;
+        t.remembered = true;
+        t.pos = new Vec3(.05, 0, 0);
+        t.eye = new Vec3(.05, 1.62, 0);
+        tick();
+        var look = (Aim) f.out.stream().filter(i -> i.has(Channel.LOOK)).findFirst().orElseThrow().get(Channel.LOOK);
+        assertEquals(f.s.self.eye.y(), look.at().y(), 1e-6);
+    }
+
     @Test void idleHopDoesNotReplaceTheHeldSpearWithAMace() {
         f.s.targets.clear(); tick();
         assertTrue(f.out.stream().noneMatch(i -> i.has(Channel.HOTBAR)), "idle composition must keep a usable weapon during an ordinary hop");

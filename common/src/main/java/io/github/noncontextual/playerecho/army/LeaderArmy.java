@@ -639,6 +639,8 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         return ARMIES.get(id);
     }
 
+    public boolean ffa;
+
     /** BOT1213：独立 Bot 的军队（design/bot_command_1213.md §2）：没有首领也照编队命令走（hadLeader），与谁都不是自己人 */
     public static LeaderArmy solo(String botName) {
         String id = FactionDefs.soloArmyId(botName);
@@ -1117,7 +1119,8 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
                 : u.anchorId(k == OrderView.Anchor.LOCAL ? 3 : LeaderOrderSpec.slots(oo) ? 1 : 2), at);
         // 牵引区（v3_contracts §7 作者裁定续）：驻扎 / 巡逻 / 自由活动到了以后都有（去目的地的路上没有）；区心按命令取（驻扎点、巡逻路线上离兵最近的点、
         // 活动点），半径 = 每兵牵引半径
-        Vec3 leash = at == null || pts.travel ? null : LeashZoneBand.centre(k, at.vec(), k == OrderView.Anchor.ROUTE ? route(o.route()) : null,
+        boolean solo = FactionDefs.soloArmy(faction);
+        Vec3 leash = at == null || pts.travel || solo ? null : LeashZoneBand.centre(k, at.vec(), k == OrderView.Anchor.ROUTE ? route(o.route()) : null,
                 o.route() != null && o.route().loop(), new Vec3(p.getX(), p.getY(), p.getZ()));
         // 自由活动：牵引半径至少比本兵闲逛范围大 3 格（作者 11-05 夜），闲逛范围内遇敌照常打，追太远才放掉回去
         double leashR = LeaderOrderSpec.station(oo) == OrderView.Station.WANDER ? LeashZoneBand.freeLeash(u.holdLeash, u.roamRadius()) : u.holdLeash;
@@ -1127,7 +1130,9 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         boolean roam = LeaderOrderSpec.station(oo) == OrderView.Station.WANDER && at != null && !pts.travel && at.world().equals(world);
         u.command.roaming(roam);
         if (roam) {
-            Pt to = u.roam.next(p, u.roamRadius(), at, now, u.idleAfk(), () -> roamMates(p, no), u.roamRng);
+            Vec3 seen = solo ? u.roam.contact(world) : null;
+            Pt centre = seen == null ? at : new Pt(world, seen.x(), seen.y(), seen.z(), 0f);
+            Pt to = u.roam.next(p, u.roamRadius(), centre, now, u.idleAfk(), () -> roamMates(p, no), u.roamRng);
             return withFixed(v, cancel(u, leader(u.anchorId(4), to)));
         }
         // leaderless_roam_1210：跟随首领而军队此刻没有在线首领 → 在首领本维度最后出现处附近自由活动；本维度没见过首领照旧原地。

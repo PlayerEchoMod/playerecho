@@ -34,7 +34,7 @@ public final class Repertoire {
     }
     public static void set(Option option) { current = option == null ? DEFAULT : option; }
     public static Option stored() { return current; }
-    public static Option next() { return OPTIONS.get((OPTIONS.indexOf(current()) + 1) % OPTIONS.size()); }
+    public static Option next() { return OPTIONS.get((OPTIONS.indexOf(stored()) + 1) % OPTIONS.size()); }
 
     public static ResolvedProfile apply(ResolvedProfile profile, String faction, String rank) {
         return apply(profile, faction, rank, current());

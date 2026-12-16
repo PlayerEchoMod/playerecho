@@ -17,6 +17,22 @@ class RecoveryCompletionTest {
         f.s.mace.elytraHotbar=wing?-1:2;f.s.mace.chestHotbar=3;
         return f;
     }
+    @Test void blindReopeningDoesNotCarryTheSearchPitchIntoTheGlide() {
+        var f = falling(false);
+        var recovery = new Recovery(f.tiers);
+        f.s.self.pitch = 80;
+        assertEquals(Recovery.Method.ELYTRA, recovery.begin(f.ctx, 2));
+        for (boolean wearing : new boolean[]{false, true}) {
+            f.s.mace.wearingElytra = wearing;
+            f.s.tick++;
+            f.out.clear();
+            assertFalse(recovery.tick(f.owner(), f.ctx, f.out::add));
+            var look = (Aim) f.out.stream().filter(i -> i.has(Channel.LOOK)).findFirst().orElseThrow().get(Channel.LOOK);
+            var d = look.at().sub(f.s.self.eye);
+            assertEquals(Ballistics.SETTLE_PITCH, Ballistics.pitchTo(d.x(), d.y(), d.z()), 1e-6);
+        }
+    }
+
     @Test void elapsedAttemptBudgetDoesNotCompleteAnAirborneGlideOrDropItsLandingLook() {
         var f=falling(true);var recovery=new Recovery(f.tiers);var run=f.owner();
         assertEquals(Recovery.Method.ELYTRA,recovery.begin(f.ctx,2));

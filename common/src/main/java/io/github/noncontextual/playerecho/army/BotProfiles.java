@@ -48,6 +48,8 @@ public final class BotProfiles {
 
     public static GameProfile dress(GameProfile base, SkinCards.Look look, boolean managed) {
         GameProfile skinned = KitFamilies.playerProfile(SkinCards.get().apply(base, look, managed));
+        var online = io.github.noncontextual.playerecho.world.OnlineSkins.takePending(ManagedProfile.familyName(base));
+        if (online != null) skinned = io.github.noncontextual.playerecho.world.OnlineSkins.withTexture(skinned, online);
         return managed ? ManagedProfile.mark(skinned) : skinned;
     }
 

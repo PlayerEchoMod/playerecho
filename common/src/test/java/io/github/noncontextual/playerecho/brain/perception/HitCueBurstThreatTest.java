@@ -11,6 +11,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class HitCueBurstThreatTest {
     private static final TargetMemory.Params MEMORY = new TargetMemory.Params(10, 120, 3, 1.5, 40);
 
+    @Test void inspectedDiverCueCannotPullTheSearchBackToTheFeet() {
+        var b = new SnapshotBuilder();
+        b.memory(new TargetMemory.Params(10, 120, 3, 1.5, 100));
+        var s = new Snapshot();
+        s.self.eye = new Vec3(0, 1.62, 0);
+        s.self.pitch = 80;
+        b.cue(7, 100, new Vec3(0, -1, .2));
+        for (s.tick = 101; s.tick <= 170; s.tick++) {
+            b.recall(s);
+            s.self.pitch = 0;
+            assertTrue(s.searchCues.isEmpty(), "already checked at tick 101");
+        }
+        b.cue(7, s.tick, new Vec3(0, 6, .2));
+        b.recall(s);
+        assertTrue(s.searchCues.getFirst().pos().y() > s.self.eye.y());
+    }
+
     @Test
     void anonymousSoundAndParticlesOnlyTurnTheCamera() {
         var at = new net.minecraft.world.phys.Vec3(0.1, 9.3, -1.2);

@@ -1314,6 +1314,8 @@ public abstract class SoldierHost implements UnitHost {
             boolean travelOrder = m0Dest != null;
             boolean chase = m0Purpose == io.github.noncontextual.playerecho.brain.control.route.Situation.CHASE;
             s.lift.chase = chase;
+            var seenFoe = s.target();
+            if (seenFoe != null && seenFoe.visible) u.roam.contact(WorldScope.id(p), seenFoe.pos);
             Vec3 dest = travelOrder ? m0Dest : leader;
             // W3-1
             s.lift.retryAllowed = travelOrder || cmd.flightRetryAllowed(tick);

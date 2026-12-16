@@ -1252,7 +1252,7 @@ public final class SnapshotBuilder {
         v.visible = true;
         v.mainHandClass = f.mainClass;
         v.glint = f.mainGlint;
-        if (m != null) m.saw(tick, v.pos, v.vel);
+        if (m != null) m.saw(tick, v.pos, v.vel, f.onGround ? f.y : p.onGround() ? p.getY() : Double.NEGATIVE_INFINITY);
         (k == 1 ? threats.high : threats.ground).add(v);
     }
 
@@ -1270,10 +1270,12 @@ public final class SnapshotBuilder {
             if (!m.recent(s.tick) || m.seen() && m.fixTick() == s.tick) continue;
             if (s.searchCues.size() >= THREAT_MAX) break;
             Vec3 belief = m.belief(s.tick);
-            if (m.id() < 0 && s.self.eye != null) {
+            if (s.self.eye != null) {
                 Vec3 at = belief.add(new Vec3(0, 1.62, 0));
-                double up = Math.max(1.62, Vec3.horizontalDistance(s.self.eye, at) * Math.tan(Math.toRadians(vision.vertical())));
-                at = new Vec3(at.x(), Math.max(at.y(), s.self.eye.y() + up), at.z());
+                if (m.id() < 0) {
+                    double up = Math.max(1.62, Vec3.horizontalDistance(s.self.eye, at) * Math.tan(Math.toRadians(vision.vertical())));
+                    at = new Vec3(at.x(), Math.max(at.y(), s.self.eye.y() + up), at.z());
+                }
                 if (Notice.onScreen(s.self.eye, s.self.yaw, s.self.pitch, at, vision.horizontal(), vision.vertical())) {
                     m.clearPosition();
                     continue;

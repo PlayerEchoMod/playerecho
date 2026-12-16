@@ -1886,7 +1886,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         if (e == null) return id;
         if (bodySeen(p, e) || targets.sight.labels.contains(id) || labelSeen(p, e)) {
             if (!targets.sight.body(id)) labelAt = now;
-            targets.rememberVisible(e, now);
+            targets.rememberVisible(p, e, now);
         } else {
             memory.unseen();
             if (boss) memory.bossLock(now, vec(e.position()));

@@ -193,11 +193,18 @@ public final class Relations {
         return Hostility.of(LeaderArmy.ofUnit(u), e, !u.standalone());
     }
 
-    /** 一人军队：viewer 或 e 是独立敌方召唤角色，另一方是不同队的玩家 */
+    /** 一人军队：viewer 或 e 是独立敌方召唤角色或开启 ffa 的独立 Bot，另一方是不同队的玩家 */
     private static Hostility.Level solo(Player viewer, Entity e) {
         if (!(e instanceof Player)) return Hostility.Level.NEUTRAL;
         var solo = ArmyBossFacts.current().soloSummon();
-        return (solo.test(viewer.getUUID()) || solo.test(e.getUUID())) && !TeamCache.teammate(viewer, e) ? Hostility.Level.ENEMY : Hostility.Level.NEUTRAL;
+        boolean hostile = solo.test(viewer.getUUID()) || solo.test(e.getUUID()) || isFfa(viewer) || isFfa(e);
+        return hostile && !TeamCache.teammate(viewer, e) ? Hostility.Level.ENEMY : Hostility.Level.NEUTRAL;
+    }
+
+    private static boolean isFfa(Entity e) {
+        if (!(e instanceof ServerPlayer sp)) return false;
+        BotUnit u = NullArmy.unitOf(sp);
+        return u != null && !u.standalone() && LeaderArmy.ofUnit(u).ffa;
     }
 
     /** 第 4 层：原版敌对生物、带 sr.enemy 的玩家、正冲着我方生气的中立生物 */

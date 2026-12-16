@@ -8,6 +8,7 @@ import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.world.TargetKind;
 import io.github.noncontextual.playerecho.world.MsptGuard;
 import io.github.noncontextual.playerecho.world.WorldState;
+import io.github.noncontextual.playerecho.brain.assign.Repertoire;
 import io.github.noncontextual.playerecho.brain.data.Difficulty;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,9 +31,10 @@ public final class UxSettings {
 
     public static void load(JsonObject root) {
         JsonObject ux = obj(root, KEY);
-        io.github.noncontextual.playerecho.brain.assign.Repertoire.set(ux == null || !ux.has("repertoire") ? null
-                : io.github.noncontextual.playerecho.brain.assign.Repertoire.of(ux.get("repertoire").getAsString()));
-        Difficulty.Preset p = ux == null || !ux.has("difficulty") ? null : Difficulty.Preset.of(ux.get("difficulty").getAsString());
+        Repertoire.set(ux != null && ux.get("repertoire") instanceof com.google.gson.JsonPrimitive option
+                ? Repertoire.of(option.getAsString()) : null);
+        Difficulty.Preset p = ux != null && ux.get("difficulty") instanceof com.google.gson.JsonPrimitive level
+                ? Difficulty.Preset.of(level.getAsString()) : null;
         Difficulty.set(p == null ? Difficulty.DEFAULT : p);
         loadMspt(MsptGuard.STATE, ux);
     }
@@ -53,14 +55,14 @@ public final class UxSettings {
         }
     }
 
-    public static String setRepertoire(io.github.noncontextual.playerecho.brain.assign.Repertoire.Option option) {
-        var before = io.github.noncontextual.playerecho.brain.assign.Repertoire.stored();
-        if (!WorldState.saveEdit(KEY,
-                () -> io.github.noncontextual.playerecho.brain.assign.Repertoire.set(option),
-                () -> io.github.noncontextual.playerecho.brain.assign.Repertoire.set(before))) {
+    public static String setRepertoire(Repertoire.Option option) {
+        var before = Repertoire.stored();
+        if (!WorldState.saveEdit(KEY, () -> Repertoire.set(option), () -> Repertoire.set(before))) {
             return "保存失败，打法未切换";
         }
-        return "打法：" + io.github.noncontextual.playerecho.brain.assign.Repertoire.current().label() + "（只影响之后生成的 Bot）";
+        if (Repertoire.current() != Repertoire.stored())
+            return "已保存打法：" + Repertoire.stored().label() + "，启动参数指定了" + Repertoire.current().label();
+        return "打法：" + Repertoire.current().label() + "（只影响之后生成的 Bot）";
     }
 
     public static void store(JsonObject root) {
@@ -69,7 +71,7 @@ public final class UxSettings {
         JsonObject patrol = obj(previous, PATROL_PARTICLES);
         if (patrol != null && !patrol.isEmpty()) ux.add(PATROL_PARTICLES, patrol.deepCopy());
         ux.addProperty("difficulty", Difficulty.current().id);
-        ux.addProperty("repertoire", io.github.noncontextual.playerecho.brain.assign.Repertoire.stored().id());
+        ux.addProperty("repertoire", Repertoire.stored().id());
         JsonObject ms = new JsonObject();
         MsptGuard.Machine m = MsptGuard.STATE;
         ms.addProperty("enabled", m.enabled);

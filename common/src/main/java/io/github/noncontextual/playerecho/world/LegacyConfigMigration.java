@@ -86,7 +86,7 @@ public final class LegacyConfigMigration {
         // 2. 共享配置 config-scope.json（含凋零炮 / TNT / 门预设与旧版 kits）
         if (sharedPath != null && Files.exists(sharedPath)) {
             sharedDoc = SHARED_GSON.fromJson(Files.readString(sharedPath, StandardCharsets.UTF_8), JsonObject.class);
-            if (isLegacy(sharedDoc, "format")) {
+            if (isLegacy(sharedDoc, "format") || incompleteUpgrade(sharedPath, sharedDoc)) {
                 backupOnce(sharedPath, ".legacy.bak");
                 legacySharedKits = upgradeShared(sharedDoc);
                 Files.createDirectories(sharedPath.toAbsolutePath().getParent());
@@ -134,6 +134,18 @@ public final class LegacyConfigMigration {
         return false;
     }
 
+    // rc.1 could update only the version. Repair only an exact match for that transformation.
+    private static boolean incompleteUpgrade(Path shared, JsonObject doc) throws IOException {
+        if (doc == null || !new JsonPrimitive(SaveSchema.VERSION).equals(doc.get("format"))
+                || doc.get("settings") instanceof JsonObject) return false;
+        Path backup = shared.resolveSibling(shared.getFileName() + ".legacy.bak");
+        if (!Files.isRegularFile(backup)) return false;
+        JsonObject old = SHARED_GSON.fromJson(Files.readString(backup), JsonObject.class);
+        if (!isLegacy(old, "format")) return false;
+        old.addProperty("format", SaveSchema.VERSION);
+        return old.equals(doc);
+    }
+
     /** 迁前备份一次，已存在同名备份时不覆盖最初原件。 */
     static void backupOnce(Path source, String suffix) throws IOException {
         if (source == null || Files.notExists(source)) return;
@@ -154,17 +166,25 @@ public final class LegacyConfigMigration {
     /** 升级旧版 config-scope.json（如 format: 1）到 1.0.0，清理 settings 中已迁走或废弃的键，返回提取出的旧个人套件键。 */
     public static JsonObject upgradeShared(JsonObject doc) {
         doc.addProperty("format", SaveSchema.VERSION);
-        if (!(doc.get("settings") instanceof JsonObject settings)) return new JsonObject();
+        if (doc.has("shared") && !SaveSchema.fits(SaveSchema.Shape.BOOLEAN, doc.get("shared"))) doc.remove("shared");
+        JsonObject settings = doc.get("settings") instanceof JsonObject s ? s : new JsonObject();
+        doc.add("settings", settings);
+        var shapes = SaveSchema.shareableShapes();
+        for (String key : shapes.keySet()) {
+            if (!settings.has(key) && doc.has(key)) settings.add(key, doc.remove(key));
+        }
+        for (String key : PLAYER_KIT_KEYS) {
+            if (!settings.has(key) && doc.has(key)) settings.add(key, doc.remove(key));
+        }
         settings.remove("hostileTeams");
         settings.remove("leaderClick");
         JsonObject extracted = extractLegacyPlayerKeys(settings);
-        // 清理已废弃且值为 null 的键，避免后续共享校验异常
-        var it = settings.entrySet().iterator();
-        var shapes = SaveSchema.shareableShapes();
-        while (it.hasNext()) {
-            var e = it.next();
-            if (e.getValue().isJsonNull() && !shapes.containsKey(e.getKey())) it.remove();
-        }
+        settings.entrySet().removeIf(e -> {
+            var shape = shapes.get(e.getKey());
+            return e.getValue().isJsonNull() ? shape == null : shape != null && !SaveSchema.fits(shape, e.getValue());
+        });
+        if (settings.get("atmosphere") instanceof JsonObject sky && sky.has("active")
+                && !SaveSchema.fits(SaveSchema.Shape.BOOLEAN, sky.get("active"))) sky.remove("active");
         return extracted;
     }
 

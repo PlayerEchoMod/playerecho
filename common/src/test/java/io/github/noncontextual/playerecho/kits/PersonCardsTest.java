@@ -44,6 +44,7 @@ class PersonCardsTest {
         assertTrue(Kits.cardHabits("person:Wemmbu.wemmbu1").isEmpty(), "only the boss era of Wemmbu carries the boss habits");
         var boss = Kits.cardHabits("person:Wemmbu");
         assertEquals(3.0, boss.get("tier.maceSmash"));
+        assertEquals("ground", boss.get("dive.takeoff"));
         for (String kit : new String[]{"person:ShoeBilly_", "person:TorrinTheTitan", "person:FerreMC"})
             assertEquals(boss, Kits.cardHabits(kit), kit + " plays like boss Wemmbu (owner 12-10)");
     }

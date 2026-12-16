@@ -232,6 +232,7 @@ public final class RuntimeState {
         stopped("MsptGuard", MsptGuard::clearRuntime);
         stopped("SpokeNight", SpokeNight::clearRuntime);
         stopped("DeathSound", DeathSound::clearRuntime);
+        stopped("OnlineSkins", io.github.noncontextual.playerecho.world.OnlineSkins::clearRuntime);
         stopped("CarpetFall", CarpetFall::clearRuntime);
         stopped("Mt", Mt::clearRuntime);
         stopped("WorkerChunks", io.github.noncontextual.playerecho.brain.mt.WorkerChunks::clearRuntime);

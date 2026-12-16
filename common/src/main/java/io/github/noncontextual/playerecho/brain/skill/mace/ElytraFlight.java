@@ -258,7 +258,7 @@ final class ElytraFlight {
         firedFirework = nearSteep = false;
         sawBoost = false;
         needApex = Double.NaN;
-        steepDive = chainDown = missChest = steepDrawn = false;
+        steepDive = chainDown = missChest = steepDrawn = recon = false;
         missAt = Long.MIN_VALUE / 2;
         swapTier = MaceKit.tier(h, "armorSwap");
     }
@@ -271,7 +271,14 @@ final class ElytraFlight {
         return MaceKit.tier(c.habit, "glide") >= 3 ? 8.1 : c.habit.required("chainDive.directH");
     }
 
-    private boolean forceSteep;
+    private boolean forceSteep, recon;
+
+    /** 失视高空索敌：强制烟花陡升 → 顶点切甲向下 360° 扫视，发现目标即无缝转入下砸，未发现安全交回 Recovery。 */
+    void beginRecon(SkillContext c) {
+        begin(c);
+        recon = true;
+        forceSteep = true;
+    }
 
     /** 第二段的每段抽值（档表 armorSwap.terminal* / glide.diveFloor* / firework.chainDown，按 glide / armorSwap / firework 原子的档插值） */
     private void drawSteep(SkillContext c, boolean afterSmash) {
@@ -600,6 +607,14 @@ final class ElytraFlight {
         double hd = t == null ? 20 : io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, t.pos), above = t == null ? 0 : s.self.pos.y() - t.pos.y();
         double steepScale = c.habit.required("elytra.steepScale");
         boolean rockets = rocketSlot(s, c.habit) >= 0 && fireworkTier >= 1;
+        if (recon && rockets && m.chestHotbar >= 0) {
+            variant = Variant.STEEP;
+            twoStage = true;
+            forceSteep = false;
+            listener.event("climb recon", s);
+            enter(Phase.CLIMB, s);
+            return;
+        }
         if (!rockets) variant = Variant.NONE;
         else if (fireworkTier < 2 || glideTier < 2) variant = Variant.FLAT;
         else if (!forceSteep && !ground && above >= 5 && hd <= 3.5 * above && c.rng.nextDouble() >= c.habit.required("firework.afterLift")) variant = Variant.NONE;
@@ -681,7 +696,9 @@ final class ElytraFlight {
         if (s.self.onGround) return landed(s);
         if (!s.self.gliding) return now - phaseAt > 2 ? Out.RECOVER : Out.RUNNING;
         int sightLimit = variant == Variant.STEEP ? Math.max(AirStrike.UNSEEN_LIMIT, 45) : AirStrike.UNSEEN_LIMIT;
-        boolean blindSteep = t == null && variant == Variant.STEEP && s.self.pitch < -30 && lastGoal != null;
+        // 风弹起飞时从低头 90° 开始抬头，转到爬升角前目标就可能离开视野。
+        boolean blindSteep = t == null && variant == Variant.STEEP && lastGoal != null
+                && (now - phaseAt < 25 || s.self.pitch < -30);
         if ((t == null && !blindSteep) || now - phaseAt > 240 || lostSight(t, now, sightLimit)) return Out.RECOVER;
         MaceKit.keys(r, out, 0, 0, false, false);
         Vec3 tPos = t != null ? t.pos : lastGoal;
@@ -802,14 +819,23 @@ final class ElytraFlight {
         long now = s.tick;
         MaceKit.keys(r, out, 0, 0, false, false);
         Snapshot.EnemyView t = s.target();
-        if (t != null) MaceKit.look(r, out, MaceKit.trackPoint(s, aimPoint(s), 0.5));
         if (s.self.onGround) return landed(s);
+        if (t != null && t.located()) {
+            recon = false;
+            MaceKit.look(r, out, MaceKit.trackPoint(s, aimPoint(s), 0.5));
+        }
         if (m.wearingElytra) {
             if ((now - phaseAt) % 4 == 0 && now > phaseAt) MaceKit.use(r, out, m.chestHotbar);
             if (now - phaseAt > 12) return Out.RECOVER;
             return Out.RUNNING;
         }
         long held = now - phaseAt;
+        if (t == null || !t.located()) {
+            // 顶点切甲失视：向下 46° 环视四周找目标，不盲目重开鞘翅往地面傻滑；接近落地或超时安全交回 Recovery
+            if (held >= 22 || s.self.vel.y() < -0.55 || m.height(s.self.pos.y()) < 8) return Out.RECOVER;
+            MaceKit.look(r, out, MaceKit.flick(s, s.self.yaw + 42, 46, 8));
+            return Out.RUNNING;
+        }
         // 停滑里胸甲自由落下去几 tick 内就落进它的触及（近距两段式的顶点已经在它头上）：不切回鞘翅，直接接锤击段
         if (t != null && held >= 2 && s.self.vel.y() < 0 && MaceKit.contact(s, 1, 8, 2.9, e -> e.id == t.id) != null) {
             swapAt = phaseAt;

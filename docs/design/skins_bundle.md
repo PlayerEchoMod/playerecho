@@ -6,8 +6,8 @@
 
 - `src/main/resources/fakesoldiers/skins.json`：`skins` = 名字 → `{uuid, value, signature, textureHash}`（原账号 UUID、Mojang 签名的 textures 属性、贴图 hash）；`missing` = 查不到正版账号或账号没有皮肤的名字；`capturedAt` = 抓取日期。
 - `src/main/resources/assets/playerecho/textures/skins/<textureHash>.png`：每个 hash 一张原图（64×64 或 64×32，未经处理）。
-- 名单不手抄，由工具从数据推导：`StrikeJob.SLICEE`（人物表里不用 NULL 黑皮的固定名）、`faction_kits.json` 各 kit 的 `head`（去掉用 NULL 黑皮的 `_________`）、`lawfight_characters.json` 的键。调研表 A 的 33 个名字。
-- 不包：NULL 黑皮（`NullIds` 常量，自制）、Wraith（签名皮仍待 MineSkin）、`Mace_N` / `Soldier_n` / 真人玩家（调研表 C）。
+- 名单不手抄，由工具从数据推导：`StrikeJob.SLICEE`（人物表里不用 NULL 黑皮的固定名）、`faction_kits.json` 各 kit 的 `head`（去掉用 NULL 黑皮的 `_________`）、`lawfight_characters.json` 的键。调研表 A 的 33 个名字。 Wraith 名字池（`faction_kits.json` roles."null:wraith".names，12-16 作者：Wraith 在原剧里就是普通玩家，穿名字对应的正版账号皮；预设 `null:wraith` 的皮肤写 `preset:account` = 按这名兵自己的名字取包里的账号皮）也进名单。
+- 不包：NULL 黑皮（`NullIds` 常量，自制）、`Mace_N` / `Soldier_n` / 真人玩家（调研表 C）。
 
 路径按 AC-NAME-10 放 `playerecho` 资源命名空间；数据文件与其他内置数据同在 `fakesoldiers/` 目录（不是数据包命名空间）。
 

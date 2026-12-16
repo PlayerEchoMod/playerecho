@@ -95,12 +95,14 @@ public final class TargetLayer {
         return ev.bind(p, e);
     }
 
-    void rememberVisible(LivingEntity target, int now) {
+    void rememberVisible(ServerPlayer observer, LivingEntity target, int now) {
         WorldTape.Frame f = WorldTape.at(target, now, now - SnapshotBuilder.OBSERVE);
         WorldTape.Frame g = WorldTape.at(target, now, f.tick - 3);
         double dt = Math.max(1, f.tick - g.tick);
         Vec3 v = g.tick < f.tick ? new Vec3((f.x - g.x) / dt, (f.y - g.y) / dt, (f.z - g.z) / dt) : Vec3.ZERO;
-        unit.memory.saw(now, new Vec3(f.x, f.y, f.z), v.x() * v.x() + v.z() * v.z() > 1.0 ? Vec3.ZERO : v);
+        if (sight.body(target.getId()) && "mace".equals(f.mainClass)) unit.memory.sawMace(now);
+        unit.memory.saw(now, new Vec3(f.x, f.y, f.z), v.x() * v.x() + v.z() * v.z() > 1.0 ? Vec3.ZERO : v,
+                f.onGround ? f.y : observer.onGround() ? observer.getY() : Double.NEGATIVE_INFINITY);
     }
 
     private void conclude(ServerPlayer p, LivingEntity t) {

@@ -124,14 +124,16 @@ public final class WorldState {
         Path playersDir = configDir.resolve("players");
         try {
             var report = LegacyConfigMigration.migrateAll(worldDir, sharedPath, playersDir, players, actor);
-            if (!report.changed()) return "未发现可迁移的旧版配置";
-            root = read(worldDir);
-            epoch++;
+            if (!report.changed() && writable && scope != null) return "未发现可迁移的旧版配置";
+            JsonObject next = read(worldDir);
+            ConfigurationScope nextScope = new ConfigurationScope(sharedPath, next);
+            root = next;
+            scope = nextScope;
             writable = true;
-            scope = new ConfigurationScope(sharedPath, root);
+            epoch++;
             invalidateDocumentViews();
             participants.reload(root, server);
-            return report.summary();
+            return report.changed() ? report.summary() : "配置已重新加载，" + configurationScope();
         } catch (IOException | RuntimeException e) {
             ModLog.dataFailure("migrateLegacyConfigs", e);
             return "迁移失败：" + e.getMessage();

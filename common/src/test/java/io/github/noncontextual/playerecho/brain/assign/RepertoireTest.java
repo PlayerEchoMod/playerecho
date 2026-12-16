@@ -15,6 +15,9 @@ class RepertoireTest {
             System.setProperty("playerecho.repertoire", "full");
             assertEquals("full", Repertoire.current().id());
             assertEquals("canon", Repertoire.stored().id());
+            assertEquals("full", Repertoire.next().id());
+            Repertoire.set(Repertoire.next());
+            assertEquals("canon", Repertoire.next().id());
             System.setProperty("playerecho.repertoire", "canon");
             assertEquals("canon", Repertoire.current().id());
         } finally {

@@ -24,6 +24,7 @@ public final class TargetMemory {
     private int id = -1;
     private Vec3 fix, vel = Vec3.ZERO;
     private long fixTick, searchUntil;
+    private double floorY;
     private int pearlId = -1;
     private Vec3 pearlAt;
     private long pearlSeen, pearlUntil;
@@ -109,6 +110,11 @@ public final class TargetMemory {
 
     /** 这一 tick 看见了：位置（看到的那一帧）与每 tick 位移 */
     public void saw(long tick, Vec3 pos, Vec3 vel) {
+        saw(tick, pos, vel, Double.NEGATIVE_INFINITY);
+    }
+
+    public void saw(long tick, Vec3 pos, Vec3 vel, double floorY) {
+        this.floorY = pos.y() >= floorY ? floorY : Double.NEGATIVE_INFINITY;
         // 找到了正在搜的人就交还视角，其他人的线索和风弹仍按原时长看。
         if (orientSource == id && orienting(tick)) holdOrientation(null, Long.MIN_VALUE, nextOrient);
         if (tick > pearlUntil) pearlAt = null;
@@ -189,7 +195,8 @@ public final class TargetMemory {
     public Vec3 belief(long tick) {
         if (fix == null) return null;
         long dt = Math.max(0, Math.min(tick - fixTick, p.extrapTicks()));
-        return fix.add(vel.scale(dt));
+        Vec3 at = fix.add(vel.scale(dt));
+        return vel.y() < 0 && at.y() < floorY ? new Vec3(at.x(), floorY, at.z()) : at;
     }
 
     /**

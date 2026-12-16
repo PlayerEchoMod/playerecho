@@ -19,6 +19,27 @@ class LegacyConfigMigrationTest {
 
     private static final UUID OWNER = UUID.fromString("6646a4e0-5373-4ce6-aa4b-a7afbc82d660");
 
+    @Test void incompleteSharedProfilesRemainWritableAndKeepFlatPreferences() throws Exception {
+        for (String tail : new String[]{"", ",\"settings\":null", ",\"settings\":[]", ",\"settings\":false"}) {
+            Path folder = Files.createTempDirectory(dir, "legacy");
+            Path shared = folder.resolve("config-scope.json");
+            String original = "{\"format\":1,\"shared\":true,\"ux\":{\"repertoire\":\"full\"}" + tail + "}";
+            Files.writeString(shared, original);
+            assertTrue(LegacyConfigMigration.migrateAll(folder, shared, null, null, OWNER).sharedMigrated());
+            var live = WorldState.read(folder);
+            var scope = new ConfigurationScope(shared, live);
+            assertTrue(scope.shared());
+            assertEquals("full", live.getAsJsonObject("ux").get("repertoire").getAsString());
+            live.getAsJsonObject("ux").addProperty("repertoire", "canon");
+            scope.persist(live, folder.resolve(WorldState.FILE));
+            var again = WorldState.read(folder);
+            new ConfigurationScope(shared, again);
+            assertEquals("canon", again.getAsJsonObject("ux").get("repertoire").getAsString());
+            assertFalse(LegacyConfigMigration.migrateAll(folder, shared, null, null, OWNER).changed());
+            assertEquals(original, Files.readString(folder.resolve("config-scope.json.legacy.bak")));
+        }
+    }
+
     @Test void manualMigrationUpgradesCannonPresetsAndKitsWithoutAutoMutatingOnRead() throws Exception {
         Path worldDir = Files.createDirectory(dir.resolve("world"));
         Path shared = dir.resolve("config-scope.json");

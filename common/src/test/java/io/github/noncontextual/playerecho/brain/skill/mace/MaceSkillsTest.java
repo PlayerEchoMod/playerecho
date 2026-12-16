@@ -737,4 +737,180 @@ public class MaceSkillsTest {
         assertTrue(ElytraSpear.MAX_PASSES >= 6, "烟花矛应支持多趟持久空战");
         assertTrue(ElytraSpear.TOTAL_TICKS >= 1200, "烟花矛单趟时长上限应支持持久空战");
     }
+
+    @Test void interruptedWindTakeoffCoolsDownAfterLandingEvenIfTheTargetDisappears() {
+        h.override("firework.mace", 1);
+        h.override("dive.takeoff", "wind");
+        h.override("mace.opener.elytra", 1);
+        h.override("mace.opener.ground", 0);
+        h.override("engage.air", 1);
+        s.mace.elytraHotbar = 3;
+        s.mace.chestHotbar = 2;
+        s.mace.fireworks = 16;
+        s.mace.groundY = 0;
+        var dive = air.entry(MaceAir.Lift.ELYTRA);
+        var slot = new EngageSlot(List.of(new EngageSlot.Candidate(dive.id(), dive, "elytra")), air, null, null);
+        var mount = owner();
+        slot.tick(mount, ctx, out::add);
+        assertEquals("lift.elytra.wind", air.phase());
+        s.tick++;
+        s.self.onGround = false;
+        s.self.pos = new Vec3(0, .2, 0);
+        s.self.vel = new Vec3(0, .12, 0);
+        s.self.pitch = 73;
+        slot.tick(mount, ctx, out::add);
+        assertEquals("recover", air.phase());
+        assertTrue(slot.airRunning());
+        s.tick += 3;
+        s.self.onGround = true;
+        s.self.pos = s.self.vel = Vec3.ZERO;
+        slot.tick(mount, ctx, out::add);
+        assertEquals("elytraDive:failure", slot.last());
+        s.tick += 4;
+        slot.decide(ctx, mount);
+        assertFalse(slot.airRunning(), "normal decision cannot immediately retry");
+        s.target().visible = false;
+        s.target().remembered = true;
+        slot.tick(mount, ctx, out::add);
+        assertFalse(slot.airRunning(), "sky recon cannot bypass the same cooldown");
+        s.target().visible = true;
+        s.tick += EngageSlot.FAIL_COOLDOWN - 4;
+        slot.decide(ctx, mount);
+        assertTrue(slot.airRunning(), "retry after cooldown");
+    }
+
+    private ElytraFlight windClimbLosingSight(SkillRun run) {
+        h.override("firework.mace", 1);
+        h.override("dive.takeoff", "wind");
+        h.override("tier.windThrow", 3);
+        h.override("firework.afterLift", 1);
+        h.override("elytra.steepScale", 2);
+        s.mace.elytraHotbar = 3;
+        s.mace.fireworks = 16;
+        var flight = new ElytraFlight(tiers);
+        s.self.pitch = 90;
+        flight.begin(ctx);
+        for (s.tick = 1; s.tick <= 10; s.tick++) {
+            out.clear();
+            assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+            if (out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK)) break;
+        }
+        assertTrue(s.tick <= 10, "expected wind charge");
+        s.tick++;
+        s.report.consumed = ItemIds.WIND;
+        s.self.onGround = false;
+        s.self.vel = new Vec3(0, 1.47, 0);
+        assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+        assertEquals("open", flight.phase());
+        s.report.consumed = null;
+        s.tick += 5;
+        s.mace.wearingElytra = true;
+        s.mace.chestHotbar = 3;
+        s.self.gliding = true;
+        s.self.pitch = 52;
+        s.self.pos = new Vec3(0, 6.6, 0);
+        s.self.eye = new Vec3(0, 7, 0);
+        assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+        assertEquals(ElytraFlight.Variant.STEEP, flight.variant());
+        s.targets.clear();
+        s.self.pitch = 25;
+        return flight;
+    }
+
+    @Test void steepClimbHeadRaiseGraceExpiresAt25Ticks() {
+        var run = owner();
+        var flight = windClimbLosingSight(run);
+        s.tick += 24;
+        assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+        s.tick++;
+        assertEquals(ElytraFlight.Out.RECOVER, flight.tick(run, ctx, out::add));
+    }
+
+    @Test void steepClimbKeepsRaisingTheHeadAndRequestsARocketAfterLosingSight() {
+        var run = owner();
+        var flight = windClimbLosingSight(run);
+        s.tick += 8;
+        out.clear();
+        assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+        assertTrue(out.stream().anyMatch(i -> i.get(Channel.LOOK) instanceof Aim a && a.at().y() > s.self.eye.y()));
+        assertFalse(out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        s.self.pitch = -80;
+        for (int tick = 0; tick < 10; tick++) {
+            s.tick++;
+            out.clear();
+            assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+            if (out.stream().anyMatch(i -> new HotbarSlot(s.mace.firework).equals(i.get(Channel.HOTBAR))
+                    && i.get(Channel.MOUSE_R) == Button.CLICK)) return;
+        }
+        fail("no rocket request after raising the head");
+    }
+
+    @Test void blindScanYieldsLookOnTheRecoveryTick() {
+        h.override("firework.mace", 1);
+        h.override("dive.takeoff", "ground");
+        s.mace.wearingElytra = true;
+        s.mace.chestHotbar = 2;
+        s.mace.fireworks = 16;
+        s.mace.groundY = 0;
+        s.target().visible = false;
+        s.target().remembered = true;
+        var flight = new ElytraFlight(tiers);
+        var run = owner();
+        flight.beginRecon(ctx);
+        s.self.onGround = false;
+        s.self.gliding = true;
+        s.self.pitch = -85;
+        s.self.pos = new Vec3(0, 20, 0);
+        s.self.eye = new Vec3(0, 21.62, 0);
+        s.self.vel = new Vec3(0, 1, 0);
+        s.tick++;
+        flight.tick(run, ctx, out::add);
+        s.tick++;
+        s.self.fireworkBoostLeft = 15;
+        flight.tick(run, ctx, out::add);
+        assertEquals("toggle", flight.phase());
+        s.mace.wearingElytra = s.self.gliding = false;
+        s.self.vel = Vec3.ZERO;
+        s.tick++;
+        out.clear();
+        assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+        assertTrue(out.stream().anyMatch(i -> i.get(Channel.LOOK) instanceof Aim a && a.at().y() < s.self.eye.y()));
+        s.targets.clear();
+        s.tick += 21;
+        out.clear();
+        assertEquals(ElytraFlight.Out.RECOVER, flight.tick(run, ctx, out::add));
+        assertFalse(out.stream().anyMatch(i -> i.has(Channel.LOOK)));
+    }
+
+    @Test void skyReconInitiatesSteepLiftWhenTargetLostAndSweepsDownward() {
+        s.mace.probed = true;
+        s.mace.elytraUsable = true;
+        s.mace.elytraHotbar = 3;
+        s.mace.chestHotbar = 2;
+        s.mace.firework = 4;
+        s.mace.fireworks = 16;
+        s.mace.fireworkFlight = 1;
+        s.mace.headroom = 24;
+        s.mace.mace = 0;
+        s.self.onGround = true;
+        s.self.pos = new Vec3(0, 64, 0);
+        h.override("firework.mace", 1);
+        h.override("tier.glide", 3);
+        h.override("tier.firework", 3);
+        h.override("tier.armorSwap", 3);
+
+        var t = new Snapshot.EnemyView();
+        t.id = 42;
+        t.pos = new Vec3(10, 64, 0);
+        t.visible = false;
+        t.remembered = true;
+        s.targets.clear();
+        s.targets.add(t);
+
+        var air = new MaceAir(tiers);
+        var slot = new EngageSlot(List.of(new EngageSlot.Candidate(MaceAir.Lift.ELYTRA.key, air.entry(MaceAir.Lift.ELYTRA), "elytra")), air, null, null);
+        assertEquals(Status.RUNNING, slot.tick(owner(), ctx, out::add));
+        assertTrue(slot.airRunning(), "失视且具制空条件时应主动发起高空索敌拉升");
+        assertEquals(1, slot.picks().getOrDefault("skyRecon", 0), "应记录 skyRecon 起飞");
+    }
 }

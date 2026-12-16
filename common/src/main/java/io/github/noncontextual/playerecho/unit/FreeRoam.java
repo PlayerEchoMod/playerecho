@@ -20,6 +20,12 @@ public final class FreeRoam {
 
     private UnitOrders.Pt centre, at;
     private long since, lingerUntil = -1;
+    private final java.util.Map<String, io.github.noncontextual.playerecho.brain.core.Vec3> contact = new java.util.HashMap<>();
+
+    /** 本维度最后一次亲眼看见目标的位置：独立 Bot 丢了目标围着它找 */
+    public void contact(String world, io.github.noncontextual.playerecho.brain.core.Vec3 seen) { contact.put(world, seen); }
+
+    public io.github.noncontextual.playerecho.brain.core.Vec3 contact(String world) { return contact.get(world); }
 
     /** 本 tick 的目的地；中心换了从头取。mates = 同编队、同维度的队友（只在取新目的地那一 tick 求） */
     public UnitOrders.Pt next(ServerPlayer p, double radius, UnitOrders.Pt c, long now, boolean afk, Supplier<List<ServerPlayer>> mates, SplittableRandom r) {

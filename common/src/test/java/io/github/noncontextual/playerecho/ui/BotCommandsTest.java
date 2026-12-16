@@ -69,4 +69,13 @@ class BotCommandsTest {
         assertEquals(BotSelection.PLAYER, suggest("", List.of(BotSelection.PLAYER, BotSelection.KIT)).getFirst());
         assertEquals("tier:sword", KitRefs.resolve(null, List.of("sword")).id());
     }
+
+    @Test
+    void ffaFlagIsZeroArgAndNotRepeatedInSuggestions() {
+        assertTrue(BotSelection.OPTIONS.contains(BotSelection.FFA));
+        List<String> afterFfa = suggest("kit sword ffa ", BotSelection.OPTIONS);
+        assertFalse(afterFfa.contains(BotSelection.FFA), afterFfa.toString());
+        assertTrue(afterFfa.contains(BotSelection.TIER), afterFfa.toString());
+        assertTrue(afterFfa.contains(BotSelection.TEAM), afterFfa.toString());
+    }
 }

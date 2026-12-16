@@ -6656,7 +6656,7 @@
       "tier.windThrow": 3, "tier.place": 3, "tier.glide": 3, "tier.armorSwap": 3, "tier.maceSmash": 3, "tier.firework": 3,
       "tier.quickSwap": 3, "tier.spearStab": 3, "tier.maceDefence": 3, "tier.drift": 3, "tier.bridge": 3, "tier.compose": 3,
       "tier.tradeHit": 3, "tier.swim": 3, "tier.blastDefence": 3, "tier.webPlace": 3, "tier.bowShot": 3, "tier.crossbowVolley": 3,
-      "mistake.scale": 0, "dive.boost.use": 1.0, "elytra.steepScale": 2.0, "firework.afterLift": 1.0, "diveRedive.use": 1.0,
+      "mistake.scale": 0, "dive.takeoff": "ground", "dive.boost.use": 1.0, "elytra.steepScale": 2.0, "firework.afterLift": 1.0, "diveRedive.use": 1.0,
       "elytraStun.use": 0.8, "densityHighFall.use": 1.0, "attrSwap.use": 0.1, "breachSwap.use": 1.0,
       "mace.opener.elytra": 0.88, "mace.opener.windJump": 0.06, "mace.opener.pearlWind": 0.03, "mace.opener.ground": 0.03
     } } } },

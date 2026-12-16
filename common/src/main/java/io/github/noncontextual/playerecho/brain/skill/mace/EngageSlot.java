@@ -18,7 +18,6 @@ import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,8 +59,8 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     public enum Mode { NONE, PURSUE, GROUND, SKILL, WAIT }
 
     private static final Range NONE_RANGE = new Range(0, 0);
-    /** 失败后这个候选多久不再选（tick） */
-    static final int FAIL_COOLDOWN = 0;
+    /** 鞘翅起飞失败后留一秒转回目标，其他招式仍可立即参与决策。 */
+    static final int FAIL_COOLDOWN = 20;
 
     private final List<Candidate> cands;
     private final ResolvedProfile profile;
@@ -70,7 +69,7 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     private final Candidate chase;
     private boolean chaseWindow;
     private boolean riptideWindow;
-    private final Map<String, Long> cooling = new HashMap<>();
+    private long elytraRetryAt = Long.MIN_VALUE;
     private final Map<String, Integer> picks = new LinkedHashMap<>();
     private Mode mode = Mode.NONE;
     private Candidate cur;
@@ -112,7 +111,7 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
 
     public void newEntries(boolean allowed){newEntries=allowed;}
     public static boolean entryAllowed(boolean carries,boolean ownsBody){return carries||ownsBody;}
-    private long nextDecision = Long.MIN_VALUE;
+    private long nextDecision = Long.MIN_VALUE, reconCooldown = Long.MIN_VALUE;
     private int target = -1;
     /** 上一 tick 的"被敌人连击"计数（宿主只数敌人打中的）：涨了 = 刚挨了一下，马上重新决定 */
     private int lastHits;
@@ -356,7 +355,7 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
             Status st = taskRecovery ? air.tick(run, ctx, flight(out, s)) : cur.skill().tick(run, ctx, flight(out, s));
             if (st != Status.RUNNING) {
                 last = cur.key() + ":" + st.name().toLowerCase();
-                if (st == Status.FAILURE) cooling.put(cur.key(), now + FAIL_COOLDOWN);
+                if (st == Status.FAILURE && MaceAir.Lift.ELYTRA.key.equals(cur.key())) elytraRetryAt = now + FAIL_COOLDOWN;
                 run = null; taskRecovery = false;
                 mode = s.combatDefendOnly && t != null && t.inReach ? Mode.GROUND : Mode.NONE;
                 nextDecision = now + (airSuperiorityKit(s, c) && !s.hpLow ? Math.min(decideGap(c), 4) : decideGap(c));
@@ -381,6 +380,18 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
         // 吃东西、地面近战的选格优先级更高，这一条只补空
         backbone(r, s, out, t);
         if (t == null || !t.visible) {
+            Candidate elytra = findOrNull(MaceAir.Lift.ELYTRA.key);
+            if (t != null && t.located() && s.self.onGround && !s.hpLow && now >= reconCooldown && now >= elytraRetryAt
+                    && airSuperiorityKit(s, c) && s.mace.chestHotbar >= 0 && s.mace.fireworks >= 3
+                    && elytra != null) {
+                cur = elytra;
+                ctx = context(c, r);
+                run = air.beginRecon(cur.skill(), ctx);
+                mode = Mode.SKILL;
+                reconCooldown = now + 100;
+                picks.merge("skyRecon", 1, Integer::sum);
+                return Status.RUNNING;
+            }
             mode = t != null && t.located() ? Mode.PURSUE : Mode.NONE;
             chaseWindow=false;
             riptideWindow=false;
@@ -551,10 +562,11 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
             lastTargetTick = s.tick;
         }
         boolean recall = t == null && lastTargetAt != null && s.tick - lastTargetTick <= MaceKit.RECALL_TICKS;
-        io.github.noncontextual.playerecho.brain.core.Aim look = t != null && !t.visible ? MaceKit.track(s, 0)
+        boolean groundSearch = s.self.onGround && t != null && !t.visible;
+        io.github.noncontextual.playerecho.brain.core.Aim look = t != null && !t.visible && !groundSearch ? MaceKit.track(s, 0)
                 : recall ? MaceKit.flick(s, io.github.noncontextual.playerecho.brain.core.Ballistics.yawTo(lastTargetAt.x() - s.self.pos.x(), lastTargetAt.z() - s.self.pos.z()),
-                Math.toDegrees(Math.atan2(-(lastTargetAt.y() + 1.0 - s.self.eye.y()), Math.max(0.5, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, lastTargetAt)))), 10)
-                : t == null && Math.abs(s.self.pitch) > 45 ? MaceKit.flick(s, s.self.yaw, 0, 10) : null;
+                s.self.onGround ? 0 : Math.toDegrees(Math.atan2(-(lastTargetAt.y() + 1.0 - s.self.eye.y()), Math.max(0.5, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, lastTargetAt)))), 10)
+                : (t == null && Math.abs(s.self.pitch) > 45 || groundSearch && s.self.pitch > 45) ? MaceKit.flick(s, s.self.yaw, 0, 10) : null;
         if (look != null) out.submit(io.github.noncontextual.playerecho.brain.core.Intent.of(r).subPriority(-2).put(io.github.noncontextual.playerecho.brain.core.Channel.LOOK, look));
     }
 
@@ -578,6 +590,11 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     static boolean isWeapon(Snapshot s, int slot) {
         var m = s.mace;
         return slot >= 0 && (slot == m.mace || slot == m.maceBreach || slot == m.axe || slot == m.sword || slot == m.spear);
+    }
+
+    private Candidate findOrNull(String key) {
+        for (Candidate k : cands) if (k.key().equals(key)) return k;
+        return null;
     }
 
     private Candidate find(String key) {
@@ -633,7 +650,7 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
         List<Double> ws = new ArrayList<>();
         List<Integer> tiers = new ArrayList<>();
         for (Candidate k : cands) {
-            if (coolingDown(k.key(), now)) continue;
+            if (now < elytraRetryAt && MaceAir.Lift.ELYTRA.key.equals(k.key())) continue;
             // 缓降中：升高再砸的几招（风弹 / 珍珠 / 鞘翅俯冲）砸不出伤害、矛的突进也不用，不选；烟花矛与地面近战照常（作者 11-15「换成别的战斗方式，比如烟花矛/地面战斗」）
             if (s.self.slowFalling && slowFallSkips(k.key())) continue;
             SkillContext kc = context(c, mount);
@@ -698,11 +715,6 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
             }
             return false;
         }
-    }
-
-    private boolean coolingDown(String key, long now) {
-        Long until = cooling.get(key);
-        return until != null && now < until;
     }
 
     /** 具备持久烟花空战条件（鞘翅可用 + 烟花充足 + 起飞点可达 + 烟花锤或烟花矛配置启用）：地面只作起飞甲板，不恋战。 */

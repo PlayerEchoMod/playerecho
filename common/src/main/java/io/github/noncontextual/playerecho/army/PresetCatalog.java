@@ -150,7 +150,7 @@ public final class PresetCatalog {
             case "kit" -> DATA.get().kits().contains(id);
             case "kitPlan" -> io.github.noncontextual.playerecho.kits.KitRandom.presets().containsKey(ref);
             case "naming" -> NameRules.rules().containsKey(id);
-            case "skin" -> id.equals(SoloBots.VANILLA) || SkinCards.get().skin(id) != null || SkinBundle.get().byName(id) != null;
+            case "skin" -> id.equals(SoloBots.VANILLA) || id.equals(SoloBots.ACCOUNT) || SkinCards.get().skin(id) != null || SkinBundle.get().byName(id) != null;
             default -> false;
         };
     }

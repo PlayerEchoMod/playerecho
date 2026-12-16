@@ -29,6 +29,21 @@ class TargetMemoryTest {
         assertFalse(m.known(), "换目标清空");
     }
 
+    @Test void descendingFixStopsAtObservedFloorWithoutHidingLowerTargets() {
+        var m = new TargetMemory(M);
+        m.track(7);
+        m.saw(100, new Vec3(-1, 66, 0), new Vec3(.1, -1.5, 0), 64);
+        m.unseen();
+        assertEquals(64.5, m.belief(101).y());
+        assertEquals(new Vec3(0, 64, 0), m.belief(170));
+        m.arrive(170, new Vec3(0, 64, 0));
+        assertTrue(m.arrived());
+        m.saw(171, new Vec3(0, 61, 0), Vec3.ZERO, 64);
+        m.unseen();
+        assertEquals(61, m.belief(181).y());
+        assertFalse(m.arrivedAt(181, new Vec3(0, 64, 0)));
+    }
+
     @Test
     void forgettingIsAHazardRate() {
         assertEquals(Math.pow(1 - 1 / M.forgetMean(), 41), retainedAfter41Ticks(1, false), 0.02);

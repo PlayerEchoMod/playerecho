@@ -154,7 +154,9 @@ public final class Players {
     }
 
     static Born born(LeaderArmy army, UnitRank as, UnitSpec spec, Origin origin) {
-        var look = spec.skin() == null ? SkinCards.Look.NONE : skin(spec.placement().partition(), spec.skin());
+        var look = spec.skin() == null ? SkinCards.Look.NONE
+                : (PresetCatalog.PRESET + SoloBots.ACCOUNT).equals(spec.skin()) ? SkinCards.get().person(spec.name(), null)
+                : skin(spec.placement().partition(), spec.skin());
         return new Born(spec.name(), spec, as, origin == null ? army.birth() : origin, look == null ? SkinCards.Look.NONE : look);
     }
 
