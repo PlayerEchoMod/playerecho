@@ -113,9 +113,9 @@ class MaceDefenceGroundTest {
         MaceDefenceTest.pin(p, 0, 1, 3);
         Snapshot s = MaceDefenceTest.self(15, 2, 4);
         MaceDefence md = MaceDefenceTest.skill(p, new Dist.Fixed(2), new MaceDefenceTest.Out());
-        assertFalse(md.hop(holder(new Vec3(3, 0.8, 0), new Vec3(-0.25, 1.2, 0), false), s, 3), "上冲、顶点 > 3：不是小跳");
-        assertTrue(md.hop(holder(new Vec3(3, 0.5, 0), new Vec3(-0.25, 0.5, 0), false), s, 3), "上冲、顶点 < 3：小跳");
-        assertTrue(md.hop(holder(new Vec3(1, 2, 0), new Vec3(-0.1, -0.3, 0), false), s, 3), "高差 ≥ 1.5 在下落：小跳砸");
-        assertFalse(md.hop(holder(new Vec3(1, 1, 0), new Vec3(-0.1, -0.3, 0), false), s, 3), "高差 < 1.5：还不算");
+        assertFalse(md.groundDefence.hop(holder(new Vec3(3, 0.8, 0), new Vec3(-0.25, 1.2, 0), false), s, 3), "上冲、顶点 > 3：不是小跳");
+        assertTrue(md.groundDefence.hop(holder(new Vec3(3, 0.5, 0), new Vec3(-0.25, 0.5, 0), false), s, 3), "上冲、顶点 < 3：小跳");
+        assertTrue(md.groundDefence.hop(holder(new Vec3(1, 2, 0), new Vec3(-0.1, -0.3, 0), false), s, 3), "高差 ≥ 1.5 在下落：小跳砸");
+        assertFalse(md.groundDefence.hop(holder(new Vec3(1, 1, 0), new Vec3(-0.1, -0.3, 0), false), s, 3), "高差 < 1.5：还不算");
     }
 }

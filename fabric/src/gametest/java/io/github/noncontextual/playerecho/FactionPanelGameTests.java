@@ -5,8 +5,8 @@ import static io.github.noncontextual.playerecho.ui.GtDev.tr;
 import com.google.gson.JsonObject;
 import io.github.noncontextual.playerecho.boss.CustomFactions;
 import io.github.noncontextual.playerecho.boss.FactionTemplateLoader;
+import io.github.noncontextual.playerecho.ui.HomeModel;
 import io.github.noncontextual.playerecho.ui.BotPanel;
-import io.github.noncontextual.playerecho.ui.EntryPanel;
 import io.github.noncontextual.playerecho.ui.FactionPanel;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.PanelEditor;
@@ -31,7 +31,7 @@ public class FactionPanelGameTests {
 
     /** 当前页说明里有这一行的格 */
     private static int withLine(GameTestHelper ctx, ServerPlayer p, String line) {
-        for (int slot = 0; slot < PanelList.PER_PAGE; slot++)
+        for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++)
             if (LoreAsserts.lines(p.containerMenu.getSlot(slot).getItem()).contains(line)) return slot;
         throw new AssertionError("no cell with " + line);
     }
@@ -39,7 +39,7 @@ public class FactionPanelGameTests {
     /** 翻页找说明里有这一行的条目（选择器的目录不一定在第一页） */
     private static int find(GameTestHelper ctx, ServerPlayer p, String line) {
         for (int page = 0; page < 10; page++) {
-            for (int slot = 0; slot < PanelList.PER_PAGE; slot++)
+            for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++)
                 if (LoreAsserts.lines(p.containerMenu.getSlot(slot).getItem()).contains(line)) return slot;
             GtFixtures.click(p, PanelClick.NEXT);
         }
@@ -71,8 +71,8 @@ public class FactionPanelGameTests {
             try {
                 clear(p);
                 CommandGameTests.run(p.createCommandSourceStack(), "pecho");
-                GtFixtures.click(p, EntryPanel.FACTION);
-                ctx.assertTrue(p.containerMenu instanceof FactionPanel, "31 opens the faction list");
+                GtFixtures.click(p, HomeModel.Dest.ARMIES.slot);
+                ctx.assertTrue(p.containerMenu instanceof FactionPanel, "40 opens the army list");
                 body.accept(p);
             } finally {
                 clear(p);
@@ -146,7 +146,7 @@ public class FactionPanelGameTests {
             GtFixtures.click(p, named(ctx, p, tr("faction.squad", 1)));
             GtFixtures.click(p, named(ctx, p, tr("position.add")));
             ctx.assertTrue(p.containerMenu instanceof BotPanel, "47 picks the row's Bot first");
-            GtFixtures.click(p, find(ctx, p, tr("hint.field", tr("bot.ref"), "preset:mafia:untrimmed")));
+            GtFixtures.click(p, PechoStyleGameTests.entry(ctx, p, "preset:troop:mafia_untrimmed.ashswagg"));
             int count = named(ctx, p, tr("position.count"));
             p.containerMenu.clicked(count, 0, ClickType.QUICK_MOVE, p);
             GtFixtures.click(p, named(ctx, p, tr("position.reserve")));
@@ -156,7 +156,7 @@ public class FactionPanelGameTests {
             var saved = CustomFactions.list(p.getUUID());
             ctx.assertTrue(saved.size() == 1 && saved.getFirst().name().equals("面板编队"), "one custom faction is written");
             var rows = saved.getFirst().squads().getFirst().positions();
-            ctx.assertTrue(rows.size() == 1 && rows.getFirst().id().equals("p1") && rows.getFirst().count() == 11 && rows.getFirst().value().reserve(),
+            ctx.assertTrue(rows.size() == 1 && rows.getFirst().id().equals("p1") && rows.getFirst().count() == 11 && rows.getFirst().reserveOnly(),
                     "the new row is p1 with 11 reserves: " + rows);
         });
     }

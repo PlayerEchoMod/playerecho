@@ -14,8 +14,6 @@ import net.minecraft.world.entity.player.Player;
 public final class MaceKit {
     private MaceKit() {}
 
-    static final String KIT_CLASS = "mace";
-
     /** 追猎目标在线、同维度且可攻击时返回它，否则 null */
     static LivingEntity huntTarget(ServerPlayer p, UUID hunt) {
         if (hunt == null) return null;

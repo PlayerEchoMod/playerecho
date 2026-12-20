@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -88,7 +90,7 @@ public class ComboWallGameTests {
         Vec3 home = new Vec3(14.6, 1, 16.5);
         wall(ctx, 13, 3, Blocks.GLASS);
         spawnFake(server, ctx, COMBO_FOE, home, 90f);
-        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null}, foe = {null};
         long[] start = {-1};
         int[] n = {0, 0, -1, 0};  // comboBreak 分到空格、对手打中（兵 hurtTime 回到 10）、起跳统计基数、开打后全部分到空格
@@ -149,7 +151,7 @@ public class ComboWallGameTests {
         killFake(server, foeName);
         wall(ctx, 13, 3, Blocks.GLASS);
         spawnFake(server, ctx, foeName, foeHome, 90);
-        spawn(ctx, botHome, -90, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, botHome, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null}, foe = {null};
         long[] start = {-1};
         int[] fallHits = {0}, enemyHits = {0}, falseCombos = {0}, quietEntries = {0};
@@ -223,7 +225,7 @@ public class ComboWallGameTests {
         Vec3 home = new Vec3(14.5, 3, 16.5);
         wall(ctx, 14, 2, Blocks.STONE);
         spawnFake(server, ctx, WALL_FOE, home, 90f);
-        spawn(ctx, new Vec3(11.5, 1, 16.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(11.5, 1, 16.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null}, foe = {null};
         long[] start = {-1};
         boolean[] prevWall = {false};

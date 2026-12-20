@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.army.EntryStore;
 import io.github.noncontextual.playerecho.army.PresetCatalog;
 import io.github.noncontextual.playerecho.army.Proficiencies;
-import io.github.noncontextual.playerecho.ui.EntryPanel;
+import io.github.noncontextual.playerecho.ui.HomeModel;
 import io.github.noncontextual.playerecho.ui.PanelEditor;
 import io.github.noncontextual.playerecho.ui.PanelList;
 import io.github.noncontextual.playerecho.ui.ProficiencyPanel;
@@ -34,8 +34,8 @@ public class PechoProficiencyGameTests {
         asOp(ctx, "GtProfEdit", p -> {
             clear(p);
             try {
-                GtFixtures.click(p, EntryPanel.PROFICIENCY);
-                ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "15 opens the proficiency list");
+                GtFixtures.click(p, HomeModel.Dest.PROFICIENCY.slot);
+                ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "14 opens the proficiency list");
                 GtFixtures.click(p, PanelList.CREATE);
                 ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "47 opens the preset picker");
                 GtFixtures.click(p, entry(ctx, p, "preset:person:LettuceK"));
@@ -56,7 +56,7 @@ public class PechoProficiencyGameTests {
                 GtFixtures.click(p, named(ctx, p, "fn.level", "1"));
                 GtFixtures.click(p, PanelEditor.SAVE);
                 ctx.assertTrue(slotLore(p, draw).contains(tr("edit.selected")), "the edited distribution is selected on the base page");
-                int two = named(ctx, p, "level.fixed", 2);
+                int two = named(ctx, p, "level.fixed", Proficiencies.label(2));
                 GtFixtures.click(p, two);
                 ctx.assertTrue(slotLore(p, two).contains(tr("edit.selected")) && !slotLore(p, draw).contains(tr("edit.selected")), "fixed level 2 replaces the distribution");
                 GtFixtures.click(p, PanelEditor.SAVE);
@@ -79,7 +79,7 @@ public class PechoProficiencyGameTests {
 
                 GtFixtures.click(p, named(ctx, p, "level.preview"));
                 int shown = GtFixtures.menuSlot(p, tr("skill." + skill));
-                ctx.assertTrue(slotLore(p, shown).contains(tr("level.probability", 2, "100")), "fixed 2 with overall and skill cancelling out gives level 2");
+                ctx.assertTrue(slotLore(p, shown).contains(tr("level.probability", Proficiencies.label(2), "100")), "fixed 2 with overall and skill cancelling out gives level 2");
                 GtFixtures.click(p, PanelEditor.BACK);
                 GtFixtures.click(p, PanelEditor.SAVE);
                 ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "saving returns to the list");
@@ -87,7 +87,7 @@ public class PechoProficiencyGameTests {
                 var saved = EntryStore.list(p.getUUID(), EntryStore.PROFICIENCIES).getFirst().value();
                 ctx.assertTrue(saved.base().getAsInt() == 2 && saved.all() == all && saved.skills().getOrDefault(skill, 0) == -all, "saved as shown: " + saved);
                 GtFixtures.click(p, entry(ctx, p, PresetCatalog.CUSTOM + no), 1);
-                ctx.assertTrue(slotLore(p, named(ctx, p, "level.base")).contains(tr("level.fixed", 2)), "reopening shows fixed level 2");
+                ctx.assertTrue(slotLore(p, named(ctx, p, "level.base")).contains(tr("level.fixed", Proficiencies.label(2))), "reopening shows fixed level 2");
             } finally {
                 clear(p);
             }

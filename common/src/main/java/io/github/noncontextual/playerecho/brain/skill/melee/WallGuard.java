@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * 撞墙松键（pvp_skills_0806.md §4，参考 VexBot MeleeWallGuard）：近战中（情境 ENGAGE、有目标）着地、快照说前方 wallGuard.probe 格处
  * 脚格与头格都实心（Snapshot.SelfView.wallAhead）时，这一 tick 不按前进：Move 去掉 W，Steer 去掉沿朝向向前的分量；侧移、后退照常。
- * 只改按键，不碰速度（I5）。不是技能：挂在仲裁之后、写输入之前（SoldierHost.Soldier.write），近战各技能与旧近战段的移动都经过这里。
+ * 只改按键，不碰速度（I5）。不是技能：挂在仲裁之后、写输入之前（Soldier.write），近战各技能与旧近战段的移动都经过这里。
  * ESCAPE 以上（逃生、下高处、落地保护）的移动、带离地计划的移动、走下边缘（Drop）不过滤。
  */
 public final class WallGuard {

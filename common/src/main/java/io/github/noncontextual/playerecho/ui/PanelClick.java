@@ -37,6 +37,20 @@ public final class PanelClick {
     /** 6 行箱子的固定导航格（守则 7、10）：返回 = 最后一行第一格，翻页 = 最后一行中间两格（第 4、6 格，第 5 格放页码），确认 = 最后一行最后一格 */
     public static final int ROWS = 6, SIZE = 54, LIST = 45, BACK = 45, PREV = 48, PAGE = 49, NEXT = 50, CONFIRM = 53;
 
+    /** 6 行列表页的内容区：第 1–4 行的第 1–7 列，最外一圈是黑玻璃 */
+    public static final int COLS = 7, GRID = 28;
+
+    /** 内容区第 i 项的格号（从 0 起） */
+    public static int cell(int i) {
+        return (i / COLS + 1) * 9 + i % COLS + 1;
+    }
+
+    /** 格号是内容区第几项；外圈和底行为 −1 */
+    public static int index(int slot) {
+        int row = slot / 9, col = slot % 9;
+        return slot < 0 || row < 1 || row > 4 || col < 1 || col > COLS ? -1 : (row - 1) * COLS + col - 1;
+    }
+
     /** rows 行箱子的返回格（最后一行第一格） */
     public static int back(int rows) {
         return (rows - 1) * 9;

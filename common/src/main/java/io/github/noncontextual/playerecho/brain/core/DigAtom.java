@@ -15,7 +15,7 @@ import java.util.function.IntConsumer;
  * </ul>
  * 纯数据，不读 Minecraft：观察由调用方每 tick 装进 {@link View}。一个实例 = 一格的一次挖掘，结果只回一次。
  */
-public final class DigAtom {
+public final class DigAtom extends BlockAtom {
     /** gone = 目标格已经没有方块；reachable = 在原版方块触及内；aimed = 准星射线落在目标方块上；locked = 左键被锁（原版关界面后要松一下） */
     public record View(boolean gone, boolean reachable, boolean aimed, boolean locked) {}
 
@@ -24,41 +24,18 @@ public final class DigAtom {
         return expectedTicks * 3 / 2 + 10;
     }
 
-    private final long cell;
-    private final int patience, aimPatience, failTicks;
+    private final int aimPatience;
     private final boolean aimWaitResets;
-    private final AtomFailMemory mem;
-    private final IntConsumer navFail;
-    private final AtomResult.Listener listener;
     private int elapsed = -1, aimWait;
-    private AtomResult result;
 
     /**
      * aimWaitResets：true = 对不上的 tick 要连续才算（按下一次就清零，寻路 MINE 原 mineWait）；false = 累计（脱困挖出原 digOutWait，
      * 左键被锁的 tick 也算）。mem / navFail 可为 null
      */
     public DigAtom(long cell, int patience, int aimPatience, boolean aimWaitResets, AtomFailMemory mem, int failTicks, IntConsumer navFail, AtomResult.Listener listener) {
-        this.cell = cell;
-        this.patience = patience;
+        super(cell, patience, mem, failTicks, navFail, listener);
         this.aimPatience = aimPatience;
         this.aimWaitResets = aimWaitResets;
-        this.mem = mem;
-        this.failTicks = failTicks;
-        this.navFail = navFail;
-        this.listener = listener == null ? AtomResult.Listener.NONE : listener;
-    }
-
-    public long cell() {
-        return cell;
-    }
-
-    /** null = 还没结束 */
-    public AtomResult result() {
-        return result;
-    }
-
-    public boolean finished() {
-        return result != null;
     }
 
     public boolean holding(long target) {
@@ -101,19 +78,9 @@ public final class DigAtom {
         return false;
     }
 
-    /** 判定失败：两边失败记忆都写；已结束则不重复写 */
-    public AtomResult fail(String reason, int now) {
-        if (result != null) return result;
+    @Override
+    void remember(int now) {
         if (mem != null) mem.fail(AtomFailMemory.Kind.DIG, cell, now + failTicks);
-        if (navFail != null) navFail.accept(now);
-        end(AtomResult.failed(reason));
-        return result;
-    }
-
-    private void end(AtomResult r) {
-        if (result != null) return;
-        result = r;
-        listener.finished(r);
     }
 
     @Override

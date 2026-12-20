@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "name": "码头换班",
+  "positions": [{"id": "a", "bot": "harbor:guard", "count": 2}],
+  "squads": ["harbor:pier"],
+  "playerecho:": {"difficulty": "veteran"}
+}

@@ -80,7 +80,7 @@ class SustainGoldenTest {
             return new Vec3(Math.sin(angle) * dist, 0, Math.cos(angle) * dist);
         }
 
-        /** 下一 tick HEAD：照 BotInput.head 的顺序 */
+        /** 下一 tick HEAD：照 InputTick.head 的顺序 */
         void head(Out o) {
             boolean usingAtHead = using != Use.NONE;
             if (o.press >= 0) {

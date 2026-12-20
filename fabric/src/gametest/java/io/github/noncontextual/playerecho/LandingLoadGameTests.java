@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.NullArmy;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -61,7 +61,7 @@ public class LandingLoadGameTests {
                 spawned[0] = true;
                 for (int i = 0; i < n; i++) {
                     double a = r.nextDouble() * Math.PI * 2, d = 3 + r.nextDouble() * 5;
-                    UnitRank rank = i % 10 == 0 ? NullArmy.Rank.COMMANDER : i % 10 == 1 ? NullArmy.Rank.GENERAL : NullArmy.Rank.SOLDIER;
+                    TroopFixture rank = i % 10 == 0 ? TroopFixture.COMMANDER : i % 10 == 1 ? TroopFixture.GENERAL : TroopFixture.SOLDIER;
                     SoldierGameTests.spawn(ctx, home.add(Math.cos(a) * d, 0, Math.sin(a) * d), 0f, rank, m.getUUID());
                 }
                 return;

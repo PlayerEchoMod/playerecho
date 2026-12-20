@@ -61,7 +61,7 @@ public final class ChoiceDraw {
         return Rng.seeded(seed ^ SEED ^ key.hashCode() * 0x9E3779B97F4A7C15L);
     }
 
-    private static JsonObject node(JsonObject tree, String path) {
+    static JsonObject node(JsonObject tree, String path) {
         JsonElement cur = tree;
         for (String seg : path.split("\\.")) {
             if (cur == null || !cur.isJsonObject()) return null;

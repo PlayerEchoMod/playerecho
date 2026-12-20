@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.ShulkerProbe;
@@ -9,7 +12,7 @@ import io.github.noncontextual.playerecho.unit.SupplyJobs;
 import io.github.noncontextual.playerecho.kits.EnderSupply;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.Kits;
-import io.github.noncontextual.playerecho.kits.NullKits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.world.SupplyMarks;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -81,9 +84,9 @@ public class EnderRestockGameTests {
                 if(stage[0]==0) {
                     if(tick<3) return false;
                     TerrainFixture.enabled=true;
-                    if(rockets) KitStore.removeOverride(root,"null:commander");
+                    if(rockets) KitStore.removeOverride(root,"troop:null_commander.spoke");
                     var settings=NullStrike.settings(leader);
-                    if(rockets) {settings.setCount(NullArmy.Rank.SOLDIER, 0);settings.setCount(NullArmy.Rank.COMMANDER, 1);} else settings.setCount(NullArmy.Rank.SOLDIER, 1);
+                    if(rockets) {settings.setCount(TroopFixture.SOLDIER.bot, 0);settings.setCount(TroopFixture.COMMANDER.bot, 1);} else settings.setCount(TroopFixture.SOLDIER.bot, 1);
                     ctx.assertTrue(GenerationDraft.stage(leader).startsWith("已生成 1 名"),"stage one actual unit"); stage[0]=1; return false;
                 }
                 var row=NullArmy.units().entrySet().stream().filter(e->leader.getUUID().equals(e.getValue().owner)).findFirst().orElse(null);
@@ -91,7 +94,7 @@ public class EnderRestockGameTests {
                 var u=row.getValue();
                 var actor=server.getPlayerList().getPlayer(u.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
                     kitCount[0]=new int[ShulkerProbe.KINDS];
                     for(int kind:KINDS) kitCount[0][kind]=kit(u,server,kind);
                     if(rockets) {
@@ -108,7 +111,7 @@ public class EnderRestockGameTests {
                         stage[0]=2; return false;
                     }
                     ctx.assertTrue(kitCount[0][4]>0 && kitCount[0][7]>0,"the soldier kit carries pearls and blocks: "+java.util.Arrays.toString(kitCount[0]));
-                    // 末影箱先放好（领 kit 时 Kits.apply 只在 kit 设了末影箱时整箱替换；这里是自己的末影箱库存），再改背包：四类都清空 = 都低于 1/4
+                    // 末影箱先放好（领 kit 时 KitIssue.apply 只在 kit 设了末影箱时整箱替换；这里是自己的末影箱库存），再改背包：四类都清空 = 都低于 1/4
                     var chest=actor.getEnderChestInventory(); chest.clearContent(); int at=0;
                     for(int k=0;k<2;k++) chest.setItem(at++,new ItemStack(Items.ENDER_PEARL,16));
                     chest.setItem(at++,new ItemStack(Items.ENCHANTED_GOLDEN_APPLE,64));
@@ -118,7 +121,7 @@ public class EnderRestockGameTests {
                     for(int k=0;k<potions;k++) chest.setItem(at++,PotionContents.createItemStack(Items.SPLASH_POTION,Potions.HEALING));
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
-                    actor.getInventory().setItem(1,NullKits.pickaxe(server));
+                    actor.getInventory().setItem(1,KitFind.pickaxe(server));
                     actor.getInventory().setItem(9,new ItemStack(Items.ENDER_CHEST,16));
                     actor.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND,new ItemStack(Items.TOTEM_OF_UNDYING));
                     stage[0]=2; return false;
@@ -157,7 +160,7 @@ public class EnderRestockGameTests {
                     if(tick-threatAt[0]<700) return false;
                     ctx.assertTrue(ctx.getLevel().getBlockState(site[0]).is(Blocks.ENDER_CHEST),"the ender chest is still where it was placed after a fight longer than the deadline");
                     var here=actor.position();
-                    var hold=LeaderOrderGameTests.say(leader,String.format(java.util.Locale.ROOT,"playerecho army order hold %.3f %.3f %.3f @all",here.x,here.y,here.z));
+                    var hold=LeaderOrderGameTests.say(leader,String.format(java.util.Locale.ROOT,"playerecho army order area %.3f %.3f %.3f @all",here.x,here.y,here.z));
                     ctx.assertTrue(hold.result()==1,"hold at the post-combat location so ordinary follow cannot substitute for supply recovery");
                     enemy[0].discard(); enemy[0]=null;
                     return false;

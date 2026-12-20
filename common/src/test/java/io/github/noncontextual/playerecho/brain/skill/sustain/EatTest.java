@@ -507,7 +507,6 @@ class EatTest {
             @Override public String id() { return "testGap"; }
             @Override public java.util.Set<Purpose> purposes() { return java.util.Set.of(); }
             @Override public double suitability(SkillContext c) { return 1; }
-            @Override public io.github.noncontextual.playerecho.brain.core.Range effectiveRange(SkillContext c) { return new io.github.noncontextual.playerecho.brain.core.Range(0, 0); }
             @Override public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
             @Override public Status tick(SkillRun r, SkillContext c, io.github.noncontextual.playerecho.brain.core.IntentSink out) { return Status.SUCCESS; }
             @Override public io.github.noncontextual.playerecho.brain.skill.Interruptibility interruptibility(SkillRun r) { return io.github.noncontextual.playerecho.brain.skill.Interruptibility.ANY; }

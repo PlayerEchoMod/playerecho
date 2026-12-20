@@ -1,11 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.move.DescendHandoff;
 import io.github.noncontextual.playerecho.move.FlightRoutes;
 import io.github.noncontextual.playerecho.move.LiftProbe;
@@ -96,7 +98,7 @@ public class FlightTravelGameTests {
                     if (platform) world.setBlockAndUpdate(BlockPos.containing(goal).below(), Blocks.STONE.defaultBlockState());
                     leader.snapTo(goal);
                     ctx.assertTrue(GtFixtures.troop(world, start, -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn traveling unit");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn traveling unit");
                     spawned = true;
                     return false;
                 }
@@ -198,7 +200,7 @@ public class FlightTravelGameTests {
                     leader.snapTo(chase ? origin : first);
                     if (chase) enemy = SoldierGameTests.dummy(ctx, ctx.relativeVec(first));
                     ctx.assertTrue(GtFixtures.troop(world, origin, -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn equipped follower");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn equipped follower");
                     spawned = true;
                     return false;
                 }
@@ -287,7 +289,7 @@ public class FlightTravelGameTests {
                 SoldierGameTests.arena(ctx, 45);
                 leader.teleportTo(world, destination.x, destination.y, destination.z, java.util.Set.of(), 90, 0, false);
                 ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(5.5, 1, 40.5)), -90,
-                        NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn a real traveling mace unit");
+                        TroopFixture.COMMANDER, leader.getUUID(), false), "spawn a real traveling mace unit");
                 phase[0] = 1; return false;
             }
             if (leader.distanceToSqr(destination) > .0001) leader.snapTo(destination);
@@ -345,7 +347,7 @@ public class FlightTravelGameTests {
             if (tick % 10 == 0) ModLog.LOG.info("[travel-combat] t={} pos={} visible={} lift={} combat={} handed={} targetAlive={} target={} eyeLine={} yaw={} pitch={} defendOnly={} radius={} returning={} heard={} gate={} hunt={}",
                     tick, ctx.relativeVec(actor.position()), spotted[0] >= 0, mace.lift.state(), mace.slot.state(), handed,
                     target[0]!=null&&target[0].isAlive(),target[0]==null?null:ctx.relativeVec(target[0].position()),target[0]!=null&&actor.hasLineOfSight(target[0]),
-                    actor.getYRot(),actor.getXRot(),unit.combatDefendOnly(),unit.followCombat.radius(),unit.followCombat.returning(),unit.orderHeard,BrainProbe.of(unit).legacy("view.gate()",io.github.noncontextual.playerecho.brain.core.OrderView.Gate.class),BrainProbe.of(unit).legacy("command.hunt()",java.util.UUID.class));
+                    actor.getYRot(),actor.getXRot(),unit.combatScope.combatDefendOnly(),unit.followCombat.radius(),unit.followCombat.returning(),unit.orderHeard,BrainProbe.of(unit).legacy("view.gate()",io.github.noncontextual.playerecho.brain.core.OrderView.Gate.class),BrainProbe.of(unit).legacy("command.hunt()",java.util.UUID.class));
             if(tick%10==0)SoldierGameTests.log("AC-TRAVEL-BODY t%d target=%s visible=%s ground=%s glide=%s vel=%s move=%s look=%s follow=%s order=%s recovery=%s",tick,mace.snap.target()==null?null:mace.snap.target().id,mace.snap.target()!=null&&mace.snap.target().visible,actor.onGround(),actor.isFallFlying(),actor.getDeltaMovement(),input.moveBy,input.lookBy,unit.followBranch,BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class),mace.recovery.owned());
             var source = target[0] == null ? null : target[0].getLastDamageSource();
             if (hitAt[0]<0 && source != null && source.getEntity() == actor && source.typeHolder().getRegisteredName().equals("minecraft:mace_smash")) {
@@ -385,7 +387,7 @@ public class FlightTravelGameTests {
                 var input = BotInput.of(player);
                 var frames = history.computeIfAbsent(unit.id, id -> new java.util.ArrayDeque<>());
                 frames.addLast("t=" + ctx.getTick() + " slot=" + player.getInventory().getSelectedSlot() + " item="
-                        + io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.id(player.getMainHandItem())
+                        + io.github.noncontextual.playerecho.brain.perception.ItemFacts.id(player.getMainHandItem())
                         + " by=" + input.hotbar.lastBy() + " compose=" + BrainProbe.of(unit).legacy("shadow.idle.composing()",Boolean.class));
                 while (frames.size() > 9) frames.removeFirst();
                 int before = observed.getOrDefault(unit.id, 0);
@@ -409,8 +411,8 @@ public class FlightTravelGameTests {
                     ModLog.LOG.info("[platform-restart] name={} t={} frame={} world={} groundAfterFlight={} restarted={} phase={} branch={} moveBy={} wanted={} overBridge={} hop={} goal={} leader={} route={} order={} retry={} wantsLift={} cantReturn={} pathBuilds={} noRoad={} fallback={} descendWanted={} asked={} navGoal={} routeWhy={} liftTrace={}",
                             player.getName().getString(), ctx.getTick(), s.tick, player.level().dimension().identifier(), groundedAfterFlight.get(unit.id), restarted,
                             pack.lift.state(), unit.followBranch, input.moveBy, s.lift.wanted, s.lift.overBridge, s.lift.hop, s.lift.goal, s.lift.leader, s.lift.route, unit.order(),
-                            s.lift.retryAllowed, unit.command.wantsLift(), unit.command.cantReturn(), nav.pathBuilds(now), nav.noRoad(now), nav.flightFallback(now), s.descend.wanted, nav.asked(), nav.goal(), nav.flightPlanWhy(),
-                            BrainProbe.of(unit).legacy("shadow.liftTrace", String.class));
+                            s.lift.retryAllowed, unit.command.wantsLift(), unit.command.returnTries.cantReturn(), nav.pathBuilds(now), nav.noRoad(now), nav.flightFallback(now), s.descend.wanted, nav.asked(), nav.goal(), nav.flightPlanWhy(),
+                            BrainProbe.of(unit).legacy("shadow.flightIntake.liftTrace", String.class));
                 }
                 if (ctx.getTick() == 100 || ctx.getTick() == 400) ModLog.LOG.info("[platform-engine] {} compose={} {}",
                         player.getName().getString(), BrainProbe.of(unit).legacy("shadow.idle.composing()",Boolean.class), input.hotbar.summary());
@@ -466,7 +468,7 @@ public class FlightTravelGameTests {
                     ctx.assertTrue("underscore".equals(restartRole)
                             ? GtFixtures.spawn(world,ctx.absoluteVec(new Vec3(5.5,1,40.5)),-90,GtFixtures.UNDERSCORE,leader.getUUID(),false,-1)
                             : GtFixtures.troop(world, ctx.absoluteVec(new Vec3(5.5, 1, 40.5)), -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn real following unit");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn real following unit");
                     phase[0] = 1; return false;
                 }
                 if (phase[0]!=3 && leader.position().distanceToSqr(destination) > .0001) leader.snapTo(destination);
@@ -476,8 +478,8 @@ public class FlightTravelGameTests {
                 if(phase[0]==3) {
                     int elapsed=tick-restartAt[0];
                     leader.snapTo(destination.add(0,0,Math.min(15,elapsed*FollowCmdGameTests.WALK)));
-                    var in=BotInput.of(player);var sh=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);var order=BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class);
-                    ctx.assertTrue(unit==sameUnit[0] && BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==sameShadow[0],"restart must keep the same unit/brain instance");
+                    var in=BotInput.of(player);var sh=BrainProbe.of(unit).legacy("shadow",Soldier.class);var order=BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class);
+                    ctx.assertTrue(unit==sameUnit[0] && BrainProbe.of(unit).legacy("shadow",Soldier.class)==sameShadow[0],"restart must keep the same unit/brain instance");
                     ctx.assertTrue(player.isAlive() && previous[0].distanceTo(player.position())<6,"restart must use continuous native bot movement");
                     previous[0]=player.position();
                     moveOrder[0]|=order!=null&&order.move();
@@ -582,7 +584,7 @@ public class FlightTravelGameTests {
                     if(restartRole!=null) {
                         ctx.assertTrue(frames[0]>10 && !lift.active() && !ElytraNet.active(player),"setup: actual flight must land and release flight owners before restart");
                         SoldierGameTests.log("FLIGHT-LAND-RESTART setup role=%s flightFrames=%d groundedStable=%d lift=%s net=%s",restartRole,frames[0],stable[0],lift.state(),ElytraNet.describe(player));
-                        sameUnit[0]=unit;sameShadow[0]=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);restartAt[0]=tick;restartPosition[0]=player.position();phase[0]=3;return false;
+                        sameUnit[0]=unit;sameShadow[0]=BrainProbe.of(unit).legacy("shadow",Soldier.class);restartAt[0]=tick;restartPosition[0]=player.position();phase[0]=3;return false;
                     }
                     LeaderArmy.nul().terrain = oldTerrain;
                     return true;
@@ -658,7 +660,7 @@ public class FlightTravelGameTests {
                     fill(10, 27, 32, 48, 27, 48);
                     leader.snapTo(destination);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), start, -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn actual follower");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn actual follower");
                     spawned = true;
                     bankX = ctx.absoluteVec(new Vec3(33, 10, 40)).x;
                     return false;

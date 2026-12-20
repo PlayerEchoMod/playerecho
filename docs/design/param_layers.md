@@ -247,7 +247,7 @@
 |---|---|---|
 | `defaults.json` | 所有参数的全局默认：pyramid、jitter、floor、k、habitSpread、每张偏好表的中心与 σ、每个数值习惯的分布 | 作者 10-30 |
 | `factions/<阵营>.json` | 和全局不同的部分；`ranks.<兵种>`（兵种层可写 kit、tier / tierAll、prefs mul、habits、habitSpread）；显式原子清单；预留"本阵营的技能清单与候选表"槽位 | 作者 10-30；审计 #13、#24；兵种层 habitSpread 11-01（wraith.md） |
-| `faction_kits.json` `personCards` | 个体卡的原剧打法（habits，抽完后覆盖）与固定档（tier 1–3）：id 级 = 该个体所有时期的缺省，`eras.<kit 键>` = 该时期自己的，逐项盖过 id 级；不受难度影响 | generation_1206 §1.2、G4.5（作者 12-06「不对吧，键应该还有时期？」） |
+| `presets.json` 打法行、熟练度行 | 人物的原剧打法（打法行 `habits`，抽完后覆盖）与等级（熟练度行 `base` / `skills`）。12-16 从 `faction_kits.json` `personCards` 搬来；打法行的档案地址只写三段或 `neutral`（player_layer_1213 §4d） | generation_1206 G4.5；作者 12-16 |
 | `skills/<技能>.json` | 档表（每档怎么做）、`tierShift`、`maxTier`、`assignMin`、需要的物品、每个选项的 `keyAtoms` | 作者 10-30；审计 #8 |
 | `Vanilla.java`（代码一处） | 原版机制常量（触及、冷却门、重力 / 阻力、盾生效延迟…） | AI 助手代定 |
 

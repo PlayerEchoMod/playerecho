@@ -53,10 +53,7 @@ public final class SplashAim {
 
     /** 朝 at 那一列挪的方向键（按本 tick 的朝向换成前后 / 左右；低头时朝向不动） */
     public static Move toward(Snapshot s, Vec3 at) {
-        double yaw = Math.toRadians(s.self.yaw), fx = -Math.sin(yaw), fz = Math.cos(yaw);
-        double dx = at.x() - s.self.pos.x(), dz = at.z() - s.self.pos.z();
-        double f = dx * fx + dz * fz, st = dx * fz - dz * fx;
-        return new Move(Math.abs(f) < 0.05 ? 0 : f > 0 ? 1 : -1, Math.abs(st) < 0.05 ? 0 : st > 0 ? 1 : -1);
+        return io.github.noncontextual.playerecho.brain.skill.MaceKit.toward(s, at.x() - s.self.pos.x(), at.z() - s.self.pos.z());
     }
 
     /** 往脚下扔药时的统一视角目标（BuffSplash / SplashInvisibility / CeremonyPosture 共用） */

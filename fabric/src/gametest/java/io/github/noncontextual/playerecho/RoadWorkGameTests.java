@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
@@ -49,8 +51,8 @@ public class RoadWorkGameTests {
                     var h=habits(p);h.override("bridge.link",0);h.override("bridge.widen",0);h.override("bridge.extra",1);
                     h.override("idle.shieldLove",0);h.override("idle.social.punchRate",0);
                     p.getInventory().clearContent();p.getInventory().setItem(NullKits.BLOCK_SLOT,new ItemStack(Items.COBBLESTONE,64));
-                    var r=LeaderOrderGameTests.say(lead,String.format(Locale.ROOT,"playerecho army order hold %.3f %.3f %.3f",holdAt.x,holdAt.y,holdAt.z));
-                    ctx.assertTrue(r.result()==1,"AC-ROAD-ORDER-1: order hold "+r.text());
+                    var r=LeaderOrderGameTests.say(lead,String.format(Locale.ROOT,"playerecho army order area %.3f %.3f %.3f",holdAt.x,holdAt.y,holdAt.z));
+                    ctx.assertTrue(r.result()==1,"AC-ROAD-ORDER-1: order area "+r.text());
                     blocks[0]=64;stage[0]=1;mark[0]=t;
                 }
                 case 1->{
@@ -59,8 +61,8 @@ public class RoadWorkGameTests {
                     if(t-mark[0]<600+LeaderDraws.HEAR_MAX)return false;
                     ctx.assertTrue(nearest[0]<=3,"AC-ROAD-ORDER-1 ①: the soldier never walked to its hold point (nearest "+nearest[0]+"), no opportunity was tested");
                     log("AC-ROAD-ORDER-1 ① pass: 驻扎 walked to its point and idled %d ticks, 0 optional blocks",t-mark[0]);
-                    var r=LeaderOrderGameTests.say(lead,String.format(Locale.ROOT,"playerecho army order free %.3f %.3f %.3f",freeAt.x,freeAt.y,freeAt.z));
-                    ctx.assertTrue(r.result()==1,"AC-ROAD-ORDER-1: order free "+r.text());
+                    var r=LeaderOrderGameTests.say(lead,String.format(Locale.ROOT,"playerecho army order area %.3f %.3f %.3f 20",freeAt.x,freeAt.y,freeAt.z));
+                    ctx.assertTrue(r.result()==1,"AC-ROAD-ORDER-1: order area 20 "+r.text());
                     stage[0]=2;mark[0]=t;
                 }
                 case 2->{
@@ -87,7 +89,7 @@ public class RoadWorkGameTests {
         boolean[] spawned={false};UUID[] actor={null},follower={null};long[] start={-1};boolean scarce=count<=8;boolean[] touched={false};int[] trace={0};
         ctx.failIfEver(()->{
             var master=server.getPlayerList().getPlayerByName(name);if(master==null)return;
-            if(!spawned[0]){spawn(ctx,new Vec3(22.5,9,40.5),270,NullArmy.Rank.SOLDIER,master.getUUID());spawned[0]=true;return;}
+            if(!spawned[0]){spawn(ctx,new Vec3(22.5,9,40.5),270,TroopFixture.SOLDIER,master.getUUID());spawned[0]=true;return;}
             var us=units(ctx);if(actor[0]==null&&us.isEmpty())return;
             if(actor[0]==null){var p=us.getFirst();actor[0]=p.getUUID();start[0]=ctx.getTick();
                 var h=habits(p);h.override("bridge.link",kind==RoadPlanner.Kind.LINK?1:0);h.override("bridge.widen",kind==RoadPlanner.Kind.WIDEN?1:0);h.override("bridge.extra",kind==RoadPlanner.Kind.ROUGH?1:0);
@@ -115,7 +117,7 @@ public class RoadWorkGameTests {
                     for(int x=(int)Math.floor(mx)-3;x<=(int)Math.floor(mx)+4;x++)for(int z=43;z<=50;z++)ctx.setBlock(new BlockPos(x,8,z),Blocks.STONE);
                     master.snapTo(ctx.absoluteVec(new Vec3(mx,9,49.1)));
                 }
-                spawn(ctx,spawnAt,270,NullArmy.Rank.SOLDIER,master.getUUID());follower[0]=new UUID(0,0);return;
+                spawn(ctx,spawnAt,270,TroopFixture.SOLDIER,master.getUUID());follower[0]=new UUID(0,0);return;
             }
             if(follower[0]!=null){
                 for(var q:units(ctx))if(!q.getUUID().equals(actor[0])){

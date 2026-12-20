@@ -1,14 +1,18 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.deploy.GtGates;
 import io.github.noncontextual.playerecho.ui.StrikeTntPage;
 import io.github.noncontextual.playerecho.ui.LeaderChoices;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.deploy.GateBatches;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
@@ -143,8 +147,8 @@ public class TntMinecartGameTests {
                 f.setup(leader, 4, 1, StrikeSettings.Placement.AIR, TOP + 1);
                 for (int i = 0; i < 2; i++) {
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(C - 1 + 2 * i + 0.5, TOP + 1, C + 0.5)), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "soldier " + i);
-                    names.add(NullArmy.lastSpawned);
+                            TroopFixture.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "soldier " + i);
+                    names.add(BotSpawning.lastSpawned);
                 }
                 return false;
             }
@@ -182,7 +186,7 @@ public class TntMinecartGameTests {
                     p.teleportTo(ctx.getLevel(), at.x, at.y, at.z, Set.of(), 0, 0, false);
                 }
                 // 坚守原地：兵留在落点上（不跟回首领）
-                var stand = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "stand").at("0s"));
+                var stand = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "area", "0").at("0s"));
                 ctx.assertTrue(stand.ok(), "stand order: " + stand.text());
             }
             ctx.assertTrue(onTarget[0] || tick - f.start < 200, "carts never launched: spawned " + f.run.spawned + ", held " + f.run.holdTicks);
@@ -321,21 +325,21 @@ public class TntMinecartGameTests {
                 ctx.assertTrue(batch >= 0, "batch selection offers the second batch");
                 GtFixtures.click(leader, batch);
                 ctx.assertTrue(leader.containerMenu instanceof StrikePanel p && p.view() == StrikePanel.View.TNT
-                        && StrikePanel.draftSettings(leader).tnt.batch == 2, "select the already-open second batch in the same draft");
+                        && StrikeDrafts.draftSettings(leader).tnt.batch == 2, "select the already-open second batch in the same draft");
                 leader.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.TNT, StrikePanel.Control.TNT_WAVES), 0, ClickType.PICKUP, leader);
                 int preset = GtFixtures.menuSlot(leader, "预设 1");
                 ctx.assertTrue(preset >= 0, "the first preset is available");
                 GtFixtures.click(leader, preset, 1);
                 leader.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.TNT, StrikePanel.Control.TNT_WAVES), 1, ClickType.PICKUP, leader);
                 GtFixtures.click(leader, preset);
-                ctx.assertTrue(!TntBombard.running(leader) && StrikePanel.draftSettings(leader).tnt.waves == 16
+                ctx.assertTrue(!TntBombard.running(leader) && StrikeDrafts.draftSettings(leader).tnt.waves == 16
                         && t.waves == 15, "preset load restores draft only");
                 var saved = leader.containerMenu.getSlot(preset).getItem();
                 String savedLore = LoreAsserts.dump(saved);
                 ctx.assertTrue("载入本页草稿".equals(LoreAsserts.left(saved)) && "保存本页参数".equals(LoreAsserts.right(saved))
                         && "第 2 批".equals(LoreAsserts.kv(saved,"使用门批次")) && "16".equals(LoreAsserts.kv(saved,"波数")),"saved TNT preset: "+savedLore);
-                ctx.assertTrue(StrikePanel.draftSettings(leader).tnt.batch == 2, "reopening keeps the saved batch rather than the current gate job");
-                ctx.assertTrue(TntDeployment.selectedJob(leader, LeaderArmy.nul(), StrikePanel.draftSettings(leader).tnt) == f.job,
+                ctx.assertTrue(StrikeDrafts.draftSettings(leader).tnt.batch == 2, "reopening keeps the saved batch rather than the current gate job");
+                ctx.assertTrue(TntDeployment.selectedJob(leader, LeaderArmy.nul(), StrikeDrafts.draftSettings(leader).tnt) == f.job,
                         "editor preview resolves the same selected second batch");
                 leader.containerMenu.clicked(PanelClick.CONFIRM, 0, ClickType.PICKUP, leader);
                 ctx.assertTrue(leader.containerMenu instanceof StrikePanel p && p.view()==StrikePanel.View.MAIN && t.waves==16,
@@ -362,7 +366,7 @@ public class TntMinecartGameTests {
                 leader.closeContainer();
             } finally {
                 GateBatches.close(batch1);
-                if (!f.job.closing && !f.job.finished) GateBatches.close(batch2);
+                if (!f.job.closingDown.closing && !f.job.finished) GateBatches.close(batch2);
                 first.abort();
                 io.github.noncontextual.playerecho.deploy.GtGates.current(other);
             }
@@ -632,7 +636,7 @@ public class TntMinecartGameTests {
                     st.addTag(StrikeJob.DEPLOY_TAG);
                     stands.add(st);
                 }
-                String no = f.job.deploy(server, null);
+                String no = f.job.deploying.deploy(server, null);
                 ctx.assertTrue(no == null, "deploy: " + no);
                 stage[0] = 2;
                 return false;
@@ -678,7 +682,7 @@ public class TntMinecartGameTests {
             ctx.assertTrue(!r.ok() && r.text().equals(TntBombard.ALL_DESTROYED), "bombardment refused: " + r.text());
             var st = ctx.spawn(net.minecraft.world.entity.EntityType.ARMOR_STAND, new Vec3(8.5, TOP + 1, 8.5));
             st.addTag(StrikeJob.DEPLOY_TAG);
-            String no = f.job.deploy(w.getServer(), null);
+            String no = f.job.deploying.deploy(w.getServer(), null);
             st.discard();
             ctx.assertTrue(TntBombard.ALL_DESTROYED.equals(no), "deploy refused: " + no);
             StrikeJob other = NullStrike.job;

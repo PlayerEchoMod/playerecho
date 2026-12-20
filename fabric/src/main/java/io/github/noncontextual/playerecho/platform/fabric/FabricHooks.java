@@ -41,13 +41,13 @@ public final class FabricHooks {
         bridge(ServerLifecycleEvents.SERVER_STARTED, FIRST, id("pearl_recovery"), p -> s -> Hooks.STARTED.forEach(p, l -> l.accept(s)));
         bridge(ServerLifecycleEvents.SERVER_STOPPING, FIRST, LAST, p -> s -> Hooks.STOPPING.forEach(p, l -> l.accept(s)));
         bridge(ServerLifecycleEvents.SERVER_STOPPED, FIRST, LAST, p -> s -> Hooks.STOPPED.forEach(p, l -> l.accept(s)));
-        bridge(ServerLifecycleEvents.END_DATA_PACK_RELOAD, FIRST, LAST, p -> (s, r, ok) -> Hooks.DATAPACK_RELOADED.forEach(p, l -> l.accept(s)));
+        bridge(ServerLifecycleEvents.END_DATA_PACK_RELOAD, FIRST, LAST, p -> (s, r, ok) -> { if (ok) Hooks.DATAPACK_RELOADED.forEach(p, l -> l.accept(s)); });
         bridge(ServerChunkEvents.CHUNK_LOAD, FIRST, LAST, p -> (w, c) -> Hooks.CHUNK_LOAD.forEach(p, l -> l.accept(w, c)));
         bridge(ServerChunkEvents.CHUNK_UNLOAD, FIRST, LAST, p -> (w, c) -> Hooks.CHUNK_UNLOAD.forEach(p, l -> l.accept(w, c)));
         bridge(ServerChunkEvents.CHUNK_GENERATE, FIRST, LAST, p -> (w, c) -> Hooks.CHUNK_GENERATE.forEach(p, l -> l.accept(w, c)));
         bridge(ServerPlayConnectionEvents.JOIN, FIRST, LAST, p -> (handler, sender, server) -> Hooks.JOIN.forEach(p, l -> l.accept(handler.player)));
         bridge(ServerPlayerEvents.LEAVE, FIRST, LAST, p -> player -> Hooks.LEAVE.forEach(p, l -> l.accept(player)));
-        bridge(UseItemCallback.EVENT, FIRST, LAST, p -> (pl, w, hand) -> Hooks.USE_ITEM.first(p, l -> l.interact(pl, w, hand), InteractionResult.PASS));
+        bridge(UseItemCallback.EVENT, FIRST, LAST, p -> (pl, w, hand) -> ClientUse.sent(pl, w, hand, Hooks.USE_ITEM.first(p, l -> l.interact(pl, w, hand), InteractionResult.PASS)));
         bridge(UseBlockCallback.EVENT, FIRST, LAST, p -> (pl, w, hand, hit) -> Hooks.USE_BLOCK.first(p, l -> l.interact(pl, w, hand, hit), InteractionResult.PASS));
         bridge(UseEntityCallback.EVENT, FIRST, LAST,
                 p -> (pl, w, hand, e, hit) -> Hooks.USE_ENTITY.first(p, l -> l.interact(pl, w, hand, e, hit), InteractionResult.PASS));

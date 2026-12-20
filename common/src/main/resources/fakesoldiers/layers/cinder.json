@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "_doc": "行为参数层（ontology §8 第 4 步从 factions/cinder.json 拆出）：只给 ContentRegistry 的阵营层与旧兵种层（habits / prefs / tier，测试与熟练度底子）用，不是军队模型。军队、信物、领袖、编制见 factions/、squads/",
+  "pyramid": {
+    "1": 0.55,
+    "2": 0.35,
+    "3": 0.1
+  },
+  "floor": 1,
+  "skills": null,
+  "habits": {
+    "shield": {
+      "preRaiseDistance": 4.5,
+      "faceDot": 0.5
+    },
+    "strafe": {
+      "reversalTicks": [
+        8,
+        20
+      ]
+    },
+    "heal": {
+      "gapDistance": 0
+    },
+    "select": {
+      "cutFrac": 0.0,
+      "commitment": 0.0,
+      "failCooldown": 0
+    }
+  },
+  "prefs": {
+    "escape": {
+      "w": {}
+    },
+    "heal": {
+      "w": {
+        "eat:heal": 1.0
+      }
+    }
+  },
+  "ranks": {
+    "soldier": {
+      "status": "Cindercrest 满编下界合金重装步兵（剑盾）"
+    },
+    "captain": {
+      "habits": {
+        "drift": {
+          "draw": {
+            "kMag": {
+              "dist": "lognormal",
+              "median": 0.3,
+              "sigma": 0.5,
+              "lo": 0,
+              "hi": 1.5
+            }
+          }
+        }
+      },
+      "tierAll": 0,
+      "tier": {
+        "maceSmash": {
+          "add": 1
+        },
+        "windThrow": {
+          "add": 1
+        },
+        "glide": {
+          "add": 1
+        },
+        "firework": {
+          "add": 1
+        },
+        "armorSwap": {
+          "add": 1
+        },
+        "quickSwap": {
+          "add": 1
+        },
+        "pearlThrow": {
+          "add": 1
+        },
+        "spearStab": {
+          "add": 1
+        },
+        "axeBreak": {
+          "add": 1
+        },
+        "maceDefence": {
+          "add": 1
+        }
+      },
+      "prefs": {
+        "maceOpener": {
+          "mul": {
+            "ground": 0.2
+          }
+        }
+      },
+      "status": "Cindercrest 队长（重锤 + 鞘翅 + 下界合金剑，带队先锋；ShoeBilly_ 也解析到这一行）"
+    }
+  }
+}

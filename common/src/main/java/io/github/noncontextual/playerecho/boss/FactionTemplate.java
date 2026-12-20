@@ -33,10 +33,20 @@ public record FactionTemplate(String id, String name, String army, List<String> 
     }
 
     public record Skill(String id, JsonObject settings) {}
-    public record Squad(String era, List<Position> positions, Entrance entrance, Map<String, Entrance> entrances, After after) {
+    /**
+     * preset = 用军队哪位领袖的信物（军队文件 leaders 的 id；null = 军队的第一位领袖），ontology §7 取代旧的时期；
+     * order / stance = 编制文件的常驻指令与交战姿态（protocols_1217 §4；null = 按 after）
+     */
+    public record Squad(String preset, List<Position> positions, Entrance entrance, Map<String, Entrance> entrances, After after,
+                        JsonObject order, String stance) {
         public Squad {
             positions = List.copyOf(positions);
             entrances = Map.copyOf(entrances);
+            if (order != null) order = order.deepCopy();
+        }
+
+        public Squad(String preset, List<Position> positions, Entrance entrance, Map<String, Entrance> entrances, After after) {
+            this(preset, positions, entrance, entrances, after, null, null);
         }
 
         public int size() { return positions.stream().mapToInt(Position::count).sum(); }
@@ -48,7 +58,7 @@ public record FactionTemplate(String id, String name, String army, List<String> 
         public Entrance arrival(Position p) { return entrances.getOrDefault(p.id(), entrance); }
 
         public List<Skill> skills() {
-            return commander() == null ? List.of() : FactionTemplateLoader.skills(commander().value().treatment().skills());
+            return commander() == null ? List.of() : FactionTemplateLoader.skills(commander().value().lead().skills());
         }
 
         public Squad update(Position row) {
@@ -59,26 +69,27 @@ public record FactionTemplate(String id, String name, String army, List<String> 
                 rows.remove(row);
                 modes.remove(row.id());
             } else if (row.leads()) modes.putIfAbsent(row.id(), FactionTemplateLoader.entrance(Mode.INSTANT));
-            return new Squad(era, rows, row.leads() && row.count() == 0 && entrance.mode() == Mode.WITH_LEADER
-                    ? FactionTemplateLoader.entrance(Mode.INSTANT) : entrance, modes, after);
+            return new Squad(preset, rows, row.leads() && row.count() == 0 && entrance.mode() == Mode.WITH_LEADER
+                    ? FactionTemplateLoader.entrance(Mode.INSTANT) : entrance, modes, after, order, stance);
         }
 
         public Squad withArrival(Position row, Entrance updated) {
             var modes = new LinkedHashMap<>(entrances);
             modes.put(row.id(), updated);
-            return new Squad(era, positions, entrance, modes, after);
+            return new Squad(preset, positions, entrance, modes, after, order, stance);
         }
 
-        public Squad withEntrance(Entrance updated) { return new Squad(era, positions, updated, entrances, after); }
-        public Squad withAfter(After updated) { return new Squad(era, positions, entrance, entrances, updated); }
+        public Squad withEntrance(Entrance updated) { return new Squad(preset, positions, updated, entrances, after, order, stance); }
+        public Squad withAfter(After updated) { return new Squad(preset, positions, entrance, entrances, updated, order, stance); }
+        public Squad withPreset(String updated) { return new Squad(updated, positions, entrance, entrances, after, order, stance); }
+        public Squad withPositions(List<Position> updated) { return new Squad(preset, updated, entrance, entrances, after, order, stance); }
     }
 
     public FactionTemplate effective(java.util.UUID owner) {
         var result = new ArrayList<Squad>();
         for (var s : squads) {
-            var era = FactionDefs.era(army, s.era());
-            var rows = io.github.noncontextual.playerecho.army.Positions.effective(owner, id, result.size(), era, s.positions());
-            result.add(new Squad(s.era(), rows, s.entrance(), s.entrances(), s.after()));
+            var rows = io.github.noncontextual.playerecho.army.Positions.effective(owner, id, result.size(), s.positions());
+            result.add(s.withPositions(rows));
         }
         return withSquads(result);
     }
@@ -87,9 +98,8 @@ public record FactionTemplate(String id, String name, String army, List<String> 
     public FactionTemplate effective(JsonObject root) {
         var result = new ArrayList<Squad>();
         for (var s : squads) {
-            var era = FactionDefs.era(army, s.era());
-            var rows = io.github.noncontextual.playerecho.army.Positions.effective(root, id, result.size(), era, s.positions());
-            result.add(new Squad(s.era(), rows, s.entrance(), s.entrances(), s.after()));
+            var rows = io.github.noncontextual.playerecho.army.Positions.effective(root, id, result.size(), s.positions());
+            result.add(s.withPositions(rows));
         }
         return withSquads(result);
     }
@@ -98,15 +108,20 @@ public record FactionTemplate(String id, String name, String army, List<String> 
         return squads.stream().mapToInt(Squad::size).sum();
     }
 
-    public boolean solo() {
-        return "none".equals(army);
+
+    /** 自建阵营可勾选的阵营技能清单（存于 settings.skills，与成员授权正交） */
+    public static final List<String> FACTION_SKILLS = io.github.noncontextual.playerecho.kits.Abilities.SELECTABLE;
+
+    public io.github.noncontextual.playerecho.kits.Abilities.Grant permissions(Squad squad) {
+        return new io.github.noncontextual.playerecho.kits.Abilities.Grant(army, squad == null ? null : squad.preset(), java.util.Set.copyOf(factionSkills()));
     }
 
-    /** 自建阵营可勾选的阵营技能清单（存于 settings.skills，与角色绑定自动技正交） */
-    public static final List<String> FACTION_SKILLS = io.github.noncontextual.playerecho.army.ArmySkills.OPTIONS;
-
-    public io.github.noncontextual.playerecho.army.ArmySkills permissions(Squad squad) {
-        return new io.github.noncontextual.playerecho.army.ArmySkills(army, squad == null ? null : squad.era(), java.util.Set.copyOf(factionSkills()));
+    /** 召出的军队给成员的能力授权（settings.memberGrants，Abilities.grantKey 写法，ontology §5.1）；认不出的项不收 */
+    public List<String> memberGrants() {
+        if (settings == null || !(settings.get(io.github.noncontextual.playerecho.world.SettingKey.ROLE_SKILL.save) instanceof com.google.gson.JsonArray a)) return List.of();
+        var out = new ArrayList<String>();
+        for (var e : a) if (e.isJsonPrimitive() && io.github.noncontextual.playerecho.kits.Abilities.grantAbility(e.getAsString()) != null) out.add(e.getAsString());
+        return List.copyOf(out);
     }
 
     public String leaderKit() {

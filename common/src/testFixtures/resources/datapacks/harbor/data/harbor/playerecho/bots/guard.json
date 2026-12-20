@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "name": "码头卫兵",
+  "naming": "harbor:dockhands",
+  "kit": "preset:troop:null_soldier.spoke",
+  "skin": "preset:null",
+  "playerecho:": {"style": "harbor:patrol", "proficiency": "harbor:trained"}
+}

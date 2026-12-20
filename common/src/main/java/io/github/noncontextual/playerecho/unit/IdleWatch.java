@@ -26,7 +26,7 @@ public final class IdleWatch {
     private long anchorAt = Long.MIN_VALUE, loggedAt;
     private boolean idle, tagged;
 
-    void tick(SoldierHost.Soldier h, boolean hold) {
+    void tick(Soldier h, boolean hold) {
         if (!InputSession.debug) return;
         ServerPlayer p = h.p;
         if (p == null) return;
@@ -74,7 +74,7 @@ public final class IdleWatch {
     }
 
     /** eat / ceremony / standby 不报；station / no-orders 每段只报一行带 why=；null = 照常报 */
-    static String deliberate(SoldierHost.Soldier h, BotUnit u, ServerPlayer p) {
+    static String deliberate(Soldier h, BotUnit u, ServerPlayer p) {
         if (p.isUsingItem()) {
             ItemUseAnimation a = p.getUseItem().getUseAnimation();
             if (a == ItemUseAnimation.EAT || a == ItemUseAnimation.DRINK) return "eat";
@@ -83,14 +83,14 @@ public final class IdleWatch {
         CommandLayer.Order o = u.order();
         Vec3 leader = u.command.leader();
         if (u.view.none() && u.target == null && leader == null) return "no-orders";
-        if (o == null || o.move() || o.dest() == null || u.command.cantReturn()) return null;
+        if (o == null || o.move() || o.dest() == null || u.command.returnTries.cantReturn()) return null;
         if (o.mode() != CommandLayer.Mode.FOLLOW && o.mode() != CommandLayer.Mode.REGROUP) return null;
         if (u.view.anchor() == OrderView.Anchor.LEADER && leader != null && flat(leader, p) > STATION_LEADER) return null;
         if (u.view.station() == OrderView.Station.STAND || flat(o.dest(), p) <= STATION_R) return "station";
         return null;
     }
 
-    static String line(SoldierHost.Soldier h, BotUnit u, ServerPlayer p, long now) {
+    static String line(Soldier h, BotUnit u, ServerPlayer p, long now) {
         StringBuilder b = new StringBuilder(512);
         b.append("[idle] ").append(h.name()).append(' ').append((now - u.idleWatch.anchorAt) / 20).append("s at ")
                 .append(fmt(p.getX())).append(' ').append(fmt(p.getY())).append(' ').append(fmt(p.getZ())).append(" |");
@@ -120,7 +120,7 @@ public final class IdleWatch {
         b.append(" lod=").append(h.far() ? "far" : "near").append('/').append(h.light() ? "light" : "full");
         Vec3 leader = u.command.leader();
         b.append(" leader=").append(leader == null ? "-" : fmt(flat(leader, p)));
-        b.append(" cant=").append(u.command.cantReturn());
+        b.append(" cant=").append(u.command.returnTries.cantReturn());
         return b.toString();
     }
 

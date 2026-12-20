@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.MountRole;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
@@ -48,7 +47,6 @@ class BrainFeasibilityTest {
         public Set<Purpose> purposes() { return Set.of(); }
         public boolean ready(SkillContext c) { return ready; }
         public double suitability(SkillContext c) { return 1; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
         public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }

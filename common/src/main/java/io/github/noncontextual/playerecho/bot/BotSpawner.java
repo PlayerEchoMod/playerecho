@@ -41,11 +41,18 @@ public final class BotSpawner {
                                   boolean spectatorStandby, String displayName) {
         ServerLevel level = server.getLevel(dim);
         PlayerList players = server.getPlayerList();
-        if (level == null || players.getPlayerByName(profile.name()) != null || players.getPlayer(profile.id()) != null
-                || players.getBans().isBanned(new NameAndId(profile.id(), profile.name())) || !Level.isInSpawnableBounds(BlockPos.containing(pos)))
-            return null;
         BlockPos at = BlockPos.containing(pos);
-        if (spectatorStandby && level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4) == null) return null;
+        String refused = level == null ? "no world " + dim.identifier()
+                : players.getPlayerByName(profile.name()) != null ? "name online"
+                : players.getPlayer(profile.id()) != null ? "uuid online"
+                : players.getBans().isBanned(new NameAndId(profile.id(), profile.name())) ? "banned"
+                : !Level.isInSpawnableBounds(at) ? "out of bounds"
+                // 待命兵不挂区块票（Staging.noChunkTickets），没人撑着的区块不替它生成
+                : spectatorStandby && level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4) == null ? "standby chunk not loaded" : null;
+        if (refused != null) {
+            LogUtils.getLogger().info("[playerecho] [spawn] {} not spawned: {} at {} {}", profile.name(), refused, dim.identifier(), at.toShortString());
+            return null;
+        }
         BotPlayer bot = new BotPlayer(server, level, profile, ClientInformation.createDefault(), displayName);
         bot.snapTo(pos.x, pos.y, pos.z, yaw, pitch);
         bot.showAllModelParts();

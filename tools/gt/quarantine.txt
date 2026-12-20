@@ -62,7 +62,6 @@ ac_staging_totem_nether_flight	ENDMODE
 ac_staging_totem_null_only	ENDMODE
 ac_leader_v2_pearl	ENDMODE
 ac_orbital_nuke_perf	BENCH
-ac_faction_template_death	A?
 ac_faction_template_top_up	A?
 ac_faction_presets_dev	A?
 ac_faction_template_horn	A?

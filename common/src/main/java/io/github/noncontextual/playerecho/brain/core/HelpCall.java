@@ -47,9 +47,9 @@ public final class HelpCall {
 
     /** 送到一声（h，attacker 与喊话那一刻它的位置）。true = 接了；有目标 / 在应别的攻击者时作废（不排队、之后不补） */
     public boolean offer(CallOut.Heard h, boolean hasTarget, Vec3 self, long now, Params p) {
-        if (h == null || !accepts(hasTarget, attacker(), h.attacker())) return false;
+        if (h == null || !accepts(hasTarget, attacker(), h.attacker()) || h.sighted() && helping()) return false;
         double d = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, h.at());
-        run = call != null && run || d > p.runBeyond();
+        run = !h.sighted() && (call != null && run || d > p.runBeyond());
         call = h;
         until = now + patience(d, run, p);
         return true;
@@ -61,7 +61,7 @@ public final class HelpCall {
     public CallOut.Heard active(boolean hasTarget, Vec3 self, long now, Params p) {
         if (call == null) return null;
         if (hasTarget) {
-            answered = call.attacker();
+            answered = call.sighted() ? -1 : call.attacker();
             call = null;
             return null;
         }
@@ -78,6 +78,11 @@ public final class HelpCall {
         return call != null && run ? call.at() : null;
     }
 
+    /** 在应呼救；只是转头去看队友报的位置时为 false：不停步、不放行跟随视距圈和牵引区 */
+    public boolean helping() {
+        return call != null && !call.sighted();
+    }
+
     public CallOut.Heard call() {
         return call;
     }
@@ -91,7 +96,7 @@ public final class HelpCall {
      * 跟随视距圈 / 牵引区对谁放行（同攻击指令的目标）：在应的攻击者；应完后它仍是当前目标（current）时照旧。换了目标就不再放行
      */
     public int exempt(int current) {
-        if (call != null) return call.attacker();
+        if (helping()) return call.attacker();
         if (answered >= 0 && answered != current) answered = -1;
         return answered;
     }

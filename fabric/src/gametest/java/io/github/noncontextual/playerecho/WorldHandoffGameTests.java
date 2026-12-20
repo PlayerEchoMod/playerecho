@@ -1,5 +1,8 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
@@ -13,7 +16,6 @@ import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -70,7 +72,7 @@ public class WorldHandoffGameTests {
     private static void activeWorldHandoff(GameTestHelper ctx, int mode) {
         int[] phase = {0}, started = {0}, gliding = {0}, settle = {-1};
         boolean[] localRecovery = {false};
-        BotUnit[] original = {null}; SoldierHost.Soldier[] host = {null}; Object[] profile = {null};
+        BotUnit[] original = {null}; Soldier[] host = {null}; Object[] profile = {null};
         java.util.List<net.minecraft.world.item.ItemStack>[] inventory = new java.util.List[]{null};
         Vec3[] previous = {null}; String[] life = {null};
         net.minecraft.world.entity.monster.zombie.Husk[] enemy = {null}, nextEnemy = {null};
@@ -106,10 +108,10 @@ public class WorldHandoffGameTests {
                 ctx.assertTrue(actor != null && actor.isAlive(), "the original actor must remain alive");
                 if (phase[0] < 3 && leader.distanceToSqr(sourceGoal) > .0001) leader.snapTo(sourceGoal);
                 if (phase[0] == 1) {
-                    ctx.assertTrue(unit.rank == NullArmy.Rank.COMMANDER
-                            && unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID()),
+                    ctx.assertTrue(TroopFixture.of(unit) == TroopFixture.COMMANDER
+                            && unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID(), false),
                             "handoff starts with the selected Bot in its account");
-                    original[0] = unit; host[0] = BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class); profile[0] = unit.habits.profile(); life[0] = unit.incarnation;
+                    original[0] = unit; host[0] = BrainProbe.of(unit).legacy("shadow",Soldier.class); profile[0] = unit.habits.profile(); life[0] = unit.incarnation;
                     unit.habits.profile().override("travel.windLaunch", 0);
                     if (mode == 2) unit.habits.profile().override("glideSmash.use", 1);
                     actor.getItemBySlot(EquipmentSlot.HEAD).set(DataComponents.CUSTOM_NAME, Component.literal("handoff marker"));
@@ -139,7 +141,7 @@ public class WorldHandoffGameTests {
                         var oldInput = BotInput.of(actor).frame(); var oldPosition = actor.position();
                         EntryTransportFault.rejectPlayer = actor.getUUID();
                         ctx.assertTrue(GlideCall.start(leader, ContentRegistry.NULL).contains("传送失败") && EntryTransportFault.rejectPlayer == null && !GlideCall.any(), "reject the actual transfer before recalling again");
-                        ctx.assertTrue(actor.level() == origin && actor.position().equals(oldPosition) && BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class) == host[0]
+                        ctx.assertTrue(actor.level() == origin && actor.position().equals(oldPosition) && BrainProbe.of(unit).legacy("shadow",Soldier.class) == host[0]
                                 && BotInput.of(actor).frame().equals(oldInput), "a rejected transfer must preserve the active source-world combat inputs and controller");
                     }
                     leader.getInventory().setItem(9, leader.getMainHandItem().copy());
@@ -162,16 +164,16 @@ public class WorldHandoffGameTests {
                 ctx.assertTrue(unit == original[0] && unit.habits.profile() == profile[0] && unit.incarnation.equals(life[0]), "handoff must retain the unit, proficiency and life");
                 ctx.assertTrue(previous[0].distanceTo(actor.position()) < 6, "only the initial world transfer may teleport"); previous[0] = actor.position();
                 if (actor.isFallFlying()) gliding[0]++;
-                if (tick - started[0] >= 3) ctx.assertTrue(BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class) != host[0], "the old-world pilot must be replaced before continuing");
+                if (tick - started[0] >= 3) ctx.assertTrue(BrainProbe.of(unit).legacy("shadow",Soldier.class) != host[0], "the old-world pilot must be replaced before continuing");
                 if ((tick - started[0]) % 20 == 0) ModLog.LOG.info("[world-handoff] t={} pos={} lift={} old={} glide={} active={}", tick - started[0],
-                        ctx.relativeVec(actor.position()), BrainProbe.of(unit).legacy("shadow.mace.lift.state()",String.class), BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class) == host[0], actor.isFallFlying(), GlideCall.any());
+                        ctx.relativeVec(actor.position()), BrainProbe.of(unit).legacy("shadow.mace.lift.state()",String.class), BrainProbe.of(unit).legacy("shadow",Soldier.class) == host[0], actor.isFallFlying(), GlideCall.any());
                 if (tick - started[0] >= 3 && mode != 0) {
                     ctx.assertTrue(BrainProbe.of(unit).legacy("shadow.mace.recovery",io.github.noncontextual.playerecho.brain.skill.mace.AirRecovery.class) != host[0].mace.recovery
                             && (unit.target == null || unit.target.level() == targetWorld), "the source-world rescue/target must not survive in the new controller");
                     if (!localRecovery[0] && BrainProbe.of(unit).legacy("shadow.mace.recovery.active()",Boolean.class)) {
                         localRecovery[0] = true;
                         ModLog.LOG.info("[handoff-local-recovery] mode={} t={} pos={} velocity={} lift={} old={}", mode, tick - started[0],
-                                ctx.relativeVec(actor.position()), actor.getDeltaMovement(), BrainProbe.of(unit).legacy("shadow.mace.lift.state()",String.class), BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class) == host[0]);
+                                ctx.relativeVec(actor.position()), actor.getDeltaMovement(), BrainProbe.of(unit).legacy("shadow.mace.lift.state()",String.class), BrainProbe.of(unit).legacy("shadow",Soldier.class) == host[0]);
                     }
                 }
                 if (phase[0] == 4) {
@@ -397,7 +399,7 @@ public class WorldHandoffGameTests {
                 if (phase[0] == 1) {
                     if (!readyForPickup(actor)) return false;
                     actor.getItemBySlot(EquipmentSlot.CHEST).set(DataComponents.CUSTOM_NAME, Component.literal("recall failure original"));
-                    before[0] = Kits.snapshotAll(actor); at[0] = actor.position(); host[0] = BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);
+                    before[0] = Kits.snapshotAll(actor); at[0] = actor.position(); host[0] = BrainProbe.of(unit).legacy("shadow",Soldier.class);
                     io.github.noncontextual.playerecho.brain.mech.ClientInventory.click(actor, 6, 0, net.minecraft.world.inventory.ClickType.PICKUP);
                     ctx.assertTrue(GlideCall.start(leader, ContentRegistry.NULL).contains("等待换物"), "accept the actual cursor transaction before failure");
                     id[0] = WorldState.root().getAsJsonObject(DeploymentClaims.BATCH_KEY).entrySet().stream()
@@ -415,7 +417,7 @@ public class WorldHandoffGameTests {
                 if (GlideCall.any()) { ctx.assertTrue(tick - started[0] < 10, "failed promotion must terminate"); return false; }
                 ctx.assertTrue(saveFailure ? GlideSaveFault.rejected : EntryTransportFault.rejectPlayer == null, "the exact promotion fault must have fired");
                 ctx.assertTrue(actor.level() == origin && actor.position().distanceToSqr(at[0]) < .001
-                        && BrainProbe.of(unit).legacy("command.held()",Boolean.class) && BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class) == host[0], "failure must not transfer, release or replace the original body/controller");
+                        && BrainProbe.of(unit).legacy("command.held()",Boolean.class) && BrainProbe.of(unit).legacy("shadow",Soldier.class) == host[0], "failure must not transfer, release or replace the original body/controller");
                 var after = Kits.snapshotAll(actor);
                 for (int i = 0; i < after.size(); i++) ctx.assertTrue(net.minecraft.world.item.ItemStack.matches(before[0].get(i), after.get(i)), "failure must preserve native item/components in slot " + i);
                 ctx.assertTrue(actor.containerMenu.getCarried().isEmpty() && !DeploymentReservations.reserved(GtFixtures.UNDERSCORE.nick()), "finished transaction must stay finished and the failed recall must release its claim");
@@ -478,7 +480,7 @@ public class WorldHandoffGameTests {
                     }
                     leader.teleportTo(origin, 8.5, 40, 8.5, java.util.Set.of(), 0, 0, false);
                     // OR1126 #89
-                    var stay = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "hold", "3.5", "40", "3.5").at("0p"));
+                    var stay = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "area", "3.5", "40", "3.5").at("0p"));
                     ctx.assertTrue(stay.ok(), "hold the role where it spawns: " + stay.text());
                     ctx.assertTrue(GtFixtures.spawn(origin, new Vec3(3.5, 40, 3.5), 0,
                             GtFixtures.UNDERSCORE, leader.getUUID(), false, -1), "spawn an active existing role, not a held test puppet");

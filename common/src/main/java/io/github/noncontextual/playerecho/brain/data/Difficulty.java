@@ -12,12 +12,14 @@ import java.util.Map;
  */
 public final class Difficulty {
     public enum Preset {
-        RECRUIT("recruit", "难度 1", 0.85, 0.15, 0.00),
-        VETERAN("veteran", "难度 2", 0.55, 0.35, 0.10),
-        ELITE("elite", "难度 3", 0.25, 0.50, 0.25),
-        ACE("ace", "难度 4", 0.00, 0.30, 0.70),
+        RECRUIT("recruit", "新兵", 0.85, 0.15, 0.00),
+        VETERAN("veteran", "老兵", 0.55, 0.35, 0.10),
+        ELITE("elite", "精锐", 0.25, 0.50, 0.25),
+        ACE("ace", "王牌", 0.00, 0.30, 0.70),
         /** 全员完全体（G7）：底子全档 3，且原子不抖动、各取允许的最高档（TierChain） */
-        PERFECT("perfect", "难度 5", 0.00, 0.00, 1.00);
+        PERFECT("perfect", "完全体", 0.00, 0.00, 1.00),
+        /** 全员 T0（测试中，brain/data/Perfect）：写死等级的熟练度也算，只有单独指定了等级的 Bot 不算（Proficiencies.base） */
+        HACKER("hacker", "黑客", 0.00, 0.00, 1.00);
 
         public final String id, label;
         /** 档 1 / 2 / 3 的概率 */

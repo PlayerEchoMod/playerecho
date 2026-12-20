@@ -69,8 +69,8 @@ class PrimitivesTest {
 
     @Test
     void sprintJumpReadsTheChainStateFromSprintJump() {
-        assertEquals(4 * SprintJump.TICKS_PER_CELL, Primitives.time(Primitives.Prim.SPRINT_JUMP, 4, null), 1e-9);
-        assertTrue(SprintJump.TICKS_PER_CELL < Primitives.SPRINT, "chained sprint jumps beat flat sprint");
+        assertEquals(4 * Primitives.SPRINT_JUMP, Primitives.time(Primitives.Prim.SPRINT_JUMP, 4, null), 1e-9);
+        assertTrue(Primitives.SPRINT_JUMP < Primitives.SPRINT, "chained sprint jumps beat flat sprint");
     }
 
     /** 11-20 连跳运动学从 nav/SprintJump 移到这里：搬前（48fc9e65）各值逐位相同 */
@@ -82,11 +82,10 @@ class PrimitivesTest {
         assertEquals(4616500432999886124L, Double.doubleToLongBits(SprintJump.CHAIN));
         assertEquals(4617196332142337298L, Double.doubleToLongBits(SprintJump.CHAIN_DOWN1));
         assertEquals(12, SprintJump.CHAIN_TICKS);
-        assertEquals(4613501694788269197L, Double.doubleToLongBits(SprintJump.TICKS_PER_CELL));
+        assertEquals(4613501694788269197L, Double.doubleToLongBits(Primitives.SPRINT_JUMP));
         assertEquals(4603825216283950442L, Double.doubleToLongBits(SprintJump.SLIDE));
         assertEquals(4618216237887075123L, Double.doubleToLongBits(SprintJump.startFrom(6)));
         assertEquals(4616413256457231596L, Double.doubleToLongBits(SprintJump.leap(SprintJump.RUN_V, 1)[1]));
-        assertEquals(SprintJump.TICKS_PER_CELL, Primitives.SPRINT_JUMP, 0);
     }
 
     /** pathTime 经 Primitives.Steps 读路：放 / 垫 / 挖 / 水路各计一次，与改前按 Path.Step 读的式子相同 */

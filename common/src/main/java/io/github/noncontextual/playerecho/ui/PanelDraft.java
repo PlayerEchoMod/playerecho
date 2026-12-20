@@ -115,6 +115,13 @@ public final class PanelDraft<D> {
         return null;
     }
 
+    /** 存盘；存不了就提示原因并返回 false */
+    public boolean saveOrTell(net.minecraft.server.level.ServerPlayer viewer) {
+        Component no = save();
+        if (no != null) io.github.noncontextual.playerecho.army.LeaderNotify.actionBar(viewer, no);
+        return no == null;
+    }
+
     /** 51 第二下：复验后删除，成功回上一层；null = 成功 */
     public Component delete() {
         if (!deletable()) return PanelLore.tr("edit.locked");

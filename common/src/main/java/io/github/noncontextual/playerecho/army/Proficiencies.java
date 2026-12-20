@@ -3,9 +3,9 @@ package io.github.noncontextual.playerecho.army;
 import com.google.gson.JsonElement;
 import io.github.noncontextual.playerecho.brain.assign.TierPins;
 import io.github.noncontextual.playerecho.brain.core.Rng;
+import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.Difficulty;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
-import io.github.noncontextual.playerecho.brain.data.TierDistribution;
 
 import java.util.Collections;
 import java.util.Map;
@@ -25,7 +25,7 @@ public final class Proficiencies {
         return 3 - (level - 1) / 2;
     }
 
-    /** base = 固定等级 1–5 或 empirical（键 "1"…"5"，权重非负、和为正）；all 与 skills 各在 −4..+4 级（+ = 弱；2 级 = 1 档），skills 键须在 tierKeys，只存非零 */
+    /** base = 固定等级 0–5（0 = 完全体）或 empirical（键 "1"…"5"，权重非负、和为正）；all 与 skills 各在 −4..+4 级（+ = 弱；2 级 = 1 档），skills 键须在 tierKeys，只存非零 */
     public record Proficiency(String name, String icon, JsonElement base, int all, Map<String, Integer> skills) {
         public Proficiency {
             EntryStore.checkName(name);
@@ -51,12 +51,12 @@ public final class Proficiencies {
         if (base == null) return defaultBase();
         if (base.isJsonPrimitive()) {
             if (!base.getAsJsonPrimitive().isNumber() || base.getAsDouble() != Math.rint(base.getAsDouble())
-                    || base.getAsDouble() < MIN_LEVEL || base.getAsDouble() > MAX_LEVEL) throw new IllegalArgumentException("base must be 1..5: " + base);
+                    || base.getAsDouble() < 0 || base.getAsDouble() > MAX_LEVEL) throw new IllegalArgumentException("base must be 0..5: " + base);
             return base.deepCopy();
         }
         if (!(base instanceof com.google.gson.JsonObject dist) || dist.size() != 2 || !"empirical".equals(EntryStore.str(dist, "dist"))
                 || !(dist.get("values") instanceof com.google.gson.JsonObject values) || values.isEmpty())
-            throw new IllegalArgumentException("base: a level 1..5 or an empirical over levels");
+            throw new IllegalArgumentException("base: a level 0..5 or an empirical over levels");
         double sum = 0;
         for (var e : values.entrySet()) {
             if (!e.getKey().matches("[1-5]")) throw new IllegalArgumentException("base.values." + e.getKey() + ": level must be 1..5");
@@ -68,9 +68,16 @@ public final class Proficiencies {
         return base.deepCopy();
     }
 
-    /** 技能键与上下限统一按 soldier 档案 */
+    /**
+     * 技能键、上下限、floor、bestBot 与金字塔统一按 NULL 阵营层（protocols_1214 §4 保留的现状；原先写作 NULL 士兵档案，兵种层不含这几项）。
+     * 内置熟练度的修正已展开进 presets.json（ontology §8 第 1 步），不再从兵种表推
+     */
+    private static ResolvedProfile skillProfile() {
+        return ContentRegistry.get().unit(ContentRegistry.NULL, null);
+    }
+
     public static java.util.List<String> tierKeys() {
-        return Roster.resolved("soldier").top("tierKeys").getAsJsonArray().asList().stream().map(JsonElement::getAsString).toList();
+        return skillProfile().top("tierKeys").getAsJsonArray().asList().stream().map(JsonElement::getAsString).toList();
     }
 
     private static void checkAdd(String what, Integer v) {
@@ -78,21 +85,31 @@ public final class Proficiencies {
     }
 
     /** pin 为命令指定的等级，0 沿用熟练度中的固定等级或分布。 */
+    /** 等级 0（完全体，brain/data/Perfect）在座位与选项里记 PERFECT：pin 0 已表示「不钉」 */
+    public static final int PERFECT = -1;
+
+    /** 等级给人看的写法；等级 0 还在测试，处处标明 */
+    public static String label(int level) {
+        return label((double) level);
+    }
+
+    public static String label(double level) {
+        return level == 0 ? "T0（测试中）" : "T" + LeaderClick.num(level);
+    }
+
+    public static int pinOf(int level) {
+        return level == 0 ? PERFECT : level;
+    }
+
     public record Seat(int pin, Difficulty.Preset difficulty) {
         public Seat(int pin) { this(pin, Difficulty.current()); }
     }
 
-    static Proficiency preset(String name, String profile, com.google.gson.JsonObject row) {
-        ResolvedProfile rp = Roster.resolved(profile);
+    /** presets.json 的一行：base、all、skills 原样，同自建行 */
+    static Proficiency preset(String name, com.google.gson.JsonObject row) {
         Map<String, Integer> skills = new TreeMap<>();
-        for (JsonElement key : rp.top("tierKeys").getAsJsonArray()) {
-            String k = key.getAsString();
-            // 档案的偏科按档写（+ = 强）；换成等级修正（+ = 弱，2 级 = 1 档），档本身只有 1–3，超出 ±2 档无意义
-            skills.put(k, Math.max(MIN_ADD, Math.min(MAX_ADD, -2 * TierDistribution.add(rp, k))));
-        }
-        if (row.has("skills")) row.getAsJsonObject("skills").entrySet().forEach(e -> skills.put(e.getKey(), e.getValue().getAsInt()));
-        int all = 0;
-        if (row.has("all")) all = io.github.noncontextual.playerecho.brain.data.JsonReq.exactInteger(row, "all");
+        if (row.has("skills")) row.getAsJsonObject("skills").keySet().forEach(k -> skills.put(k, io.github.noncontextual.playerecho.brain.data.JsonReq.exactInteger(row.getAsJsonObject("skills"), k)));
+        int all = row.has("all") ? io.github.noncontextual.playerecho.brain.data.JsonReq.exactInteger(row, "all") : 0;
         return new Proficiency(name, null, row.get("base"), all, skills);
     }
 
@@ -100,9 +117,9 @@ public final class Proficiencies {
         return new com.google.gson.JsonPrimitive(MIN_LEVEL);
     }
 
-    /** 自建基础档切到分布、还没有上一次分布时的起点：soldier 档案的金字塔 */
+    /** 自建基础档切到分布、还没有上一次分布时的起点：NULL 士兵档案的金字塔 */
     public static JsonElement defaultDistribution() {
-        var rp = Roster.resolved("soldier");
+        var rp = skillProfile();
         var dist = new com.google.gson.JsonObject();
         dist.addProperty("dist", "empirical");
         var levels = new com.google.gson.JsonObject();
@@ -117,10 +134,11 @@ public final class Proficiencies {
         return 1 + (3 - tier) * 2;
     }
 
-    /** 预览（pecho_ui_1214 §6）：基础等级的概率，下标 = 等级 1–5（0 不用）；difficulty 为 null 给原始份额，否则同出生时的平移 */
+    /** 预览（pecho_ui_1214 §6）：基础等级的概率，下标 = 等级 0–5（分布里没有 0）；difficulty 为 null 给原始份额，否则同出生时的平移 */
     public static double[] levelOdds(JsonElement base, Difficulty.Preset difficulty) {
         double[] w = new double[MAX_LEVEL + 1];
-        if (base.isJsonPrimitive()) w[base.getAsInt()] = 1;
+        if (difficulty == Difficulty.Preset.HACKER) w[0] = 1;
+        else if (base.isJsonPrimitive()) w[base.getAsInt()] = 1;
         else {
             var values = base.getAsJsonObject().getAsJsonObject("values");
             if (difficulty != null) w = weights(values, difficulty);
@@ -157,11 +175,13 @@ public final class Proficiencies {
     }
 
     static Map<String, Double> pins(double tier, io.github.noncontextual.playerecho.unit.UnitSpec.Modifiers mods) {
-        return TierPins.playerHabits(Roster.resolved("soldier"), tier, k -> -(mods.all() + mods.skills().getOrDefault(k, 0)) / 2.0);
+        return TierPins.playerHabits(skillProfile(), tier, k -> -(mods.all() + mods.skills().getOrDefault(k, 0)) / 2.0);
     }
 
     private static double base(Proficiency c, Seat seat, Rng rng) {
+        if (seat.pin() == PERFECT) return tierOf(0);
         if (seat.pin() > 0) return tierOf(seat.pin());
+        if (seat.difficulty() == Difficulty.Preset.HACKER) return tierOf(0);
         if (c.base() instanceof com.google.gson.JsonObject dist) return tierOf(drawLevel(dist.getAsJsonObject("values"), seat.difficulty(), rng));
         return tierOf(c.base().getAsInt());
     }

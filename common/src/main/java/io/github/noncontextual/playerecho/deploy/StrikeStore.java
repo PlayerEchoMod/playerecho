@@ -206,10 +206,9 @@ public final class StrikeStore {
         s.hoverHeight = JsonReq.enumOr(o, SettingKey.HOVER_HEIGHT.save, StrikeSettings.HoverHeight.class, s.hoverHeight, err -> ModLog.dataFailure(KEY + "." + SettingKey.HOVER_HEIGHT.save, err));
         s.closeOrder = JsonReq.enumOr(o, SettingKey.CLOSE_ORDER.save, StrikeSettings.CloseOrder.class, s.closeOrder, err -> ModLog.dataFailure(KEY + "." + SettingKey.CLOSE_ORDER.save, err));
         s.closeInterval = JsonReq.clampedIntOr(o, SettingKey.CLOSE_INTERVAL.save, s.closeInterval);
-        if (o.has("positions")) {
-            s.positions.addAll(Position.read(o.getAsJsonArray("positions"), false));
-            for (var item : o.getAsJsonArray("botTemplates")) s.botTemplates.add(item.getAsString());
-        }
+        if (o.get("positions") instanceof JsonArray rows) s.positions.addAll(Position.read(rows, false));
+        if (o.get("botTemplates") instanceof JsonArray templates)
+            for (var item : templates) if (item instanceof JsonPrimitive id && id.isString()) s.botTemplates.add(id.getAsString());
         s.deploy = JsonReq.enumOr(o, SettingKey.DEPLOY.save, StrikeSettings.Deploy.class, s.deploy, err -> ModLog.dataFailure(KEY + "." + SettingKey.DEPLOY.save, err));
         s.deployWave = JsonReq.clampedIntOr(o, SettingKey.DEPLOY_WAVE.save, s.deployWave);
         s.deployGap = JsonReq.clampedIntOr(o, SettingKey.DEPLOY_GAP.save, s.deployGap);

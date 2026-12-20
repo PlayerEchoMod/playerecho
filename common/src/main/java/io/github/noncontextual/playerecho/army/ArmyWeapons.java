@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho.army;
 
-import io.github.noncontextual.playerecho.kits.FactionDefs;
+import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.world.TeamCache;
 
 import io.github.noncontextual.playerecho.weapons.MobOrbital;
@@ -15,8 +15,9 @@ import net.minecraft.world.item.ItemStack;
 import java.util.function.Consumer;
 
 public final class ArmyWeapons {
-    public static boolean refuse(ServerPlayer player, LeaderArmy army, FactionDefs.Feature feature) {
-        String message = feature.refusal(army.era());
+    /** 竿 / 号角所属军队的信物没开这项能力时拒绝编辑（ontology §5 配置来源） */
+    public static boolean refuse(ServerPlayer player, LeaderArmy army, String ability) {
+        String message = army.token().refusal(ability);
         if (message != null) LeaderNotify.actionBar(player, message);
         return message != null;
     }
@@ -28,7 +29,7 @@ public final class ArmyWeapons {
         if (!MobOrbital.isRod(player.getMainHandItem())) return false;
         if (HornControl.freshLeft(player, swing, LeaderClick.GESTURE_GAP)) {
             LeaderArmy army = ToolTag.leader(player, player.getMainHandItem());
-            if (army == null || refuse(player, army, FactionDefs.Feature.MOB_ORBITAL)) return true;
+            if (army == null || refuse(player, army, Abilities.MOB_ORBITAL)) return true;
             openSettings.accept(player);
         }
         return true;

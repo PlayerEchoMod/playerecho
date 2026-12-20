@@ -23,8 +23,8 @@ class ThresholdDrawTest {
     @Test
     void perUnitThresholds() throws Exception {
         ContentRegistry reg = ContentRegistry.get();
-        ContentRegistry wide = PatchedRegistry.load("factions/null.json", o -> o.addProperty("habitSpread", 3.0));
-        ContentRegistry tight = PatchedRegistry.load("factions/null.json", o -> o.addProperty("habitSpread", 0.3));
+        ContentRegistry wide = PatchedRegistry.load("layers/null.json", o -> o.addProperty("habitSpread", 3.0));
+        ContentRegistry tight = PatchedRegistry.load("layers/null.json", o -> o.addProperty("habitSpread", 0.3));
         for (var e : Map.of("habitSpread 1", reg, "habitSpread 3", wide, "habitSpread 0.3", tight).entrySet()) {
             double[][] v = new double[PATHS.length][N];
             double[] lg = new double[N], ls = new double[N], lp = new double[N];

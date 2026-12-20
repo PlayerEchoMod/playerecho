@@ -11,9 +11,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class UnitSpecHabitSchemaTest {
     @Test void smokebombAuxiliaryUsesTheKitFamilyCartPreference() throws Exception {
         var reg = ContentRegistry.load(ContentRegistry.classpath());
-        var spec = Auxiliaries.byBot("preset:person:smokebomb_");
+        var spec = Auxiliaries.byBot("preset:person:smokebomb_.base");
         assertNotNull(spec);
-        var profile = UnitDraw.unit(reg, spec.profile(), Rng.seeded(41), 41).profile();
+        var profile = UnitDraw.draw(reg, io.github.noncontextual.playerecho.army.PresetCatalog.drawProfile(spec.profile()), Rng.seeded(41), 41, java.util.Map.of()).profile();
         String key = "style.tntCart";
         double ordinary = reg.skill("tntCart").tier("1").need("weight");
         assertTrue(profile.num(key, 0) <= ordinary);
@@ -26,12 +26,12 @@ class UnitSpecHabitSchemaTest {
         for(String rank:new String[]{"soldier","general","commander","slicee"})
             assertEquals(0,registry.unit(ContentRegistry.NULL,rank).num("equipment.groundElytra",Double.NaN),rank);
         for(long seed:new long[]{1,41,90210}) {
-            var character=UnitDraw.unit(registry,SquadPersons.UNDERSCORE.profile(),Rng.seeded(seed),seed).profile();
-            var ordinary=UnitDraw.unit(registry,SquadPersons.UNDERSCORE.profile(),Rng.seeded(seed),seed).profile();
+            var character=UnitDraw.draw(registry, io.github.noncontextual.playerecho.army.PresetCatalog.drawProfile(SquadPersons.byId("underscore").spec().profile()), Rng.seeded(seed), seed, java.util.Map.of()).profile();
+            var ordinary=UnitDraw.draw(registry, io.github.noncontextual.playerecho.army.PresetCatalog.drawProfile(SquadPersons.byId("underscore").spec().profile()), Rng.seeded(seed), seed, java.util.Map.of()).profile();
             assertEquals(0,character.num("equipment.groundElytra",Double.NaN));
             // The same validated per-life override call as BotUnit's constructor, using the actual specification.
-            assertDoesNotThrow(()->SquadPersons.UNDERSCORE.habits().forEach((key,value)->character.override(key,((Number) value).doubleValue())));
-            SquadPersons.UNDERSCORE.habits().forEach((key,value)->assertEquals(((Number) value).doubleValue(),character.num(key,Double.NaN),key));
+            assertDoesNotThrow(()->SquadPersons.byId("underscore").spec().habits().forEach((key,value)->character.override(key,((Number) value).doubleValue())));
+            SquadPersons.byId("underscore").spec().habits().forEach((key,value)->assertEquals(((Number) value).doubleValue(),character.num(key,Double.NaN),key));
             assertEquals(1,character.num("equipment.groundElytra",Double.NaN));
             assertEquals(0,ordinary.num("equipment.groundElytra",Double.NaN),"another life must retain the numeric zero default");
             assertEquals(0,registry.unit(ContentRegistry.NULL,"commander","spoke").num("equipment.groundElytra",Double.NaN),"overriding one life must not change registry defaults");
@@ -39,20 +39,22 @@ class UnitSpecHabitSchemaTest {
     }
 
     @Test void underscoreAlreadyUsesCommanderCombatTrainingAndKeepsItsOwnMovementIdentity() throws Exception {
-        assertEquals("null/spoke/commander", SquadPersons.UNDERSCORE.profile());
-        assertEquals("person:_________", SquadPersons.UNDERSCORE.kit());
-        assertEquals(java.util.Map.of("travel.preferFlight", 1.0, "travel.windLaunch", .85, "equipment.groundElytra", 1.0, "home.base", 2.0, "home.extra", .5), SquadPersons.UNDERSCORE.habits());
+        assertEquals("preset:person:underscore", SquadPersons.byId("underscore").spec().profile());
+        assertEquals("person:underscore.null", SquadPersons.byId("underscore").spec().kit());
+        assertEquals(java.util.Map.of("travel.preferFlight", 1.0, "travel.windLaunch", .85, "equipment.groundElytra", 1.0, "home.base", 2.0, "home.extra", .5), SquadPersons.byId("underscore").spec().habits());
         var reg = ContentRegistry.load(ContentRegistry.classpath());
+        // 档位归熟练度（ontology §8 第 1 步）：同实际出兵，两边钉同一份熟练度的档，打法自带的层不带兵种的 tier / tierAll
+        var pins = io.github.noncontextual.playerecho.army.Proficiencies.pinsAt(3, io.github.noncontextual.playerecho.army.PresetCatalog.proficiencies().get("preset:troop:null_commander"));
         for (long seed : new long[]{1, 41, 90210}) {
-            var role = UnitDraw.unit(reg, SquadPersons.UNDERSCORE.profile(), Rng.seeded(seed), seed);
-            var commander = UnitDraw.unit(reg, "null/spoke/commander", Rng.seeded(seed), seed);
-            SquadPersons.UNDERSCORE.habits().forEach((key, value) -> role.profile().override(key, ((Number) value).doubleValue()));
+            var role = UnitDraw.draw(reg, io.github.noncontextual.playerecho.army.PresetCatalog.drawProfile(SquadPersons.byId("underscore").spec().profile()), Rng.seeded(seed), seed, pins);
+            var commander = UnitDraw.draw(reg, ContentRegistry.NULL, "commander", "spoke", Rng.seeded(seed), seed, pins);
+            SquadPersons.byId("underscore").spec().habits().forEach((key, value) -> role.profile().override(key, ((Number) value).doubleValue()));
             assertEquals(commander.drawn(), role.drawn());
             assertEquals(commander.profile().habitTree().get("tier"), role.profile().habitTree().get("tier"));
             assertEquals(commander.profile().prefs("maceOpener", java.util.Map.of()), role.profile().prefs("maceOpener", java.util.Map.of()));
             assertEquals(commander.profile().habitTree().get("mace"), role.profile().habitTree().get("mace"));
             assertEquals(0, role.profile().num("invisibility.renew", -1));
-            SquadPersons.UNDERSCORE.habits().forEach((key, value) -> assertEquals(((Number) value).doubleValue(), role.profile().num(key, Double.NaN), key));
+            SquadPersons.byId("underscore").spec().habits().forEach((key, value) -> assertEquals(((Number) value).doubleValue(), role.profile().num(key, Double.NaN), key));
         }
     }
 
@@ -62,7 +64,7 @@ class UnitSpecHabitSchemaTest {
             for (var squad : template.squads()) {
                 if (squad.commander() == null) continue;
                 var spec = io.github.noncontextual.playerecho.army.EntryFixtures.preset(squad.commander().value().bot(), null, null, null, 2);
-                var drawn = UnitDraw.unit(reg, spec.profile(), Rng.seeded(41), 41).profile();
+                var drawn = UnitDraw.draw(reg, io.github.noncontextual.playerecho.army.PresetCatalog.drawProfile(spec.profile()), Rng.seeded(41), 41, java.util.Map.of()).profile();
                 assertDoesNotThrow(() -> spec.applyHabits(drawn));
             }
     }

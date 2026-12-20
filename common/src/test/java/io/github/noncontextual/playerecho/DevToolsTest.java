@@ -27,11 +27,10 @@ class DevToolsTest {
 
     /** AC-DEV-3：档位预设只在这一名的抽签期间生效，之后（含抛异常）全局难度回到原值；没有附加项时不动 */
     @Test void rowsChooseTheBotBeforeEquipment() {
-        var era = io.github.noncontextual.playerecho.army.LeaderArmy.nullEra();
         for (var a : DevTools.ARCHETYPES) {
-            String ref = io.github.noncontextual.playerecho.army.Positions.ref(a.row(), era);
+            String ref = a.row().bot();
             var p = io.github.noncontextual.playerecho.army.Players.player(null, ref);
-            var changed = p.select(ref, null, "law:LettuceK", null, null, null, 0);
+            var changed = p.select(ref, null, "person:LettuceK.law_leader", null, null, null, 0);
             assertEquals(p.style(), changed.style());
             assertEquals(p.proficiency(), changed.proficiency());
         }

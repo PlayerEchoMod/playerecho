@@ -58,12 +58,25 @@ public final class TokenItems {
         if (!item.isRemoved() || !player.getTags().contains(NullArmy.TAG) || !(player instanceof ServerPlayer sp)
                 || !(sp.level() instanceof ServerLevel world)) return;
         String army = Tokens.validArmy(item.getItem());
-        if (army != null) NullArmy.tokenBorne(world.getServer(), sp, army);
+        if (army != null) LeaderTokens.tokenBorne(world.getServer(), sp, army);
+    }
+
+    /** Bot 死亡事件的下游（启动层装上：门技能按死亡事件记剩余数，ontology §9.1） */
+    private static java.util.function.Consumer<ServerPlayer> deaths = p -> {};
+
+    public static void wireDeaths(java.util.function.Consumer<ServerPlayer> sink) {
+        deaths = sink;
+    }
+
+    /** ServerPlayerEntityMixin.die 开头 */
+    public static void died(ServerPlayer player) {
+        soldierLeaves(player);
+        deaths.accept(player);
     }
 
     /** 兵死亡（ServerPlayerEntityMixin.onDeath 开头，原版掉落与消失诅咒之前）或离场：信物掉在原地 */
     public static void soldierLeaves(ServerPlayer player) {
-        NullArmy.dropTokens(player);
+        LeaderTokens.dropTokens(player);
     }
 
     /** 玩家右键把手上的东西递给悦灵（AllayEntity.interactMob）：有信物编号键的不递（B5：绕过「生物捡不起」） */
@@ -78,14 +91,14 @@ public final class TokenItems {
 
     /** 玩家离开服务器之前（mixin/PlayerLeftMixin；背包还在）：判一次「下线时带着信物」，首领下线时同步让本军待机观察者下线 */
     public static void playerLeft(ServerPlayer player) {
-        NullArmy.dropTokens(player);
+        LeaderTokens.dropTokens(player);
         var server = player.level().getServer();
         Tokens.playerLeft(server, player);
         if (server != null && server.isRunning() && !player.getTags().contains(NullArmy.TAG)) {
             var leftId = player.getUUID();
             for (LeaderArmy army : LeaderArmy.all()) {
                 if (leftId.equals(army.leader)) {
-                    server.execute(() -> NullArmy.dismissStaged(server, army));
+                    server.execute(() -> Dismissal.dismissStaged(server, army));
                 }
             }
         }

@@ -55,7 +55,7 @@ public final class TotemSwap extends Reflex {
         swap.claimed = want && (off || slot >= 0 || s.inv.where(ItemIds.TOTEM).pack() || swap.fetching() != null);
         lastTick = s.tick;
         if (want && off) swap.reset();
-        else if (swap.claimed) swap.step(c, ItemIds.TOTEM, slot, r, r.band(), out);
+        else if (swap.claimed) swap.step(c, ItemIds.TOTEM, slot, r, r.band(), true, out);
         swapping = swap.claimed && !off && !swap.cooling(s.tick);
         return Status.RUNNING;
     }

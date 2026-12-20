@@ -1,7 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -27,23 +31,23 @@ import java.util.Locale;
  * environment 独占一个，runner 串行推进 environment，覆盖不会漏进并行场景。
  */
 public class SliceeKitGameTests {
-    private static final String COMMANDER = "null:commander";
+    private static final String COMMANDER = "troop:null_commander.spoke";
 
     @GameTest(environment = "fakesoldiers-gametest:ac_slicee_kit", structure = "fakesoldiers-gametest:arena", maxTicks = 200)
     public void ac_slicee_kit_override(GameTestHelper ctx) {
         MinecraftServer server = ctx.getLevel().getServer();
         if (server.getPlayerList().getViewDistance() < 2) server.getPlayerList().setViewDistance(10);
         arena(ctx, 6);
-        NullArmy.dismissFighters(server);
+        Dismissal.dismissFighters(server);
         dismissHere(ctx);
         restore(server);
 
-        int si = index(ctx, server, Kits.SLICEE), ci = index(ctx, server, COMMANDER);
+        int si = index(ctx, server, "person:slicee.null"), ci = index(ctx, server, COMMANDER);
         Kits.Kit def = Kits.list(server, SoldierGameTests.KIT_OWNER).get(si);
         ctx.assertTrue(def.name().equals("_slicee") && !def.edited(), "person:_slicee should be the unedited built-in, got " + def.name());
         ctx.assertTrue(def.items().get(0).is(Items.MACE) && def.items().get(36).is(Items.NETHERITE_HELMET),
                 "person:_slicee default should be the Vengeance + King of the Worms loadout, got " + def.items());
-        // 面板编辑关闭时走的就是 Kits.set / setEnder：换头盔、空格放标记物、末影箱放标记物
+        // 面板编辑关闭时走的就是 KitDrafts.set / setEnder：换头盔、空格放标记物、末影箱放标记物
         List<ItemStack> slicee = new ArrayList<>(def.items());
         slicee.set(36, new ItemStack(Items.DIAMOND_HELMET));
         slicee.set(3, new ItemStack(Items.HEART_OF_THE_SEA));
@@ -53,9 +57,9 @@ public class SliceeKitGameTests {
         List<ItemStack> commander = new ArrayList<>(Kits.list(server, SoldierGameTests.KIT_OWNER).get(ci).items());
         commander.set(36, new ItemStack(Items.GOLDEN_HELMET));
         commander.set(3, new ItemStack(Items.ECHO_SHARD));
-        Kits.set(server, SoldierGameTests.KIT_OWNER, si, slicee);
-        Kits.setEnder(server, SoldierGameTests.KIT_OWNER, si, ender);
-        Kits.set(server, SoldierGameTests.KIT_OWNER, ci, commander);
+        KitDrafts.set(server, SoldierGameTests.KIT_OWNER, si, slicee);
+        KitDrafts.setEnder(server, SoldierGameTests.KIT_OWNER, si, ender);
+        KitDrafts.set(server, SoldierGameTests.KIT_OWNER, ci, commander);
         ctx.assertTrue(Kits.list(server, SoldierGameTests.KIT_OWNER).get(si).edited() && Kits.list(server, SoldierGameTests.KIT_OWNER).get(ci).edited(), "overrides were not stored");
 
         if (!GtFixtures.fighter(ctx.getLevel(), ctx.absoluteVec(new Vec3(6.5, 1, 6.5)), "gt_kit_mace", SoldierGameTests.KIT_OWNER, false)) {
@@ -63,7 +67,7 @@ public class SliceeKitGameTests {
             throw error(ctx, "fighter refused");
         }
         if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 14.5)), 0f,
-                NullArmy.Rank.COMMANDER, SoldierGameTests.KIT_OWNER, false)) {
+                TroopFixture.COMMANDER, SoldierGameTests.KIT_OWNER, false)) {
             restore(server);
             throw error(ctx, "commander refused");
         }
@@ -77,7 +81,7 @@ public class SliceeKitGameTests {
                 var unit = NullArmy.unitOf(q);
                 if (unit == null || !SoldierGameTests.KIT_OWNER.equals(unit.owner)) continue;
                 if (unit.standalone() && GtFixtures.SLICEE.bot().equals(unit.spec.bot())) fighter = q;
-                else if (GtFixtures.defaultTroop(unit, NullArmy.Rank.COMMANDER)) cmd = q;
+                else if (GtFixtures.defaultTroop(unit, TroopFixture.COMMANDER)) cmd = q;
             }
             if (fighter == null || cmd == null) {
                 if (ctx.getTick() > 150) {
@@ -117,7 +121,7 @@ public class SliceeKitGameTests {
             } finally {
                 // 重锤手的末影箱随 playerdata 存下来，默认 kit 不设末影箱、不会清它
                 fighter.getEnderChestInventory().clearContent();
-                NullArmy.dismissFighters(server);
+                Dismissal.dismissFighters(server);
                 dismissHere(ctx);
             }
             ModLog.LOG.info("[gametest] AC-SLICEE-KIT pass: {} and {} spawned from the edited kits", fighter.getName().getString(),
@@ -137,15 +141,15 @@ public class SliceeKitGameTests {
         List<Kits.Kit> kits = Kits.list(server, SoldierGameTests.KIT_OWNER);
         for (int i = 0; i < kits.size(); i++) {
             String id = kits.get(i).builtin();
-            if (!Kits.SLICEE.equals(id) && !COMMANDER.equals(id)) continue;
-            Kits.restoreDefault(server, SoldierGameTests.KIT_OWNER, i);
-            Kits.setEnder(server, SoldierGameTests.KIT_OWNER, i, null);
+            if (!"person:slicee.null".equals(id) && !COMMANDER.equals(id)) continue;
+            KitDrafts.restoreDefault(server, SoldierGameTests.KIT_OWNER, i);
+            KitDrafts.setEnder(server, SoldierGameTests.KIT_OWNER, i, null);
         }
     }
 
     private static void dismissHere(GameTestHelper ctx) {
         AABB box = ctx.getBounds().inflate(8);
-        NullArmy.dismissWhere(ctx.getLevel().getServer(), p -> p.level() == ctx.getLevel() && box.contains(p.position()));
+        Dismissal.dismissWhere(ctx.getLevel().getServer(), p -> p.level() == ctx.getLevel() && box.contains(p.position()));
     }
 
     /** 地面 y=0 石头，上方到 height−1 全空气 */

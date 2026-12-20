@@ -29,6 +29,11 @@ public final class AimModel {
                       double ouDeg, double ouTheta, double trackGain, double throwDeg, double speed, double quantum) {
             this(a, b, w, over, sdAlong, sdCross, floor, tau, ouDeg, ouTheta, trackGain, throwDeg, speed, quantum, FB_DELAY, 0);
         }
+
+        /** 完全体：没有误差，一 tick 转到位，之后每 tick 跟满 */
+        public Params perfect() {
+            return new Params(a, b, w, 0, 0, 0, 0, tau, 0, ouTheta, 1, throwDeg, 0, quantum, fbDelay, 1);
+        }
     }
 
     /**
@@ -56,6 +61,9 @@ public final class AimModel {
 
     private final Params p;
     private final Rng rng;
+    /** 盯着带碰撞箱的目标时用它转；null = 照旧按主运动跟 */
+    private final HandTrack hand;
+    private double lastYaw, lastPitch;
     /** 主运动：第 k 步 / 共 n 步，开始时的幅度；k ≥ n = 没有主运动 */
     private int k, n;
     private double amp;
@@ -70,8 +78,25 @@ public final class AimModel {
     private double lastDesYaw = Double.NaN, lastDesPitch = Double.NaN;
 
     public AimModel(Params p, Rng rng) {
+        this(p, null, rng);
+    }
+
+    AimModel(Params p, HandTrack.Params hand, Rng rng) {
         this.p = p;
         this.rng = rng;
+        this.hand = hand == null ? null : new HandTrack(hand, p.speed(), rng);
+    }
+
+    /** 参数一样：换一份只会丢掉转到一半的状态 */
+    public boolean same(AimModel o) {
+        return p.equals(o.p) && (hand == null ? o.hand == null : o.hand != null && hand.params().equals(o.hand.params()));
+    }
+
+    /** 从 aim 的档表建；完全体没有手的误差 */
+    public static AimModel of(Params p, io.github.noncontextual.playerecho.brain.data.ProfParams t, boolean perfect, Rng rng) {
+        if (perfect) return new AimModel(p.perfect(), rng);
+        return new AimModel(p, new HandTrack.Params(t.need("handLag"), t.need("handLead"), t.need("handBias"), t.need("handTheta"),
+                t.need("handDead"), t.need("handDeadPitch"), t.need("handGain"), t.need("handFollow"), t.need("handEase"), t.need("handNoise")), rng);
     }
 
     /** 灵敏度 s（0–1，原版选项的小数形式）对应的最小转动步长（度）：(s·0.6 + 0.2)³ · 8 · 0.15 */
@@ -102,6 +127,14 @@ public final class AimModel {
      */
     public float[] step(float curYaw, float curPitch, float desYaw, float desPitch, double tolDeg, boolean steady, io.github.noncontextual.playerecho.brain.core.Aim.Box box) {
         threw = false;
+        if (hand != null && box != null && !steady && Math.abs(desPitch) < POLE_PITCH) {
+            k = n;
+            errYaw = errPitch = floorYaw = ouYaw = ouPitch = off = 0;
+            lastDesYaw = lastDesPitch = Double.NaN;
+            double[] v = hand.step(curYaw, curPitch, desYaw, desPitch, box, lastYaw, lastPitch);
+            return turn(curYaw, curPitch, v[0], v[1]);
+        }
+        if (hand != null) hand.stop();
         // 头顶正上 / 正下附近（两端俯仰同号且都 ≥ POLE_PITCH）按屏幕上的角距离计划（AC-ELY-3）：偏航差 × cos(俯仰) 才是看到的偏差，
         // 按偏航度数计划会把 30° 偏航（看上去 3°）当成大甩动、终点误差摊到俯仰上（twostage 第 4 回合 87° → 74°）。别处 c = 1，逐位不变
         // steady（看固定方向：搭路的面、看路）不压：没有"目标在屏幕上多远"的感知问题，压了反而把漂移 / 终点误差按 1 / c 放大到偏航上
@@ -159,10 +192,17 @@ public final class AimModel {
             errPitch *= decay;
             g = pursuit && dist <= PURSUIT_ERR ? Math.max(p.trackGain(), p.pursuitGain()) : p.trackGain();
         }
-        double stepYaw = ry * g / c + restYaw, stepPitch = rp * g + restPitch;
+        return turn(curYaw, curPitch, ry * g / c, rp * g);
+    }
+
+    /** 按灵敏度步长转，余数留到下一 tick */
+    private float[] turn(float curYaw, float curPitch, double dYaw, double dPitch) {
+        double stepYaw = dYaw + restYaw, stepPitch = dPitch + restPitch;
         double qy = quantize(stepYaw), qp = quantize(stepPitch);
         restYaw = stepYaw - qy;
         restPitch = stepPitch - qp;
+        lastYaw = qy;
+        lastPitch = qp;
         float pitch = (float) Math.max(-90, Math.min(90, curPitch + qp));
         if (pitch == 90f || pitch == -90f) restPitch = 0;
         return new float[]{(float) (curYaw + qy), pitch};
@@ -215,6 +255,11 @@ public final class AimModel {
     /** 上一次 step 开始了一次甩动（测试与统计用） */
     public boolean threw() {
         return threw;
+    }
+
+    /** 这一份是不是按完全体建的（进出完全体要重建） */
+    public boolean perfect() {
+        return p.speed() <= 0;
     }
 
     /** 还在主运动中 */

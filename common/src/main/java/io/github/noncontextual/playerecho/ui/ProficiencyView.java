@@ -24,7 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * pecho_ui_1214 §6 熟练度详情与三块子页（基础、修正、预览），对外一律是等级 1–5（1 最强），内部档只在调 Proficiencies.pinsAt 时出现。
+ * pecho_ui_1214 §6 熟练度详情与三块子页（基础、修正、预览），对外一律是等级 1–5（1 最强；固定等级还可选 T0），内部档只在调 Proficiencies.pinsAt 时出现。
  * 预设只读（53 复制为自建），自建在同一草稿上编辑：基础、修正子页拿 child，53 回填详情，详情 53 才写盘；预览始终只读。
  * 修正按等级，+ = 弱；显示一律写「强 / 弱 N 级」，不靠颜色。预览复用出生公式：基础等级经全局难度平移（Proficiencies.levelOdds），
  * 每个基础等级调同一 soldier 档案的上下限与修正（pinsAt），同结果合并概率；不另跑模拟。
@@ -32,7 +32,7 @@ import net.minecraft.world.item.Items;
 final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
     enum Mode { DETAIL, BASE, BONUS, PREVIEW }
 
-    static final int BASE = 11, BONUS = 13, PREVIEW = 15, DRAW = 22, DIFFICULTY = 31, ALL = 0, SKILLS_PER_PAGE = 44, PREVIEW_PER_PAGE = 45;
+    static final int BASE = 11, BONUS = 13, PREVIEW = 15, DRAW = 22, DIFFICULTY = 31, ALL = PanelClick.cell(0), SKILLS_PER_PAGE = PanelClick.GRID - 1, PREVIEW_PER_PAGE = PanelClick.GRID;
 
     private final String ref;
     private final Mode mode;
@@ -129,7 +129,7 @@ final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
         static Preview of(Proficiencies.Proficiency p) {
             double[] base = Proficiencies.levelOdds(p.base(), Difficulty.current());
             Map<Integer, Map<String, Double>> pins = new HashMap<>();
-            for (int level = Proficiencies.MIN_LEVEL; level <= Proficiencies.MAX_LEVEL; level++)
+            for (int level = 0; level <= Proficiencies.MAX_LEVEL; level++)
                 if (base[level] > 0) pins.put(level, Proficiencies.pinsAt(level, p));
             return new Preview(base, pins);
         }
@@ -157,14 +157,14 @@ final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
     }
 
     private static void probabilities(PanelCell cell, double[] odds) {
-        for (int level = 1; level < odds.length; level++)
-            if (odds[level] > 0) cell.kv(PanelLore.tr("level.probability", level, pct(odds[level])));
+        for (int level = 0; level < odds.length; level++)
+            if (odds[level] > 0) cell.kv(PanelLore.tr("level.probability", Proficiencies.label(level), pct(odds[level])));
     }
 
     /** 目录与详情共用：固定等级，或分布的原始份额 */
     static void base(PanelCell cell, Proficiencies.Proficiency p) {
         if (p.base().isJsonPrimitive()) {
-            cell.kv(PanelLore.tr("level.fixed", p.base().getAsInt()));
+            cell.kv(PanelLore.tr("level.fixed", Proficiencies.label(p.base().getAsInt())));
             return;
         }
         cell.kv(PanelLore.tr("level.draw"));
@@ -227,11 +227,12 @@ final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
     private void basePage() {
         Proficiencies.Proficiency p = value();
         boolean fixed = p.base().isJsonPrimitive();
-        for (int level = Proficiencies.MIN_LEVEL; level <= Proficiencies.MAX_LEVEL; level++) {
-            PanelCell cell = PanelCell.of(Items.EXPERIENCE_BOTTLE).count(level).name(PanelLore.tr("level.fixed", level), ChatFormatting.AQUA)
+        for (int level = 0; level <= Proficiencies.MAX_LEVEL; level++) {
+            String label = Proficiencies.label(level);
+            PanelCell cell = PanelCell.of(Items.EXPERIENCE_BOTTLE).count(Math.max(1, level)).name(PanelLore.tr("level.fixed", label), ChatFormatting.AQUA)
                     .about(PanelLore.tr("level.pinned"));
             if (fixed && p.base().getAsInt() == level) cell.mark(PanelLore.tr("edit.selected")).glint(true);
-            else if (!draft.readOnly()) cell.left(PanelLore.tr("hint.select", PanelLore.tr("level.fixed", level)));
+            else if (!draft.readOnly()) cell.left(PanelLore.tr("hint.select", PanelLore.tr("level.fixed", label)));
             inv.setItem(BASE + level - 1, cell.build());
         }
         PanelCell draw = PanelCell.of(Items.COMPARATOR).name(PanelLore.tr("level.draw"), ChatFormatting.AQUA);
@@ -275,7 +276,7 @@ final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
             if (v != 0) cell.mark(PanelLore.tr("edit.changed"));
             probabilities(cell, preview.odds(k));
             if (edits) cell.left(PanelLore.tr("profb.weaker", 1)).right(PanelLore.tr("profb.stronger", 1));
-            inv.setItem(1 + i, cell.build());
+            inv.setItem(PanelClick.cell(1 + i), cell.build());
         }
     }
 
@@ -294,15 +295,15 @@ final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
                     .kv(PanelLore.tr("level.range", range[0], range[1]));
             if (add != 0) cell.mark(PanelLore.tr("edit.changed"));
             probabilities(cell, preview.odds(k));
-            inv.setItem(i, cell.build());
+            inv.setItem(PanelClick.cell(i), cell.build());
         }
     }
 
     /** 修正页 slot 对应的技能键；不是技能格为 null */
     private String skillAt(int slot) {
-        int i = page * SKILLS_PER_PAGE + slot - 1;
+        int at = PanelClick.index(slot), i = page * SKILLS_PER_PAGE + at - 1;
         List<String> keys = skillKeys();
-        return slot >= 1 && slot <= SKILLS_PER_PAGE && i < keys.size() ? keys.get(i) : null;
+        return at >= 1 && at <= SKILLS_PER_PAGE && i < keys.size() ? keys.get(i) : null;
     }
 
     @Override
@@ -310,7 +311,7 @@ final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
         boolean edits = !draft.readOnly();
         return switch (mode) {
             case DETAIL -> slot == BASE || slot == BONUS || slot == PREVIEW ? PanelClick.Kind.ENTRY : null;
-            case BASE -> !edits ? null : slot >= BASE && slot < BASE + Proficiencies.MAX_LEVEL ? PanelClick.Kind.ACTION : slot == DRAW ? PanelClick.Kind.EDITABLE : null;
+            case BASE -> !edits ? null : slot >= BASE - 1 && slot < BASE + Proficiencies.MAX_LEVEL ? PanelClick.Kind.ACTION : slot == DRAW ? PanelClick.Kind.EDITABLE : null;
             case BONUS -> edits && (slot == ALL || skillAt(slot) != null) ? PanelClick.Kind.EDITABLE : null;
             case PREVIEW -> null;
         };
@@ -414,7 +415,7 @@ final class ProficiencyView extends PanelEditor<Proficiencies.Proficiency> {
 
     @Override
     protected List<Component> help() {
-        List<Component> out = new ArrayList<>(List.of(Component.literal(ref), PanelLore.tr("level.scale")));
+        List<Component> out = new ArrayList<>(List.of(BotFields.name(viewer.getUUID(), EntryStore.PROFICIENCIES, ref), PanelLore.tr("level.scale")));
         if (mode == Mode.DETAIL) {
             out.addAll(usage());
             if (!draft.readOnly()) out.add(PanelLore.tr("profb.scope"));

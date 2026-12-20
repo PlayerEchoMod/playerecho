@@ -1,12 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.army.GtArmies;
 import io.github.noncontextual.playerecho.deploy.GtGates;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
-import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.ui.StrikeTemplatePage;
 import io.github.noncontextual.playerecho.ui.ActiveTargets;
@@ -22,6 +23,7 @@ import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.SquadRenamePanel;
 import io.github.noncontextual.playerecho.ui.StrikeInteractions;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.ArmyGates;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.Hostility;
@@ -31,6 +33,9 @@ import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
@@ -56,9 +61,9 @@ import io.github.noncontextual.playerecho.unit.Stance;
 import io.github.noncontextual.playerecho.unit.UnitCap;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.move.Survival;
-import io.github.noncontextual.playerecho.kits.KitFill;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.kits.SpokeSupplies;
 import io.github.noncontextual.playerecho.world.DeploymentRod;
 import io.github.noncontextual.playerecho.world.SupplyMarks;
@@ -141,10 +146,25 @@ public class LeaderPanelGameTests {
             String n = p.getName().getString();
             if (!n.startsWith("gt_") || n.equals(keep) || liveNames.contains(n) || p.tickCount == 0 || NullArmy.unitOf(p) != null) continue;
             java.util.UUID leader = p.getUUID();
-            int dismissed = NullArmy.dismissWhere(server, q -> { var u = NullArmy.unitOf(q); return u != null && leader.equals(u.owner); });
+            // 从属军（模板首领带的兵）的 owner 是那名 Bot 首领，按根军队的持有人一起清
+            int dismissed = Dismissal.dismissWhere(server, q -> {
+                var u = NullArmy.unitOf(q);
+                if (u == null) return false;
+                var army = LeaderArmy.ofUnit(u);
+                return leader.equals(u.owner) || army != null && leader.equals(army.root().leader);
+            });
             SoldierGameTests.log("R3-1 sweep leftover leader %s (age %d) and %d of its units", n, p.tickCount, dismissed);
             CritFixGameTests.kill(ctx, n);
         }
+        // 失败的测试留下的从属军：根是某名已下线测试玩家的个人军队（模板首领带的兵占着固定名，后面的测试召不出同名人物）
+        int orphans = Dismissal.dismissWhere(server, q -> {
+            var u = NullArmy.unitOf(q);
+            var army = u == null ? null : LeaderArmy.ofUnit(u);
+            var root = army == null ? null : army.root();
+            return root != null && root != army && root.leader != null && server.getPlayerList().getPlayer(root.leader) == null
+                    && root.faction.equals(io.github.noncontextual.playerecho.kits.FactionDefs.personalArmy(root.leader));
+        });
+        if (orphans > 0) SoldierGameTests.log("R3-1 sweep %d units of subordinate armies whose holder left", orphans);
         int targets = discardLiving(ctx, ctx.getLevel(), ctx.getBounds().inflate(96));
         for (Lease lease : areas) targets += discardLiving(ctx, lease.world, lease.box.inflate(8));
         if (targets > 0) SoldierGameTests.log("R3-1 sweep %d leftover non-player entities", targets);
@@ -213,7 +233,7 @@ public class LeaderPanelGameTests {
         if (NullStrike.job != null) DeploymentFixtures.abort();
         // 地狱门分批以后：这名测试首领开的、还开着的那几批也关掉（只关他的，别的环境同时在跑的测试的门不碰）
         for (GateBatches.Batch b : GateBatches.all()) if (player.getUUID().equals(b.owner)) b.job.abort();
-        NullArmy.withdraw(ctx.getLevel().getServer(), LeaderArmy.nul(), java.util.stream.IntStream.range(0, Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()));
+        Dismissal.withdraw(ctx.getLevel().getServer(), LeaderArmy.nul(), java.util.stream.IntStream.range(0, Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()));
         if (LiveTests.others(ctx).isEmpty()) LeaderArmy.nul().resetOrders();
         // 这名测试首领绑的模板也解掉：留着的话 NULL 军那一队有缺额，后面测试新生成的兵按 SquadOps.fill 补进去、不落未编队池（珍珠两条整套跑时的红灯）
         for (Squad sq : LeaderArmy.nul().squads) if (sq.template != null && player.getUUID().equals(sq.template.owner())) sq.template = null;
@@ -288,7 +308,7 @@ public class LeaderPanelGameTests {
 
     private static SquadPanel ceasefirePicker(ServerPlayer player) {
         tap(player, StrikePanel.Control.STANCE);
-        player.containerMenu.clicked(2, 0, ClickType.PICKUP, player);
+        player.containerMenu.clicked(GtFixtures.choice(player, 2), 0, ClickType.PICKUP, player);
         return (SquadPanel) player.containerMenu;
     }
 
@@ -301,7 +321,7 @@ public class LeaderPanelGameTests {
             var saved = squad.json();
             try {
                 squad.name = null;
-                squad.template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("模板不改", java.util.List.of(Position.troop("soldier", 1))));
+                squad.template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("模板不改", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
                 var template = squad.template;
                 var state = squad.state;
                 int level = player.experienceLevel;
@@ -360,7 +380,7 @@ public class LeaderPanelGameTests {
         run(ctx, "gt_gen_write", (player, tick) -> {
             if (tick < 3) return false;
             var settings = NullStrike.settings(player);
-            settings.setCount(NullArmy.Rank.SOLDIER, 1);
+            settings.setCount(TroopFixture.SOLDIER.bot, 1);
             NullStrike.saveSettings(player);
             WorldState.root().getAsJsonObject(StrikeStore.KEY).getAsJsonObject(player.getStringUUID()).addProperty("futureInputFlag", true);
             WorldState.root().addProperty("futureGenerationFixture", "keep");
@@ -368,21 +388,21 @@ public class LeaderPanelGameTests {
             int before = NullArmy.count();
             String[] result = {null};
             rejectWorldWrites(ctx, () -> result[0] = GenerationDraft.stage(player));
-            ctx.assertTrue(NullArmy.count() == before && settings.count(NullArmy.Rank.SOLDIER) == 1,
-                    "failed initial save must not reserve/spawn or consume generation: " + result[0] + " count=" + NullArmy.count() + " input=" + settings.count(NullArmy.Rank.SOLDIER));
-            ctx.assertTrue(StrikeStore.read(WorldState.root(), player.getUUID(), ContentRegistry.NULL).count(NullArmy.Rank.SOLDIER) == 1, "failed write must roll back persisted input in memory");
+            ctx.assertTrue(NullArmy.count() == before && settings.count(TroopFixture.SOLDIER.bot) == 1,
+                    "failed initial save must not reserve/spawn or consume generation: " + result[0] + " count=" + NullArmy.count() + " input=" + settings.count(TroopFixture.SOLDIER.bot));
+            ctx.assertTrue(StrikeStore.read(WorldState.root(), player.getUUID(), ContentRegistry.NULL).count(TroopFixture.SOLDIER.bot) == 1, "failed write must roll back persisted input in memory");
             if (!(WorldState.root().get(GenerationCommit.KEY) instanceof com.google.gson.JsonObject)) WorldState.root().add(GenerationCommit.KEY, new com.google.gson.JsonObject());
             WorldState.root().getAsJsonObject(GenerationCommit.KEY).addProperty("badForeignRow", 42);
             GenerationCommit.recover();
             result[0] = GenerationDraft.stage(player);
-            ctx.assertTrue(NullArmy.count() == before + 1 && settings.count(NullArmy.Rank.SOLDIER) == 1, "retry must accept exactly one and keep the setup for the next generation: " + result[0]);
+            ctx.assertTrue(NullArmy.count() == before + 1 && settings.count(TroopFixture.SOLDIER.bot) == 1, "retry must accept exactly one and keep the setup for the next generation: " + result[0]);
             var record = WorldState.root().getAsJsonObject(GenerationCommit.KEY).getAsJsonObject(player.getStringUUID());
             ctx.assertTrue(record.get("state").getAsString().equals("complete") && record.getAsJsonArray("members").size() == 1, "completed commit must record its exact accepted life");
             var member = record.getAsJsonArray("members").get(0).getAsJsonObject();
-            ctx.assertTrue(member.get("life").getAsString().equals(NullArmy.life(member.get("name").getAsString())), "record must identify the accepted incarnation");
+            ctx.assertTrue(member.get("life").getAsString().equals(StagedBots.life(member.get("name").getAsString())), "record must identify the accepted incarnation");
             String again = GenerationDraft.stage(player);
             var next = WorldState.root().getAsJsonObject(GenerationCommit.KEY).getAsJsonObject(player.getStringUUID());
-            ctx.assertTrue(again.startsWith("已生成 1 名") && NullArmy.count() == before + 2 && settings.count(NullArmy.Rank.SOLDIER) == 1
+            ctx.assertTrue(again.startsWith("已生成 1 名") && NullArmy.count() == before + 2 && settings.count(TroopFixture.SOLDIER.bot) == 1
                     && !next.get("id").getAsString().equals(record.get("id").getAsString()) && next.get("state").getAsString().equals("complete"),
                     "confirming the kept setup again must run once more as its own submission: " + again);
             ctx.assertTrue(WorldState.root().get("futureGenerationFixture").getAsString().equals("keep")
@@ -390,15 +410,15 @@ public class LeaderPanelGameTests {
                     && WorldState.root().getAsJsonObject(GenerationCommit.KEY).get("badForeignRow").getAsInt() == 42, "unknown data and malformed unrelated records must be retained");
             var commits = WorldState.root().getAsJsonObject(GenerationCommit.KEY);
             commits.addProperty(player.getStringUUID(), 42);
-            settings.setCount(NullArmy.Rank.SOLDIER, 1);
-            ctx.assertTrue(GenerationDraft.stage(player).contains("无法核对") && settings.count(NullArmy.Rank.SOLDIER) == 1 && NullArmy.count() == before + 2
+            settings.setCount(TroopFixture.SOLDIER.bot, 1);
+            ctx.assertTrue(GenerationDraft.stage(player).contains("无法核对") && settings.count(TroopFixture.SOLDIER.bot) == 1 && NullArmy.count() == before + 2
                     && commits.get(player.getStringUUID()).getAsInt() == 42, "malformed own commit must refuse without overwriting raw data");
             commits.add(player.getStringUUID(), record);
-            settings.setCount(NullArmy.Rank.SOLDIER, 2);
+            settings.setCount(TroopFixture.SOLDIER.bot, 2);
             NullStrike.saveSettings(player);
             var previous = record.deepCopy();
             rejectWorldWrites(ctx, () -> result[0] = GenerationDraft.stage(player));
-            ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == 2 && NullArmy.count() == before + 2 && commits.get(player.getStringUUID()).equals(previous),
+            ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == 2 && NullArmy.count() == before + 2 && commits.get(player.getStringUUID()).equals(previous),
                     "failed later submission must preserve the prior completed record and new input");
             return true;
         });
@@ -411,22 +431,22 @@ public class LeaderPanelGameTests {
             var server = player.level().getServer();
             ctx.assertTrue(Staging.platform(player) == null, "fixture platform");
             ctx.assertTrue(GtFixtures.troop(GtStaging.world(player), GtStaging.cell(player), 0,
-                    NullArmy.Rank.SOLDIER, player.getUUID(), true, Squad.POOL_SOLDIER), "fixture pending soldier");
+                    TroopFixture.SOLDIER, player.getUUID(), true, Squad.POOL_SOLDIER), "fixture pending soldier");
             var army = LeaderArmy.nul();
-            army.squads[1].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("写盘", java.util.List.of(Position.troop("soldier", 2))));
+            army.squads[1].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("写盘", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2))));
             GenerationDraft.prepare(player, LeaderArmy.nul(), NullStrike.settings(player), 1);
             NullStrike.saveSettings(player);
             var settings = NullStrike.settings(player);
-            List<String> pending = List.copyOf(NullArmy.pendingIdle(army, NullArmy.Rank.SOLDIER));
-            String life = NullArmy.pendingLife(NullArmy.lastSpawned);
+            List<String> pending = List.copyOf(StagedBots.pendingIdle(army, TroopFixture.SOLDIER.bot));
+            String life = StagedBots.pendingLife(BotSpawning.lastSpawned);
             int before = NullArmy.count();
             String[] result = {null};
             rejectWorldWrites(ctx, () -> result[0] = GenerationDraft.execute(player, LeaderArmy.nul(), settings, settings).text());
-            ctx.assertTrue(NullArmy.count() == before && pending.equals(NullArmy.pendingIdle(army, NullArmy.Rank.SOLDIER))
-                            && settings.count(NullArmy.Rank.SOLDIER) == 1 && settings.fillScope == 1,
+            ctx.assertTrue(NullArmy.count() == before && pending.equals(StagedBots.pendingIdle(army, TroopFixture.SOLDIER.bot))
+                            && settings.count(TroopFixture.SOLDIER.bot) == 1 && settings.fillScope == 1,
                     "failed fill save must not transfer/reserve or consume draft: " + result[0]);
             result[0] = GenerationDraft.execute(player, LeaderArmy.nul(), settings, settings).text();
-            ctx.assertTrue(result[0].startsWith("已调入 1 名，新增 1 名") && NullArmy.count() == before + 1 && settings.fillScope == -1 && settings.count(NullArmy.Rank.SOLDIER) == 0,
+            ctx.assertTrue(result[0].startsWith("已调入 1 名，新增 1 名") && NullArmy.count() == before + 1 && settings.fillScope == -1 && settings.count(TroopFixture.SOLDIER.bot) == 0,
                     "retry fill must transfer one, accept one and consume input: " + result[0]);
             var record = WorldState.root().getAsJsonObject(GenerationCommit.KEY).getAsJsonObject(player.getStringUUID());
             ctx.assertTrue(record.getAsJsonArray("members").size() == 2 && record.get("generated").getAsInt() == 1 && record.get("transferred").getAsInt() == 1,
@@ -434,16 +454,16 @@ public class LeaderPanelGameTests {
             var committed = new java.util.HashSet<String>();
             for (var entry : record.getAsJsonArray("members")) {
                 var member = entry.getAsJsonObject();
-                var current = NullArmy.life(member.get("name").getAsString());
+                var current = StagedBots.life(member.get("name").getAsString());
                 ctx.assertTrue(member.get("life").getAsString().equals(current) && committed.add(current),
                         "each transferred or generated life must be recorded once");
             }
             ctx.assertTrue(committed.contains(life), "retry adopts the original pending life");
             GenerationDraft.prepare(player, LeaderArmy.nul(), NullStrike.settings(player), 1);
             NullStrike.saveSettings(player);
-            settings.setCount(NullArmy.Rank.SOLDIER, 3);
+            settings.setCount(TroopFixture.SOLDIER.bot, 3);
             result[0] = GenerationDraft.execute(player, LeaderArmy.nul(), settings, settings).text();
-            ctx.assertTrue(result[0].contains("没有可执行") && settings.count(NullArmy.Rank.SOLDIER) == 3 && settings.fillScope == 1 && NullArmy.count() == before + 1,
+            ctx.assertTrue(result[0].contains("没有可执行") && settings.count(TroopFixture.SOLDIER.bot) == 3 && settings.fillScope == 1 && NullArmy.count() == before + 1,
                     "zero-effect fill must retain input without creating extra soldiers: " + result[0]);
             return true;
         });
@@ -454,23 +474,23 @@ public class LeaderPanelGameTests {
         run(ctx, "gt_gen_finish", (player, tick) -> {
             if (tick < 3) return false;
             var settings = NullStrike.settings(player);
-            settings.setCount(NullArmy.Rank.SOLDIER, 1);
+            settings.setCount(TroopFixture.SOLDIER.bot, 1);
             NullStrike.saveSettings(player);
             int before = NullArmy.count();
             WriteBlock[] blocked = {null};
             String result;
             try {
-                result = GenerationCommit.run(player, LeaderArmy.ROOT_KEYED, settings, settings, NullArmy::generationMembers, draft -> {
+                result = GenerationCommit.run(player, LeaderArmy.ROOT_KEYED, settings, settings, StagedBots::generationMembers, draft -> {
                     blocked[0] = new WriteBlock(ctx);
                     return GenerationDraft.generate(player, draft, LeaderArmy.forOwner(player.getUUID()));
                 }).text();
             } finally { if (blocked[0] != null) blocked[0].close(); }
-            ctx.assertTrue(result.contains("结果保存未完成") && settings.count(NullArmy.Rank.SOLDIER) == 0 && NullArmy.count() == before + 1,
+            ctx.assertTrue(result.contains("结果保存未完成") && settings.count(TroopFixture.SOLDIER.bot) == 0 && NullArmy.count() == before + 1,
                     "late save failure must keep consumed input and warn after one accepted spawn: " + result);
             try {
                 var file = ctx.getLevel().getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(WorldState.FILE);
                 var disk = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
-                ctx.assertTrue(StrikeStore.read(disk, player.getUUID(), ContentRegistry.NULL).count(NullArmy.Rank.SOLDIER) == 0
+                ctx.assertTrue(StrikeStore.read(disk, player.getUUID(), ContentRegistry.NULL).count(TroopFixture.SOLDIER.bot) == 0
                         && disk.getAsJsonObject(GenerationCommit.KEY).getAsJsonObject(player.getStringUUID()).get("state").getAsString().equals("submitted"),
                         "disk must contain consumed input and the write-ahead submission even when completion could not be saved");
             } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
@@ -509,24 +529,24 @@ public class LeaderPanelGameTests {
             ItemStack count = panel.getSlot(soldiers).getItem();
             // 守则 3 / 6：设置 + 确认页只改草稿；守则 4：改过的格写「当前：原值 → 新值」（PANELTEXT1212）（原来靠发光区分 0 / 1，发光现在只表示开 / 选中）
             // 守则 16 的 2B（OR1126 H1）
-            ctx.assertTrue(count.getHoverName().getString().equals("士兵") && LoreAsserts.hasKv(LoreAsserts.lines(count), "当前", "0 名 → 1 名") && NullStrike.settings(player).count(NullArmy.Rank.SOLDIER) == 0, "one soldier must be visible in the draft only: "
-                    + count.getHoverName().getString() + " " + LoreAsserts.lines(count) + " real=" + NullStrike.settings(player).count(NullArmy.Rank.SOLDIER));
+            ctx.assertTrue(count.getHoverName().getString().equals(io.github.noncontextual.playerecho.army.Players.bot(player.getUUID(), TroopFixture.SOLDIER.bot).name()) && LoreAsserts.hasKv(LoreAsserts.lines(count), "当前", "0 名 → 1 名") && NullStrike.settings(player).count(TroopFixture.SOLDIER.bot) == 0, "one soldier must be visible in the draft only: "
+                    + count.getHoverName().getString() + " " + LoreAsserts.lines(count) + " real=" + NullStrike.settings(player).count(TroopFixture.SOLDIER.bot));
             ctx.assertTrue(LoreAsserts.raw(count).lines().stream().anyMatch(line -> line.getString().equals("当前：0 名 → 1 名")), "changed draft cell must show 当前：原值 → 新值");
             ctx.assertTrue(LoreAsserts.raw(count).lines().stream().noneMatch(line -> line.getString().startsWith("默认：")), "generation input must not show a default-zero reference");
             ctx.assertTrue(LoreAsserts.actionsLast(LoreAsserts.lines(count)) && LoreAsserts.hasLeft(LoreAsserts.lines(count), "+1"), "rule 16: the left-click hint is in the last section: " + LoreAsserts.lines(count));
             ctx.assertTrue(StrikePanel.filler().get(DataComponents.TOOLTIP_DISPLAY).hideTooltip(), "decorative fillers must not show empty tooltips");
             tap(player, StrikePanel.Control.CLEAR_GENERATION);
-            ctx.assertTrue(StrikePanel.draftSettings(player).count(NullArmy.Rank.SOLDIER) == 0 && panel.getSlot(soldiers).getItem().getHoverName().getString().equals("士兵")
+            ctx.assertTrue(StrikeDrafts.draftSettings(player).count(TroopFixture.SOLDIER.bot) == 0 && panel.getSlot(soldiers).getItem().getHoverName().getString().equals(io.github.noncontextual.playerecho.army.Players.bot(player.getUUID(), TroopFixture.SOLDIER.bot).name())
                     && LoreAsserts.hasKv(LoreAsserts.lines(panel.getSlot(soldiers).getItem()), "当前", "0 名"), "clear must reset the draft count: " + LoreAsserts.lines(panel.getSlot(soldiers).getItem()));
             edit(player, StrikePanel.Control.SOLDIERS);
-            GtFixtures.chooseBot(ctx, player, GtFixtures.SLICEE.nick());
-            var chosen = Position.troop(NullArmy.Rank.SOLDIER.key, 1).choose(GtFixtures.SLICEE.bot());
+            GtFixtures.chooseBotRef(ctx, player, GtFixtures.SLICEE.bot());
+            var chosen = Position.bot(TroopFixture.SOLDIER.bot, 1).choose(GtFixtures.SLICEE.bot());
             var card = player.containerMenu.getSlot(soldiers).getItem();
-            ctx.assertTrue(StrikePanel.draftSettings(player).positions.contains(chosen)
-                            && card.getHoverName().getString().equals(NullArmy.Rank.SOLDIER.label)
+            ctx.assertTrue(StrikeDrafts.draftSettings(player).positions.contains(chosen)
+                            && card.getHoverName().getString().equals(io.github.noncontextual.playerecho.army.Players.bot(player.getUUID(), TroopFixture.SOLDIER.bot).name())
                             && LoreAsserts.hasKv(LoreAsserts.lines(card), "人选", GtFixtures.SLICEE.nick())
-                            && NullStrike.settings(player).count(NullArmy.Rank.SOLDIER) == 0,
-                    "choosing a named Bot changes only the draft's soldier row: " + LoreAsserts.dump(card));
+                            && NullStrike.settings(player).count(TroopFixture.SOLDIER.bot) == 0,
+                    "choosing a named Bot changes only the draft's soldier row: " + LoreAsserts.dump(card) + " draft " + StrikeDrafts.draftSettings(player).positions + " screen " + player.containerMenu);
             tap(player, StrikePanel.Control.BACK);
             edit(player, StrikePanel.Control.DEPLOY);
             ctx.assertTrue(((StrikePanel) player.containerMenu).view() == StrikePanel.View.DEPLOYMENT && NullArmy.count() == before, "deployment must open settings, not spawn/dismiss");
@@ -538,24 +558,24 @@ public class LeaderPanelGameTests {
             // 珍珠只有单波（作者 11-15），没有每批人数格：草稿换回地狱门（地狱门 → 珍珠 → 隐身 → 地狱门）再试每批人数
             tap(player, StrikePanel.Control.TRANSPORT);
             tap(player, StrikePanel.Control.TRANSPORT);
-            ctx.assertTrue(StrikePanel.draftSettings(player).transport == StrikeSettings.Transport.GATE, "the draft is back on the gate: " + StrikePanel.draftSettings(player).transport);
+            ctx.assertTrue(StrikeDrafts.draftSettings(player).transport == StrikeSettings.Transport.GATE, "the draft is back on the gate: " + StrikeDrafts.draftSettings(player).transport);
             // 每批人数是普通数量格（守则 2：左键 +1、右键 −1），不再开数字选择箱
             int wave = PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.DEPLOY_WAVE);
             player.containerMenu.clicked(wave, 0, ClickType.PICKUP, player);
-            ctx.assertTrue(player.containerMenu instanceof StrikePanel && StrikePanel.draftSettings(player).deployWave == 2, "left +1 on the draft");
+            ctx.assertTrue(player.containerMenu instanceof StrikePanel && StrikeDrafts.draftSettings(player).deployWave == 2, "left +1 on the draft");
             player.containerMenu.clicked(wave, 1, ClickType.PICKUP, player);
-            ctx.assertTrue(StrikePanel.draftSettings(player).deployWave == 1, "right −1 must allow decreasing values");
+            ctx.assertTrue(StrikeDrafts.draftSettings(player).deployWave == 1, "right −1 must allow decreasing values");
             ctx.assertTrue(LeaderNotify.pending(player).stream().anyMatch(m -> m.contains("每批人数：1 名")), "count feedback must show the current readable value");
             tap(player, StrikePanel.Control.BACK);
             edit(player, StrikePanel.Control.DEPLOY);
-            ctx.assertTrue(StrikePanel.draftSettings(player).transport == StrikeSettings.Transport.GATE, "rule 7: back discards the unconfirmed draft");
+            ctx.assertTrue(StrikeDrafts.draftSettings(player).transport == StrikeSettings.Transport.GATE, "rule 7: back discards the unconfirmed draft");
             tap(player, StrikePanel.Control.TRANSPORT);
             tap(player, StrikePanel.Control.DEPLOY_RUN);
             ctx.assertTrue(NullStrike.settings(player).transport == StrikeSettings.Transport.PEARL && player.containerMenu instanceof StrikePanel p && p.view() == StrikePanel.View.MAIN,
                     "save writes transport without binding or deploying");
             StrikePanel.open(player);
             edit(player, StrikePanel.Control.DEPLOY);
-            ctx.assertTrue(StrikePanel.draftSettings(player).transport == StrikeSettings.Transport.PEARL, "confirmed mode must survive return/reopen");
+            ctx.assertTrue(StrikeDrafts.draftSettings(player).transport == StrikeSettings.Transport.PEARL, "confirmed mode must survive return/reopen");
             NullStrike.settings(player).transport = StrikeSettings.Transport.GATE;
             SoldierGameTests.log("AC-LEADER-V2-UI: layout, draft + confirm, 当前 原值 → 新值, remembered deployment mode passed");
             return true;
@@ -574,7 +594,7 @@ public class LeaderPanelGameTests {
             var oldFirstTemplate = first.template;
             var oldSecondTemplate = second.template;
             int oldFirstSeq = first.seq, oldSecondSeq = second.seq;
-            var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("指挥测试", java.util.List.of(Position.troop("soldier", 1))));
+            var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("指挥测试", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
             String member = player.getName().getString().toLowerCase(java.util.Locale.ROOT);
             Integer previousMembership = army.members.get(member);
             try {
@@ -607,7 +627,7 @@ public class LeaderPanelGameTests {
                 ctx.assertTrue(first.state.stance().equals("active") && second.state.stance().equals("ceasefire")
                         && second.state.standing().same(initial.standing()), "ceasefire must only change the stance of the chosen squad");
 
-                picker = shortcutPicker(ctx, player, StrikePanel.Control.MOVE_HOLD);
+                picker = shortcutPicker(ctx, player, StrikePanel.Control.MOVE_AREA);
                 selectShortcutSquad(ctx, player, picker, 2, "驻扎");
                 picker.clicked(SquadPanel.CONFIRM, 0, ClickType.PICKUP, player);
                 ctx.assertTrue(OrderFixtures.pick(player) != null && second.state.standing().same(initial.standing())
@@ -615,7 +635,7 @@ public class LeaderPanelGameTests {
                 StrikePanel.open(player);
                 ctx.assertTrue(OrderFixtures.pick(player) == null && second.state.standing().same(initial.standing()), "reopening the main panel cancels the uncommitted world pick");
 
-                picker = shortcutPicker(ctx, player, StrikePanel.Control.MOVE_HOLD);
+                picker = shortcutPicker(ctx, player, StrikePanel.Control.MOVE_AREA);
                 picker.clicked(SquadPanel.CONFIRM, 0, ClickType.PICKUP, player);
                 var destination = ctx.absolutePos(new net.minecraft.core.BlockPos(10, 0, 12));
                 LeaderClick.attackBlock(player, destination);
@@ -627,12 +647,12 @@ public class LeaderPanelGameTests {
                 StrikePanel.open(player);
                 statusPage(player);
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices, "army status must open the read-only cards");
-                var followCard = player.containerMenu.getSlot(0).getItem();
-                var holdCard = player.containerMenu.getSlot(1).getItem();
+                var followCard = player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem();
+                var holdCard = player.containerMenu.getSlot(GtFixtures.choice(player, 1)).getItem();
                 ctx.assertTrue(followCard.getHoverName().getString().equals("第 1 队") && "指挥测试".equals(LoreAsserts.kv(followCard, "模板"))
                         && "跟随首领".equals(LoreAsserts.kv(followCard, "移动命令"))
                         && holdCard.getHoverName().getString().equals("第 2 队") && "指挥测试".equals(LoreAsserts.kv(holdCard, "模板"))
-                        && "驻扎".equals(LoreAsserts.kv(holdCard, "移动命令")) && dest.coords().equals(LoreAsserts.kv(holdCard, "目的地")),
+                        && "驻扎，半径 4 格".equals(LoreAsserts.kv(holdCard, "移动命令")) && dest.coords().equals(LoreAsserts.kv(holdCard, "目的地")),
                         "army status must show each squad's order and destination on its own card");
 
                 StrikePanel.open(player);
@@ -654,8 +674,8 @@ public class LeaderPanelGameTests {
                 ctx.assertTrue(player.containerMenu == main, "right click must not enter movement parameters");
                 main.clicked(follow, 0, ClickType.PICKUP, player);
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices, "left click must open follow parameters");
-                player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(player.containerMenu instanceof SquadPanel edit && PanelFixtures.mode(edit) == SquadPanel.Mode.PICK
                         && first.state.standing().squad() == 0, "editing the target opens the picker without applying");
                 var edited = (SquadPanel) player.containerMenu;
@@ -700,9 +720,9 @@ public class LeaderPanelGameTests {
                 StrikePanel.open(player);
                 statusPage(player);
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices
-                        && player.containerMenu.getSlot(0).getItem().getHoverName().getString().equals("还没有编队或成员"), "empty army status must explain the empty page");
+                        && player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem().getHoverName().getString().equals("还没有编队或成员"), "empty army status must explain the empty page");
 
-                var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("状态测试", java.util.List.of(Position.troop("soldier", 1))));
+                var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("状态测试", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
                 for (int n = 1; n <= Squad.NUMBERED; n++) army.squads[n].template = template;
                 last.state = new UnitOrders.State("active", new UnitOrders.Order("stand", null, null, 0), null);
                 StrikePanel.open(player);
@@ -716,7 +736,7 @@ public class LeaderPanelGameTests {
 
                 statusPage(player);
                 var page = (LeaderChoices) player.containerMenu;
-                int lastSlot = Squad.NUMBERED - 1;
+                int lastSlot = page.slot(Squad.NUMBERED - 1);
                 var card = page.getSlot(lastSlot).getItem();
                 ctx.assertTrue(card.getHoverName().getString().equals("第 27 队") && "状态测试".equals(LoreAsserts.kv(card, "模板"))
                         && "坚守原地".equals(LoreAsserts.kv(card, "移动命令")), "all numbered squads must have their own card");
@@ -750,7 +770,8 @@ public class LeaderPanelGameTests {
 
     private static SquadPanel shortcutPicker(GameTestHelper ctx, ServerPlayer player, StrikePanel.Control control) {
         tap(player, control);
-        if (control == StrikePanel.Control.MOVE_FOLLOW) player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+        if (control == StrikePanel.Control.MOVE_AREA) player.containerMenu.clicked(GtFixtures.choice(player, PanelFixtures.areaChoice("hold")), 0, ClickType.PICKUP, player);
+        if (control == StrikePanel.Control.MOVE_FOLLOW) player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
         ctx.assertTrue(player.containerMenu instanceof SquadPanel p && PanelFixtures.mode(p) == SquadPanel.Mode.PICK, "movement selects parameters when needed, then squads");
         return (SquadPanel) player.containerMenu;
     }
@@ -806,7 +827,7 @@ public class LeaderPanelGameTests {
                     phase[0] = 2;
                 }
                 case 2 -> {
-                    if (NullArmy.stagedCount() > 0) return;
+                    if (StagedBots.stagedCount() > 0) return;
                     if (!GtGates.built() && !Staging.world().getBlockState(centre[0]).is(Blocks.BLACK_STAINED_GLASS)) {
                         CritFixGameTests.kill(ctx, name);
                         ctx.succeed();
@@ -829,7 +850,7 @@ public class LeaderPanelGameTests {
         run(ctx, "gt_leader_v2_hold", (player, tick) -> {
             var server = ctx.getLevel().getServer();
             if (tick == 3) ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(13.5, 1, 12.5)), 0,
-                    NullArmy.Rank.SOLDIER, player.getUUID(), true, 1), "create staged soldier");
+                    TroopFixture.SOLDIER, player.getUUID(), true, 1), "create staged soldier");
             if (tick < 4) return false;
             if (names.isEmpty()) {
                 for (var e : NullArmy.units().entrySet()) if (e.getValue().owner != null && e.getValue().owner.equals(player.getUUID())) names.add(e.getKey());
@@ -837,7 +858,7 @@ public class LeaderPanelGameTests {
                 var assigned = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(player), LeaderDispatcher.Action.of("null", "assign", names.get(0), "2"));
                 ctx.assertTrue(assigned.ok(), "staged soldier assign failed: " + assigned.text());
                 Vec3 target = ctx.absoluteVec(new Vec3(17.5, 1, 17.5));
-                var command = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(player), LeaderDispatcher.Action.of("null", "order", "hold", String.format(java.util.Locale.ROOT, "%.6f", target.x), String.format(java.util.Locale.ROOT, "%.6f", target.y), String.format(java.util.Locale.ROOT, "%.6f", target.z)).at("2"));
+                var command = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(player), LeaderDispatcher.Action.of("null", "order", "area", String.format(java.util.Locale.ROOT, "%.6f", target.x), String.format(java.util.Locale.ROOT, "%.6f", target.y), String.format(java.util.Locale.ROOT, "%.6f", target.z)).at("2"));
                 ctx.assertTrue(command.ok(), "pre-deployment order rejected: " + command.text());
                 var soldier = server.getPlayerList().getPlayer(NullArmy.units().get(names.get(0)).id);
                 waiting[0] = soldier.position();
@@ -850,7 +871,7 @@ public class LeaderPanelGameTests {
                 return false;
             }
             if (tick - since[0] == 25) {
-                ctx.assertTrue(NullArmy.release(server, names.get(0), ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 14.5)), 0, null), "release staged unit");
+                ctx.assertTrue(BotSpawning.release(server, names.get(0), ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 14.5)), 0, null), "release staged unit");
                 return false;
             }
             if (tick - since[0] < 35) return false;
@@ -866,25 +887,25 @@ public class LeaderPanelGameTests {
         io.github.noncontextual.playerecho.ui.GtDev.restoreDevAbilities(java.util.Set.of("totemRecall"));
         var army = LeaderArmy.nul();
         var previous = army.squads[1].json();
-        var era = WorldState.root().get(LeaderArmy.ERA_KEY);
+        var era = WorldState.root().get(LeaderArmy.PRESET_KEY);
         int[] popped = {-1};
         var actors = new java.util.HashMap<String, ServerPlayer>();
         Runnable restore = () -> {
             army.squads[1].read(previous);
-            if (era == null) WorldState.root().remove(LeaderArmy.ERA_KEY); else WorldState.root().add(LeaderArmy.ERA_KEY, era);
+            if (era == null) WorldState.root().remove(LeaderArmy.PRESET_KEY); else WorldState.root().add(LeaderArmy.PRESET_KEY, era);
         };
         run(ctx, "gt_recall_types", (leader, tick) -> {
             var world = ctx.getLevel(); var server = world.getServer();
             try {
                 if (tick < 3) return false;
                 if (tick == 3) {
-                    WraithGameTests.era("spoke"); army.squads[1].totemRecall = true;
+                    WraithGameTests.preset("spokeishere"); army.squads[1].totemRecall = true;
                     ctx.assertTrue(GtFixtures.troop(world, leader.position().add(2, 0, 0), 0,
-                            NullArmy.Rank.WRAITH, leader.getUUID(), false, 1), "spawn the excluded Wraith in the enabled squad");
+                            TroopFixture.WRAITH, leader.getUUID(), false, 1), "spawn the excluded Wraith in the enabled squad");
                     ctx.assertTrue(GtFixtures.spawn(world, leader.position().add(4, 0, 0), 0,
                             GtFixtures.SLICEE, leader.getUUID(), false, 1), "spawn excluded _slicee in the same squad");
                     ctx.assertTrue(GtFixtures.troop(world, leader.position().add(6, 0, 0), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), false, 1), "spawn the eligible NULL control");
+                            TroopFixture.SOLDIER, leader.getUUID(), false, 1), "spawn the eligible NULL control");
                     SquadOrders.open(leader, Squad.POOL_WRAITH);
                     var menu = leader.containerMenu;
                     ctx.assertTrue(menu.getSlot(3).getItem().getHoverName().getString().equals("滞留图腾") && "不适用".equals(LoreAsserts.current(menu.getSlot(3).getItem())),
@@ -897,10 +918,10 @@ public class LeaderPanelGameTests {
                     for (var unit : NullArmy.units().values()) if (leader.getUUID().equals(unit.owner)) {
                         var actor = server.getPlayerList().getPlayer(unit.id);
                         if (actor == null) continue;
-                        if (GtFixtures.defaultTroop(unit, NullArmy.Rank.WRAITH)) actors.put("wraith", actor);
-                        if (GtFixtures.defaultTroop(unit, NullArmy.Rank.SOLDIER)) actors.put("null", actor);
-                        if (unit.spec.placement().matches(GtFixtures.SLICEE.row(), GtFixtures.SLICEE.bot(), leader.getUUID())
-                                && unit.rank == NullArmy.Rank.COMMANDER) actors.put("slicee", actor);
+                        if (GtFixtures.defaultTroop(unit, TroopFixture.WRAITH)) actors.put("wraith", actor);
+                        if (GtFixtures.defaultTroop(unit, TroopFixture.SOLDIER)) actors.put("null", actor);
+                        if (unit.spec.placement().matches(GtFixtures.SLICEE.row(), GtFixtures.SLICEE.bot(), leader.getUUID(), false)
+                                && TroopFixture.of(unit) == TroopFixture.COMMANDER) actors.put("slicee", actor);
                     }
                     if (actors.size() < 3 || actors.values().stream().anyMatch(actor -> actor.tickCount < 70)) return false;
                     ctx.assertTrue(Staging.platform(leader) == null, "the recall destination must be available to the NULL control");
@@ -945,7 +966,7 @@ public class LeaderPanelGameTests {
             var team = army.squads[1];
             if (tick == 3) for (int i = 1; i <= 2; i++) {
                 Vec3 pos = ctx.absoluteVec(new Vec3(12.5 + i * 2, 1, 12.5));
-                ctx.assertTrue(GtFixtures.troop(world, pos, 0, NullArmy.Rank.SOLDIER,
+                ctx.assertTrue(GtFixtures.troop(world, pos, 0, TroopFixture.SOLDIER,
                         leader.getUUID(), false, i), "spawn a deployed soldier for squad " + i);
             }
             if (tick < 4) return false;
@@ -1002,7 +1023,7 @@ public class LeaderPanelGameTests {
                     // 同批前面测试留下的待命平台，在没人待命后的某个 tick % 20 拆掉；拆的那一 tick 边界若正缩着，Staging.release 的 prewarm 放不下远处平台、
                     // 不再给它挂票，区块随即卸载，case 4 的召回只拿到「正在加载」（11-17 整批 1 次红，tmp 实验把缩边界撑 20 tick 必现）。先等它拆完再缩
                     if (GtGates.built()) {
-                        ctx.assertTrue(++delay[0] < 60, "a staging platform left by an earlier test must come down once nobody is staged (staged " + NullArmy.stagedCount() + ")");
+                        ctx.assertTrue(++delay[0] < 60, "a staging platform left by an earlier test must come down once nobody is staged (staged " + StagedBots.stagedCount() + ")");
                         return false;
                     }
                     originalBorder[0] = border.getSize();
@@ -1016,7 +1037,7 @@ public class LeaderPanelGameTests {
                         ctx.assertTrue(soldier.level() == world && soldier.isSpectator() && unit[0].command.held()
                                         && soldier.getHealth() == soldier.getMaxHealth() && originalStock.equals(inventoryStock(soldier)),
                                 "local recall must not depend on the End border");
-                        ctx.assertTrue(NullArmy.release(server, name, world, ctx.absoluteVec(new Vec3(14.5, 1, 12.5)), 0, null),
+                        ctx.assertTrue(BotSpawning.release(server, name, world, ctx.absoluteVec(new Vec3(14.5, 1, 12.5)), 0, null),
                                 "redeploy after local recall");
                     } else ctx.assertTrue(soldier.level() == world && !unit[0].command.held() && soldier.getHealth() < soldier.getMaxHealth()
                             && soldier.getInventory().getNonEquipmentItems().stream().allMatch(ItemStack::isEmpty),
@@ -1047,7 +1068,7 @@ public class LeaderPanelGameTests {
                             && originalStock.equals(inventoryStock(soldier))
                             && soldier.getHealth() == soldier.getMaxHealth() && soldier.getFoodData().getFoodLevel() == 20
                             && soldier.getActiveEffects().isEmpty(), "recall must restore kit, health and food and clear totem effects");
-                    ctx.assertTrue(NullArmy.stagedIn(LeaderArmy.nul(), Set.of(1)).contains(name) && NullArmy.release(server, name, world,
+                    ctx.assertTrue(StagedBots.stagedIn(LeaderArmy.nul(), Set.of(1)).contains(name) && BotSpawning.release(server, name, world,
                             ctx.absoluteVec(new Vec3(14.5, 1, 12.5)), 0, null), "recalled soldier must redeploy by the ordinary path");
                 }
                 case 9 -> {
@@ -1123,13 +1144,13 @@ public class LeaderPanelGameTests {
                     }
                     ctx.assertTrue(leader.teleportTo(standby, destination[0].x, destination[0].y, destination[0].z, Set.of(), 90, 0, false), "place leader at the actual staging area");
                     ctx.assertTrue(GtFixtures.troop(standby, Staging.nextCell(), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), true, 2), "one queued soldier keeps the live platform available");
+                            TroopFixture.SOLDIER, leader.getUUID(), true, 2), "one queued soldier keeps the live platform available");
                     ctx.assertTrue(GtFixtures.troop(standby, source, 90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false, 1), "spawn an existing commander in a standby-world battle position");
+                            TroopFixture.COMMANDER, leader.getUUID(), false, 1), "spawn an existing commander in a standby-world battle position");
                     phase[0] = 1;
                     return false;
                 }
-                var unit = NullArmy.units().values().stream().filter(u -> leader.getUUID().equals(u.owner) && GtFixtures.defaultTroop(u, NullArmy.Rank.COMMANDER)).findFirst().orElse(null);
+                var unit = NullArmy.units().values().stream().filter(u -> leader.getUUID().equals(u.owner) && GtFixtures.defaultTroop(u, TroopFixture.COMMANDER)).findFirst().orElse(null);
                 var actor = unit == null ? null : server.getPlayerList().getPlayer(unit.id);
                 if (unit == null || actor == null || actor.tickCount < 3) return false;
                 if (phase[0] == 1) {
@@ -1180,7 +1201,7 @@ public class LeaderPanelGameTests {
                             "the same life must return with its original rolled loadout");
                     ctx.assertTrue(!unit.shadow.mace.lift.active() && !ElytraNet.active(actor), "the battle flight controller must end before redeployment");
                     ctx.assertTrue(LeaderArmy.nul().squads[1].state.equals(order[0]) && actor.getHealth() == actor.getMaxHealth(), "same-world recall retains the squad command and refills health");
-                    ctx.assertTrue(NullArmy.release(server, actor.getScoreboardName(), standby, Staging.nextCell(), 90, null), "redeploy the same commander by the ordinary path");
+                    ctx.assertTrue(BotSpawning.release(server, actor.getScoreboardName(), standby, Staging.nextCell(), 90, null), "redeploy the same commander by the ordinary path");
                     phase[0] = 4;
                     began[0] = tick;
                     return false;
@@ -1239,14 +1260,14 @@ public class LeaderPanelGameTests {
             if (tick == 3) {
                 ctx.assertTrue(Staging.platform(player) == null, "prepare the configured standby site");
                 for (int i = 0; i < 2; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(player), GtStaging.cell(player), 0,
-                        NullArmy.Rank.SOLDIER, player.getUUID(), true, 3), "create pearl unit at the standby site");
+                        TroopFixture.SOLDIER, player.getUUID(), true, 3), "create pearl unit at the standby site");
             }
             if (tick < 4) return false;
             if (launched[0] < 0) {
-                if (NullArmy.stagedIn(LeaderArmy.nul(), Set.of(3)).size() != 2 || NullArmy.units().values().stream().filter(u -> player.getUUID().equals(u.owner) && BrainProbe.of(u).legacy("command.held()",Boolean.class)).count() != 2) return false;
+                if (StagedBots.stagedIn(LeaderArmy.nul(), Set.of(3)).size() != 2 || NullArmy.units().values().stream().filter(u -> player.getUUID().equals(u.owner) && BrainProbe.of(u).legacy("command.held()",Boolean.class)).count() != 2) return false;
                 player.getEnderChestInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
                 PearlRodPanel.openRods(player);
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 SquadPanel squads = (SquadPanel) player.containerMenu;
                 int cell = PanelFixtures.squadCellIndex(squads, 3);
                 ctx.assertTrue(cell >= 0, "staged squad must be selectable");
@@ -1265,12 +1286,12 @@ public class LeaderPanelGameTests {
                 ctx.assertTrue(rod.getHoverName().getString().equals("Ender Pearl Orbital") && LoreAsserts.raw(rod).lines().stream().anyMatch(line -> line.getString().contains("绑定 编队 3")), "bound item must name its squad (v2 binds squad numbers, pearl_crew §2)");
                 ctx.assertTrue(rod.get(DataComponents.CUSTOM_NAME).getStyle().applyTo(net.minecraft.network.chat.Style.EMPTY.withItalic(true)).isItalic(), "bound orbital name keeps vanilla custom-name italics (story rod, owner 11-05)");
                 PearlRodPanel.openRods(player);
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(DeploymentRod.binding(player.getEnderChestInventory().getItem(0)).isEmpty() && player.getEnderChestInventory().getItem(0).getDamageValue() == 0, "unbind must restore original rod durability and release reservation");
                 // 解绑也是做完一件事 → 主面板（守则 7）；重新进选竿页再绑
                 ctx.assertTrue(player.containerMenu instanceof StrikePanel, "unbind returns to the main panel");
                 PearlRodPanel.openRods(player);
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 squads = (SquadPanel) player.containerMenu;
                 // 守则 5（panel_rules.md §5）：选编队页预选这种任务上次确认的选择，再点编队 3 就是取消，这里直接确认
                 ctx.assertTrue(SquadPanel.ui(player).squads.equals(Set.of(3)), "the pearl picker preselects the last confirmed squads (panel_rules §5)");
@@ -1284,7 +1305,7 @@ public class LeaderPanelGameTests {
                 ItemStack encoded = ItemStack.CODEC.parse(Kits.ops(server), ItemStack.CODEC.encodeStart(Kits.ops(server), rod).getOrThrow()).getOrThrow();
                 ctx.assertTrue(DeploymentRod.binding(encoded).equals(id), "4/64 binding must survive item save codec");
                 ItemStack saved = rod.copy();
-                Kits.apply(player, Kits.builtinDefault(server, Kits.LEADER), Kits.builtinEnder(server, Kits.LEADER));
+                KitIssue.apply(player, Kits.builtinDefault(server, "person:SpokeIsHere.null_leader"), Kits.builtinEnder(server, "person:SpokeIsHere.null_leader"));
                 // generation_1206 G3.2：领 kit 只留信物，绑定了投送的竿也清掉；后面用领 kit 前那根的副本接着验投送
                 boolean left = false;
                 for (net.minecraft.world.Container holder : java.util.List.<net.minecraft.world.Container>of(player.getEnderChestInventory(), player.getInventory()))
@@ -1363,8 +1384,8 @@ public class LeaderPanelGameTests {
         net.minecraft.world.entity.animal.fish.AbstractFish[] fish = new net.minecraft.world.entity.animal.fish.AbstractFish[3];
         run(ctx, "gt_leader_v2_fish", (player, tick) -> {
             if (tick == 3) {
-                var kit = Kits.builtinDefault(ctx.getLevel().getServer(), Kits.LEADER);
-                var ender = Kits.builtinEnder(ctx.getLevel().getServer(), Kits.LEADER);
+                var kit = Kits.builtinDefault(ctx.getLevel().getServer(), "person:SpokeIsHere.null_leader");
+                var ender = Kits.builtinEnder(ctx.getLevel().getServer(), "person:SpokeIsHere.null_leader");
                 // OR1126 H4
                 ItemStack orbital = KitFind.first(kit, s -> DeploymentRod.marked(s) && s.get(DataComponents.CUSTOM_NAME) != null);
                 ItemStack horn = KitFind.first(kit, SpokeSupplies::markedHorn);
@@ -1431,24 +1452,24 @@ public class LeaderPanelGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_leader_v2_fill", structure = "fakesoldiers-gametest:arena", maxTicks = 500)
     public void ac_leader_v2_fill(GameTestHelper ctx) {
         var pending = new java.util.HashSet<String>();
-        var target = Position.troop("soldier", 2);
+        var target = Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2);
         run(ctx, "gt_leader_v2_fill", (player, tick) -> {
             var server = ctx.getLevel().getServer();
             var army = LeaderArmy.nul();
             if (tick == 3) {
                 army.squads[1].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("补齐", List.of(target)));
                 for (int i = 0; i < 3; i++) ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(12.5 + i, 1, 12.5)), 0,
-                        NullArmy.Rank.SOLDIER, player.getUUID(), true, Squad.POOL_SOLDIER), "create pending pool");
+                        TroopFixture.SOLDIER, player.getUUID(), true, Squad.POOL_SOLDIER), "create pending pool");
                 for (var member : NullArmy.summonMembers(army, null).values())
                     if (member.squad() == Squad.POOL_SOLDIER && member.staged()) pending.add(member.life());
                 ctx.assertTrue(pending.size() == 3, "three distinct pool lives before preview");
                 GenerationDraft.prepare(player, LeaderArmy.nul(), NullStrike.settings(player), 1);
             NullStrike.saveSettings(player);
                 var settings = NullStrike.settings(player);
-                ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == 0 && GenerationDraft.availableTransfers(player, LeaderArmy.nul(), settings) == 2, "pending idle soldiers cover shortage without new generation");
+                ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == 0 && GenerationDraft.availableTransfers(player, LeaderArmy.nul(), settings) == 2, "pending idle soldiers cover shortage without new generation");
                 GenerationDraft.prepare(player, LeaderArmy.nul(), NullStrike.settings(player), 1);
             NullStrike.saveSettings(player);
-                ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == 0 && army.members.values().stream().noneMatch(n -> n == 1), "repeated fill must neither accumulate nor assign");
+                ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == 0 && army.members.values().stream().noneMatch(n -> n == 1), "repeated fill must neither accumulate nor assign");
                 String result = GenerationDraft.execute(player, LeaderArmy.nul(), settings, settings).text();
                 ctx.assertTrue(result.startsWith("已调入 2 名") && settings.fillScope == -1, "commit must retarget two pending soldiers and consume draft: " + result);
             }
@@ -1456,13 +1477,13 @@ public class LeaderPanelGameTests {
             var assigned = NullArmy.summonMembers(army, null).values().stream().filter(m -> m.squad() == 1).toList();
             var transferred = assigned.stream().map(m -> m.life()).collect(java.util.stream.Collectors.toSet());
             ctx.assertTrue(assigned.size() == 2 && transferred.size() == 2 && pending.containsAll(transferred)
-                    && assigned.stream().allMatch(m -> m.placement().matches(target, Positions.ref(target, army.era()), player.getUUID())),
+                    && assigned.stream().allMatch(m -> m.placement().matches(target, target.bot(), player.getUUID(), false)),
                     "the target row receives two different original pool lives");
             GenerationDraft.prepare(player, LeaderArmy.nul(), NullStrike.settings(player), 1);
             NullStrike.saveSettings(player);
-            army.squads[1].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("变化", java.util.List.of(Position.troop("soldier", 3))));
+            army.squads[1].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("变化", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 3))));
             ctx.assertTrue(GenerationDraft.execute(player, LeaderArmy.nul(), NullStrike.settings(player), NullStrike.settings(player)).text().contains("范围已变化"), "changed template must reject old fill plan");
-            NullArmy.withdraw(server, LeaderArmy.nul(), Set.of(1));
+            Dismissal.withdraw(server, LeaderArmy.nul(), Set.of(1));
             ctx.assertTrue(NullArmy.summonMembers(army, null).values().stream().anyMatch(m -> pending.contains(m.life()) && !transferred.contains(m.life()) && m.squad() == Squad.POOL_SOLDIER),
                     "the unselected life remains in the pool");
             ctx.assertTrue(NullArmy.units().values().stream().filter(u -> player.getUUID().equals(u.owner)).count() == 1 && army.squads[1].template != null, "withdraw only selected squad and preserve template");
@@ -1512,15 +1533,15 @@ public class LeaderPanelGameTests {
             var server = ctx.getLevel().getServer();
             if (tick == 3) {
                 ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(13.5, 1, 12.5)), 0,
-                        NullArmy.Rank.SOLDIER, player.getUUID(), true, 2), "create pending cancellation fixture");
-                cancelled[0] = NullArmy.lastSpawned;
+                        TroopFixture.SOLDIER, player.getUUID(), true, 2), "create pending cancellation fixture");
+                cancelled[0] = BotSpawning.lastSpawned;
                 SquadPanel.openPick(player, new SquadPanel.Pending("withdraw", "", "遣散"));
                 var picker = (SquadPanel) player.containerMenu;
                 picker.clicked(PanelFixtures.squadCellIndex(picker, 2), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(picker.getSlot(SquadPanel.CONFIRM).getItem().getHoverName().getString().equals(PanelFlow.withdraw(1)), "confirmation count must include pending joins: "
                         + picker.getSlot(SquadPanel.CONFIRM).getItem().getHoverName().getString());
                 player.closeContainer();
-                NullArmy.withdraw(server, LeaderArmy.nul(), Set.of(2));
+                Dismissal.withdraw(server, LeaderArmy.nul(), Set.of(2));
             }
             if (tick < 35) return false;
             ctx.assertTrue(!NullArmy.present(cancelled[0]) && server.getPlayerList().getPlayerByName(cancelled[0]) == null, "cancelled pre-join must not appear later as unmanaged fake player");
@@ -1569,16 +1590,17 @@ public class LeaderPanelGameTests {
             try {
                 UnitCap.set(1);
                 var settings = NullStrike.settings(player);
-                settings.setCount(NullArmy.Rank.SOLDIER, 2);
+                settings.setCount(TroopFixture.SOLDIER.bot, 2);
                 String result = GenerationDraft.stage(player);
-                var capReason = net.minecraft.network.chat.Component.translatable("playerecho.generation.unit_cap", 1);
-                String shortage = net.minecraft.network.chat.Component.translatable("playerecho.generation.skipped", "soldier", 1, capReason).getString();
-                ctx.assertTrue(NullArmy.count() == 1 && settings.count(NullArmy.Rank.SOLDIER) == 2 && result.contains(shortage), "partial generation must keep the setup and report shortage: " + result);
-                settings.setCount(NullArmy.Rank.SOLDIER, 2);
+                // 服务端不加载语言文件：按产品代码的回退文本比（translatable 不带回退时 getString 是键名，永远对不上）
+                String shortage = io.github.noncontextual.playerecho.army.Players.bot(player.getUUID(), TroopFixture.SOLDIER.bot).name() + " 未新增 1 名（NULL 上限 1 已满）";
+                ctx.assertTrue(!result.contains("preset:"), "the shortage note names the Bot, not its reference: " + result);
+                ctx.assertTrue(NullArmy.count() == 1 && settings.count(TroopFixture.SOLDIER.bot) == 2 && result.contains(shortage), "partial generation must keep the setup and report shortage: " + result);
+                settings.setCount(TroopFixture.SOLDIER.bot, 2);
                 NullStrike.saveSettings(player);
                 GenerationDraft.stage(player);
-                ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == 2 && NullArmy.count() == 1, "zero effect must retain draft without over-spawning");
-                ctx.assertTrue(StrikeStore.read(WorldState.root(), player.getUUID(), ContentRegistry.NULL).count(NullArmy.Rank.SOLDIER) == 2, "a new edited draft with zero effect must remain persisted for retry");
+                ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == 2 && NullArmy.count() == 1, "zero effect must retain draft without over-spawning");
+                ctx.assertTrue(StrikeStore.read(WorldState.root(), player.getUUID(), ContentRegistry.NULL).count(TroopFixture.SOLDIER.bot) == 2, "a new edited draft with zero effect must remain persisted for retry");
             } finally { UnitCap.set(cap); }
             return true;
         });
@@ -1598,34 +1620,34 @@ public class LeaderPanelGameTests {
                 tap(player, StrikePanel.Control.SOLDIERS);
                 tap(player, StrikePanel.Control.GENERALS);
                 // 守则 3：生成页只改草稿，确认生成时才写成本次数量
-                var draft = StrikePanel.draftSettings(player);
-                ctx.assertTrue(draft.count(NullArmy.Rank.SOLDIER) == 2 && draft.count(NullArmy.Rank.GENERAL) == 1 && GenerationDraft.requested(draft, LeaderArmy.nullEra()) == 3 && GenerationDraft.requested(settings, LeaderArmy.nullEra()) == 0, "real clicks must set the draft counts only");
+                var draft = StrikeDrafts.draftSettings(player);
+                ctx.assertTrue(draft.count(TroopFixture.SOLDIER.bot) == 2 && draft.count(TroopFixture.GENERAL.bot) == 1 && GenerationDraft.requested(draft) == 3 && GenerationDraft.requested(settings) == 0, "real clicks must set the draft counts only");
                 int before = NullArmy.count();
                 int preset = StrikePanel.GEN_PRESET_ROW;
                 var generation = (StrikePanel) player.containerMenu;
                 generation.clicked(preset, 1, ClickType.PICKUP, player);
                 var savedPreset = PanelPresets.read(player.getUUID(), "null", "generation", 1);
-                ctx.assertTrue(savedPreset != null && StrikeStore.fromJson(savedPreset).count(NullArmy.Rank.SOLDIER) == 2 && !savedPreset.has("fillTargets")
-                        && !savedPreset.has("fillScope") && GenerationDraft.requested(settings, LeaderArmy.nullEra()) == 0 && NullArmy.count() == before,
+                ctx.assertTrue(savedPreset != null && StrikeStore.fromJson(savedPreset).count(TroopFixture.SOLDIER.bot) == 2 && !savedPreset.has("fillTargets")
+                        && !savedPreset.has("fillScope") && GenerationDraft.requested(settings) == 0 && NullArmy.count() == before,
                         "right click stores only the generation preset and does not act or overwrite the shortcut");
                 tap(player, StrikePanel.Control.CLEAR_GENERATION);
                 var presetLore = LoreAsserts.raw(generation.getSlot(preset).getItem()).lines().stream().map(net.minecraft.network.chat.Component::getString).toList();
                 // 守则 16（OR1126 H1）
-                ctx.assertTrue(LoreAsserts.hasKv(presetLore, "已保存数量", "3 名") && LoreAsserts.hasKv(presetLore, "士兵", "2 名") && LoreAsserts.hasKv(presetLore, "将军", "1 名")
+                ctx.assertTrue(LoreAsserts.hasKv(presetLore, "已保存数量", "3 名") && LoreAsserts.hasKv(presetLore, io.github.noncontextual.playerecho.army.Players.bot(player.getUUID(), TroopFixture.SOLDIER.bot).name(), "2 名") && LoreAsserts.hasKv(presetLore, io.github.noncontextual.playerecho.army.Players.bot(player.getUUID(), TroopFixture.GENERAL.bot).name(), "1 名")
                         && LoreAsserts.hasLeft(presetLore, "载入，自由新增") && LoreAsserts.hasRight(presetLore, "保存本页数量和人物") && LoreAsserts.actionsLast(presetLore)
                         && LoreAsserts.actions(presetLore).size() == 2,
                         "preset hover must describe the saved roster after clearing the live draft: " + presetLore);
                 generation.clicked(preset, 0, ClickType.PICKUP, player);
                 var title = generation.getSlot(preset).getItem().getHoverName();
                 ctx.assertTrue(title.getString().equals("✔ 预设 1") && TextColor.fromLegacyFormat(ChatFormatting.GREEN).equals(title.getStyle().getColor())
-                        && GenerationDraft.requested(draft, LeaderArmy.nullEra()) == 3 && GenerationDraft.requested(settings, LeaderArmy.nullEra()) == 0 && NullArmy.count() == before
+                        && GenerationDraft.requested(draft) == 3 && GenerationDraft.requested(settings) == 0 && NullArmy.count() == before
                         && generation.getSlot(PanelClick.CONFIRM).getItem().getHoverName().getString().equals("生成 3 名"),
                         "left click reloads the draft and updates the real generation confirmation");
                 tap(player, StrikePanel.Control.STAGE_RUN);
                 ctx.assertTrue(NullArmy.count() == before + 3 && ((StrikePanel) player.containerMenu).view() == StrikePanel.View.MAIN,
                         "successful generation must return to the main panel: count=" + NullArmy.count() + " view=" + ((StrikePanel) player.containerMenu).view());
                 var saved = StrikeStore.read(WorldState.root(), player.getUUID(), ContentRegistry.NULL);
-                ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == 2 && settings.count(NullArmy.Rank.GENERAL) == 1 && saved.count(NullArmy.Rank.SOLDIER) == 2 && saved.count(NullArmy.Rank.GENERAL) == 1, "the setup must stay, in memory and saved");
+                ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == 2 && settings.count(TroopFixture.GENERAL.bot) == 1 && saved.count(TroopFixture.SOLDIER.bot) == 2 && saved.count(TroopFixture.GENERAL.bot) == 1, "the setup must stay, in memory and saved");
                 edit(player, StrikePanel.Control.STAGE);
                 StrikePanel page = (StrikePanel) player.containerMenu;
                 ctx.assertTrue(page.view() == StrikePanel.View.ARMY
@@ -1634,7 +1656,7 @@ public class LeaderPanelGameTests {
                 UnitCap.set(NullArmy.count());
                 tap(player, StrikePanel.Control.STAGE_RUN);
                 ctx.assertTrue(((StrikePanel) player.containerMenu).view() == StrikePanel.View.ARMY && NullArmy.count() == before + 3
-                        && settings.count(NullArmy.Rank.SOLDIER) == 2 && settings.count(NullArmy.Rank.GENERAL) == 1, "a generation that adds nobody must stay on the page with its input");
+                        && settings.count(TroopFixture.SOLDIER.bot) == 2 && settings.count(TroopFixture.GENERAL.bot) == 1, "a generation that adds nobody must stay on the page with its input");
             } finally { UnitCap.set(cap); }
             return true;
         });
@@ -1706,7 +1728,7 @@ public class LeaderPanelGameTests {
             try {
                 if (phase[0] == 0) {
                     if (tick < 3) return false;
-                    var settings = NullStrike.settings(player); settings.setCount(NullArmy.Rank.SOLDIER, 1);
+                    var settings = NullStrike.settings(player); settings.setCount(TroopFixture.SOLDIER.bot, 1);
                     ctx.assertTrue(GenerationDraft.stage(player).startsWith("已生成 1 名"), "boundary fixture generation");
                     phase[0] = 1; return false;
                 }
@@ -1716,7 +1738,7 @@ public class LeaderPanelGameTests {
                     unitName[0] = entry.getKey();
                     player.getInventory().setItem(9, new ItemStack(Items.FISHING_ROD));
                     PearlRodPanel.openRods(player);
-                    player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                    player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                     var pick = (SquadPanel) player.containerMenu;
                     pick.clicked(PanelFixtures.squadCellIndex(pick, Squad.POOL_SOLDIER), 0, ClickType.PICKUP, player);
                     pick.clicked(SquadPanel.CONFIRM, 0, ClickType.PICKUP, player);
@@ -1815,7 +1837,7 @@ public class LeaderPanelGameTests {
             try {
                 if (phase[0] == 0) {
                     if (tick < 3) return false;
-                    NullStrike.settings(player).setCount(NullArmy.Rank.SOLDIER, 1);
+                    NullStrike.settings(player).setCount(TroopFixture.SOLDIER.bot, 1);
                     ctx.assertTrue(GenerationDraft.stage(player).startsWith("已生成 1 名"), "lava fixture generation");
                     phase[0] = 1; return false;
                 }
@@ -1823,7 +1845,7 @@ public class LeaderPanelGameTests {
                     if (NullArmy.units().values().stream().noneMatch(unit -> player.getUUID().equals(unit.owner))) return false;
                     player.getInventory().setItem(9, new ItemStack(Items.FISHING_ROD));
                     PearlRodPanel.openRods(player);
-                    player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                    player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                     var pick = (SquadPanel) player.containerMenu;
                     pick.clicked(PanelFixtures.squadCellIndex(pick, Squad.POOL_SOLDIER), 0, ClickType.PICKUP, player);
                     pick.clicked(SquadPanel.CONFIRM, 0, ClickType.PICKUP, player);
@@ -1899,7 +1921,7 @@ public class LeaderPanelGameTests {
             var server = player.level().getServer();
             if (phase[0] == 0) {
                 if (tick < 3) return false;
-                NullStrike.settings(player).setCount(NullArmy.Rank.SOLDIER, 1);
+                NullStrike.settings(player).setCount(TroopFixture.SOLDIER.bot, 1);
                 ctx.assertTrue(GenerationDraft.stage(player).startsWith("已生成 1 名"), "shulker fixture generation");
                 phase[0] = 1; return false;
             }
@@ -1920,7 +1942,7 @@ public class LeaderPanelGameTests {
                 inventory.setItem(slot, box);
                 chooseBox(ctx, player, ender, slot); chooseBoxRod(ctx, player);
                 player.containerMenu.clicked(SquadPanel.BACK6, 0, ClickType.PICKUP, player);
-                ctx.assertTrue(player.containerMenu instanceof LeaderChoices && player.containerMenu.getSlot(0).getItem().is(Items.FISHING_ROD), "picker back must return to this box's rods");
+                ctx.assertTrue(player.containerMenu instanceof LeaderChoices && player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem().is(Items.FISHING_ROD), "picker back must return to this box's rods");
                 chooseBoxRod(ctx, player); pickSoldierPool(player);
                 var changed = box.copy(); var changedContents = SupplyMarks.boxContentsCopy(changed);
                 changedContents.set(0, new ItemStack(Items.EMERALD, 3));
@@ -1960,10 +1982,10 @@ public class LeaderPanelGameTests {
                 ctx.assertTrue(PearlDeployment.inFlight() == 0 && !boundRod.isEmpty(), "boxed rod cannot deploy remotely");
                 var saved = (ender ? Kits.snapshotEnder(player) : Kits.snapshot(player)).get(slot);
                 ctx.assertTrue(SupplyMarks.boxContentsCopy(saved).get(6).isEmpty() && ItemStack.matches(SupplyMarks.boxContentsCopy(saved).get(0), changedContents.get(0)), "saving kit must strip boxed binding while retaining ordinary contents");
-                var incoming = new ArrayList<>(Kits.builtinDefault(server, Kits.LEADER));
-                var incomingEnder = new ArrayList<>(Kits.builtinEnder(server, Kits.LEADER));
+                var incoming = new ArrayList<>(Kits.builtinDefault(server, "person:SpokeIsHere.null_leader"));
+                var incomingEnder = new ArrayList<>(Kits.builtinEnder(server, "person:SpokeIsHere.null_leader"));
                 incoming.set(15, boundBox.copy()); incomingEnder.set(16, boundBox.copy());
-                Kits.apply(player, incoming, incomingEnder);
+                KitIssue.apply(player, incoming, incomingEnder);
                 // generation_1206 G3.2：领 kit 不再留绑定的盒；后面的解绑步骤用领 kit 前存下的那只盒接着走
                 ItemStack keptBox = ItemStack.EMPTY;
                 for (net.minecraft.world.Container holder : java.util.List.<net.minecraft.world.Container>of(player.getEnderChestInventory(), player.getInventory()))
@@ -1976,11 +1998,11 @@ public class LeaderPanelGameTests {
                 ctx.assertTrue(SupplyMarks.boxContentsCopy(player.getInventory().getItem(15)).get(6).isEmpty()
                         && SupplyMarks.boxContentsCopy(player.getEnderChestInventory().getItem(16)).get(6).isEmpty(), "issuing kit must not clone boxed binding identities");
                 chooseBox(ctx, player, ender, slot);
-                ctx.assertTrue(player.containerMenu.getSlot(0).getItem().is(Items.SHEARS), "boxed binding must offer unbind");
-                rejectWorldWrites(ctx, () -> player.containerMenu.clicked(0, 0, ClickType.PICKUP, player));
+                ctx.assertTrue(player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem().is(Items.SHEARS), "boxed binding must offer unbind");
+                rejectWorldWrites(ctx, () -> player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player));
                 ctx.assertTrue(ItemStack.matches(inventory.getItem(slot), boundBox)
                         && WorldState.root().getAsJsonObject("pearlDeployment").getAsJsonObject(id).get("state").getAsString().equals("bound"), "failed unbind save must restore box and original binding state");
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(ItemStack.matches(inventory.getItem(slot), changedSnapshot), "unbind must restore original rod exactly without changing any box contents");
             }
             return true;
@@ -2012,7 +2034,7 @@ public class LeaderPanelGameTests {
             player.containerMenu.clicked(SquadPanel.BACK6, 0, ClickType.PICKUP, player);
             ctx.assertTrue(player.containerMenu instanceof LeaderChoices && ((LeaderChoices) player.containerMenu).page() == 1, "back from squad picker must retain box page");
             player.containerMenu.clicked(PanelClick.BACK, 0, ClickType.PICKUP, player);
-            ctx.assertTrue(((LeaderChoices) player.containerMenu).page() == 1, "back from box must retain the original root page");
+            ctx.assertTrue(((LeaderChoices) player.containerMenu).page() == (36 + 26) / PanelClick.GRID, "back from box must retain the original root page");
             return true;
         });
     }
@@ -2114,49 +2136,49 @@ public class LeaderPanelGameTests {
             if (tick < 3) return false;
             var templates = SquadTemplates.of(player.getUUID(), "null");
             templates.clear();
-            SquadTemplates.put(player.getUUID(), "null", new SquadTemplates.Template("existing", java.util.List.of(Position.troop("soldier", 3), Position.troop("general", 2), Position.troop("commander", 1), GtFixtures.SLICEE.row())));
+            SquadTemplates.put(player.getUUID(), "null", new SquadTemplates.Template("existing", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 3), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 2), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "commander").bot, 1), GtFixtures.SLICEE.row())));
             StrikeTemplatePage.openTemplateList(player);
             ctx.assertTrue(player.containerMenu instanceof LeaderChoices, "list must open before editor");
             var list = player.containerMenu;
-            ctx.assertTrue(list.getSlot(0).getItem().is(Items.FILLED_MAP), "existing template must be visible");
+            ctx.assertTrue(list.getSlot(GtFixtures.choice(player, 0)).getItem().is(Items.FILLED_MAP), "existing template must be visible");
             // 守则 16
-            ctx.assertTrue(LoreAsserts.title(list.getSlot(0).getItem()).equals("existing") && LoreAsserts.hasKv(LoreAsserts.lines(list.getSlot(0).getItem()), "合计", templates.getFirst().total() + " 名"),
-                    "the list cell is titled by the template name and carries its total: " + LoreAsserts.dump(list.getSlot(0).getItem()));
-            for (int i = 1; i < 9; i++) ctx.assertTrue(list.getSlot(i).getItem().is(Items.PAPER), "unused slots must be paper");
-            list.clicked(1, 0, ClickType.PICKUP, player);
+            ctx.assertTrue(LoreAsserts.title(list.getSlot(GtFixtures.choice(player, 0)).getItem()).equals("existing") && LoreAsserts.hasKv(LoreAsserts.lines(list.getSlot(GtFixtures.choice(player, 0)).getItem()), "合计", templates.getFirst().total() + " 名"),
+                    "the list cell is titled by the template name and carries its total: " + LoreAsserts.dump(list.getSlot(GtFixtures.choice(player, 0)).getItem()));
+            for (int i = 1; i < 9; i++) ctx.assertTrue(list.getSlot(GtFixtures.choice(player, i)).getItem().is(Items.PAPER), "unused slots must be paper");
+            list.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
             var editor = (StrikeTemplatePage) player.containerMenu;
             ctx.assertTrue(editor.selected().total() == 0 && templates.size() == 1, "empty draft must not persist");
             tap(player, StrikePanel.Control.BACK);
             ctx.assertTrue(player.containerMenu instanceof LeaderChoices && templates.size() == 1, "back must discard untouched draft");
-            player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+            player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
             tap(player, StrikePanel.Control.TPL_GENERALS);
             editor = (StrikeTemplatePage) player.containerMenu;
             String created = editor.selected().name();
-            ctx.assertTrue(templates.size() == 2 && editor.selected().count(io.github.noncontextual.playerecho.army.NullArmy.Rank.GENERAL) == 1 && editor.selected().count(io.github.noncontextual.playerecho.army.NullArmy.Rank.SOLDIER) == 0, "first edit must save chosen rank only");
+            ctx.assertTrue(templates.size() == 2 && editor.selected().count(io.github.noncontextual.playerecho.army.TroopFixture.GENERAL.bot) == 1 && editor.selected().count(io.github.noncontextual.playerecho.army.TroopFixture.SOLDIER.bot) == 0, "first edit must save chosen rank only");
             tap(player, StrikePanel.Control.BACK);
-            player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+            player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
             tap(player, StrikePanel.Control.TPL_SOLDIERS);
             var existing = SquadTemplates.find(player.getUUID(), "null", "existing");
-            ctx.assertTrue(existing.count(io.github.noncontextual.playerecho.army.NullArmy.Rank.SOLDIER) == 4 && existing.count(io.github.noncontextual.playerecho.army.NullArmy.Rank.GENERAL) == 2 && existing.count(io.github.noncontextual.playerecho.army.NullArmy.Rank.COMMANDER) == 1 && existing.account(GtFixtures.SLICEE.slot()).equals(GtFixtures.SLICEE.row()), "editing must preserve other fields");
+            ctx.assertTrue(existing.count(io.github.noncontextual.playerecho.army.TroopFixture.SOLDIER.bot) == 4 && existing.count(io.github.noncontextual.playerecho.army.TroopFixture.GENERAL.bot) == 2 && existing.count(io.github.noncontextual.playerecho.army.TroopFixture.COMMANDER.bot) == 1 && existing.account(GtFixtures.SLICEE.slot()).equals(GtFixtures.SLICEE.row()), "editing must preserve other fields");
             int slot = GtFixtures.menuSlot(player, GtFixtures.SLICEE.nick());
             ctx.assertTrue(slot >= 0, "the saved account displays its Bot");
             GtFixtures.click(player, slot, 1);
             GtFixtures.chooseBot(ctx, player, "Marlowww");
             var edited = SquadTemplates.find(player.getUUID(), "null", "existing");
-            ctx.assertTrue(existing.update(GtFixtures.SLICEE.row().choose("preset:person:Marlowww")).equals(edited),
+            ctx.assertTrue(existing.update(GtFixtures.SLICEE.row().choose("preset:person:Marlowww.mafia")).equals(edited),
                     "changing the Bot preserves the account treatment and all other rows");
             SquadTemplates.remove(player.getUUID(), "null", "existing");
             tap(player, StrikePanel.Control.TPL_SOLDIERS);
             ctx.assertTrue(SquadTemplates.find(player.getUUID(), "null", "existing") == null && templates.size() == 1, "stale editor must not recreate or edit another template");
             tap(player, StrikePanel.Control.BACK);
-            player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+            player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
             editor = (StrikeTemplatePage) player.containerMenu;
             String draft = editor.selected().name();
-            SquadTemplates.put(player.getUUID(), "null", new SquadTemplates.Template(draft, java.util.List.of(Position.troop("soldier", 7))));
+            SquadTemplates.put(player.getUUID(), "null", new SquadTemplates.Template(draft, java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 7))));
             tap(player, StrikePanel.Control.TPL_SOLDIERS);
-            ctx.assertTrue(SquadTemplates.find(player.getUUID(), "null", draft).count(io.github.noncontextual.playerecho.army.NullArmy.Rank.SOLDIER) == 7, "conflicting draft must not overwrite existing template");
+            ctx.assertTrue(SquadTemplates.find(player.getUUID(), "null", draft).count(io.github.noncontextual.playerecho.army.TroopFixture.SOLDIER.bot) == 7, "conflicting draft must not overwrite existing template");
             tap(player, StrikePanel.Control.BACK);
-            player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+            player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
             editor = (StrikeTemplatePage) player.containerMenu;
             int delete = PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_EDIT);
             // 守则 2：动作格右键什么都不做；删除改成左键点两次
@@ -2231,9 +2253,9 @@ public class LeaderPanelGameTests {
                         && !Survival.pillarAt(player, new Survival.State(), at) && ctx.getLevel().getBlockState(at).equals(before), "a disabled squad must not place or pillar");
                 StrikePanel.open(player);
                 tap(player, StrikePanel.Control.ARMY_TERRAIN);
-                ctx.assertTrue(LoreAsserts.hasKv(LoreAsserts.lines(player.containerMenu.getSlot(0).getItem()), "当前", "保持")
-                        && LoreAsserts.hasKv(LoreAsserts.lines(player.containerMenu.getSlot(1).getItem()), "当前", "保持"), "a new draft must not prefill another squad's values: "
-                        + LoreAsserts.lines(player.containerMenu.getSlot(0).getItem()) + " / " + LoreAsserts.lines(player.containerMenu.getSlot(1).getItem()));
+                ctx.assertTrue(LoreAsserts.hasKv(LoreAsserts.lines(player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem()), "当前", "保持")
+                        && LoreAsserts.hasKv(LoreAsserts.lines(player.containerMenu.getSlot(GtFixtures.choice(player, 1)).getItem()), "当前", "保持"), "a new draft must not prefill another squad's values: "
+                        + LoreAsserts.lines(player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem()) + " / " + LoreAsserts.lines(player.containerMenu.getSlot(GtFixtures.choice(player, 1)).getItem()));
                 player.containerMenu.clicked(((LeaderChoices) player.containerMenu).backSlot(), 0, ClickType.PICKUP, player);
                 terrainFlow(ctx, player, false, -1);
                 ctx.assertTrue(army.terrain && army.squadTerrain.isEmpty(), "全选 preserves the army default and inherited settings");
@@ -2265,14 +2287,14 @@ public class LeaderPanelGameTests {
                 ctx.assertTrue(orders.getSlot(1).getItem().get(DataComponents.ATTRIBUTE_MODIFIERS) == null,
                         "a terrain control must not show a pickaxe's combat attributes");
                 orders.clicked(0, 0, ClickType.PICKUP, player);
-                player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
                 var confirm = (LeaderChoices) player.containerMenu;
                 var review = LoreAsserts.lines(confirm.getSlot(confirm.confirmSlot()).getItem());
                 ctx.assertTrue(LoreAsserts.hasKv(review, "范围", "第 1 队") && LoreAsserts.hasKv(review, "交战姿态", "被动交战") && numbered.state.equals(oldState),
                         "preview shows the fixed squad and the proposed stance without applying it: " + review);
                 confirm.clicked(confirm.backSlot(), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(numbered.state.equals(oldState), "back must discard the proposed stance");
-                player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
                 confirm = (LeaderChoices) player.containerMenu;
                 confirm.clicked(confirm.confirmSlot(), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(numbered.state.stance().equals("passive") && army.squads[Squad.POOL_SOLDIER].state.equals(otherState)
@@ -2280,15 +2302,15 @@ public class LeaderPanelGameTests {
                         "the confirmed stance affects only the team and returns to its members");
 
                 player.containerMenu.clicked(SquadPanel.ORDERS_BTN, 0, ClickType.PICKUP, player);
-                player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 confirm = (LeaderChoices) player.containerMenu;
                 confirm.clicked(confirm.confirmSlot(), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(!army.digAllowed(1) && army.placeAllowed(1) && army.terrain && OrderFixtures.terrainAllowed(army, Squad.POOL_SOLDIER),
                         "dig permission changes only the current squad and preserves placement");
                 player.containerMenu.clicked(SquadPanel.ORDERS_BTN, 0, ClickType.PICKUP, player);
                 // 守则 10、16
-                var permission = LoreAsserts.raw(player.containerMenu.getSlot(1).getItem()).lines().stream()
+                var permission = LoreAsserts.raw(player.containerMenu.getSlot(GtFixtures.choice(player, 1)).getItem()).lines().stream()
                         .filter(l -> l.getString().contains("挖掘：")).findFirst().orElse(net.minecraft.network.chat.Component.empty());
                 java.util.List<net.minecraft.network.chat.Component> parts = new java.util.ArrayList<>();
                 permission.visit((style, text) -> { parts.add(net.minecraft.network.chat.Component.literal(text).withStyle(style)); return java.util.Optional.empty(); }, net.minecraft.network.chat.Style.EMPTY);
@@ -2296,8 +2318,8 @@ public class LeaderPanelGameTests {
                         && parts.stream().anyMatch(t -> t.getString().equals("不允许") && TextColor.fromLegacyFormat(ChatFormatting.GOLD).equals(t.getStyle().getColor()))
                         && parts.stream().anyMatch(t -> t.getString().equals("允许") && TextColor.fromLegacyFormat(ChatFormatting.WHITE).equals(t.getStyle().getColor())),
                         "the command button shows both effective permissions in their own colours: " + parts.stream().map(t -> t.getString() + "=" + t.getStyle().getColor()).toList());
-                player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
-                player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
                 confirm = (LeaderChoices) player.containerMenu;
                 var blocked = confirm;
                 rejectWorldWrites(ctx, () -> blocked.clicked(blocked.confirmSlot(), 0, ClickType.PICKUP, player));
@@ -2316,8 +2338,8 @@ public class LeaderPanelGameTests {
 
                 army.equips[1] = io.github.noncontextual.playerecho.brain.core.Ceremony.Equip.STRIPPED;
                 player.containerMenu.clicked(SquadPanel.ORDERS_BTN, 0, ClickType.PICKUP, player);
-                player.containerMenu.clicked(2, 0, ClickType.PICKUP, player);
-                player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 2), 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
                 confirm = (LeaderChoices) player.containerMenu;
                 confirm.clicked(confirm.confirmSlot(), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(army.equip(1).equals(io.github.noncontextual.playerecho.brain.core.Ceremony.Equip.DEFAULT) && numbered.state.stance().equals("passive")
@@ -2333,7 +2355,7 @@ public class LeaderPanelGameTests {
                         army.equips[1] = io.github.noncontextual.playerecho.brain.core.Ceremony.Equip.STRIPPED;
                         SquadOrders.open(player, 1);
                         if (depth > 0) player.containerMenu.clicked(entry, 0, ClickType.PICKUP, player);
-                        if (depth > 1) player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+                        if (depth > 1) player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
                         var stale = (LeaderChoices) player.containerMenu;
                         numbered.reset();
                         var replacement = numbered.state;
@@ -2373,7 +2395,7 @@ public class LeaderPanelGameTests {
             army.squadDig.put(Squad.POOL_GENERAL, true);
             StrikePanel.open(player);
             tap(player, StrikePanel.Control.ARMY_TERRAIN);
-            player.containerMenu.clicked(0, 1, ClickType.PICKUP, player);
+            player.containerMenu.clicked(GtFixtures.choice(player, 0), 1, ClickType.PICKUP, player);
             var draft = (LeaderChoices) player.containerMenu;
             draft.clicked(draft.confirmSlot(), 0, ClickType.PICKUP, player);
             var picker = (SquadPanel) player.containerMenu;
@@ -2401,7 +2423,7 @@ public class LeaderPanelGameTests {
         ctx.assertTrue(editor.getSlot(0).getItem().is(Items.IRON_PICKAXE) && editor.getSlot(1).getItem().is(Items.COBBLESTONE)
                 && !editor.getSlot(2).getItem().is(Items.GRASS_BLOCK), "the terrain editor has separate dig and place controls");
         editor.clicked(0, on ? 0 : 1, ClickType.PICKUP, player);
-        player.containerMenu.clicked(1, on ? 0 : 1, ClickType.PICKUP, player);
+        player.containerMenu.clicked(GtFixtures.choice(player, 1), on ? 0 : 1, ClickType.PICKUP, player);
         var draft = (LeaderChoices) player.containerMenu;
         draft.clicked(draft.confirmSlot(), 0, ClickType.PICKUP, player);
         ctx.assertTrue(player.containerMenu instanceof SquadPanel sp && PanelFixtures.mode(sp) == SquadPanel.Mode.PICK, "clicking 允许 / 不允许 goes straight to the squad picker");
@@ -2431,7 +2453,7 @@ public class LeaderPanelGameTests {
         run(ctx, "gt_role_supplies", (player, tick) -> {
             if (tick < 3) return false;
             var server = ctx.getLevel().getServer();
-            for (String id : List.of("null:wraith", GtFixtures.UNDERSCORE.kit())) {
+            for (String id : List.of("troop:null_wraith.spoke", GtFixtures.UNDERSCORE.kit())) {
                 var kit = Kits.builtinDefault(server, id);
                 var all = unpackRoleKit(kit);
                 var totals = new java.util.HashMap<net.minecraft.world.item.Item, Integer>();
@@ -2441,12 +2463,9 @@ public class LeaderPanelGameTests {
                 }
                 ctx.assertTrue(totals.getOrDefault(Items.WIND_CHARGE, 0) == 64 && totals.getOrDefault(Items.FIREWORK_ROCKET, 0) == 192
                         && totals.getOrDefault(Items.ENDER_PEARL, 0) == 96 && totals.getOrDefault(Items.TOTEM_OF_UNDYING, 0) == 10
-                        && totals.getOrDefault(Items.ENCHANTED_GOLDEN_APPLE, 0) == (id.equals("null:wraith") ? 64 : 16) /* 作者 11-17「补一下吧」：Wraith 16 → 64 */ && totals.getOrDefault(Items.GOLDEN_APPLE, 0) == 128
+                        && totals.getOrDefault(Items.ENCHANTED_GOLDEN_APPLE, 0) == (id.equals("troop:null_wraith.spoke") ? 64 : 16) /* 作者 11-17「补一下吧」：Wraith 16 → 64 */ && totals.getOrDefault(Items.GOLDEN_APPLE, 0) == 128
                         && totals.getOrDefault(Items.EXPERIENCE_BOTTLE, 0) == 320, "role combat supplies must meet designed budget: " + id);
-                // 作者 11-05「末地石太多了」：内置 kit 末地石封顶 KitFill.END_STONE_MAX（备用盒里的随之减少）
-                int originalBlocks = Math.min(KitFill.END_STONE_MAX,
-                        Kits.factionKits().get(id).rows().stream().filter(r -> r[1].startsWith("minecraft:end_stone")).mapToInt(r -> Integer.parseInt(r[2])).sum());
-                ctx.assertTrue(totals.getOrDefault(Items.END_STONE, 0) == originalBlocks && totals.getOrDefault(Items.ELYTRA, 0) == 1, "original blocks/elytra must survive packing");
+                ctx.assertTrue(totals.getOrDefault(Items.END_STONE, 0) == 128 && totals.getOrDefault(Items.ELYTRA, 0) == 1, "end stone capped at 128, one elytra");
                 int boxes = 0;
                 for (ItemStack stack : kit) if (SupplyMarks.box(stack)) {
                     boxes++;
@@ -2454,7 +2473,7 @@ public class LeaderPanelGameTests {
                 }
                 ctx.assertTrue(boxes == 2 && totals.getOrDefault(Items.ENDER_CHEST, 0) == 16, "two reserve boxes and ender chests must fit");
                 ctx.assertTrue(kit.subList(0, 36).stream().anyMatch(st -> st.is(Items.WIND_CHARGE)), "wind charges must be immediately accessible");
-                if (id.equals("null:wraith")) {
+                if (id.equals("troop:null_wraith.spoke")) {
                     // c1f1e19e2（12-09）起 Wraith 的普通箭换成缓降药箭（faction_kits.json fill「普通箭换缓降箭」）
                     int slowFall = all.stream().filter(st -> st.is(Items.TIPPED_ARROW) && st.getOrDefault(DataComponents.POTION_CONTENTS,
                             net.minecraft.world.item.alchemy.PotionContents.EMPTY).is(net.minecraft.world.item.alchemy.Potions.SLOW_FALLING)).mapToInt(ItemStack::getCount).sum();
@@ -2475,8 +2494,8 @@ public class LeaderPanelGameTests {
             var definitions = WorldState.players().read(player.getUUID()).deepCopy();
             var custom = new ArrayList<com.google.gson.JsonElement>(java.util.Collections.nCopies(Kits.SIZE, com.google.gson.JsonNull.INSTANCE));
             custom.set(0, ItemStack.CODEC.encodeStart(Kits.ops(server), new ItemStack(Items.DIAMOND, 3)).getOrThrow());
-            KitStore.putOverride(definitions, "null:wraith", custom);
-            var effective = Kits.effective(server, "null:wraith", definitions);
+            KitStore.putOverride(definitions, "troop:null_wraith.spoke", custom);
+            var effective = Kits.effective(server, "troop:null_wraith.spoke", definitions);
             ctx.assertTrue(effective.get(0).is(Items.DIAMOND) && effective.get(0).getCount() == 3
                     && effective.subList(1, Kits.SIZE).stream().allMatch(ItemStack::isEmpty), "existing custom override must not receive builtin supplies");
             return true;
@@ -2510,12 +2529,12 @@ public class LeaderPanelGameTests {
                 // 守则 1：交战设置是主面板第 4 行自己的格（原来是姿态格的右键）
                 player.containerMenu.clicked(StrikePanel.ENGAGE_CELL, 0, ClickType.PICKUP, player);
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices, "the 交战设置 cell must open active target editor");
-                ctx.assertTrue(player.containerMenu.getSlot(0).getItem().is(Items.RED_WOOL), "combat settings must expose hostile teams before mob targets");
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                ctx.assertTrue(player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem().is(Items.RED_WOOL), "combat settings must expose hostile teams before mob targets");
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices, "hostile teams remain editable from combat settings");
                 player.containerMenu.clicked(PanelClick.BACK, 0, ClickType.PICKUP, player);
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices
-                        && player.containerMenu.getSlot(0).getItem().is(Items.RED_WOOL), "hostile team editor returns to combat settings");
+                        && player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem().is(Items.RED_WOOL), "hostile team editor returns to combat settings");
                 int cowSlot = -1;
                 for (int i = 0; i < 45; i++) if (player.containerMenu.getSlot(i).getItem().is(Items.COW_SPAWN_EGG)) cowSlot = i;
                 ctx.assertTrue(cowSlot >= 0 && !player.containerMenu.getSlot(cowSlot).getItem().hasFoil(), "cow egg must start unselected");
@@ -2570,7 +2589,7 @@ public class LeaderPanelGameTests {
                 // R15（作者 11-08）：全选 / 全不选是整页操作，在最后一行（底行第 1、2 格 = 46 / 47）
                 var engage = (LeaderChoices) player.containerMenu;
                 int all = engage.footerSlot(0), none = engage.footerSlot(1);
-                ctx.assertTrue(player.containerMenu.getSlot(0).getItem().is(Items.RED_WOOL)
+                ctx.assertTrue(player.containerMenu.getSlot(GtFixtures.choice(player, 0)).getItem().is(Items.RED_WOOL)
                         && player.containerMenu.getSlot(all).getItem().is(Items.LIME_DYE) && all == 46
                         && player.containerMenu.getSlot(none).getItem().is(Items.GRAY_DYE) && none == 47, "hostile teams first; select all / none in the bottom row");
                 player.containerMenu.clicked(all, 0, ClickType.PICKUP, player);
@@ -2578,8 +2597,8 @@ public class LeaderPanelGameTests {
                         && army.activeTargets.contains("missing_mod:neutral"), "select all adds exactly the listed types: " + army.activeTargets.size() + " vs " + listed.size());
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices && ((LeaderChoices) player.containerMenu).page() == 0, "select all stays on the first page");
                 int eggs = 0, lit = 0;
-                for (int i = ActiveTargets.HEAD; i < 45; i++) {
-                    var stack = player.containerMenu.getSlot(i).getItem();
+                for (int i = ActiveTargets.HEAD; i < PanelClick.GRID; i++) {
+                    var stack = player.containerMenu.getSlot(PanelClick.cell(i)).getItem();
                     if (stack.is(StrikePanel.filler().getItem())) continue;
                     eggs++;
                     if (stack.hasFoil()) lit++;
@@ -2590,7 +2609,7 @@ public class LeaderPanelGameTests {
                 player.containerMenu.clicked(none, 0, ClickType.PICKUP, player);
                 ctx.assertTrue(army.activeTargets.equals(java.util.Set.of("missing_mod:neutral")), "select none removes the listed types and keeps unknown saved IDs: " + army.activeTargets);
                 lit = 0;
-                for (int i = ActiveTargets.HEAD; i < 45; i++) if (player.containerMenu.getSlot(i).getItem().hasFoil()) lit++;
+                for (int i = ActiveTargets.HEAD; i < PanelClick.GRID; i++) if (player.containerMenu.getSlot(PanelClick.cell(i)).getItem().hasFoil()) lit++;
                 ctx.assertTrue(lit == 0, "no egg glints after select none: " + lit);
                 ctx.assertTrue(!Stance.attackable(player, cow, unit), "select none removes the cow's automatic eligibility");
                 player.containerMenu.clicked(PanelClick.BACK, 0, ClickType.PICKUP, player);

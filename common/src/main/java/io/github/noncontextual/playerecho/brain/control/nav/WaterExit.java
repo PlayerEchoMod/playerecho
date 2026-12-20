@@ -191,46 +191,17 @@ public final class WaterExit {
         for (int h = lo; h < sTop; h++) {
             double swim = Math.abs(h - sy) * c.tpb();
             if (swim >= best && outH != Integer.MIN_VALUE) continue;
-            long ap = Moves.pack(sx, h, sz);
-            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                int nx = sx + d[0], nz = sz + d[1];
-                if (Cell.has(g.cell(nx, h, nz), Cell.WATER) || !g.standable(nx, h, nz) || g.danger(nx, h, nz)) continue;
-                if (outH == Integer.MIN_VALUE || Math.abs(h - sy) < outCells(outH, sy, outVX, outVZ, sx, sz)) {
-                    outH = h;
-                    outX = nx;
-                    outZ = nz;
-                    outVX = sx;
-                    outVZ = sz;
-                }
-                if (!ok[0] || swim >= best) continue;
-                double wait = con.bank(Moves.pack(nx, h, nz), ap, swim);
-                if (wait == Double.POSITIVE_INFINITY) continue;
-                double sc = swim + wait + onward(g, c, nx, h, nz, gx, gy, gz, best - swim - wait);
-                if (sc < best) {
-                    best = sc;
-                    bestAt = 0;
-                    bestKind = Kind.BANK;
-                    bx = nx;
-                    by = h;
-                    bz = nz;
-                    bestPlace = NO;
-                    midH = h;
-                    midX = sx;
-                    midZ = sz;
-                    mid = true;
-                }
-            }
-            // R1126 L3b H9
-            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                int cx = sx + d[0], cz = sz + d[1];
-                double sw = (Math.abs(h - sy) + 1) * c.tpb();
-                if (!body(g, c.diver(), sx, h, sz) || !body(g, c.diver(), cx, h, cz)) continue;
+            // R1126 L3b H9：先看这一列自己（arm = -1），再看同层的四邻列
+            for (int arm = -1; arm < 4; arm++) {
+                int cx = arm < 0 ? sx : sx + SIDES[arm][0], cz = arm < 0 ? sz : sz + SIDES[arm][1], off = Math.abs(h - sy) + (arm < 0 ? 0 : 1);
+                if (arm >= 0 && (!body(g, c.diver(), sx, h, sz) || !body(g, c.diver(), cx, h, cz))) continue;
+                double sw = off * c.tpb();
                 long via = Moves.pack(cx, h, cz);
-                for (int[] e : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                for (int[] e : SIDES) {
                     int nx = cx + e[0], nz = cz + e[1];
                     if (nx == sx && nz == sz) continue;
                     if (Cell.has(g.cell(nx, h, nz), Cell.WATER) || !g.standable(nx, h, nz) || g.danger(nx, h, nz)) continue;
-                    if (outH == Integer.MIN_VALUE || Math.abs(h - sy) + 1 < outCells(outH, sy, outVX, outVZ, sx, sz)) {
+                    if (outH == Integer.MIN_VALUE || off < outCells(outH, sy, outVX, outVZ, sx, sz)) {
                         outH = h;
                         outX = nx;
                         outZ = nz;
@@ -414,6 +385,8 @@ public final class WaterExit {
     }
 
     /** R1126 L3b H9 */
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
     private static int outCells(int h, int sy, int vx, int vz, int sx, int sz) {
         return Math.abs(h - sy) + (vx != sx || vz != sz ? 1 : 0);
     }

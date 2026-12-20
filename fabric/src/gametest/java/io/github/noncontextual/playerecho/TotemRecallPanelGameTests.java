@@ -20,9 +20,9 @@ public class TotemRecallPanelGameTests {
         LeaderPanelGameTests.run(ctx, "gt_recall_panel", (p, tick) -> {
             if (tick < 3) return false;
             var army = LeaderArmy.nul();
-            var saved = army.json();
+            var saved = army.file.json();
             try {
-                var template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("技能范围", java.util.List.of(Position.troop("soldier", 1))));
+                var template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("技能范围", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
                 army.squads[1].template = army.squads[2].template = template;
                 for (var squad : army.squads) squad.totemRecall = false;
                 ctx.assertTrue(WorldState.save(), "establish saved off state");
@@ -85,7 +85,7 @@ public class TotemRecallPanelGameTests {
                 ctx.assertTrue(!army.squads[1].totemRecall && p.containerMenu == p.inventoryMenu, "expired selection cannot affect the replacement squad");
                 return true;
             } finally {
-                army.read(saved);
+                army.file.read(saved);
                 WorldState.save();
             }
         });

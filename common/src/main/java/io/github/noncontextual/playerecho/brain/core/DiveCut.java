@@ -49,8 +49,8 @@ public final class DiveCut {
 
     public static final double DIVE_MAX = 9, DIVE_HP = 14, DIVE_XZ = 0.9;
     /**
-     * 换甲后按当前速度还滑几 tick。作者录像里真客户端换甲后 2–3 tick 滑翔标志才落下（网络往返），兵是假人：ElytraNet 在 BotInput.head 里按胸甲格、
-     * 大脑的按键下一 tick 在 playerTick 开头执行，同一 tick 的 tickGliding 就清掉滑翔标志（zoneLanding 注释），所以是 0。
+     * 换甲后按当前速度还滑几 tick。作者录像里真客户端换甲后 2–3 tick 滑翔标志才落下（网络往返），兵是假人：ElytraNet 在 InputTick.head 里按胸甲格、
+     * 大脑的按键下一 tick 在 playerTick 开头执行，同一 tick 的 tickGliding 就清掉滑翔标志（zoneDrop 注释），所以是 0。
      * 11-17 对账（diag/dive-lead，每次换甲记推演落点、落地记实际落点）：掉落救援换甲后不按键纯自由落体，按 0 推演的落点与实际落点 33/33 次误差 0.00 格、
      * 落地 tick 数 33/33 次相同；按 2 推演误差中位 0.74–0.87 格、tick 数 8/33 次相同。掉落救援 dive cut 落地离落点中位 0 → 0.58 格（n = 19）、2 → 1.25（n = 14）；
      * AC-END-19 掉进虚空 0：4 / 11 / 10，2：16 / 14 / 21。-Dplayerecho.diveLead=2 回到旧值
@@ -121,23 +121,11 @@ public final class DiveCut {
         return Math.hypot(lx - goal.x(), lz - goal.z()) <= DIVE_XZ;
     }
 
-    /**
-     * 落脚区用（FollowLift.zoneCut，作者 11-17）：现在换回胸甲按原版掉下去落在哪（脚到 goal 那一层那一 tick 的水平位置）；不在可换的高度（往上飞、离那一层不到 0.6 格或超过上限）为 null。
-     * 不加 DIVE_LEAD：兵是 BotPlayer，tick() 里先 ServerPlayerEntity.tick 再 playerTick，BotInput 在 playerTick 开头按下胸甲格，
-     * 紧接着同一 tick 的 LivingEntity.tickMovement → tickGliding 里 canGlide() 为假、清掉滑翔标志，再 travel 就是 travelMidAir；
-     * 兵先于自己放的烟花进实体表，同一 tick 烟花后 tick，FireworkRocketEntity.tick 只在 shooter.isGliding() 时推，这一 tick 起就不推了。
-     * 所以从快照速度（已含上一 tick 的推力）直接逐 tick 自由落体：先按速度移动，再竖直 (vy − 0.08) × 0.98、水平 × 0.91（travelMidAir 的顺序）。
-     * DIVE_LEAD 的 2–3 tick 是作者录像里真客户端的网络往返，假人没有
-     */
-    public static Vec3 zoneLanding(Vec3 pos, Vec3 vel, Vec3 goal, double hp, double safeDrop) {
-        Drop d = zoneDrop(pos, vel, goal, hp, safeDrop, false);
-        return d == null ? null : d.land();
-    }
-
     /** 换甲后的一段自由落体：落到 goal 那一层时的位置（y = goal.y）与路上的最高点 */
     public record Drop(Vec3 land, Vec3 top, Contact contact) {}
 
     /**
+     * 换甲当 tick 就不滑翔、烟花也不再推，所以从快照速度逐 tick 自由落体，不加 DIVE_LEAD（先移动，再竖直 (vy − 0.08) × 0.98、水平 × 0.91）。
      * rising = 短程跳（FollowLift.hopFly，作者 11-17 录像场景 1）：上升中也可换（7/7 次第一次换甲在竖直 −0.04…+0.75），高度按最高点算——
      * 最高点高出那一层不到 0.6 格或超过上限都不换。不是短程跳的照旧：竖直 &gt; 0.15 不换，高度按现在的位置算
      */

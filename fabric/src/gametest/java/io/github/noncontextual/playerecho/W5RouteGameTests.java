@@ -1,11 +1,15 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import io.github.noncontextual.playerecho.boss.BossFixtures;
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
 import io.github.noncontextual.playerecho.boss.JamatoBoss;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
@@ -176,7 +180,7 @@ public class W5RouteGameTests {
             try {
                 var f = field(CoarseLeg.class, "giveUps");
                 long s = 0;
-                for (BotUnit u : units) s += ((Number) f.get(u.nav().coarse)).longValue();
+                for (BotUnit u : units) s += ((Number) f.get(u.nav().coarseTrunk.coarse)).longValue();
                 return s;
             } catch (ReflectiveOperationException | RuntimeException ignored) {}
             return null;
@@ -368,7 +372,7 @@ public class W5RouteGameTests {
                     double len = (Double) d.getClass().getMethod("length").invoke(d);
                     solid = (Double) d.getClass().getMethod("solid").invoke(d);
                     boolean hard = (Boolean) d.getClass().getMethod("hard").invoke(d);
-                    var fd = Navigator.class.getDeclaredMethod("firstDigTicks", McBlockGrid.class, i, i, i, i, i, i);
+                    var fd = Class.forName("io.github.noncontextual.playerecho.move.CoarseTrunk").getDeclaredMethod("firstDigTicks", McBlockGrid.class, i, i, i, i, i, i);
                     fd.setAccessible(true);
                     int tool = hard ? io.github.noncontextual.playerecho.brain.control.nav.BlockGrid.NO_BREAK : (Integer) fd.invoke(null, g, a.getX(), a.getY(), a.getZ(), b.getX(), b.getY(), b.getZ());
                     var pf = Navigator.class.getDeclaredField("P");
@@ -479,11 +483,11 @@ public class W5RouteGameTests {
                         var u = NullArmy.unitOf(player);
                         if (u == null || u.standalone() || LeaderArmy.ofUnit(u) != b.army || u.command.held() || player == boss) continue;
                         if (player.getInventory().contains(s -> s.is(Items.MACE))) continue;
-                        if (mine[0] == null || "soldier".equals(u.rank.key) && !"soldier".equals(mine[0].rank.key)) mine[0] = u;
+                        if (mine[0] == null || "soldier".equals(TroopFixture.of(u).key) && !"soldier".equals(TroopFixture.of(mine[0]).key)) mine[0] = u;
                     }
                     ctx.assertTrue(mine[0] != null, "a fielded minion without a mace");
                     String keep = mine[0].id.toString();
-                    NullArmy.dismissWhere(server, q -> {
+                    Dismissal.dismissWhere(server, q -> {
                         var u = NullArmy.unitOf(q);
                         return u != null && !u.standalone() && LeaderArmy.ofUnit(u) == b.army && q != boss && !q.getUUID().toString().equals(keep);
                     });
@@ -551,7 +555,7 @@ public class W5RouteGameTests {
                 double flat = Math.hypot(foe.getX() - q.x, foe.getZ() - q.z);
                 boolean arrived = flat <= 3 && Math.abs(foe.getY() - q.y) <= 2;
                 if (since % 100 == 0)
-                    SoldierGameTests.log("W5-LOCK-TRACK %s mode=%s t=%d at=(%.1f,%.1f,%.1f) flat=%.1f path=%.1f legPlans=%d", L.scene, mode(), since, rel.x, rel.y, rel.z, flat, path[0], u.nav().coarse.plans);
+                    SoldierGameTests.log("W5-LOCK-TRACK %s mode=%s t=%d at=(%.1f,%.1f,%.1f) flat=%.1f path=%.1f legPlans=%d", L.scene, mode(), since, rel.x, rel.y, rel.z, flat, path[0], u.nav().coarseTrunk.coarse.plans);
                 if (!arrived && since < L.limit) return false;
                 int dug = stone0[0] - L.mountain.count(ctx);
                 String verdict = crossAt[0] < 0 ? (dug > 0 ? "dig_unfinished" : "none")
@@ -560,7 +564,7 @@ public class W5RouteGameTests {
                 meter[0] = null;
                 SoldierGameTests.log("W5-LOCK scene=%s mode=%s salt=%d expect=%s verdict=%s arrived=%s ticks=%d crossTick=%d crossX=%.1f dug=%d path=%.1f straight=%.1f pathRatio=%.2f designDetour=%.0f legPlans=%d legReports=%d %s",
                         L.scene, mode(), SoldierGameTests.SEED_SALT, L.expect, verdict, arrived, since, crossAt[0], crossX[0], dug, path[0], L.straight(), path[0] / L.straight(), L.detour,
-                        u.nav().coarse.plans, u.nav().coarse.reports, m0 + " " + probe[0].line());
+                        u.nav().coarseTrunk.coarse.plans, u.nav().coarseTrunk.coarse.reports, m0 + " " + probe[0].line());
                 if (L.chain) SoldierGameTests.log("W5-STUCKDIG scene=%s mode=%s salt=%d arrived=%s ticks=%d dug=%d %s", L.scene, mode(), SoldierGameTests.SEED_SALT, arrived, since, dug, chain(bursts));
                 restore.run();
                 return true;
@@ -662,7 +666,7 @@ public class W5RouteGameTests {
             server.tickRateManager().stopSprinting();
             io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
             CritFixGameTests.kill(ctx, foeName);
-            NullArmy.dismissWhere(server, q -> q.level() == w && site.contains(q.position()));
+            Dismissal.dismissWhere(server, q -> q.level() == w && site.contains(q.position()));
             for (int c = 0; c < nc; c++) w.setChunkForced(fcx0 + c % ncx, fcz0 + c / ncx, false);
         };
         BlockPos bossAt = CityRouteGameTests.at(CityRouteGameTests.JAMATOP);
@@ -707,7 +711,7 @@ public class W5RouteGameTests {
                     if (spawned[0] == 0) {
                         ServerPlayer bp = server.getPlayerList().getPlayer(BossFixtures.bossId());
                         if (bp == null) throw SoldierGameTests.error(ctx, "%s: the boss is not online", scene);
-                        NullArmy.dismissWhere(server, q -> q != bp && q.level() == w && site.contains(q.position()) && q.getY() > STAGE_Y - 2);
+                        Dismissal.dismissWhere(server, q -> q != bp && q.level() == w && site.contains(q.position()) && q.getY() > STAGE_Y - 2);
                         bp.snapTo(Vec3.atBottomCenterOf(bossAt));
                         bp.setDeltaMovement(Vec3.ZERO);
                         stage(w, bossAt, false);
@@ -715,9 +719,9 @@ public class W5RouteGameTests {
                     // Boss 出场时自己的兵占了身边最近的几格：从后面往前取
                     for (int k = 0; k < 30 && spawned[0] < CHASE_N; k++, spawned[0]++) {
                         BlockPos s = spots.get(spots.size() - 1 - spawned[0]);
-                        if (!GtFixtures.troop(w, Vec3.atBottomCenterOf(s), 0f, NullArmy.Rank.SOLDIER, null, false))
-                            throw SoldierGameTests.error(ctx, "%s: NullArmy.spawn refused at %d", scene, spawned[0]);
-                        names.add(NullArmy.lastSpawned);
+                        if (!GtFixtures.troop(w, Vec3.atBottomCenterOf(s), 0f, TroopFixture.SOLDIER, null, false))
+                            throw SoldierGameTests.error(ctx, "%s: BotSpawning.spawn refused at %d", scene, spawned[0]);
+                        names.add(BotSpawning.lastSpawned);
                     }
                     if (spawned[0] < CHASE_N) return;
                     CritFixGameTests.spawn(ctx, foeName, ctx.relativeVec(along(route[0], FOE_HEAD)), 0);

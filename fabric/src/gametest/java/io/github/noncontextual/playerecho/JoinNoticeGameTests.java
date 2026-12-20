@@ -1,10 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.JoinNotice;
 import io.github.noncontextual.playerecho.army.BotJoinLines;
 import io.github.noncontextual.playerecho.army.BotProfiles;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.platform.Platform;
 import io.github.noncontextual.playerecho.world.JoinNoticeStore;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -90,26 +93,32 @@ public class JoinNoticeGameTests {
         return MessageLog.MSGS.stream().anyMatch(m -> !m.overlay() && m.text().toLowerCase(Locale.ROOT).contains(name) && m.text().contains(verb));
     }
 
+    /** 真死（Bot 的 kill 是直接下线，不算死） */
+    private static void die(GameTestHelper ctx, net.minecraft.server.level.ServerPlayer p) {
+        p.hurtServer(ctx.getLevel(), p.damageSources().fellOutOfWorld(), Float.MAX_VALUE);
+    }
+
     private static String spawnStaged(GameTestHelper ctx, net.minecraft.server.level.ServerPlayer owner) {
         ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), true, -1, LeaderArmy.nul()), "fixture: staged soldier");
-        return NullArmy.lastSpawned;
+                TroopFixture.SOLDIER, owner.getUUID(), true, -1, LeaderArmy.nul()), "fixture: staged soldier");
+        return BotSpawning.lastSpawned;
     }
 
     /**
      * QUIETJOIN1213：开着时本模组 Bot 进服 / 退出不进聊天栏，召唤者动作栏收到「生成 名字 n/m」（分批上线时 m = 这一批的总数）；关掉恢复原版的加入 / 退出行。
      * 对照 = 同一名首领、只差开关
      */
-    @GameTest(environment = "fakesoldiers-gametest:ac_quiet_bot_join", structure = "fakesoldiers-gametest:arena", maxTicks = 400)
+    @GameTest(environment = "fakesoldiers-gametest:ac_quiet_bot_join", structure = "fakesoldiers-gametest:arena", maxTicks = 800)
     public void quietBotJoinReplacesChatLinesWithLeaderProgress(GameTestHelper ctx) {
         int[] phase = {0}, at = {0};
         List<String> names = new ArrayList<>();
-        int joins0 = NullArmy.JOINS_PER_TICK;
+        int joins0 = BotSpawning.JOINS_PER_TICK;
         Runnable restore = () -> {
             MessageLog.stop();
             GtEvents.notifyLogging = false;
             BotJoinLines.enabled = true;
-            NullArmy.JOINS_PER_TICK = joins0;
+            BotJoinLines.deathQuiet = false;
+            BotSpawning.JOINS_PER_TICK = joins0;
         };
         LeaderPanelGameTests.run(ctx, "gt_qjoin", (leader, tick) -> {
             if (tick < 3) return false;
@@ -122,7 +131,7 @@ public class JoinNoticeGameTests {
                         GtEvents.notifications.clear();
                         GtEvents.notifyLogging = true;
                         BotJoinLines.enabled = true;
-                        NullArmy.JOINS_PER_TICK = 1;
+                        BotSpawning.JOINS_PER_TICK = 1;
                         for (int i = 0; i < 3; i++) names.add(spawnStaged(ctx, leader));
                         phase[0] = 1;
                         return false;
@@ -144,7 +153,7 @@ public class JoinNoticeGameTests {
                         ctx.assertTrue(chatLine(n, "joined"), "switched off: the vanilla join line is back: " + MessageLog.MSGS);
                         ctx.assertTrue(GtEvents.notifications.stream().noneMatch(l -> l.toLowerCase(Locale.ROOT).contains("生成 " + n)), "switched off: no progress line");
                         BotJoinLines.enabled = true;
-                        NullArmy.dismissWhere(server, q -> names.subList(0, 3).contains(q.getName().getString().toLowerCase(Locale.ROOT)));
+                        Dismissal.dismissWhere(server, q -> names.subList(0, 3).contains(q.getName().getString().toLowerCase(Locale.ROOT)));
                         at[0] = tick;
                         phase[0] = 3;
                         return false;
@@ -153,13 +162,41 @@ public class JoinNoticeGameTests {
                         if (names.subList(0, 3).stream().anyMatch(n -> BotProfiles.online(server, n) != null)) return false;
                         for (String n : names.subList(0, 3)) ctx.assertTrue(!chatLine(n, "left"), "switched on: no chat left line for " + n + ": " + MessageLog.MSGS);
                         BotJoinLines.enabled = false;
-                        NullArmy.dismissWhere(server, q -> q.getName().getString().equalsIgnoreCase(names.get(3)));
+                        Dismissal.dismissWhere(server, q -> q.getName().getString().equalsIgnoreCase(names.get(3)));
                         phase[0] = 4;
                         return false;
                     }
-                    default -> {
+                    case 4 -> {
                         if (BotProfiles.online(server, names.get(3)) != null) return false;
                         ctx.assertTrue(chatLine(names.get(3), "left"), "switched off: the vanilla left line is back: " + MessageLog.MSGS);
+                        // 阵亡退出另一个开关：进服 / 解散开关关着，阵亡开关开着 → 死了不发退出行
+                        BotJoinLines.deathQuiet = true;
+                        for (int i = 0; i < 4; i++) names.add(spawnStaged(ctx, leader));
+                        phase[0] = 5;
+                        return false;
+                    }
+                    case 5 -> {
+                        if (names.subList(4, 8).stream().anyMatch(n -> BotProfiles.online(server, n) == null)) return false;
+                        die(ctx, BotProfiles.online(server, names.get(4)));
+                        phase[0] = 6;
+                        return false;
+                    }
+                    case 6 -> {
+                        if (BotProfiles.online(server, names.get(4)) != null) return false;
+                        ctx.assertTrue(!chatLine(names.get(4), "left"), "death switch on: no chat left line after dying even with the join switch off: " + MessageLog.MSGS);
+                        // 默认的一组：进服 / 解散不显示，阵亡显示。战死、/kill、掉进虚空三种
+                        BotJoinLines.enabled = true;
+                        BotJoinLines.deathQuiet = false;
+                        die(ctx, BotProfiles.online(server, names.get(5)));
+                        BotProfiles.online(server, names.get(6)).kill(ctx.getLevel());
+                        var falling = BotProfiles.online(server, names.get(7));
+                        falling.teleportTo(falling.getX(), ctx.getLevel().getMinY() - 80, falling.getZ());
+                        phase[0] = 7;
+                        return false;
+                    }
+                    default -> {
+                        if (names.subList(5, 8).stream().anyMatch(n -> BotProfiles.online(server, n) != null)) return false;
+                        for (String n : names.subList(5, 8)) ctx.assertTrue(chatLine(n, "left"), "defaults: killed, /kill and the void all show the vanilla left line, missing " + n + " of " + names + ": " + MessageLog.MSGS);
                         restore.run();
                         return true;
                     }

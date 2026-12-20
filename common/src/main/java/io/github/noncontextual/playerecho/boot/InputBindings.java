@@ -10,6 +10,7 @@ import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.MtSense;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.unit.ShulkerProbe;
 import io.github.noncontextual.playerecho.unit.SplashImpact;
@@ -26,7 +27,7 @@ import java.util.UUID;
 final class InputBindings implements InputHost {
     @Override public Unit unit(ServerPlayer player) { return NullArmy.unitOf(player); }
     @Override public boolean friendly(ServerPlayer player, Entity other) { return Relations.friendly(player, other); }
-    @Override public boolean enemy(ServerPlayer player, Entity other) { return BotUnit.enemyOf(player, other); }
+    @Override public boolean enemy(ServerPlayer player, Entity other) { return CalloutAnswer.enemyOf(player, other); }
     @Override public boolean digAllowed(ServerPlayer player) { return LeaderArmy.digAllowed(player); }
     @Override public boolean placeAllowed(ServerPlayer player) { return LeaderArmy.placeAllowed(player); }
     @Override public boolean equipmentHeld(ServerPlayer player) { return EquipmentEscrow.held(player); }

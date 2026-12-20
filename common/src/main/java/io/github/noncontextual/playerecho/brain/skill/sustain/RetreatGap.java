@@ -9,17 +9,13 @@ import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -40,7 +36,6 @@ import java.util.function.Supplier;
  * 每次运行只为一个需要：补给与回血 / 避险之间换需要即放下。
  */
 public final class RetreatGap extends io.github.noncontextual.playerecho.brain.skill.escape.GapTechnique {
-    private static final Range NONE = new Range(0, 0);
     /** 为补给拉开整段的上限（tick）：大混战里一直有新的敌人贴上来时不困在后撤里 */
     static final int SUPPLY_LIMIT = 200;
     /** 拉开到安全距离后等补给接手的上限（tick）：安静期 + 一次扫描 */
@@ -116,11 +111,6 @@ public final class RetreatGap extends io.github.noncontextual.playerecho.brain.s
         return "retreatGap";
     }
 
-    @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
     /** 手段：在地上、有看得见的目标（要知道背离谁），且还没拉开（开吃窗口没出现、还在 enemyNear 的 6 格内：否则一开始就是成功，空转） */
     @Override
     protected boolean means(SkillContext c) {
@@ -137,28 +127,8 @@ public final class RetreatGap extends io.github.noncontextual.playerecho.brain.s
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         throw new UnsupportedOperationException("RetreatGap is mounted, not started");
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 本 tick 在拉开（近战段不跑）；只认上一 / 这一 tick 真跑过的结果，同 Sustain.active(now) */

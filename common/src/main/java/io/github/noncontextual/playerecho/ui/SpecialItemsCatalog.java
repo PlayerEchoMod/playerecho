@@ -3,7 +3,6 @@ package io.github.noncontextual.playerecho.ui;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
-import io.github.noncontextual.playerecho.kits.KitEras;
 import io.github.noncontextual.playerecho.kits.KitIds;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.kits.SpokeSupplies;
@@ -34,6 +33,11 @@ public final class SpecialItemsCatalog {
         Entry(String note, ItemStack icon, Supplier<ItemStack> issue, boolean unique) {
             this(note, icon, issue, unique, null);
         }
+
+        /** 面板筛选用的分区（{@link #CAT_TOKEN} 等） */
+        int category() {
+            return token != null ? CAT_TOKEN : SpecialItemsCatalog.category(itemId(icon));
+        }
     }
 
     /** 面板分区：0=首领信物，1=特殊道具，2=武器，3=盔甲 */
@@ -43,8 +47,7 @@ public final class SpecialItemsCatalog {
     private SpecialItemsCatalog() {}
 
     public static List<Entry> build(MinecraftServer server) {
-        var errors = new ArrayList<>(Kits.characterParseErrors(server));
-        errors.addAll(Kits.factionParseErrors(server));
+        var errors = Kits.builtinErrors(server);
         if (!errors.isEmpty()) throw new IllegalStateException("默认特殊物品解析失败：" + errors);
 
         List<Entry> tokens = new ArrayList<>();
@@ -53,38 +56,38 @@ public final class SpecialItemsCatalog {
         List<Entry> armor = new ArrayList<>();
 
         // 1. 首领信物（NULL 固定在 0 号位，其余阵营按注册顺序紧随其后）
-        tokens.add(new Entry("首领信物；重新领取会解散现有的军队、原有首领信物失效",
+        tokens.add(new Entry("首领信物。重新领取后，现有的军队会解散，原来的信物失效",
                 Tokens.preview(server), () -> ItemStack.EMPTY, true, LeaderArmy.ROOT_KEYED));
         List<Entry> factionHorns = new ArrayList<>();
         for (String faction : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds()) {
             if (LeaderArmy.ROOT_KEYED.equals(faction)) continue;
             String label = LeaderArmy.labelOf(faction);
-            tokens.add(new Entry(label + " 首领信物；重新领取会解散现有的 " + label + " 军、现有信物失效",
+            tokens.add(new Entry(label + " 首领信物。重新领取后，现有的 " + label + " 军会解散，原来的信物失效",
                     Tokens.preview(server, faction), () -> ItemStack.EMPTY, true, faction));
             if (FactionDefs.horn(faction) != FactionDefs.DREAM) {
                 FactionDefs.HornDef h = FactionDefs.horn(faction);
                 String desc = h.airdrop()
-                        ? label + " " + h.label() + "：高空空降待命编队（缓降落地，鞘翅除外）"
-                        : label + " 号角：隐身投送待命编队，落点分散，到位后自己穿甲";
+                        ? label + " " + h.label() + "：让待命的编队从高空降落。没有鞘翅的 Bot 会缓降落地"
+                        : label + " 号角：把待命的编队隐身送到目标附近。Bot 到达后自己穿上盔甲";
                 factionHorns.add(new Entry(desc, SpokeSupplies.horn(faction), () -> SpokeSupplies.horn(faction), false));
             }
         }
 
         // 2. 特殊道具（钓竿/轨道炮类 -> 号角类 -> 其他功能道具）
-        utilities.add(new Entry("珍珠投送钓竿：绑定待命编队后右键方块投送", SpokeSupplies.rod(), SpokeSupplies::rod, false));
-        utilities.add(new Entry("Mob Orbital：左键设置生物与药水效果，右键方块高空投放", MobOrbital.rod(), MobOrbital::rod, false));
-        utilities.add(new Entry("Stab Shot：右键方块呼叫垂直穿刺轨道炮", OrbitalCannon.rod(OrbitalCannon.STAB), () -> OrbitalCannon.rod(OrbitalCannon.STAB), false));
-        utilities.add(new Entry("Nuke Shot：右键方块呼叫同心环核爆轨道炮", OrbitalCannon.rod(OrbitalCannon.NUKE), () -> OrbitalCannon.rod(OrbitalCannon.NUKE), false));
-        utilities.add(new Entry("Wolf Cannon：右键方块投放满配狼群（狼铠 · 力量II / 速度II / 抗火）", WolfCannon.rod(WolfCannon.DEFAULT_COUNT), () -> WolfCannon.rod(WolfCannon.DEFAULT_COUNT), false));
-        utilities.add(new Entry("NULL 想象号角：召来 _________，可隐身投送待命编队", SpokeSupplies.horn(), SpokeSupplies::horn, false));
+        utilities.add(new Entry("珍珠投送钓竿：先绑定待命的编队，再右键方块，把编队送到那里", SpokeSupplies.rod(), SpokeSupplies::rod, false));
+        utilities.add(new Entry("Mob Orbital：左键设置生物和药水效果，右键方块从高空投放", MobOrbital.rod(), MobOrbital::rod, false));
+        utilities.add(new Entry("Stab Shot：右键方块发射轨道炮，从上往下垂直炸穿", OrbitalCannon.rod(OrbitalCannon.STAB), () -> OrbitalCannon.rod(OrbitalCannon.STAB), false));
+        utilities.add(new Entry("Nuke Shot：右键方块发射轨道炮，按一圈一圈的圆环轰炸", OrbitalCannon.rod(OrbitalCannon.NUKE), () -> OrbitalCannon.rod(OrbitalCannon.NUKE), false));
+        utilities.add(new Entry("Wolf Cannon：右键方块投放狼群。狼穿狼铠，带力量 II、速度 II 和抗火", WolfCannon.rod(WolfCannon.DEFAULT_COUNT), () -> WolfCannon.rod(WolfCannon.DEFAULT_COUNT), false));
+        utilities.add(new Entry("NULL 想象号角：召来 _________，也可以把待命的编队隐身送到目标附近", SpokeSupplies.horn(), SpokeSupplies::horn, false));
         utilities.addAll(factionHorns);
-        utilities.add(new Entry("离水可生存、免疫常规伤害的成年鲑鱼", SpokeSupplies.fish(), SpokeSupplies::fish, false));
+        utilities.add(new Entry("成年鲑鱼。离开水也能存活，不受普通伤害", SpokeSupplies.fish(), SpokeSupplies::fish, false));
         utilities.add(new Entry("开发者工具，仅管理员可用", DevTools.tool(), DevTools::tool, false));
 
         // 3. 默认具名特殊物品：按 特殊道具 / 武器 / 盔甲 分类，每类内再按细分类别（剑/斧/锤/矛/弓，头/胸/腿/脚/鞘翅/盾）与名称排序
         List<Named> named = new ArrayList<>();
         for (String id : Kits.builtinIds(server)) {
-            if (KitEras.has(id)) continue; // SPECIAL1212
+            if (Kits.imported(id)) continue; // SPECIAL1212
             var defaults = Kits.builtinDefault(server, id);
             if (defaults == null) throw new IllegalStateException("缺少默认 Kit：" + id);
             collect(named, id, defaults);

@@ -16,9 +16,11 @@ public final class Intent {
     private int subPriority;
     /** 仲裁器自己补的申请（lookahead 松右键），被拒时不回调 owner */
     boolean synthetic;
+    /** Arbiter.carry */
+    boolean carried;
     /** The host must recheck hands and the interaction ray before this idle HOLD. */
     public boolean passiveShield;
-    /** Owner-authorized charge or release for the selected projectile weapon. */
+    /** Owner-authorized charge or release for the projectile weapon in the selected slot or the off hand. */
     public String chargedItem;
     /**
      * 左键只挥空（仪式 v2 的左键动作，ceremony_v2 实现 2）：输入层执行这一下时再看准星，准星下是实体或方块就不点（绝不打到人、不开挖），
@@ -29,6 +31,12 @@ public final class Intent {
     public boolean posture;
     /** 右键的本意就是开准星下这个方块（补给盒 OPEN、开门）：输入层的容器守卫不替它按潜行（first_principles_1104 S2-3） */
     public boolean openBlock;
+
+    /** 保命换手（图腾选格、F 换进副手、防锤主手图腾）：快捷栏持有挡不住它（Arbiter.HOTBAR_HOLD） */
+    public boolean urgentHand;
+
+    /** 被拒的原因（Arbiter 写，诊断用）：shield 盾未举满、hotbar 快捷栏被持有、busy 通道已被更高的捆占用 */
+    public String denyReason;
 
     /** 仲裁器合成的松盾（出手 T−1，§5.5）；探针用 */
     public boolean isSynthetic() {

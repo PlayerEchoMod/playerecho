@@ -1,9 +1,7 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.army.Players;
-import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.boss.FactionTemplate;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.unit.Position;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -18,9 +16,9 @@ final class FactionTemplateCards {
             var squad = template.squads().get(i);
             if (template.squads().size() > 1) card.kv("编队", "第 " + (i + 1) + " 队", PanelCell.Tone.VALUE);
             for (var row : squad.positions()) {
-                String ref = Positions.ref(row, FactionDefs.era(template.army(), squad.era()));
-                String label = row.leads() ? "首领" : row.value().reserve() ? "预备队" : "成员";
-                card.kv(label, botName(viewer, ref) + " × " + row.count(), PanelCell.Tone.VALUE);
+                String ref = row.bot();
+                String label = row.leads() ? "首领" : row.field() == 0 ? "预备队" : "成员";
+                card.kv(label, botName(viewer, ref) + " × " + row.count() + (row.leads() || row.field() == 0 || row.reserve() == 0 ? "" : "（预备 " + row.reserve() + "）"), PanelCell.Tone.VALUE);
                 if (row.leads()) card.kv("首领出场", label(squad.arrival(row).mode()), PanelCell.Tone.VALUE);
             }
             card.kv("成员出场", label(squad.entrance().mode()), PanelCell.Tone.VALUE);
@@ -30,7 +28,7 @@ final class FactionTemplateCards {
 
     /** 主队、预备人数（首领算主队） */
     static void counts(PanelCell card, FactionTemplate template) {
-        int reserve = template.squads().stream().flatMap(s -> s.positions().stream()).filter(p -> p.value().reserve()).mapToInt(Position::count).sum();
+        int reserve = template.squads().stream().flatMap(s -> s.positions().stream()).mapToInt(Position::reserve).sum();
         card.kv(PanelLore.tr("position.main"), PanelLore.tr("summon.people", template.size() - reserve), PanelCell.Tone.count(template.size() - reserve))
                 .kv(PanelLore.tr("position.reserve"), PanelLore.tr("summon.people", reserve), PanelCell.Tone.count(reserve));
     }
@@ -39,7 +37,7 @@ final class FactionTemplateCards {
     static ItemStack icon(ServerPlayer viewer, FactionTemplate template) {
         var squad = template.squads().isEmpty() ? null : template.squads().getFirst();
         var leader = squad == null ? null : squad.commander();
-        return leader == null ? new ItemStack(Items.FILLED_MAP) : botIcon(viewer, Positions.ref(leader, FactionDefs.era(template.army(), squad.era())), Items.FILLED_MAP);
+        return leader == null ? new ItemStack(Items.FILLED_MAP) : botIcon(viewer, leader.bot(), Items.FILLED_MAP);
     }
 
     static ItemStack botIcon(ServerPlayer viewer, String ref) {
@@ -52,8 +50,18 @@ final class FactionTemplateCards {
     }
 
     static String botName(ServerPlayer viewer, String ref) {
-        var bot = ref == null ? null : Players.bot(viewer.getUUID(), ref);
-        return bot == null ? ref == null ? "无" : ref : bot.name();
+        return ref == null ? "无" : botName(viewer.getUUID(), ref);
+    }
+
+    /** 数据包的 Bot 按玩家的语言取名 */
+    static String botName(java.util.UUID viewer, String ref) {
+        var bot = Players.bot(viewer, ref);
+        return bot == null ? BotFields.plain(ref) : packName(viewer, io.github.noncontextual.playerecho.army.EntryStore.BOTS, ref, bot.name());
+    }
+
+    static String packName(java.util.UUID viewer, io.github.noncontextual.playerecho.army.EntryStore.Table<?> t, String ref, String otherwise) {
+        var header = io.github.noncontextual.playerecho.army.PackDefs.header(t, ref);
+        return header == null ? otherwise : header.name(io.github.noncontextual.playerecho.kits.Header.language(viewer));
     }
 
     static String label(FactionTemplate.Mode mode) {

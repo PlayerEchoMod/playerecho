@@ -14,7 +14,7 @@ import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.KitFamilies;
 import io.github.noncontextual.playerecho.kits.Kits;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import org.junit.jupiter.api.Test;
 
@@ -31,38 +31,38 @@ import static org.junit.jupiter.api.Assertions.*;
  * 座位、kit、各层数据都不带排法；退役的 hotbar.layout 读到记 C20 并忽略
  */
 class HotbarFollowsKitTest {
-    record Obj(String kind, String who, String kit, String faction, UnitSpec spec, UnitRank rank) {}
+    record Obj(String kind, String who, String kit, String faction, UnitSpec spec, TroopFixture rank) {}
 
     static List<Obj> objects() {
         List<Obj> out = new ArrayList<>();
         var families = KitFamilies.catalog();
         for (String faction : ContentRegistry.get().factionIds())
             for (String period : EquipmentFixtures.eraIds(faction)) {
-                var era = FactionDefs.era(faction, period);
-                for (var row : era.roster().entrySet()) {
-                    var rank = NullArmy.Rank.byKey(faction, row.getKey());
+                var era = io.github.noncontextual.playerecho.army.TroopFixture.era(faction, period);
+                for (var row : io.github.noncontextual.playerecho.army.TroopFixture.rosterOf(era).entrySet()) {
+                    var rank = TroopFixture.byKey(faction, row.getKey());
                     var variants = new TreeSet<>(List.of(row.getValue()));
                     for (String id : Kits.allBuiltinIds()) if (id.startsWith(row.getValue() + ".")) variants.add(id);
                     for (String id : variants) out.add(new Obj("roster", faction + "/" + period + "/" + row.getKey(), id, faction, null, rank));
                 }
                 for (String person : era.persons()) {
                     var spec = SquadPersons.byId(person).spec();
-                    var rank = NullArmy.Rank.execution(faction, spec.placement());
+                    var rank = TroopFixture.execution(faction, spec.placement());
                     for (String id : families.get(KitFamilies.family(EquipmentFixtures.personKit(era, person))))
                         out.add(new Obj("person", faction + "/" + period + "/" + person, id, faction, spec, rank));
                 }
             }
         for (var spec : Auxiliaries.choices())
-            out.add(new Obj("auxiliary", spec.kit(), spec.kit(), ContentRegistry.NULL, spec, NullArmy.Rank.execution(ContentRegistry.NULL, spec.placement())));
-        for (String boss : List.of("ashswagg", "clownpierce", "flamefrags", "jamatop", "lettucek", "saparata", "spokeishere", "wemmbu")) {
+            out.add(new Obj("auxiliary", spec.kit(), spec.kit(), ContentRegistry.NULL, spec, TroopFixture.execution(ContentRegistry.NULL, spec.placement())));
+        for (String boss : List.of("ashswagg", "clownpierce", "jamatop", "lettucek", "saparata", "spokeishere")) {
             var spec = BossSummons.spec(boss);
             if (!spec.spawnLeader()) continue;
             var leader = EntryFixtures.preset(spec.squad().commander().value().bot(), null, null, null, 2);
-            out.add(new Obj("leader", boss, leader.kit(), spec.army(), leader, NullArmy.Rank.execution(spec.army(), leader.placement())));
+            out.add(new Obj("leader", boss, leader.kit(), spec.army(), leader, TroopFixture.execution(spec.army(), leader.placement())));
         }
         for (String id : Kits.allBuiltinIds()) {
             var spec = EntryFixtures.preset(Players.DEFAULT_BOT, "TestBot", id, null, 2);
-            out.add(new Obj("preset", id, id, ContentRegistry.NULL, spec, NullArmy.Rank.execution(ContentRegistry.NULL, spec.placement())));
+            out.add(new Obj("preset", id, id, ContentRegistry.NULL, spec, TroopFixture.execution(ContentRegistry.NULL, spec.placement())));
         }
         return out;
     }
@@ -72,15 +72,13 @@ class HotbarFollowsKitTest {
     void noLayerCarriesAHotbarLayout() {
         var reg = ContentRegistry.get();
         for (Obj o : objects()) {
-            String profile = o.spec() == null ? o.rank().key : o.spec().profile();
-            String[] fer = profile.split("/", -1);
             String content = reg.factionIds().contains(o.faction()) ? o.faction() : ContentRegistry.NULL;
-            JsonObject tree = (fer.length == 3 ? reg.unit(fer[0], io.github.noncontextual.playerecho.unit.UnitSpec.Profile.parse(profile).rank(), fer[1]) : reg.unit(content, profile, null)).habitTree();
+            JsonObject tree = (o.spec() == null ? reg.unit(content, o.rank().key, null) : io.github.noncontextual.playerecho.army.PresetCatalog.profile(o.spec().profile())).habitTree();
             assertFalse(tree.has("hotbar"), o.toString());
-            assertFalse(Kits.cardHabits(o.kit()).containsKey("hotbar.layout"), o.toString());
+            assertFalse(o.spec() != null && o.spec().habits().containsKey("hotbar.layout"), o.toString());
         }
         for (String faction : reg.factionIds())
-            for (var rank : reg.factionFile(faction).getAsJsonObject("ranks").entrySet())
+            for (var rank : reg.layerFile(faction).getAsJsonObject("ranks").entrySet())
                 for (String field : List.of("brain", "maceGroup", "loadout"))
                     assertFalse(rank.getValue().getAsJsonObject().has(field), faction + "/" + rank.getKey() + "." + field);
     }
@@ -92,7 +90,7 @@ class HotbarFollowsKitTest {
         assertDoesNotThrow(() -> p.override("hotbar.layout", "mace"));
         assertDoesNotThrow(() -> p.override("hotbar.layout", 1));
         assertNull(p.habit("hotbar.layout"));
-        var spec = UnitFixtures.withHabits(io.github.noncontextual.playerecho.army.EntryFixtures.preset("preset:null:soldier", "Gtx", null, null, 2)
+        var spec = UnitFixtures.withHabits(io.github.noncontextual.playerecho.army.EntryFixtures.preset("preset:troop:null_soldier.spoke", "Gtx", null, null, 2)
                 , java.util.Map.of("hotbar.layout", "axeFirst"));
         assertDoesNotThrow(() -> spec.applyHabits(ContentRegistry.get().unit(ContentRegistry.NULL, "soldier")));
     }

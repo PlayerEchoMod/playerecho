@@ -111,7 +111,22 @@ class WitherCannonPatternTest {
         double speed = v;
         for (int t = 0; t < 200; t++) speed = (speed + a) * d;
         assertEquals(v, speed, 1e-9);
-        assertEquals(20, Math.round(16 / v), "0.8 blocks/tick: 16 blocks = 1 s");
+        assertEquals(10, Math.round(16 / v), "1.6 blocks/tick: 16 blocks = 0.5 s");
+    }
+
+    @Test void scatterKeepsCountAndLandingAreaAndDiffersEachVolley() {
+        for (WitherCannonPattern.Pattern p : WitherCannonPattern.Pattern.values()) {
+            var wave = WitherCannonPattern.Wave.of(p, 1000);
+            var shots = WitherCannonPattern.scattered(wave, new java.util.Random(1));
+            assertEquals(1000, shots.size());
+            double limit = WitherCannonPattern.landingRadius(p, 32) + 1e-6;
+            for (var s : shots) {
+                assertEquals(1, Math.sqrt(s.dx() * s.dx() + s.dy() * s.dy() + s.dz() * s.dz()), 1e-9);
+                double t = (32 + s.y()) / -s.dy();
+                assertTrue(s.y() >= 0 && Math.hypot(s.x() + s.dx() * t, s.z() + s.dz() * t) <= limit, p + " lands inside the pattern");
+            }
+            assertNotEquals(shots, WitherCannonPattern.scattered(wave, new java.util.Random(2)));
+        }
     }
 
 }

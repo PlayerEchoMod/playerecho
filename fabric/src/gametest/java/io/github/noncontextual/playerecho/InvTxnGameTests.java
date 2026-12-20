@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.input.HostFetch;
@@ -45,7 +48,7 @@ public class InvTxnGameTests {
             var server=ctx.getLevel().getServer();
             if(phase[0]==0){
                 if(tick<3)return false;
-                NullStrike.settings(leader).setCount(NullArmy.Rank.WRAITH, 1);
+                NullStrike.settings(leader).setCount(TroopFixture.WRAITH.bot, 1);
                 ctx.assertTrue(GenerationDraft.stage(leader).startsWith("已生成 1 名"),"stage Wraith");
                 phase[0]=1;return false;
             }
@@ -56,7 +59,7 @@ public class InvTxnGameTests {
             var input=BotInput.of(player);
             int used=player.getStats().getValue(Stats.ITEM_USED.get(Items.SPLASH_POTION));
             if(phase[0]==1){
-                ctx.assertTrue(NullArmy.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release Wraith");
+                ctx.assertTrue(BotSpawning.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release Wraith");
                 ctx.assertTrue(unit.habits.profile().num("inv.stepGap",-1)==0,"tier 3 draws stepGap 0");
                 for(int slot=0;slot<36;slot++)if(player.getInventory().getItem(slot).is(Items.SPLASH_POTION))player.getInventory().setItem(slot,ItemStack.EMPTY);
                 player.getInventory().setItem(16,PotionContents.createItemStack(Items.SPLASH_POTION,Potions.LONG_INVISIBILITY));
@@ -89,14 +92,14 @@ public class InvTxnGameTests {
                 if(stage[0]==0){
                     if(tick<3)return false;
                     TerrainFixture.enabled=true;
-                    NullStrike.settings(leader).setCount(NullArmy.Rank.SOLDIER, 1);
+                    NullStrike.settings(leader).setCount(TroopFixture.SOLDIER.bot, 1);
                     ctx.assertTrue(GenerationDraft.stage(leader).startsWith("已生成 1 名"),"stage one actual unit");stage[0]=1;return false;
                 }
                 var row=NullArmy.units().entrySet().stream().filter(e->leader.getUUID().equals(e.getValue().owner)).findFirst().orElse(null);
                 if(row==null)return false;
                 var actor=server.getPlayerList().getPlayer(row.getValue().id);if(actor==null)return false;
                 if(stage[0]==1){
-                    ctx.assertTrue(NullArmy.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
                     actor.getInventory().setItem(1,new ItemStack(Items.NETHERITE_PICKAXE));
@@ -194,14 +197,14 @@ public class InvTxnGameTests {
             if(phase[0]==0){
                 if(tick<3)return false;
                 ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,12.5)),0,
-                        NullArmy.Rank.SOLDIER,leader.getUUID(),false,4),"spawn a real controlled army actor");
-                name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                        TroopFixture.SOLDIER,leader.getUUID(),false,4),"spawn a real controlled army actor");
+                name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
             }
             var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
             if(actor==null||actor.tickCount<5)return false;
             var input=BotInput.of(actor);
             if(phase[0]==1){
-                if(HostFetch.of(actor).busy()||InventoryInput.inventoryOpen(actor)||InventoryInput.inventoryBusy(actor)||BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==null||!actor.onGround())return false;
+                if(HostFetch.of(actor).busy()||InventoryInput.inventoryOpen(actor)||InventoryInput.inventoryBusy(actor)||BrainProbe.of(unit).legacy("shadow",Soldier.class)==null||!actor.onGround())return false;
                 BrainSystem.remove(actor.getUUID());input.release(actor);actor.getInventory().clearContent();
                 kit.accept(actor);
                 start[0]=tick;phase[0]=2;return false;

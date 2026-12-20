@@ -577,34 +577,6 @@ public final class MoveIntent {
         return List.copyOf(windows);
     }
 
-    /** 统计（多兵合并用）：windows 总数、≥2 个发起者的窗口数、去掉 KEEP 后 ≥2 的窗口数、发起者对的计数 */
-    public static final class WindowStats {
-        public int windows, multi, multiNoKeep, active;
-        public final Map<String, Integer> pairs = new TreeMap<>(), pairsNoKeep = new TreeMap<>();
-
-        public void add(List<int[]> ws) {
-            for (int[] w : ws) {
-                windows++;
-                if (w[0] != 0) active++;
-                if (Integer.bitCount(w[0]) >= 2) {
-                    multi++;
-                    pairs(w[0], pairs);
-                }
-                if (Integer.bitCount(w[1]) >= 2) {
-                    multiNoKeep++;
-                    pairs(w[1], pairsNoKeep);
-                }
-            }
-        }
-
-        private static void pairs(int m, Map<String, Integer> into) {
-            Initiator[] all = Initiator.values();
-            for (int i = 0; i < all.length; i++)
-                for (int j = i + 1; j < all.length; j++)
-                    if ((m >> i & 1) != 0 && (m >> j & 1) != 0) into.merge(all[i] + "+" + all[j], 1, Integer::sum);
-        }
-    }
-
     // ---------------------------------------------------------------- 影子测量 b：预测 T 对实测 T
 
     /** 一段：选定时的预测 T 到实际到达（或换掉 / 超时） */

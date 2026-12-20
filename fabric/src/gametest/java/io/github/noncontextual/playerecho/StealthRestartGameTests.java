@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
@@ -66,12 +68,12 @@ public class StealthRestartGameTests {
                 LeaderArmy.nul().idlefill = false;
                 ctx.assertTrue(Staging.platform(owner) == null, "prepare staging");
                 ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                        NullArmy.Rank.SOLDIER, owner.getUUID(), true, 4), "prepare real soldier");
+                        TroopFixture.SOLDIER, owner.getUUID(), true, 4), "prepare real soldier");
                 phase[0] = 1; return;
             }
             var row = NullArmy.units().entrySet().stream().filter(e -> owner.getUUID().equals(e.getValue().owner)).findFirst().orElse(null);
             if (row == null) return;
-            ctx.assertTrue(GtFixtures.defaultTroop(row.getValue(), NullArmy.Rank.SOLDIER), "original soldier placement");
+            ctx.assertTrue(GtFixtures.defaultTroop(row.getValue(), TroopFixture.SOLDIER), "original soldier placement");
             var player = server.getPlayerList().getPlayer(row.getValue().id);
             for (var entry : EquipmentEscrow.snapshot(player)) EquipmentEscrow.get(player, entry.slot()).set(DataComponents.CUSTOM_NAME,
                     net.minecraft.network.chat.Component.literal("escrow-original-" + entry.slot()));
@@ -125,7 +127,7 @@ public class StealthRestartGameTests {
             var old = EquipmentEscrow.Data.CODEC.parse(Kits.ops(server), fixture.get("gear")).getOrThrow();
             ctx.assertTrue(player.getStringUUID().equals(fixture.get("uuid").getAsString()) && !unit.incarnation.equals(old.life()), "must reuse UUID with a genuinely new incarnation");
             ctx.assertTrue(unit.standalone() && GtFixtures.SLICEE.bot().equals(unit.spec.bot())
-                    && unit.rank == NullArmy.Rank.COMMANDER, "the replacement is the selected independent Bot");
+                    && TroopFixture.of(unit) == TroopFixture.COMMANDER, "the replacement is the selected independent Bot");
             ctx.assertTrue(!EquipmentEscrow.held(player) && EquipmentEscrow.recovery(player).size() == 1, "old gear must be archived rather than worn or lost during new Kit initialization");
             var recovered = EquipmentEscrow.recovery(player).getFirst().gear().items();
             ctx.assertTrue(recovered.size() == old.items().size(), "archive must own every old equipment stack");
@@ -164,7 +166,7 @@ public class StealthRestartGameTests {
         owner.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.EQUIPMENT_RECOVERY), 0, net.minecraft.world.inventory.ClickType.PICKUP, owner);
         ctx.assertTrue(owner.containerMenu instanceof LeaderChoices, "recovery control must open actual role choices");
         // stance_v3 §10：点角色只打勾，最后一格「回收」才回收、回主面板
-        owner.containerMenu.clicked(0, 0, net.minecraft.world.inventory.ClickType.PICKUP, owner);
+        owner.containerMenu.clicked(GtFixtures.choice(owner, 0), 0, net.minecraft.world.inventory.ClickType.PICKUP, owner);
         owner.containerMenu.clicked(PanelClick.CONFIRM, 0, net.minecraft.world.inventory.ClickType.PICKUP, owner);
         ctx.assertTrue(EquipmentEscrow.recovery(player).isEmpty(), "explicit recovery may fill an existing box without creating one");
         var packed = player.getInventory().getItem(35);

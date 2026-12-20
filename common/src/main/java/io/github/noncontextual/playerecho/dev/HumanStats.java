@@ -7,6 +7,8 @@ import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.world.TeamCache;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Mouse;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.unit.MaceKit;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -199,7 +201,7 @@ public final class HumanStats {
         return i;
     }
 
-    /** BotInput.click 里、p.attack 之前；返回出手前服务端疾跑且蓄力 > 0.9（afterAttack 用） */
+    /** Mouse.click 里、p.attack 之前；返回出手前服务端疾跑且蓄力 > 0.9（afterAttack 用） */
     public static boolean beforeAttack(ServerPlayer p, Entity e) {
         Unit u = unit(p);
         if (u == null) return false;
@@ -256,7 +258,7 @@ public final class HumanStats {
         u.pendingSprintHit = t;
     }
 
-    /** 甩准星出手（BotInput.click 的 flick 分支，结算前）：服务端 yaw 与"我 → 目标"方位的夹角 = 击退方向偏了多少 */
+    /** 甩准星出手（Mouse.click 的 flick 分支，结算前）：服务端 yaw 与"我 → 目标"方位的夹角 = 击退方向偏了多少 */
     public static void flick(ServerPlayer p, Entity e) {
         Unit u = unit(p);
         if (u == null) return;
@@ -273,7 +275,7 @@ public final class HumanStats {
         u.swings++;
     }
 
-    /** BotInput.head 动作执行前、移动之前：本 tick 的空格；bySkill = 这次空格由 JumpReset 发出，outcome 是它的抽签结果 */
+    /** InputTick.head 动作执行前、移动之前：本 tick 的空格；bySkill = 这次空格由 JumpReset 发出，outcome 是它的抽签结果 */
     public static void headBeforeActions(ServerPlayer p, boolean jump, boolean bySkill, JumpReset.Outcome outcome) {
         Unit u = unit(p);
         if (u == null) return;
@@ -343,7 +345,7 @@ public final class HumanStats {
         }
     }
 
-    /** BotInput.afterTick（playerTick TAIL，本 tick 移动之后）：受击后第 5 次移动结算击退位移 */
+    /** InputTick.afterTick（playerTick TAIL，本 tick 移动之后）：受击后第 5 次移动结算击退位移 */
     public static void afterMove(ServerPlayer p) {
         Unit u = unit(p);
         if (u == null || u.kbMoves < 0 || ++u.kbMoves < 5) return;
@@ -428,7 +430,7 @@ public final class HumanStats {
                 health, absorption, Math.round(e * 10) / 10.0, Math.round(x * 10) / 10.0, u.sawH, u.sawE, apples);
     }
 
-    /** BotInput.head 动作执行后：主手换了物品 = 攻击冷却清零 */
+    /** InputTick.head 动作执行后：主手换了物品 = 攻击冷却清零 */
     public static void headAfterActions(ServerPlayer p, String mainItem) {
         Unit u = unit(p);
         if (u == null) return;
@@ -537,16 +539,6 @@ public final class HumanStats {
         int n = hist.values().stream().mapToInt(Integer::intValue).sum(), c = 0;
         for (Map.Entry<Integer, Integer> e : hist.entrySet()) if ((c += e.getValue()) >= q * n && n > 0) return e.getKey();
         return -1;
-    }
-
-    /** GameTest 读：这名兵疾跑击退命中后到服务端再疾跑的 tick 数直方图（AC-C5-2 的口径，HumanStats.end 记）；不在统计里为 null */
-    public static int[] resprintHistogram(java.util.UUID id) {
-        Unit u = UNITS.get(id);
-        return u == null ? null : u.resprint.clone();
-    }
-
-    public static int resprintMedian(int[] hist) {
-        return median(hist);
     }
 
     private static int median(int[] hist) {
@@ -821,5 +813,15 @@ public final class HumanStats {
         lines.add(String.format(Locale.ROOT, "[heal] TOTAL starts heal=%d feed=%d | heal start health med=%d hist=%s | fin/drop/broken/stuck=%d/%d/%d/%d dropBad=%d"
                         + " | healEpisodes in=%d bad=%d out=%d bad=%d | eatMove%s",
                 starts[0], starts[1], median(hp), Arrays.toString(hp), out[0], out[1], out[2], out[3], dropBad, in, inBad, outN, outBad, mv));
+    }
+
+    /** 场景测试读：疾跑击退命中后到服务端再疾跑的 tick 数直方图；不在统计里为 null */
+    public static int[] resprintHistogram(java.util.UUID id) {
+        Unit u = UNITS.get(id);
+        return u == null ? null : u.resprint.clone();
+    }
+
+    public static int resprintMedian(int[] hist) {
+        return median(hist);
     }
 }

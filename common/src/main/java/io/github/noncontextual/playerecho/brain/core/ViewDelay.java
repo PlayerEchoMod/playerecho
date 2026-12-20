@@ -10,6 +10,8 @@ public final class ViewDelay {
     private final Dist simple;
     private final int resample;
     private int d = -1;
+    /** 完全体：只剩传输与插值，没有 r_simple */
+    public boolean instant;
     private long nextAt, last = Long.MIN_VALUE;
 
     public ViewDelay(int base, Dist simple, int resample) {
@@ -20,7 +22,10 @@ public final class ViewDelay {
 
     /** 本 tick 读哪一帧（每 tick 调一次） */
     public long frame(long tick, Rng rng) {
-        if (d < 0 || tick >= nextAt) {
+        if (instant) {
+            d = base;
+            nextAt = tick;
+        } else if (d < 0 || tick >= nextAt) {
             d = base + (int) Math.max(0, Math.round(simple.sample(rng)));
             nextAt = tick + resample;
         }

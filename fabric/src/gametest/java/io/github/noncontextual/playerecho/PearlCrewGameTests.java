@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
@@ -10,6 +12,7 @@ import io.github.noncontextual.playerecho.army.ArmyTeams;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.army.NullCrew;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
@@ -54,7 +57,7 @@ public class PearlCrewGameTests {
         String refusal = Staging.platform(leader);
         ctx.assertTrue(refusal == null, "prepare standby: " + refusal);
         for (int i = 0; i < n; i++) ctx.assertTrue(GtFixtures.troop(Staging.world(leader.level()), Staging.nextCell(leader), 0,
-                NullArmy.Rank.SOLDIER, leader.getUUID(), true, squad), "stage a soldier into squad " + squad);
+                TroopFixture.SOLDIER, leader.getUUID(), true, squad), "stage a soldier into squad " + squad);
     }
 
     private static boolean held(BotUnit unit) { return BrainProbe.of(unit).legacy("command.held()", Boolean.class); }
@@ -183,7 +186,7 @@ public class PearlCrewGameTests {
                 JsonObject legacy = new JsonObject();
                 legacy.addProperty("owner", player.getStringUUID()); legacy.addProperty("state", "bound");
                 var members = new com.google.gson.JsonArray(); var m = new JsonObject();
-                m.addProperty("name", busy); m.addProperty("life", NullArmy.life(busy)); members.add(m);
+                m.addProperty("name", busy); m.addProperty("life", StagedBots.life(busy)); members.add(m);
                 legacy.add("members", members);
                 WorldState.root().getAsJsonObject(DeploymentClaims.PEARL_KEY).add("gt-legacy-fixture", legacy);
                 DeploymentReservations.invalidate();

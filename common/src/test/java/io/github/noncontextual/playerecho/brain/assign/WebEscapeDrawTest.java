@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 脱网三选一的每兵习惯（0.8.6 第 6 项）：整条出兵链末尾追加 webEscape.*，之前的抽值逐项不变；同一兵种子不变时抽值不变 */
+/** 脱网脱网做法的每兵习惯（0.8.6 第 6 项）：整条出兵链末尾追加 webEscape.*，之前的抽值逐项不变；同一兵种子不变时抽值不变 */
 class WebEscapeDrawTest {
     @Test
     void appendsOnlyItsOwnKeys() {

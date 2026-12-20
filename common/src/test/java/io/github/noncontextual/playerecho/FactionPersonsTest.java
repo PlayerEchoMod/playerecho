@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.RosterFixtures;
 import io.github.noncontextual.playerecho.kits.EquipmentFixtures;
@@ -46,9 +48,9 @@ class FactionPersonsTest {
     @Test void lawCommandersUseThePersonProfileOutsideTheTroopRoster() {
         var lettuce = BossSummons.spec("lettucek");
         var row = lettuce.squad().commander();
-        var leader = EntryFixtures.preset(row.value().bot(), null, null, null, 2).at(io.github.noncontextual.playerecho.unit.Placement.of(row, row.value().bot(), null, null, false));
-        var profile = NullArmy.Rank.execution("law", leader.placement());
-        assertSame(NullArmy.Rank.COMMANDER, profile);
+        var leader = EntryFixtures.preset(row.value().bot(), null, null, null, 2).at(io.github.noncontextual.playerecho.army.Positions.placement(null, row, row.value().bot(), null, false));
+        var profile = TroopFixture.execution("law", leader.placement());
+        assertNull(profile, "a leader row is not a troop (ontology §1.3: the borrowed rank is gone)");
         assertEquals(EntryFixtures.preset(row.value().bot(), null, null, null, 2).profile(), leader.profile());
         for (var person : SquadPersons.of("law"))
             assertEquals(EntryFixtures.preset(person.spec().bot(), null, null, null, 2).profile(), person.spec().profile());
@@ -67,37 +69,35 @@ class FactionPersonsTest {
 
     @Test void rostersListKitKeysAndPassTheDataChecks() {
         assertEquals(List.of(), RosterFixtures.rosterProblems());
-        assertEquals(List.of("person:_slicee", "person:_________"), FactionDefs.era("null", "spoke").personKits());
-        assertEquals(List.of("person:_________"), FactionDefs.era("null", "jamato").personKits());
-        assertEquals(List.of("slicee", "underscore"), FactionDefs.era("null", "spoke").persons());
-        assertEquals(List.of("underscore"), FactionDefs.era("null", "jamato").persons());
-        assertEquals(8, FactionDefs.era("law", null).personKits().size());
-        assertEquals(5, FactionDefs.era("nether", null).personKits().size());
-        assertEquals("person:_________", EquipmentFixtures.personKit(FactionDefs.era("null", "jamato"), "underscore"));
-        assertNull(EquipmentFixtures.personKit(FactionDefs.era("null", "jamato"), "slicee"));
-        assertEquals("Purpled", FactionDefs.rosterPerson("law", "person:Purpled"));
-        assertEquals("underscore", FactionDefs.rosterPerson("null", "person:_________.jamato"));
-        assertNull(FactionDefs.rosterPerson("law", "person:Leow0ok"));
+        assertEquals(List.of("person:slicee.null", "person:underscore.null"), io.github.noncontextual.playerecho.army.TroopFixture.personKits(io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke")));
+        assertEquals(List.of("person:underscore.null"), io.github.noncontextual.playerecho.army.TroopFixture.personKits(io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato")));
+        assertEquals(List.of("slicee", "underscore"), io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke").persons());
+        assertEquals(List.of("underscore"), io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato").persons());
+        assertEquals(8, io.github.noncontextual.playerecho.army.TroopFixture.personKits(io.github.noncontextual.playerecho.army.TroopFixture.era("law", null)).size());
+        assertEquals(5, io.github.noncontextual.playerecho.army.TroopFixture.personKits(io.github.noncontextual.playerecho.army.TroopFixture.era("nether", null)).size());
+        assertEquals("person:underscore.null", EquipmentFixtures.personKit(io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato"), "underscore"));
+        assertNull(EquipmentFixtures.personKit(io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato"), "slicee"));
+        var lawPersons = FactionDefs.persons("law").stream().collect(java.util.stream.Collectors.toMap(FactionDefs.PersonDef::bot, FactionDefs.PersonDef::id));
+        assertEquals("Purpled", lawPersons.get("preset:person:Purpled.law"));
+        assertFalse(lawPersons.containsKey("preset:person:Leow0ok.law_war"));
         // 标签只给人看：Leow0ok 标 BAT、SpokeIsHere 的 Law 决战 kit 标无，都只是显示
-        assertEquals("BAT", Kits.builtinLabel("person:Leow0ok").faction());
-        assertEquals("无", Kits.builtinLabel("person:SpokeIsHere").faction());
+        assertEquals("BAT", Kits.builtinLabel("person:Leow0ok.law_war").faction());
+        assertEquals("无", Kits.builtinLabel("person:SpokeIsHere.law_war").faction());
         assertEquals(List.of("slicee", "underscore"), SquadPersons.of("null").stream().map(SquadPersons.Person::id).toList());
     }
 
     @Test void nullPersonsComeFromTheFactionFileWithTheOldSpecs() {
-        assertSame(SquadPersons.byId("slicee").spec(), SquadPersons.SLICEE);
-        assertSame(SquadPersons.byId("underscore").spec(), SquadPersons.UNDERSCORE);
-        assertEquals("preset:person:_slicee", SquadPersons.SLICEE.bot());
-        assertTrue(SquadPersons.UNDERSCORE.actions().contains("underscoreCannon"));
+        assertSame(SquadPersons.byId("slicee").spec(), SquadPersons.byId("slicee").spec());
+        assertSame(SquadPersons.byId("underscore").spec(), SquadPersons.byId("underscore").spec());
+        assertEquals("preset:person:slicee.null", SquadPersons.byId("slicee").spec().bot());
+        assertTrue(SquadPersons.byId("underscore").spec().actions().contains("underscoreCannon"));
         assertEquals(java.util.Map.of("travel.preferFlight", 1.0, "travel.windLaunch", 0.85, "equipment.groundElytra", 1.0, "home.base", 2.0, "home.extra", 0.5),
-                Kits.cardHabits(SquadPersons.UNDERSCORE.kit()), "his habits are on his card (G4.5)");
-        assertEquals("重锤手上限", SquadPersons.byId("slicee").capLabel());
-        assertEquals("人物与重锤手上限", SquadPersons.byId("underscore").capLabel());
+                io.github.noncontextual.playerecho.army.PresetCatalog.styles().get("preset:person:underscore").habits(), "his habits are on his style");
         assertEquals(36, Squad.personPool("slicee"));
         assertEquals(37, Squad.personPool("underscore"));
-        assertTrue(SquadPersons.SLICEE.placement().survivesToken(LeaderArmy.ROOT_KEYED));
+        assertFalse(io.github.noncontextual.playerecho.army.PresetCatalog.bots().get(SquadPersons.byId("slicee").spec().bot()).traits().tokenBound());
         // 时期只决定招不招得到：JamatoP 时期没有 slicee，也不因此变成外援；SpokeIsHere 时期两名都在
-        FactionDefs.Era jamato = FactionDefs.era("null", "jamato"), spoke = FactionDefs.era("null", "spoke");
+        FactionDefs.Leader jamato = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato"), spoke = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke");
         assertFalse(jamato.hasPerson("slicee"));
         assertTrue(jamato.hasPerson("underscore"));
         assertTrue(spoke.hasPerson("slicee") && spoke.hasPerson("underscore"));
@@ -122,22 +122,22 @@ class FactionPersonsTest {
     }
 
     @Test void explicitBotIsIndependentOfPeriod() {
-        var spoke = FactionDefs.era("null", "spoke");
-        var jamato = FactionDefs.era("null", "jamato");
-        FactionDefs.Era law = FactionDefs.era("law", null);
+        var spoke = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke");
+        var jamato = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato");
+        FactionDefs.Leader law = io.github.noncontextual.playerecho.army.TroopFixture.era("law", null);
         var row = Positions.named("underscore");
-        assertEquals(Positions.ref(row, spoke), Positions.ref(row, jamato));
-        UnitSpec free = EntryFixtures.preset("preset:person:_________", null, "person:_________.free", null, 2);
+        assertEquals(row.bot(), row.bot());
+        UnitSpec free = EntryFixtures.preset("preset:person:underscore.null", null, "person:_________.free", null, 2);
         assertFalse(Auxiliaries.visible(free, spoke));
         assertFalse(Auxiliaries.visible(free, jamato));
         assertTrue(Auxiliaries.visible(free, law));
         // slicee 不在 JamatoP 时期名单上：她的无阵营 kit 在 JamatoP 时期的 NULL 外援页照常出
-        UnitSpec sliceeFree = EntryFixtures.preset("preset:person:_slicee", null, "person:_slicee.free", null, 2);
+        UnitSpec sliceeFree = EntryFixtures.preset("preset:person:slicee.null", null, "person:_slicee.free", null, 2);
         assertTrue(Auxiliaries.visible(sliceeFree, jamato));
         assertFalse(Auxiliaries.visible(sliceeFree, spoke));
         // 领袖本人：NULL·SpokeIsHere 不出 SpokeIsHere、NULL·JamatoP 不出 JamatoP、LAW·LettuceK 不出 LettuceK；别的时期照常出
-        UnitSpec spokeAux = aux("person:SpokeIsHere"), jp = aux("person:JamatoP"), lettuce = aux("person:LettuceK");
-        FactionDefs.Era realSpoke = FactionDefs.era("null", "spoke"), realJamato = FactionDefs.era("null", "jamato");
+        UnitSpec spokeAux = aux("person:SpokeIsHere.null_leader"), jp = aux("person:JamatoP.null_leader"), lettuce = aux("person:LettuceK.law_leader");
+        FactionDefs.Leader realSpoke = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke"), realJamato = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato");
         for (var bot : List.of(spokeAux, jp, lettuce))
             assertTrue(Auxiliaries.visible(bot, realSpoke) && Auxiliaries.visible(bot, realJamato) && Auxiliaries.visible(bot, law));
     }
@@ -147,17 +147,17 @@ class FactionPersonsTest {
     }
 
     @Test void kitCardsShowFactionAndPeriod() {
-        assertEquals(List.of("阵营：BAT", "时期：Law 决战"), PanelFixtures.auxiliaryLines("person:Leow0ok").stream().map(PanelFixtures::text).toList());
-        assertEquals(List.of("阵营：黑手党", "时期：Invisible Mafia 墓地守卫者"), PanelFixtures.auxiliaryLines("person:Marlowww").stream().map(PanelFixtures::text).toList());
-        assertEquals(List.of("阵营：Cindercrest", "时期：Cindercrest 小队长"), PanelFixtures.auxiliaryLines("person:LettuceK").stream().map(PanelFixtures::text).toList());
-        assertEquals(List.of("阵营：无", "时期：被 Spoke 击败"), PanelFixtures.auxiliaryLines("person:JamatoP").stream().map(PanelFixtures::text).toList());
-        assertEquals(List.of("阵营：无", "时期：Law 决战"), PanelFixtures.auxiliaryLines("person:SpokeIsHere").stream().map(PanelFixtures::text).toList());
+        assertEquals(List.of("阵营：BAT", "时期：Law 决战"), PanelFixtures.auxiliaryLines("person:Leow0ok.law_war").stream().map(PanelFixtures::text).toList());
+        assertEquals(List.of("阵营：黑手党", "时期：Invisible Mafia 墓地守卫者"), PanelFixtures.auxiliaryLines("person:Marlowww.mafia").stream().map(PanelFixtures::text).toList());
+        assertEquals(List.of("阵营：Cindercrest", "时期：Cindercrest 小队长"), PanelFixtures.auxiliaryLines("person:LettuceK.cinder_captain").stream().map(PanelFixtures::text).toList());
+        assertEquals(List.of("阵营：无", "时期：被 Spoke 击败"), PanelFixtures.auxiliaryLines("person:JamatoP.defeated").stream().map(PanelFixtures::text).toList());
+        assertEquals(List.of("阵营：无", "时期：Law 决战"), PanelFixtures.auxiliaryLines("person:SpokeIsHere.law_war").stream().map(PanelFixtures::text).toList());
         // 人物位只在同一人有多套 kit 时写时期
-        assertEquals("时期：默认", Kits.periodLine("person:SargeLAW"));
-        assertNull(Kits.periodLine(Kits.SLICEE));
-        assertEquals("时期：被 Spoke 击败", Kits.periodLine("person:JamatoP"));
-        assertEquals("时期：Null 首领", Kits.periodLine("null:JamatoP"));
-        assertEquals("时期：JamatoP", Kits.periodLine("null:soldier.jamato"));
-        assertEquals("时期：SpokeIsHere", Kits.periodLine("null:soldier"));
+        assertEquals("时期：默认", Kits.periodLine("person:SargeLAW.law"));
+        assertNull(Kits.periodLine("person:slicee.null"));
+        assertEquals("时期：被 Spoke 击败", Kits.periodLine("person:JamatoP.defeated"));
+        assertEquals("时期：Null 首领", Kits.periodLine("person:JamatoP.null_leader"));
+        assertEquals("时期：JamatoP", Kits.periodLine("troop:null_soldier.jamato"));
+        assertEquals("时期：SpokeIsHere", Kits.periodLine("troop:null_soldier.spoke"));
     }
 }

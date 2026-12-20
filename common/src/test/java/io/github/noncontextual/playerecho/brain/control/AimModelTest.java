@@ -13,6 +13,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** AC-B1-11：AimModel 的确定性、量化、主运动时长与峰值、1 tick 到位率、收敛（docs/SKILLS.md §3.7.3） */
 class AimModelTest {
+    /** 完全体一 tick 转到位，之后不漂 */
+    @org.junit.jupiter.api.Test void thePerfectBodySnapsAndHolds() {
+        AimModel m = new AimModel(tier(3, 1, 0.12).perfect(), Rng.seeded(7));
+        assertTrue(m.perfect());
+        for (float[] to : new float[][]{{170, 80}, {-95, -60}, {-92, -58}, {-92, -58}}) {
+            float[] at = m.step(0, 0, to[0], to[1], 3, false);
+            assertEquals(to[0], at[0], 0.13);assertEquals(to[1], at[1], 0.13);
+        }
+    }
+
     /** aim.json 档 1–3（base：w 10、over 0.06、ouTheta 0.15、trackGain 0.6、throwDeg 10） */
     static AimModel.Params tier(int t, double speed, double quantum) {
         return switch (t) {

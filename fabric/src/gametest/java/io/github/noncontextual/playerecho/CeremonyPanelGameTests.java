@@ -9,7 +9,7 @@ import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StanceFlow;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadScope;
@@ -91,7 +91,7 @@ public class CeremonyPanelGameTests {
         LeaderPanelGameTests.run(ctx, "gt_cer_panel", (owner, tick) -> {
             if (tick < 3) return false;
             var army = LeaderArmy.nul();
-            String saved = army.json().toString();
+            String saved = army.file.json().toString();
             String oldPick = NullStrike.settings(owner).ceremonySquads, oldAction = NullStrike.settings(owner).actionSquads;
             try {
                 java.util.Arrays.fill(army.ceremonies, Ceremony.DEFAULT);
@@ -194,7 +194,7 @@ public class CeremonyPanelGameTests {
                 GtFixtures.click(owner, SquadPanel.CONFIRM, 0);
                 List<String> sent = new ArrayList<>(GtEvents.LOG);
                 GtEvents.logging = false;
-                ctx.assertTrue(sent.size() == 1 && sent.get(0).startsWith("null ceremony posture " + LeaderDispatcher.squadsToken(POOL) + " ")
+                ctx.assertTrue(sent.size() == 1 && sent.get(0).startsWith("null ceremony posture " + SquadSelectors.squadsToken(POOL) + " ")
                         && sent.get(0).contains(" off shield") && sent.get(0).contains(" right hold") && sent.get(0).contains(" armor off") && !sent.get(0).contains(" main "),
                         "one ceremony posture with only the changed sub-properties: " + sent);
                 ctx.assertTrue(on(owner, StrikePanel.View.MAIN) && StrikeOrderPage.flow(owner) == null, "应用到编队 returns to the main panel and ends the flow (§10)");
@@ -231,7 +231,7 @@ public class CeremonyPanelGameTests {
                 soldierPool(ctx, owner);
                 sent = new ArrayList<>(GtEvents.LOG);
                 GtEvents.logging = false;
-                ctx.assertTrue(sent.equals(List.of("null stance ceasefire @" + LeaderDispatcher.selector(LeaderArmy.ROOT_KEYED, POOL))), "only the changed 交战姿态 is sent: " + sent);
+                ctx.assertTrue(sent.equals(List.of("null stance ceasefire @" + SquadSelectors.selector(LeaderArmy.ROOT_KEYED, POOL))), "only the changed 交战姿态 is sent: " + sent);
                 ctx.assertTrue(army.squads[Squad.POOL_SOLDIER].state.stance().equals("ceasefire") && army.squads[1].state.stance().equals("active") && on(owner, StrikePanel.View.MAIN),
                         "停火 for the picked squad only, back on the main panel");
                 // 预设（作者 11-08 晚）：列表页点「一键预设」→ 选编队页 → 应用到编队 → 主面板，记住选择；返回 = 回预设页
@@ -287,7 +287,7 @@ public class CeremonyPanelGameTests {
                 return true;
             } finally {
                 GtEvents.logging = false;
-                army.read(com.google.gson.JsonParser.parseString(saved).getAsJsonObject());
+                army.file.read(com.google.gson.JsonParser.parseString(saved).getAsJsonObject());
                 NullStrike.settings(owner).ceremonySquads = oldPick;
                 NullStrike.settings(owner).actionSquads = oldAction;
                 WorldState.save();

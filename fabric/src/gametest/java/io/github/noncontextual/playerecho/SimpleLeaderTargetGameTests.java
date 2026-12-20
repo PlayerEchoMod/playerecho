@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.brain.core.SimpleTargetPolicy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -50,7 +51,7 @@ public class SimpleLeaderTargetGameTests {
             ctx.assertTrue(actor!=null&&actor.isAlive(),"actual soldier body must remain alive");
             ctx.assertTrue(tick<760,"leader-event fixture timeout phase="+phase[0]);
             if(phase[0]==0){
-                var receipt=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","hold",
+                var receipt=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","area",
                         SoldierGameTests.plain(actor.getX()),SoldierGameTests.plain(actor.getY()),SoldierGameTests.plain(actor.getZ())).at("all"));
                 ctx.assertTrue(receipt.ok(),"actual stationary task accepted");
                 var totem=leader.getMainHandItem().copy();leader.setItemInHand(InteractionHand.OFF_HAND,totem);leader.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.NETHERITE_SWORD));
@@ -66,7 +67,7 @@ public class SimpleLeaderTargetGameTests {
                         "remote attacker must be hidden from soldier while actual leader and its close melee attack remain visible/reachable");
                 float hp=leader.getHealth();
                 ctx.assertTrue(remote[0].doHurtTarget(world,leader)&&leader.getHealth()<hp,"actual nearby Husk melee must damage leader");
-                ctx.assertTrue(!unit.sawRecently(true,remote[0].getId(),server.getTickCount()),"incoming leader damage must not fan out a remote attacker prior");
+                ctx.assertTrue(!unit.calloutAnswer.sawRecently(true,remote[0].getId(),server.getTickCount()),"incoming leader damage must not fan out a remote attacker prior");
                 phase[0]=2;mark[0]=tick.intValue();return false;
             }
             if(phase[0]==2){
@@ -90,9 +91,9 @@ public class SimpleLeaderTargetGameTests {
                 var cow=ctx.spawn(EntityType.COW,ctx.relativeVec(lead.add(0,0,1.5)));cow.setNoAi(true);cow.setSilent(true);friend[0]=cow;
                 var team=actor.getTeam();ctx.assertTrue(team!=null&&leader.isAlliedTo(actor),"real owner team is required for friendly negative control");
                 server.getScoreboard().addPlayerToTeam(cow.getScoreboardName(),team);
-                ctx.assertTrue(leader.isAlliedTo(cow)&&!BotUnit.enemyOf(actor,cow),"friendly fixture must actually be illegal to target");
+                ctx.assertTrue(leader.isAlliedTo(cow)&&!CalloutAnswer.enemyOf(actor,cow),"friendly fixture must actually be illegal to target");
                 strike(ctx,leader,cow,false);
-                ctx.assertTrue(!unit.sawRecently(false,cow.getId(),server.getTickCount()),"friendly leader strike cannot produce a target event");
+                ctx.assertTrue(!unit.calloutAnswer.sawRecently(false,cow.getId(),server.getTickCount()),"friendly leader strike cannot produce a target event");
                 server.getScoreboard().removePlayerFromTeam(cow.getScoreboardName(),team);cow.discard();phase[0]=5;mark[0]=tick.intValue();return false;
             }
             if(phase[0]==5){
@@ -100,9 +101,9 @@ public class SimpleLeaderTargetGameTests {
                 var at=actor.position();var lead=at.add(6,0,2);
                 leader.teleportTo(world,lead.x,lead.y,lead.z,Set.of(),90,0,false);
                 a[0]=dummy(ctx,at.add(6,0,0));screen(ctx,at,a[0].position(),wall);
-                ctx.assertTrue(actor.hasLineOfSight(leader)&&!actor.hasLineOfSight(a[0])&&BotUnit.enemyOf(actor,a[0]),"actual witnessed leader attack can still have a wall-hidden legal enemy");
+                ctx.assertTrue(actor.hasLineOfSight(leader)&&!actor.hasLineOfSight(a[0])&&CalloutAnswer.enemyOf(actor,a[0]),"actual witnessed leader attack can still have a wall-hidden legal enemy");
                 ctx.assertTrue(unit.target==null,"leader acquisition starts with no retained target");strike(ctx,leader,a[0],true);
-                ctx.assertTrue(unit.sawRecently(false,a[0].getId(),server.getTickCount()),"real leader hit must produce the observed active-attack event");
+                ctx.assertTrue(unit.calloutAnswer.sawRecently(false,a[0].getId(),server.getTickCount()),"real leader hit must produce the observed active-attack event");
                 phase[0]=6;mark[0]=tick.intValue();return false;
             }
             if(phase[0]==6){
@@ -114,7 +115,7 @@ public class SimpleLeaderTargetGameTests {
                 if(unit.target!=a[0]){ctx.assertTrue(tick-mark[0]<60,"visible legal leader target was not adopted");return false;}
                 ctx.assertTrue(unit.targeting.lastAcquiredSource()==SimpleTargetPolicy.Source.LEADER,"no-target bot must adopt A through active leader attack source");
                 acquired[0]=unit.targeting.lastAcquiredTick();b[0]=dummy(ctx,leader.position().add(1.5,0,0));strike(ctx,leader,b[0],true);
-                ctx.assertTrue(unit.sawRecently(false,b[0].getId(),server.getTickCount()),"new actual leader hit B must be recorded");phase[0]=8;mark[0]=tick.intValue();return false;
+                ctx.assertTrue(unit.calloutAnswer.sawRecently(false,b[0].getId(),server.getTickCount()),"new actual leader hit B must be recorded");phase[0]=8;mark[0]=tick.intValue();return false;
             }
             ctx.assertTrue(unit.target==a[0]&&unit.targeting.source()==SimpleTargetPolicy.Source.RETAINED,"valid previous A must beat new leader attack B");
             ctx.assertTrue(unit.targeting.lastAcquiredTick()==acquired[0],"retaining A cannot fabricate another acquisition time");

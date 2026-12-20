@@ -157,7 +157,7 @@ public sealed interface Dist {
     }
 
     /** Marsaglia–Tsang，shape ≥ 1 */
-    private static double gamma(double shape, Rng rng) {
+    static double gamma(double shape, Rng rng) {
         double d = shape - 1.0 / 3, c = 1 / Math.sqrt(9 * d);
         while (true) {
             double x = rng.nextGaussian(), v = 1 + c * x;

@@ -5,12 +5,14 @@
 army/GenerationDraft.java	jvm-constant	启动注入的 Dev 编成召唤接口（generation_1206 G5d）。
 army/LeaderOrderSpec.java	jvm-constant,test-only	leader_orders.json 内置规则，测试通过夹具替换并复原。
 army/ListenerCount.java	jvm-constant,per-run-diagnostics	监听器开关从 JVM 读取；broken 是本次进程的诊断熔断。
+army/NameRules.java	jvm-constant	昵称规则表 JSON 的只读缓存。
 army/PerfNoAdvancements.java	jvm-constant	原版进度监听性能对照，JVM 启动默认值。
 army/PerfNoTrack.java	jvm-constant	实体追踪和定位栏性能对照，JVM 启动默认值。
-army/NameRules.java	jvm-constant	昵称规则表 JSON 的只读缓存。
 army/SmpNames.java	jvm-constant	内置姓名权重 JSON 的只读缓存。
 army/Squad.java	jvm-constant	池表纯函数读取启动时固定的兵种与人物索引；不持有世界对象。
+army/TokenItems.java	jvm-constant	启动注入的 Bot 死亡事件下游（门技能按死亡事件记剩余，ontology §9.1）。
 brain/Brain.java	per-run-diagnostics,test-only	同步诊断主体 ticking 在 finally 清；生产日志由 debug 装配，故障和治疗探针由测试持有。
+brain/BrainFetch.java	per-run-diagnostics	取物日志出口 fetchLog，由 debug 装配。
 brain/SkillClaims.java	jvm-constant	技能声明、占用和优先级索引由静态初始化构建。
 brain/assign/TierFrac.java	test-only	档位抽样的测试模式。
 brain/assign/UnitDraw.java	test-only	最佳 Bot 测试夹具。
@@ -36,14 +38,16 @@ brain/core/Crowd.java	jvm-constant,test-only	拥挤缩放启动默认；对照�
 brain/core/Dbg.java	jvm-constant,per-run-diagnostics	启动层注入的诊断接口长期持有；diag 由诊断开关控制。
 brain/core/HotbarCensus.java	per-run-diagnostics	debug 类别 hotbar 的每兵快捷栏普查（hotbar_lru_1207 §5），类别关时不进来；current 是正在跑技能的兵名。
 brain/core/Hypot.java	jvm-constant	距离算术的 JVM 性能对照。
-brain/core/NeedLayer.java	jvm-constant	内置需求表的惰性只读缓存、需求枚举与参数路径。
 brain/core/ItemCategories.java	jvm-constant	物品类别表 JSON 的只读缓存。
+brain/core/NeedLayer.java	jvm-constant	内置需求表的惰性只读缓存、需求枚举与参数路径。
 brain/core/NeedTransitions.java	jvm-constant	内置需求转换规则的惰性只读缓存。
 brain/core/Prof.java	jvm-constant,per-run-diagnostics	计数键缓存只由固定段生成；计数、采样钩子和暂存标签归剖析会话。
 brain/core/Situations.java	jvm-constant	情境位号和谓词表在启动时装配；拾取谓词经注入实时取注册表。
+brain/data/ResolvedProfile.java	jvm-constant	参数路径到编号的只增表，路径来自数据键，与世界无关。
 brain/mech/ItemCaps.java	jvm-constant	令牌和物品说明的启动注入函数、物品类别表的 TagKey 缓存。
 brain/perception/SnapshotBuilder.java	jvm-constant,per-run-diagnostics	启动注入的输入事实接口与原版物品注册名纯缓存；盾牌调试回调由日志会话安装。
 brain/skill/Proficiency.java	jvm-constant	技能到原子熟练度标签的固定映射。
+brain/skill/TierLerp.java	jvm-constant	原子名到等级键的拼接缓存，与世界无关。
 brain/skill/command/CommandCommon.java	test-only	命令技能分支的测试跟踪回调。
 brain/skill/escape/SprintKnockbackGap.java	per-run-diagnostics	通用 debug 安装的后撤击退日志回调。
 brain/skill/idle/ComposeDrive.java	jvm-constant,test-only	步态偏移表；步态切换和队列探针用于行为对照。
@@ -70,9 +74,7 @@ input/HotbarAudit.java	per-run-diagnostics	热键栏调试日志接通用 input 
 input/InputGuard.java	jvm-constant,test-only	输入保护的启动回退初值；只在对照中改写。
 input/LedgeGuard.java	jvm-constant,per-run-diagnostics	台沿策略和惯性常量；失足、起飞和拦截计数由诊断采样。
 input/MenuGuard.java	test-only	未知菜单方块的测试谓词。
-kits/KitEras.java	jvm-constant	jar 中 kit_eras.json 的家族和时期只读缓存。
 kits/KitRandom.java	jvm-constant	kit 随机化默认表 JSON 的只读缓存。
-kits/NullKits.java	jvm-constant	jar 中 kit_null.json 的默认装备只读缓存。
 move/FlightSpace.java	per-run-diagnostics	飞行净空构建和回退的测量计数，不保留世界引用。
 move/SwimControl.java	jvm-constant,per-run-diagnostics	启动注入游泳控制器查询；drownEvents 是诊断反射次数。
 move/TravelIntent.java	jvm-constant	启动注入的自家门查询接口（gate_network_1210 §3）。

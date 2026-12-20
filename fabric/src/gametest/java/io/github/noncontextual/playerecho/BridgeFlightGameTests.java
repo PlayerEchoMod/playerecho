@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.move.FlightRoutes;
@@ -45,11 +48,11 @@ public class BridgeFlightGameTests {
         boolean oldTerrain = LeaderArmy.nul().terrain;
         Long oldSeed = BotUnit.testSeed;
         JsonElement oldOverride = WorldState.root().has(KitStore.KEY) ? WorldState.root().get(KitStore.KEY).deepCopy() : null;
-        JsonElement oldEra = WorldState.root().has(LeaderArmy.ERA_KEY) ? WorldState.root().get(LeaderArmy.ERA_KEY).deepCopy() : null;
+        JsonElement oldEra = WorldState.root().has(LeaderArmy.PRESET_KEY) ? WorldState.root().get(LeaderArmy.PRESET_KEY).deepCopy() : null;
         Runnable restore = () -> {
             LeaderArmy.nul().terrain = oldTerrain; BotUnit.testSeed = oldSeed;
             if (oldOverride == null) WorldState.root().remove(KitStore.KEY); else WorldState.root().add(KitStore.KEY, oldOverride);
-            if (oldEra == null) WorldState.root().remove(LeaderArmy.ERA_KEY); else WorldState.root().add(LeaderArmy.ERA_KEY, oldEra);
+            if (oldEra == null) WorldState.root().remove(LeaderArmy.PRESET_KEY); else WorldState.root().add(LeaderArmy.PRESET_KEY, oldEra);
         };
         int[] phase = {0}, start = {0}, glide = {0}, stable = {0}, usedAt = {0}, rocketAt = {0}, flyFrom = {-1}, flyTo = {-1}, tpAt = {0};
         double[] apex = {Double.NEGATIVE_INFINITY}, beyond = {Double.NEGATIVE_INFINITY}, minHp = {Double.POSITIVE_INFINITY};
@@ -68,7 +71,7 @@ public class BridgeFlightGameTests {
                         world.setBlock(ctx.absolutePos(new BlockPos(x, y, z)), Blocks.AIR.defaultBlockState(), 3);
                     if (drop > 0) for (int x = far + 1; x < 80; x++) for (int z = 0; z < 80; z++) for (int y = -drop; y <= 0; y++)
                         world.setBlock(ctx.absolutePos(new BlockPos(x, y, z)), (y == -drop ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 3);
-                    KitStore.removeOverride(WorldState.root(), "null:commander"); WorldState.root().remove(LeaderArmy.ERA_KEY);
+                    KitStore.removeOverride(WorldState.root(), "troop:null_commander.spoke"); WorldState.root().remove(LeaderArmy.PRESET_KEY);
                     LeaderArmy.nul().terrain = true;
                     BotUnit.testSeed = 11171711L;
                     leader.teleportTo(world, dest.x, dest.y, dest.z, java.util.Set.of(), 90, 0, false);
@@ -76,9 +79,9 @@ public class BridgeFlightGameTests {
                     GlobalRng.set(Rng.seeded(11171711L));
                     try {
                         ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(GAP_X0 - 5.5, 1, 40.5)), -90,
-                                NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn the real default NULL commander");
+                                TroopFixture.COMMANDER, leader.getUUID(), false), "spawn the real default NULL commander");
                     } finally { GlobalRng.set(random); }
-                    name[0] = NullArmy.lastSpawned; phase[0] = 1; return false;
+                    name[0] = BotSpawning.lastSpawned; phase[0] = 1; return false;
                 }
                 if (leader.position().distanceToSqr(dest) > 1e-4) leader.snapTo(dest);
                 var actor = server.getPlayerList().getPlayerByName(name[0]); var unit = NullArmy.units().get(name[0]);
@@ -199,11 +202,11 @@ public class BridgeFlightGameTests {
         boolean oldTerrain = LeaderArmy.nul().terrain;
         Long oldSeed = BotUnit.testSeed;
         JsonElement oldOverride = WorldState.root().has(KitStore.KEY) ? WorldState.root().get(KitStore.KEY).deepCopy() : null;
-        JsonElement oldEra = WorldState.root().has(LeaderArmy.ERA_KEY) ? WorldState.root().get(LeaderArmy.ERA_KEY).deepCopy() : null;
+        JsonElement oldEra = WorldState.root().has(LeaderArmy.PRESET_KEY) ? WorldState.root().get(LeaderArmy.PRESET_KEY).deepCopy() : null;
         Runnable restore = () -> {
             LeaderArmy.nul().terrain = oldTerrain; BotUnit.testSeed = oldSeed;
             if (oldOverride == null) WorldState.root().remove(KitStore.KEY); else WorldState.root().add(KitStore.KEY, oldOverride);
-            if (oldEra == null) WorldState.root().remove(LeaderArmy.ERA_KEY); else WorldState.root().add(LeaderArmy.ERA_KEY, oldEra);
+            if (oldEra == null) WorldState.root().remove(LeaderArmy.PRESET_KEY); else WorldState.root().add(LeaderArmy.PRESET_KEY, oldEra);
         };
         int[] phase = {0}, start = {0}, glide = {0}, stable = {0}, rocketAt = {0};
         double[] apex = {Double.NEGATIVE_INFINITY}, minHp = {Double.POSITIVE_INFINITY};
@@ -217,7 +220,7 @@ public class BridgeFlightGameTests {
                     if (tick < 3) return false;
                     SoldierGameTests.arena(ctx, 42);
                     build.accept(ctx);
-                    KitStore.removeOverride(WorldState.root(), "null:commander"); WorldState.root().remove(LeaderArmy.ERA_KEY);
+                    KitStore.removeOverride(WorldState.root(), "troop:null_commander.spoke"); WorldState.root().remove(LeaderArmy.PRESET_KEY);
                     LeaderArmy.nul().terrain = terrain;
                     BotUnit.testSeed = 11171711L;
                     leader.teleportTo(world, dest.x, dest.y, dest.z, java.util.Set.of(), 90, 0, false);
@@ -225,9 +228,9 @@ public class BridgeFlightGameTests {
                     GlobalRng.set(Rng.seeded(11171711L));
                     try {
                         ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(botAt), -90,
-                                NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn the real default NULL commander");
+                                TroopFixture.COMMANDER, leader.getUUID(), false), "spawn the real default NULL commander");
                     } finally { GlobalRng.set(random); }
-                    name[0] = NullArmy.lastSpawned; phase[0] = 1; return false;
+                    name[0] = BotSpawning.lastSpawned; phase[0] = 1; return false;
                 }
                 if (leader.position().distanceToSqr(dest) > 1e-4) leader.snapTo(dest);
                 var actor = server.getPlayerList().getPlayerByName(name[0]); var unit = NullArmy.units().get(name[0]);
@@ -275,7 +278,7 @@ public class BridgeFlightGameTests {
                     var pack = BrainProbe.of(unit).legacy("shadow.mace", MacePack.class);
                     SoldierGameTests.log("AC-FLIGHT-BRIDGE-2 %s t=%d at=%s glide=%d placed=%d rockets=%d apex=%.1f hp=%.1f lift=%s nav=%s builds=%s noRoad=%s descend=%s edge=%s why=%s",
                             tag, elapsed, rel, glide[0], placed, fired, apex[0] - botAt.y, actor.getHealth(), pack.lift.state(), unit.nav().stepDebug(),
-                            unit.nav().pathBuilds(server.getTickCount()), unit.nav().noRoad(server.getTickCount()), unit.nav().descendWanted(server.getTickCount(), actor),
+                            unit.nav().pathBuilds(server.getTickCount()), unit.nav().noRoad(server.getTickCount()), unit.nav().descendWish.descendWanted(server.getTickCount(), actor),
                             FlightRoutes.atEdge(actor, new io.github.noncontextual.playerecho.brain.core.Vec3(dest.x, dest.y, dest.z)), unit.nav().flightPlanWhy());
                 }
                 ctx.assertTrue(placed == 0, "with wings the pit must not be bridged: " + placed + " blocks at t=" + elapsed);

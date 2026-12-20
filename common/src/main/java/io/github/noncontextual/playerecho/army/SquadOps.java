@@ -4,8 +4,6 @@ import io.github.noncontextual.playerecho.deploy.DeploymentReservations;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.world.WorldState;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import net.minecraft.server.MinecraftServer;
@@ -27,19 +25,19 @@ public final class SquadOps {
 
     /** 编成快照：在场成员（含待命冻结的）按兵种、人物在哪一队，加上已预定还没上线的；人物不按兵种数（_slicee 的大脑是指挥官，但不占指挥官位） */
     public static SquadTemplates.Roster roster(LeaderArmy army) {
-        SquadTemplates.Roster r = new SquadTemplates.Roster(army.era());
+        SquadTemplates.Roster r = new SquadTemplates.Roster(army.faction);
         for (Map.Entry<String, Integer> e : army.members.entrySet()) {
             BotUnit u = NullArmy.units().get(e.getKey());
             if (u == null) continue;
-            r.add(e.getValue(), u.rank, u.incarnation, u.spec.placement());
+            r.add(e.getValue(), u.spec.bot(), u.incarnation, u.spec.placement());
             if (u.standalone() && u.spec.placement().account() != null) r.standalone.add(u.spec.placement().account());
         }
-        NullArmy.pendingInto(army, r);
+        StagedBots.pendingInto(army, r);
         return r;
     }
 
-    static int joinSquad(LeaderArmy army, io.github.noncontextual.playerecho.unit.Placement seat, UnitRank rank) {
-        return SquadTemplates.joinSquad(army.squads, roster(army), seat, rank);
+    static int joinSquad(LeaderArmy army, io.github.noncontextual.playerecho.unit.Placement seat) {
+        return SquadTemplates.joinSquad(army.squads, roster(army), seat);
     }
 
     /** 「第 7 队」；池为「未编队·士兵」等 */
@@ -62,14 +60,15 @@ public final class SquadOps {
         return n >= 1 && n <= Squad.NUMBERED && army.squads[n].template == null && !army.hasMembers(n) && r.members(n) == 0;
     }
 
-    static List<Map.Entry<String, ServerPlayer>> idle(MinecraftServer server, LeaderArmy army, UnitRank k, boolean includeStaged) {
+    /** 家族 family 的兵种池里闲着的兵 */
+    static List<Map.Entry<String, ServerPlayer>> idle(MinecraftServer server, LeaderArmy army, String family, boolean includeStaged) {
         List<Map.Entry<String, ServerPlayer>> out = new ArrayList<>();
-        int pool = Squad.pool(k);
+        int pool = Squad.troopPool(army.faction, Squad.familyBot(family) == null ? family : Squad.familyBot(family));
         if (server == null) return out;
         for (Map.Entry<String, Integer> e : army.members.entrySet()) {
             if (e.getValue() != pool || army.placed.contains(e.getKey()) || DeploymentReservations.reserved(e.getKey())) continue;
             BotUnit u = NullArmy.units().get(e.getKey());
-            if (u == null || !u.spec.placement().troop() || u.rank != k || (u.command.held() ? !includeStaged : u.engagedTarget() != null || army.squads[pool].state.temp() != null)) continue;
+            if (u == null || !u.spec.placement().troop() || !family.equals(Squad.family(u.spec.bot())) || (u.command.held() ? !includeStaged : u.engagedTarget() != null || army.squads[pool].state.temp() != null)) continue;
             ServerPlayer p = server.getPlayerList().getPlayer(u.id);
             if (p != null && p.isAlive() && !p.isRemoved()) out.add(Map.entry(e.getKey(), p));
         }
@@ -103,10 +102,10 @@ public final class SquadOps {
         public final int[] gap = new int[SquadTemplates.RANKS];
         public final List<String> gapPerson = new ArrayList<>();
         String error;
-        final FactionDefs.Era era;
+        final String faction;
 
-        public Fill(FactionDefs.Era era) {
-            this.era = era;
+        public Fill(String faction) {
+            this.faction = faction;
         }
 
         /** 池里没调到、留给生成页补的缺额 */
@@ -118,8 +117,9 @@ public final class SquadOps {
         public List<String> shortages() {
             List<String> l = new ArrayList<>(rows.shortages());
             for (String p : gapPerson) l.add("缺 " + p);
-            for (UnitRank k : NullArmy.Rank.spawnOrder(era.faction()))
-                if (gap[k.ordinal()] > 0) l.add("缺 " + k.label + " " + gap[k.ordinal()]);
+            var families = Squad.families(faction);
+            for (String k : SquadTemplates.spawnOrder(faction))
+                if (families.indexOf(k) >= 0 && gap[families.indexOf(k)] > 0) l.add("缺 " + Squad.familyLabel(k) + " " + gap[families.indexOf(k)]);
             if (error != null) l.add(error);
             return l;
         }
@@ -139,37 +139,37 @@ public final class SquadOps {
     }
 
     static Fill fillSquad(ServerPlayer leader, LeaderArmy army, int n, SquadTemplates.Roster r, boolean[] ready, boolean spawn) {
-        Fill f = new Fill(army.era());
+        Fill f = new Fill(army.faction);
         var sq = army.squads[n];
         if (!custom(sq)) return f;
         var server = leader == null ? WorldState.server() : leader.level().getServer();
         UUID owner = sq.template.owner();
         for (var step : Reinforcement.plan(server, army, List.of(sq), false)) {
             var row = step.row();
-            var rank = Positions.rank(army.faction, row);
-            var bot = Players.bot(owner, Positions.ref(row, army.era()));
+            int rank = row.aux() == null ? r.index(Squad.family(row.bot())) : -1;
+            var bot = Players.bot(owner, row.bot());
             String name = step.source();
             if (name != null) {
                 if (!Reinforcement.pull(army, step)) continue;
-                if (rank != null) {
-                    r.have[Squad.pool(rank)][rank.ordinal()]--;
+                if (rank >= 0) {
+                    r.have[Squad.POOL_BASE + rank][rank]--;
                     f.pulled++;
                 } else f.assigned.add(step.source() + " → 第 " + n + " 队");
-            } else if (bot != null && bot.nick() != null && server != null && NullArmy.nameTaken(server, bot.nick())) {
+            } else if (bot != null && bot.nick() != null && server != null && BotSpawning.nameTaken(server, bot.nick())) {
                 f.elsewhere.add(GenerationDraft.occupied(army, bot.nick()).getString());
                 continue;
             } else if (!spawn) {
-                if (rank == null) f.gapPerson.add(step.label(owner, army.era()));
-                else f.gap[rank.ordinal()]++;
+                if (rank < 0) f.gapPerson.add(step.label(owner));
+                else f.gap[rank]++;
                 continue;
             } else {
                 if (!platform(leader, f, ready)) break;
                 var result = Reinforcement.spawn(leader, army, step);
-                f.rows.add(step, step.label(owner, army.era()), result);
+                f.rows.add(step, step.label(owner), result);
                 name = result.name();
                 if (name == null) continue;
             }
-            r.add(n, rank, NullArmy.life(name), NullArmy.placement(name));
+            r.add(n, row.bot(), StagedBots.life(name), StagedBots.placement(name));
         }
         f.spawned = f.rows.spawned();
         return f;
@@ -262,19 +262,19 @@ public final class SquadOps {
         BotUnit nu = NullArmy.units().get(key);
         boolean unit = nu != null && LeaderArmy.ofUnit(nu) == army && !nu.standalone()
                 && (nu.spec.placement().troop() || nu.spec.placement().account() != null);
-        UnitRank pendingRank = NullArmy.pendingRank(army, key);
-        if (nu == null && pendingRank != null) {
-            int target = n == 0 ? Squad.homePool(key, pendingRank) : n;
-            if (NullArmy.retarget(key, target)) {
+        String pendingBot = StagedBots.pendingBot(army, key);
+        if (nu == null && pendingBot != null) {
+            int target = n == 0 ? Squad.homePool(key, army.faction, pendingBot) : n;
+            if (StagedBots.retarget(key, target)) {
                 army.move(key, target);
                 return new Outcome(true, name + " → " + label(army, target));
             }
         }
         if (!unit) {
-            if (NullArmy.isFighter(key)) return new Outcome(false, name + " 是独立重锤手，不进编队");
+            if (Dismissal.isFighter(key)) return new Outcome(false, name + " 是独立重锤手，不进编队");
             return new Outcome(false, "找不到 Bot：" + name);
         }
-        if (n == 0) n = Squad.homePool(key, unit ? nu.rank : null);
+        if (n == 0) n = Squad.homePool(key, army.faction, nu.spec.bot());
         if (army.squadOf(key) == n && army.members.containsKey(key)) {
             if (Squad.isPool(n)) army.placed.add(key);
             return new Outcome(true, name + " 已在 " + label(army, n));
@@ -292,13 +292,13 @@ public final class SquadOps {
             for (String name : new ArrayList<>(army.members.keySet())) {
                 if (army.squadOf(name) != n) continue;
                 BotUnit u = NullArmy.units().get(name);
-                int home = u == null ? NullArmy.pendingPool(name) : Squad.homePool(name, u.rank);
-                if (NullArmy.pendingRank(army, name) != null) NullArmy.retarget(name, home);
+                int home = u == null ? StagedBots.pendingPool(name) : Squad.homePool(name, army.faction, u.spec.bot());
+                if (StagedBots.pendingBot(army, name) != null) StagedBots.retarget(name, home);
                 army.join(name, home);
                 army.points.remove(name);
                 moved++;
             }
-            moved += NullArmy.movePending(army, n, -1);
+            moved += StagedBots.movePending(army, n, -1);
             army.dissolve(army.squads[n]);
             done.add(label(n));
         }
@@ -317,12 +317,12 @@ public final class SquadOps {
             if (n == target) continue;
             for (String name : new ArrayList<>(army.members.keySet())) {
                 if (army.squadOf(name) != n) continue;
-                if (NullArmy.pendingRank(army, name) != null) NullArmy.retarget(name, target);
+                if (StagedBots.pendingBot(army, name) != null) StagedBots.retarget(name, target);
                 army.join(name, target);
                 army.points.remove(name);
                 moved++;
             }
-            moved += NullArmy.movePending(army, n, target);
+            moved += StagedBots.movePending(army, n, target);
             if (!Squad.isPool(n)) army.dissolve(army.squads[n]);
             from.add(label(n));
         }
@@ -335,7 +335,7 @@ public final class SquadOps {
      * 走 NULL 兵路径的人物（军队的 _slicee，TODO 4z2e）执行编队命令，和通用兵一样不触发提示
      */
     public static String personOnlyNote(LeaderArmy army, List<Squad> sqs) {
-        return personOnlyNote(army, sqs, NullArmy::isFighter);
+        return personOnlyNote(army, sqs, Dismissal::isFighter);
     }
 
     /** standalone：这名成员是独立重锤手（不收编队命令） */
@@ -392,6 +392,10 @@ public final class SquadOps {
 
     /** 常驻指令的名字；跟随第 N 队写「跟随第 N 队」（leader_commands §4.1） */
     public static String orderLabel(UnitOrders.Order o) {
+        return orderName(o) + (o.radius() > 0 ? "，半径 " + o.radius() + " 格" : "");
+    }
+
+    private static String orderName(UnitOrders.Order o) {
         if (o.player() != null) return followLabel(o.squad(), o.player(), o.playerName() != null ? o.playerName() : o.player().toString());
         if (o.squad() > 0 || (o.squad() == 0 && o.type().equals(UnitOrders.FOLLOW))) return followLabel(o.squad(), null, null);
         return LeaderOrderSpec.get().label(o.type());
@@ -404,7 +408,7 @@ public final class SquadOps {
     /** 「士兵 ×6、将军 ×1、_slicee」；空编队 null */
     static String memberText(SquadTemplates.Roster r, int n) {
         List<String> l = new ArrayList<>();
-        for (UnitRank k : r.ranks) if (r.have[n][k.ordinal()] > 0) l.add(k.label + " ×" + r.have[n][k.ordinal()]);
+        for (int i = 0; i < r.families.size(); i++) if (r.have[n][i] > 0) l.add(Squad.familyLabel(r.families.get(i)) + " ×" + r.have[n][i]);
         for (Map.Entry<String, Integer> e : r.person.entrySet()) if (e.getValue() == n) l.add(SquadTemplates.personName(e.getKey()));
         return l.isEmpty() ? null : String.join("、", l);
     }

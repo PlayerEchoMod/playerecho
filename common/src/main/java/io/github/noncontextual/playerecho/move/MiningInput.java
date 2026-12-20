@@ -2,7 +2,6 @@ package io.github.noncontextual.playerecho.move;
 
 import io.github.noncontextual.playerecho.brain.control.nav.MiningChoice;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
-import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.Hands;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import net.minecraft.core.BlockPos;

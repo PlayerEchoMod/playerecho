@@ -168,18 +168,9 @@ public final class SharePackFixture {
     private static JsonObject unpack(Table<?> t, JsonObject raw) {
         JsonObject row = raw.deepCopy();
         for (String key : List.of("type", "format", "id")) row.remove(key);
-        if (!brainKeys(t).isEmpty()) {
-            JsonObject brain = row.remove(BRAIN).getAsJsonObject();
-            if (brain.has("vocabulary") && brain.remove("vocabulary").getAsInt() != 1) throw new IllegalArgumentException("vocabulary");
-            for (var e : brain.entrySet()) {
-                if (row.has(e.getKey()) || !brainKeys(t).contains(e.getKey())) throw new IllegalArgumentException(BRAIN + e.getKey());
-                row.add(e.getKey(), e.getValue());
-            }
-        }
-        Set<String> allowed = SharePack.fields(t);
-        for (String key : row.keySet()) if (!allowed.contains(key)) throw new IllegalArgumentException(t.type() + "." + key);
-        checkName(str(row, "name"));
-        return row;
+        if (row.get(BRAIN) instanceof JsonObject brain && brain.has("vocabulary") && brain.remove("vocabulary").getAsInt() != 1)
+            throw new IllegalArgumentException("vocabulary");
+        return SharePack.unpack(t, row);
     }
 
     private <T> int insert(JsonObject root, Table<T> t, JsonObject row, String path) {

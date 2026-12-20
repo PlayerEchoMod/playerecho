@@ -5,16 +5,16 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 听觉总开关（docs/design/hearing_off.md §2）：defaults.json 默认关（作者 11-12）；测试覆盖优先；JVM 值只认 true / false */
+/** 听觉总开关（docs/design/hearing_off.md §2）：defaults.json 默认开（作者 12-16，取代 11-12 的默认关）；测试覆盖优先；JVM 值只认 true / false */
 class HearingSwitchTest {
     @Test
-    void defaultsJsonTurnsHearingOff() {
-        assertFalse(HearingSwitch.enabled(ContentRegistry.get()), "defaults.json hearing.enabled must default to false (owner 11-12)");
+    void defaultsJsonTurnsHearingOn() {
+        assertTrue(HearingSwitch.enabled(ContentRegistry.get()), "defaults.json hearing.enabled must default to true (owner 12-16)");
         Boolean saved = HearingSwitch.override;
         try {
             HearingSwitch.override = null;
             // 单元测试的 JVM 不传 -Dplayerecho.hearing（build.gradle test 块）：按配置
-            if (HearingSwitch.JVM == null) assertFalse(HearingSwitch.on());
+            if (HearingSwitch.JVM == null) assertTrue(HearingSwitch.on());
         } finally {
             HearingSwitch.override = saved;
         }

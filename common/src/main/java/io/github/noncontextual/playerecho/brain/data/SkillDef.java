@@ -55,6 +55,23 @@ public final class SkillDef {
             this(tier, o, null);
         }
 
+        /** Gson 读进来的数每次取都重新解析文字；技能参数每 tick 都读，读入时换成解析好的数 */
+        static JsonObject parsed(JsonObject o) {
+            for (var e : o.entrySet()) e.setValue(parsed(e.getValue()));
+            return o;
+        }
+
+        private static JsonElement parsed(JsonElement e) {
+            if (e instanceof JsonObject o) return parsed(o);
+            if (e instanceof com.google.gson.JsonArray a) {
+                for (int i = 0; i < a.size(); i++) a.set(i, parsed(a.get(i)));
+                return a;
+            }
+            if (!(e instanceof com.google.gson.JsonPrimitive p) || !p.isNumber()) return e;
+            String s = p.getAsString();
+            return new com.google.gson.JsonPrimitive(s.matches("-?\\d{1,18}") ? (Number) Long.valueOf(s) : (Number) Double.valueOf(s));
+        }
+
         @Override
         public String method() {
             return o.has("method") ? o.get("method").getAsString() : base != null ? base.method() : null;

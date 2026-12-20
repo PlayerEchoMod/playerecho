@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -98,7 +100,7 @@ public class DigGameTests {
         reset(ctx, 11081);
         Map<BlockPos, BlockState> w = wall(ctx, Blocks.STONE.defaultBlockState(), 2, 21, 22);
         Husk t = target(ctx, new Vec3(14.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         double[] maxZ = {0};
         ctx.failIfEver(() -> {
@@ -149,7 +151,7 @@ public class DigGameTests {
         terrainRestore();
         Map<BlockPos, BlockState> w = wall(ctx, Blocks.STONE.defaultBlockState(), 2, 21, 22);
         Husk t = target(ctx, new Vec3(14.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         ctx.failIfEver(() -> {
             try {
@@ -192,7 +194,7 @@ public class DigGameTests {
             ring.put(ctx.absolutePos(rel), ctx.getBlockState(rel));
         }
         Husk t = target(ctx, new Vec3(12.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.COMMANDER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.COMMANDER, null);
         ServerPlayer[] bot = {null};
         long[] bound = {-1};
         ctx.failIfEver(() -> {
@@ -249,7 +251,7 @@ public class DigGameTests {
             }
         }
         Husk victim = target(ctx, new Vec3(17.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.COMMANDER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.COMMANDER, null);
         ServerPlayer[] actor = {null};
         boolean[] reached = {false};
         ctx.failIfEver(() -> {
@@ -292,7 +294,7 @@ public class DigGameTests {
             w.put(ctx.absolutePos(rel), ctx.getBlockState(rel));
         }
         Husk t = target(ctx, new Vec3(16.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         int[] wrong = {0}, digging = {0};
         ctx.failIfEver(() -> {
@@ -331,7 +333,7 @@ public class DigGameTests {
             ring.put(ctx.absolutePos(rel), ctx.getBlockState(rel));
         }
         target(ctx, new Vec3(12.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.COMMANDER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.COMMANDER, null);
         ServerPlayer[] bot = {null};
         long[] bound = {-1};
         int[] wrong = {0};
@@ -380,7 +382,7 @@ public class DigGameTests {
             }
         }
         Husk t = target(ctx, new Vec3(14.5, 2, 12.3));
-        spawn(ctx, new Vec3(5.5, 1, 10.7), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 10.7), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         ctx.failIfEver(() -> {
             if (bot[0] == null) {
@@ -422,7 +424,7 @@ public class DigGameTests {
         ctx.setBlock(doorLo, door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER));
         ctx.setBlock(doorLo.above(), door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
         Husk t = target(ctx, new Vec3(14.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] opened = {false};
         ctx.failIfEver(() -> {
@@ -456,7 +458,7 @@ public class DigGameTests {
                 .setValue(net.minecraft.world.level.block.WallBlock.SOUTH, net.minecraft.world.level.block.state.properties.WallSide.LOW);
         Map<BlockPos, BlockState> w = wall(ctx, wallState, 1, 21, 22);
         Husk t = target(ctx, new Vec3(14.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         double[] maxZ = {0};
         ctx.failIfEver(() -> {
@@ -493,7 +495,7 @@ public class DigGameTests {
         w.remove(ctx.absolutePos(doorLo));
         w.remove(ctx.absolutePos(doorLo.above()));
         Husk t = target(ctx, new Vec3(14.5, 1, 11.5));
-        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         double[] maxZ = {0};
         ctx.failIfEver(() -> {
@@ -537,7 +539,7 @@ public class DigGameTests {
         }
         Husk t = target(ctx, new Vec3(12.5, 1, 11.5));
         float hp0 = t.getHealth();
-        spawn(ctx, new Vec3(15.5, 3, 11.5), 90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(15.5, 3, 11.5), 90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] inPit = {false};
         ctx.failIfEver(() -> {
@@ -597,7 +599,7 @@ public class DigGameTests {
         Husk t = target(ctx, pit);
         float hp0 = t.getHealth();
         for (Vec3 at : new Vec3[]{new Vec3(39.32, 3, 39.73), new Vec3(41.56, 3, 39.70), new Vec3(40.86, 3, 38.70)})
-            spawn(ctx, at, 0f, NullArmy.Rank.SOLDIER, null);
+            spawn(ctx, at, 0f, TroopFixture.SOLDIER, null);
         java.util.Set<java.util.UUID> armed = new java.util.HashSet<>();
         boolean[] inPit = {false};
         ctx.failIfEver(() -> {

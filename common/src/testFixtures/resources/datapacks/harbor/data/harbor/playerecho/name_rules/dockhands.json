@@ -1,0 +1,5 @@
+{
+  "format": 1,
+  "name": "码头工",
+  "rule": {"gen": "pool", "names": {"dist": "categorical", "p": {"Dockhand": 2, "Porter": 1, "Stevedore": 1}}}
+}

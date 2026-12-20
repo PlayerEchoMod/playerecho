@@ -1,8 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.brain.skill.escape.WebEscape;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -28,7 +32,8 @@ import static io.github.noncontextual.playerecho.SoldierGameTests.*;
  * 旧代码上（只有 WebCut）：WATER / PEARL 一次都不会选，专项红
  */
 public class WebEscapeGameTests {
-    static final int SWORD = 0, BUCKET = 1, PEARL = 2;
+    /** PEARL_ONLY：只带珍珠、不带剑（有剑时平地日常砍网，珍珠抽不到，design/web_play.md §1.7） */
+    static final int SWORD = 0, BUCKET = 1, PEARL = 2, PEARL_ONLY = 3;
     static final String[] KIT = {"sword", "sword+bucket", "sword+pearl"};
     /** 停滞上限：还在网里、这么久网数没变、人没动 0.5 格就算停滞（验收：无 &gt; 40 tick 停滞） */
     static final int STALL = 40;
@@ -45,7 +50,7 @@ public class WebEscapeGameTests {
     /** 场地：世界、兵的站位（绝对坐标，脚底中心）、找兵的范围 */
     record Site(ServerLevel world, Vec3 home, AABB box) {}
 
-    /** 三套 kit 各若干回合（交错），三选一的实际分布与习惯权重一致（逐 kit 二项检验 p ≥ 0.01）、收水率 ≥ 90%、无 &gt; 40 tick 停滞 */
+    /** 三套 kit 各若干回合（交错），剑 + 水桶的 CUT / WATER 分布与习惯权重一致（二项检验 p ≥ 0.01），剑 + 珍珠只砍不扔（没危险时珍珠不值得，design/web_play.md §1.7）、收水率 ≥ 90%、无 &gt; 40 tick 停滞 */
     @GameTest(environment = "fakesoldiers-gametest:ac_web_escape", structure = "fakesoldiers-gametest:arena_open", maxTicks = 6000)
     public void ac_web_escape_kits(GameTestHelper ctx) {
         reset(ctx, 8601);
@@ -54,26 +59,28 @@ public class WebEscapeGameTests {
         int[] kits = new int[30];
         for (int i = 0; i < kits.length; i++) kits[i] = i % 5 == 0 ? SWORD : i % 5 == 1 || i % 5 == 3 ? BUCKET : PEARL;
         run(ctx, overworld(ctx), "WEB-ESCAPE kits", kits, Map.of(), rounds -> {
-            int[][] by = new int[3][3];
+            int[][] by = new int[3][WebEscape.Branch.values().length];
             for (Round r : rounds) {
                 if (!r.escaped()) throw error(ctx, "WEB-ESCAPE kits: %s round did not get out of the web (%s)", KIT[r.kit()], r);
                 if (r.maxStill() > STALL) throw error(ctx, "WEB-ESCAPE kits: stalled %d ticks (%s)", r.maxStill(), r);
                 if (r.first() != null) by[r.kit()][r.first().ordinal()]++;
             }
-            // 期望份额按这名兵实际的习惯权重算（0.8.6 起 webEscape.pearl 固定 0、扔珍珠分支默认关，原来写死的中心 0.15 / 0.75 过时；
-            // 剑 + 珍珠一轮都没扔时按 p = 0.2 的二项检验只是碰巧过，red_ledger）
+            // 期望份额按这名兵实际的习惯权重算
             double[] w = weights(ctx);
-            double pw = w[1] / (w[0] + w[1]), pp = w[2] / (w[0] + w[2]);
-            int nb = by[BUCKET][0] + by[BUCKET][1] + by[BUCKET][2], np = by[PEARL][0] + by[PEARL][1] + by[PEARL][2];
-            double pWater = binomTwoSided(by[BUCKET][1], nb, pw), pPearl = binomTwoSided(by[PEARL][2], np, pp);
+            double pw = w[1] / (w[0] + w[1]);
+            int nb = by[BUCKET][0] + by[BUCKET][1] + by[BUCKET][2];
+            double pWater = binomTwoSided(by[BUCKET][1], nb, pw);
             log("WEB-ESCAPE kits distribution: sword CUT %d / %d; sword+bucket CUT %d WATER %d PEARL %d (expect WATER %.3f, binomial p %.3f); "
-                            + "sword+pearl CUT %d WATER %d PEARL %d (expect PEARL %.3f, binomial p %.3f)",
+                            + "sword+pearl CUT %d WATER %d PEARL %d (expect PEARL 0)",
                     by[SWORD][0], by[SWORD][0] + by[SWORD][1] + by[SWORD][2], by[BUCKET][0], by[BUCKET][1], by[BUCKET][2], pw, pWater,
-                    by[PEARL][0], by[PEARL][1], by[PEARL][2], pp, pPearl);
+                    by[PEARL][0], by[PEARL][1], by[PEARL][2]);
             if (by[SWORD][1] + by[SWORD][2] > 0) throw error(ctx, "WEB-ESCAPE kits: sword-only kit chose WATER / PEARL");
             if (by[BUCKET][2] > 0 || by[PEARL][1] > 0) throw error(ctx, "WEB-ESCAPE kits: chose a method the kit does not carry");
             if (pWater < 0.01) throw error(ctx, "WEB-ESCAPE kits: WATER share %d / %d rejects habit weight %.3f (p %.4f)", by[BUCKET][1], nb, pw, pWater);
-            if (pPearl < 0.01) throw error(ctx, "WEB-ESCAPE kits: PEARL share %d / %d rejects habit weight %.3f (p %.4f)", by[PEARL][2], np, pp, pPearl);
+            if (by[PEARL][2] > 0) throw error(ctx, "WEB-ESCAPE kits: sword+pearl kit threw %d pearls while the sword could cut", by[PEARL][2]);
+            for (Round r : rounds)
+                if (r.kit() == PEARL && (r.first() != WebEscape.Branch.CUT || r.pearlUsed() || r.done()[0] != 1))
+                    throw error(ctx, "WEB-ESCAPE kits: sword+pearl round did not simply cut out (%s)", r);
             collectRate(ctx, rounds, "WEB-ESCAPE kits");
         }, () -> {});
     }
@@ -138,8 +145,8 @@ public class WebEscapeGameTests {
         reset(ctx, 86050000L);
         bestBot();
         arena(ctx, 8);
-        run(ctx, overworld(ctx), "WEB-ESCAPE pearl head+feet", new int[]{PEARL, PEARL, PEARL, PEARL, PEARL, PEARL},
-                Map.of("webEscape.cut", 0.0, "webEscape.water", 0.0, "webEscape.pearl", 1.0), r -> true, new Hook() {
+        run(ctx, overworld(ctx), "WEB-ESCAPE pearl head+feet", new int[]{PEARL_ONLY, PEARL_ONLY, PEARL_ONLY, PEARL_ONLY, PEARL_ONLY, PEARL_ONLY},
+                Map.of(), r -> true, new Hook() {
                     @Override
                     public void tick(ServerPlayer p, long tick) {
                         // 珍珠逐 tick 轨迹（design/web_play.md §2 追查）：位置、速度、所在格方块、年龄
@@ -158,9 +165,10 @@ public class WebEscapeGameTests {
 
     /**
      * 珍珠在飞时没了（0.8.6 那次失败的机制：同批另一项测试收尾时清掉了全服的末影珍珠）：扔出后第 2 tick 把这名兵的珍珠拿掉。兵要当场判珍珠失败
-     * （pearlGone，不等 25 tick 的 flight）、换砍网出来；4 回合都出网，无 &gt; 40 tick 停滞。
-     * 失败记忆按 backoff_audit_1207 §6.1 / §6.3 H5（SUITE1207 回归修复 B1）：同一格、同前提下第 k 次失败后 Δt* = RETRY_HALF_PEARL × k × log2(1 / (1 − cost)) 内不再扔，
-     * 过了 Δt* 可以再试（原来是 (USE, 珍珠) 200 tick 硬禁）
+     * （pearlGone，不等 25 tick 的 flight）、换砍网出来；5 回合都出网，无 &gt; 40 tick 停滞。没剑时珍珠才划算（design/web_play.md §1.7）：第 0、4 回合被困时先收走剑，
+     * 珍珠没了再还剑；第 1–3 回合有剑直接砍。第 4 回合在同一格、没有剑和水，只能靠珍珠：退避期内不许扔，退避过后要扔得出来（珍珠没有被永久禁用）。
+     * 失败记忆按 backoff_audit_1207 §6.1 / §6.3 H5：同一格、同前提下第 k 次失败后成功率乘 odds = 1 − 2^(−Δt / (RETRY_HALF_PEARL × k))，
+     * odds 不到 1/2（Δt &lt; RETRY_HALF_PEARL × k）时不许重扔，之后可以再试
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_web_escape_pearl_lost", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2400)
     public void ac_web_escape_pearl_lost(GameTestHelper ctx) {
@@ -170,8 +178,24 @@ public class WebEscapeGameTests {
         long[] seenAt = {-1}, lostAt = {-1};
         int[] strikes = {0};
         List<String> early = new ArrayList<>();
-        run(ctx, overworld(ctx), "WEB-ESCAPE pearl lost", new int[]{PEARL, PEARL, PEARL, PEARL},
+        ItemStack[] sword = {ItemStack.EMPTY};
+        int[] trappedRounds = {0}, swordAt = {-1};
+        run(ctx, overworld(ctx), "WEB-ESCAPE pearl lost", new int[]{PEARL, PEARL, PEARL, PEARL, PEARL},
                 Map.of("webEscape.cut", 0.001, "webEscape.water", 0.0, "webEscape.pearl", 1.0), r -> true, new Hook() {
+                    @Override
+                    public void trapped(ServerPlayer p) {
+                        int n = trappedRounds[0]++;
+                        if (n != 0 && n != 4) return;
+                        swordAt[0] = -1;
+                        var inv = p.getInventory();
+                        for (int i = 0; i < inv.getContainerSize() && swordAt[0] < 0; i++)
+                            if (inv.getItem(i).is(Items.DIAMOND_SWORD)) {
+                                swordAt[0] = i;
+                                sword[0] = inv.getItem(i).copy();
+                                inv.setItem(i, ItemStack.EMPTY);
+                            }
+                    }
+
                     @Override
                     public void tick(ServerPlayer p, long tick) {
                         if (p.getEnderPearls().isEmpty()) {
@@ -181,8 +205,8 @@ public class WebEscapeGameTests {
                         if (seenAt[0] < 0) {
                             seenAt[0] = tick;
                             if (lostAt[0] >= 0) {
-                                int need = io.github.noncontextual.playerecho.brain.core.AtomFailMemory.retryIn(strikes[0], io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PEARL,
-                                        io.github.noncontextual.playerecho.brain.core.AtomFailMemory.cost(p.getHealth() / Math.max(1f, p.getMaxHealth())));
+                                // 失败记忆 odds 到 1/2 之前珍珠的效用过不了「交给寻路」那条线（design/web_play.md §1.7），这是不许重扔的下界
+                                int need = io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PEARL * strikes[0];
                                 if (tick - 1 - lostAt[0] < need) early.add("threw " + (tick - 1 - lostAt[0]) + " ticks after loss #" + strikes[0] + " (needs " + need + ")");
                             }
                         }
@@ -190,6 +214,10 @@ public class WebEscapeGameTests {
                             for (var pe : new ArrayList<>(p.getEnderPearls())) pe.discard();
                             lostAt[0] = tick;
                             strikes[0]++;
+                            if (!sword[0].isEmpty()) {
+                                p.getInventory().setItem(swordAt[0], sword[0]);
+                                sword[0] = ItemStack.EMPTY;
+                            }
                         }
                     }
                 }, rounds -> {
@@ -197,6 +225,12 @@ public class WebEscapeGameTests {
                     if (r0.first() != WebEscape.Branch.PEARL || r0.failed()[2] != 1 || r0.done()[0] != 1 || !r0.escaped())
                         throw error(ctx, "WEB-ESCAPE pearl lost: did not fall back to cutting after the pearl vanished (%s)", r0);
                     if (!early.isEmpty()) throw error(ctx, "WEB-ESCAPE pearl lost: threw again while the pearl was in failure memory: %s", early);
+                    for (int i = 1; i <= 3; i++)
+                        if (rounds.get(i).first() != WebEscape.Branch.CUT || rounds.get(i).pearlUsed())
+                            throw error(ctx, "WEB-ESCAPE pearl lost: round %d had a sword but did not simply cut (%s)", i, rounds.get(i));
+                    Round r4 = rounds.get(4);
+                    if (r4.first() != WebEscape.Branch.PEARL || !r4.pearlUsed() || r4.failed()[2] != 1)
+                        throw error(ctx, "WEB-ESCAPE pearl lost: with only pearls left the back-off never ended (%s)", r4);
                     for (Round r : rounds) {
                         if (!r.escaped() || r.done()[0] != 1) throw error(ctx, "WEB-ESCAPE pearl lost: did not cut out (%s)", r);
                         if (r.maxStill() > STALL) throw error(ctx, "WEB-ESCAPE pearl lost: stalled %d ticks (%s)", r.maxStill(), r);
@@ -292,15 +326,14 @@ public class WebEscapeGameTests {
     }
 
     /**
-     * 只扔珍珠（习惯 CUT 置 0、PEARL 置 1：0.8.6 起扔珍珠分支默认关、pearl 权重固定 0，不开就一轮都选不出做法，red_ledger）：
-     * 每回合都靠珍珠从网里出去（珍珠少一颗、人跳出原地 ≥ 1.5 格、选的是 PEARL、没换做法）
+     * 只带珍珠（没有剑、没有水桶）：每回合都靠珍珠从网里出去（珍珠少一颗、人跳出原地 ≥ 1.5 格、选的是 PEARL、没换做法）
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_web_escape", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2000)
     public void ac_web_escape_pearl(GameTestHelper ctx) {
         reset(ctx, 8603);
         bestBot();
         arena(ctx, 8);
-        run(ctx, overworld(ctx), "WEB-ESCAPE pearl", new int[]{PEARL, PEARL, PEARL, PEARL, PEARL}, Map.of("webEscape.cut", 0.0, "webEscape.pearl", 1.0), rounds -> {
+        run(ctx, overworld(ctx), "WEB-ESCAPE pearl", new int[]{PEARL_ONLY, PEARL_ONLY, PEARL_ONLY, PEARL_ONLY, PEARL_ONLY}, Map.of(), rounds -> {
             for (Round r : rounds) {
                 if (r.first() != WebEscape.Branch.PEARL || !r.escaped() || !r.pearlUsed() || r.moved() < 1.5 || r.done()[2] != 1 || r.failed()[2] != 0)
                     throw error(ctx, "WEB-ESCAPE pearl: %s did not pearl out of the web (%s)", r.head() ? "feet+head" : "feet", r);
@@ -327,7 +360,7 @@ public class WebEscapeGameTests {
         }
         Site site = new Site(nether, Vec3.atBottomCenterOf(o), new AABB(o).inflate(8));
         Runnable cleanup = () -> {
-            NullArmy.dismissWhere(server, q -> q.level() == nether && site.box().contains(q.position()));
+            Dismissal.dismissWhere(server, q -> q.level() == nether && site.box().contains(q.position()));
             nether.setChunkForced(chunk.x, chunk.z, false);
         };
         run(ctx, site, "WEB-ESCAPE nether", new int[]{BUCKET, BUCKET, BUCKET, BUCKET, BUCKET, BUCKET}, Map.of("webEscape.water", 100.0), rounds -> {
@@ -375,10 +408,10 @@ public class WebEscapeGameTests {
                 if (round[0] >= kits.length) return;
                 if (!spawned[0]) {
                     forgetCachedIds(server);
-                    // 「最好的兵」按登记那一刻的开关抽（NullArmy.Pending.best）：同批别的测试开场的 reset 可能已把全局开关关掉，出兵这一刻重新打开
+                    // 「最好的兵」按登记那一刻的开关抽（BotSpawning.Pending.best）：同批别的测试开场的 reset 可能已把全局开关关掉，出兵这一刻重新打开
                     //（11-21 o11/reds：r4 / r5 本批的兵按随机档抽，pearl 第 0 回合失手、water 第 1 回合没收水）
                     bestBot();
-                    if (!GtFixtures.troop(w, site.home(), -90f, NullArmy.Rank.SOLDIER, null, false)) throw error(ctx, "%s: spawn refused", tag);
+                    if (!GtFixtures.troop(w, site.home(), -90f, TroopFixture.SOLDIER, null, false)) throw error(ctx, "%s: spawn refused", tag);
                     spawned[0] = true;
                     return;
                 }
@@ -390,7 +423,7 @@ public class WebEscapeGameTests {
                 }
                 ServerPlayer p = bot[0];
                 BotUnit u = NullArmy.unitOf(p);
-                if (u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null || BrainProbe.of(u).legacy("shadow.webEscape",io.github.noncontextual.playerecho.brain.skill.escape.WebEscape.class) == null) return;
+                if (u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null || BrainProbe.of(u).legacy("shadow.webEscape",io.github.noncontextual.playerecho.brain.skill.escape.WebEscape.class) == null) return;
                 WebEscape we = BrainProbe.of(u).legacy("shadow.webEscape",io.github.noncontextual.playerecho.brain.skill.escape.WebEscape.class);
                 long tick = ctx.getTick();
                 int kit = kits[round[0]];
@@ -410,13 +443,15 @@ public class WebEscapeGameTests {
                         }
                         var inv = p.getInventory();
                         inv.clearContent();
-                        inv.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+                        if (kit != PEARL_ONLY) inv.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
                         if (kit == BUCKET) inv.setItem(1, new ItemStack(Items.WATER_BUCKET));
-                        if (kit == PEARL) inv.setItem(2, new ItemStack(Items.ENDER_PEARL, 16));
+                        if (kit == PEARL || kit == PEARL_ONLY) inv.setItem(2, new ItemStack(Items.ENDER_PEARL, 16));
                         inv.setSelectedSlot(0);
                         p.removeAllEffects();
                         habits.forEach((k, v) -> u.habits.profile().override(k, v));
-                        p.snapTo(site.home().x, site.home().y, site.home().z, -90f, 0f);
+                        // 传送回同一格 = 兵眼里「又走回扔珍珠出来的那片网」（design/web_play.md §1.7 不连扔）：带珍珠的回合隔一回合挪开 2 格
+                        double dx = (kit == PEARL || kit == PEARL_ONLY) && round[0] % 2 == 1 ? 2 : 0;
+                        p.snapTo(site.home().x + dx, site.home().y, site.home().z, -90f, 0f);
                         p.setDeltaMovement(Vec3.ZERO);
                         p.setHealth(p.getMaxHealth());
                         p.getFoodData().setFoodLevel(20);
@@ -459,8 +494,8 @@ public class WebEscapeGameTests {
                         // 珍珠出手即释放双手，传送后再等飞行结果结算。
                         boolean end = !inWeb && !we.busy() && we.branch() == null, timeout = tick - at[0] > ROUND_MAX;
                         if (!end && !timeout) return;
-                        int[] d = new int[3], f = new int[3];
-                        for (int i = 0; i < 3; i++) {
+                        int[] d = new int[WebEscape.Branch.values().length], f = new int[WebEscape.Branch.values().length];
+                        for (int i = 0; i < d.length; i++) {
                             d[i] = we.done[i] - base[0][i];
                             f[i] = we.failed[i] - base[1][i];
                         }
@@ -523,7 +558,7 @@ public class WebEscapeGameTests {
 
     /**
      * AC-WEB-LOOP-1（fix/d1-air 报告：#13 no_tools 加盐 1 那名兵）：#13 蜘蛛网地形（墙上 1 格宽的口子里两格高的网，绕墙头多走约 10 格），
-     * 没剑没水桶、有珍珠。修前：扔珍珠出网后路又穿回同一张网，再困再扔，5 颗珍珠后摔死（298 tick）。修后：出网后绕开那张网，到首领身边、至多扔 2 颗
+     * 没剑没水桶、有珍珠。修前：扔珍珠出网后路又穿回同一张网，再困再扔，5 颗珍珠后摔死（298 tick）。修后：回到扔珍珠出来的那片网时珍珠的成功率按「又回来了」打折，交回寻路走过去，到首领身边、只扔 1 颗
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_web_escape", structure = "fakesoldiers-gametest:arena_tall", maxTicks = 2100)
     public void ac_web_pearl_no_loop(GameTestHelper ctx) {
@@ -532,7 +567,7 @@ public class WebEscapeGameTests {
         TerrainRunGameTests.run(ctx, 2002482208L * 31 + salt1, (long) "ac_terrain_ko_t13_no_tools".hashCode() * 31 + salt1, "ac_web_pearl_no_loop", 13, "no_tools", true, true, "minecraft:ender_pearl", r -> {
             log("AC-WEB-LOOP-1 outcome=%s ticks=%d projectiles=%d", r.outcome(), r.ticks(), r.projectiles());
             ctx.assertTrue("arrived".equals(r.outcome()), "AC-WEB-LOOP-1: " + r.outcome() + " after " + r.ticks() + " ticks, " + r.projectiles() + " pearls");
-            ctx.assertTrue(r.projectiles() <= 2, "AC-WEB-LOOP-1: threw " + r.projectiles() + " pearls (web loop)");
+            ctx.assertTrue(r.projectiles() == 1, "AC-WEB-LOOP-1: threw " + r.projectiles() + " pearls (web loop)");
         });
     }
 }

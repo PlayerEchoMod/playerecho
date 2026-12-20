@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "_doc": "行为参数层（ontology §8 第 4 步从 factions/law.json 拆出）：只给 ContentRegistry 的阵营层与旧兵种层（habits / prefs / tier，测试与熟练度底子）用，不是军队模型。军队、信物、领袖、编制见 factions/、squads/",
+  "pyramid": {
+    "1": 0.55,
+    "2": 0.35,
+    "3": 0.1
+  },
+  "floor": 1,
+  "skills": null,
+  "habits": {
+    "shield": {
+      "preRaiseDistance": 4.5,
+      "faceDot": 0.5
+    },
+    "strafe": {
+      "reversalTicks": [
+        8,
+        20
+      ]
+    },
+    "heal": {
+      "gapDistance": 0
+    },
+    "select": {
+      "cutFrac": 0.0,
+      "commitment": 0.0,
+      "failCooldown": 0
+    }
+  },
+  "prefs": {
+    "escape": {
+      "w": {}
+    },
+    "heal": {
+      "w": {
+        "eat:heal": 1.0
+      }
+    },
+    "idleFidget": {
+      "mul": {
+        "frequency": 0.1
+      }
+    }
+  },
+  "_prefs": "idleFidget ×0.1：作者 11-14 夜「jamatop 和 law 阵营下的士兵，小动作更少」「幅度为十分之一」。LAW 写在阵营层（JamatoP 的写在时期层）",
+  "ranks": {
+    "grunt": {
+      "tierAll": -1,
+      "status": "作者 11-28「Law 杂兵」：照 VexBot Lawchungie（铁 / 金装、铁剑、盾、牛排）；只有 LAW 有杂兵"
+    },
+    "lawman": {
+      "tierAll": -1,
+      "tier": {
+        "shieldUse": {
+          "add": 1
+        }
+      },
+      "status": "wiki Lawman：保护 II 钻石甲、锋利 II 钻石剑、白旗盾。剑盾；参数只有阵营层（比 NULL 士兵弱的部分来自装备）"
+    },
+    "elite": {
+      "tierAll": 1,
+      "status": "wiki Elite：保护 IV 下界合金甲、锋利 V 下界合金剑、黑旗盾。相当于 NULL 将军的位置，但不带弩（剑盾）"
+    },
+    "commander": {
+      "personProfile": true
+    },
+    "elytramacer": {
+      "habits": {
+        "drift": {
+          "draw": {
+            "kMag": {
+              "dist": "lognormal",
+              "median": 0.3,
+              "sigma": 0.5,
+              "lo": 0,
+              "hi": 1.5
+            }
+          }
+        },
+        "mace": {"rocketBias": 1.6}, "offhand": {
+          "default": "totem"
+        }
+      },
+      "tierAll": 0,
+      "tier": {
+        "maceSmash": {
+          "add": 1
+        },
+        "windThrow": {
+          "add": 1
+        },
+        "glide": {
+          "add": 1
+        },
+        "firework": {
+          "add": 1
+        },
+        "armorSwap": {
+          "add": 1
+        },
+        "quickSwap": {
+          "add": 1
+        },
+        "pearlThrow": {
+          "add": 1
+        },
+        "spearStab": {
+          "add": 1
+        },
+        "axeBreak": {
+          "add": 1
+        },
+        "maceDefence": {
+          "add": 1
+        }
+      },
+      "prefs": {
+        "maceOpener": {
+          "mul": {
+            "ground": 0.2,
+            "elytra": 1.25
+          }
+        }
+      },
+      "status": "wiki Elytramacer：下界合金甲、鞘翅、锤（密度 V、风爆 I、火焰附加 II），有能力烟花锤。相当于 NULL 指挥官：熟练度块与 NULL commander 相同（锤空战十个原子 add +2）；「原剧」打法下不受限（repertoires.json 的 law 一节不写它）。起名用字母数字，不占指挥官的 26 个字母名额"
+    }
+  }
+}

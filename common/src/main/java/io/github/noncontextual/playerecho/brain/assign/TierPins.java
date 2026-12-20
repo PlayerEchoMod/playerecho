@@ -13,31 +13,17 @@ public final class TierPins {
     private TierPins() {}
 
     /**
-     * 把这名兵的熟练度钉成 tier：tier.base 与层顶 tierKeys 的每个键，各自限到 [max(阵营下限, assignMin), min(3, maxTier)]
-     * （同 TierChain 的区间；下限高于上限取上限）。写进 UnitSpec.habits，BotUnit 构造里抽签之后立刻覆盖
+     * 评测台把一名兵的熟练度钉成 tier：tier.base 与层顶 tierKeys 的每个键，各自限到 [max(阵营下限, assignMin), min(3, maxTier)]
+     * （同 TierChain 的区间；下限高于上限取上限），不加修正。键与下限按 NULL 阵营层，同 Proficiencies
      */
-    public static Map<String, Double> tierHabits(String profile, int tier) {
-        return tierHabits(ContentRegistry.NULL, null, profile, tier);
-    }
-
-    /** 同上，按 阵营 / 时期 / 兵种档案（独立 Bot 的人物与别的阵营兵种，BOT1213） */
-    public static Map<String, Double> tierHabits(String faction, String era, String profile, int tier) {
-        return pinned(ContentRegistry.get().unit(faction, profile, era), tier, k -> 0);
+    public static Map<String, Double> tierHabits(int tier) {
+        return pinned(ContentRegistry.get().unit(ContentRegistry.NULL, null), tier, k -> 0);
     }
 
     /**
-     * 玩家的熟练度钉了基础档（design/player_layer_1213.md §4a）：tier.base = tier，每个键 = tier + 修正（TierDistribution.add：
-     * 各层 tier.&lt;键&gt;.add 与 tierAll），限到同一区间；档 3 另钉 bestBot 习惯，同 benchHabits
+     * 熟练度钉了基础档（design/player_layer_1213.md §4a）：tier.base = tier，每个键 = tier + 修正（熟练度的 all + skills，§2c），
+     * 限到同一区间；档 3 另钉 bestBot 习惯。技能键与上下限按 rp
      */
-    public static Map<String, Double> playerHabits(String faction, String era, String profile, int tier) {
-        return playerHabits(ContentRegistry.get().unit(faction, profile, era), tier);
-    }
-
-    public static Map<String, Double> playerHabits(ResolvedProfile rp, int tier) {
-        return playerHabits(rp, tier, k -> TierDistribution.add(rp, k));
-    }
-
-    /** 同上，修正由调用方给（自建熟练度的 all + skills，design/player_layer_1213.md §2c）；技能键与上下限仍按 rp */
     public static Map<String, Double> playerHabits(ResolvedProfile rp, double tier, java.util.function.ToDoubleFunction<String> add) {
         Map<String, Double> out = pinned(rp, tier, add);
         if (tier >= 3) out.putAll(HabitDraw.bestBotPins(rp));

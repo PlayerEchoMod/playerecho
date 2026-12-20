@@ -3,6 +3,8 @@ package io.github.noncontextual.playerecho.ui;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.OrderCommands;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -15,7 +17,7 @@ import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 
 import io.github.noncontextual.playerecho.platform.CommandResult;
 
@@ -43,11 +45,11 @@ public final class StrikeOrderPage extends StrikePanel {
     static void dropDraft(UUID id) { FLOWS.remove(id); }
     static void clearPageState() { FLOWS.clear(); }
 
-    static void openFollowShortcut(ServerPlayer viewer, LeaderArmy army) {
-        var base = loadBase(viewer, StanceFlow.Top.MOVE);
-        StanceFlow follow = new StanceFlow(StanceFlow.Top.MOVE, base, StanceFlow.Page.FOLLOW);
-        follow.faction = army.faction;
-        FLOWS.put(viewer.getUUID(), follow);
+    /** 主面板的「区域」「跟随」：从选参数的那一页起 */
+    static void openMove(ServerPlayer viewer, LeaderArmy army, StanceFlow.Page first) {
+        StanceFlow f = new StanceFlow(StanceFlow.Top.MOVE, loadBase(viewer, StanceFlow.Top.MOVE), first);
+        f.faction = army.faction;
+        FLOWS.put(viewer.getUUID(), f);
         openFlow(viewer);
     }
 
@@ -67,7 +69,7 @@ public final class StrikeOrderPage extends StrikePanel {
     static SquadScope rememberedScope(ServerPlayer p, StanceFlow.Top top) {
         SquadPanel.Ui u = SquadPanel.ui(p);
         String k = SquadPanel.key(flowPending(p, top, null, x -> {}, null));
-        if (u.rememberedAll.contains(k)) return LeaderDispatcher.ALL_SQUADS;
+        if (u.rememberedAll.contains(k)) return SquadSelectors.ALL_SQUADS;
         java.util.Set<Integer> s = u.remembered.get(k);
         if (s != null) return SquadScope.of(s);
         StrikeSettings st = NullStrike.settings(p, army(p));
@@ -80,7 +82,7 @@ public final class StrikeOrderPage extends StrikePanel {
         SquadScope scope = rememberedScope(p, top);
         String first = LeaderOrderSpec.get().stances.get(0).id();
         int n = -1;
-        if (LeaderDispatcher.allSquadsSelected(army.faction, scope)) {
+        if (SquadSelectors.allSquadsSelected(army.faction, scope)) {
             List<Integer> all = SquadPanel.list(army, SquadOps.roster(army));
             for (int x : all) if (!Squad.isPool(x)) { n = x; break; }
             if (n < 0 && !all.isEmpty()) n = all.get(0);
@@ -91,11 +93,13 @@ public final class StrikeOrderPage extends StrikePanel {
         if (n < 0) return StanceFlow.Draft.defaults(first);
         Squad sq = army.squads[n];
         Map<UUID, String> primary = new java.util.LinkedHashMap<>();
-        for (UUID id : army.primary(n)) primary.put(id, army.primaryName(p.level().getServer(), id));
+        for (UUID id : army.primaryPick.primary(n)) primary.put(id, army.primaryPick.primaryName(p.level().getServer(), id));
         UnitOrders.Order o = sq.state.standing();
         StanceFlow.Follow follow = o.player() != null ? new StanceFlow.Follow(0, o.player(), o.playerName() == null ? o.player().toString() : o.playerName())
                 : o.squad() > 0 ? new StanceFlow.Follow(o.squad(), null, null) : StanceFlow.Follow.LEADER;
-        return new StanceFlow.Draft(sq.state.stance(), primary, o.type(), follow, army.equip(n), army.ceremony(n));
+        StanceFlow.Draft d = new StanceFlow.Draft(sq.state.stance(), primary, o.type(), follow, army.equip(n), army.ceremony(n));
+        d.radius = o.radius();
+        return d;
     }
 
     /** 主面板第 3 行的格：开一个新流程，草稿从上次所选编队的真实状态读入。 */
@@ -110,7 +114,7 @@ public final class StrikeOrderPage extends StrikePanel {
     static void openShortcut(ServerPlayer p, StanceFlow.Top top, String id, String label) {
         StanceFlow f = new StanceFlow(top, loadBase(p, top));
         f.faction = faction(p);
-        if (top == StanceFlow.Top.MOVE) f.move(id);
+        if (top == StanceFlow.Top.MOVE) f.patrol();
         else f.stance(id);
         FLOWS.put(p.getUUID(), f);
         openShortcutSquads(p, f, id, label, () -> openView(p, View.MAIN));
@@ -133,7 +137,9 @@ public final class StrikeOrderPage extends StrikePanel {
         switch (f.page()) {
             case TOP -> open(p, View.of(f.top), 0);
             case PRIMARY -> openPrimary(p, f);
+            case AREA -> openArea(p, f);
             case FOLLOW -> openFollow(p, f);
+            case FOLLOW_RADIUS -> openFollowRadius(p, f);
             case FOLLOW_SQUAD -> openFollowSquad(p, f);
             case FOLLOW_PLAYER -> openFollowPlayer(p, f);
             case SUB -> openPostureSub(p, f);
@@ -199,11 +205,6 @@ public final class StrikeOrderPage extends StrikePanel {
 
             case ST_OPTION -> { go(viewer, f.stance(spec.stances.get(groupIndex(c, slot)).id())); return true; }
             case ST_PRIMARY -> { go(viewer, f.enter(StanceFlow.Page.PRIMARY)); return true; }
-            case MV_OPTION -> {
-                var o = spec.orders.get(groupIndex(c, slot));
-                go(viewer, o.id().equals(UnitOrders.FOLLOW) ? f.enter(StanceFlow.Page.FOLLOW) : f.move(o.id()));
-                return true;
-            }
             case PRESET_OPT -> { go(viewer, f.preset(StanceFlow.Preset.values()[groupIndex(c, slot)])); return true; }
             case SPLASH_OPT -> { go(viewer, f.instant()); return true; }
             default -> {
@@ -217,12 +218,13 @@ public final class StrikeOrderPage extends StrikePanel {
 
     /** 选编队页：最后一格 = 真执行（应用到编队 / 执行 / 下一步：在世界中…），说明写要应用的项与已选几队（R12）；返回回属性页、草稿留着 */
     static void openFlowSquads(ServerPlayer p, StanceFlow f) {
-        if (f.firstPage == StanceFlow.Page.FOLLOW) {
-            openShortcutSquads(p, f, UnitOrders.FOLLOW, StanceFlow.Follow.LEADER.label(), () -> go(p, f.back()));
+        if (f.firstPage != StanceFlow.Page.TOP) {
+            boolean area = f.firstPage == StanceFlow.Page.AREA;
+            openShortcutSquads(p, f, area ? "area" : UnitOrders.FOLLOW, area ? "区域" : StanceFlow.Follow.LEADER.label(), () -> go(p, f.back()));
             return;
         }
         SquadScope scope = rememberedScope(p, f.top);
-        boolean all = !scope.isEmpty() && LeaderDispatcher.allSquadsSelected(faction(p), scope);
+        boolean all = !scope.isEmpty() && SquadSelectors.allSquadsSelected(faction(p), scope);
         SquadPanel.Pending base = flowPending(p, f.top, f.finalLabel(), picked -> applyFlow(p, picked.scope()),
                 () -> go(p, f.back()));
         SquadPanel.openPick(p, base.with(f.summary()), scope.squads(), all);
@@ -254,7 +256,9 @@ public final class StrikeOrderPage extends StrikePanel {
         if (s.to() == StanceFlow.Page.WORLD) {
             FLOWS.remove(p.getUUID());
             p.closeContainer();
-            LeaderClick.beginPick(p, s.pick(), s.order(), faction(p), LeaderDispatcher.selector(faction(p), scope), LeaderDispatcher.squadsLabel(faction(p), scope), alsoAll(p, scope));
+            String sel = SquadSelectors.selector(faction(p), scope), label = SquadSelectors.squadsLabel(faction(p), scope);
+            if (s.pick().equals("pos")) LeaderClick.beginArea(p, d.radius, faction(p), sel, label, BlockPreferencePage.alsoAll(p, scope));
+            else LeaderClick.beginPick(p, s.pick(), s.order(), faction(p), sel, label, BlockPreferencePage.alsoAll(p, scope));
             return;
         }
         LeaderDispatcher.Issuer is = LeaderDispatcher.Issuer.of(p);
@@ -268,7 +272,7 @@ public final class StrikeOrderPage extends StrikePanel {
             said.add(r.text());
         }
         // 「全部编队」= 身上每支军队的全部编队（panel_tidy_1115）；跟随某一队的编号只对面板这支有意义，不发给别的军队
-        if (!(f.top == StanceFlow.Top.MOVE && d.follow.squad() > 0)) for (String o : alsoAll(p, scope))
+        if (!(f.top == StanceFlow.Top.MOVE && d.follow.squad() > 0)) for (String o : BlockPreferencePage.alsoAll(p, scope))
             for (LeaderDispatcher.Action a : s.send()) {
                 if (a.path().equals("target")) continue;
                 CommandResult r = LeaderDispatcher.dispatch(is, withFaction(a, o));
@@ -276,8 +280,8 @@ public final class StrikeOrderPage extends StrikePanel {
             }
         LeaderNotify.actionBar(p, String.join("；", said));
         StrikeSettings st = NullStrike.settings(p, army(p));
-        if (f.top == StanceFlow.Top.POSTURE) st.ceremonySquads = LeaderDispatcher.squadsToken(faction(p), scope);
-        if (f.top == StanceFlow.Top.PRESET || f.top == StanceFlow.Top.INSTANT) st.actionSquads = LeaderDispatcher.squadsToken(faction(p), scope);
+        if (f.top == StanceFlow.Top.POSTURE) st.ceremonySquads = SquadSelectors.squadsToken(faction(p), scope);
+        if (f.top == StanceFlow.Top.PRESET || f.top == StanceFlow.Top.INSTANT) st.actionSquads = SquadSelectors.squadsToken(faction(p), scope);
         NullStrike.saveSettings(p);
         openView(p, View.MAIN);
     }
@@ -293,7 +297,7 @@ public final class StrikeOrderPage extends StrikePanel {
         MinecraftServer server = p.level().getServer();
         List<ServerPlayer> out = new ArrayList<>();
         for (ServerPlayer q : server.getPlayerList().getPlayers()) {
-            if (army.canNamePrimary(server, p, q)) out.add(q);
+            if (army.primaryPick.canNamePrimary(server, p, q)) out.add(q);
         }
         out.sort(Comparator.comparing(q -> q.getName().getString(), String.CASE_INSENSITIVE_ORDER));
         return out;
@@ -329,7 +333,7 @@ public final class StrikeOrderPage extends StrikePanel {
         for (ServerPlayer q : others) {
             UUID id = q.getUUID();
             String name = PanelHeads.name(q);
-            choices.add(LeaderChoices.Choice.tick(PanelHeads.cell(Kits.playerHead(q), name, false, ChatFormatting.AQUA).left("切换首要目标")
+            choices.add(LeaderChoices.Choice.tick(PanelHeads.cell(KitIcons.playerHead(q), name, false, ChatFormatting.AQUA).left("切换首要目标")
                     .rows(List.of(targetAffiliation(q), PanelCell.Line.intro("在线、同维度、活着时 编队去打离它最近的那名"))).build(), () -> f.draft().primary.containsKey(id), () -> {
                 f.primary(id, name);
                 LeaderNotify.actionBar(p, (f.draft().primary.containsKey(id) ? "已选 " : "取消 ") + name + PanelClick.UNCONFIRMED);
@@ -345,6 +349,34 @@ public final class StrikeOrderPage extends StrikePanel {
                 }, "没有首要目标")), 0, PanelClick.ROWS);
     }
 
+    static final int[] AREA_RADII = {0, 4, 8, 16, 24, 32, 48, 64}, FOLLOW_RADII = {0, 4, 8, 16, 24, 32, 48, 64};
+
+    /** 区域的半径（单选）：点了 → 选编队页 */
+    static void openArea(ServerPlayer p, StanceFlow f) {
+        List<LeaderChoices.Choice> choices = new ArrayList<>();
+        LeaderOrderSpec spec = LeaderOrderSpec.get();
+        for (int r : AREA_RADII) {
+            var kind = spec.order(OrderCommands.areaType(r));
+            String note = switch (kind.id()) {
+                case "stand" -> "站在原地不动，只打够得着的敌人";
+                case "hold" -> "列队守住选中的地点，追敌不超过这个半径";
+                default -> "在这个圈里走动，追敌最多出圈 3 格";
+            };
+            choices.add(tick(icon(kind.icon()), "半径 " + r + " 格：" + kind.label(), () -> kind.id().equals(f.draft().move) && f.draft().radius == r, () -> go(p, f.area(r)), note));
+        }
+        single(p, f, PanelTitle.AREA, choices, true);
+    }
+
+    static void openFollowRadius(ServerPlayer p, StanceFlow f) {
+        List<LeaderChoices.Choice> choices = new ArrayList<>();
+        for (int r : FOLLOW_RADII)
+            choices.add(tick(r == 0 ? Items.LIGHT_GRAY_DYE : Items.LEAD, followRadiusLabel(r), () -> f.draft().radius == r, () -> go(p, f.followRadius(r)),
+                    r == 0 ? "贴身跟随，追敌距离由视距决定" : "跟随对象走出这个半径才跟上去，追敌也不超过这个半径"));
+        single(p, f, PanelTitle.FOLLOW_RADIUS, choices, true);
+    }
+
+    private static String followRadiusLabel(int r) { return r == 0 ? "默认" : r + " 格"; }
+
     /** 跟随谁：首领 / 某编队 / 某玩家（单选：首领 → 选编队页；编队、玩家各进一层，点了 → 选编队页） */
     static void openFollow(ServerPlayer p, StanceFlow f) {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
@@ -357,6 +389,8 @@ public final class StrikeOrderPage extends StrikePanel {
         PanelCell player = cell(Items.PLAYER_HEAD, "某玩家", ChatFormatting.AQUA).left("选玩家").intro("玩家下线 / 换维度时就地驻扎，回来接着跟");
         if (d.follow.player() != null) player.kv("当前", d.follow.name(), Tone.VALUE);
         choices.add(LeaderChoices.Choice.tick(player.build(), () -> f.draft().follow.player() != null, () -> go(p, f.enter(StanceFlow.Page.FOLLOW_PLAYER))));
+        choices.add(new LeaderChoices.Choice(cell(Items.COMPASS, "跟随半径", ChatFormatting.AQUA).left("选半径").kv("当前", followRadiusLabel(d.radius), Tone.VALUE).build(),
+                () -> go(p, f.enter(StanceFlow.Page.FOLLOW_RADIUS)), null, PanelClick.Kind.ENTRY, null));
         single(p, f, PanelTitle.FOLLOW, choices, true);
     }
 
@@ -505,7 +539,7 @@ public final class StrikeOrderPage extends StrikePanel {
     }
 
     private static SquadScope parse(String faction, String last) {
-        SquadScope scope = last == null ? null : LeaderDispatcher.parseSquads(faction, last);
+        SquadScope scope = last == null ? null : SquadSelectors.parseSquads(faction, last);
         return scope == null ? SquadScope.NONE : scope;
     }
 
@@ -525,16 +559,6 @@ public final class StrikeOrderPage extends StrikePanel {
                 }
                 put(ST_PRIMARY_CELL, cell(Items.TARGET, "首要目标", ChatFormatting.AQUA)
                         .intro("敌方玩家或 Bot，可多选；真死或下线后移除").intro("停火 + 首要目标 = 只打首要目标"));
-            }
-            case MOVE -> {
-                for (int i = 0; i < spec.orders.size(); i++) {
-                    var o = spec.orders.get(i);
-                    boolean on = o.id().equals(d.move), follow = o.id().equals(UnitOrders.FOLLOW);
-                    String next = follow ? "选跟谁：首领 / 某编队 / 某玩家" : o.takesRoute() ? "选编队后 在世界中画路线" : o.needsPos() ? "选编队后 在世界中点目的地" : "选编队后直接下令";
-                    PanelCell c = option(icon(o.icon()), follow ? "跟随" : o.label(), on, o.note() == null ? next : o.note() + "\n" + next);
-                    if (follow && on) c.kv("当前", d.follow.label().replaceFirst("^跟随", ""), Tone.VALUE);
-                    put(i, c);
-                }
             }
             case POSTURE -> {
                 Item[] icons = {Items.IRON_SWORD, Items.SHIELD, Items.STONE_BUTTON, Items.LEVER, Items.IRON_CHESTPLATE, Items.COMPASS, Items.SPYGLASS, Items.SLIME_BALL, Items.LEATHER_BOOTS};

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 命令说明 / Command reference
+    url: https://github.com/PlayerEchoMod/playerecho/blob/main/docs/COMMANDS.md
+    about: "用法问题先看这里 / Usage questions: start here"

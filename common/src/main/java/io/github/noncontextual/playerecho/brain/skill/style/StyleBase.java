@@ -6,16 +6,12 @@ import io.github.noncontextual.playerecho.brain.core.Commitment;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.Continuation;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 
 /**
  * 经共用接近原子动手的打法（击退流、暴击流、游击、弩、等高空龙；s2_design S2b）：挂在 {@link FightSlot} 里，被选中（或过渡续做）时它的 tick 跑一次接近原子的
@@ -43,13 +39,7 @@ abstract class StyleBase implements FightStyle {
 
     /** 本打法这一 tick 的分支（已判过 ready） */
     abstract FightPort.Step run(SkillRun r, SkillContext c);
-
-    @Override public Set<Purpose> purposes() { return Set.of(); }
-    @Override public double suitability(SkillContext c) { return 1; }
-    @Override public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
-    @Override public boolean countsForNear() { return false; }
     @Override public SkillRun start(SkillContext c) { return new SkillRun(this, null, Band.MAIN, c.regOrder, c.snap.tick, null); }
-    @Override public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
     @Override public double preference(HabitView h) { return decl.preference(h); }
     @Override public int tier(HabitView h) { return decl.tier(h); }
     @Override public double tagWeight(long tags) { return decl.tagWeight(tags); }

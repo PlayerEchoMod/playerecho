@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.army.HornControl;
@@ -39,7 +41,7 @@ public class StealthManualRevealGameTests {
         var server = ctx.getLevel().getServer();
         ctx.assertTrue(Staging.platform(owner) == null, "real staging platform");
         for (int i = 0; i < count; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), true, 4), "real staged unit");
+                TroopFixture.SOLDIER, owner.getUUID(), true, 4), "real staged unit");
     }
     private static JsonObject batch(String id) { return WorldState.root().getAsJsonObject(DeploymentClaims.BATCH_KEY).getAsJsonObject(id); }
     private static void swing(ServerPlayer owner) { owner.connection.handleAnimate(new ServerboundSwingPacket(InteractionHand.MAIN_HAND)); }

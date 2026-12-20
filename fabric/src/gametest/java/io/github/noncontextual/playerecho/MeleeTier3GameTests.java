@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -58,7 +60,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtShieldDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(33.3, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
@@ -151,7 +153,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtPlainDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(34.5, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
@@ -222,7 +224,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtKbDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(34.5, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
@@ -284,7 +286,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtSelectDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(33.0, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, hurtAt = {-1};
@@ -414,7 +416,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtBackDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(34.5, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, lastDmgAt = {-1};
@@ -481,7 +483,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtCrowdDummy";
-        for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 38.5 + 2 * i), -90f, NullArmy.Rank.SOLDIER, null);
+        for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 38.5 + 2 * i), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(35.5, 1, 40.5), 90);
         java.util.List<ServerPlayer> bots = new java.util.ArrayList<>();
         long[] start = {-1};
@@ -547,7 +549,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtFallDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(33.5, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, apexAt = {-1};
@@ -618,7 +620,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtCritDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(33.5, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, jumpAt = {-1};
@@ -676,7 +678,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtResetDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(33.0, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, jumpAt = {-1000}, hurtAt = {-1};
@@ -751,7 +753,7 @@ public class MeleeTier3GameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String dummy = "GtHumanDummy";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, dummy, new Vec3(36.5, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, lastRev = {-1};

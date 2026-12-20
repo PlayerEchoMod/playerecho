@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -48,8 +51,8 @@ public class CeremonyOwnerRulingsGameTests {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(22.5 + i * 3, 1, 25.5)), 0,
-                    NullArmy.Rank.SOLDIER, leader.getUUID(), false), "spawn actual army soldier");
-            names.add(NullArmy.lastSpawned);
+                    TroopFixture.SOLDIER, leader.getUUID(), false), "spawn actual army soldier");
+            names.add(BotSpawning.lastSpawned);
         }
         return names;
     }

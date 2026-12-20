@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -58,7 +60,7 @@ public class CommandedTargetGameTests {
                     if (kind == Kind.BLIND) seal(ctx);
                     leader.snapTo(ctx.absoluteVec(new Vec3(30.5, 1, 8.5)));
                     ctx.assertTrue(GtFixtures.troop(world, origin, 0,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn commander");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn commander");
                     spawned = true;
                     return false;
                 }

@@ -23,6 +23,7 @@ import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.world.TargetKind;
 import io.github.noncontextual.playerecho.world.BlockPreference;
 import io.github.noncontextual.playerecho.world.SkinBundle;
@@ -161,7 +162,7 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
             hover(context, "12-squad-templates", SquadPanel.TPL_MGR);
             open(context, server, player -> {
                 var army = LeaderArmy.nul();
-                army.squads[1].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("客户端补齐", java.util.List.of(Position.troop("soldier", 2))));
+                army.squads[1].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("客户端补齐", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2))));
                 SquadOps.assign(army, NullArmy.units().keySet().iterator().next(), 1);
                 SquadPanel.openMembers(player, 1);
             });
@@ -199,7 +200,7 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
             requireTitle(context, PanelTitle.PICK);
             open(context, server, player -> {
                 var army = LeaderArmy.nul();
-                var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("状态测试", java.util.List.of(Position.troop("soldier", 1))));
+                var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("状态测试", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
                 for (int n = 2; n <= Squad.NUMBERED; n++) army.squads[n].template = template;
                 StrikePanel.open(player);
             });
@@ -394,10 +395,11 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
         clientClick(context, SquadPanel.CONFIRM);
         requireTitle(context, StrikePanel.mainTitle(LeaderArmy.nul()));
 
-        clientClick(context, PanelFixtures.slot(StrikePanel.View.MAIN, StrikePanel.Control.MOVE_HOLD));
+        clientClick(context, PanelFixtures.slot(StrikePanel.View.MAIN, StrikePanel.Control.MOVE_AREA));
+        clientClick(context, PanelFixtures.areaChoice("hold"));
         clientClick(context, squadSlot(server, 2));
         capture(context, "16f-hold-confirm", SquadPanel.CONFIRM);
-        requireLore(context, SquadPanel.CONFIRM, "移动命令 驻扎", "对谁 第2队");
+        requireLore(context, SquadPanel.CONFIRM, "移动命令 驻扎，半径 4 格", "对谁 第2队");
         clientClick(context, SquadPanel.CONFIRM);
         context.waitFor(client -> client.screen == null && client.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(block));
         server.runOnServer(s -> {
@@ -434,11 +436,11 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
                 var panel = (KitPanel) s.getPlayerList().getPlayers().getFirst().containerMenu;
                 var kits = Kits.list(s);
                 var heads = new java.util.ArrayList<KitHead>();
-                for (int slot = 0; slot < KitPanel.PER_PAGE; slot++) {
+                for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) {
                     int index = PanelFixtures.kitAt(panel, slot);
                     if (index < 0 || !kits.get(index).isBuiltin()) continue;
                     String id = kits.get(index).builtin();
-                    heads.add(new KitHead(slot, id, Kits.person(id), Kits.skinEra(id)));
+                    heads.add(new KitHead(slot, id, KitIcons.person(id), KitIcons.skinEra(id)));
                 }
                 return heads;
             });
@@ -477,13 +479,13 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
             });
             capture(context, "25-kits-page-" + (page + 1), 0);
             for (KitHead head : expected) {
-                if (head.id().equals("law:LettuceK") || head.id().equals("person:LettuceK"))
+                if (head.id().equals("person:LettuceK.law_leader") || head.id().equals("person:LettuceK.cinder_captain"))
                     capture(context, "25-kits-lettuce-" + head.era(), head.slot());
             }
             if (page + 1 < pages) clientClick(context, KitPanel.NEXT);
         }
-        for (String id : java.util.List.of(Kits.LEADER, Kits.LEADER_JAMATO, "law:LettuceK", "cinder:Saparata",
-                "nether:ClownPierce", "person:SpokeIsHere", "person:JamatoP", "person:LettuceK", "person:Boosfer", Kits.SLICEE))
+        for (String id : java.util.List.of("person:SpokeIsHere.null_leader", "person:JamatoP.null_leader", "person:LettuceK.law_leader", "person:Saparata.cinder_leader",
+                "person:ClownPierce.nether_leader", "person:SpokeIsHere.law_war", "person:JamatoP.defeated", "person:LettuceK.cinder_captain", "person:Boosfer.kings_arc", "person:slicee.null"))
             if (!seen.contains(id)) throw new AssertionError("missing client kit " + id);
         for (var entry : periods.entrySet()) {
             if (entry.getValue().size() > 1 && (entry.getValue().contains(null)

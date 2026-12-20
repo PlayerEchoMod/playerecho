@@ -18,8 +18,6 @@ public final class SprintJump {
     /** 一直连跳（每次落地下一 tick 就跳）的稳态：一跳从起跳到下次起跳走的水平距离（≈ 4.27）、落低 1 格时（≈ 4.9）、用的 tick 数（12） */
     public static final double CHAIN = Primitives.CHAIN, CHAIN_DOWN1;
     public static final int CHAIN_TICKS = Primitives.CHAIN_TICKS;
-    /** 连跳时每走一格的 tick（跳坑的耗时，Moves.parkour；原来写作 SPRINT / 1.26）：Primitives.SPRINT_JUMP 的别名 */
-    public static final double TICKS_PER_CELL = Primitives.SPRINT_JUMP;
     /** 连跳落地后松开按键滑到停的距离（≈ 0.63） */
     public static final double SLIDE;
     /** 不疾跑助跑只跳 1 格坑；平地疾跑起跳最宽 3 格；起跳前一跳刚落地（带着上一跳的速度）最宽 4 格（作者 11-20 录像 #5 空手跳过 2 / 3 / 4 格沟） */

@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InventoryInput;
@@ -46,7 +50,7 @@ public class GroundElytraGameTests {
                     // 同一 JVM 里前一个环境留下的唯一角色（全集里 ac_glide_restart_enroute 跨 JVM 准备阶段故意留它在线）占着名字，spawnPerson 会拒绝：按夹具收尾同一条遣散路清掉，下线后再要新命
                     String role=GtFixtures.UNDERSCORE.nick();
                     if(server.getPlayerList().getPlayerByName(role)!=null||ArmyFixtures.presentSpec(role)){
-                        NullArmy.withdraw(server, LeaderArmy.nul(), java.util.stream.IntStream.range(0,Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()));
+                        Dismissal.withdraw(server, LeaderArmy.nul(), java.util.stream.IntStream.range(0,Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()));
                         if(!ArmyFixtures.presentSpec(role)&&server.getPlayerList().getPlayerByName(role)!=null)CritFixGameTests.kill(ctx,role);
                         return false;
                     }
@@ -54,8 +58,8 @@ public class GroundElytraGameTests {
                     ctx.assertTrue(GtFixtures.spawn(world,ctx.absoluteVec(new Vec3(13.5,1,12.5)),0,
                             GtFixtures.UNDERSCORE,leader.getUUID(),false,4),"spawn actual default Underscore life");
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(16.5,1,12.5)),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false,5),"spawn ordinary-role control under the same normal Brain lifecycle");
-                    ordinaryName[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),false,5),"spawn ordinary-role control under the same normal Brain lifecycle");
+                    ordinaryName[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(GtFixtures.UNDERSCORE.nick());
                 var ordinary=NullArmy.units().get(ordinaryName[0]);
@@ -78,7 +82,7 @@ public class GroundElytraGameTests {
                 ctx.assertTrue(count(actor,Items.ELYTRA)==1&&count(actor,Items.NETHERITE_CHESTPLATE)==1,"native menu/right-click swaps must conserve exactly one existing wing and chestplate");
                 ctx.assertTrue(ItemStack.matches(find(actor,Items.NETHERITE_CHESTPLATE),chest[0]),"the original chestplate components and count must survive every transaction");
                 ctx.assertTrue(ItemStack.matches(control.getItemBySlot(EquipmentSlot.CHEST),ordinaryChest[0]),"ordinary role must retain its original equipped chest clothing");
-                if(tick%50==0 && BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)!=null && BrainProbe.of(unit).legacy("shadow.mace.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class)!=null){
+                if(tick%50==0 && BrainProbe.of(unit).legacy("shadow",Soldier.class)!=null && BrainProbe.of(unit).legacy("shadow.mace.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class)!=null){
                     var snap=BrainProbe.of(unit).legacy("shadow.mace.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class);
                     SoldierGameTests.log("AC-GROUND-ELYTRA gate t=%d phase=%d snap=%d situation=%s desired=%s ground=%s hp=%.2f/%.2f food=%d hurt=%d fresh=%s target=%s others=%d threat=%d near=%s air=%s blocked=%s usable=%s hot=%d inv=%d menu=%s cursor=%s busy=%s lock=%d legacyAfterCommand=%s/%s selected=%d by=%s chest=%s",
                             tick,phase[0],snap.tick,BrainProbe.of(unit).legacy("shadow.mace.snap.situation",io.github.noncontextual.playerecho.brain.core.Situation.class),io.github.noncontextual.playerecho.brain.skill.reflex.GroundElytraPreference.desired(snap,unit.habits.profile()),

@@ -1,14 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.move.NavGeometry;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -128,7 +128,7 @@ public class FollowCmdGameTests {
                 for (int k = 0; k < each * 2; k++) {
                     double a = k * Math.PI * 2 / (each * 2);
                     SoldierGameTests.spawn(ctx, new Vec3(start.x + Math.cos(a) * 4, 1, start.z + Math.sin(a) * 4), 0f,
-                            k % 2 == 0 ? NullArmy.Rank.SOLDIER : NullArmy.Rank.COMMANDER, m.getUUID());
+                            k % 2 == 0 ? TroopFixture.SOLDIER : TroopFixture.COMMANDER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -142,7 +142,7 @@ public class FollowCmdGameTests {
                 }
                 for (BotUnit u : NullArmy.soldiers()) {
                     ServerPlayer q = server.getPlayerList().getPlayer(u.id);
-                    if (q != null) units.add(new Unit(u.id, q.getName().getString(), u.rank == NullArmy.Rank.COMMANDER));
+                    if (q != null) units.add(new Unit(u.id, q.getName().getString(), TroopFixture.of(u) == TroopFixture.COMMANDER));
                 }
                 if (route) pairHomes(server, units, tag);
                 t0[0] = ctx.getTick();
@@ -195,7 +195,7 @@ public class FollowCmdGameTests {
                 u.pos.add(new double[]{r.x, r.z});
                 double dist = Math.hypot(r.x - want.x, r.z - want.z);
                 if(q!=null && t>=settle-20 && t%5==0) {
-                    var actor=NullArmy.unitOf(q);var in=BotInput.of(q);var shadow=actor==null?null:BrainProbe.of(actor).legacy("shadow",SoldierHost.Soldier.class);
+                    var actor=NullArmy.unitOf(q);var in=BotInput.of(q);var shadow=actor==null?null:BrainProbe.of(actor).legacy("shadow",Soldier.class);
                     var order=actor==null?null:BrainProbe.of(actor).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class);var why=io.github.noncontextual.playerecho.brain.BrainSystem.why(u.id);
                     SoldierGameTests.log("FOLLOW-WAKE trace route=%s t=%d server=%d leg=%d bot=%s rank=%s distLeader=%.3f pos=%s velocity=%s yaw=%.2f order=%s held=%s starting=%s homing=%s escrow=%s snapshotTick=%s branch=%s branchTick=%s moveOwner=%s lookOwner=%s keys=%d,%d jump=%s sprint=%s clientSprint=%s sustain=%s restock=%s invisibility=%s descend=%s escape=%s pearlEscape=%s maceOccupied=%s loadout=%s maceSustain=%s recovery=%s lift=%s target=%s brainPresent=%s brain=%s net=%s; sparse observations do not classify reaction or near-arrival as a failure",
                             tag,t,server.getTickCount(),leg,u.name,u.cmd?"COMMANDER":"SOLDIER",dist,r,q.getDeltaMovement(),q.getYRot(),order,actor!=null&&BrainProbe.of(actor).legacy("command.held()",Boolean.class),actor!=null&&BrainProbe.of(actor).legacy("command.starting()",Boolean.class),actor!=null&&BrainProbe.of(actor).legacy("command.homing()",Boolean.class),EquipmentEscrow.held(q),shadow==null||shadow.snap==null?null:shadow.snap.tick,actor==null?null:actor.followBranch,actor==null?null:actor.followBranchTick,in.moveBy,in.lookBy,in.forward,in.strafe,in.jump,in.sprint,BotInput.clientSprinting(q),shadow!=null&&shadow.sustain.active(),shadow!=null&&shadow.restock.active(),shadow!=null&&shadow.snap!=null&&shadow.invisibility.active(shadow.snap.tick),shadow!=null&&shadow.descend.active(),shadow!=null&&shadow.escape.busy(),shadow!=null&&shadow.pearlEscape.active(),shadow!=null&&shadow.mace.occupied(),shadow!=null&&shadow.mace.loadout.active(),shadow!=null&&shadow.snap!=null&&shadow.mace.sustain.active(shadow.snap.tick),shadow!=null&&shadow.mace.recovery.active(),shadow!=null&&shadow.mace.lift.active(),actor==null?null:actor.target,why!=null,why,ElytraNet.describe(q));
@@ -352,15 +352,15 @@ public class FollowCmdGameTests {
         long[] mark = {0};
         int[] stage = {0}, barFrom = {0};
         List<String> fails = new ArrayList<>();
-        UnitRank[] ranks = new UnitRank[4];
-        java.util.Arrays.fill(ranks, NullArmy.Rank.COMMANDER);
+        TroopFixture[] ranks = new TroopFixture[4];
+        java.util.Arrays.fill(ranks, TroopFixture.COMMANDER);
         LeaderOrderGameTests.army(ctx, 8211, "gt_hc1_lead", ranks, (p, t) -> {
             switch (stage[0]) {
                 case 0 -> {
                     if (t < 60) return false;
                     Vec3 R = ctx.absoluteVec(new Vec3(10.5, 1, 40.5));
                     barFrom[0] = GtEvents.notifications.size();
-                    var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f @all", R.x, R.y, R.z));
+                    var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f @all", R.x, R.y, R.z));
                     ctx.assertTrue(r.result() == 1, "AC-HOLD-CMD-1: " + r.text());
                     stage[0] = 1;
                     mark[0] = t;
@@ -388,7 +388,7 @@ public class FollowCmdGameTests {
                     for (int x = 50; x <= 76; x++) for (int y = 1; y <= 6; y++) for (int z = 50; z <= 76; z++)
                         if (x == 50 || x == 76 || y == 6 || z == 50 || z == 76) ctx.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK.defaultBlockState());
                     Vec3 R = ctx.absoluteVec(new Vec3(63.5, 1, 63.5));
-                    var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f @all", R.x, R.y, R.z));
+                    var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f @all", R.x, R.y, R.z));
                     ctx.assertTrue(r.result() == 1, "AC-HOLD-CMD-1 2: " + r.text());
                     barFrom[0] = GtEvents.notifications.size();
                     stage[0] = 2;
@@ -465,7 +465,7 @@ public class FollowCmdGameTests {
                     if (t < (platform ? 22 : 60)) return false;
                     if (t == (platform ? 22 : 60)) {
                         Vec3 R = ctx.absoluteVec(dest);
-                        var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f @all", R.x, R.y, R.z));
+                        var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f @all", R.x, R.y, R.z));
                         ctx.assertTrue(r.result() == 1, "AC-HOLD-SPREAD-1: " + r.text());
                     }
                     // 台子场景测的是台面上的挤与边，不测爬台阶：兵在地面上听完驻扎令（听到延迟 ≤ LeaderDraws.HEAR_MAX）再放到台面内 5 × 5 上，从这时起算。
@@ -514,7 +514,7 @@ public class FollowCmdGameTests {
                                     BotUnit u = NullArmy.unitOf(q);
                                     Vec3 at = ctx.relativeVec(q.position()), sl = ctx.relativeVec(LeaderOrderGameTests.v(pts.slot));
                                     SoldierGameTests.log("AC-HOLD-SPREAD-1 unsafe %s dt %d: at %.2f,%.2f,%.2f slot %.1f,%.1f,%.1f order %s idle %b holdCell %b",
-                                            q.getName().getString(), dt, at.x, at.y, at.z, sl.x, sl.y, sl.z, BrainProbe.of(u).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class), u.idleGate, u.holdCell);
+                                            q.getName().getString(), dt, at.x, at.y, at.z, sl.x, sl.y, sl.z, BrainProbe.of(u).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class), u.idleGate, u.holdSpot.holdCell);
                                 }
                             }
                         }
@@ -565,9 +565,9 @@ public class FollowCmdGameTests {
                 if(tick<3)return false;
                 SoldierGameTests.arena(ctx,6);
                 pin(leader,ctx.absoluteVec(new Vec3(40.5,1,40.5)),0);
-                SoldierGameTests.spawn(ctx,new Vec3(37.5,1,38.5),0,NullArmy.Rank.SOLDIER,leader.getUUID());
-                SoldierGameTests.spawn(ctx,new Vec3(40.5,1,38.5),0,NullArmy.Rank.COMMANDER,leader.getUUID());
-                SoldierGameTests.spawn(ctx,new Vec3(43.5,1,38.5),0,NullArmy.Rank.WRAITH,leader.getUUID());
+                SoldierGameTests.spawn(ctx,new Vec3(37.5,1,38.5),0,TroopFixture.SOLDIER,leader.getUUID());
+                SoldierGameTests.spawn(ctx,new Vec3(40.5,1,38.5),0,TroopFixture.COMMANDER,leader.getUUID());
+                SoldierGameTests.spawn(ctx,new Vec3(43.5,1,38.5),0,TroopFixture.WRAITH,leader.getUUID());
                 ctx.assertTrue(GtFixtures.spawn(ctx.getLevel(),ctx.absoluteVec(new Vec3(43.5,1,42.5)),0,GtFixtures.UNDERSCORE,leader.getUUID(),false,-1),"spawn actual underscore column");
                 phase[0]=1;return false;
             }
@@ -598,9 +598,9 @@ public class FollowCmdGameTests {
                     if(t==begin[leg]+100)ctx.assertTrue(motionAt.get(id)[leg]>=0,"existing100tick walk-away wake gate failed for "+player.getName().getString()+" leg "+leg+" order="+order);
                 }
                 if(t%10==0) {
-                    var sh=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);var why=io.github.noncontextual.playerecho.brain.BrainSystem.why(id);
+                    var sh=BrainProbe.of(unit).legacy("shadow",Soldier.class);var why=io.github.noncontextual.playerecho.brain.BrainSystem.why(id);
                     SoldierGameTests.log("FOLLOW-ROLES t=%d leg=%d bot=%s rank=%s person=%s server=%d snapshot=%s branch=%s branchTick=%d held=%s starting=%s homing=%s escrow=%s order=%s pos=%s velocity=%s moveOwner=%s lookOwner=%s keys=%d,%d sustain=%s restock=%s descend=%s recovery=%s lift=%s whyPresent=%s why=%s",
-                            t,leg,player.getName().getString(),unit.rank,unit.spec,server.getTickCount(),sh==null||sh.snap==null?null:sh.snap.tick,unit.followBranch,unit.followBranchTick,BrainProbe.of(unit).legacy("command.held()",Boolean.class),BrainProbe.of(unit).legacy("command.starting()",Boolean.class),BrainProbe.of(unit).legacy("command.homing()",Boolean.class),EquipmentEscrow.held(player),order,ctx.relativeVec(player.position()),player.getDeltaMovement(),in.moveBy,in.lookBy,in.forward,in.strafe,sh!=null&&sh.sustain.active(),sh!=null&&sh.restock.active(),sh!=null&&sh.descend.active(),sh!=null&&sh.mace.recovery.active(),sh!=null&&sh.mace.lift.active(),why!=null,why);
+                            t,leg,player.getName().getString(),TroopFixture.of(unit),unit.spec,server.getTickCount(),sh==null||sh.snap==null?null:sh.snap.tick,unit.followBranch,unit.followBranchTick,BrainProbe.of(unit).legacy("command.held()",Boolean.class),BrainProbe.of(unit).legacy("command.starting()",Boolean.class),BrainProbe.of(unit).legacy("command.homing()",Boolean.class),EquipmentEscrow.held(player),order,ctx.relativeVec(player.position()),player.getDeltaMovement(),in.moveBy,in.lookBy,in.forward,in.strafe,sh!=null&&sh.sustain.active(),sh!=null&&sh.restock.active(),sh!=null&&sh.descend.active(),sh!=null&&sh.mace.recovery.active(),sh!=null&&sh.mace.lift.active(),why!=null,why);
                 }
                 if(t>=finish) {
                     ctx.assertTrue(order!=null&&order.dest()!=null,"final actual assigned follow spot");

@@ -1,0 +1,9 @@
+{
+ "format": 1,
+ "name": "Jaden_MAN（越狱）",
+ "era": "越狱",
+ "items": {
+  "9": {"id":"minecraft:cobblestone","count":64}
+ },
+ "ender": {}
+}

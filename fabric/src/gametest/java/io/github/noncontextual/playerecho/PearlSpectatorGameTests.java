@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
@@ -55,7 +57,7 @@ public class PearlSpectatorGameTests {
                 if (Staging.localSpectator()) forcedBefore.addAll(player.level().getForceLoadedChunks());
                 ctx.assertTrue(Staging.platform(player) == null, "prepare staging");
                 for (int i = 0; i < N; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(player), GtStaging.cell(player), 0,
-                        i % 10 == 0 ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, player.getUUID(), true, 3), "stage");
+                        i % 10 == 0 ? TroopFixture.COMMANDER : TroopFixture.SOLDIER, player.getUUID(), true, 3), "stage");
                 at[0] = tick;
                 phase[0] = 1;
                 return false;

@@ -20,7 +20,6 @@ import io.github.noncontextual.playerecho.brain.data.DistJson;
 import io.github.noncontextual.playerecho.brain.data.JsonReq;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
-import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
 import com.google.gson.JsonObject;
 
 /**
@@ -252,16 +251,7 @@ final class IdleCompose {
                 look(r, out, s, now);
                 // 首领正对着我打招呼：注意力转过去，不再起新的小跳（不然站不稳、回应永远开始不了，问候 compose 测试 11-05）
                 if (s.idle.greetingSelected) jumpsLeft = 0;
-                if (jumpsLeft > 0 && now > jumpPressed + 2) {
-                    if (s.self.onGround) {
-                        out.submit(jumpIntent(r));
-                        jumpPressed = now;
-                        jumpsLeft--;
-                        idle.jumps++;
-                    } else {
-                        blocked++;
-                    }
-                }
+                if (jumpsLeft > 0 && now > jumpPressed + 2) hop(idle, r, out, now, s.self.onGround);
                 if (sneakDown) out.submit(sneakIntent(r));
                 quietUntil = Math.min(next, events);
                 if (settle) quietUntil = Math.min(quietUntil, now + 1);
@@ -394,16 +384,7 @@ final class IdleCompose {
             jumpAt = now + wait(rate, rng);
         }
         if (s.idle.greetingSelected) jumpsLeft = 0;
-        if (jumpsLeft > 0 && now > jumpPressed + 2 && !hopNow) {
-            if (ground) {
-                out.submit(jumpIntent(r));
-                jumpPressed = now;
-                jumpsLeft--;
-                idle.jumps++;
-            } else {
-                blocked++;
-            }
-        }
+        if (jumpsLeft > 0 && now > jumpPressed + 2 && !hopNow) hop(idle, r, out, now, ground);
         // ---------------- 潜行（状态在疾跑之前已定） ----------------
         if (sneakDown) out.submit(sneakIntent(r));
         // ---------------- 右键：饿了吃（按住；吃的时候不切格、不挥手） ----------------
@@ -566,21 +547,33 @@ final class IdleCompose {
         lookRoad = true;
     }
 
+    /** 四个方向各自多久没看就该看一眼（tick）；换视线时有这么大的份额用来看最久没看的方向 */
+    private static final int WATCH_EVERY = 100;
+    private static final double WATCH_SHARE = 0.6;
+    private final long[] watched = {Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
+
+    /** 最久没看、超过 WATCH_EVERY 的方向（× 90° 是它的 yaw），没有为 -1；正对着的方向记成刚看过 */
+    int unwatched(double yaw, long now) {
+        int old = -1;
+        for (int i = 0; i < 4; i++) {
+            if (watched[i] == Long.MIN_VALUE || Math.abs(Angles.wrap(i * 90 - yaw)) <= 60) watched[i] = now;
+            if (now - watched[i] > WATCH_EVERY && (old < 0 || watched[i] < watched[old])) old = i;
+        }
+        return old;
+    }
+
     /** 换一次视线：同 Idle 的环顾（看得见的自己人按距离 / 首领加权，否则随机偏一个方向）；挂机时多是原地小偏 */
     private void gaze(Snapshot s, Rng rng) {
         lookRoad = false;
-        double sum = 0;
-        for (Snapshot.IdleView.Mate m : s.idle.mates) sum += Math.exp(-m.dist / 4 + (m.leader ? 0.7 : 0));
-        if (sum > 0 && rng.nextDouble() < 1 - Math.exp(-p.lookAtMate() * sum)) {
-            double u = rng.nextDouble() * sum;
-            for (Snapshot.IdleView.Mate m : s.idle.mates) {
-                lookMate = m.id;
-                u -= Math.exp(-m.dist / 4 + (m.leader ? 0.7 : 0));
-                if (u < 0) break;
-            }
+        int behind = unwatched(s.self.yaw, s.tick);
+        if (behind >= 0 && rng.nextDouble() < WATCH_SHARE) {
+            lookMate = -1;
+            gazeYaw = Angles.wrap(behind * 90 + (rng.nextDouble() - 0.5) * 60);
+            gazePitch = Math.max(-Idle.GLANCE_PITCH_MAX, Math.min(Idle.GLANCE_PITCH_MAX, rng.nextGaussian() * Idle.GLANCE_PITCH_SD));
             return;
         }
-        lookMate = -1;
+        lookMate = Idle.glanceMate(s, p.lookAtMate(), rng);
+        if (lookMate >= 0) return;
         double sd = engage == Engage.AFK ? Idle.GLANCE_YAW_SD / 3 : Idle.GLANCE_YAW_SD;
         gazeYaw = s.self.yaw + Math.max(-Idle.GLANCE_YAW_MAX, Math.min(Idle.GLANCE_YAW_MAX, rng.nextGaussian() * sd));
         gazePitch = Math.max(-Idle.GLANCE_PITCH_MAX, Math.min(Idle.GLANCE_PITCH_MAX, rng.nextGaussian() * Idle.GLANCE_PITCH_SD));
@@ -600,5 +593,17 @@ final class IdleCompose {
         int n = 1;
         while (rng.nextDouble() > pStop && n < 20) n++;
         return n;
+    }
+
+    /** 一串小跳里的下一下；人还在空中就记一次没跳成 */
+    private void hop(Idle idle, SkillRun r, IntentSink out, long now, boolean ground) {
+        if (ground) {
+            out.submit(jumpIntent(r));
+            jumpPressed = now;
+            jumpsLeft--;
+            idle.jumps++;
+        } else {
+            blocked++;
+        }
     }
 }

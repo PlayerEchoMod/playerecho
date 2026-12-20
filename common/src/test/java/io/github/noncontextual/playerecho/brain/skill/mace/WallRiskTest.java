@@ -31,6 +31,12 @@ class WallRiskTest {
     }
 
     @Test
+    void aScrapeNeverCancelsADiveWithoutHeightAdvantage() {
+        assertEquals(WallRisk.Choice.CONTINUE, WallRisk.pick(0.9, 0.04, 1, 0.9, false));
+        assertEquals(WallRisk.Choice.ABORT, WallRisk.pick(0.9, 3, 1, 0.9, false));
+    }
+
+    @Test
     void theOpenerWeightShrinksSmoothlyWithTheWallCost() {
         double a = WallRisk.keep(30, 3, 1), b = WallRisk.keep(30, 12, 1);
         assertTrue(a < 1 && b < a && b > 0, a + " " + b);

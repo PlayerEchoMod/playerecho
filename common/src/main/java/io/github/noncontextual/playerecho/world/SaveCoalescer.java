@@ -8,7 +8,7 @@ import java.util.function.BooleanSupplier;
  * 同步 save() 成功即写下全部内容，顺带清脏。不碰 Minecraft 类型（单测用）。
  */
 final class SaveCoalescer {
-    static final int FLUSH_EVERY = 20;
+    static final int FLUSH_EVERY = 100;
     private final BooleanSupplier writer;
     private boolean dirty;
     private int last = Integer.MIN_VALUE / 2;

@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.boss;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.data.JsonReq;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -55,19 +55,10 @@ public final class JamatoBoss {
 
     // ---------------- 数据（bosses/jamatop.json） ----------------
 
-    /** 一行配方（AutoSkills）：ability = 能力 id（AutoSkills.ABILITIES），watch = 每 2 tick 看（反重锤），其余是这个能力读的数字 */
+    /** 一行配方（AutoSkills）：ability = 能力 id（AutoSkills.ABILITIES），其余是这个能力读的数字 */
     public record Recipe(JsonObject o, JsonObject defaults) {
         public String ability() {
             return JsonReq.stringOr(o, "ability", "");
-        }
-
-        /** 事件触发的行（pop = boss 的普通图腾弹掉一枚）；空 = 按表判 */
-        String event() {
-            return JsonReq.stringOr(o, "event", "");
-        }
-
-        boolean watch() {
-            return o != null && o.get("watch") instanceof com.google.gson.JsonPrimitive p && p.isBoolean() && p.getAsBoolean();
         }
 
         public double required(String key) {
@@ -97,21 +88,6 @@ public final class JamatoBoss {
         /** 同一套节奏参数，换一张技能表（各首领模板自己的技能行） */
         Data withRecipes(List<Recipe> rows) {
             return new Data(top, name, army, front, walkOut, effects, entry, desireDy, every, rest, targetRadius, rows, scaleCount, scaleCooldown, minCooldown);
-        }
-
-        /** 增援 / 突袭 / 图腾弹出波共用的出兵间隔（tick） */
-        public int waveGap() {
-            return (int) top.required("waveGap");
-        }
-
-        /** 目标在这么远以外时突袭先于增援判 */
-        double raidFirst() {
-            return top.required("raidFirst");
-        }
-
-        /** 增幅（第二步，先留接口）：敌方真人 n > 1 时出兵人数 × (1 + scaleCount (n − 1)) */
-        double countFactor(int n) {
-            return 1 + scaleCount * Math.max(0, n - 1);
         }
 
         /** 冷却 × 1 / (1 + scaleCooldown (n − 1))，不短于 minCooldown 倍 */
@@ -168,13 +144,12 @@ public final class JamatoBoss {
     public enum Phase { STAGE, BOSS_GATE, TROOPS, FIGHT, OVER }
 
     public static final class Boss extends BossSummons.Instance {
-        public final java.util.ArrayDeque<NullArmy.Birth> reserve = stagedReserve;
+        public final java.util.ArrayDeque<BotSpawning.Birth> reserve = stagedReserve;
         public int reserveTotal, troopGates;
         public int outAt = -1, troopsAt = -1;
         public final UUID player;
         final java.util.Map<Integer, Boolean> recall = new java.util.HashMap<>();
         final java.util.Set<String> hostileArmies = new java.util.HashSet<>();
-        int pops;
 
         Boss(BossSummons.Spec spec, LeaderArmy army, ServerLevel world, BlockPos anchor, BlockPos gate, UnitOrders.Pt out,
              float face, String prevEra, UUID target, UUID summoner, int now) {
@@ -196,7 +171,7 @@ public final class JamatoBoss {
         LeaderArmy opponent = LeaderArmy.byId(other);
         if (opponent == null || opponent.leader == null) return false;
         var server = b.world.getServer();
-        return army.legalPlayerTarget(server, server.getPlayerList().getPlayer(opponent.leader));
+        return army.primaryPick.legalPlayerTarget(server, server.getPlayerList().getPlayer(opponent.leader));
     }
 
     public static UUID lockFor(BotUnit u, ServerPlayer p) {
@@ -241,24 +216,23 @@ public final class JamatoBoss {
 
     static void refresh(MinecraftServer server, Boss b, ServerPlayer p, int now) {
         Data data = data();
-        if (b.driver.target != null && !b.army.legalPlayerTarget(server, server.getPlayerList().getPlayer(b.driver.target)))
+        if (b.driver.target != null && !b.army.primaryPick.legalPlayerTarget(server, server.getPlayerList().getPlayer(b.driver.target)))
             BossSummons.targetGone(b.driver.target);
         if (p != null && now % 20 == 0) buffs(p, data);
         if (now % data.every() == 0) enemies(server, b);
         if (p == null) return;
         b.driver.group.removeIf(id -> {
             var q = server.getPlayerList().getPlayer(id);
-            return q == p || !b.army.legalPlayerTarget(server, q) || !WorldScope.same(q, p);
+            return q == p || !b.army.primaryPick.legalPlayerTarget(server, q) || !WorldScope.same(q, p);
         });
         if (b.driver.current != null) {
             var current = server.getPlayerList().getPlayer(b.driver.current);
-            if (!b.army.legalPlayerTarget(server, current) || !WorldScope.same(current, p)) releaseCurrent(b);
+            if (!b.army.primaryPick.legalPlayerTarget(server, current) || !WorldScope.same(current, p)) releaseCurrent(b);
         }
     }
 
     static void skills(MinecraftServer server, Boss b, ServerPlayer p, int now) {
         if (!b.privateArmy() && !p.getUUID().equals(b.army.leader)) return;
-        for (; b.pops > 0; b.pops--) AutoSkills.event(server, b.driver, p, "pop");
         AutoSkills.step(server, b.driver, p);
         if (!b.friendly() && b.spec.squad().after() == FactionTemplate.After.ATTACK && now % data().every() == 0)
             desire(server, b, p, data(), now);
@@ -282,7 +256,7 @@ public final class JamatoBoss {
         for (LeaderArmy a : LeaderArmy.all()) {
             if (a == b.army || a.leader == null) continue;
             ServerPlayer l = server.getPlayerList().getPlayer(a.leader);
-            if (b.army.legalPlayerTarget(server, l)) b.hostileArmies.add(a.faction);
+            if (b.army.primaryPick.legalPlayerTarget(server, l)) b.hostileArmies.add(a.faction);
         }
     }
 
@@ -316,7 +290,7 @@ public final class JamatoBoss {
 
     /**
      * 能召唤的东西（作者 11-15「加一个动词……便于以后陌生人与怪胎召唤」）：summon 后面的名字 → 一种。现在只有 bosses/*.json 的 boss；
-     * 以后的陌生人 / 怪胎（faction_kits.json 里 category 为 stranger / freak 的 kit，如 fac:JamatoP，按 name / head 认）在 kinds() 里加一行即可，命令不用改
+     * 以后的陌生人 / 怪胎（kits/index.json 里 category 为 stranger / freak 的 kit，如 fac:JamatoP，按 name / head 认）在 kinds() 里加一行即可，命令不用改
      */
     public interface Summonable {
         public String name();
@@ -349,11 +323,47 @@ public final class JamatoBoss {
         }
     }
 
+    /** rc.4 army = none 的召唤名：改为独立生成的 Bot（protocols_1217 §7，KitIds.summonBot），命令名保留为别名 */
+    private record BotKind(String name, String id) implements Summonable {
+        public boolean summon(CommandSourceStack src, Vec3 at, ServerPlayer target, boolean fresh, Consumer<String> reply) {
+            String bad = io.github.noncontextual.playerecho.army.SoloBots.spawn(src, name,
+                    new io.github.noncontextual.playerecho.army.SoloBots.Options(at, null, null, null, id, null, 0, null, null));
+            reply.accept(bad == null ? name + " 已生成（独立 Bot " + id + "）" : bad);
+            return bad == null;
+        }
+
+        public int remove(CommandSourceStack src, java.util.function.Consumer<String> reply) {
+            if (io.github.noncontextual.playerecho.army.BotProfiles.online(src.getServer(), name) == null) {
+                reply.accept(name + " 不在场");
+                return 0;
+            }
+            io.github.noncontextual.playerecho.army.SoloBots.kill(src.getServer(), name);
+            reply.accept(name + " 已送走");
+            return 1;
+        }
+
+        static List<BotKind> all() {
+            var out = new ArrayList<BotKind>();
+            for (String key : io.github.noncontextual.playerecho.kits.KitIds.summonBotNames()) {
+                String ref = io.github.noncontextual.playerecho.kits.KitIds.summonBot(key);
+                var bot = io.github.noncontextual.playerecho.army.PresetCatalog.bots().get(ref);
+                if (bot != null && out.stream().noneMatch(k -> k.id().equals(ref))) out.add(new BotKind(bot.name(), ref));
+            }
+            return out;
+        }
+    }
+
     /** 全部能召唤的（补全与查找用）；hook：陌生人 / 怪胎接在这里 */
     public static List<Summonable> kinds() {
         List<Summonable> out = new ArrayList<>();
         for (var e : bosses().entrySet()) out.add(new BossKind(e.getKey(), e.getValue()));
+        out.addAll(BotKind.all());
         return out;
+    }
+
+    /** 补全只列每个召唤对象的一个名字：领袖取完整 ID（SpokeIsHere，简称 Spoke 在别名里），独立 Bot 取 Bot 名；别名照样能敲 */
+    static List<String> summonNames() {
+        return kinds().stream().map(Summonable::name).distinct().toList();
     }
 
     /** 名字不分大小写（含别名，如 Law -> LettuceK）；没有为 null */
@@ -362,13 +372,15 @@ public final class JamatoBoss {
         for (Summonable k : all) if (k.name().equalsIgnoreCase(name)) return k;
         String aliasId = BossSummons.resolveAlias(name, bosses());
         if (aliasId != null) for (Summonable k : all) if (k instanceof BossKind bk && bk.id().equals(aliasId)) return k;
+        String bot = io.github.noncontextual.playerecho.kits.KitIds.summonBot(name);
+        if (bot != null) for (Summonable k : all) if (k instanceof BotKind bk && bk.id().equals(bot)) return k;
         return null;
     }
 
     /** /pecho summon &lt;名字&gt; [at &lt;x y z&gt;] [target &lt;玩家&gt;]（两段前后都行）、/pecho summon &lt;名字&gt; remove */
     public static LiteralArgumentBuilder<CommandSourceStack> summonNode(Consumer<ServerPlayer> openPanel) {
         var name = argument("name", com.mojang.brigadier.arguments.StringArgumentType.word())
-                .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(kinds().stream().map(Summonable::name), b))
+                .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(summonNames(), b))
                 .executes(c -> summonCmd(c, null, null))
                 .then(literal("target").then(argument("player", EntityArgument.player())
                         .executes(c -> summonCmd(c, null, EntityArgument.getPlayer(c, "player")))
@@ -394,7 +406,7 @@ public final class JamatoBoss {
     private static Summonable kind(CommandContext<CommandSourceStack> c) {
         String n = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "name");
         Summonable k = resolve(n);
-        if (k == null) c.getSource().sendFailure(Component.literal("[PlayerEcho] 没有叫 " + n + " 的可召唤对象（可用：" + String.join(" ", kinds().stream().map(Summonable::name).toList()) + "）"));
+        if (k == null) c.getSource().sendFailure(Component.literal("[PlayerEcho] 没有叫 " + n + " 的可召唤对象（可用：" + String.join(" ", summonNames()) + "）"));
         return k;
     }
 

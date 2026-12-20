@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InputGuard;
 import io.github.noncontextual.playerecho.input.InputSession;
@@ -95,7 +98,7 @@ public class MoveGuardGameTests {
                 if (bot[0] == null) {
                     if (spawnedAt[0] < 0) {
                         GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(("ac_move_guard_1#" + soldier[0]).hashCode()))));
-                        SoldierGameTests.spawn(ctx, start, -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                        SoldierGameTests.spawn(ctx, start, -90f, TroopFixture.SOLDIER, m.getUUID());
                         spawnedAt[0] = now;
                         return;
                     }
@@ -150,7 +153,7 @@ public class MoveGuardGameTests {
                     nanos[0] += in.guard.nanos;
                     for (String l : in.guard.recent) if (samples.size() < 12) samples.add(p.getName().getString() + " " + l);
                     perSoldier.append(String.format(Locale.ROOT, " s%d ok%d fall%d block%d;", soldier[0], soldierOk[0], soldierFalls[0], in.guard.blocks));
-                    NullArmy.dismissWhere(server, q -> q.level() == w);
+                    Dismissal.dismissWhere(server, q -> q.level() == w);
                     bot[0] = null;
                     spawnedAt[0] = -1;
                     masterAt[0] = null;

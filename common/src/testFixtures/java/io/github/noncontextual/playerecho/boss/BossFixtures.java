@@ -16,10 +16,73 @@ public final class BossFixtures {
         return subject.fired.getOrDefault(ability, 0);
     }
 
+    /** 门技能（GateSkillRunner）这支军队放过几次 */
+    public static int gateFired(io.github.noncontextual.playerecho.army.LeaderArmy army, io.github.noncontextual.playerecho.deploy.GateSkills.Skill skill) {
+        return GateSkillRunner.fired(army.faction, skill);
+    }
+
+    /** 这支军队此刻开着的防空门：各门落脚点 */
+    public static java.util.List<net.minecraft.core.BlockPos> antiAirStands(io.github.noncontextual.playerecho.army.LeaderArmy army) {
+        return GateSkillRunner.antiAirOpen(army.faction).stream().flatMap(b -> b.job.stands().stream()).toList();
+    }
+
+    /** 这支军队此刻开着的防空门一共从门里出了几名兵 */
+    public static int antiAirSpawned(io.github.noncontextual.playerecho.army.LeaderArmy army) {
+        return GateSkillRunner.antiAirOpen(army.faction).stream().mapToInt(b -> b.job.spawned).sum();
+    }
+
+    public static void holdRaid(io.github.noncontextual.playerecho.army.LeaderArmy army) {
+        var model = GateSkillRunner.model(army.faction);
+        if (model != null) model.holdRaid(Integer.MAX_VALUE);
+    }
+
+    public static double raidMin() {
+        return GateSkillRunner.RAID_MIN;
+    }
+
+    /** 首领的技能驱动此刻看到什么（查「没放技能」用） */
+    public static String driverInfo(MinecraftServer server, UUID leader) {
+        for (BossSummons.Instance inst : BossSummons.ACTIVE.values()) {
+            if (inst.over() || !inst.id.equals(leader)) continue;
+            ServerPlayer self = server.getPlayerList().getPlayer(leader);
+            var enemies = self == null ? java.util.List.<ServerPlayer>of() : AutoSkills.enemies(server, inst.army, self, inst.spec.targetRadius());
+            return "current=" + inst.driver.current + " enemies=" + enemies.stream().map(q -> q.getGameProfile().name()).toList()
+                    + " army=" + (inst.army == null ? null : inst.army.faction) + " fired=" + inst.driver.fired + " step=" + inst.abilityStep
+                    + " unit=" + (self != null && io.github.noncontextual.playerecho.army.NullArmy.unitOf(self) != null)
+                    + " phase=" + inst.phase + " gate=" + gateState(inst)
+                    + " dist=" + (self == null || inst.driver.current == null || server.getPlayerList().getPlayer(inst.driver.current) == null ? -1
+                        : Math.round(Math.sqrt(server.getPlayerList().getPlayer(inst.driver.current).distanceToSqr(Vec3.atCenterOf(inst.anchor)))));
+        }
+        return "no active instance";
+    }
+
+    private static int gateFired(BossSummons.Instance inst) {
+        if (inst.army == null) return 0;
+        int n = 0;
+        for (var skill : io.github.noncontextual.playerecho.deploy.GateSkills.Skill.values()) n += GateSkillRunner.fired(inst.army.faction, skill);
+        return n;
+    }
+
+    private static String gateState(BossSummons.Instance inst) {
+        try {
+            var field = GateSkillRunner.class.getDeclaredField("STATES");
+            field.setAccessible(true);
+            var states = (java.util.Map<?, ?>) field.get(null);
+            Object s = inst.army == null ? null : states.get(inst.army.faction);
+            if (s == null) return "none";
+            var owner = s.getClass().getDeclaredField("inst");
+            owner.setAccessible(true);
+            return owner.get(s) == inst ? "own" : "other";
+        } catch (ReflectiveOperationException e) {
+            return "?";
+        }
+    }
+
     public static int leaderSkillUses(UUID leader) {
         for (BossSummons.Instance inst : BossSummons.ACTIVE.values()) {
             if (inst.over() || !inst.id.equals(leader)) continue;
-            return inst.abilityStep + inst.driver.fired.values().stream().mapToInt(Integer::intValue).sum();
+            // 门技能（补兵 / 弹出波 / 突袭 / 防空）由 GateSkillRunner 放，计数在它那一份里
+            return inst.abilityStep + inst.driver.fired.values().stream().mapToInt(Integer::intValue).sum() + gateFired(inst);
         }
         return 0;
     }

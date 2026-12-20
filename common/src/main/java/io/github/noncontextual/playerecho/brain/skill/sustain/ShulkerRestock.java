@@ -6,7 +6,6 @@ import io.github.noncontextual.playerecho.brain.control.nav.Moves;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.PickupRequests;
 import io.github.noncontextual.playerecho.brain.skill.*;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -98,13 +97,8 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
     }
     public String id() { return "shulkerRestock"; }
     @Override public Need serves() { return Need.SUPPLY; }
-    public Set<Purpose> purposes() { return Set.of(); }
     public boolean ready(SkillContext c) { return true; }
-    public double suitability(SkillContext c) { return 1; }
-    public Range effectiveRange(SkillContext c) { return new Range(0,0); }
-    public boolean countsForNear() { return false; }
     public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
-    public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
     public boolean active() { return active; }
     /** 被门控挂起：本 tick 不再跑，active / returning 只在 tick 里维护，必须清掉，否则补药等依赖它的技能永远判"手占着"；阶段与盒子进度保留 */
     @Override public void suspend(SkillRun r, SkillContext c) { active=false; returning=null; drop=null; }
@@ -251,7 +245,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         var v=s.restock;
         return v.mapSite!=null && walkCost(v.mapDistance,combat(s),h)<=ownTripCost(h) && (!s.hpLow || restorative(v.mapResource,s)) && !siteFailed(fails,v.mapSite,s.tick);
     }
-    /** 资源号 → 地上掉落物的种类（SnapshotBuilder.kind 口径），下标 = 资源号 0–16 */
+    /** 资源号 → 地上掉落物的种类（ItemFacts.kind 口径），下标 = 资源号 0–16 */
     static final String[][] RESOURCE_KINDS={{"TOTEM"},{"APPLE","ENCHANTED_APPLE"},{"FOOD"},{"FIREWORK","FLIGHT_FIREWORK"},{"PEARL"},{"WIND","BREEZE_ROD"},{"INVIS_POTION"},
             {"BLOCKS"},{"FLIGHT_FIREWORK"},{"XP_BOTTLE"},{"POTION","INVIS_POTION"},{"ENCHANTED_APPLE"},{"APPLE"},{"BOX"},{"TNT_CART"},{"RAIL"},{"ARROW"}};
     /**

@@ -24,8 +24,9 @@ import java.util.UUID;
 /**
  * Pre-downloaded signed skins of the real accounts the mod shows (docs/design/skins_bundle.md). skins.json is written by
  * tools/skins/fetch_skins.py; at run time it is only read from the jar, never refreshed, so neither side looks a name up at Mojang.
- * Server: managed bodies and panel heads carry the bundled textures property. Modded client: PlayerSkinProviderMixin draws the
- * bundled PNG for a textures hash it knows, and an owner-supplied override PNG (tools/skins/overrides) for a profile name in "overrides".
+ * Server: managed bodies and panel heads carry the bundled textures property, or an override's MineSkin signature when it has one (skins_bundle.md「覆盖的签名」).
+ * Modded client: PlayerSkinProviderMixin draws the bundled PNG for a textures hash it knows, and an owner-supplied override PNG
+ * (tools/skins/overrides) for a profile name in "overrides".
  */
 public final class SkinBundle {
     public static final String RESOURCE = "/fakesoldiers/skins.json";
@@ -43,8 +44,8 @@ public final class SkinBundle {
         }
     }
 
-    /** Local skin drawn only by modded clients for this profile name; texture = sha256 of the PNG = its file name under PNG_DIR */
-    public record LocalSkin(String name, String texture, boolean slim) {
+    /** Override PNG for this profile name; texture = sha256 of the PNG = its file name under PNG_DIR; signed = its MineSkin textures (vanilla clients), or null */
+    public record LocalSkin(String name, String texture, boolean slim, Property signed) {
         public String png() {
             return PNG_DIR + texture + ".png";
         }
@@ -115,7 +116,14 @@ public final class SkinBundle {
             String model = o.get("model").getAsString();
             if (!model.equals("slim") && !model.equals("classic"))
                 throw new IllegalArgumentException("skins.json: override model of " + e.getKey() + ": " + model);
-            if (overrides.put(e.getKey().toLowerCase(Locale.ROOT), new LocalSkin(e.getKey(), texture, model.equals("slim"))) != null)
+            Property signed = null;
+            if (o.get("signed") instanceof JsonObject s) {
+                signed = new Property("textures", s.get("value").getAsString(), s.get("signature").getAsString());
+                Skin skin = decode(signed.value());
+                if (skin == null || skin.slim() != model.equals("slim"))
+                    throw new IllegalArgumentException("skins.json: signed model of override " + e.getKey() + " differs from its PNG");
+            }
+            if (overrides.put(e.getKey().toLowerCase(Locale.ROOT), new LocalSkin(e.getKey(), texture, model.equals("slim"), signed)) != null)
                 throw new IllegalArgumentException("skins.json: duplicate override " + e.getKey());
         }
         return new SkinBundle(byName, missing, overrides);
@@ -135,6 +143,14 @@ public final class SkinBundle {
     public LocalSkin override(String name, String era) {
         LocalSkin e = name == null || era == null ? null : overrides.get((name + "@" + era).toLowerCase(Locale.ROOT));
         return e != null ? e : override(name);
+    }
+
+    /** Textures the server sends for this person: the override's signature ("name@era" first, then the name), else the bundled account skin, else null */
+    public Property textures(String name, String era) {
+        LocalSkin o = override(name, era);
+        if (o != null && o.signed() != null) return o.signed();
+        Entry e = byName(name);
+        return e == null ? null : e.property();
     }
 
     public LocalSkin profileOverride(GameProfile profile) {
@@ -205,11 +221,11 @@ public final class SkinBundle {
         return null;
     }
 
-    /** Panel head profile: offline id (same as the managed body), bundled textures; null if the name is not bundled */
-    public GameProfile headProfile(String name) {
-        Entry e = byName(name);
-        if (e == null) return null;
+    /** Panel head profile: offline id (same as the managed body), textures(name, era); null if there are none */
+    public GameProfile headProfile(String name, String era) {
+        Property t = textures(name, era);
+        if (t == null) return null;
         UUID id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
-        return new GameProfile(id, name, new PropertyMap(ImmutableMultimap.of("textures", e.property())));
+        return new GameProfile(id, name, new PropertyMap(ImmutableMultimap.of("textures", t)));
     }
 }

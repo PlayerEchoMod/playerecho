@@ -52,6 +52,11 @@ class DocIdentifierGuardTest {
                 }
             }
         }
+        // 数据里的名字（人物 XXX、物品标记）也是现行标识符：人物差异写进数据后，代码里不再有这些名字（ontology §8 第 3 步）
+        try (Stream<Path> fs = Files.walk(Path.of("common", "src", "main", "resources", "fakesoldiers"))) {
+            for (Path f : (Iterable<Path>) fs.filter(x -> x.toString().endsWith(".json"))::iterator)
+                for (Matcher m = WORD.matcher(Files.readString(f, StandardCharsets.UTF_8)); m.find(); ) words.add(m.group());
+        }
         for (String l : ArchScan.baselineLines("switches.tsv")) keys.add(l.split("\t")[0]);
         return new Known(words, keys);
     }

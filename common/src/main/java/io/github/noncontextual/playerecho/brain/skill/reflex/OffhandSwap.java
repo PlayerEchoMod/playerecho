@@ -32,6 +32,11 @@ public final class OffhandSwap {
     }
 
     void reset() {
+        attempt.calm();
+        drop();
+    }
+
+    private void drop() {
         attempt.reset();
         wait = -1;
         fetch = null;
@@ -46,6 +51,11 @@ public final class OffhandSwap {
         return band != Band.REFLEX;
     }
 
+    private static Intent urgent(Intent it, boolean urgent) {
+        it.urgentHand = urgent;
+        return it;
+    }
+
     /** 在取物（GameTest / 单测读） */
     public io.github.noncontextual.playerecho.brain.control.Fetch fetching() {
         return fetch;
@@ -53,21 +63,24 @@ public final class OffhandSwap {
 
     /**
      * item 在快捷栏第 slot 格；slot &lt; 0 = 只在背包主区：反应数完后取物直接进副手（Fetch.toOffhand，hotbar_v2 §2）。
-     * 常态副手与宿主申请（routine 档）一律开背包换物、不动选格（R1126 H1）；REFLEX 照旧数字键选中再按 F
+     * 常态副手与宿主申请（routine 档）一律开背包换物、不动选格（R1126 H1）；REFLEX 照旧数字键选中再按 F。
+     * urgent = 残血换图腾（TotemSwap 按 TotemDemand 判的）：唯一的紧急资格，换装窗口升级与快捷栏豁免（Intent.urgentHand）都只认它，空副手补盾 / 满血补图腾不算
      */
-    void step(SkillContext c, String item, int slot, IntentOwner owner, Band band, IntentSink out) {
+    void step(SkillContext c, String item, int slot, IntentOwner owner, Band band, boolean urgent, IntentSink out) {
         long now = c.snap.tick;
         if (!java.util.Objects.equals(before, c.snap.inv.offhand)) {
             before = c.snap.inv.offhand;
             attempt.reset();
         }
+        if (urgent) attempt.escalate();
+        else attempt.calm();
         if (cooling(now)) {
-            reset();
+            drop();
             return;
         }
         if (fetch != null) {
             if (!fetch.finished()) {
-                attempt.start(now);
+                attempt.start(now, urgent);
                 out.submit(fetch.intent(owner).band(band));
                 fresh = false;
                 return;
@@ -93,7 +106,7 @@ public final class OffhandSwap {
             fetch = io.github.noncontextual.playerecho.brain.control.Fetch.toOffhand(c.snap, item, c.habit, null);
             fresh = true;
             if (fetch != null) {
-                attempt.start(now);
+                attempt.start(now, urgent);
                 out.submit(fetch.intent(owner).band(band));
             }
             return;
@@ -102,7 +115,7 @@ public final class OffhandSwap {
         // 改成开背包在那一格上按 F（快捷栏那格直接与副手互换），选中格不动；那一件就在手上（仪态要的就是它）时不动它
         boolean posture = c.snap.handMain() != io.github.noncontextual.playerecho.brain.core.Ceremony.Hold.DEFAULT;
         if (posture && slot == c.snap.inv.selected) return;
-        attempt.start(now);
+        attempt.start(now, urgent);
         if (posture || routine(band)) {
             fetch = io.github.noncontextual.playerecho.brain.control.Fetch.of(36 + slot, io.github.noncontextual.playerecho.brain.control.Fetch.OFFHAND,
                     io.github.noncontextual.playerecho.brain.control.Fetch.ticks(c.habit), item, null);
@@ -113,10 +126,10 @@ public final class OffhandSwap {
         if (c.snap.inv.selected != slot) {
             // 类别选择器（#…）按物品 id 选不中，按格号选并锁格（同物品 id 选择器的选格锁）
             Object key = item.startsWith("#") ? io.github.noncontextual.playerecho.brain.core.HotbarSlot.locked(slot) : item;
-            out.submit(Intent.of(owner).band(band).put(Channel.HOTBAR, key));
+            out.submit(urgent(Intent.of(owner).band(band).put(Channel.HOTBAR, key), urgent));
             return;
         }
-        out.submit(Intent.of(owner).band(band).put(Channel.HOTBAR, F));
+        out.submit(urgent(Intent.of(owner).band(band).put(Channel.HOTBAR, F), urgent));
         wait = -1;
     }
 

@@ -10,9 +10,12 @@
       "source": "MineSkin shortId 29b67bc3，texture 1491d0bf…，64×64 底层纯黑；签名长期有效"
     },
     "wraith": {
-      "signed": null,
+      "signed": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTc5NzUxNzY5MTIwOCwKICAicHJvZmlsZUlkIiA6ICJjNWE4ZTZmZGIyYmI0NmJiYjE3NjVhYjE2NmMwNTZlOCIsCiAgInByb2ZpbGVOYW1lIiA6ICJDZWlsaW5nQmlyZCIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9hZTIzN2U2NDc5NjkxMDk4ZTZlYTRmMGUwNWU4ZTE4YTJkNTgzOTM0MmM0Y2Q0NDA5YjE4MjIwMmNjODE4NjkiCiAgICB9CiAgfQp9",
+        "signature": "qVpUgYZTxk5XXbjZ1qtyWxN9Pg+uRZGQ7lApA9K/YPSwosxmmakT+EZT+Em9OV4/07O+OcHHulrdD+E1+1p0s4JS/XTQI9ln1k8+1lZuDx9Ot3KhEQUtAEBLHeCxp+yn3hC5Dq9No3qX+GfgzOVNkdJHyhPWx5MGczZ/XDj8QP1OxqWbj6vHwknblrPrxKo67IMqQyQFFRoVHLigMxdj1Y6D3wmd99NaVKqBtNuk0eCOAdmoEl8RmDRKm3DO5g5kliBtrfaatnVarIIO3oK2qCekZj28MLhF6yYYorbppxHf1HSRHQtQgm9gy2isujM/93c8EDe/C5UqQK4xOe0KaogsSPsedl7KjP3jdrpXChCRfX48idPsaQ7cE8h0Mx8TxOqy1dA4WgCis5U9lUdi6knlcivKrHN/xJpWX5h1f47i6eNZcSlIZbgRCYBbLrb4oeSJzCoAMupoQjJIzK94T3WSy9tBopt549BItrMxj4KF7cWcpqvUVHvXWxZq3fbuaS9sPCCYDV3wHtQx4ZO0N1lMRhGUk0WxeR+o8LFQgg1suQ3M297fXh7oXrnd9alLboAT6/Hl9Olwvb5axuupwNAQ0+6dQeXY54jPBuE9pUPGmdPguYSXVWUACwFaIl7uN+5/xoxe7JwVChDoTMFV7iv9kniprgzCug3YJclbtnI="
+      },
       "local": "wraith",
-      "source": "占位贴图 wraith.png（first_principles_1104 G2）；要所有人可见需真实账号上传取签名"
+      "source": "占位贴图 wraith.png（first_principles_1104 G2）；MineSkin 签名 12-17（作者授权），texture ae237e64…，classic。Wraith 池名不穿这张（作者 12-17：没有正版账号的池名用原版默认皮），只在明写 skin wraith 时用"
     }
   },
   "troops": {
@@ -31,8 +34,8 @@
     },
     "LettuceK": {
       "eras": {
-        "law:LettuceK": "law",
-        "person:LettuceK": "cinder"
+        "person:LettuceK.law_leader": "law",
+        "person:LettuceK.cinder_captain": "cinder"
       }
     }
   }

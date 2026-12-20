@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.army;
 import com.mojang.authlib.GameProfile;
 import io.github.noncontextual.playerecho.kits.KitFamilies;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.world.ManagedProfile;
 import io.github.noncontextual.playerecho.world.SkinCards;
 import java.util.ArrayList;
@@ -23,7 +23,7 @@ public final class ArmyFixtures {
 
     public static boolean isCommander(String name) {
         BotUnit u = NullArmy.UNITS.get(name.toLowerCase(Locale.ROOT));
-        return u != null && u.rank == NullArmy.Rank.COMMANDER;
+        return u != null && TroopFixture.of(u) == TroopFixture.COMMANDER;
     }
 
     public static boolean leads(ServerPlayer player, BotUnit u) {
@@ -31,33 +31,33 @@ public final class ArmyFixtures {
     }
 
     public static int pending() {
-        return NullArmy.PENDING.size();
+        return BotSpawning.PENDING.size();
     }
 
     public static int pendingFighters() {
         int n = 0;
-        for (NullArmy.Pending p : NullArmy.PENDING.values()) if (p.spec().placement().standalone()) n++;
+        for (BotSpawning.Pending p : BotSpawning.PENDING.values()) if (p.spec().placement().standalone()) n++;
         return n;
     }
 
     public static boolean presentSpec(String name) {
         String k = name.toLowerCase(Locale.ROOT);
         BotUnit u = NullArmy.UNITS.get(k);
-        NullArmy.Pending p = NullArmy.PENDING.get(k);
+        BotSpawning.Pending p = BotSpawning.PENDING.get(k);
         return u != null && !u.spec.placement().troop() || p != null && !p.spec().placement().troop();
     }
 
-    public static List<String> staged(UnitRank rank) {
+    public static List<String> staged(TroopFixture rank) {
         List<String> out = new ArrayList<>();
         for (Map.Entry<String, BotUnit> e : NullArmy.UNITS.entrySet()) {
-            if (e.getValue().command.held() && e.getValue().rank == rank) out.add(e.getKey());
+            if (e.getValue().command.held() && TroopFixture.of(e.getValue()) == rank) out.add(e.getKey());
         }
         return out;
     }
 
     public static List<String> stagedFighters() {
         List<String> out = new ArrayList<>();
-        for (String n : NullArmy.fighterNames()) if (NullArmy.units().get(n).command.held()) out.add(n);
+        for (String n : Dismissal.fighterNames()) if (NullArmy.units().get(n).command.held()) out.add(n);
         return out;
     }
 

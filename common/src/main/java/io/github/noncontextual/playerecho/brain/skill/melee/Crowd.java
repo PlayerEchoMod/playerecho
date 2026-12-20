@@ -4,31 +4,21 @@ import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 
 /** 有界的纯横移，不选站位；与出手按键互不占用通道。 */
 public final class Crowd implements Skill {
-    private static final Range NONE = new Range(0, 0);
 
     @Override
     public String id() {
         return "crowd";
-    }
-
-    @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
     }
 
     @Override
@@ -39,28 +29,8 @@ public final class Crowd implements Skill {
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         return new SkillRun(this, null, Band.MAIN, c.regOrder, c.snap.tick, null);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     @Override

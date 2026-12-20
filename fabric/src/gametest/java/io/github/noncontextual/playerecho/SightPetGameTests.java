@@ -1,14 +1,18 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.MaceKit;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.unit.Stance;
 import io.github.noncontextual.playerecho.brain.core.Range;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.brain.core.OrderView;
 import io.github.noncontextual.playerecho.brain.perception.Visibility;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -36,7 +40,7 @@ public class SightPetGameTests {
             var husk = SoldierGameTests.dummy(ctx, ctx.relativeVec(leader.position()).add(10, 0, 0));
             try {
                 for (var slot : EquipmentSlot.values()) husk.setItemSlot(slot, ItemStack.EMPTY);
-                ctx.assertTrue(unit.standing() && Stance.ranged(leader) && !BotInput.inReachSeen(leader, husk, Range.MELEE_REACH),
+                ctx.assertTrue(unit.holdSpot.standing() && Stance.ranged(leader) && !Sight.inReachSeen(leader, husk, Range.MELEE_REACH),
                         "fixture: holding with a usable bow, target outside melee reach");
                 ctx.assertTrue(leader.hasLineOfSight(husk) && Visibility.detectable(leader, husk) && Stance.reachable(leader, husk, unit),
                         "control: a visible body on a clear ray is in ranged reach");
@@ -69,8 +73,8 @@ public class SightPetGameTests {
                 if (phase[0] == 0) {
                     if (tick < 3) return false;
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(14.5, 1, 10.5)), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "spawn a real soldier owned by the live leader");
-                    name[0] = NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "spawn a real soldier owned by the live leader");
+                    name[0] = BotSpawning.lastSpawned;
                     phase[0] = 1;
                     return false;
                 }
@@ -86,14 +90,14 @@ public class SightPetGameTests {
                     wolf[0].setHealth(1024);
                     wolf[0].setTarget(enemy[0]);
                     ctx.assertTrue(Relations.ownPet(actor, wolf[0]), "fixture: the leader's tamed wolf is an own pet");
-                    ctx.assertTrue(!BotUnit.enemyOf(actor, wolf[0]), "own leader's wolf angry at an enemy must not be a target");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(actor, wolf[0]), "own leader's wolf angry at an enemy must not be a target");
                     wolf[0].setTarget(actor);
                     ctx.assertTrue(!MaceKit.isEnemy(actor, wolf[0]) && !Stance.passive(actor, wolf[0]) && !Stance.active(actor, wolf[0], null),
                             "proactive gates must skip an own pet that is angry at a soldier but has not bitten");
-                    ctx.assertTrue(!BotUnit.enemyOf(actor, wolf[0]), "own pet angry at a soldier but not in the counter record must not be a target");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(actor, wolf[0]), "own pet angry at a soldier but not in the counter record must not be a target");
                     actor.hurtServer(world, world.damageSources().mobAttack(wolf[0]), 1f);
                     ctx.assertTrue(LeaderArmy.ofUnit(u).counter.has(wolf[0].getUUID(), server.getTickCount()), "a wolf biting a soldier must enter the counter record");
-                    ctx.assertTrue(BotUnit.enemyOf(actor, wolf[0]), "a wolf that bit a soldier must be a counter target");
+                    ctx.assertTrue(CalloutAnswer.enemyOf(actor, wolf[0]), "a wolf that bit a soldier must be a counter target");
                     since[0] = tick;
                     phase[0] = 2;
                     return false;

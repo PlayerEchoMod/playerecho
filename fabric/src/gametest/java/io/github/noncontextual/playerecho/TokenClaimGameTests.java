@@ -12,6 +12,9 @@ import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
@@ -19,7 +22,7 @@ import io.github.noncontextual.playerecho.deploy.PearlRecord;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.ArmyToolItem;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.kits.Kits;
@@ -60,7 +63,7 @@ public class TokenClaimGameTests {
     private static void staged(GameTestHelper ctx, ServerPlayer owner, int squad, int count) {
         var server = ctx.getLevel().getServer();
         for (int i = 0; i < count; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), true, squad), "fixture: a staged soldier in squad " + squad);
+                TroopFixture.SOLDIER, owner.getUUID(), true, squad), "fixture: a staged soldier in squad " + squad);
     }
 
     /** 把他身上那枚 NULL 信物丢在脚下，捡不起来（测试自己决定什么时候捡） */
@@ -131,8 +134,8 @@ public class TokenClaimGameTests {
                     ctx.assertTrue(Staging.platform(leader) == null, "fixture: staging platform");
                     CritFixGameTests.spawn(ctx, other, new Vec3(15.5, 1, 10.5), 0);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(6.5, 1, 14.5)), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), false, 5, a), "fixture: a soldier in squad 5");
-                    names.add(NullArmy.lastSpawned);
+                            TroopFixture.SOLDIER, leader.getUUID(), false, 5, a), "fixture: a soldier in squad 5");
+                    names.add(BotSpawning.lastSpawned);
                     for (int no : new int[]{4, 6, 7}) staged(ctx, leader, no, 2);
                     phase[0] = 1;
                     return false;
@@ -278,19 +281,39 @@ public class TokenClaimGameTests {
         return Kits.list(ctx.getLevel().getServer()).stream().filter(k -> builtin.equals(k.builtin())).findFirst().orElseThrow();
     }
 
-    /** 打开 kit 列表，翻到这套 kit 所在的页，返回它的格子 */
+    /**
+     * 打开 kit 列表，翻到这套 kit 所在的页，返回它的格子。Kit 目录按 XXX 折叠（ontology §2、key_map_1217 §8），首领 kit 并进人物家族：
+     * 列表格不是这套时，右键这一族打开它的全部套装页（KitEraPage），在那一页里找；左键那一格 = 领取这一套
+     */
     private static int kitSlot(GameTestHelper ctx, ServerPlayer player, String builtin) {
         var kits = Kits.list(ctx.getLevel().getServer(), player.getUUID());
-        int index = -1;
-        for (int i = 0; i < kits.size() && index < 0; i++) if (builtin.equals(kits.get(i).builtin())) index = i;
-        ctx.assertTrue(index >= 0, "fixture: the kit exists: " + builtin);
+        String family = io.github.noncontextual.playerecho.kits.KitFamilies.family(builtin);
         KitPanel.open(player);
         var panel = (KitPanel) player.containerMenu;
-        for (int page = 0; page < panel.pages(); page++) {
-            for (int slot = 0; slot < KitPanel.PER_PAGE; slot++) if (PanelFixtures.kitAt(panel, slot) == index) return slot;
-            panel.clicked(KitPanel.NEXT, 0, ClickType.PICKUP, player);
+        int fold = -1;
+        for (int page = 0; page < panel.pages() && fold < 0; page++) {
+            for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST && fold < 0; slot++) {
+                int index = PanelFixtures.kitAt(panel, slot, kits);
+                if (index < 0) continue;
+                String shown = kits.get(index).builtin();
+                if (builtin.equals(shown)) return slot;
+                if (shown != null && family.equals(io.github.noncontextual.playerecho.kits.KitFamilies.family(shown))) fold = slot;
+            }
+            if (fold < 0) panel.clicked(KitPanel.NEXT, 0, ClickType.PICKUP, player);
         }
-        throw new IllegalStateException("kit must be visible in the list: " + builtin);
+        if (fold >= 0) {
+            panel.clicked(fold, 1, ClickType.PICKUP, player);
+            if (player.containerMenu instanceof io.github.noncontextual.playerecho.ui.KitEraPage family_) {
+                String first = PanelFixtures.kitAt(family_, io.github.noncontextual.playerecho.ui.PanelClick.cell(0));
+                for (int page = 0; page < 30; page++) {
+                    for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) if (builtin.equals(PanelFixtures.kitAt(family_, slot))) return slot;
+                    family_.clicked(io.github.noncontextual.playerecho.ui.PanelClick.NEXT, 0, ClickType.PICKUP, player);
+                    if (java.util.Objects.equals(first, PanelFixtures.kitAt(family_, io.github.noncontextual.playerecho.ui.PanelClick.cell(0)))) break;
+                }
+            }
+        }
+        ctx.fail("kit must be visible in the list or its family page: " + builtin);
+        return -1;
     }
 
     private static void claimNull(GameTestHelper ctx, ServerPlayer player, Tokens.Branch branch) {
@@ -310,10 +333,10 @@ public class TokenClaimGameTests {
         return ItemStack.EMPTY;
     }
 
-    private static String soldier(GameTestHelper ctx, double x, double z, ServerPlayer owner, UnitRank rank, int squad) {
+    private static String soldier(GameTestHelper ctx, double x, double z, ServerPlayer owner, TroopFixture rank, int squad) {
         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(x, 1, z)), 0,
                 rank, owner.getUUID(), false, squad, LeaderArmy.nul()), "fixture: a " + rank.key);
-        return NullArmy.lastSpawned;
+        return BotSpawning.lastSpawned;
     }
 
     private static boolean online(GameTestHelper ctx, String name) {
@@ -322,7 +345,7 @@ public class TokenClaimGameTests {
     }
 
     /**
-     * S3.7：领取另一个时期的首领装备只换装。显式切期后原编号与在场 Wraith 不变，信物说明更新。
+     * S3.7：领取另一位领袖（rc.4 的时期）的首领装备只换装。显式换领袖后原编号与在场 Wraith 不变，信物说明第一行「领袖 …」更新。
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_token_era_lore", structure = "fakesoldiers-gametest:arena", maxTicks = 400)
     public void onlyAnExplicitEraChangeUpdatesTokenLore(GameTestHelper ctx) {
@@ -335,14 +358,14 @@ public class TokenClaimGameTests {
             LeaderArmy a = LeaderArmy.nul();
             Runnable finish = () -> {
                 leader.closeContainer();
-                a.changeEra(server, "spoke");
+                a.changePreset(server, "spokeishere");
                 CommandGameTests.op(leader, false);
                 TokenStateGameTests.end(ctx, names, List.of(), List.of());
             };
             try {
                 if (phase[0] == 0) {
-                    ctx.assertTrue(a.era().id().equals("spoke"), "fixture: the NULL army starts in the Spoke era: " + a.era().id());
-                    names.add(soldier(ctx, 14.5, 12.5, leader, NullArmy.Rank.WRAITH, 4));
+                    ctx.assertTrue(a.preset().id().equals("spokeishere"), "fixture: the NULL army starts in the Spoke era: " + a.preset().id());
+                    names.add(soldier(ctx, 14.5, 12.5, leader, TroopFixture.WRAITH, 4));
                     phase[0] = 1;
                     return false;
                 }
@@ -351,19 +374,19 @@ public class TokenClaimGameTests {
                     CommandGameTests.op(leader, true);
                     ItemStack token = tokenOf(leader);
                     id[0] = number(token);
-                    life[0] = NullArmy.life(names.getFirst());
+                    life[0] = StagedBots.life(names.getFirst());
                     var lore = LoreAsserts.raw(token).lines();
-                    ctx.assertTrue(lore.size() == 4 && lore.get(0).getString().equals("时期 SpokeIsHere"), "the token's first lore line is its army's era: " + lore);
+                    ctx.assertTrue(lore.size() == 4 && lore.get(0).getString().equals("领袖 SpokeIsHere"), "the token's first lore line is its army's leader: " + lore);
                     // 对照：同一时期的首领 kit，一次点击、只换装备
-                    String same = ArmyKits.claim(leader, kit(ctx, Kits.LEADER));
-                    ctx.assertTrue(same == null && a.era().id().equals("spoke") && number(tokenOf(leader)).equals(id[0]) && !leader.getMainHandItem().isEmpty(),
+                    String same = ArmyKits.claim(leader, kit(ctx, "person:SpokeIsHere.null_leader"));
+                    ctx.assertTrue(same == null && a.preset().id().equals("spokeishere") && number(tokenOf(leader)).equals(id[0]) && !leader.getMainHandItem().isEmpty(),
                             "control: the same era's leader kit takes one click and only changes equipment: " + same);
                     leader.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.DIRT));
-                    GtFixtures.click(leader, kitSlot(ctx, leader, Kits.LEADER_JAMATO));
+                    GtFixtures.click(leader, kitSlot(ctx, leader, "person:JamatoP.null_leader"));
                     ctx.assertTrue(!leader.getMainHandItem().is(net.minecraft.world.item.Items.DIRT)
-                            && a.era().id().equals("spoke") && number(tokenOf(leader)).equals(id[0])
+                            && a.preset().id().equals("spokeishere") && number(tokenOf(leader)).equals(id[0])
                             && leader.getUUID().equals(a.holder()), "one click equips JamatoP and keeps the Spoke token");
-                    ctx.assertTrue(a.changeEra(server, "jamato") && a.era().id().equals("jamato")
+                    ctx.assertTrue(a.changePreset(server, "jamatop") && a.preset().id().equals("jamatop")
                             && number(tokenOf(leader)).equals(id[0]), "explicit era change preserves the token number");
 
                     at[0] = tick;
@@ -372,8 +395,8 @@ public class TokenClaimGameTests {
                 }
                 if (tick - at[0] < 3) return false;
                 var lore = LoreAsserts.raw(tokenOf(leader)).lines();
-                ctx.assertTrue(lore.size() == 4 && lore.get(0).getString().equals("时期 JamatoP"), "the token's first lore line follows the era: " + lore);
-                ctx.assertTrue(leader.getUUID().equals(a.leader) && life[0].equals(NullArmy.life(names.getFirst())) && online(ctx, names.get(0)),
+                ctx.assertTrue(lore.size() == 4 && lore.get(0).getString().equals("领袖 JamatoP"), "the token's first lore line follows the leader: " + lore);
+                ctx.assertTrue(leader.getUUID().equals(a.leader) && life[0].equals(StagedBots.life(names.getFirst())) && online(ctx, names.get(0)),
                         "he still leads and the Wraith that was on the field stays");
                 finish.run();
                 return true;
@@ -430,14 +453,14 @@ public class TokenClaimGameTests {
                 if (phase[0] == 2) {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue(h.getUUID().equals(a.leader) && h.getUUID().equals(a.holder()), "fixture: the other player carries the token and leads");
-                    names.add(soldier(ctx, 15.5, 14.5, h, NullArmy.Rank.SOLDIER, 4));
+                    names.add(soldier(ctx, 15.5, 14.5, h, TroopFixture.SOLDIER, 4));
                     phase[0] = 3;
                     return false;
                 }
                 if (phase[0] == 3) {
                     if (!online(ctx, names.get(0))) return false;
                     // 在线一组
-                    ctx.assertTrue(ArmyKits.claim(asker, kit(ctx, Kits.LEADER)) == null && tokenOf(asker).isEmpty()
+                    ctx.assertTrue(ArmyKits.claim(asker, kit(ctx, "person:SpokeIsHere.null_leader")) == null && tokenOf(asker).isEmpty()
                             && h.getUUID().equals(a.holder()) && Tokens.carries(h, army),
                             "equipment is available without displacing the carrier");
                     var before = Kits.snapshotAll(asker);
@@ -474,7 +497,7 @@ public class TokenClaimGameTests {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue(asker.getUUID().equals(a.leader) && asker.getUUID().equals(a.holder()), "offline: the claimer now leads");
                     CritFixGameTests.spawn(ctx, third, new Vec3(5.5, 1, 10.5), 0);
-                    names.add(soldier(ctx, 8.5, 14.5, asker, NullArmy.Rank.SOLDIER, 4));
+                    names.add(soldier(ctx, 8.5, 14.5, asker, TroopFixture.SOLDIER, 4));
                     phase[0] = 6;
                     return false;
                 }
@@ -551,7 +574,7 @@ public class TokenClaimGameTests {
                 ctx.setBlock(chestAt, Blocks.AIR);
                 if (NullStrike.job != null) DeploymentFixtures.abort();
                 a.squads[5].name = null;
-                a.changeEra(server, "spoke");
+                a.changePreset(server, "spokeishere");
                 CommandGameTests.op(leader, false);
                 var b = server.getPlayerList().getPlayerByName(other);
                 if (b != null) { b.closeContainer(); CommandGameTests.op(b, false); }
@@ -559,10 +582,10 @@ public class TokenClaimGameTests {
             };
             try {
                 if (phase[0] == 0) {
-                    ctx.assertTrue(Staging.platform(leader) == null && a.era().id().equals("spoke"), "fixture: staging platform, Spoke era");
+                    ctx.assertTrue(Staging.platform(leader) == null && a.preset().id().equals("spokeishere"), "fixture: staging platform, Spoke era");
                     CritFixGameTests.spawn(ctx, other, new Vec3(15.5, 1, 10.5), 0);
                     a.squads[5].name = "GT 保留";
-                    names.add(soldier(ctx, 6.5, 14.5, leader, NullArmy.Rank.SOLDIER, 5));
+                    names.add(soldier(ctx, 6.5, 14.5, leader, TroopFixture.SOLDIER, 5));
                     staged(ctx, leader, 4, 1);
                     phase[0] = 1;
                     return false;
@@ -581,7 +604,7 @@ public class TokenClaimGameTests {
                     String gate = NullStrike.start(leader, a);
                     ctx.assertTrue(NullStrike.job != null && NullStrike.job.army == a, "fixture: an open gate: " + gate);
                     // 对照：带着信物的人领同一套首领 kit，一名兵都没少
-                    String same = ArmyKits.claim(leader, kit(ctx, Kits.LEADER));
+                    String same = ArmyKits.claim(leader, kit(ctx, "person:SpokeIsHere.null_leader"));
                     ctx.assertTrue(same == null && NullArmy.strength(a) == 2 && NullStrike.job != null && PearlRecord.text(record[0], "state").equals("prepared"),
                             "control: the carrier claiming his leader kit loses no soldier, no gate, no batch: " + same);
                     old[0] = tokenOf(leader).copy();
@@ -597,19 +620,20 @@ public class TokenClaimGameTests {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue(a.leader == null && leader.getUUID().equals(a.holder()) && !Tokens.carried(a.faction), "fixture: the token is in a chest");
                     // 排队上线的一名：登记了、假人还没连上
-                    queued[0] = soldier(ctx, 7.5, 15.5, leader, NullArmy.Rank.SOLDIER, 5);
+                    queued[0] = soldier(ctx, 7.5, 15.5, leader, TroopFixture.SOLDIER, 5);
                     ctx.assertTrue(NullArmy.strength(a) == 3 && !NullArmy.units().containsKey(queued[0]), "fixture: one on the field, one on standby, one still joining");
-                    String pending = NullArmy.pendingLife(queued[0]);
-                    GtFixtures.click(b, kitSlot(ctx, b, Kits.LEADER_JAMATO));
+                    String pending = StagedBots.pendingLife(queued[0]);
+                    // 只换装备的入口（命令与换装共用）；装备列表左键会接管，见 kit_token_oneclick_1216
+                    ctx.assertTrue(ArmyKits.claim(b, kit(ctx, "person:JamatoP.null_leader")) == null, "equipment-only claim");
                     a.squads[5].set(new UnitOrders.State(a.squads[5].state.stance(), new UnitOrders.Order("stand", null, null, 0), null));
-                    ctx.assertTrue(NullArmy.strength(a) == 3 && NullStrike.job != null && a.era().id().equals("spoke") && tokenOf(b).isEmpty() && Tokens.validArmy(old[0]) != null,
+                    ctx.assertTrue(NullArmy.strength(a) == 3 && NullStrike.job != null && a.preset().id().equals("spokeishere") && tokenOf(b).isEmpty() && Tokens.validArmy(old[0]) != null,
                             "equipment leaves the unclaimed army and gate intact");
                     b.getInventory().clearContent();
                     SpecialItemsPanel.open(b);
                     GtFixtures.click(b, SpecialItemsPanel.TOTEM);
                     ctx.assertTrue(NullArmy.strength(a) == 3 && NullArmy.units().containsKey(names.get(0)) && NullArmy.units().containsKey(names.get(1))
-                            && pending != null && pending.equals(NullArmy.pendingLife(queued[0])), "explicit takeover retains all three lives");
-                    ctx.assertTrue(Tokens.validArmy(old[0]) == null && !tokenOf(b).isEmpty() && a.era().id().equals("spoke"),
+                            && pending != null && pending.equals(StagedBots.pendingLife(queued[0])), "explicit takeover retains all three lives");
+                    ctx.assertTrue(Tokens.validArmy(old[0]) == null && !tokenOf(b).isEmpty() && a.preset().id().equals("spokeishere"),
                             "takeover replaces the token without switching era");
                     b.closeContainer();
                     ctx.assertTrue("GT 保留".equals(a.squads[5].name) && LeaderArmy.nul() == a && LeaderOrderSpec.get().defOrder().equals(a.squads[5].state.order().type()),
@@ -624,9 +648,9 @@ public class TokenClaimGameTests {
                     ctx.assertTrue(server.getPlayerList().getPlayerByName(names.get(0)) != null && b.getUUID().equals(a.leader) && b.getUUID().equals(a.holder()), "the old soldiers are still there and the claimer leads");
                     ctx.assertTrue(!a.enrolled(leader) && !a.ledBy(leader.getUUID()), "the former holder is an outsider now");
                     names.add(queued[0]);
-                    NullArmy.disband(server, a);
+                    Dismissal.disband(server, a);
                     // 另一组：带着的人点特殊物品页的信物格两次
-                    names.add(soldier(ctx, 15.5, 14.5, b, NullArmy.Rank.SOLDIER, 5));
+                    names.add(soldier(ctx, 15.5, 14.5, b, TroopFixture.SOLDIER, 5));
                     phase[0] = 4;
                     return false;
                 }
@@ -648,7 +672,7 @@ public class TokenClaimGameTests {
                 }
                 if (phase[0] == 5) {
                     if (tick - at[0] < 3) return false;
-                    names.add(soldier(ctx, 15.5, 15.5, b, NullArmy.Rank.SOLDIER, 5));
+                    names.add(soldier(ctx, 15.5, 15.5, b, TroopFixture.SOLDIER, 5));
                     phase[0] = 6;
                     return false;
                 }
@@ -698,8 +722,8 @@ public class TokenClaimGameTests {
             try {
                 if (phase[0] == 0) {
                     CritFixGameTests.spawn(ctx, other, new Vec3(15.5, 1, 10.5), 0);
-                    names.add(soldier(ctx, 6.5, 14.5, leader, NullArmy.Rank.SOLDIER, 4));
-                    names.add(soldier(ctx, 8.5, 14.5, leader, NullArmy.Rank.WRAITH, 4));
+                    names.add(soldier(ctx, 6.5, 14.5, leader, TroopFixture.SOLDIER, 4));
+                    names.add(soldier(ctx, 8.5, 14.5, leader, TroopFixture.WRAITH, 4));
                     ctx.assertTrue(GtFixtures.spawn(world, ctx.absoluteVec(new Vec3(10.5, 1, 14.5)), 0,
                             GtFixtures.SLICEE, leader.getUUID(), false, -1), "fixture: _slicee");
                     names.add(GtFixtures.SLICEE.nick().toLowerCase(java.util.Locale.ROOT));
@@ -710,12 +734,12 @@ public class TokenClaimGameTests {
                 if (b == null || b.tickCount < 5) return false;
                 if (phase[0] == 1) {
                     if (!online(ctx, names.get(0)) || !online(ctx, names.get(1)) || !online(ctx, names.get(2)) || leader.tickCount < 70) return false;
-                    for (String name : names) lives.add(NullArmy.life(name));
+                    for (String name : names) lives.add(StagedBots.life(name));
                     var slicee = NullArmy.units().get(names.get(2));
-                    ctx.assertTrue(GtFixtures.defaultTroop(NullArmy.units().get(names.get(0)), NullArmy.Rank.SOLDIER)
-                            && GtFixtures.defaultTroop(NullArmy.units().get(names.get(1)), NullArmy.Rank.WRAITH)
-                            && slicee.rank == NullArmy.Rank.COMMANDER
-                            && slicee.spec.placement().matches(GtFixtures.SLICEE.row(), GtFixtures.SLICEE.bot(), leader.getUUID()),
+                    ctx.assertTrue(GtFixtures.defaultTroop(NullArmy.units().get(names.get(0)), TroopFixture.SOLDIER)
+                            && GtFixtures.defaultTroop(NullArmy.units().get(names.get(1)), TroopFixture.WRAITH)
+                            && TroopFixture.of(slicee) == null
+                            && slicee.spec.placement().matches(GtFixtures.SLICEE.row(), GtFixtures.SLICEE.bot(), leader.getUUID(), false),
                             "soldier, Wraith and auxiliary have distinct treatments");
                     otherId[0] = b.getUUID();
                     b.getInventory().clearContent();
@@ -780,7 +804,7 @@ public class TokenClaimGameTests {
             if (tick < 3) return false;
             var server = ctx.getLevel().getServer();
             Runnable finish = () -> {
-                LeaderArmy.nul().changeEra(server, "spoke");
+                LeaderArmy.nul().changePreset(server, "spoke");
                 TokenStateGameTests.end(ctx, List.of(), List.of(law, nether), List.of(leader.getUUID()));
             };
             try {
@@ -794,16 +818,16 @@ public class TokenClaimGameTests {
                 String seen = "shields " + where(leader, net.minecraft.world.item.Items.SHIELD) + " horns " + where(leader, net.minecraft.world.item.Items.GOAT_HORN);
                 switch (phase[0]) {
                     case 0 -> {
-                        String no = ArmyKits.claim(leader, kit(ctx, Kits.LEADER));
+                        String no = ArmyKits.claim(leader, kit(ctx, "person:SpokeIsHere.null_leader"));
                         ctx.assertTrue(no == null, "fixture: the Spoke leader kit is claimed: " + no);
                     }
                     case 1 -> {
-                        List<ItemStack> spoke = Kits.effective(server, Kits.LEADER);
+                        List<ItemStack> spoke = Kits.effective(server, "person:SpokeIsHere.null_leader");
                         int kitShields = 0;
                         for (ItemStack s : spoke) if (s.is(net.minecraft.world.item.Items.SHIELD)) kitShields += s.getCount();
                         ctx.assertTrue(nullTokens == 1 && nullHorns == 1 && plainHorns == 0 && plainShields == kitShields,
                                 "Spoke: one NULL totem, one marked NULL horn, the kit's own " + kitShields + " shield(s): tokens " + nullTokens + " horns " + nullHorns + "+" + plainHorns + " plain shields " + plainShields + " " + seen);
-                        String no = GtFixtures.claim(leader, law, null, "law:LettuceK");
+                        String no = GtFixtures.claim(leader, law, null, "person:LettuceK.law_leader");
                         ctx.assertTrue(no == null, "fixture: explicit LAW claim with LettuceK equipment: " + no);
                     }
                     case 2, 3 -> {
@@ -816,8 +840,8 @@ public class TokenClaimGameTests {
                                 when + ": one Ponder horn tagged for LAW and no untagged horn: LAW horns " + lawHorns + " plain " + plainHorns + " " + seen);
                         // generation_1206 G3.2：领 kit 只留信物，别的军队的工具（NULL 号角）清掉
                         ctx.assertTrue(nullTokens == 1 && nullHorns == 0, when + ": the NULL totem stays once and the NULL horn is cleared (G3.2): " + nullTokens + " / " + nullHorns + " " + seen);
-                        String no = phase[0] == 2 ? GtFixtures.claim(leader, law, null, "law:LettuceK")
-                                : GtFixtures.claim(leader, nether, null, "nether:ClownPierce");
+                        String no = phase[0] == 2 ? GtFixtures.claim(leader, law, null, "person:LettuceK.law_leader")
+                                : GtFixtures.claim(leader, nether, null, "person:ClownPierce.nether_leader");
                         ctx.assertTrue(no == null, "fixture: the next leader kit is claimed: " + no);
                     }
                     default -> {

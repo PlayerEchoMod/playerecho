@@ -9,7 +9,7 @@ public final class InputSession {
     private InputSession() {}
 
     /** 调试日志的开服默认：-Dplayerecho.debug=true 启动即开（批量定位用，build.gradle -PgtDebug） */
-    static final boolean DEBUG_DEFAULT = DebugCat.GENERAL;
+    public static final boolean DEBUG_DEFAULT = DebugCat.GENERAL;
     /**
      * 调试日志（AG1128 S-T7：只在本次开服有效，不进存档、不进共享配置）。唯一来源就是这个字段：命令 / 面板 / 测试直接改它，
      * 每 tick 开头 {@link #refreshDebugLogs} 跟上；每次开服回到 DEBUG_DEFAULT

@@ -29,7 +29,7 @@ public final class SkinCards {
     public record Skin(String id, Property signed, String local) {}
 
     /**
-     * What a card wears. skin = table skin id; otherwise person = whose bundled account skin (SkinBundle), era = the
+     * What a card wears. skin = table skin id, a SkinLibrary ref or a datapack PNG (SignedSkins.REF + sha256); otherwise person = whose bundled account skin (SkinBundle), era = the
      * period marker of that person's local override (SkinBundle.ERA_PROPERTY). All null = vanilla default skin.
      */
     public record Look(String skin, String person, String era, Property signed) {
@@ -163,9 +163,25 @@ public final class SkinCards {
     }
 
     /**
-     * The profile dressed as the look: a table skin replaces textures (signed) or adds MARKER (local only); a person's bundled
-     * account skin is added only when the profile has no textures (a real account keeps its own); era sets the period marker.
-     * Other properties are kept; unchanged = the same object.
+     * Signed textures the look gives vanilla clients, or null: a table skin's, the look's own, a library / datapack PNG's MineSkin signature
+     * (SignedSkins; an unsigned one is queued), else the person's (SkinBundle.textures: era override signature, then the account skin)
+     */
+    public Property textures(Look look) {
+        if (look == null) return null;
+        Skin s = skin(look.skin());
+        if (s != null) return s.signed();
+        if (look.signed() != null) return look.signed();
+        String library = SkinLibrary.name(look.skin());
+        if (library != null) return SignedSkins.get().library(library);
+        String png = SignedSkins.ref(look.skin());
+        if (png != null) return SignedSkins.get().pack(png);
+        return look.person() == null ? null : SkinBundle.get().textures(look.person(), look.era());
+    }
+
+    /**
+     * The profile dressed as the look: a table skin replaces textures (signed) or adds MARKER (local only); a library or datapack PNG adds MARKER and,
+     * once signed, its textures; a person's skin (textures(look)) is added only when the profile has no textures (a real account keeps its own);
+     * era sets the period marker. Other properties are kept; unchanged = the same object.
      */
     public GameProfile apply(GameProfile base, Look look) {
         return apply(base, look, false);
@@ -174,16 +190,10 @@ public final class SkinCards {
     public GameProfile apply(GameProfile base, Look look, boolean managed) {
         if (look == null) return base;
         Skin s = skin(look.skin());
-        Property textures = look.signed();
-        String marker = null;
-        if (s != null) {
-            textures = s.signed();
-            if (textures == null) marker = s.id();
-        } else if (look.person() != null && (managed || base.properties().get("textures").isEmpty())) {
-            SkinBundle.Entry e = SkinBundle.get().byName(look.person());
-            if (e != null) textures = e.property();
-        }
-        boolean replace = managed || s != null || textures != null;
+        boolean png = SkinLibrary.name(look.skin()) != null || SignedSkins.ref(look.skin()) != null;
+        String marker = s != null ? (s.signed() == null ? s.id() : null) : png ? look.skin() : null;
+        Property textures = s != null || png || look.signed() != null || managed || base.properties().get("textures").isEmpty() ? textures(look) : null;
+        boolean replace = managed || s != null || marker != null || textures != null;
         if (!replace && look.era() == null) return base;
         var props = ImmutableMultimap.<String, Property>builder();
         for (var entry : base.properties().entries()) {

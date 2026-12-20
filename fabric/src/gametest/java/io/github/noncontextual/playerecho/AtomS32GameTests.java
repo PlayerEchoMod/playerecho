@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.unit.MacePack;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.perception.PearlTeleports;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.brain.core.DiveForecast;
 import io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence;
@@ -52,7 +55,7 @@ public class AtomS32GameTests {
         Vec3 home = new Vec3(34.5, 1, 40.5);
         double[][] positions = {{32.5, 40.5}, {34.5, 42.5}, {35.5, 38.5}};
         var ring = GtFixtures.pearlThreats(ctx, teamName, positions);
-        spawn(ctx, home, -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, home, -90f, TroopFixture.SOLDIER, null);
         int rounds = 20, maxAge = 160;
         ServerPlayer[] bot = {null};
         long[] start = {-1}, restUntil = {-1}, tpAt = {-1};
@@ -64,7 +67,7 @@ public class AtomS32GameTests {
             if (bot[0] == null && (bot[0] = unit(ctx)) == null) return;
             ServerPlayer p = bot[0];
             BotUnit u = NullArmy.soldier(p.getUUID());
-            if (u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null || BrainProbe.of(u).legacy("shadow.pearlEscape",io.github.noncontextual.playerecho.brain.skill.escape.SoldierPearlEscape.class) == null) return;
+            if (u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null || BrainProbe.of(u).legacy("shadow.pearlEscape",io.github.noncontextual.playerecho.brain.skill.escape.SoldierPearlEscape.class) == null) return;
             long now = ctx.getTick();
             if (start[0] < 0) {
                 if (restUntil[0] < 0 && (BrainProbe.of(u).legacy("shadow.pearlEscape.active()",Boolean.class) || p.isUsingItem())) {
@@ -151,7 +154,7 @@ public class AtomS32GameTests {
                 return;
             }
             if (!spawned[0]) {
-                spawn(ctx, post, 90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, post, 90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -227,7 +230,7 @@ public class AtomS32GameTests {
         MaceDefence.enabled = true;
         int trials = 20;
         Vec3 home = new Vec3(40.5, 1, 40.5);
-        spawn(ctx, home, -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, home, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] dv = MaceDefenceGameTests.diver(ctx, home.add(3.5, 0, 0), true);
         ServerPlayer[] bot = {null};
         boolean[] configured = {false};
@@ -310,6 +313,9 @@ public class AtomS32GameTests {
                     st[0] = n;
                     Vec3 at = origin[0].add(n.x(), n.y(), n.z());
                     diver.snapTo(at.x, at.y, at.z, diver.getYRot(), 40);
+                    if (group == 0 && done[0] < 4) log("AC-S32-MACE step trial=%d age=%d him=(%.1f %.1f %.1f) me=(%.1f %.1f %.1f) vel=(%.2f %.2f) yaw=%.0f sprint=%s %s", done[0] + 1, age[0],
+                            at.x - origin[0].x, n.y(), at.z - origin[0].z, p.getX() - origin[0].x, p.getY() - origin[0].y, p.getZ() - origin[0].z,
+                            p.getDeltaMovement().x, p.getDeltaMovement().z, p.getYRot(), p.isSprinting(), MacePack.LIVE.get(p.getUUID()) == null ? "-" : MacePack.LIVE.get(p.getUUID()).maceDefence.traceState(0));
                     diver.setOnGround(false);
                     boolean contact = fall[0] > DiveForecast.MIN_FALL
                             && DiveForecast.eyeToBox(at.x, at.y + DiveForecast.EYE, at.z, p.getX(), p.getY(), p.getZ()) <= DiveForecast.REACH;

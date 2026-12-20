@@ -1,0 +1,17 @@
+name: 功能建议 / Feature request
+description: 新打法、新命令或改进 / New behaviour, commands or improvements
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: 想要什么 / What you would like
+      description: 真人玩家在这种情况下会怎么做？ / What would a human player do in this situation?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 场景 / Use case
+    validations:
+      required: false

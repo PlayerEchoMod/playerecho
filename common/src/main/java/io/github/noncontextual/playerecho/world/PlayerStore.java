@@ -46,8 +46,15 @@ public final class PlayerStore {
             if (Files.notExists(path)) {
                 root = new JsonObject();
                 root.addProperty("format", SaveSchema.VERSION);
+                root.addProperty(Migration.KEY, Migration.CURRENT);
             } else root = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
             SaveSchema.requireVersion(root, "format");
+            int from = Migration.version(root);
+            if (Migration.player(owner, root)) {
+                Path backup = path.resolveSibling("presets.json.v" + from + ".bak");
+                if (Files.notExists(backup)) Files.copy(path, backup);
+                JsonFiles.replaceAtomic(path, root.toString());
+            }
             if (!current(root)) throw new IOException("invalid player document or version");
             loaded.put(owner, root);
             return root;
@@ -63,19 +70,34 @@ public final class PlayerStore {
         return root == null ? new JsonObject() : root.deepCopy();
     }
 
+    /** 读不到或不合法时抛异常，不像 read 那样当空文档 */
+    public synchronized JsonObject require(UUID owner) throws IOException {
+        JsonObject root = owner == null ? null : load(owner);
+        if (root == null) throw new IOException("unreadable player document " + owner);
+        return root.deepCopy();
+    }
+
+    /** 整份写入；校验或写盘失败抛异常，内容没变不写 */
+    public synchronized void write(UUID owner, JsonObject next) throws IOException {
+        JsonObject before = require(owner);
+        if (!current(next)) throw new IOException("invalid player document " + owner);
+        SaveSchema.requireVersion(next, "format");
+        if (next.equals(before)) return;
+        Path path = file(owner);
+        Files.createDirectories(path.getParent());
+        if (Files.exists(path)) Files.copy(path, path.resolveSibling("presets.json.bak"), StandardCopyOption.REPLACE_EXISTING);
+        JsonFiles.replaceAtomic(path, next.toString());
+        loaded.put(owner, next.deepCopy());
+    }
+
+    /** 没改动返回 true；读不到、校验或写盘失败返回 false 并记录 */
     public synchronized boolean edit(UUID owner, Predicate<JsonObject> change) {
-        JsonObject before = owner == null ? null : load(owner);
-        if (before == null) return false;
+        if (owner == null || load(owner) == null) return false;
         Path path = file(owner);
         try {
-            JsonObject copy = before.deepCopy();
-            if (!change.test(copy) || !current(copy)) return false;
-            SaveSchema.requireVersion(copy, "format");
-            if (copy.equals(before)) return true;
-            Files.createDirectories(path.getParent());
-            if (Files.exists(path)) Files.copy(path, path.resolveSibling("presets.json.bak"), StandardCopyOption.REPLACE_EXISTING);
-            JsonFiles.replaceAtomic(path, copy.toString());
-            loaded.put(owner, copy.deepCopy());
+            JsonObject copy = require(owner);
+            if (!change.test(copy)) return false;
+            write(owner, copy);
             return true;
         } catch (IOException | RuntimeException bad) {
             ModLog.dataFailure(path + "#" + bad.getMessage(), bad);

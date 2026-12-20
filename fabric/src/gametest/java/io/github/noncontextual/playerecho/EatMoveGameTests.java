@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -42,7 +44,7 @@ public class EatMoveGameTests {
         // 追赶者穿甲，避免无甲靶让残血 Bot 在下一轮改选进攻。
         husk.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, Items.DIAMOND_CHESTPLATE.getDefaultInstance());
         double groundY = centre.y;
-        SoldierGameTests.spawnHeld(ctx, at, 90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, 90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] eaten = {0}, apples = {-1}, air = {0};

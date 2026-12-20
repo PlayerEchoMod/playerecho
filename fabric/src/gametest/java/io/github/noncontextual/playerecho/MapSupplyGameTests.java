@@ -1,14 +1,16 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.world.WorldFixtures;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.unit.ShulkerProbe;
 import io.github.noncontextual.playerecho.unit.SupplyJobs;
 import io.github.noncontextual.playerecho.kits.EnderSupply;
 import io.github.noncontextual.playerecho.kits.Kits;
-import io.github.noncontextual.playerecho.kits.NullKits;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.world.SupplyMarks;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -44,7 +46,7 @@ public class MapSupplyGameTests {
                 if(stage[0]==0) {
                     if(tick<3) return false;
                     TerrainFixture.enabled=true;
-                    NullStrike.settings(leader).setCount(NullArmy.Rank.SOLDIER, 1);
+                    NullStrike.settings(leader).setCount(TroopFixture.SOLDIER.bot, 1);
                     ctx.assertTrue(GenerationDraft.stage(leader).startsWith("已生成 1 名"),"stage one actual unit"); stage[0]=1; return false;
                 }
                 var row=NullArmy.units().entrySet().stream().filter(e->leader.getUUID().equals(e.getValue().owner)).findFirst().orElse(null);
@@ -52,13 +54,13 @@ public class MapSupplyGameTests {
                 var u=row.getValue();
                 var actor=server.getPlayerList().getPlayer(u.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,row.getKey(),world,leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,row.getKey(),world,leader.position().add(3,0,0),0,null),"release actual unit");
                     String id=u.spec.kit();
                     kitCount[0]=ShulkerProbe.kitCounts(server, id, io.github.noncontextual.playerecho.kits.Kits.effective(server, id));
                     var chest=actor.getEnderChestInventory(); chest.clearContent();
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
-                    actor.getInventory().setItem(1,NullKits.pickaxe(server));
+                    actor.getInventory().setItem(1,KitFind.pickaxe(server));
                     BlockPos at=actor.blockPosition().offset(6,0,1);
                     if(ender) {
                         // 身上带着末影箱和精准采集镐（自己放那一路做得了），末影箱库存是自己的那份

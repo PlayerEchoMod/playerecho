@@ -2,6 +2,8 @@ package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.SummonRequests;
+import io.github.noncontextual.playerecho.boss.SummonOutlook;
 import io.github.noncontextual.playerecho.boss.CustomFactions;
 import io.github.noncontextual.playerecho.boss.FactionTemplate;
 import io.github.noncontextual.playerecho.boss.FactionTemplateLoader;
@@ -48,12 +50,12 @@ public final class SummonPanel extends PanelList<SummonPanel.Target> {
 
     @Override protected List<Target> rows() {
         var out = new ArrayList<Target>();
-        if (state.filter() != 2) for (var kind : BossSummons.presetKinds()) {
+        if (state.filter() != 2) for (var kind : SummonRequests.presetKinds()) {
             var raw = FactionTemplateLoader.builtin(kind.id());
             if (raw != null) out.add(new Target(raw, kind));
         }
-        if (state.filter() != 1) CustomFactions.list(viewer.getUUID()).stream()
-                .sorted(Comparator.comparing(FactionTemplate::name).thenComparing(FactionTemplate::id)).forEach(t -> out.add(new Target(t, null)));
+        if (state.filter() != 1) CustomFactions.list(viewer.getUUID()).forEach(t -> out.add(new Target(t, null)));
+        out.sort(Comparator.comparing(Target::raw, FactionPanel.BY_ARMY));
         return out;
     }
 
@@ -62,16 +64,16 @@ public final class SummonPanel extends PanelList<SummonPanel.Target> {
     }
 
     @Override protected PanelCell card(Target t) {
-        var look = BossSummons.outlook(t.raw(), viewer, false);
+        var look = SummonOutlook.outlook(t.raw(), viewer, false);
         var role = t.custom() ? null : SummonActions.Role.of(viewer, t.kind());
-        String no = role == null ? BossSummons.customProblem(viewer, t.raw()) : role.summonProblem();
+        String no = role == null ? SummonRequests.customProblem(viewer, t.raw()) : role.summonProblem();
         int fielded = BossSummons.fielded(t.raw().id());
         var cell = PanelCell.of(FactionTemplateCards.icon(viewer, look.template())).display().hideTooltipParts()
                 .name(Component.literal(t.raw().name()), no == null ? ChatFormatting.AQUA : ChatFormatting.GRAY).glint(fielded > 0).unavailable(no)
                 .kv(PanelLore.tr("summon.source"), PanelLore.tr(t.custom() ? "filter.custom" : "filter.preset"), PanelCell.Tone.VALUE);
         FactionTemplateCards.counts(cell, look.template());
         cell.kv(PanelLore.tr("summon.fielded"), PanelLore.tr("summon.people", fielded), PanelCell.Tone.count(fielded));
-        if (role != null && !role.solo()) cell.kv(PanelLore.tr("summon.remnant"), PanelLore.tr("summon.people", role.remnants()), PanelCell.Tone.count(role.remnants()));
+        if (role != null) cell.kv(PanelLore.tr("summon.remnant"), PanelLore.tr("summon.people", role.remnants()), PanelCell.Tone.count(role.remnants()));
         return cell.kv(PanelLore.tr("summon.added"), PanelLore.tr("summon.people", look.added()), PanelCell.Tone.count(look.added()));
     }
 
@@ -105,10 +107,6 @@ public final class SummonPanel extends PanelList<SummonPanel.Target> {
         List<Component> out = new ArrayList<>();
         for (String key : FILTERS) out.add(PanelLore.tr("filter." + key));
         return out;
-    }
-
-    @Override protected Corner corner() {
-        return Corner.BACK;
     }
 
     @Override protected Component backTo() {

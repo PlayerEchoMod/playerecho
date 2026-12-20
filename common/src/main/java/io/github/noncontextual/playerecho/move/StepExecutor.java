@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.move;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputHazard;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.input.LedgeGuard;
@@ -65,24 +66,10 @@ final class StepExecutor {
         /** 本兵的通用失败记忆（BotUnit 构造后注入，用时现取） */
         io.github.noncontextual.playerecho.brain.core.AtomFailMemory atomFails();
 
-        /** 挖掘原子失败的寻路一侧（Navigator.mineFailed → stepFailed） */
-        void mineFailed(ServerPlayer p, int now);
-
-        /** 这一格的放块原子（Navigator.placeAtom，与 BridgeRun 共用） */
-        io.github.noncontextual.playerecho.brain.core.PlaceAtom placeAtom(BlockPos at, ServerPlayer p);
-
-        /** 放块原子这一 tick 的结局要寻路处理（Navigator.placeEnded） */
-        boolean placeEnded(ServerPlayer p, BlockPos at, io.github.noncontextual.playerecho.brain.core.PlaceAtom a, int now);
-
-        void banPillar(BlockPos at, int now);
-
-        void releaseClaim(ServerPlayer p);
-
-        /** 一次垫柱失败（Navigator.pillarFailed） */
-        void pillarFailed(ServerPlayer p, BlockPos at, boolean jumps, int now);
     }
 
     private final PlanState plan;
+    private final StepFailures fails;
     private final QueueGate queue;
     private final BridgeRun runner;
     private final Host host;
@@ -95,20 +82,16 @@ final class StepExecutor {
     /** 当前的挖掘原子（atoms_framework §7.3）：一格一个，换格或已结束就新开 */
     private io.github.noncontextual.playerecho.brain.core.DigAtom digAtom;
     private int pillarPauses, leapAborts;
-    /**
-     * 不疾跑跳 2 格坑起跳时沿跳的方向至少要的水平速度（实体存的速度，已乘地面摩擦 0.546；走路稳态 0.117，起跳那 tick 再加地面输入约 0.098）：
-     * 0.06 起跳水平约 0.16，落回同高 12 tick 飞约 2.2 格，够 1.9（取走路一半留余量）
-     */
-    static final double LEAP2_SPEED = 0.06;
     /** TR1208 F4b：八向移动键一格的一半（度）：朝向偏出这么多，单按 W 已不是离要去方向最近的按键组合 */
     static final double STEER_SECTOR = 22.5;
     private io.github.noncontextual.playerecho.brain.control.nav.BuildCadence cadence = new io.github.noncontextual.playerecho.brain.control.nav.BuildCadence(0);
 
     private final Navigator.Host rules;
 
-    StepExecutor(PlanState plan, QueueGate queue, BridgeRun runner, Host host, Navigator.Host rules) {
+    StepExecutor(PlanState plan, StepFailures fails, QueueGate queue, BridgeRun runner, Host host, Navigator.Host rules) {
         this.rules = rules;
         this.plan = plan;
+        this.fails = fails;
         this.queue = queue;
         this.runner = runner;
         this.host = host;
@@ -124,6 +107,19 @@ final class StepExecutor {
     }
 
     /** 测试 / 诊断：要助跑的跳坑因疾跑没起来而作废的次数（TODO 4zbh G3） */
+    /** 停在坑边：这一跳作废，记失败边重找 */
+    private void abortLeap(ServerPlayer p, Path.Step from, Path.Step to, int now) {
+        BotInput in = BotInput.of(p);
+        in.leap = false;
+        in.proposeMove("leapAbort", 0, 0);
+        in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.JUMP, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST_NOT, "leapAbort");
+        in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST, "leapAbort");
+        leaping = false;
+        leapAborts++;
+        plan.failEdge(from, to, now + TUNE().failEdgeTicks);
+        plan.invalidate(PlanState.Reason.LEAP_NO_SPRINT, now);
+    }
+
     int leapAborts() {
         return leapAborts;
     }
@@ -214,15 +210,7 @@ final class StepExecutor {
                     BotInput.of(p).leap = true;
                     // 4 格坑助跑不成（PathFollow.gap4Ahead / SprintJump.gap4：没在疾跑、太近、相位不对）：停在坑边，这一跳作废、记失败边重找（同下面的没疾跑）
                     if (d.leapAbort && p.onGround()) {
-                        BotInput in = BotInput.of(p);
-                        in.leap = false;
-                        in.proposeMove("leapAbort", 0, 0);
-                        in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.JUMP, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST_NOT, "leapAbort");
-                        in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST, "leapAbort");
-                        leaping = false;
-                        leapAborts++;
-                        plan.failEdge(plan.follow.path().get(d.leapFrom), plan.follow.path().get(d.leapFrom + 1), now + TUNE().failEdgeTicks);
-                        plan.invalidate(PlanState.Reason.LEAP_NO_SPRINT, now);
+                        abortLeap(p, plan.follow.path().get(d.leapFrom), plan.follow.path().get(d.leapFrom + 1), now);
                         return;
                     }
                     // 起跳方向没对准：只转头，不按前进 / 跳 / 疾跑
@@ -237,15 +225,7 @@ final class StepExecutor {
                     int gap = Math.max(Math.abs(to.x() - from.x()), Math.abs(to.z() - from.z())) - 1;
                     double along = (p.getDeltaMovement().x * Integer.signum(to.x() - from.x()) + p.getDeltaMovement().z * Integer.signum(to.z() - from.z()));
                     if (d.jump && p.onGround() && !BotInput.of(p).sprinting.client() && gap >= 2) {
-                        BotInput in = BotInput.of(p);
-                        in.leap = false;
-                        in.proposeMove("leapAbort", 0, 0);
-                        in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.JUMP, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST_NOT, "leapAbort");
-                        in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST, "leapAbort");
-                        leaping = false;
-                        leapAborts++;
-                        plan.failEdge(from, to, now + TUNE().failEdgeTicks);
-                        plan.invalidate(PlanState.Reason.LEAP_NO_SPRINT, now);
+                        abortLeap(p, from, to, now);
                         return;
                     }
                     // 起跳闸连着 LEAP_WAIT tick 没让这一跳过落点核对（挤着、偏着、落点窄）：这一步作废、记失败边重找（搭过去或绕路），不在坑边一直等
@@ -350,7 +330,7 @@ final class StepExecutor {
                 }
                 BotInput.proposeFace(p, "step", Vec3.atCenterOf(at));
                 // 关着才点：开着的门再右键会关上
-                if (BotInput.crosshair(p) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
+                if (Sight.crosshair(p) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
                         && (bh.getBlockPos().equals(at) || bh.getBlockPos().equals(at.above()) || bh.getBlockPos().equals(at.below()))) {
                     BotInput.proposeOpenBlock(p, "step");
                 }
@@ -359,7 +339,7 @@ final class StepExecutor {
                 // 准星先落在哪一块要挖的格上就先挖哪一块（E2，作者 11-08；真人挖台阶时人站偏、视线先碰到下面那块就先挖它。原来固定上面先挖，
                 // 准星被下面那块挡住时挖掘原子 notBroken / notAimed，同一条路反复重找，research/dig_1108 §3.4）
                 BlockPos mine = crosshairEdit(w, p, at);
-                if (io.github.noncontextual.playerecho.brain.core.DebugCat.INPUT.on) ModLog.LOG.info("[r3l5-mine] {} t{} mine={} state={} reach={} xh={} sel={} atom={}", p.getName().getString(), now, mine.toShortString(), w.getBlockState(mine).getBlock(), p.isWithinBlockInteractionRange(mine, 0), BotInput.crosshair(p) instanceof BlockHitResult bhx ? bhx.getBlockPos().toShortString() : "-", p.getInventory().getSelectedSlot(), digAtom == null ? null : digAtom.result());
+                if (io.github.noncontextual.playerecho.brain.core.DebugCat.INPUT.on) ModLog.LOG.info("[r3l5-mine] {} t{} mine={} state={} reach={} xh={} sel={} atom={}", p.getName().getString(), now, mine.toShortString(), w.getBlockState(mine).getBlock(), p.isWithinBlockInteractionRange(mine, 0), Sight.crosshair(p) instanceof BlockHitResult bhx ? bhx.getBlockPos().toShortString() : "-", p.getInventory().getSelectedSlot(), digAtom == null ? null : digAtom.result());
                 McBlockGrid.forget(w, mine);
                 if (InputSession.debug && !mine.equals(lastMine)) {
                     ModLog.LOG.info("[nav] {} mine {} {}", p.getName().getString(), mine.toShortString(), w.getBlockState(mine).getBlock());
@@ -394,7 +374,7 @@ final class StepExecutor {
                     float speed = ItemCaps.digSpeed(p, p.getInventory().getItem(best), state);
                     BotInput.proposeFace(p, "step", MiningInput.aim(w, mine));
                     if (InputSession.debug && now % 5 == 0) ModLog.LOG.info("[nav] {} mining {} slot={} item={} delta={} crosshair={} locked={}", p.getName().getString(), mine.toShortString(), best,
-                            p.getInventory().getItem(best).getItem(), speed, BotInput.crosshair(p) instanceof BlockHitResult bh0 ? bh0.getBlockPos().toShortString() : "-", BotInput.attackLocked(p));
+                            p.getInventory().getItem(best).getItem(), speed, Sight.crosshair(p) instanceof BlockHitResult bh0 ? bh0.getBlockPos().toShortString() : "-", BotInput.attackLocked(p));
                     long cell = Moves.pack(mine.getX(), mine.getY(), mine.getZ());
                     if (digAtom == null || digAtom.cell() != cell || digAtom.finished()) {
                         // 预计破坏 tick：规划估的（站地上）与此刻手上最快工具按现在姿态算的取大（水里 / 空中慢是正常的，耐心随之放宽）；
@@ -402,9 +382,9 @@ final class StepExecutor {
                         boolean fatigued = p.hasEffect(net.minecraft.world.effect.MobEffects.MINING_FATIGUE);
                         int expect = Math.max(g.breakTicks(mine.getX(), mine.getY(), mine.getZ()), fatigued || speed <= 0 ? 0 : (int) Math.ceil(1 / speed));
                         digAtom = new io.github.noncontextual.playerecho.brain.core.DigAtom(cell, io.github.noncontextual.playerecho.brain.core.DigAtom.patience(expect), 2 * P().stuckTicks(), true,
-                                host.atomFails(), TUNE().failEdgeTicks, t -> host.mineFailed(p, t), null);
+                                host.atomFails(), TUNE().failEdgeTicks, t -> fails.mineFailed(p, t), null);
                     }
-                    boolean aimed = BotInput.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(mine);
+                    boolean aimed = Sight.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(mine);
                     // 刚关了背包（换镐）时左键被锁：原版要松一下左键才解锁，这一 tick 不按
                     if (digAtom.tick(new io.github.noncontextual.playerecho.brain.core.DigAtom.View(false, true, aimed, BotInput.attackLocked(p)), now)) {
                         BotInput.proposeHoldAttack(p, "step");
@@ -429,8 +409,8 @@ final class StepExecutor {
                     return;
                 }
                 BotInput.proposeFace(p, "step", aim);
-                var placing = host.placeAtom(at, p);
-                boolean clicked = placing.tick(Navigator.placeView(p, at), now, () -> Survival.place(p, at));
+                var placing = fails.placing(at, p);
+                boolean clicked = placing.tick(StepFailures.placeView(p, at), now, () -> Survival.place(p, at));
                 BotInput in = BotInput.of(p);
                 // 朝要放的那格走到边上（能看见自己脚下那块的侧面）；离边 sneakFrom 以内按潜行（原版潜行不会走下边缘），更远照常走；
                 // 放块那格已经在脚下这一列（阶梯的上一块）就不再往前走
@@ -444,7 +424,7 @@ final class StepExecutor {
                 in.buildWhy = 1;
                 in.propose(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SPRINT, "bridge", false);
                 // 放块失败 / 刚失败过：已交给重找，这一 tick 不再往边上走（潜行照按）
-                if (host.placeEnded(p, at, placing, now)) return;
+                if (fails.placeEnded(p, at, placing, now)) return;
                 if (!clicked && !over) BotInput.proposeSteer(p, "step", new Vec3(toward.x, 0, toward.z));
             }
             case PILLAR -> {
@@ -452,8 +432,8 @@ final class StepExecutor {
                 // 放块原子的失败记忆前提（atoms_framework §7.3）：这一格刚放失败过就不再原样垫，禁垫这一格、重找。垫高的节奏与耐心仍在
                 // Survival.pillarAt（3 次起跳）与 PILLAR_WATCH 看门狗里
                 if (host.atomFails() != null && host.atomFails().blocked(io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.PLACE, Moves.pack(at.getX(), at.getY(), at.getZ()), now)) {
-                    host.banPillar(at, now);
-                    host.releaseClaim(p);
+                    fails.banPillar(at, now);
+                    fails.releaseClaim(p);
                     plan.invalidate(PlanState.Reason.PILLAR_BANNED, now);
                     return;
                 }
@@ -494,7 +474,7 @@ final class StepExecutor {
                     // 不然去旁边头顶空的列（②）；这一列记一次垫柱失败，同一处 3 次交给命令层"到不了"（③）
                     if (InputSession.debug) ModLog.LOG.info("[nav] {} pillar: no jump room at {}", p.getName().getString(), at.toShortString());
                     for (int k = 1; k <= 3; k++) McBlockGrid.forget(w, at.above(k));
-                    host.pillarFailed(p, at, false, now);
+                    fails.pillarFailed(p, at, false, now);
                 } else {
                     // 垫高本身：在这一列上起跳、空中放块
                     BotInput.of(p).edgeWork();
@@ -502,7 +482,7 @@ final class StepExecutor {
                         // 同一处连续 3 次起跳都没放下方块（Survival.pillarFails）：不再原地跳，交给命令层"到不了"（end_campaign §2.1b ③）
                         if (InputSession.debug) ModLog.LOG.info("[nav] {} pillar gave up at {}", p.getName().getString(), at.toShortString());
                         if (host.atomFails() != null) host.atomFails().fail(io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.PLACE, Moves.pack(at.getX(), at.getY(), at.getZ()), now + TUNE().failEdgeTicks);
-                        host.pillarFailed(p, at, true, now);
+                        fails.pillarFailed(p, at, true, now);
                     }
                 }
             }
@@ -525,7 +505,7 @@ final class StepExecutor {
      * 只换成同一步里本来就要挖的格，顺序变、要挖的格不变
      */
     private BlockPos crosshairEdit(ServerLevel w, ServerPlayer p, BlockPos planned) {
-        if (!(BotInput.crosshair(p) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return planned;
+        if (!(Sight.crosshair(p) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return planned;
         BlockPos q = hit.getBlockPos();
         if (q.equals(planned) || plan.follow.path() == null) return planned;
         Path fp = plan.follow.path();

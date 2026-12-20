@@ -15,7 +15,6 @@ import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
@@ -45,7 +44,6 @@ public final class ElytraSpear implements Skill {
     /** 矛的攻击距离上限（AttackRangeComponent max 4.5）：接触 ETA 按眼睛离瞄点这么远算 */
     static final double CONTACT = 3.5;
     static final int MAX_PASSES = 6, CHARGE_TICKS = 60, TURN_TICKS = 120, TOTAL_TICKS = 1200;
-    private static final Range RANGE = new Range(MIN_DIST, MAX_DIST);
 
     enum Phase { PREP, EQUIP, JUMP, CLIMB, APPROACH, CHARGE, TURN, RECOVER }
 
@@ -115,11 +113,6 @@ public final class ElytraSpear implements Skill {
     static boolean inRange(Snapshot s, Quarry q) {
         double d = q.threat ? q.pos.sub(s.self.pos).length() : io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, q.pos);
         return d >= MIN_DIST && d <= MAX_DIST;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return RANGE;
     }
 
     /** 看得见的空中锤手（threats 只收比我高 ≥ 2 格、主手锤或在滑翔的敌人）：不在地上、在滑翔或拿锤，取最近；没有为 null */
@@ -229,6 +222,28 @@ public final class ElytraSpear implements Skill {
         enter(s.mace.elytraHotbar >= 0 || s.mace.wearingElytra ? Phase.EQUIP : Phase.PREP, s);
         listener.event("start " + (quarryThreat ? "intercept" : "target") + " tier=" + tier + " holdEta=" + holdEta, s);
         return r;
+    }
+
+    /** 已经在滑翔：不落地，直接朝砸过来的那个人进场（COUNTER1218） */
+    public SkillRun beginFromGlide(SkillContext c, int id) {
+        SkillRun r = start(c);
+        quarryId = id;
+        quarryThreat = true;
+        enter(Phase.APPROACH, c.snap);
+        return r;
+    }
+
+    /** 滑翔中迎上去扎中的概率：要在碰上之前按住够久，越正对着越准；没有矛、烟花或看不见他为 0 */
+    public static double odds(Snapshot s, HabitView h, int id) {
+        MaceView m = s.mace;
+        if (!s.self.gliding || m.spear < 0 || m.fireworks < 1 || s.self.usingItem || Proficiency.optionTier(h, ID) < 3) return 0;
+        Quarry q = quarry(s, id);
+        if (q == null || !q.visible) return 0;
+        Vec3 d = q.centre().sub(s.self.eye), v = s.self.vel;
+        double len = d.length(), eta = eta(s.self.eye, v, q.centre(), q.vel);
+        if (len > MAX_DIST || eta >= 999 || eta < SPEAR_DELAY + 2) return 0;
+        double facing = (d.x() * v.x() + d.y() * v.y() + d.z() * v.z()) / Math.max(1e-6, len * v.length());
+        return Math.max(0, facing);
     }
 
     private void enter(Phase p, Snapshot s) {

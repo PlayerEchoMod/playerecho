@@ -253,7 +253,7 @@ public final class StealthDeployment {
         return "已分配隐身投送 " + names.size() + " 名";
     }
 
-    /** 这支军队解散（NullArmy.disband）：它的隐身批次都结束——没开始的取消，进行中的走中断（装备还回身上、人回待命位置） */
+    /** 这支军队解散（Dismissal.disband）：它的隐身批次都结束——没开始的取消，进行中的走中断（装备还回身上、人回待命位置） */
     public static void disbanded(MinecraftServer server, String faction) {
         cancelUnfinished(server, faction, null);
     }

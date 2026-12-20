@@ -22,16 +22,16 @@ class KitEraPageTest {
     @Test
     void currentEraComesFirstAndOtherErasSortByPeriod() {
         var families = KitFamilies.catalog();
-        var spoke = FactionDefs.era("null", "spoke");
-        var jamato = FactionDefs.era("null", "jamato");
-        var soldier = families.get("null:soldier");
-        var wemmbu = families.get(Kits.WEMMBU);
-        assertEquals("null:soldier", KitFamilies.ordered(soldier, KitFamilies.current("null:soldier", soldier, spoke)).getFirst());
-        assertEquals("null:soldier.jamato", KitFamilies.ordered(soldier, KitFamilies.current("null:soldier", soldier, jamato)).getFirst());
-        assertEquals("null:wraith", KitFamilies.current("null:wraith", families.get("null:wraith"), jamato));
+        var spoke = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke");
+        var jamato = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "jamato");
+        var soldier = families.get("troop:null_soldier");
+        var wemmbu = families.get("person:Wemmbu");
+        assertEquals("troop:null_soldier.spoke", KitFamilies.ordered(soldier, KitFamilies.current("troop:null_soldier", soldier, spoke)).getFirst());
+        assertEquals("troop:null_soldier.jamato", KitFamilies.ordered(soldier, KitFamilies.current("troop:null_soldier", soldier, jamato)).getFirst());
+        assertEquals("troop:null_wraith.spoke", KitFamilies.current("troop:null_wraith", families.get("troop:null_wraith"), jamato));
 
-        var order = KitFamilies.ordered(wemmbu, KitFamilies.current(Kits.WEMMBU, wemmbu, jamato));
-        assertEquals(Kits.WEMMBU, order.getFirst());
+        var order = KitFamilies.ordered(wemmbu, KitFamilies.current("person:Wemmbu", wemmbu, jamato));
+        assertEquals("person:Wemmbu.kingdoms", order.getFirst());
         var rest = order.subList(1, order.size()).stream().map(KitFamilies::period).toList();
         assertEquals(rest.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList(), rest);
     }
@@ -41,18 +41,18 @@ class KitEraPageTest {
         var root = WorldState.root();
         var player = UUID.fromString("e0cc9926-1d68-42ac-97f4-b07dcf7d0463");
         var families = KitFamilies.catalog();
-        var armyEra = FactionDefs.era("null", "spoke");
+        var armyEra = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke");
         var previous = root.remove(KitStore.ERA_PREFERENCES);
         try {
             for (String removed : List.of("person:antaggg.antagg_soldier", "person:Flowtives.flowtiveschungie")) {
                 String family = KitFamilies.family(removed);
                 var ids = families.get(family);
-                String valid = ids.stream().filter(id -> !id.equals(family)).findFirst().orElseThrow();
+                String valid = ids.stream().filter(id -> !id.equals(KitFamilies.defaultKit(family))).findFirst().orElseThrow();
                 KitStore.putPreferredEra(root, player, family, valid);
                 assertEquals(valid, KitFamilies.claimCurrent(family, ids, armyEra, player));
                 KitStore.putPreferredEra(root, player, family, removed);
                 assertFalse(ids.contains(removed));
-                assertEquals(family, KitFamilies.claimCurrent(family, ids, armyEra, player));
+                assertEquals(KitFamilies.defaultKit(family), KitFamilies.claimCurrent(family, ids, armyEra, player));
             }
         } finally {
             if (previous == null) root.remove(KitStore.ERA_PREFERENCES);
@@ -62,39 +62,38 @@ class KitEraPageTest {
 
     @Test
     void pagesCoverEveryEraAndClampWhenReturning() {
-        var ids = KitFamilies.catalog().get(Kits.WEMMBU);
-        var ordered = KitFamilies.ordered(ids, Kits.WEMMBU);
-        assertTrue(ordered.size() > PanelClick.LIST);
-        assertEquals(2, KitEraPage.pages(ordered.size()));
+        var ids = KitFamilies.catalog().get("person:Wemmbu");
+        var ordered = KitFamilies.ordered(ids, "person:Wemmbu.kingdoms");
+        int per = PanelClick.GRID, pages = KitEraPage.pages(ordered.size());
+        assertTrue(ordered.size() > per);
+        assertEquals((ordered.size() + per - 1) / per, pages);
         var first = KitEraPage.slice(ordered, 0);
-        var second = KitEraPage.slice(ordered, 1);
-        assertEquals(45, first.size());
-        assertEquals(Kits.WEMMBU, first.getFirst());
-        assertEquals(ordered.size() - 45, second.size());
-        var combined = new ArrayList<>(first);
-        combined.addAll(second);
+        assertEquals(per, first.size());
+        assertEquals("person:Wemmbu.kingdoms", first.getFirst());
+        var combined = new ArrayList<String>();
+        for (int page = 0; page < pages; page++) combined.addAll(KitEraPage.slice(ordered, page));
         assertEquals(ordered, combined);
         assertEquals(first, KitEraPage.slice(ordered, -1));
-        assertEquals(second, KitEraPage.slice(ordered, 5));
-        assertEquals(1, KitEraPage.pages(45));
-        assertEquals(2, KitEraPage.pages(46));
+        assertEquals(KitEraPage.slice(ordered, pages - 1), KitEraPage.slice(ordered, pages + 3));
+        assertEquals(1, KitEraPage.pages(per));
+        assertEquals(2, KitEraPage.pages(per + 1));
         assertEquals(1, KitEraPage.pages(0));
     }
 
     @Test
     void addingAnEraDoesNotChangeFamilyNumbers() {
-        var kits = List.of(kit("null:soldier"), kit("null:soldier.jamato"), kit("null:general"));
+        var kits = List.of(kit("troop:null_soldier.spoke"), kit("troop:null_soldier.jamato"), kit("troop:null_general.spoke"));
         var defaults = List.of(kits.getFirst(), kits.getLast());
         assertEquals(2, Kits.order(kits, Kits.Category.TROOP).size());
         assertEquals(Kits.number(defaults, 1), Kits.number(kits, 2));
         assertEquals(Kits.number(kits, 0), Kits.number(kits, 1));
-        assertEquals(1, Kits.resolve(kits, "null:soldier.jamato").index());
+        assertEquals(1, Kits.resolve(kits, "troop:null_soldier.jamato").index());
         assertEquals(0, Kits.resolve(kits, "troop " + Kits.number(kits, 0)).index());
     }
 
     @Test
     void templateRoundTripKeepsPinnedEraAndRejectsTheSamePersonTwice() {
-        String key = "person:SargeLAW.sargelawmissions";
+        String key = "person:SargeLAW.missions";
         var row = Positions.named("SargeLAW").choose("preset:" + key);
         var template = new SquadTemplates.Template("pinned", List.of(row));
         assertEquals(template, RosterFixtures.of(template.json()));

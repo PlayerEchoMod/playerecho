@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.ui;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.GateArmy;
 import io.github.noncontextual.playerecho.deploy.GateBatches;
@@ -47,15 +47,15 @@ final class StrikeGatePage extends StrikePanel {
             case GATE_NET -> { openNet(); return true; }
             case SHAPE -> { openShapes(); return true; }
             case PLACEMENT -> { openPlacement(); return true; }
-            case CENTRE -> { openCentre(new Centre(draftSettings(viewer).kind, draftSettings(viewer).targetPlayer, null, draftSettings(viewer).targetName)); return true; }
-            case GATE_RUN -> { return applyGate(draftSettings(viewer)) && showSaved("在地狱门页点批次格开关门"); }
+            case CENTRE -> { openCentre(new Centre(StrikeDrafts.draftSettings(viewer).kind, StrikeDrafts.draftSettings(viewer).targetPlayer, null, StrikeDrafts.draftSettings(viewer).targetName)); return true; }
+            case GATE_RUN -> { return applyGate(StrikeDrafts.draftSettings(viewer)) && showSaved("在地狱门页点批次格开关门"); }
             default -> { return false; }
         }
     }
 
     @Override
     boolean editDraft(Control c, PanelClick.Click click, int slot) {
-        StrikeSettings d = draftSettings(viewer);
+        StrikeSettings d = StrikeDrafts.draftSettings(viewer);
         int step = click.step(), dir = click.dir();
         switch (c) {
             case GATES -> d.gates += step;
@@ -110,7 +110,7 @@ final class StrikeGatePage extends StrikePanel {
     private boolean clickBatch(int n) {
         GateBatches.Batch b = GateBatches.manual(viewer.getUUID(), army, n);
         if (b != null) return mainAction(LeaderArmy.forGate(b.job.army), "gate", "close", String.valueOf(n));
-        if (!applyGate(draftSettings(viewer))) return false;
+        if (!applyGate(StrikeDrafts.draftSettings(viewer))) return false;
         List<String> words = new ArrayList<>(List.of("gate", "open", String.valueOf(n)));
         for (LeaderArmy a : holders(armies, Control.GATE)) if (a != army) words.add("+" + a.faction);
         return mainAction(army, words.toArray(String[]::new));
@@ -121,7 +121,7 @@ final class StrikeGatePage extends StrikePanel {
             LeaderNotify.result(viewer,false,"需要这支军队的领袖信物");
             return;
         }
-        var draft = draftSettings(viewer);
+        var draft = StrikeDrafts.draftSettings(viewer);
         if (save) {
             if (!GatePresets.validCentre(draft)) {
                 LeaderNotify.result(viewer,false,"请先选择有效的开门中心");
@@ -144,7 +144,7 @@ final class StrikeGatePage extends StrikePanel {
 
     @Override
     void renderPage() {
-        StrikeSettings s = draftSettings(viewer);
+        StrikeSettings s = StrikeDrafts.draftSettings(viewer);
         MinecraftServer server = viewer.level().getServer();
         put(slot(PORTAL, Control.SHAPE), cell(shapeItem(s.shape), "形状", ChatFormatting.AQUA));
         put(slot(PORTAL, Control.GATES), cell(Items.OBSIDIAN, "门数", ChatFormatting.AQUA).count(s.gates).intro("门数 × 层数 ≤ 128"));
@@ -192,7 +192,7 @@ final class StrikeGatePage extends StrikePanel {
             }
             StrikeJob j = b.job;
             int left = 0;
-            for (GateArmy a : j.armies()) left += NullArmy.stagedCount(LeaderArmy.forGate(a));
+            for (GateArmy a : j.armies()) left += StagedBots.stagedCount(LeaderArmy.forGate(a));
             String armiesLabel = String.join(" + ", j.armies().stream().map(GateArmy::label).toList());
             put(at, cell(Items.RESPAWN_ANCHOR, "✔ 第 " + n + " 批", ChatFormatting.LIGHT_PURPLE).count(n).glint(true).kv("当前", "开", Tone.ON)
                     .kv("军队", armiesLabel, Tone.VALUE).kv("位置", SquadPanel.worldLabel(WorldScope.id(j.world)) + " " + j.x + " " + j.y + " " + j.z, Tone.VALUE)
@@ -204,11 +204,11 @@ final class StrikeGatePage extends StrikePanel {
 
     private void openShapes() {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
-        StrikeSettings d = draftSettings(viewer);
+        StrikeSettings d = StrikeDrafts.draftSettings(viewer);
         for (int i = 0; i < StrikeLayouts.SHAPES.length; i++) {
             int index = i;
             choices.add(tick(shapeItem(i), NullStrike.shapeLabel(i), () -> d.shape == index, () -> {
-                draftSettings(viewer).shape = index;
+                StrikeDrafts.draftSettings(viewer).shape = index;
                 draftChosen("形状：" + NullStrike.shapeLabel(index), View.PORTAL);
             }));
         }
@@ -252,7 +252,7 @@ final class StrikeGatePage extends StrikePanel {
     private void renderNet() {
         int batches = 0, gates = 0, mine = 0, mineOn = 0;
         for (GateBatches.Batch b : GateBatches.all()) {
-            if (b.job.finished || b.job.closing) continue;
+            if (b.job.finished || b.job.closingDown.closing) continue;
             if (b.job.army == army) { mine++; if (b.job.network) mineOn++; }
             if (!b.job.network) continue;
             batches++;
@@ -275,10 +275,10 @@ final class StrikeGatePage extends StrikePanel {
 
     private void openPlacement() {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
-        StrikeSettings.Placement now = draftSettings(viewer).placement;
+        StrikeSettings.Placement now = StrikeDrafts.draftSettings(viewer).placement;
         for (StrikeSettings.Placement placement : StrikeSettings.Placement.values())
             choices.add(tick(placementItem(placement), placement.label, () -> now == placement, () -> {
-                draftSettings(viewer).placement = placement;
+                StrikeDrafts.draftSettings(viewer).placement = placement;
                 draftChosen("放置：" + placement.label, View.PORTAL);
             }, placementNote(placement)));
         LeaderChoices.single(viewer, PanelTitle.GATE_PLACEMENT, choices, () -> openView(viewer, View.PORTAL), false);
@@ -287,7 +287,7 @@ final class StrikeGatePage extends StrikePanel {
     /** 中心子属性页的选择（地狱门开门中心 / 凋零轨道炮打击中心；玩家页选了也直接记进设置页草稿） */
     private void openCentre(Centre now) {
         java.util.function.Consumer<Centre> store = c -> {
-            StrikeSettings d = draftSettings(viewer);
+            StrikeSettings d = StrikeDrafts.draftSettings(viewer);
             d.kind = c.kind;
             d.targetPlayer = c.player;
             d.targetEntity = null;

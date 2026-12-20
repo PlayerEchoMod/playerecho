@@ -60,14 +60,16 @@ public final class WebProbe {
         BlockPos cut = cutCell(p, body);
         v.trapped = cut != null || v.lava && lavaPearl;
         v.headWeb = h;
+        v.feetWeb = f;
         // 头格先：同 Navigator.cutWeb（准星从眼睛出发先碰到头格那张）
         v.cutCell = cut == null ? null : cell(cut);
-        v.slowCut = false;
+        v.cutTicks = 0;
         if (v.cutCell != null) {
             var tool = s.inv.where(s.inv.has(ItemIds.SHEARS) ? ItemIds.SHEARS : ItemIds.SWORD);
             if (tool.has()) {
                 float speed = McBlockGrid.breakDelta(p, p.getInventory().getItem(tool.slot()), Blocks.COBWEB.defaultBlockState());
-                v.slowCut = BreakSpeed.holdTicks(speed) > WebView.QUICK_TICKS;
+                int hold = BreakSpeed.holdTicks(speed);
+                v.cutTicks = hold > io.github.noncontextual.playerecho.brain.data.NullTuning.get().nav.maxBreakTicks() ? 0 : h && f ? 2 * hold : hold;
             }
         }
         if (!v.trapped && !active) {

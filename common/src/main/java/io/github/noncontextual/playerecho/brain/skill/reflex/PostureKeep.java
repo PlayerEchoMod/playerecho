@@ -2,15 +2,11 @@ package io.github.noncontextual.playerecho.brain.skill.reflex;
 
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -46,14 +42,8 @@ public final class PostureKeep implements Skill {
     }
 
     @Override public String id() { return "postureKeep"; }
-    @Override public Set<Purpose> purposes() { return Set.of(); }
     @Override public boolean ready(SkillContext c) { return true; }
-    @Override public double suitability(SkillContext c) { return 1; }
-    @Override public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
-    @Override public boolean countsForNear() { return false; }
     @Override public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
-    @Override public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
-
     @Override
     public Status tick(SkillRun r, SkillContext c, IntentSink out) {
         if (hands.getAsBoolean()) port.keep(r);

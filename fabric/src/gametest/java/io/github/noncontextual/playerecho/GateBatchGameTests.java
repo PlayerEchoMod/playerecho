@@ -92,7 +92,7 @@ public class GateBatchGameTests {
                     if (!b[0].job.all) return false;
                     ctx.assertTrue(b[0].job.gateCount() >= 2, "fixture: at least two gates opened, got " + b[0].job.gateCount());
                     NullStrike.close(b[0].job);
-                    ctx.assertTrue(b[0].job.closing && !b[0].job.finished && GateBatches.manual(leader.getUUID(), a, 1) == null && GateBatches.of(b[0].job) != null,
+                    ctx.assertTrue(b[0].job.closingDown.closing && !b[0].job.finished && GateBatches.manual(leader.getUUID(), a, 1) == null && GateBatches.of(b[0].job) != null,
                             "closing in order: the batch number is free at once, the gates come down one by one");
                     at[0] = tick;
                     phase[0] = 2;
@@ -109,7 +109,7 @@ public class GateBatchGameTests {
                     NullStrike.start(leader, a, List.of(), 1);
                     StrikeJob j = GateBatches.manual(leader.getUUID(), a, 1).job;
                     NullStrike.close(j);
-                    ctx.assertTrue(j.finished && !j.closing, "control: all-at-once closes on the spot");
+                    ctx.assertTrue(j.finished && !j.closingDown.closing, "control: all-at-once closes on the spot");
                     ctx.assertTrue(StrikeSettings.CloseOrder.valueOf("RANDOM").label.equals("随机"), "the random close order exists");
                     for (GateBatches.Batch x : GateBatches.all()) if (leader.getUUID().equals(x.owner)) x.job.abort();
                     return true;

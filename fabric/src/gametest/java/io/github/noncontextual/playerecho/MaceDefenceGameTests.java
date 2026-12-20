@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.kits.NullKits;
@@ -97,7 +99,7 @@ public class MaceDefenceGameTests {
                 log("AC-MDEF-3 decided t=%d choice=%s totem=%s dmg=%.1f eta=%d", tick, c, totem, damage, eta);
             }
         };
-        SoldierGameTests.spawn(ctx, home, -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, home, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] dv = diver(ctx, home.add(hoverX, hoverY, 0), true);
         // vx：落点离我最近的那条弹道
         double best = Double.MAX_VALUE, vx0 = 0.5;
@@ -324,7 +326,7 @@ public class MaceDefenceGameTests {
                 log("AC-MDEF-4 decided t=%d choice=%s eta=%d", tick, c, eta);
             }
         };
-        SoldierGameTests.spawn(ctx, home, -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, home, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] dv = diver(ctx, home.add(hoverX, hoverY, 0), true);
         ServerPlayer[] bot = {null};
         boolean[] configured = {false};
@@ -360,7 +362,9 @@ public class MaceDefenceGameTests {
             age[0]++;
             switch (phase[0]) {
                 case 0 -> {
-                    p.snapTo(at, p.getYRot(), p.getXRot());
+                    // 回合开头朝着他：看见他在上面，之后自己跟
+                    if (age[0] == 1) p.snapTo(at, -90, -60);
+                    else p.snapTo(at, p.getYRot(), p.getXRot());
                     p.setDeltaMovement(Vec3.ZERO);
                     diver.snapTo(at.add(hoverX, hoverY, 0), 90, 45);
                     diver.setYHeadRot(90);
@@ -433,7 +437,7 @@ public class MaceDefenceGameTests {
         int trials = 30;
         Vec3 home = new Vec3(20.5, 1, 40.5);
         double hoverX = 7, hoverY = 14, vx = lobVx(hoverX, hoverY);
-        SoldierGameTests.spawn(ctx, home, -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, home, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] dv = diver(ctx, home.add(hoverX, hoverY, 0), false);
         var reg = ctx.getLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
         ItemStack density = new ItemStack(Items.MACE);
@@ -565,7 +569,7 @@ public class MaceDefenceGameTests {
         SoldierGameTests.reset(ctx, 8401);
         SoldierGameTests.arena(ctx, 6);
         SoldierGameTests.dummy(ctx, new Vec3(13.5, 1, 12.5));
-        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] points = {0}, bad = {0}, heal = {0}, badHeal = {0};

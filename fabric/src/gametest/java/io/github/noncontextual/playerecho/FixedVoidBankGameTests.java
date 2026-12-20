@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -95,7 +97,7 @@ public class FixedVoidBankGameTests {
                     ground();
                     leader.snapTo(ctx.absoluteVec(new net.minecraft.world.phys.Vec3(112.5,1,202.5)));
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new net.minecraft.world.phys.Vec3(112.5,1,46.5)),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false),"SETUP: spawn follower");
+                            TroopFixture.SOLDIER,leader.getUUID(),false),"SETUP: spawn follower");
                     spawned=true;
                     return false;
                 }

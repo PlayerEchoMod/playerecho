@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "name": "SpokeIsHere",
+  "positions": [
+    {
+      "id": "m3",
+      "bot": "preset:troop:null_commander.spoke",
+      "count": 1
+    },
+    {
+      "id": "m1",
+      "bot": "preset:troop:null_soldier.spoke",
+      "count": 30,
+      "field": 14
+    },
+    {
+      "id": "m2",
+      "bot": "preset:troop:null_general.spoke",
+      "count": 2
+    },
+    {
+      "id": "m4",
+      "bot": "preset:troop:null_wraith.spoke",
+      "count": 1
+    },
+    {
+      "id": "m5",
+      "bot": "preset:troop:null_wraith_spear.spoke",
+      "count": 1
+    },
+    {
+      "id": "m6",
+      "bot": "preset:troop:null_wraith_cart.spoke",
+      "count": 1
+    },
+    {
+      "id": "m7",
+      "bot": "preset:person:slicee.null",
+      "count": 1
+    },
+    {
+      "id": "m8",
+      "bot": "preset:person:underscore.null",
+      "count": 1
+    }
+  ],
+  "after": "attack"
+}

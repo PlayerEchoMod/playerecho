@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OneBrainTest {
     private static final Path MAIN = Path.of("common/src/main/java/io/github/noncontextual/playerecho");
 
-    /** 实现 UnitHost 的具体单位宿主只有一个（SoldierHost.Soldier）；SoldierHost 本身是抽象基类 */
+    /** 实现 UnitHost 的具体单位宿主只有一个（Soldier）；SoldierHost 本身是抽象基类 */
     @Test
     void oneUnitHost() throws Exception {
         List<String> hosts = new ArrayList<>();
@@ -29,7 +30,7 @@ class OneBrainTest {
                 while (m.find()) if (!m.group(1).contains("abstract")) hosts.add(f.getFileName() + ":" + m.group(2));
             }
         }
-        assertEquals(List.of("SoldierHost.java:Soldier"), hosts, "concrete unit hosts");
+        assertEquals(List.of("Soldier.java:Soldier"), hosts, "concrete unit hosts");
     }
 
     /** MaceHost（宿主语义）、MaceSenses、Follow、SoldierHost.Mace、MaceFighter 单位类不存在 */
@@ -39,7 +40,7 @@ class OneBrainTest {
         assertFalse(Files.exists(MAIN.resolve("MaceFighter.java")), "MaceFighter");
         assertFalse(Files.exists(MAIN.resolve("MaceSenses.java")), "MaceSenses");
         assertFalse(Files.exists(MAIN.resolve("brain/skill/mobility/Follow.java")), "Follow");
-        String ls = Files.readString(MAIN.resolve("unit/SoldierHost.java"));
+        String ls = Files.readString(MAIN.resolve("unit/SoldierHost.java")) + Files.readString(MAIN.resolve("unit/Soldier.java"));
         assertFalse(Pattern.compile("class\\s+Mace\\b").matcher(ls).find(), "SoldierHost.Mace");
         // 锤战包不是宿主：不建快照、不写键、不带自己的随机流
         String pack = Files.readString(MAIN.resolve("unit/MacePack.java"));
@@ -56,6 +57,6 @@ class OneBrainTest {
         assertTrue(at >= 0, "BotUnit.brain");
         String body = ns.substring(at, ns.indexOf("\n    }", at));
         assertFalse(body.contains("rank") || body.contains("?"), "brain() branches: " + body);
-        assertEquals(1, body.split("new SoldierHost\\.Soldier\\(", -1).length - 1, "brain() builds the soldier host once");
+        assertEquals(1, body.split("new Soldier\\(", -1).length - 1, "brain() builds the soldier host once");
     }
 }

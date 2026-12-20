@@ -57,7 +57,7 @@ public class FollowHostileGameTests {
                     Hostility.set(a, Hostility.Kind.PLAYER, X.getStringUUID(), Hostility.Level.ENEMY, xName);
                     if (primary) {
                         var r = say(p, "playerecho army target set " + xName + " @all");
-                        ctx.assertTrue(r.result() == 1 && a.primary(Squad.POOL_SOLDIER).contains(X.getUUID()), "W2-1: target set " + r.text());
+                        ctx.assertTrue(r.result() == 1 && a.primaryPick.primary(Squad.POOL_SOLDIER).contains(X.getUUID()), "W2-1: target set " + r.text());
                     }
                     stage[0] = 2;
                     mark[0] = t;

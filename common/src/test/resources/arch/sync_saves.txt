@@ -2,14 +2,16 @@
 # 写盘方式按键登记在 SaveSchema.Write：WAL（预写日志）和 SYNC（玩家操作，写失败改回并提示）要同步；只记录、没人等结果的改用 WorldState.markDirty()。
 # 变多 = 红（先想能不能 markDirty）；只准减，减了把基线降下来。
 army/ArmyGates.java 1
+army/Dismissal.java 2
 army/HornControl.java 1
 army/LeaderArmy.java 1
-army/LeaderDispatcher.java 7
-army/NullArmy.java 2
+army/LeaderDispatcher.java 2
 army/NullCrew.java 2
+army/PostureCommands.java 2
+army/SettingCommands.java 3
 army/Tokens.java 1
 boss/BossBlockRule.java 1
-deploy/GateJournal.java 4
+deploy/GateJournal.java 1
 deploy/GatePresets.java 1
 deploy/GateSave.java 2
 deploy/GenerationCommit.java 4
@@ -18,10 +20,8 @@ deploy/NullStrike.java 2
 deploy/PearlDeployment.java 10
 deploy/PearlRodStorage.java 1
 deploy/StealthDeployment.java 12
-deploy/StrikeJob.java 1
 dev/DeveloperCommands.java 1
 kits/Kits.java 1
-unit/SupplyJobs.java 3
 unit/UnitCap.java 1
 weapons/ExplosionRules.java 4
 world/CarpetFall.java 1

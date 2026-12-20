@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 五个主力技巧接档表（I6，tier_table_mapping）的挂载参数，士兵宿主（SoldierHost.Soldier，S5 起唯一的宿主）经这一处挂：每个技巧按技能文件的 keyAtoms 第一个基本功
+ * 五个主力技巧接档表（I6，tier_table_mapping）的挂载参数，士兵宿主（Soldier，S5 起唯一的宿主）经这一处挂：每个技巧按技能文件的 keyAtoms 第一个基本功
  * 读本兵的档（含小数插值，截到技能文件的 maxTier）取档表那一格。
  * <ul>
  * <li>本兵没有这个档位键（未经档位抽签的旧档案）：共用段 = 改前行为；</li>

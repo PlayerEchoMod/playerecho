@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -54,9 +57,9 @@ public class GroundReturnWallGameTests {
                     leader.teleportTo(world,destination.x,destination.y,destination.z,Set.of(),90,0,false);
                     var random=GlobalRng.get();GlobalRng.set(Rng.seeded(seed));
                     try {ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(20.5,1,40.5)),-90,
-                            NullArmy.Rank.COMMANDER,leader.getUUID(),false),"spawn an actual commander for ground return");}
+                            TroopFixture.COMMANDER,leader.getUUID(),false),"spawn an actual commander for ground return");}
                     finally {GlobalRng.set(random);}
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=server.getPlayerList().getPlayerByName(name[0]);
                 if(phase[0]>1)ctx.assertTrue(unit!=null&&actor!=null,"real return actor disappeared");
@@ -67,7 +70,7 @@ public class GroundReturnWallGameTests {
                         var stack=actor.getInventory().getItem(slot);
                         if(ItemCaps.flightFirework(stack)||stack.is(Items.WIND_CHARGE)||stack.is(Items.ENDER_PEARL)||stack.is(Items.ELYTRA))actor.getInventory().setItem(slot,ItemStack.EMPTY);
                     }
-                    ctx.assertTrue(GtFixtures.defaultTroop(unit, NullArmy.Rank.COMMANDER)&&MacePack.carries(actor),"retain actual commander identity and mace brain");
+                    ctx.assertTrue(GtFixtures.defaultTroop(unit, TroopFixture.COMMANDER)&&MacePack.carries(actor),"retain actual commander identity and mace brain");
                     unit.habits.profile().override("idle.style","stand");
                     var receipt=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","follow").at("all"));
                     ctx.assertTrue(receipt.ok(),"real original FOLLOW accepted: "+receipt.text());
@@ -83,7 +86,7 @@ public class GroundReturnWallGameTests {
                 if(!sealed) {
                     wallEnd[0]|=at.x>=38&&at.x<=43&&(at.z<24||at.z>=57);
                     boolean arrived=unit.orderHeard==issued[0]&&actor.onGround()&&at.x>44&&!BrainProbe.of(unit).legacy("command.homing()",Boolean.class)
-                            &&BrainProbe.of(unit).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class)==null&&!BrainProbe.of(unit).legacy("command.cantReturn()",Boolean.class)&&order!=null&&!order.move();
+                            &&BrainProbe.of(unit).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class)==null&&!BrainProbe.of(unit).legacy("command.returnTries.cantReturn()",Boolean.class)&&order!=null&&!order.move();
                     stable[0]=arrived?stable[0]+1:0;
                     if(stable[0]>=20) {ctx.assertTrue(wallEnd[0],"native body must really pass an open wall end before settling");restore.run();return true;}
                 } else {
@@ -108,7 +111,7 @@ public class GroundReturnWallGameTests {
                         restore.run();return true;
                     }
                 }
-                if(elapsed%40==0)SoldierGameTests.log("AC-GROUND-RETURN sealed=%s t=%d pos=%s ground=%s order=%s heard=%s home=%s stuck=%s cant=%s retry=%d retries=%d blocked=%s queued=%s climb=%s nav=%s owner=%s keys=%s",sealed,elapsed,at,actor.onGround(),order,unit.orderHeard==issued[0],BrainProbe.of(unit).legacy("command.homing()",Boolean.class),BrainProbe.of(unit).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(unit).legacy("command.cantReturn()",Boolean.class),BrainProbe.of(unit).legacy("command.retryAt()",Long.class),BrainProbe.of(unit).legacy("command.returnRetries()",Integer.class),nav.returnBlocked(now),nav.queued(now),nav.climbing(now),nav.stepDebug(),input.moveBy,actor.getLastClientInput());
+                if(elapsed%40==0)SoldierGameTests.log("AC-GROUND-RETURN sealed=%s t=%d pos=%s ground=%s order=%s heard=%s home=%s stuck=%s cant=%s retry=%d retries=%d blocked=%s queued=%s climb=%s nav=%s owner=%s keys=%s",sealed,elapsed,at,actor.onGround(),order,unit.orderHeard==issued[0],BrainProbe.of(unit).legacy("command.homing()",Boolean.class),BrainProbe.of(unit).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(unit).legacy("command.returnTries.cantReturn()",Boolean.class),BrainProbe.of(unit).legacy("command.retryAt()",Long.class),BrainProbe.of(unit).legacy("command.returnRetries()",Integer.class),nav.returnBlocked(now),nav.queued(now),nav.climbing(now),nav.stepDebug(),input.moveBy,actor.getLastClientInput());
                 return false;
             } catch(RuntimeException|Error failure) {restore.run();throw failure;}
         });

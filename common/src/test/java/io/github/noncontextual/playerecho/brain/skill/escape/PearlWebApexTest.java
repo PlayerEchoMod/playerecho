@@ -112,45 +112,4 @@ class PearlWebApexTest {
         // 地形看不见时不扔
         assertNull(PearlPlan.webEscape(s, null, WEB));
     }
-
-    @Test
-    void apexThrowOutrangesTheGroundThrow() {
-        assertEquals(1.249, PearlPlan.APEX_RISE, 0.01, "原版起跳到 vy < 0.05 时高约 1.25 格");
-        double ground = PearlPlan.maxFlatRange(false), apex = PearlPlan.maxFlatRange(true);
-        assertTrue(apex > ground + 0.5, "顶点出手更远：ground " + ground + " apex " + apex);
-        for (double pitch : new double[]{-30, -15, 0, 15}) assertTrue(PearlPlan.flatRange(pitch, true) > PearlPlan.flatRange(pitch, false), "pitch " + pitch);
-        assertTrue(PearlPlan.atApex(false, 0.04));
-        assertFalse(PearlPlan.atApex(false, 0.2));
-        assertFalse(PearlPlan.atApex(true, 0.0));
-    }
-
-    @Test
-    void escapePearlsNeverWaitAndTierThreeAlwaysDoes() {
-        int[] draws = {0};
-        Rng counting = new Rng() {
-            public double nextDouble() { draws[0]++; return 0.99; }
-            public float nextFloat() { draws[0]++; return 0.99f; }
-            public int nextInt(int bound) { draws[0]++; return 0; }
-            public long nextLong() { draws[0]++; return 0; }
-            public boolean nextBoolean() { draws[0]++; return false; }
-            public double nextGaussian() { draws[0]++; return 0; }
-        };
-        assertFalse(PearlPlan.apexThrow(true, 1.0, counting), "逃命珍珠不等顶点");
-        assertTrue(PearlPlan.apexThrow(false, 1.0, counting));
-        assertFalse(PearlPlan.apexThrow(false, 0.0, counting));
-        assertEquals(0, draws[0], "概率 0 / 1 不抽签");
-        assertFalse(PearlPlan.apexThrow(false, 0.5, counting));
-        assertEquals(1, draws[0]);
-        Map<String, Double> m = new HashMap<>();
-        HabitView h = new HabitView() {
-            public double num(String path, double fallback) { return m.getOrDefault(path, fallback); }
-            public String str(String path, String fallback) { return fallback; }
-        };
-        m.put("tier.pearlThrow", 3.0);
-        assertEquals(1.0, PearlPlan.apexChance(h), 1e-9, "档 3 = 1");
-        m.put("tier.pearlThrow", 0.0);
-        assertEquals(0.0, PearlPlan.apexChance(h), 1e-9);
-        m.put("pearl.apexThrow", 0.4);
-        assertEquals(0.4, PearlPlan.apexChance(h), 1e-9, "习惯有值时以习惯为准");
-    }
 }

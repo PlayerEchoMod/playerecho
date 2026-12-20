@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.army;
 
+import io.github.noncontextual.playerecho.kits.Ref;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -24,7 +25,8 @@ public final class EntryStore {
 
     public static final String ROWS = "rows", NEXT = "nextNo";
     private static final String NAME = "name", ICON = "icon", BASE = "base", HABITS = "habits", PREFS = "prefs", ALL = "all", SKILLS = "skills",
-            NICK = "nick", NAMING = "naming", KIT = "kit", SKIN = "skin", STYLE = "style", PROFICIENCY = "proficiency";
+            NICK = "nick", NAMING = "naming", KIT = "kit", SKIN = "skin", STYLE = "style", PROFICIENCY = "proficiency",
+            TOKEN_BOUND = "tokenBound", TOTEM_RECALL = "totemRecall";
 
     public record Table<T>(String type, String key, Function<JsonObject, T> decode, Function<T, JsonObject> encode) {}
 
@@ -106,8 +108,8 @@ public final class EntryStore {
             path.add(t.key() + "#" + (no > 0 ? no : "new"));
             Lookup lookup = new Lookup(root);
             lookup.check(t, t.encode().apply(value), path);
-            String located = value instanceof Styles.Style s ? Styles.locatedPrefsProblem(s, n -> lookup.custom(STYLES, PresetCatalog.CUSTOM + n)) : null;
-            if (located != null) throw new IllegalArgumentException(located);
+            var chain = value instanceof Styles.Style s ? Styles.chainProblem(no > 0 ? PresetCatalog.CUSTOM + no : t.key() + "#new", s, lookup::style) : null;
+            if (chain != null) throw new IllegalArgumentException(chain.message());
             return null;
         } catch (IllegalArgumentException bad) {
             return t.key() + "." + no + "." + bad.getMessage();
@@ -134,6 +136,11 @@ public final class EntryStore {
             }
         }
 
+        /** 非预设打法：custom: 查本分区，namespace:path 查数据包目录（§1.2，只查一处） */
+        Styles.Style style(String ref) {
+            return PresetCatalog.customNo(ref) > 0 ? custom(STYLES, ref) : PackDefs.style(ref);
+        }
+
         void check(Table<?> table, JsonObject row, Set<String> path) {
             references(table, row, (target, field, ref) -> require(target, field, ref, path));
         }
@@ -145,7 +152,7 @@ public final class EntryStore {
             int no = PresetCatalog.customNo(ref);
             String node = target.key() + "#" + no;
             JsonObject next = raw(root, target, no);
-            int depth = target == PLANS ? KitRandom.MAX_CUSTOM_DEPTH : Styles.MAX_DEPTH; // 存打法时自身也在 path 里，与 Styles.chain 的 16 层自建同口径
+            int depth = target == PLANS ? KitRandom.MAX_CUSTOM_DEPTH : Styles.MAX_DEPTH; // 存打法时自身也在 path 里，与 Styles.chain 的 16 层派生同口径
             if (next == null || !path.add(node) || path.stream().filter(n -> n.startsWith(target.key() + "#")).count() > depth)
                 throw new IllegalArgumentException(field + ": " + ref);
             try {
@@ -340,12 +347,6 @@ public final class EntryStore {
         });
     }
 
-    /** 签名皮肤按 value、signature 去重入 skins 表，返回 custom:N；验签不过或写失败为 null */
-    public static String importSkin(UUID owner, String name, JsonObject signed) {
-        String[] ref = {null};
-        return WorldState.players().edit(owner, root -> (ref[0] = skin(root, name, signed)) != null) ? ref[0] : null;
-    }
-
     /**
      * pecho_ui_1214 §7.1 Bot 与待入表的签名皮肤同一次写入：signed 非 null 时先按 value、signature 去重入 skins（行名 skinName）再写 Bot 的 skin；
      * no = 0 新建。返回编号；校验或写入失败为 0，不留皮肤行、不耗编号
@@ -357,7 +358,7 @@ public final class EntryStore {
             if (signed != null) {
                 String ref = skin(root, skinName, signed);
                 if (ref == null) return false;
-                value = new BotEntries.Bot(bot.name(), bot.nick(), bot.naming(), bot.kit(), new JsonPrimitive(ref), bot.style(), bot.proficiency());
+                value = new BotEntries.Bot(bot.name(), bot.nick(), bot.namingRef(), bot.kit(), new JsonPrimitive(ref), bot.styleRef(), bot.proficiencyRef(), bot.traits());
             }
             out[0] = no == 0 ? add(root, BOTS, value) : set(root, BOTS, no, value) ? no : 0;
             return out[0] > 0;
@@ -516,11 +517,14 @@ public final class EntryStore {
         JsonObject row = new JsonObject();
         row.addProperty(NAME, b.name());
         if (b.nick() != null) row.addProperty(NICK, b.nick());
-        if (b.naming() != null) row.addProperty(NAMING, b.naming());
+        if (b.namingRef() != null) row.addProperty(NAMING, b.namingRef().id());
         row.add(KIT, b.kit());
         row.add(SKIN, b.skin());
-        row.addProperty(STYLE, b.style());
-        row.addProperty(PROFICIENCY, b.proficiency());
+        row.addProperty(STYLE, b.styleRef().id());
+        row.addProperty(PROFICIENCY, b.proficiencyRef().id());
+        if (b.traits().tokenBound()) row.addProperty(TOKEN_BOUND, true);
+        if (b.traits().totemRecall()) row.addProperty(TOTEM_RECALL, true);
+        if (b.traits().icon() != null) row.addProperty(ICON, b.traits().icon());
         return row;
     }
 
@@ -538,6 +542,13 @@ public final class EntryStore {
     }
 
     private static BotEntries.Bot decodeBot(JsonObject row) {
-        return new BotEntries.Bot(str(row, NAME), str(row, NICK), str(row, NAMING), row.get(KIT), row.get(SKIN), str(row, STYLE), str(row, PROFICIENCY));
+        return new BotEntries.Bot(str(row, NAME), str(row, NICK), Ref.of(str(row, NAMING)), row.get(KIT), row.get(SKIN), Ref.of(str(row, STYLE)), Ref.of(str(row, PROFICIENCY)),
+                new BotEntries.Traits(flag(row, TOKEN_BOUND), flag(row, TOTEM_RECALL), str(row, ICON)));
+    }
+
+    private static boolean flag(JsonObject row, String key) {
+        if (!row.has(key)) return false;
+        if (!(row.get(key) instanceof JsonPrimitive p) || !p.isBoolean()) throw new IllegalArgumentException(key);
+        return p.getAsBoolean();
     }
 }

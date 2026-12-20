@@ -5,7 +5,7 @@ import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.InvTxn;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.mech.ClientInventory;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ClickType;
@@ -60,7 +60,7 @@ final class InventoryTxnHands implements InvTxnRunner.Hands {
     }
 
     @Override public boolean holds(int slot, String kind) {
-        return validSlot(slot) && java.util.Objects.equals(kind, SnapshotBuilder.kind(p.containerMenu.getSlot(slot).getItem()));
+        return validSlot(slot) && java.util.Objects.equals(kind, ItemFacts.kind(p.containerMenu.getSlot(slot).getItem()));
     }
 
     @Override public int resolve(InvOp op) {

@@ -1,0 +1,1136 @@
+{
+ "schemaVersion": "1.0.0",
+ "nullEra": "jamato",
+ "leaderOrders": {
+  "null": {
+   "squads": [
+    {
+     "identity": "00000000-0000-4000-8000-000000000002",
+     "order": {
+      "type": "free",
+      "anchor": 358
+     },
+     "seq": 11,
+     "stance": "active"
+    }
+   ],
+   "nextId": 516,
+   "terrain": true,
+   "blockPreference": "end_stone",
+   "idlefill": true,
+   "roleSkills": [
+    "underscore:witherCannon",
+    "underscore:mobOrbital",
+    "nobody:noSuchAbility"
+   ]
+  },
+  "cinder": {
+   "squads": [
+    {
+     "identity": "00000000-0000-4000-8000-000000000003",
+     "order": {
+      "type": "free",
+      "anchor": 8
+     },
+     "seq": 2,
+     "stance": "active"
+    }
+   ],
+   "era": "saparata",
+   "nextId": 166,
+   "terrain": true,
+   "blockPreference": "end_stone",
+   "idlefill": true
+  },
+  "law": {
+   "squads": [
+    {
+     "identity": "00000000-0000-4000-8000-000000000004",
+     "order": {
+      "type": "free",
+      "anchor": 149
+     },
+     "seq": 2,
+     "stance": "active"
+    }
+   ],
+   "era": "lettuce",
+   "nextId": 307,
+   "terrain": true,
+   "blockPreference": "end_stone",
+   "idlefill": true
+  },
+  "mafia": {
+   "squads": [
+    {
+     "identity": "00000000-0000-4000-8000-000000000005",
+     "order": {
+      "type": "free",
+      "anchor": 257
+     },
+     "seq": 3,
+     "stance": "active"
+    }
+   ],
+   "era": "ashswagg",
+   "nextId": 415,
+   "terrain": true,
+   "blockPreference": "end_stone",
+   "idlefill": true
+  },
+  "nether": {
+   "squads": [
+    {
+     "identity": "00000000-0000-4000-8000-000000000006",
+     "order": {
+      "type": "follow",
+      "anchor": 0
+     },
+     "seq": 0,
+     "stance": "active"
+    }
+   ],
+   "nextId": 1,
+   "terrain": true,
+   "blockPreference": "end_stone",
+   "idlefill": true
+  },
+  "dev:00000000-0000-4000-8000-000000000001": {
+   "squads": [
+    {
+     "identity": "00000000-0000-4000-8000-000000000007",
+     "order": {
+      "type": "follow",
+      "anchor": 0
+     },
+     "seq": 0,
+     "stance": "active"
+    }
+   ],
+   "representedArmy": {
+    "source": "null",
+    "period": "jamato",
+    "skills": []
+   },
+   "nextId": 1,
+   "terrain": true,
+   "blockPreference": "end_stone",
+   "idlefill": true
+  },
+  "sub:00000000-0000-4000-8000-000000000001/jamatop/1": {
+   "squads": [
+    {
+     "identity": "00000000-0000-4000-8000-000000000008",
+     "order": {
+      "type": "follow",
+      "anchor": 0
+     },
+     "seq": 0
+    }
+   ],
+   "representedArmy": {
+    "source": "null",
+    "period": "jamato",
+    "skills": []
+   },
+   "nextId": 4,
+   "parent": "dev:00000000-0000-4000-8000-000000000001"
+  }
+ },
+ "strikeSettings": {
+  "00000000-0000-4000-8000-000000000001": {
+   "armies": {
+    "dev:00000000-0000-4000-8000-000000000001": {
+     "kind": "SELF",
+     "shape": "circle",
+     "gates": 8,
+     "layers": 1,
+     "interval": 5,
+     "placement": "SURFACE",
+     "density": "NORMAL",
+     "hoverHeight": "STANDARD",
+     "closeOrder": "ALL",
+     "closeInterval": 4,
+     "positions": [
+      {
+       "id": "preset:person:Saparata",
+       "value": {
+        "bot": "preset:person:Saparata",
+        "count": 1,
+        "reserve": false
+       }
+      }
+     ],
+     "botTemplates": [],
+     "deploy": "BATCH",
+     "deployWave": 1,
+     "deployGap": 20,
+     "transport": "STEALTH",
+     "gateDelivery": {
+      "deploy": "BATCH",
+      "wave": 1,
+      "gap": 20
+     },
+     "pearlDelivery": {
+      "deploy": "SURGE",
+      "wave": 1,
+      "gap": 20
+     },
+     "fillScope": -1,
+     "fillTargets": {},
+     "cannon": {
+      "pattern": "disc",
+      "counts": {
+       "disc": 1400,
+       "hemisphere": 1296,
+       "multiround": 6250
+      },
+      "heights": {
+       "disc": 0,
+       "hemisphere": 0,
+       "multiround": 0
+      },
+      "diameters": {
+       "disc": 48,
+       "multiround": 64
+      },
+      "kind": "CROSSHAIR"
+     },
+     "tnt": {
+      "waves": 4,
+      "gap": 20,
+      "gates": 0,
+      "carts": 1,
+      "launch": 0.15,
+      "spread": 10,
+      "batch": 0
+     }
+    }
+   },
+   "positions": [
+    {
+     "id": "soldier",
+     "value": {
+      "treatment": {
+       "troop": "soldier"
+      },
+      "count": 10,
+      "reserve": false
+     }
+    },
+    {
+     "id": "general",
+     "value": {
+      "treatment": {
+       "troop": "general"
+      },
+      "count": 10,
+      "reserve": false
+     }
+    },
+    {
+     "id": "commander",
+     "value": {
+      "treatment": {
+       "troop": "commander"
+      },
+      "count": 10,
+      "reserve": false
+     }
+    },
+    {
+     "id": "wraith",
+     "value": {
+      "treatment": {
+       "troop": "wraith"
+      },
+      "count": 10,
+      "reserve": false
+     }
+    },
+    {
+     "id": "wraith_spear",
+     "value": {
+      "treatment": {
+       "troop": "wraith_spear"
+      },
+      "count": 10,
+      "reserve": false
+     }
+    },
+    {
+     "id": "wraith_cart",
+     "value": {
+      "treatment": {
+       "troop": "wraith_cart"
+      },
+      "count": 10,
+      "reserve": false
+     }
+    },
+    {
+     "id": "slicee",
+     "value": {
+      "treatment": {
+       "aux": "slicee"
+      },
+      "bot": "preset:person:_slicee",
+      "count": 1,
+      "reserve": false
+     }
+    },
+    {
+     "id": "underscore",
+     "value": {
+      "treatment": {
+       "aux": "underscore"
+      },
+      "bot": "preset:person:_________",
+      "count": 1,
+      "reserve": false
+     }
+    }
+   ],
+   "botTemplates": [],
+   "fillTargets": {},
+   "kind": "SELF",
+   "shape": "circle",
+   "gates": 8,
+   "layers": 1,
+   "interval": 5,
+   "placement": "SURFACE",
+   "density": "NORMAL",
+   "hoverHeight": "STANDARD",
+   "closeOrder": "ALL",
+   "closeInterval": 4,
+   "deploy": "BATCH",
+   "deployWave": 1,
+   "deployGap": 20,
+   "transport": "GATE",
+   "gateDelivery": {
+    "deploy": "BATCH",
+    "wave": 1,
+    "gap": 20
+   },
+   "pearlDelivery": {
+    "deploy": "SURGE",
+    "wave": 1,
+    "gap": 20
+   },
+   "fillScope": -1
+  },
+  "00000000-0000-4000-8000-000000000009": {
+   "fillTargets": {},
+   "armies": {
+    "nether": {
+     "kind": "SELF",
+     "shape": "circle",
+     "gates": 11,
+     "layers": 1,
+     "interval": 1,
+     "placement": "SURFACE",
+     "density": "NORMAL",
+     "hoverHeight": "STANDARD",
+     "soldiers": 0,
+     "generals": 0,
+     "commanders": 0,
+     "wraith": 0,
+     "slicee": false,
+     "underscore": false,
+     "deploy": "PAIRS",
+     "deployWave": 1,
+     "deployGap": 20,
+     "leaderUiVersion": 2,
+     "transport": "GATE",
+     "gateDelivery": {
+      "deploy": "PAIRS",
+      "wave": 1,
+      "gap": 20
+     },
+     "pearlDelivery": {
+      "deploy": "SURGE",
+      "wave": 1,
+      "gap": 20
+     },
+     "fillScope": -1,
+     "fillTargets": {},
+     "cannon": {
+      "pattern": "disc",
+      "counts": {
+       "disc": 1400,
+       "hemisphere": 1296,
+       "multiround": 6250
+      },
+      "blocks": "follow",
+      "kind": "CROSSHAIR"
+     },
+     "tnt": {
+      "waves": 4,
+      "gap": 20,
+      "gates": 0,
+      "carts": 1,
+      "launch": 0.15,
+      "spread": 10,
+      "blocks": "follow"
+     },
+     "counts": {
+      "soldier": 60
+     },
+     "persons": [
+      "FerreMC",
+      "Mugm_",
+      "4Blaze",
+      "EmberRat",
+      "TorrinTheTitan"
+     ],
+     "closeOrder": "ALL",
+     "closeInterval": 4
+    },
+    "law": {
+     "kind": "SELF",
+     "shape": "circle",
+     "gates": 8,
+     "layers": 1,
+     "interval": 5,
+     "placement": "SURFACE",
+     "density": "NORMAL",
+     "hoverHeight": "STANDARD",
+     "closeOrder": "ALL",
+     "closeInterval": 4,
+     "soldiers": 0,
+     "generals": 0,
+     "commanders": 0,
+     "wraith": 0,
+     "slicee": false,
+     "underscore": false,
+     "counts": {
+      "commander": 4,
+      "elytramacer": 10,
+      "elite": 10,
+      "high_lawman": 10,
+      "lawman": 10
+     },
+     "persons": [
+      "the_Oroboros",
+      "SargeRaxby",
+      "SargeLAW",
+      "Deputy_Ace"
+     ],
+     "deploy": "BATCH",
+     "deployWave": 1,
+     "deployGap": 20,
+     "leaderUiVersion": 2,
+     "transport": "STEALTH",
+     "gateDelivery": {
+      "deploy": "BATCH",
+      "wave": 1,
+      "gap": 20
+     },
+     "pearlDelivery": {
+      "deploy": "SURGE",
+      "wave": 1,
+      "gap": 20
+     },
+     "fillScope": -1,
+     "fillTargets": {},
+     "cannon": {
+      "pattern": "disc",
+      "counts": {
+       "disc": 1400,
+       "hemisphere": 1296,
+       "multiround": 6250
+      },
+      "blocks": "follow",
+      "kind": "CROSSHAIR"
+     },
+     "tnt": {
+      "waves": 4,
+      "gap": 20,
+      "gates": 0,
+      "carts": 1,
+      "launch": 0.15,
+      "spread": 10,
+      "blocks": "follow"
+     }
+    }
+   },
+   "closeOrder": "ALL",
+   "closeInterval": 4,
+   "persons": [
+    "aux:person:Mapicc"
+   ],
+   "kind": "CROSSHAIR",
+   "shape": "random",
+   "gates": 33,
+   "layers": 1,
+   "interval": 1,
+   "placement": "AIR",
+   "soldiers": 0,
+   "generals": 0,
+   "commanders": 0,
+   "wraith": 0,
+   "slicee": false,
+   "deploy": "SURGE",
+   "deployWave": 1,
+   "deployGap": 20
+  }
+ },
+ "panelPresets": {
+  "00000000-0000-4000-8000-000000000001": {
+   "null": {
+    "generation": {
+     "1": {
+      "positions": [
+       {
+        "id": "soldier",
+        "value": {
+         "treatment": {
+          "troop": "soldier"
+         },
+         "count": 10,
+         "reserve": false
+        }
+       },
+       {
+        "id": "general",
+        "value": {
+         "treatment": {
+          "troop": "general"
+         },
+         "count": 10,
+         "reserve": false
+        }
+       },
+       {
+        "id": "commander",
+        "value": {
+         "treatment": {
+          "troop": "commander"
+         },
+         "count": 10,
+         "reserve": false
+        }
+       },
+       {
+        "id": "wraith",
+        "value": {
+         "treatment": {
+          "troop": "wraith"
+         },
+         "count": 10,
+         "reserve": false
+        }
+       },
+       {
+        "id": "wraith_spear",
+        "value": {
+         "treatment": {
+          "troop": "wraith_spear"
+         },
+         "count": 10,
+         "reserve": false
+        }
+       },
+       {
+        "id": "wraith_cart",
+        "value": {
+         "treatment": {
+          "troop": "wraith_cart"
+         },
+         "count": 10,
+         "reserve": false
+        }
+       },
+       {
+        "id": "slicee",
+        "value": {
+         "treatment": {
+          "aux": "slicee"
+         },
+         "bot": "preset:person:_slicee",
+         "count": 1,
+         "reserve": false
+        }
+       },
+       {
+        "id": "underscore",
+        "value": {
+         "treatment": {
+          "aux": "underscore"
+         },
+         "bot": "preset:person:_________",
+         "count": 1,
+         "reserve": false
+        }
+       }
+      ],
+      "botTemplates": []
+     }
+    }
+   }
+  }
+ },
+ "generationCommits": {
+  "00000000-0000-4000-8000-000000000001": {
+   "id": "00000000-0000-4000-8000-000000000010",
+   "owner": "00000000-0000-4000-8000-000000000001",
+   "state": "complete",
+   "draft": {
+    "kind": "SELF",
+    "shape": "circle",
+    "gates": 8,
+    "layers": 1,
+    "interval": 5,
+    "placement": "SURFACE",
+    "density": "NORMAL",
+    "hoverHeight": "STANDARD",
+    "closeOrder": "ALL",
+    "closeInterval": 4,
+    "positions": [
+     {
+      "id": "soldier",
+      "value": {
+       "treatment": {
+        "troop": "soldier"
+       },
+       "count": 10,
+       "reserve": false
+      }
+     },
+     {
+      "id": "general",
+      "value": {
+       "treatment": {
+        "troop": "general"
+       },
+       "count": 10,
+       "reserve": false
+      }
+     },
+     {
+      "id": "commander",
+      "value": {
+       "treatment": {
+        "troop": "commander"
+       },
+       "count": 10,
+       "reserve": false
+      }
+     },
+     {
+      "id": "wraith",
+      "value": {
+       "treatment": {
+        "troop": "wraith"
+       },
+       "count": 10,
+       "reserve": false
+      }
+     },
+     {
+      "id": "wraith_spear",
+      "value": {
+       "treatment": {
+        "troop": "wraith_spear"
+       },
+       "count": 10,
+       "reserve": false
+      }
+     },
+     {
+      "id": "wraith_cart",
+      "value": {
+       "treatment": {
+        "troop": "wraith_cart"
+       },
+       "count": 10,
+       "reserve": false
+      }
+     },
+     {
+      "id": "slicee",
+      "value": {
+       "treatment": {
+        "aux": "slicee"
+       },
+       "bot": "preset:person:_slicee",
+       "count": 1,
+       "reserve": false
+      }
+     },
+     {
+      "id": "underscore",
+      "value": {
+       "treatment": {
+        "aux": "underscore"
+       },
+       "bot": "preset:person:_________",
+       "count": 1,
+       "reserve": false
+      }
+     }
+    ],
+    "botTemplates": [],
+    "deploy": "BATCH",
+    "deployWave": 1,
+    "deployGap": 20,
+    "transport": "GATE",
+    "gateDelivery": {
+     "deploy": "BATCH",
+     "wave": 1,
+     "gap": 20
+    },
+    "pearlDelivery": {
+     "deploy": "SURGE",
+     "wave": 1,
+     "gap": 20
+    },
+    "fillScope": -1,
+    "fillTargets": {},
+    "cannon": {
+     "pattern": "disc",
+     "counts": {
+      "disc": 1400,
+      "hemisphere": 1296,
+      "multiround": 6250
+     },
+     "heights": {
+      "disc": 0,
+      "hemisphere": 0,
+      "multiround": 0
+     },
+     "diameters": {
+      "disc": 48,
+      "multiround": 64
+     },
+     "kind": "CROSSHAIR"
+    },
+    "tnt": {
+     "waves": 4,
+     "gap": 20,
+     "gates": 0,
+     "carts": 1,
+     "launch": 0.15,
+     "spread": 10,
+     "batch": 0
+    }
+   },
+   "members": [
+    {
+     "name": "alnumBot3",
+     "life": "00000000-0000-4000-8000-000000000011",
+     "squad": 31,
+     "kind": "generate"
+    },
+    {
+     "name": "alnumBot4",
+     "life": "00000000-0000-4000-8000-000000000012",
+     "squad": 29,
+     "kind": "generate"
+    }
+   ],
+   "generated": 62,
+   "transferred": 0
+  },
+  "00000000-0000-4000-8000-000000000009": {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "owner": "00000000-0000-4000-8000-000000000009",
+   "state": "complete",
+   "draft": {
+    "kind": "CROSSHAIR",
+    "shape": "square",
+    "gates": 21,
+    "layers": 1,
+    "interval": 1,
+    "placement": "SURFACE",
+    "density": "NORMAL",
+    "hoverHeight": "LOW",
+    "closeOrder": "ALL",
+    "closeInterval": 4,
+    "soldiers": 20,
+    "generals": 5,
+    "commanders": 1,
+    "wraith": 3,
+    "slicee": true,
+    "underscore": true,
+    "persons": [
+     "aux:person:Mapicc"
+    ],
+    "deploy": "SURGE",
+    "deployWave": 1,
+    "deployGap": 20,
+    "leaderUiVersion": 2,
+    "transport": "GATE",
+    "gateDelivery": {
+     "deploy": "SURGE",
+     "wave": 1,
+     "gap": 20
+    },
+    "pearlDelivery": {
+     "deploy": "SURGE",
+     "wave": 8,
+     "gap": 5
+    },
+    "fillScope": -1,
+    "ceremonySquads": "all",
+    "actionSquads": "all",
+    "fillTargets": {},
+    "cannon": {
+     "pattern": "hemisphere",
+     "counts": {
+      "disc": 1400,
+      "hemisphere": 7396,
+      "multiround": 6250
+     },
+     "kind": "CROSSHAIR"
+    },
+    "tnt": {
+     "waves": 16,
+     "gap": 20,
+     "gates": 0,
+     "carts": 1,
+     "launch": 0.2,
+     "spread": 0,
+     "batch": 0
+    }
+   },
+   "members": [
+    {
+     "name": "alnumBot2",
+     "life": "00000000-0000-4000-8000-000000000014",
+     "squad": 28,
+     "kind": "generate"
+    }
+   ],
+   "generated": 29,
+   "transferred": 0
+  }
+ },
+ "supplyJobs": {
+  "00000000-0000-4000-8000-000000000015": {
+   "00000000-0000-4000-8000-000000000016": {
+    "00000000-0000-4000-8000-000000000017": {
+     "id": "00000000-0000-4000-8000-000000000017",
+     "actor": "00000000-0000-4000-8000-000000000015",
+     "life": "00000000-0000-4000-8000-000000000016",
+     "state": "retired",
+     "world": "minecraft:overworld",
+     "x": -263,
+     "y": 65,
+     "z": -610,
+     "ax": -262.2009603986983,
+     "ay": 65.0,
+     "az": -610.5871245215843,
+     "source": 21,
+     "destination": 4,
+     "resource": 0,
+     "item": "minecraft:lime_shulker_box",
+     "count": 1,
+     "rank": "SOLDIER",
+     "owner": "00000000-0000-4000-8000-000000000001",
+     "born": 27218,
+     "seed": 27217,
+     "army": "null",
+     "origin": {
+      "faction": "null",
+      "era": "spoke"
+     },
+     "squad": 0,
+     "rankFaction": "null",
+     "spec": {
+      "profile": "null/spoke/wraith_spear",
+      "kit": "null:wraith_spear",
+      "name": "Fymbr",
+      "placement": {
+       "address": {
+        "squad": 0,
+        "row": "single",
+        "index": 0
+       },
+       "reserve": false,
+       "bot": "preset:null:wraith_spear",
+       "partition": "00000000-0000-4000-8000-000000000001",
+       "standalone": true
+      },
+      "habits": {},
+      "proficiency": "preset:null:wraith_spear",
+      "actions": [],
+      "skin": null,
+      "modifiers": {}
+     }
+    }
+   }
+  },
+  "00000000-0000-4000-8000-000000000018": {
+   "00000000-0000-4000-8000-000000000019": {
+    "00000000-0000-4000-8000-000000000020": {
+     "id": "00000000-0000-4000-8000-000000000020",
+     "actor": "00000000-0000-4000-8000-000000000018",
+     "life": "00000000-0000-4000-8000-000000000019",
+     "state": "abandoned",
+     "world": "minecraft:overworld",
+     "x": -57,
+     "y": 73,
+     "z": 52,
+     "ax": -55.5779733703157,
+     "ay": 73.0,
+     "az": 53.59312700792036,
+     "source": 26,
+     "destination": 4,
+     "resource": 11,
+     "item": "minecraft:ender_chest",
+     "count": 16,
+     "rank": "SOLDIER",
+     "owner": "00000000-0000-4000-8000-000000000001",
+     "born": 21653,
+     "seed": 21589,
+     "army": "null",
+     "origin": {
+      "faction": "null",
+      "era": "jamato"
+     },
+     "squad": 28,
+     "rankFaction": "null",
+     "spec": {
+      "profile": "null/jamato/soldier",
+      "kit": "null:soldier.jamato",
+      "name": "alnumBot1",
+      "placement": {
+       "address": {
+        "template": "jamatop",
+        "instance": "00000000-0000-4000-8000-000000000021",
+        "squad": 1,
+        "row": "r1",
+        "index": 2
+       },
+       "reserve": true,
+       "bot": "preset:null:soldier.jamato",
+       "partition": "00000000-0000-4000-8000-000000000001",
+       "treatment": {
+        "troop": "soldier"
+       },
+       "standalone": false
+      },
+      "habits": {},
+      "proficiency": "preset:null:soldier",
+      "actions": [],
+      "skin": null,
+      "modifiers": {}
+     },
+     "reason": "stall:OPEN"
+    }
+   }
+  },
+  "00000000-0000-4000-8000-000000000022": {
+   "00000000-0000-4000-8000-000000000023": {
+    "00000000-0000-4000-8000-000000000024": {
+     "id": "00000000-0000-4000-8000-000000000024",
+     "actor": "00000000-0000-4000-8000-000000000022",
+     "life": "00000000-0000-4000-8000-000000000023",
+     "state": "abandoned",
+     "world": "minecraft:overworld",
+     "x": 62,
+     "y": 82,
+     "z": -110,
+     "ax": 61.989203664534486,
+     "ay": 82.0,
+     "az": -107.17017341881599,
+     "source": 14,
+     "destination": 4,
+     "resource": 11,
+     "item": "minecraft:ender_chest",
+     "count": 16,
+     "rank": "COMMANDER",
+     "owner": "00000000-0000-4000-8000-000000000001",
+     "born": 21647,
+     "seed": 21589,
+     "army": "null",
+     "origin": {
+      "faction": "null",
+      "era": "jamato"
+     },
+     "squad": 37,
+     "rankFaction": "null",
+     "spec": {
+      "profile": "null/spoke/commander",
+      "kit": "person:_________",
+      "name": "_________",
+      "placement": {
+       "address": {
+        "template": "jamatop",
+        "instance": "00000000-0000-4000-8000-000000000021",
+        "squad": 1,
+        "row": "m3",
+        "index": 0
+       },
+       "reserve": false,
+       "bot": "preset:person:_________",
+       "partition": "00000000-0000-4000-8000-000000000001",
+       "treatment": {
+        "aux": "underscore"
+       },
+       "standalone": false
+      },
+      "habits": {},
+      "proficiency": "preset:null:commander",
+      "actions": [],
+      "skin": null,
+      "modifiers": {}
+     },
+     "reason": "stall:OPEN"
+    }
+   }
+  },
+  "00000000-0000-4000-8000-000000000025": {
+   "00000000-0000-4000-8000-000000000026": {
+    "00000000-0000-4000-8000-000000000027": {
+     "id": "00000000-0000-4000-8000-000000000027",
+     "actor": "00000000-0000-4000-8000-000000000025",
+     "life": "00000000-0000-4000-8000-000000000026",
+     "state": "abandoned",
+     "world": "minecraft:overworld",
+     "x": -362,
+     "y": 68,
+     "z": -192,
+     "ax": -360.24993228351366,
+     "ay": 68.0,
+     "az": -191.35571956533073,
+     "source": 18,
+     "destination": 4,
+     "resource": 5,
+     "item": "minecraft:ender_chest",
+     "count": 32,
+     "rank": "SOLDIER",
+     "owner": "00000000-0000-4000-8000-000000000001",
+     "born": 1615,
+     "seed": 1613,
+     "army": "null",
+     "origin": {
+      "faction": "null",
+      "era": "spoke"
+     },
+     "squad": 27,
+     "rankFaction": "null",
+     "spec": {
+      "profile": "null/spoke/soldier",
+      "kit": "null:SpokeIsHere",
+      "name": "SpokeIsHere",
+      "placement": {
+       "address": {
+        "template": "spokeishere",
+        "instance": "00000000-0000-4000-8000-000000000028",
+        "squad": 1,
+        "row": "lead",
+        "index": 0
+       },
+       "reserve": false,
+       "bot": "preset:person:SpokeIsHere",
+       "partition": "00000000-0000-4000-8000-000000000001",
+       "treatment": {
+        "as": "soldier",
+        "skills": [
+         {
+          "ability": "antiMaceGate",
+          "total": 1,
+          "positions": {}
+         },
+         "mobOrbital",
+         "tntMinecart",
+         {
+          "ability": "witherCannon",
+          "tactical": true,
+          "cooldown": 3600,
+          "unreachable": 0
+         },
+         {
+          "ability": "gate.raid",
+          "positions": {
+           "r1": 6
+          }
+         },
+         {
+          "ability": "gate.reinforce",
+          "positions": {
+           "r1": 6
+          }
+         }
+        ]
+       },
+       "standalone": false
+      },
+      "habits": {},
+      "proficiency": "preset:person:SpokeIsHere",
+      "actions": [],
+      "skin": null,
+      "modifiers": {}
+     },
+     "reason": "left"
+    }
+   }
+  }
+ },
+ "joinNotice": {
+  "kits": {
+   "null:SpokeIsHere": 8,
+   "null:soldier": 9,
+   "null:general": 9,
+   "null:commander": 10,
+   "person:_slicee": 10,
+   "person:Fymada": 5,
+   "person:PearitX2": 5,
+   "person:Wemmbu": 9
+  },
+  "bumps": {},
+  "seen": {
+   "00000000-0000-4000-8000-000000000001": {
+    "mod": "0.9.10-rc.4+mc1.21.11-fabric",
+    "kits": {
+     "null:SpokeIsHere": 8,
+     "null:soldier": 9,
+     "null:general": 9,
+     "null:commander": 10,
+     "person:_slicee": 10,
+     "person:Fymada": 5
+    }
+   }
+  }
+ },
+ "kitEraPreferences": {
+  "00000000-0000-4000-8000-000000000001": {
+   "person:SpokeIsHere": "null:SpokeIsHere",
+   "mafia:iron": "mafia:iron"
+  }
+ },
+ "deploymentShortcuts": {
+  "00000000-0000-4000-8000-000000000001": {
+   "1": {
+    "members": [
+     "aux:preset:null:commander",
+     "aux:preset:troop:null_soldier.spoke"
+    ]
+   }
+  }
+ },
+ "leaderTemplates": {
+  "00000000-0000-4000-8000-000000000009": {
+   "null": [
+    {
+     "name": "模板1",
+     "soldier": 3,
+     "general": 1,
+     "commander": 0,
+     "wraith": 0,
+     "persons": []
+    },
+    {
+     "name": "模板2",
+     "soldier": 0,
+     "general": 0,
+     "commander": 5,
+     "wraith": 5,
+     "persons": []
+    }
+   ]
+  }
+ }
+}

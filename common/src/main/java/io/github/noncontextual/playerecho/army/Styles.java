@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.IntFunction;
+import java.util.function.Function;
 
 /** 打法（design/player_layer_1213.md §2c、§4a）：习惯（habits）与偏好（prefs）成套 */
 public final class Styles {
@@ -25,8 +25,15 @@ public final class Styles {
     /** 自建打法串着 base 最多几层（防环） */
     static final int MAX_DEPTH = 16;
     private static final PerRegistry<Map<String, JsonElement>> DEFAULT_HABITS = new PerRegistry<>(ContentRegistry::defaultHabits);
-    /** 已登记的专属动作（boss/UnderscoreCannon 读） */
-    public static final Set<String> ACTIONS = Set.of("underscoreCannon");
+    /** 已登记的打法动作：只决定时机（Abilities.ACTIONS、GlideCall.ACTION），不给资格 */
+    public static final Set<String> ACTIONS = actions();
+
+    private static Set<String> actions() {
+        var out = new java.util.LinkedHashSet<>(io.github.noncontextual.playerecho.kits.Abilities.ACTIONS.keySet());
+        out.add(io.github.noncontextual.playerecho.deploy.GlideCall.ACTION);
+        return Set.copyOf(out);
+    }
+    private static final String OPENER = "mace.opener.";
 
     /**
      * 自建：base = 打法引用（preset: / custom:，自建必须从一份打法复制），habits = 有默认值的习惯覆盖项：固定值（数或类别名）或 DistJson，
@@ -37,8 +44,7 @@ public final class Styles {
             actions = checkedActions(actions);
             EntryStore.checkName(name);
             EntryStore.checkIcon(icon);
-            if (base == null || !base.startsWith(PresetCatalog.PRESET) && PresetCatalog.customNo(base) == 0)
-                throw new IllegalArgumentException("base must be a style ref: " + base);
+            if (!PresetCatalog.isRef(base)) throw new IllegalArgumentException("base must be a style ref: " + base);
             habits = checkedHabits(habits);
             prefs = checkedPrefs(prefs);
         }
@@ -53,11 +59,17 @@ public final class Styles {
             Map<String, JsonElement> h = new TreeMap<>();
             for (var e : (habits == null ? Map.<String, JsonElement>of() : habits).entrySet()) {
                 JsonElement def = DEFAULT_HABITS.get().get(e.getKey());
+                if (def == null && openerShare(e.getKey())) def = new JsonPrimitive(0.0);
                 if (def == null) throw new IllegalArgumentException("unknown habit: " + e.getKey());
                 checkHabit(e.getKey(), def, e.getValue());
                 h.put(e.getKey(), e.getValue().deepCopy());
             }
             return Collections.unmodifiableMap(h);
+        }
+
+        /** mace.opener.&lt;做法&gt; 是 MaceDraw 抽出的开场份额（结果键，不在 defaults.json），做法须是 prefs.maceOpener 的候选 */
+        private static boolean openerShare(String key) {
+            return key.startsWith(OPENER) && ContentRegistry.get().prefCandidates.getOrDefault("maceOpener", Set.of()).contains(key.substring(OPENER.length()));
         }
 
         private static void checkHabit(String key, JsonElement def, JsonElement v) {
@@ -91,7 +103,35 @@ public final class Styles {
             } catch (RuntimeException bad) {
                 return bad.getMessage();
             }
-            if (kind.equals("uniform") && dist.get("lo").getAsDouble() > dist.get("hi").getAsDouble()) return "hi < lo";
+            if (kind.equals("uniform")) {
+                double lo = dist.get("lo").getAsDouble(), hi = dist.get("hi").getAsDouble();
+                if (!Double.isFinite(lo) || !Double.isFinite(hi) || !Double.isFinite(hi - lo)) return "lo and hi must be finite with a finite span";
+                if (lo > hi) return "hi < lo";
+                if (dist.has("int") && dist.get("int").getAsBoolean()) {
+                    if (lo != Math.rint(lo) || hi != Math.rint(hi)) return "int: lo and hi must be integers";
+                    if (hi - lo > Integer.MAX_VALUE - 1) return "int: at most " + Integer.MAX_VALUE + " candidates";
+                }
+                return null;
+            }
+            JsonObject table = dist.get(kind.equals("empirical") ? "values" : "p") instanceof JsonObject o ? o : null;
+            if (table == null || table.isEmpty()) return "weights must be a non-empty object";
+            double sum = 0;
+            Set<Double> numbers = new java.util.HashSet<>();
+            for (var e : table.entrySet()) {
+                if (!(e.getValue() instanceof JsonPrimitive w) || !w.isNumber() || !(w.getAsDouble() >= 0) || !Double.isFinite(w.getAsDouble()))
+                    return "weight " + e.getKey() + " must be a finite number >= 0";
+                sum += w.getAsDouble();
+                if (kind.equals("empirical")) {
+                    double x;
+                    try {
+                        x = Double.parseDouble(e.getKey());
+                    } catch (NumberFormatException bad) {
+                        return "value " + e.getKey() + " is not a decimal number";
+                    }
+                    if (!Double.isFinite(x) || !numbers.add(x)) return "value " + e.getKey() + " is not finite or repeats another value";
+                }
+            }
+            if (!(sum > 0) || !Double.isFinite(sum)) return "weights need a positive finite total";
             if (kind.equals("categorical") && vocabulary != null && !vocabulary.containsAll(DistJson.labels(dist))) return "unknown label";
             return null;
         }
@@ -119,10 +159,10 @@ public final class Styles {
     }
 
     /**
-     * 解析结果：profile = 档案（同 UnitSpec.profile），habits = 盖在抽好的习惯上的项（同 UnitSpec.habits），
+     * 解析结果：root = 链底的内置打法 ref（它自带的层见 PresetCatalog.profile，同 UnitSpec.profile），habits = 盖在抽好的习惯上的项（同 UnitSpec.habits），
      * prefs = 「组.做法」→ 倍率（overlay 叠成最上面一层 prefs.mul）
      */
-    public record Resolved(String profile, Map<String, Object> habits, Map<String, Double> prefs, List<String> actions) {
+    public record Resolved(String root, Map<String, Object> habits, Map<String, Double> prefs, List<String> actions) {
         public Resolved {
             actions = List.copyOf(actions);
             habits = Collections.unmodifiableMap(new LinkedHashMap<>(habits));
@@ -134,7 +174,7 @@ public final class Styles {
             if (habits.values().stream().noneMatch(JsonElement.class::isInstance)) return this;
             var rolled = new LinkedHashMap<>(habits);
             rolled.replaceAll((k, v) -> v instanceof JsonElement dist ? value(dist, rng) : v);
-            return new Resolved(profile, rolled, prefs, actions);
+            return new Resolved(root, rolled, prefs, actions);
         }
 
     }
@@ -149,39 +189,61 @@ public final class Styles {
         }
     }
 
-    /** 单表偏好要沿 base 链在根档案里找到那张表；没问题为 null */
-    static String locatedPrefsProblem(Style s, IntFunction<Style> lookup) {
-        var layers = chain(s.base(), lookup);
-        if (layers == null) return null;
-        ResolvedProfile rp = Roster.resolved(layers.getLast().preset().profile());
-        for (String key : s.prefs().keySet()) {
+    /** 链检查不过的原因：code 为 REF / CYCLE / DEPTH / KEY / RANGE，missing = REF 时找不到的引用 */
+    public record Problem(String code, String message, String missing) {}
+
+    /**
+     * 存自建打法与加载数据包打法共用的整链检查（C4）：self 以 ref 身份接到 lookup 上，沿 base 走到预设根，
+     * 再查单表偏好的表在根档案里存在、各层同键偏好的乘积有限；没问题为 null
+     */
+    static Problem chainProblem(String ref, Style self, Function<String, Style> lookup) {
+        Walk w = walk(ref, at -> at.equals(ref) ? self : lookup.apply(at));
+        if (w.problem() != null) return w.problem();
+        ResolvedProfile rp = PresetCatalog.profile(w.layers().getLast().preset().root());
+        for (String key : self.prefs().keySet()) {
             var k = ResolvedProfile.PrefKey.parse(key);
-            if (k.table() != null && !rp.hasPrefTable(k.group(), k.table())) return "prefs." + key + ": no such table";
+            if (k.table() != null && !rp.hasPrefTable(k.group(), k.table())) return new Problem("KEY", "prefs." + key + ": no such table", null);
         }
+        Map<String, Double> product = new TreeMap<>();
+        for (Layer l : w.layers()) (l.custom() != null ? l.custom().prefs() : l.preset().prefs()).forEach((k, x) -> product.merge(k, x, (a, b) -> a * b));
+        for (var e : product.entrySet())
+            if (!Double.isFinite(e.getValue())) return new Problem("RANGE", "prefs." + e.getKey() + ": product along the base chain is not finite", null);
         return null;
     }
 
-    /** 链上一层：自建为 custom，预设根为 preset（未抽样，分布原样） */
+    /** 链上一层：自建或数据包打法为 custom，预设根为 preset（未抽样，分布原样） */
     public record Layer(String ref, Style custom, Resolved preset) {}
 
-    /** 从 ref 沿 base 到预设根的各层，不抽样（预览用同一条链）；认不出、断链或超过 16 层自建为 null */
-    public static List<Layer> chain(String ref, IntFunction<Style> lookup) {
+    /** 走链结果：problem = null 时 layers 为从 ref 到预设根的各层 */
+    record Walk(List<Layer> layers, Problem problem) {}
+
+    /** 唯一的 base 链走法：至多 MAX_DEPTH 层派生、无环、终于预设根 */
+    static Walk walk(String ref, Function<String, Style> lookup) {
         List<Layer> out = new java.util.ArrayList<>();
+        List<String> trail = new java.util.ArrayList<>();
         for (String at = ref; ; ) {
+            trail.add(at);
             Resolved preset = PresetCatalog.styles().get(at);
             if (preset != null) {
                 out.add(new Layer(at, null, preset));
-                return out;
+                return new Walk(out, null);
             }
-            Style own = out.size() < MAX_DEPTH ? lookup.apply(PresetCatalog.customNo(at)) : null;
-            if (own == null) return null;
+            if (trail.indexOf(at) != trail.size() - 1) return new Walk(null, new Problem("CYCLE", "打法引用成环 " + String.join(" → ", trail), null));
+            if (out.size() >= MAX_DEPTH) return new Walk(null, new Problem("DEPTH", "派生超过 " + MAX_DEPTH + " 层", null));
+            Style own = PresetCatalog.id(at) == null ? lookup.apply(at) : null;
+            if (own == null) return new Walk(null, new Problem("REF", "找不到 style " + at, at));
             out.add(new Layer(at, own, null));
             at = own.base();
         }
     }
 
-    /** ref = preset: / custom:（custom 由 lookup 按编号给）；先抽根，再从靠根的一层往上逐层覆盖；认不出或 base 链断了为 null */
-    public static Resolved resolve(String ref, Rng rng, IntFunction<Style> lookup) {
+    /** 从 ref 沿 base 到预设根的各层，不抽样（预览用同一条链）；lookup 按完整引用给 custom: 与数据包打法；认不出、断链、成环或超过 16 层派生为 null */
+    public static List<Layer> chain(String ref, Function<String, Style> lookup) {
+        return walk(ref, lookup).layers();
+    }
+
+    /** 先抽根，再从靠根的一层往上逐层覆盖；lookup 同 chain；认不出或 base 链断了为 null */
+    public static Resolved resolve(String ref, Rng rng, Function<String, Style> lookup) {
         var layers = chain(ref, lookup);
         if (layers == null) return null;
         Resolved r = layers.getLast().preset().draw(rng);
@@ -194,7 +256,7 @@ public final class Styles {
         s.habits().forEach((k, v) -> habits.put(k, value(v, rng)));
         Map<String, Double> prefs = new TreeMap<>(base.prefs());
         s.prefs().forEach((k, x) -> prefs.merge(k, x, (a, b) -> a * b));
-        return new Resolved(io.github.noncontextual.playerecho.unit.UnitSpec.Profile.parse(base.profile()).address(), habits, prefs, s.actions().isEmpty() ? base.actions() : s.actions());
+        return new Resolved(base.root(), habits, prefs, s.actions().isEmpty() ? base.actions() : s.actions());
     }
 
     /** 固定值原样（数 → Double，其余按类别名）；DistJson 抽一次，类别型给类别名 */

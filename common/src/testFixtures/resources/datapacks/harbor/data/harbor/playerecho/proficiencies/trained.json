@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "name": "熟手",
+  "icon": "minecraft:book",
+  "playerecho:": {
+    "base": {"dist": "empirical", "values": {"1": 1, "2": 3, "3": 1}},
+    "all": 0,
+    "skills": {"reaction": 1, "bridge": -1}
+  }
+}

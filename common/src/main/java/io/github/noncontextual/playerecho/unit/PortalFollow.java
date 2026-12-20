@@ -184,7 +184,7 @@ public final class PortalFollow {
                     : !WorldScope.is(p, r.key.to()) ? "world changed"
                     : unit.view.anchor() != io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER ? "anchor=" + unit.view.anchor()
                     : unit.movementTask(p) != r.movementTask ? "movement task changed"
-                    : !r.key.leader().equals(unit.masterId()) ? "master=" + unit.masterId()
+                    : !r.key.leader().equals(unit.calloutAnswer.masterId()) ? "master=" + unit.calloutAnswer.masterId()
                     : unit.command.held() ? "held" : unit.command.hunt() != null ? "hunt" : EquipmentEscrow.held(p) ? "escrow" : null;
             if (reason != null) traceReturn(r.unit, "cleanup " + reason);
             return reason != null;
@@ -306,7 +306,7 @@ public final class PortalFollow {
     private static boolean companionFollower(ServerPlayer p, UUID leader) {
         BotUnit unit = BotUnit.directory.player(p);
         if (unit == null || unit.command.held() || unit.command.hunt() != null || EquipmentEscrow.held(p)
-                || unit.view.anchor() != OrderView.Anchor.LEADER || !leader.equals(unit.masterId())
+                || unit.view.anchor() != OrderView.Anchor.LEADER || !leader.equals(unit.calloutAnswer.masterId())
                 || !leader.equals(BotUnit.directory.leader(unit))) return false;
         var heard = unit.orderHeard;
         return heard != null && heard.temp() == null && UnitOrders.FOLLOW.equals(heard.order().type());
@@ -448,7 +448,7 @@ public final class PortalFollow {
         var order = unit.order();
         if (trip == null || trip.gate == null || !trip.gate.valid || trip.leftGate && !p.isOnPortalCooldown()
                 || unit.view.anchor() != OrderView.Anchor.LEADER
-                || unit.movementTask(p) != trip.movementTask || !trip.key.leader().equals(unit.masterId())
+                || unit.movementTask(p) != trip.movementTask || !trip.key.leader().equals(unit.calloutAnswer.masterId())
                 || unit.command.held() || unit.command.hunt() != null || EquipmentEscrow.held(p)
                 || order == null || order.mode() != CommandLayer.Mode.FOLLOW && order.mode() != CommandLayer.Mode.REGROUP) return false;
         UUID leader = unit.portalLead();

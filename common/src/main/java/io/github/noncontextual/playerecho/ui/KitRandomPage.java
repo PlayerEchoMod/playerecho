@@ -61,24 +61,24 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
         int f = state.filter();
         List<String> presets = List.copyOf(KitRandom.presets().keySet());
         return PresetCatalog.catalog(viewer.getUUID(), EntryStore.PLANS).stream().filter(e -> f == 0 || e.custom() == (f == 2))
-                .sorted(java.util.Comparator.comparingInt(e -> e.custom() ? presets.size() : presets.indexOf(e.ref()))).toList();
+                .sorted(java.util.Comparator.comparingInt(e -> e.custom() ? presets.size() : presets.indexOf(e.key().id()))).toList();
     }
 
     @Override
     protected String ref(PresetCatalog.Entry e) {
-        return e.ref();
+        return e.key().id();
     }
 
     @Override
     protected PanelCell card(PresetCatalog.Entry e) {
         JsonObject root = WorldState.players().read(viewer.getUUID());
-        PanelCell cell = PanelCell.of(Items.ENCHANTED_BOOK).name(e.name(), ChatFormatting.AQUA).about(summary(root, e.ref()));
-        if (e.ref().equals(KitRandom.binding(root, kit))) cell.mark(PanelLore.tr("edit.selected")).glint(true);
+        PanelCell cell = PanelCell.of(Items.ENCHANTED_BOOK).name(e.name(), ChatFormatting.AQUA).about(summary(root, e.key().id()));
+        if (e.key().id().equals(KitRandom.binding(root, kit))) cell.mark(PanelLore.tr("edit.selected")).glint(true);
         if (e.custom()) {
-            var layers = KitRandom.layers(root, e.ref());
+            var layers = KitRandom.layers(root, e.key().id());
             if (layers == null) cell.unavailable(PanelLore.tr("plan.cycle"));
             else cell.kv(PanelLore.tr("plan.base"), Component.literal(planName(root, layers.getFirst().base())), PanelCell.Tone.VALUE);
-            cell.kv(PanelLore.tr("used.kit", EntryStore.usage(viewer.getUUID(), root, EntryStore.PLANS, PresetCatalog.customNo(e.ref())).kits()));
+            cell.kv(PanelLore.tr("used.kit", EntryStore.usage(viewer.getUUID(), root, EntryStore.PLANS, PresetCatalog.customNo(e.key().id())).kits()));
         }
         return cell.left(PanelLore.tr("hint.select", noun())).right(PanelLore.tr("hint.view", noun()));
     }
@@ -96,10 +96,10 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
     @Override
     protected boolean manage(PresetCatalog.Entry e, PanelClick.Click c) {
         if (c.right()) {
-            Detail.open(viewer, e.ref(), kit, here());
+            Detail.open(viewer, e.key().id(), kit, here());
             return true;
         }
-        if (!EntryStore.bindPlan(viewer.getUUID(), kit, e.ref())) {
+        if (!EntryStore.bindPlan(viewer.getUUID(), kit, e.key().id())) {
             LeaderNotify.actionBar(viewer, PanelLore.tr("edit.failed"));
             return false;
         }
@@ -119,18 +119,13 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
     }
 
     @Override
-    protected Corner corner() {
-        return Corner.BACK;
-    }
-
-    @Override
     protected List<Component> help() {
-        return List.of(PanelLore.desc("左键绑定到这套 Kit，Bot 出生时按方案抽一次"), PanelLore.desc("多套 Kit 可共用一个方案；想单独改就派生"));
+        return List.of(PanelLore.desc("左键：让这套 Kit 使用这个方案。Bot 每次出生时随机一次"), PanelLore.desc("多套 Kit 可以使用同一个方案。只想改其中一套时，请先复制一份"));
     }
 
     @Override
     protected PanelCell own(int slot) {
-        return slot == CREATE ? createCell().about(PanelLore.desc("从本套当前方案派生")) : null;
+        return slot == CREATE ? createCell().about(PanelLore.desc("以这套 Kit 当前的方案为基础，新建一个方案")) : null;
     }
 
     @Override
@@ -149,15 +144,15 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
     }
 
     /**
-     * §4.3 方案详情：0 / 9 / 18 / 27 / 36 五个步骤（L 切开关、R 清本层差异）；14 个细项 L 切开关、R 进叶页（类别表 {@link WeightPage}，函数 {@link DistPage}），
+     * §4.3 方案详情：随机杂物 10、附魔 19、耐久 28、数量 37、替换 15 五个步骤，细项紧跟在旁边（L 切开关、R 清本层差异）；14 个细项 L 切开关、R 进叶页（类别表 {@link WeightPage}，函数 {@link DistPage}），
      * 叶页的底是本层之下的值（底方案链，最后是默认表），回填与底相同或权重页 46 跟随底时去掉本层差异；显示开关、值和来源（未改「跟随底」，改过 ◆）。
-     * 42 选底方案（最多三层自建、不成环，53 时复验），43 改名，53 保存并绑定到发起的 Kit。预设只读（叶页也只读），53 派生为自建。
+     * 49 选底方案（最多三层自建、不成环，53 时复验），47 改名，53 保存并绑定到发起的 Kit。预设只读（叶页也只读），53 派生为自建。
      */
     static final class Detail extends PanelEditor<JsonObject> {
-        private static final int BASE = 42;
-        private static final int[] STEPS = {0, 9, 18, 27, 36};
+        private static final int BASE = 49;
+        private static final int[] STEPS = {15, 10, 19, 28, 37};
         private static final Item[] STEP_ICONS = {Items.ARMOR_STAND, Items.ROTTEN_FLESH, Items.ENCHANTING_TABLE, Items.ANVIL, Items.BUNDLE};
-        private static final int[] ITEM_SLOTS = {1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 19, 20, 28, 37};
+        private static final int[] ITEM_SLOTS = {24, 33, 42, 16, 25, 34, 43, 11, 12, 13, 20, 21, 29, 38};
         private static final String[] ITEM_PATHS = {"replace.armor", "replace.sword", "replace.tools", "replace.blocks", "replace.supplies", "replace.dye.chance",
                 "replace.trim.chance", "junk.pieces", "junk.kinds", "junk.count", "enchant.chance", "enchant.level", "durability.left", "count.factor"};
         private static final String[] ITEM_KEYS = {"armor", "sword", "tools", "blocks", "supplies", "dye", "trim", "pieces", "kinds", "amount", "chance", "level", "left", "factor"};
@@ -194,7 +189,7 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
                     return;
                 }
                 draft = PanelDraft.edit(saved, () -> row(owner, no),
-                        v -> EntryStore.save(owner, EntryStore.PLANS, no, v) && EntryStore.bindPlan(owner, kit, ref) ? null : "未保存：方案引用成环、超过三层或无法写入存档",
+                        v -> EntryStore.save(owner, EntryStore.PLANS, no, v) && EntryStore.bindPlan(owner, kit, ref) ? null : "没有保存：基础方案互相引用、超过三层，或者无法写入存档",
                         v -> EntryStore.delete(owner, EntryStore.PLANS, no), back);
             }
             display(p, draft, kit, ref);
@@ -317,6 +312,18 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
             return next;
         }
 
+        /** 数值细项的范围 */
+        static DistForm.Field field(String path) {
+            return switch (path) {
+                case "junk.pieces" -> DistForm.Field.number(0, 27, true);
+                case "junk.count" -> DistForm.Field.number(1, 64, true);
+                case "enchant.level" -> DistForm.Field.number(1, 30, true);
+                case "durability.left" -> DistForm.Field.ratio();
+                case "count.factor" -> DistForm.Field.number(0, 4, false);
+                default -> DistForm.Field.probability();
+            };
+        }
+
         /** 细项 R：类别表进权重页，函数进函数页；底 = 本层之下的值 */
         private boolean leaf(int i) {
             String path = ITEM_PATHS[i];
@@ -329,15 +336,7 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
                         (d, v) -> with(d, path, v, true), new WeightPage.Base<>(under, source(root, path)), back);
                 return true;
             }
-            DistForm.Field field = switch (path) {
-                case "junk.pieces" -> DistForm.Field.number(0, 27, true);
-                case "junk.count" -> DistForm.Field.number(1, 64, true);
-                case "enchant.level" -> DistForm.Field.number(1, 30, true);
-                case "durability.left" -> DistForm.Field.ratio();
-                case "count.factor" -> DistForm.Field.number(0, 4, false);
-                default -> DistForm.Field.probability();
-            };
-            DistPage.open(viewer, name, field, draft.child(d -> d.getAsJsonObject("changes").has(path) ? d.getAsJsonObject("changes").get(path) : under,
+            DistPage.open(viewer, name, field(path), draft.child(d -> d.getAsJsonObject("changes").has(path) ? d.getAsJsonObject("changes").get(path) : under,
                     (d, v) -> with(d, path, v == null || v.equals(under) ? null : v, false), back));
             return true;
         }
@@ -374,11 +373,11 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
             JsonElement base = draft.value().get("base");
             List<PanelOptions.Option> out = new ArrayList<>();
             for (var e : PresetCatalog.catalog(viewer.getUUID(), EntryStore.PLANS)) {
-                if (e.ref().equals(ref)) continue;
-                out.add(new PanelOptions.Option(e.ref(), PanelCell.of(Items.ENCHANTED_BOOK).name(e.name(), ChatFormatting.AQUA),
-                        base != null && e.ref().equals(base.getAsString()), () -> {
+                if (e.key().id().equals(ref)) continue;
+                out.add(new PanelOptions.Option(e.key().id(), PanelCell.of(Items.ENCHANTED_BOOK).name(e.name(), ChatFormatting.AQUA),
+                        base != null && e.key().id().equals(base.getAsString()), () -> {
                     JsonObject next = draft.value().deepCopy();
-                    next.addProperty("base", e.ref());
+                    next.addProperty("base", e.key().id());
                     draft.set(next);
                     reopen(page);
                 }));
@@ -395,6 +394,11 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
         @Override
         protected boolean hasName() {
             return true;
+        }
+
+        @Override
+        protected int renameSlot() {
+            return 47;
         }
 
         @Override
@@ -421,10 +425,10 @@ final class KitRandomPage extends PanelList<PresetCatalog.Entry> {
 
         @Override
         protected List<Component> help() {
-            List<Component> out = new ArrayList<>(List.of(PanelLore.desc("Bot 出生时按 替换 → 杂物 → 附魔 → 耐久 → 数量 抽一次，只动背包")));
+            List<Component> out = new ArrayList<>(List.of(PanelLore.desc("Bot 出生时依次执行：替换、杂物、附魔、耐久、数量。只影响背包，不影响末影箱")));
             int no = PresetCatalog.customNo(ref);
             if (no > 0) out.add(PanelLore.tr("used.kit", EntryStore.usage(viewer.getUUID(), EntryStore.PLANS, no).kits()));
-            out.add(PanelLore.desc(draft.readOnly() ? "预设只读，53 派生为自建" : "共用这个方案的 Kit 会一起变；想单独改就派生"));
+            out.add(PanelLore.desc(draft.readOnly() ? "自带的方案不能修改，请点右下角复制一份" : "使用这个方案的所有 Kit 都会改变。只想改其中一套时，请先复制一份"));
             out.add(PanelLore.tr("kitb.plan.help"));
             return out;
         }

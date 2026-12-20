@@ -1,32 +1,9 @@
 {
-  "schema": 1,
-  "label": "黑手党",
-  "labelEn": "Invisible Mafia",
-  "status": "design/mafia.md",
+  "format": 1,
+  "name": "黑手党",
+  "nameEn": "Invisible Mafia",
+  "_doc": "军队文件（protocols_1217 §3，ontology §1.1）。abilities = 信物可开的能力菜单（原时期 features ∪ 阵营 abilities），events = 信物可开的事件规则；leaders = 可选的 Bot 领袖，每项带自己的编制（squads/）。领袖项里 abilities / devAbilities = 这位领袖发的信物开哪几项（缺省全开；devAbilities 只在开发者开关打开时开）。gateSkills = 门技能与出兵方式（ontology §9）；abilityParams = 能力参数（cooldown / minRange / maxRange）；deploy.troops = 不走地狱门的军队的出兵方式。Bot 首领各自的运行参数（凋零炮配方、Boss 加成、领 kit 补的物品）在 boss_defaults.json botLeaders，按 Bot 键",
   "deployMode": "stealth",
-  "habits": {"invisibility": {"renew": 1}},
-  "roster": ["copper", "iron", "gold", "diamond", "untrimmed"],
-  "eras": {
-    "ashswagg": {
-      "label": "Ashswagg",
-      "leaderKits": ["mafia:Ashswagg"],
-      "defaults": {"untrimmed": "preset:mafia:untrimmed", "copper": "preset:mafia:copper", "iron": "preset:mafia:iron", "gold": "preset:mafia:gold", "diamond": "preset:mafia:diamond"}, "roster": {
-        "untrimmed": "mafia:untrimmed",
-        "copper": "mafia:copper",
-        "iron": "mafia:iron",
-        "gold": "mafia:gold",
-        "diamond": "mafia:diamond"
-      },
-      "features": ["horn"]
-    }
-  },
-  "deploy": {
-    "horn": {
-      "variant": "mafia",
-      "sites": {"spacing": 3, "rings": 2}, "invisibilityTicks": 9600,
-      "reveal": "auto"
-    }
-  },
   "token": {
     "item": {
       "id": "minecraft:fishing_rod",
@@ -42,11 +19,41 @@
     "voidOnHook": true,
     "tokenOnlyKit": true
   },
-  "ranks": {
-    "copper": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1},minecraft:trim={material:\"minecraft:copper\",pattern:\"minecraft:eye\"}]", "label": "铜档", "naming": "smp"},
-    "iron": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1},minecraft:trim={material:\"minecraft:iron\",pattern:\"minecraft:eye\"}]", "label": "铁档", "naming": "smp"},
-    "gold": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:unbreaking\":3,\"minecraft:mending\":1,\"minecraft:protection\":4},minecraft:trim={material:\"minecraft:gold\",pattern:\"minecraft:eye\"}]", "tierAll": 1, "label": "金档", "naming": "smp"},
-    "diamond": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1},minecraft:trim={material:\"minecraft:diamond\",pattern:\"minecraft:eye\"}]", "habits": {"drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.3, "sigma": 0.5, "lo": 0, "hi": 1.5}}}}, "tierAll": 1, "tier": {"maceSmash": {"add": 1}, "windThrow": {"add": 1}, "glide": {"add": 1}, "firework": {"add": 1}, "armorSwap": {"add": 1}, "quickSwap": {"add": 1}, "pearlThrow": {"add": 1}, "spearStab": {"add": 1}, "axeBreak": {"add": 1}, "maceDefence": {"add": 1}}, "label": "钻档", "naming": "smp", "status": "12-10 作者「钻档保持和 Wraith 一样」：tierAll 1 + 锤空战十个原子 add 1 = Wraith / NULL 指挥官（tierAll 0 + add 2）"},
-    "untrimmed": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:mending\":1,\"minecraft:protection\":4,\"minecraft:unbreaking\":3}]", "label": "无纹饰", "naming": "smp"}
+  "abilities": [
+    "horn"
+  ],
+  "leaderKits": [
+    "person:Ashswagg.mafia_leader"
+  ],
+  "targetRadius": 96,
+  "leaders": [
+    {
+      "bot": "preset:person:Ashswagg.mafia_leader",
+      "spawnLeader": false,
+      "squads": [
+        "preset:mafia/ashswagg"
+      ],
+      "aliases": [
+        "Ashswagg",
+        "Mafia"
+      ]
+    }
+  ],
+  "deploy": {
+    "horn": {
+      "variant": "mafia",
+      "sites": {
+        "spacing": 3,
+        "rings": 2
+      },
+      "invisibilityTicks": 9600,
+      "reveal": "auto"
+    },
+    "troops": {
+      "path": "horn",
+      "invisibilityTicks": 9600,
+      "mode": "stealth",
+      "front": 6
+    }
   }
 }

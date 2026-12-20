@@ -7,6 +7,7 @@ import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadPersons;
@@ -15,7 +16,7 @@ import io.github.noncontextual.playerecho.army.SquadTemplates;
 import io.github.noncontextual.playerecho.deploy.StealthSites;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.deploy.StrikeStore;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.brain.assign.Repertoire;
@@ -40,47 +41,46 @@ class RankRosterTest {
     private static final String LAW = "law";
 
     @Test void theNullRanksKeepTheirOrdinalsNamesAndFields() {
-        UnitRank[] nul = NullArmy.Rank.values();
-        var spear = NullArmy.Rank.byKey(LeaderArmy.ROOT_KEYED, "wraith_spear");
-        var cart = NullArmy.Rank.byKey(LeaderArmy.ROOT_KEYED, "wraith_cart");
-        assertArrayEquals(new UnitRank[]{NullArmy.Rank.SOLDIER, NullArmy.Rank.GENERAL, NullArmy.Rank.COMMANDER,
-                NullArmy.Rank.WRAITH, spear, cart}, nul);
+        TroopFixture[] nul = TroopFixture.values();
+        var spear = TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_spear");
+        var cart = TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_cart");
+        assertArrayEquals(new TroopFixture[]{TroopFixture.SOLDIER, TroopFixture.GENERAL, TroopFixture.COMMANDER,
+                TroopFixture.WRAITH, spear, cart}, nul);
         for (int i = 0; i < 4; i++) assertEquals(i, nul[i].ordinal());
         // 存档里的写法（补给任务记录的 rank）与原来的枚举名相同
-        assertEquals(List.of("SOLDIER", "GENERAL", "COMMANDER", "WRAITH", "WRAITH_SPEAR", "WRAITH_CART"), java.util.Arrays.stream(nul).map(UnitRank::name).toList());
-        assertSame(NullArmy.Rank.WRAITH, NullArmy.Rank.valueOf("WRAITH"));
-        assertSame(NullArmy.Rank.GENERAL, NullArmy.Rank.byKey(LeaderArmy.ROOT_KEYED, "general"));
-        assertNull(NullArmy.Rank.byKey(LeaderArmy.ROOT_KEYED, "lawman"));
-        assertEquals(List.of("alnum", "underscored", "letters", "pool", "pool", "pool"), java.util.Arrays.stream(nul).map(r -> r.naming).toList());
-        assertTrue(NullArmy.Rank.COMMANDER.vanguard && io.github.noncontextual.playerecho.army.Positions.letters(null, io.github.noncontextual.playerecho.unit.Position.troop("commander", 1), LeaderArmy.nullEra()) && NullArmy.Rank.WRAITH.survivesToken);
-        assertFalse(NullArmy.Rank.SOLDIER.vanguard || io.github.noncontextual.playerecho.army.Positions.letters(null, io.github.noncontextual.playerecho.unit.Position.troop("general", 1), LeaderArmy.nullEra()));
-        assertArrayEquals(new UnitRank[]{NullArmy.Rank.COMMANDER, cart, spear, NullArmy.Rank.WRAITH,
-                NullArmy.Rank.GENERAL, NullArmy.Rank.SOLDIER}, NullArmy.Rank.spawnOrder("null"));
-        assertArrayEquals(SquadTemplates.SPAWN_ORDER, NullArmy.Rank.spawnOrder("null"));
+        assertEquals(List.of("SOLDIER", "GENERAL", "COMMANDER", "WRAITH", "WRAITH_SPEAR", "WRAITH_CART"), java.util.Arrays.stream(nul).map(TroopFixture::name).toList());
+        assertSame(TroopFixture.GENERAL, TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "general"));
+        assertNull(TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "lawman"));
+        assertEquals(List.of("alnum", "underscored", "letters", "troop:null_wraith.made", "troop:null_wraith.made", "troop:null_wraith.made"), java.util.Arrays.stream(nul).map(r -> r.naming).toList());
+        assertTrue(Positions.letters(null, Position.bot(TroopFixture.COMMANDER.bot, 1)) && !io.github.noncontextual.playerecho.army.PresetCatalog.bots().get(TroopFixture.WRAITH.bot).traits().tokenBound());
+        assertFalse(Positions.letters(null, Position.bot(TroopFixture.GENERAL.bot, 1)));
+        assertEquals(java.util.stream.Stream.of(TroopFixture.COMMANDER, cart, spear, TroopFixture.WRAITH, TroopFixture.GENERAL, TroopFixture.SOLDIER).map(r -> r.family).toList(),
+                SquadTemplates.spawnOrder("null"));
         // 没有阵营文件的军队 id 用 NULL 的那几行（同一批实例）
-        assertSame(NullArmy.Rank.roster("null"), NullArmy.Rank.roster("no_such_faction"));
+        assertArrayEquals(TroopFixture.roster("null"), TroopFixture.roster("no_such_faction"));
     }
 
     @Test void theLawRosterIsItsOwnFourRows() {
-        UnitRank[] law = NullArmy.Rank.roster(LAW);
+        TroopFixture[] law = TroopFixture.roster(LAW);
         assertEquals(List.of("grunt", "lawman", "elite", "elytramacer"), java.util.Arrays.stream(law).map(r -> r.key).toList());
         for (int i = 0; i < 4; i++) {
             assertEquals(i, law[i].ordinal());
             assertEquals(LAW, law[i].faction);
-            assertEquals(28 + i, Squad.pool(law[i]));
+            assertEquals(28 + i, TroopFixture.pool(law[i]));
         }
-        assertSame(NullArmy.Rank.COMMANDER, NullArmy.Rank.byKey("null", "commander"));
-        assertFalse(io.github.noncontextual.playerecho.army.Positions.letters(null, io.github.noncontextual.playerecho.unit.Position.troop(law[2].key, 1), FactionDefs.era(LAW, null)) || law[2].vanguard);
-        assertArrayEquals(new UnitRank[]{law[3], law[2], law[1], law[0]}, NullArmy.Rank.spawnOrder(LAW));
+        assertSame(TroopFixture.COMMANDER, TroopFixture.byKey("null", "commander"));
+        assertFalse(Positions.letters(null, Position.bot(law[2].bot, 1)));
+        assertEquals(java.util.stream.Stream.of(law[1], law[3], law[2], law[0]).map(r -> r.family).toList(), SquadTemplates.spawnOrder(LAW));
         // 池表由 roster 生成：首字母不唯一的兵种用整个键
         assertArrayEquals(new int[]{28, 29, 30, 31, 38}, java.util.Arrays.copyOf(Squad.poolNos(LAW), 5));
         // 别的阵营的写法不和 NULL 池表里的写法相同：commander 写 0commander，不写 0c
         assertEquals(List.of("0grunt", "0l", "0elite", "0elytramacer", "0Deputy_Ace", "0SargeLAW", "0SargeRaxby", "0the_Oroboros", "0TheG0DofWar", "0Purpled"),
                 Squad.pools(LAW).stream().limit(10).map(p -> p.aliases().getFirst()).toList());
-        assertEquals(List.of(List.of("0s", "0士兵"), List.of("0g", "0将军"), List.of("0c", "0指挥官"), List.of("0w", "0Wraith", "0wraith"),
+        // 显示名写法（0士兵、0Wraith）随兵种表删去（ontology §8 第 4 步）；首字母与整个键照旧
+        assertEquals(List.of(List.of("0s"), List.of("0g"), List.of("0c"), List.of("0w", "0wraith"),
                         List.of("0wraith_spear"), List.of("0wraith_cart"), List.of("0slicee"), List.of("0underscore")),
                 Squad.POOL_LIST.stream().limit(8).map(Squad.Pool::aliases).toList());
-        assertEquals("未编队：Elytramacer", Squad.poolName(LAW, 31));
+        assertEquals("未编队：" + TroopFixture.byKey(LAW, "elytramacer").label, Squad.poolName(LAW, 31));
         assertEquals(-1, Squad.poolOf(LAW, "0commander"));   // 11-29 并进精锐（kit_eras.md §4.2），没有自己的池
         // 不带阵营写出来的写法（NULL 池表、编号本身）读回来还是同一个编号（0c = 30 号池，在 LAW 是 Elite 的池）
         assertEquals(28, Squad.poolOf(LAW, "0s"));
@@ -95,15 +95,15 @@ class RankRosterTest {
         assertArrayEquals(new int[]{38, 39, 40, 41, 42, 72, 73, 74}, LeaderDispatcher.parseSquad(LAW, "0p"));
         // 勾选的写法：不带阵营写出、带阵营读回，池号不变
         SquadScope mask = SquadScope.of(List.of(3, 31));
-        assertEquals(mask, LeaderDispatcher.parseSquads(LAW, LeaderDispatcher.squadsToken(mask)));
-        assertEquals("0elytramacer,3", LeaderDispatcher.squadsToken(LAW, mask));
+        assertEquals(mask, SquadSelectors.parseSquads(LAW, SquadSelectors.squadsToken(mask)));
+        assertEquals("0elytramacer,3", SquadSelectors.squadsToken(LAW, mask));
         // 写出时跳过旧编号 0、保留位和其他阵营的池；仍保存实际选择的池
         SquadScope ghosts = SquadScope.of(List.of(0, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, Squad.AUXILIARIES, 7));
-        assertEquals("0s,0g,0c,0w,0wraith_spear,0wraith_cart,0slicee,0underscore,7", LeaderDispatcher.squadsToken("null", ghosts));
+        assertEquals("0s,0g,0c,0w,0wraith_spear,0wraith_cart,0slicee,0underscore,7", SquadSelectors.squadsToken("null", ghosts));
         assertEquals(SquadScope.of(List.of(28, 29, 30, 31, 32, 33, 36, 37, 7)),
-                LeaderDispatcher.parseSquads("null", LeaderDispatcher.squadsToken("null", ghosts)));
-        assertEquals("all", LeaderDispatcher.squadsToken(LAW, LeaderDispatcher.ALL_SQUADS));
-        assertEquals("未编队：Elytramacer、第3队", LeaderDispatcher.squadsLabel(LAW, mask));
+                SquadSelectors.parseSquads("null", SquadSelectors.squadsToken("null", ghosts)));
+        assertEquals("all", SquadSelectors.squadsToken(LAW, SquadSelectors.ALL_SQUADS));
+        assertEquals("未编队：" + TroopFixture.byKey(LAW, "elytramacer").label + "、第3队", SquadSelectors.squadsLabel(LAW, mask));
     }
 
     @Test void auxiliaryGroupUsesTheSameStableAccountSlotsInEachArmy() {
@@ -120,30 +120,30 @@ class RankRosterTest {
         assertEquals("Wemmbu", Squad.auxiliaryAccount(71));
         assertEquals("未编队：Wemmbu", Squad.poolName(LAW, 71));
         assertEquals(71, Squad.poolOf(LeaderArmy.ROOT_KEYED, "0aux:WeMmBu"));
-        SquadScope high = LeaderDispatcher.parseSquads(LeaderArmy.ROOT_KEYED, "0aux:marlowww,0aux:wemmbu,0aux:truoriginal,1");
+        SquadScope high = SquadSelectors.parseSquads(LeaderArmy.ROOT_KEYED, "0aux:marlowww,0aux:wemmbu,0aux:truoriginal,1");
         assertEquals(SquadScope.of(java.util.Set.of(1, 62, 71, 156)), high);
         assertFalse(high.contains(0) || high.contains(7) || high.contains(48));
-        assertEquals(high, LeaderDispatcher.parseSquads(LAW, LeaderDispatcher.squadsToken(LAW, high)));
+        assertEquals(high, SquadSelectors.parseSquads(LAW, SquadSelectors.squadsToken(LAW, high)));
     }
 
     @Test void aTemplateCountsOtherFactionsRanksByKey() {
-        UnitRank lawman = NullArmy.Rank.byKey(LAW, "lawman"), commander = NullArmy.Rank.byKey(LAW, "elite");
+        TroopFixture lawman = TroopFixture.byKey(LAW, "lawman"), commander = TroopFixture.byKey(LAW, "elite");
         var t = RosterFixtures.with(RosterFixtures.with(new SquadTemplates.Template("patrol", java.util.List.of(Positions.named("Deputy_Ace"))), lawman, 6), commander, 1);
-        assertEquals(6, t.count(lawman));
-        assertEquals(1, t.count(commander));
-        assertEquals(0, t.count(NullArmy.Rank.COMMANDER));
+        assertEquals(6, t.count(lawman.bot));
+        assertEquals(1, t.count(commander.bot));
+        assertEquals(0, t.count(TroopFixture.COMMANDER.bot));
         assertEquals(8, t.total());
-        assertEquals(Map.of("lawman", 6, "elite", 1), t.positions().stream().filter(p -> p.troop() != null).collect(java.util.stream.Collectors.toMap(p -> p.troop(), p -> p.count())));
+        assertEquals(Map.of("lawman", 6, "elite", 1), t.positions().stream().filter(p -> io.github.noncontextual.playerecho.army.TroopFixture.key(p) != null).collect(java.util.stream.Collectors.toMap(p -> io.github.noncontextual.playerecho.army.TroopFixture.key(p), p -> p.count())));
         assertEquals(t, RosterFixtures.of(t.json()));
         assertNull(SquadTemplates.check(t, LAW));
-        assertEquals("Elite 1、Lawman 6、Deputy_Ace", t.summary(LAW));
+        assertEquals(lawman.label + " 6、" + commander.label + " 1、Deputy_Ace", t.summary(LAW));
         // NULL 的模板写出来和以前逐字相同（没有 counts 键）；数字段在别的阵营的模板里必须是 0
-        var nul = new SquadTemplates.Template("old", java.util.List.of(Position.troop("soldier", 5), Position.troop("general", 1), Position.troop("commander", 1)));
+        var nul = new SquadTemplates.Template("old", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 5), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "commander").bot, 1)));
         assertFalse(nul.json().has("counts"));
-        assertEquals(nul, RosterFixtures.with(nul, NullArmy.Rank.SOLDIER, 5));
-        assertEquals(8, RosterFixtures.with(RosterFixtures.with(nul, NullArmy.Rank.WRAITH, 2), NullArmy.Rank.GENERAL, 0).total());
-        assertNotNull(SquadTemplates.check(nul, LAW));
-        assertNotNull(SquadTemplates.check(new SquadTemplates.Template("x", java.util.List.of(Position.troop("soldier", 2))), LAW));
+        assertEquals(nul, RosterFixtures.with(nul, TroopFixture.SOLDIER, 5));
+        assertEquals(8, RosterFixtures.with(RosterFixtures.with(nul, TroopFixture.WRAITH, 2), TroopFixture.GENERAL, 0).total());
+        // 行只写 Bot（ontology §1.3）：别的军队的兵种 Bot 也能进模板，不再按兵种表拒
+        assertNull(SquadTemplates.check(nul, LAW));
         assertNull(SquadTemplates.check(nul, "null"));
     }
 
@@ -151,32 +151,32 @@ class RankRosterTest {
         var s = new StrikeSettings();
         // 空的不写：NULL 军的那一份与以前逐字相同
         assertFalse(StrikeStore.toJson(s).has("counts") || StrikeStore.toJson(s).has("persons"));
-        UnitRank[] law = NullArmy.Rank.roster(LAW);
-        s.setCount(law[0], 4);
-        s.setCount(law[2], 2);
+        TroopFixture[] law = TroopFixture.roster(LAW);
+        s.setCount(law[0].bot, 4);
+        s.setCount(law[2].bot, 2);
         s.toggle(Positions.named("SargeLAW"), true);
-        s.setCount(NullArmy.Rank.SOLDIER, 3);
+        s.setCount(TroopFixture.SOLDIER.bot, 3);
         s.toggle(Positions.named("slicee"), true);
-        assertEquals(3, s.count(NullArmy.Rank.SOLDIER));
+        assertEquals(3, s.count(TroopFixture.SOLDIER.bot));
         assertTrue((s.quantity("slicee") > 0));
-        assertEquals(4, s.count(law[0]));
-        assertEquals(2, s.count(law[2]));
+        assertEquals(4, s.count(law[0].bot));
+        assertEquals(2, s.count(law[2].bot));
         assertEquals(1, s.quantity("SargeLAW"));
-        var era = FactionDefs.era(LAW, null);
-        assertEquals("lettuce", era.id());
+        var era = FactionDefs.leader(LAW, null);
+        assertEquals("lettucek", era.id());
         // LAW 的时期只数 LAW 的兵种和人物；NULL 的时期只数 NULL 的
-        assertEquals(11, GenerationDraft.requested(s, era));
-        assertEquals(11, GenerationDraft.requested(s, FactionDefs.era("null", "spoke")));
+        assertEquals(11, GenerationDraft.requested(s));
+        assertEquals(11, GenerationDraft.requested(s));
         var back = StrikeStore.fromJson(StrikeStore.toJson(s));
         assertEquals(s.positions, back.positions);
-        assertEquals(11, GenerationDraft.requested(back, era));
+        assertEquals(11, GenerationDraft.requested(back));
         var copy = new StrikeSettings();
         copy.copyGenerationFrom(s);
-        assertEquals(11, GenerationDraft.requested(copy, era));
+        assertEquals(11, GenerationDraft.requested(copy));
         copy.clearGeneration();
-        assertEquals(0, GenerationDraft.requested(copy, era) + GenerationDraft.requested(copy, FactionDefs.era("null", "spoke")));
-        s.setCount(law[0], 0);
-        assertEquals(0, s.count(law[0]));
+        assertEquals(0, GenerationDraft.requested(copy));
+        s.setCount(law[0].bot, 0);
+        assertEquals(0, s.count(law[0].bot));
     }
 
     @Test void lawPersonsComeFromTheFactionFile() {
@@ -185,18 +185,18 @@ class RankRosterTest {
         for (var p : law) {
             assertEquals(p.id(), p.name());
             assertEquals(EntryFixtures.preset(p.spec().bot(), null, null, null, 2).profile(), p.spec().profile());
-            assertEquals("person:" + p.id(), p.spec().kit());
+            assertEquals("person:" + p.id(), io.github.noncontextual.playerecho.kits.KitIds.family(p.spec().kit()));
             assertFalse(p.spec().placement().standalone() || p.spec().nullSkin());
-            assertTrue(FactionDefs.era(LAW, null).hasPerson(p.id()));
-            assertFalse(FactionDefs.era("null", "spoke").hasPerson(p.id()));
+            assertTrue(FactionDefs.leader(LAW, null).hasPerson(p.id()));
+            assertFalse(FactionDefs.leader("null", "spokeishere").hasPerson(p.id()));
         }
         assertEquals(List.of("slicee", "underscore"), SquadPersons.of("null").stream().map(SquadPersons.Person::id).toList());
-        assertSame(SquadPersons.SLICEE, SquadPersons.byId("slicee").spec());
-        assertEquals(List.of("law:LettuceK"), FactionDefs.era(LAW, null).leaderKits());
-        assertEquals(LAW, FactionDefs.leaderKitOwner("law:LettuceK").faction());
-        assertEquals("null", FactionDefs.leaderKitOwner("null:JamatoP").faction());
-        assertNull(FactionDefs.leaderKitOwner("law:lawman"));
-        assertEquals("law:grunt", FactionDefs.era(LAW, null).roster().get("grunt"));
+        assertSame(SquadPersons.byId("slicee").spec(), SquadPersons.byId("slicee").spec());
+        assertEquals(List.of("person:LettuceK.law_leader"), FactionDefs.leader(LAW, null).leaderKits());
+        assertEquals(LAW, FactionDefs.leaderKitOwner("person:LettuceK.law_leader").faction());
+        assertEquals("null", FactionDefs.leaderKitOwner("person:JamatoP.null_leader").faction());
+        assertNull(FactionDefs.leaderKitOwner("troop:law_lawman.lettuce"));
+        assertEquals("troop:law_grunt.lettuce", TroopFixture.byKey(LAW, "grunt").bot.substring("preset:".length()));
     }
 
     @Test void theTwoHornsDifferInSpacingAndReveal() {

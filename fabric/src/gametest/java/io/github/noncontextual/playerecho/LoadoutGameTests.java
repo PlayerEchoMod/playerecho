@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -40,7 +42,7 @@ public class LoadoutGameTests {
     public void ac_loadout_general_crossbow(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 9101);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawn(ctx, new Vec3(4.5, 1, 12.5), -90f, NullArmy.Rank.GENERAL, null);
+        SoldierGameTests.spawn(ctx, new Vec3(4.5, 1, 12.5), -90f, TroopFixture.GENERAL, null);
         ServerPlayer[] bot = {null};
         Husk[] target = {null};
         long[] t0 = {-1};
@@ -71,7 +73,7 @@ public class LoadoutGameTests {
     public void ac_loadout_soldier_rearranges_when_safe(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 9102);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] t0 = {-1};
         int[] home = {-1}, txnBase = {0};
@@ -112,7 +114,7 @@ public class LoadoutGameTests {
     public void ac_loadout_emergency_sword(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 9103);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawn(ctx, new Vec3(9.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(9.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         Husk[] target = {null};
         long[] t0 = {-1}, fetched = {-1};
@@ -177,7 +179,7 @@ public class LoadoutGameTests {
     public void ac_loadout_hit_while_arranging(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 9104);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         int[] home = {-1}, phase = {0};
         long[] t0 = {-1}, hitAt = {-1}, closedAt = {-1};

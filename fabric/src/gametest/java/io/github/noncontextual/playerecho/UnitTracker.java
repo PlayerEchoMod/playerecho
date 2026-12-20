@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
@@ -116,7 +119,7 @@ public final class UnitTracker {
                     event.addProperty("amount", taken);
                     event.addProperty("blocked", blocked);
                     event.addProperty("friendly", Relations.friendly(target, a));
-                    event.addProperty("enemy", BotUnit.enemyOf(target, a));
+                    event.addProperty("enemy", CalloutAnswer.enemyOf(target, a));
                     t.damage.add(event.toString());
                 }
             }
@@ -172,7 +175,7 @@ public final class UnitTracker {
                 k.meta.addProperty("name", k.name);
                 k.meta.addProperty("uuid", p.getStringUUID());
                 k.meta.addProperty("faction", u == null ? "-" : u.standalone() ? "solo" : u.faction());
-                k.meta.addProperty("rank", u == null ? "-" : String.valueOf(u.rank));
+                k.meta.addProperty("rank", u == null ? "-" : String.valueOf(TroopFixture.of(u)));
                 k.meta.addProperty("kit", u == null ? "-" : u.equipment.kitClass());
                 k.meta.addProperty("profile", u == null ? "-" : u.profile());
                 k.meta.addProperty("boss", bosses.contains(k.name));
@@ -198,7 +201,7 @@ public final class UnitTracker {
             if (t % NEAR_EVERY == 0) {
                 double best = -1;
                 for (ServerPlayer q : all) {
-                    if (q == p || q.level() != p.level() || !BotUnit.enemyOf(p, q)) continue;
+                    if (q == p || q.level() != p.level() || !CalloutAnswer.enemyOf(p, q)) continue;
                     double d = q.distanceTo(p);
                     if (best < 0 || d < best) best = d;
                 }

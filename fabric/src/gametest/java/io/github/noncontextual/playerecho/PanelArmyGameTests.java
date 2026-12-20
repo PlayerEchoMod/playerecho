@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
@@ -13,6 +15,7 @@ import io.github.noncontextual.playerecho.ui.PanelTitle;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StrikeInteractions;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.ui.UxOps;
 import io.github.noncontextual.playerecho.ui.UxSettings;
 import io.github.noncontextual.playerecho.army.ArmyKits;
@@ -23,6 +26,9 @@ import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
@@ -69,10 +75,10 @@ public class PanelArmyGameTests {
             if (a != null) StealthDeployment.disbanded(server, a.faction);
         }
         StealthDeployment.disbanded(server, LeaderArmy.nul().faction);
-        NullArmy.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
+        Dismissal.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
         for (String id : armies) {
             LeaderArmy a = LeaderArmy.byId(id);
-            if (a != null) NullArmy.dismissAll(server, a);
+            if (a != null) Dismissal.dismissAll(server, a);
         }
         for (String p : players) {
             var q = server.getPlayerList().getPlayerByName(p);
@@ -114,9 +120,9 @@ public class PanelArmyGameTests {
             if (tick < 3) return false;
             var server = ctx.getLevel().getServer();
             LeaderArmy a = LeaderArmy.nul();
-            String era = a.era().id();
+            String era = a.preset().id();
             try {
-                ctx.assertTrue("spoke".equals(era), "fixture: the NULL army starts in the Spoke era, got " + era);
+                ctx.assertTrue("spokeishere".equals(era), "fixture: the NULL army starts with its SpokeIsHere leader, got " + era);
                 // 对照：NULL / Spoke
                 StrikePanel.open(leader);
                 StrikePanel p = GtFixtures.panel(ctx, leader, "NULL");
@@ -126,20 +132,20 @@ public class PanelArmyGameTests {
                 ctx.assertTrue(p.army() == a && Arrays.equals(PanelFixtures.cells(p), spoke), "control: the NULL / Spoke main panel is the fixed layout without the lingering totem: " + Arrays.toString(PanelFixtures.cells(p)));
                 for (int i = 0; i < 54; i++)
                     ctx.assertTrue((spoke[i] == null) == filler(p, i) && !grey(p, i), "control: NULL / Spoke cell " + i + " (" + spoke[i] + ") is drawn exactly where the layout has a control: " + name(p, i));
-                ctx.assertTrue(StrikePanel.mainTitle(a).equals("NULL SpokeIsHere " + PanelTitle.LEADER), "the title names the faction and the era: " + StrikePanel.mainTitle(a));
+                ctx.assertTrue(StrikePanel.mainTitle(a).equals("NULL SpokeIsHere " + PanelTitle.LEADER), "the title names the faction and the leader: " + StrikePanel.mainTitle(a));
                 int gate = StrikePanel.GATE_CELL, tnt = StrikePanel.TNT_CELL, mob = StrikePanel.MOB_ORBITAL_CELL, cannon = StrikePanel.CANNON_CELL, recall = StrikePanel.TOTEM_RECALL_CELL;
                 int particles = PanelFixtures.slot(StrikePanel.View.MAIN, StrikePanel.Control.PATROL_PARTICLES);
-                // NULL / JamatoP：这个阵营别的时期有、这个时期没有 → 灰格加一行原因；位置不动
-                ctx.assertTrue(a.changeEra(server, "jamato"), "fixture: the NULL army switches to JamatoP");
+                // NULL / JamatoP：这支军队另一位领袖的信物有、这位的没有 → 灰格加一行原因；位置不动
+                ctx.assertTrue(a.changePreset(server, "jamatop"), "fixture: the NULL army switches to JamatoP");
                 StrikePanel.open(leader);
                 p = GtFixtures.panel(ctx, leader, "NULL / JamatoP");
                 ctx.assertTrue(Arrays.equals(PanelFixtures.cells(p), fixed), "JamatoP includes recall without the Spoke developer switch: " + Arrays.toString(PanelFixtures.cells(p)));
-                ctx.assertTrue(grey(p, tnt) && LoreAsserts.text(at(p, tnt)).contains("时期 JamatoP：没有") && grey(p, mob) && LoreAsserts.text(at(p, mob)).contains("时期 JamatoP：没有"),
+                ctx.assertTrue(grey(p, tnt) && LoreAsserts.text(at(p, tnt)).contains("JamatoP 的信物：没有") && grey(p, mob) && LoreAsserts.text(at(p, mob)).contains("JamatoP 的信物：没有"),
                         "NULL / JamatoP: TNT and the mob orbital are grey cells with the one-line reason: " + LoreAsserts.dump(at(p, tnt)) + " / " + LoreAsserts.dump(at(p, mob)));
                 ctx.assertTrue(!grey(p, gate) && !filler(p, gate) && !grey(p, cannon) && !filler(p, cannon) && !filler(p, recall) && !grey(p, recall),
                         "NULL / JamatoP: gate, cannon and recall are available");
-                ctx.assertTrue(StrikePanel.mainTitle(a).equals("NULL JamatoP " + PanelTitle.LEADER), "the title follows the era: " + StrikePanel.mainTitle(a));
-                ctx.assertTrue(a.changeEra(server, "spoke"), "fixture: back to Spoke");
+                ctx.assertTrue(StrikePanel.mainTitle(a).equals("NULL JamatoP " + PanelTitle.LEADER), "the title follows the leader: " + StrikePanel.mainTitle(a));
+                ctx.assertTrue(a.changePreset(server, "spokeishere"), "fixture: back to SpokeIsHere");
                 // 只有地狱门的阵营
                 LeaderArmy g = LeaderArmy.of(id);
                 StrikePanel.open(leader, g);
@@ -152,7 +158,7 @@ public class PanelArmyGameTests {
                         StrikePanel.Control.STANCE, StrikePanel.Control.MOVE_FOLLOW, StrikePanel.Control.ENGAGE, StrikePanel.Control.BLOCKS, StrikePanel.Control.ARMY_TERRAIN,
                         StrikePanel.Control.STATUS})
                     ctx.assertTrue(cell(p, c) == PanelFixtures.slot(StrikePanel.View.MAIN, c) && !filler(p, cell(p, c)), "the common cell " + c + " keeps its place");
-                ctx.assertTrue(StrikePanel.mainTitle(g).equals("GT 门军 " + PanelTitle.LEADER), "a faction with one era does not write the era in the title: " + StrikePanel.mainTitle(g));
+                ctx.assertTrue(StrikePanel.mainTitle(g).equals("GT 门军 " + PanelTitle.LEADER), "an army with one leader does not write the leader in the title: " + StrikePanel.mainTitle(g));
                 // 出兵页、生成页：这个阵营没有的不画；对照 = NULL 的同一页
                 int transport = PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.TRANSPORT), rod = PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.DEPLOY_ROD),
                         recovery = PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.EQUIPMENT_RECOVERY), mode = PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.DEPLOY_MODE);
@@ -184,7 +190,7 @@ public class PanelArmyGameTests {
                 end(ctx, List.of(), List.of(id));
                 return true;
             } catch (RuntimeException failed) {
-                if (!"spoke".equals(a.era().id())) a.changeEra(server, "spoke");
+                if (!"spokeishere".equals(a.preset().id())) a.changePreset(server, "spokeishere");
                 end(ctx, List.of(), List.of(id));
                 throw failed;
             }
@@ -240,9 +246,9 @@ public class PanelArmyGameTests {
                         System.setProperty("playerecho.multiArmyPanel", "true");
                     }
                     NullStrike.settings(leader, a).clearGeneration();
-                    NullStrike.settings(leader, a).setCount(NullArmy.Rank.SOLDIER, 1);
+                    NullStrike.settings(leader, a).setCount(TroopFixture.SOLDIER.bot, 1);
                     NullStrike.settings(leader, b).clearGeneration();
-                    NullStrike.settings(leader, b).setCount(NullArmy.Rank.SOLDIER, 2);
+                    NullStrike.settings(leader, b).setCount(TroopFixture.SOLDIER.bot, 2);
                     GtEvents.logging = true;
                     GtEvents.LOG.clear();
                     GtFixtures.click(leader, stage);
@@ -254,17 +260,16 @@ public class PanelArmyGameTests {
                     return false;
                 }
                 if (phase[0] == 2) {
-                    if (NullArmy.joining() > 0 || NullArmy.stagedCount(a) != 1 || NullArmy.stagedCount(b) != 2) {
+                    if (BotSpawning.joining() > 0 || StagedBots.stagedCount(a) != 1 || StagedBots.stagedCount(b) != 2) {
                         ctx.assertTrue(tick - at[0] < 300, "one click never staged 1 into NULL and 2 into the second army, each with its own settings: "
-                                + NullArmy.stagedCount(a) + " / " + NullArmy.stagedCount(b));
+                                + StagedBots.stagedCount(a) + " / " + StagedBots.stagedCount(b));
                         return false;
                     }
                     var lives = new java.util.HashSet<String>();
                     for (var army : List.of(a, b)) {
                         var members = NullArmy.summonMembers(army, null);
                         ctx.assertTrue(members.size() == (army == a ? 1 : 2) && members.values().stream().allMatch(m ->
-                                m.staged() && lives.add(m.life()) && m.placement().matches(Position.troop("soldier", 1),
-                                army.era().defaultBot("soldier"), leader.getUUID())), "independent soldier positions in " + army.faction);
+                                m.staged() && lives.add(m.life()) && m.placement().matches(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1), io.github.noncontextual.playerecho.army.TroopFixture.bot(army.preset(), "soldier"), leader.getUUID(), false)), "independent soldier positions in " + army.faction);
                     }
                     StrikePanel p = GtFixtures.panel(ctx, leader, "before opening with the other token");
                     NullStrike.settings(leader, a).tnt.batch = 2;
@@ -279,9 +284,9 @@ public class PanelArmyGameTests {
                     ctx.assertTrue(LoreAsserts.text(at(q, StrikePanel.TNT_CELL)).contains("第 2 批") && !LoreAsserts.text(at(q, StrikePanel.TNT_CELL)).contains("第 7 批"),
                             "the NULL TNT cell reads NULL parameters even when the other army owns the panel");
                     leader.containerMenu.clicked(StrikePanel.TNT_CELL, 1, ClickType.PICKUP, leader);
-                    ctx.assertTrue(StrikePanel.draftSettings(leader).tnt.batch == 2, "TNT editor uses its ability holder's saved batch");
+                    ctx.assertTrue(StrikeDrafts.draftSettings(leader).tnt.batch == 2, "TNT editor uses its ability holder's saved batch");
                     leader.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.TNT, StrikePanel.Control.TNT_BATCH), 0, ClickType.PICKUP, leader);
-                    leader.containerMenu.clicked(3, 0, ClickType.PICKUP, leader);
+                    leader.containerMenu.clicked(GtFixtures.choice(leader, 3), 0, ClickType.PICKUP, leader);
                     leader.containerMenu.clicked(PanelClick.CONFIRM, 0, ClickType.PICKUP, leader);
                     ctx.assertTrue(NullStrike.settings(leader, a).tnt.batch == 3 && NullStrike.settings(leader, b).tnt.batch == 7,
                             "saving the TNT batch never overwrites the other army's settings");
@@ -293,14 +298,14 @@ public class PanelArmyGameTests {
                     for (BotUnit u : NullArmy.units().values()) if (!u.standalone()) { if (LeaderArmy.ofUnit(u) == b) inB++; else if (LeaderArmy.ofUnit(u) == a) inA++; }
                     ctx.assertTrue(inB == 2 && inA == 1, "the soldiers that came online belong to their own armies: NULL " + inA + ", second " + inB);
                     leader.closeContainer();
-                    NullArmy.dismissAll(server, a);
+                    Dismissal.dismissAll(server, a);
                     end(ctx, List.of(), List.of(id));
                     return true;
                 }
                 return false;
             } catch (RuntimeException failed) {
                 GtEvents.logging = false;
-                NullArmy.dismissAll(server, LeaderArmy.nul());
+                Dismissal.dismissAll(server, LeaderArmy.nul());
                 end(ctx, List.of(), List.of(id));
                 throw failed;
             }
@@ -340,28 +345,28 @@ public class PanelArmyGameTests {
                     StrikePanel.Control[] c = PanelFixtures.cells(g);
                     ctx.assertTrue(c[0] == StrikePanel.Control.SOLDIERS && c[1] == StrikePanel.Control.GENERALS && c[2] == StrikePanel.Control.COMMANDERS,
                             "row 1 is the NULL ranks: " + Arrays.toString(Arrays.copyOf(c, 9)));
-                    ctx.assertTrue(c[9] == StrikePanel.Control.RANK && name(g, 9).startsWith(NullArmy.Rank.roster(nether)[0].label) && c[18] == StrikePanel.Control.POSITION,
+                    ctx.assertTrue(c[9] == StrikePanel.Control.RANK && name(g, 9).startsWith(TroopFixture.roster(nether)[0].label) && c[18] == StrikePanel.Control.POSITION,
                             "row 2 is the nether kingdom's rank, row 3 its persons: " + name(g, 9) + " / " + c[18]);
                     GtFixtures.click(leader, 9);
                     g = GtFixtures.panel(ctx, leader, "after the nether rank click");
-                    ctx.assertTrue(GenerationDraft.requested(StrikePanel.draftSettings(leader), a.era()) == 0, "control: the NULL draft is untouched by the nether kingdom's cell");
+                    ctx.assertTrue(GenerationDraft.requested(StrikeDrafts.draftSettings(leader)) == 0, "control: the NULL draft is untouched by the nether kingdom's cell");
                     ctx.assertTrue(PanelFixtures.cells(g)[StrikePanel.GEN_PRESETS_CELL] == StrikePanel.Control.GEN_PRESETS
                             && Arrays.stream(PanelFixtures.cells(g)).noneMatch(cell -> cell == StrikePanel.Control.GEN_PRESET), "combined generation keeps its army sections");
                     GtFixtures.click(leader, StrikePanel.GEN_PRESETS_CELL);
-                    GtFixtures.click(leader, 1);
-                    leader.containerMenu.clicked(0, 1, ClickType.PICKUP, leader);
+                    GtFixtures.click(leader, GtFixtures.choice(leader, 1));
+                    leader.containerMenu.clicked(GtFixtures.choice(leader, 0), 1, ClickType.PICKUP, leader);
                     var preset = PanelPresets.read(leader.getUUID(), nether, "generation", 1);
-                    ctx.assertTrue(preset != null && GenerationDraft.requested(StrikeStore.fromJson(preset), nk.era()) == 1
+                    ctx.assertTrue(preset != null && GenerationDraft.requested(StrikeStore.fromJson(preset)) == 1
                             && PanelPresets.read(leader.getUUID(), a.faction, "generation", 1) == null
-                            && GenerationDraft.requested(NullStrike.settings(leader, nk), nk.era()) == 0, "saving the nether preset only changes its own preset bank");
+                            && GenerationDraft.requested(NullStrike.settings(leader, nk)) == 0, "saving the nether preset only changes its own preset bank");
                     GtFixtures.click(leader, ((LeaderChoices) leader.containerMenu).backSlot());
                     GtFixtures.click(leader, ((LeaderChoices) leader.containerMenu).backSlot());
                     ctx.assertTrue(name(GtFixtures.panel(ctx, leader, "generation after preset"), PanelClick.CONFIRM).equals("生成 1 名"),
                             "the combined generation confirmation retains the nether draft");
                     GtFixtures.click(leader, PanelClick.CONFIRM);
-                    ctx.assertTrue(NullStrike.settings(leader, nk).count(NullArmy.Rank.roster(nether)[0]) == 1 && GenerationDraft.requested(NullStrike.settings(leader, a), a.era()) == 0,
-                            "confirming writes each section into its own army's settings: nether " + GenerationDraft.requested(NullStrike.settings(leader, nk), nk.era()) + ", NULL " + GenerationDraft.requested(NullStrike.settings(leader, a), a.era()));
-                    ctx.assertTrue(NullArmy.stagedCount(nk) == 1 && NullArmy.stagedCount(a) == 0, "only the nether draft generates a Bot");
+                    ctx.assertTrue(NullStrike.settings(leader, nk).count(TroopFixture.roster(nether)[0].bot) == 1 && GenerationDraft.requested(NullStrike.settings(leader, a)) == 0,
+                            "confirming writes each section into its own army's settings: nether " + GenerationDraft.requested(NullStrike.settings(leader, nk)) + ", NULL " + GenerationDraft.requested(NullStrike.settings(leader, a)));
+                    ctx.assertTrue(StagedBots.stagedCount(nk) == 1 && StagedBots.stagedCount(a) == 0, "only the nether draft generates a Bot");
                     // 主面板：地狱门一格，左键一条命令带上另一支
                     StrikePanel.open(leader, a);
                     StrikePanel m = GtFixtures.panel(ctx, leader, "main, two tokens");
@@ -384,7 +389,7 @@ public class PanelArmyGameTests {
                     leader.closeContainer();
                     if (NullStrike.job != null) DeploymentFixtures.abort();
                     LeaderArmy n2 = LeaderArmy.byId(nether);
-                    if (n2 != null) NullArmy.dismissAll(server, n2);
+                    if (n2 != null) Dismissal.dismissAll(server, n2);
                     end(ctx, List.of(), List.of());
                     io.github.noncontextual.playerecho.army.GtArmies.forget(nether);
                     return true;
@@ -418,7 +423,7 @@ public class PanelArmyGameTests {
                 if (phase[0] == 0) {
                     StrikePanel.open(leader, a);
                     StrikePanel p = GtFixtures.panel(ctx, leader, "one token");
-                    ctx.assertTrue(name(p, info).startsWith(StrikePanel.armyName(a)) && StrikePanel.armyName(a).equals(a.label() + "（" + a.era().label() + "）"),
+                    ctx.assertTrue(name(p, info).startsWith(StrikePanel.armyName(a)) && StrikePanel.armyName(a).equals(a.label() + "（" + a.preset().label() + "）"),
                             "the info cell names the army and its era: " + name(p, info));
                     GtFixtures.click(leader, info);
                     ctx.assertTrue(GtFixtures.panel(ctx, leader, "after left click, one token").army() == a, "control: with one token the left click does not switch");
@@ -470,7 +475,7 @@ public class PanelArmyGameTests {
 
     /**
      * S4.4：主手的信物是指挥棒。盾信物（数据 open = sneakUse）在主手：潜行 + 右键开面板、没有举盾；不潜行右键 → 举盾、不开面板。
-     * 盾信物在副手（OFFTOKEN1213）：不潜行右键举盾、不开面板；潜行右键与主手同一手势，开它那支军队的面板；主手拿方块潜行右键仍是放方块。图腾（open = use）在主手不潜行就开。
+     * 盾信物在副手：右键只举盾，潜行也不开面板；主手拿方块潜行右键仍是放方块。图腾（open = use）在主手不潜行就开。
      * 面板开的是主手那件信物的军队。各组互为对照：差别只在潜行与否、在哪只手
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_panel_shield_open", structure = "fakesoldiers-gametest:arena", maxTicks = 200)
@@ -511,7 +516,7 @@ public class PanelArmyGameTests {
                 ctx.assertTrue(GtFixtures.panel(ctx, leader, "shield sneak use").army() == s && !leader.isUsingItem(),
                         "shield token in the main hand, sneaking: its army's panel opens and the shield is not raised");
                 leader.closeContainer();
-                // 盾在副手（OFFTOKEN1213）：不潜行举盾、不开面板；潜行 + 右键同主手，开它那支军队的面板、不举盾
+                // 盾在副手：右键只是原版举盾，潜行也不开面板（右键开面板只认主手的信物）
                 leader.setItemInHand(InteractionHand.OFF_HAND, shield);
                 leader.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
                 leader.setShiftKeyDown(false);
@@ -523,10 +528,10 @@ public class PanelArmyGameTests {
                 leader.setShiftKeyDown(true);
                 use(ctx, leader, InteractionHand.MAIN_HAND);
                 use(ctx, leader, InteractionHand.OFF_HAND);
-                ctx.assertTrue(GtFixtures.panel(ctx, leader, "off-hand shield sneak use").army() == s && !leader.isUsingItem(),
-                        "shield token in the off hand, sneaking: its army's panel opens like from the main hand and the shield is not raised");
-                leader.closeContainer();
-                // 副手是盾信物，主手拿方块潜行右键：方块那一下归主手，不开面板；潜行右键箱子：同主手持盾信物，开面板
+                ctx.assertTrue(!(leader.containerMenu instanceof StrikePanel) && leader.isUsingItem() && leader.getUsedItemHand() == InteractionHand.OFF_HAND,
+                        "shield token in the off hand, sneaking: the shield is raised and no panel opens");
+                leader.releaseUsingItem();
+                // 副手是盾信物，主手拿方块潜行右键：方块那一下归主手，不开面板；潜行右键箱子：也不开面板
                 leader.setShiftKeyDown(true);
                 leader.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COBBLESTONE));
                 use(ctx, leader, InteractionHand.MAIN_HAND);
@@ -538,7 +543,7 @@ public class PanelArmyGameTests {
                 leader.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                 leader.gameMode.useItemOn(leader, ctx.getLevel(), leader.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
                 leader.gameMode.useItemOn(leader, ctx.getLevel(), leader.getOffhandItem(), InteractionHand.OFF_HAND, hit);
-                ctx.assertTrue(leader.containerMenu instanceof StrikePanel panel && panel.army() == s, "sneak right-clicking a chest with the shield token in the off hand opens its panel (OFFTOKEN1213)");
+                ctx.assertTrue(!(leader.containerMenu instanceof StrikePanel), "sneak right-clicking a chest with the shield token in the off hand opens no panel");
                 leader.closeContainer();
                 leader.releaseUsingItem();
                 ctx.setBlock(chest, net.minecraft.world.level.block.Blocks.AIR);
@@ -570,7 +575,7 @@ public class PanelArmyGameTests {
     }
 
     /**
-     * OFFTOKEN1213：副手的信物与主手同一手势开面板（图腾右键）；两只手都是信物时主手的说了算。选点状态里副手持信物左键方块选点、左键活体选目标，
+     * OFFTOKEN1213：副手的信物不开面板，只当指挥棒；两只手都是信物时主手的说了算。选点状态里副手持信物左键方块选点、左键活体选目标，
      * 平时副手信物不改左键；选点中信物离手即取消。对照：同一场景只差信物在哪只手 / 有没有选点
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_panel_offhand_token", structure = "fakesoldiers-gametest:arena", maxTicks = 200)
@@ -596,15 +601,14 @@ public class PanelArmyGameTests {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue("null".equals(Tokens.validArmy(totem)) && id.equals(Tokens.validArmy(shield)), "fixture: a NULL totem and a shield token he leads");
                     ctx.assertTrue(shield.is(Items.SHIELD), "fixture: the test faction gt_shield's token is a shield");
-                    // 图腾在副手、主手是没有右键动作的木棍：右键开 NULL 军的面板
+                    // 图腾在副手、主手是没有右键动作的木棍：右键不开面板（右键开面板只认主手的信物）
                     leader.setShiftKeyDown(false);
                     leader.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
                     leader.setItemInHand(InteractionHand.OFF_HAND, totem);
                     use(ctx, leader, InteractionHand.MAIN_HAND);
                     ctx.assertTrue(!(leader.containerMenu instanceof StrikePanel), "control: the stick in the main hand opens nothing");
                     use(ctx, leader, InteractionHand.OFF_HAND);
-                    ctx.assertTrue(GtFixtures.panel(ctx, leader, "off-hand totem use").army() == a, "the totem in the off hand opens the NULL panel on a plain use");
-                    leader.closeContainer();
+                    ctx.assertTrue(!(leader.containerMenu instanceof StrikePanel), "the totem in the off hand opens no panel");
                     // 两只手都是信物：主手的盾说了算——不潜行举盾，副手图腾那一下不开；潜行开盾那支军队的
                     leader.setItemInHand(InteractionHand.MAIN_HAND, shield);
                     use(ctx, leader, InteractionHand.MAIN_HAND);
@@ -628,7 +632,7 @@ public class PanelArmyGameTests {
                     GtEvents.LOG.clear();
                     GtEvents.logging = true;
                     LeaderClick.clear();
-                    LeaderClick.beginPick(leader, "pos", "hold", a.faction, "all", "全部", java.util.List.of());
+                    LeaderClick.beginArea(leader, 4, a.faction, "all", "全部", java.util.List.of());
                     ctx.assertTrue("null".equals(LeaderClick.leftArmy(leader)), "during a pick the off-hand token takes left clicks");
                     var block = leader.blockPosition().below().east();
                     leader.setShiftKeyDown(false);
@@ -637,7 +641,7 @@ public class PanelArmyGameTests {
                     String diag = "pick=" + OrderFixtures.pick(leader) + " sneak=" + leader.isShiftKeyDown() + " ground=" + leader.onGround() + " mode=" + leader.gameMode.getGameModeForPlayer()
                             + " range=" + leader.isWithinBlockInteractionRange(block, 1.0) + " left=" + LeaderClick.leftArmy(leader);
                     if (GtEvents.LOG.isEmpty()) diag += " hook=" + io.github.noncontextual.playerecho.platform.Hooks.ATTACK_BLOCK.first(l -> l.interact(leader, ctx.getLevel(), InteractionHand.MAIN_HAND, block, net.minecraft.core.Direction.UP), InteractionResult.PASS) + " log=" + GtEvents.LOG;
-                    ctx.assertTrue(OrderFixtures.pick(leader) == null && GtEvents.LOG.size() == 1 && GtEvents.LOG.get(0).startsWith("null order hold"),
+                    ctx.assertTrue(OrderFixtures.pick(leader) == null && GtEvents.LOG.size() == 1 && GtEvents.LOG.get(0).startsWith("null order area"),
                             "left-clicking a block with the token in the off hand picks the point: " + GtEvents.LOG + " " + diag);
                     ctx.assertTrue(!ctx.getLevel().getBlockState(block).isAir(), "the picked block is not broken");
                     GtEvents.LOG.clear();
@@ -651,7 +655,7 @@ public class PanelArmyGameTests {
                     husk.discard();
                     // 选点中信物离手：取消
                     LeaderClick.clear();
-                    LeaderClick.beginPick(leader, "pos", "hold", a.faction, "all", "全部", java.util.List.of());
+                    LeaderClick.beginArea(leader, 4, a.faction, "all", "全部", java.util.List.of());
                     leader.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
                     leader.getInventory().setItem(10, totem);
                     at[0] = tick;
@@ -673,8 +677,8 @@ public class PanelArmyGameTests {
 
     private static String soldier(GameTestHelper ctx, ServerPlayer owner, int squad, LeaderArmy army) {
         ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), true, squad, army), "fixture: staged soldier for " + army.faction);
-        return NullArmy.lastSpawned;
+                TroopFixture.SOLDIER, owner.getUUID(), true, squad, army), "fixture: staged soldier for " + army.faction);
+        return BotSpawning.lastSpawned;
     }
 
     private static com.google.gson.JsonObject batchOf(String army, String state) {
@@ -727,7 +731,7 @@ public class PanelArmyGameTests {
                 }
                 var pa = server.getPlayerList().getPlayerByName(names.get(0));
                 var pb = server.getPlayerList().getPlayerByName(names.get(1));
-                if (pa == null || pb == null || NullArmy.unitOf(pa) == null || NullArmy.unitOf(pb) == null || NullArmy.joining() > 0) {
+                if (pa == null || pb == null || NullArmy.unitOf(pa) == null || NullArmy.unitOf(pb) == null || BotSpawning.joining() > 0) {
                     ctx.assertTrue(tick - at[0] < 300, "fixture: the staged soldiers never came online");
                     return false;
                 }
@@ -783,7 +787,7 @@ public class PanelArmyGameTests {
                             "control: a horn without a tag sends the NULL army's batch: " + allowed + " " + LeaderNotify.pending(leader));
                     // 领一套普通 kit：只留信物，号角不论带不带标记都清掉（generation_1206 G3.2）
                     inv.setItem(20, tagged.copy());
-                    var kit = Kits.builtinEntry(server, "null:soldier", new com.google.gson.JsonObject());
+                    var kit = Kits.builtinEntry(server, "troop:null_soldier.spoke", new com.google.gson.JsonObject());
                     String no = ArmyKits.claim(leader, kit);
                     ctx.assertTrue(no == null, "fixture: the kit was claimed: " + no);
                     ctx.assertTrue(!carriesHorn(leader, id) && !carriesHorn(leader, "null"), "after claiming a kit no horn is kept, tagged or not");
@@ -849,7 +853,7 @@ public class PanelArmyGameTests {
                 ActiveTargets.open(leader, 0);
                 ctx.assertTrue(leader.containerMenu instanceof LeaderChoices, "fixture: a choice box is open");
                 int listed = b.activeTargets.size();
-                GtFixtures.click(leader, 0);
+                GtFixtures.click(leader, GtFixtures.choice(leader, 0));
                 ctx.assertTrue(!(leader.containerMenu instanceof LeaderChoices) && b.activeTargets.size() == listed, "the choice box refuses and closes too");
                 // 另一组：信物被重领作废（档案换了编号，他身上那枚旧的不再有效）
                 inv.setItem(9, second);

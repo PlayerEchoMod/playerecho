@@ -20,7 +20,7 @@ class LeaderCardHabitsTest {
             if (squad.commander() == null) continue;
             String ref = squad.commander().value().bot();
             var a = io.github.noncontextual.playerecho.army.EntryFixtures.preset(ref, null, null, null, 2);
-            var b = io.github.noncontextual.playerecho.army.EntryFixtures.preset(ref, null, "null:soldier", null, 2);
+            var b = io.github.noncontextual.playerecho.army.EntryFixtures.preset(ref, null, "troop:null_soldier.spoke", null, 2);
             assertEquals(a.habits(), b.habits());
             assertEquals(a.prefs(), b.prefs());
             assertEquals(a.actions(), b.actions());
@@ -30,7 +30,7 @@ class LeaderCardHabitsTest {
 
     @Test
     void builtinTemplatesHoldNoLeaderHabits() {
-        for (String id : new String[]{"ashswagg", "clownpierce", "flamefrags", "jamatop", "lettucek", "saparata", "spokeishere", "wemmbu"})
+        for (String id : new String[]{"ashswagg", "clownpierce", "jamatop", "lettucek", "saparata", "spokeishere"})
             assertNotNull(FactionTemplateLoader.builtin(id), id + " parses without leader habits");
     }
 }

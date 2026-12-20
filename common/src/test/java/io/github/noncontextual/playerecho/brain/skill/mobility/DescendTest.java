@@ -448,7 +448,7 @@ class DescendTest {
 
         airMacro[0] = false;
         s.tick++;
-        assertEquals(Descend.Method.WATER, d.rescueChoice(c));
+        assertEquals(Descend.Method.WATER, d.rescueMove.rescueChoice(c));
         d.tick(run, c, out::add);
         assertTrue(d.rescuing());
         assertEquals(Descend.Method.WATER, d.method());
@@ -486,7 +486,7 @@ class DescendTest {
         for (Runnable r : steps) {
             r.run();
             boolean any = false;
-            for (Descend.Method m : Descend.RESCUE) any |= d.rescueUsable(m, c);
+            for (Descend.Method m : Descend.RESCUE) any |= d.rescueMove.rescueUsable(m, c);
             assertEquals(any, io.github.noncontextual.playerecho.brain.core.Situations.carrierSolvable(s), "step " + i);
             i++;
         }
@@ -498,80 +498,280 @@ class DescendTest {
         falling(8);
         Descend d = descend();
         SkillContext c = ctx();
-        for (Descend.Method m : Descend.RESCUE) assertFalse(d.rescueUsable(m, c), m + " with nothing");
-        assertNull(d.rescueChoice(c));
+        for (Descend.Method m : Descend.RESCUE) assertFalse(d.rescueMove.rescueUsable(m, c), m + " with nothing");
+        assertNull(d.rescueMove.rescueChoice(c));
         s.descend.waterNear = new Vec3(3.5, 1, 0.5);
-        assertTrue(d.rescueUsable(Descend.Method.STEER, c));
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.STEER, c));
         s.descend.waterNear = null;
         s.inv.slots.put(ItemIds.WATER_BUCKET, 7);
-        assertTrue(d.rescueUsable(Descend.Method.WATER, c));
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.WATER, c));
         s.descend.waterAllowed = false;
-        assertFalse(d.rescueUsable(Descend.Method.WATER, c), "nether");
+        assertFalse(d.rescueMove.rescueUsable(Descend.Method.WATER, c), "nether");
         s.inv.slots.put("minecraft:hay_block", 3);
-        assertTrue(d.rescueUsable(Descend.Method.BLOCK, c));
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.BLOCK, c));
         s.inv.slots.put(ItemIds.WIND, 6);
-        assertTrue(d.rescueUsable(Descend.Method.WIND, c));
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.WIND, c));
         s.inv.slots.put(ItemIds.ELYTRA, 8);
         s.descend.elytraUsable = true;
-        assertTrue(d.rescueUsable(Descend.Method.ELYTRA, c));
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.ELYTRA, c));
         s.self.pos = new Vec3(0.5, 6, 0.5);
-        assertFalse(d.rescueUsable(Descend.Method.ELYTRA, c), "too low to open");
+        assertFalse(d.rescueMove.rescueUsable(Descend.Method.ELYTRA, c), "too low to open");
         s.self.pos = new Vec3(0.5, 18, 0.5);
         s.inv.slots.put(ItemIds.PEARL, 5);
-        assertTrue(d.rescueUsable(Descend.Method.PEARL, c));
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.PEARL, c));
         s.descend.voidPearl = false;
-        assertFalse(d.rescueUsable(Descend.Method.PEARL, c), "no solved throw that lands before the body");
+        assertFalse(d.rescueMove.rescueUsable(Descend.Method.PEARL, c), "no solved throw that lands before the body");
         s.descend.voidPearl = true;
         // 虚空救命只要扔完还活着（作者 11-20）
         s.self.hp = 9;
-        assertTrue(d.rescueUsable(Descend.Method.PEARL, c), "9 − 5 > 0");
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.PEARL, c), "9 − 5 > 0");
         s.self.hp = 5;
-        assertFalse(d.rescueUsable(Descend.Method.PEARL, c), "5 − 5 = 0: the pearl would kill");
+        assertFalse(d.rescueMove.rescueUsable(Descend.Method.PEARL, c), "5 − 5 = 0: the pearl would kill");
         // 下高处（站着、寻路器想下去）从不选失足专用的两种
         stuck();
-        assertFalse(d.usable(Descend.Method.STEER, c));
-        assertFalse(d.usable(Descend.Method.BLOCK, c));
-        // 只剩一种可用的做法时总是选它（归一后 = 1），权重和为 0 时不选
+        assertFalse(d.rescueMove.usable(Descend.Method.STEER, c));
+        assertFalse(d.rescueMove.usable(Descend.Method.BLOCK, c));
+        // 只剩一种可用的做法时总是选它
         falling(8);
         s.inv.slots.clear();
         s.inv.slots.put(ItemIds.WIND, 6);
         habits.m.put("fallRescue.w.wind", 0.12);
-        assertEquals(Descend.Method.WIND, d.rescueChoice(c));
+        assertEquals(Descend.Method.WIND, d.rescueMove.rescueChoice(c));
+        // 习惯权重 0 不否决唯一能用的救命做法（只在平手时不选它）；要整个关掉用 fallRescue.disabled
         habits.m.put("fallRescue.unit.wind", 0.0);
-        assertNull(d.rescueChoice(c));
+        assertEquals(Descend.Method.WIND, d.rescueMove.rescueChoice(c));
+        habits.m.put("fallRescue.disabled", "wind");
+        assertNull(d.rescueMove.rescueChoice(c));
+        habits.m.remove("fallRescue.disabled");
     }
 
 
-    /** AC-PARAM-6⑪：失足自救、虚空自救的真实入口——同档按权重归一（差 ≤ 4.89 个标准误），异档时低档频率 = 0 */
+    /**
+     * AC-PARAM-6⑪ 改写（design/fall_rescue.md §5）：效用近似平手（差 ≤ fallRescue.band）的做法之间同档按权重归一（差 ≤ 4.89 个标准误），异档时低档频率 = 0。
+     * 风弹带满一组（边际价 < 1 生命点）、档 3 出手时机无误差：水桶、风弹都恒成，差的只是风弹那一件
+     */
     @Test
-    void rescueAndVoidPickTopTierThenWeight() {
+    void nearTieRescuePicksTopTierThenWeight() {
         falling(8);
         s.inv.slots.clear();
         s.inv.slots.put(ItemIds.WATER_BUCKET, 7);
         s.inv.slots.put(ItemIds.WIND, 6);
+        s.inv.counts.put(ItemIds.WIND, 64);
         habits.m.put("fallRescue.w.water", 0.25);
         habits.m.put("fallRescue.w.wind", 0.75);
-        habits.m.put("tier.place", 2.0);
-        habits.m.put("tier.windThrow", 2.0);
+        habits.m.put("tier.place", 3.0);
+        habits.m.put("tier.windThrow", 3.0);
         Descend d = descend();
         SkillContext c = ctx();
         int n = 20_000, water = 0;
-        for (int i = 0; i < n; i++) if (d.rescueChoice(c) == Descend.Method.WATER) water++;
+        for (int i = 0; i < n; i++) if (d.rescueMove.rescueChoice(c) == Descend.Method.WATER) water++;
         System.out.printf(java.util.Locale.ROOT, "AC-PARAM-6⑪ fallRescue water: %.4f vs 0.25, n %d, z %.2f%n", water / (double) n, n, (water / (double) n - 0.25) / Math.sqrt(0.25 * 0.75 / n));
         assertEquals(0.25, water / (double) n, 4.89 * Math.sqrt(0.25 * 0.75 / n));
+        // 档只在近似平手里起作用：band 放到无穷大把两种都留在平手里，再看档
+        habits.m.put("fallRescue.band", 1e9);
+        habits.m.put("tier.place", 2.0);
         habits.m.put("tier.windThrow", 1.0);
-        for (int i = 0; i < 2000; i++) assertEquals(Descend.Method.WATER, d.rescueChoice(c), "风弹档 1 < 水桶档 2");
-        habits.m.put("voidRescue.w.elytra", 0.6);
-        habits.m.put("voidRescue.w.pearl", 0.4);
+        for (int i = 0; i < 2000; i++) assertEquals(Descend.Method.WATER, d.rescueMove.rescueChoice(c), "近似平手里风弹档 1 < 水桶档 2");
+    }
+
+    /** 效用差得多的不进抽签：只有一颗风弹（用掉的边际价 > 1 生命点）时，权重再偏风弹也选水桶 */
+    @Test
+    void costlyRescueLosesOutsideTheBand() {
+        falling(8);
+        s.inv.slots.clear();
+        s.inv.slots.put(ItemIds.WATER_BUCKET, 7);
+        s.inv.slots.put(ItemIds.WIND, 6);
+        s.inv.counts.put(ItemIds.WIND, 1);
+        habits.m.put("fallRescue.w.water", 0.01);
+        habits.m.put("fallRescue.w.wind", 1.0);
+        habits.m.put("tier.place", 3.0);
+        habits.m.put("tier.windThrow", 3.0);
+        Descend d = descend();
+        SkillContext c = ctx();
+        for (int i = 0; i < 2000; i++) assertEquals(Descend.Method.WATER, d.rescueMove.rescueChoice(c));
+    }
+
+    /** 选定的风弹还没扔出去就没了（被打掉 / 冷却）：这次算没成，下一 tick 按此刻能用的换成水桶，不干等着摔 */
+    @Test
+    void staleRescueSwitchesMidFall() {
+        falling(8);
+        s.inv.slots.clear();
+        s.inv.slots.put(ItemIds.WATER_BUCKET, 7);
+        s.inv.slots.put(ItemIds.WIND, 6);
+        s.inv.counts.put(ItemIds.WIND, 64);
+        habits.m.put("fallRescue.w.water", 1e-6);
+        habits.m.put("fallRescue.w.wind", 1.0);
+        habits.m.put("tier.place", 3.0);
+        habits.m.put("tier.windThrow", 3.0);
+        Descend d = descend();
+        SkillRun m = mount(d);
+        SkillContext c = ctx();
+        s.tick = 0;
+        d.tick(m, c, out::add);
+        assertEquals(Descend.Method.WIND, d.method());
+        s.self.itemCooldowns.put(ItemIds.WIND, 10);
+        s.tick = 1;
+        d.tick(m, c, out::add);
+        assertNull(d.method(), "wind no longer usable before the throw: gives it up");
+        s.tick = 2;
+        d.tick(m, c, out::add);
+        assertEquals(Descend.Method.WATER, d.method(), "reselects what still works");
+    }
+
+    /**
+     * 鞘翅救不救得成按本兵的真实耗时，成 = 落地前拉平到 vy &gt; −0.5（原版滑翔摔落清零的线）：
+     * 已穿、离地 8 格、vy −1.6：最快的兵拉不平，不进比较；已穿、离地 12 格、vy −0.5：档 0（离地后等 6–10 tick 才按空格）只有部分机会，档 3 恒成；
+     * 鞘翅在背包、离地 20 格、vy −1、档 3（取物 1 tick、等 1 tick）恒成
+     */
+    @Test
+    void elytraOddsFollowTheBotsOwnTiming() {
+        falling(8);
+        s.inv.slots.clear();
+        s.descend.elytraUsable = true;
+        s.descend.wearingElytra = true;
+        s.self.pos = new Vec3(0.5, 8, 0.5);
+        s.self.vel = new Vec3(0, -1.6, 0);
+        habits.m.put("tier.glide", 0.0);
+        Descend d = descend();
+        SkillContext c = ctx();
+        assertFalse(d.rescueMove.rescueUsable(Descend.Method.ELYTRA, c), "even the fastest bot cannot level off in 8 blocks at −1.6");
+        double fail = RescueUtility.loss(8, 20), sure = RescueUtility.value(1, 0, fail, 20, 0), never = RescueUtility.value(0, 0, fail, 20, 0);
+        s.self.pos = new Vec3(0.5, 12, 0.5);
+        s.self.vel = new Vec3(0, -0.5, 0);
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.ELYTRA, c));
+        double u0 = d.rescueMove.rescueValue(Descend.Method.ELYTRA, c);
+        assertTrue(u0 < sure - 1 && u0 >= never, "tier 0 opens 6–10 ticks after leaving: " + u0);
         habits.m.put("tier.glide", 3.0);
-        habits.m.put("tier.pearlThrow", 3.0);
-        int e = 0;
-        for (int i = 0; i < n; i++) if (Descend.voidPick(c, new boolean[]{true, true}) == 0) e++;
-        System.out.printf(java.util.Locale.ROOT, "AC-PARAM-6⑪ voidRescue elytra: %.4f vs 0.6, n %d, z %.2f%n", e / (double) n, n, (e / (double) n - 0.6) / Math.sqrt(0.24 / n));
-        assertEquals(0.6, e / (double) n, 4.89 * Math.sqrt(0.24 / n));
-        habits.m.put("tier.glide", 2.0);
-        for (int i = 0; i < 2000; i++) assertEquals(1, Descend.voidPick(c, new boolean[]{true, true}));
-        assertEquals(0, Descend.voidPick(c, new boolean[]{true, false}), "珍珠用不了：落到鞘翅");
+        assertEquals(sure, d.rescueMove.rescueValue(Descend.Method.ELYTRA, c), 1e-9);
+        s.descend.wearingElytra = false;
+        s.descend.elytraSlot = 20;
+        s.self.pos = new Vec3(0.5, 20, 0.5);
+        s.self.vel = new Vec3(0, -1, 0);
+        assertTrue(d.rescueMove.rescueUsable(Descend.Method.ELYTRA, c), "fetch + open + level off fit in 20 blocks");
+        assertEquals(sure, d.rescueMove.rescueValue(Descend.Method.ELYTRA, c), 1e-9);
+    }
+
+    /**
+     * 每种减伤方块单独算效用，剩下的伤与 FallModel.damage 同一条公式（12-16 审计的例子）：5 血、无保护、已摔 2 格、离地 34 格、vy −0.6，快捷栏只有干草块和蜘蛛网、档 3——
+     * 干草块落地还要掉 6 血（致死），蜘蛛网 0，放蜘蛛网
+     */
+    @Test
+    void eachClutchBlockIsItsOwnCandidate() {
+        falling(30);
+        s.inv.slots.clear();
+        s.inv.slots.put("minecraft:hay_block", 3);
+        s.inv.slots.put(ItemIds.COBWEB, 4);
+        s.self.hp = 5;
+        s.self.pos = new Vec3(0.5, 34, 0.5);
+        s.self.vel = new Vec3(0, -0.6, 0);
+        s.descend.fallModel = io.github.noncontextual.playerecho.brain.core.FallModel.BARE;
+        s.descend.fallDistance = 36;
+        s.descend.fallDamage = s.descend.fallModel.damage(36);
+        habits.m.put("tier.place", 3.0);
+        assertEquals(6, io.github.noncontextual.playerecho.brain.core.FallRescue.clutchDamage(s.descend, "minecraft:hay_block"), 1e-9);
+        assertEquals(0, io.github.noncontextual.playerecho.brain.core.FallRescue.clutchDamage(s.descend, ItemIds.COBWEB), 1e-9);
+        Descend d = descend();
+        SkillContext c = ctx();
+        assertEquals(Descend.Method.BLOCK, d.rescueMove.rescueChoice(c));
+        assertEquals(ItemIds.COBWEB, d.rescueMove.rescueBlock);
+        // 选了干草块（只有它）、出手前用完了：这次算没成，下一 tick 按此刻能用的重选（不点空的那一格）
+        s.inv.slots.remove(ItemIds.COBWEB);
+        SkillRun m = mount(d);
+        s.tick = 0;
+        d.tick(m, c, out::add);
+        assertEquals(Descend.Method.BLOCK, d.method());
+        s.inv.slots.put(ItemIds.COBWEB, 4);
+        s.inv.slots.remove("minecraft:hay_block");
+        s.tick = 1;
+        d.tick(m, c, out::add);
+        assertNull(d.method(), "the chosen block is gone before placing: gives it up");
+        s.tick = 2;
+        d.tick(m, c, out::add);
+        assertEquals(Descend.Method.BLOCK, d.method());
+        assertEquals(ItemIds.COBWEB, d.rescueMove.rescueBlock);
+    }
+
+    /**
+     * 同一种做法一次次在出手前用不上（风弹冷却来了又走）：这次下落里风弹最多失败 RESCUE_RESELECT_MAX 次，之后不再选它，
+     * 还没试过的水桶照选（上限按做法计，不是整次下落停止自救）
+     */
+    @Test
+    void rescueReselectsAreCappedPerMethod() {
+        falling(8);
+        s.inv.slots.clear();
+        s.inv.slots.put(ItemIds.WIND, 6);
+        s.inv.counts.put(ItemIds.WIND, 64);
+        s.inv.slots.put(ItemIds.WATER_BUCKET, 7);
+        habits.m.put("tier.windThrow", 3.0);
+        habits.m.put("tier.place", 3.0);
+        habits.m.put("fallRescue.w.wind", 1.0);
+        habits.m.put("fallRescue.w.water", 1e-9);
+        Descend d = descend();
+        SkillRun m = mount(d);
+        SkillContext c = ctx();
+        int winds = 0;
+        Descend.Method last = null;
+        for (int t = 0; t < 40 && last != Descend.Method.WATER; t += 2) {
+            s.self.itemCooldowns.remove(ItemIds.WIND);
+            s.tick = t;
+            d.tick(m, c, out::add);
+            last = d.method();
+            if (last == Descend.Method.WIND) winds++;
+            s.self.itemCooldowns.put(ItemIds.WIND, 10);
+            s.tick = t + 1;
+            d.tick(m, c, out::add);
+        }
+        assertEquals(RescueMove.RESCUE_RESELECT_MAX, winds);
+        assertEquals(Descend.Method.WATER, last, "the untried water bucket is still picked");
+    }
+
+    /**
+     * design/fall_rescue.md §5 让位：鞘翅 / 风弹照样进效用比较；选中风弹且宿主挂了空中恢复（它有风弹）时不自己扔，等空中恢复接手（airCall = WIND）；
+     * 它做不了（airAnswer false）这次下落不再选风弹，按此刻重选；它一直不接，过 AIR_HANDOFF tick 自己扔
+     */
+    @Test
+    void windChosenByUtilityIsHandedToAirRecovery() {
+        falling(8);
+        s.inv.slots.clear();
+        s.inv.slots.put(ItemIds.WIND, 6);
+        s.inv.counts.put(ItemIds.WIND, 64);
+        s.inv.slots.put(ItemIds.WATER_BUCKET, 7);
+        s.mace.wind = 6;
+        habits.m.put("tier.windThrow", 3.0);
+        habits.m.put("tier.place", 3.0);
+        habits.m.put("fallRescue.w.wind", 1.0);
+        habits.m.put("fallRescue.w.water", 1e-9);
+        Descend d = descend().rescueYieldsToAirRecovery(q -> true);
+        SkillRun m = mount(d);
+        SkillContext c = ctx();
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.flight.Recovery.Method.NONE, d.rescueMove.airCall(s), "deciding: air recovery waits");
+        s.tick = 0;
+        d.tick(m, c, out::add);
+        assertNull(d.method());
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.flight.Recovery.Method.WIND, d.rescueMove.airCall(s));
+        d.rescueMove.airAnswer(s, false);
+        s.tick = 1;
+        d.tick(m, c, out::add);
+        assertEquals(Descend.Method.WATER, d.method(), "air recovery could not: reselect without wind");
+        // 一直不接：自己扔
+        falling(8);
+        Descend d2 = descend().rescueYieldsToAirRecovery(q -> true);
+        SkillRun m2 = mount(d2);
+        for (int t = 10; t <= 10 + RescueMove.AIR_HANDOFF; t++) {
+            s.tick = t;
+            d2.tick(m2, c, out::add);
+            assertNull(d2.method());
+        }
+        s.tick = 11 + RescueMove.AIR_HANDOFF;
+        d2.tick(m2, c, out::add);
+        assertEquals(Descend.Method.WIND, d2.method());
+    }
+
+    /** 近似平手的边界：差正好 band 的留下，差多一点的去掉 */
+    @Test
+    void nearBestBoundary() {
+        boolean[] keep = RescueUtility.nearBest(new double[]{-5, -6, -6.000001}, new boolean[]{true, true, true}, 1);
+        assertArrayEquals(new boolean[]{true, true, false}, keep);
     }
 
     /** 失足珍珠跟着探针的解走 n tick（档 3：此刻视角扔得上 = now）；返回扔出的次数 */

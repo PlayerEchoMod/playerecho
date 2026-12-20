@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "dataVersion": 2,
+  "bots": {"format": 1, "nextNo": 3, "rows": [
+    {"no": 1, "name": "Pool wraith", "naming": "preset:pool", "kit": "preset:troop:null_wraith.spoke", "skin": "preset:account", "style": "preset:troop:null_wraith", "proficiency": "preset:troop:null_wraith"},
+    {"no": 2, "name": "Own rule", "naming": "custom:1", "kit": "preset:troop:null_soldier.spoke", "skin": "preset:vanilla", "style": "preset:troop:null_soldier", "proficiency": "preset:troop:null_soldier"}
+  ]},
+  "nameRules": {"format": 1, "nextNo": 2, "rows": [
+    {"no": 1, "name": "Wraith names", "rule": {"gen": "pool", "names": "@wraith"}}
+  ]}
+}

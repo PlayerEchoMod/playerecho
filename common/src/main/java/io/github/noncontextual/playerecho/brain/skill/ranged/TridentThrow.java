@@ -28,12 +28,10 @@ public final class TridentThrow implements FightStyle {
     @Override public double preference(HabitView habit) {
         return habit.num("style.trident", tiers.at(Math.max(1, tier(habit))).need("weight"));
     }
-    @Override public Range effectiveRange(SkillContext c) {
+    public Range effectiveRange(SkillContext c) {
         ProfParams p = data(c);
         return new Range(p.need("minRange"), p.need("maxRange"));
     }
-    @Override public boolean countsForNear() { return false; }
-    @Override public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
     @Override public boolean holdsSelection(SkillContext c) { return began != Long.MIN_VALUE; }
     @Override public boolean ready(SkillContext c) {
         if (began != Long.MIN_VALUE) return true;

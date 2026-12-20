@@ -35,6 +35,13 @@ class DirectFlightEscapeTest {
         f.s.mace.headroom = 2; assertFalse(skill.ready(f.ctx)); f.s.mace.headroom = 30;
         assertFalse(new DirectFlightEscape(f.tiers, (a, b) -> false).ready(f.ctx));
     }
+    /** 穿上鞘翅到飞起来之间不换主意：换了就是站在地上没有胸甲 */
+    @Test void theTakeoffIsCommittedUntilTheBodyGlidesOrTheWindowEnds() {
+        f.s.tick = 100; skill.start(f.ctx);
+        f.s.tick = 101; f.s.mace.wearingElytra = true; assertTrue(skill.commitment(f.ctx) > 0);
+        f.s.self.gliding = true; assertEquals(0, skill.commitment(f.ctx));
+        f.s.self.gliding = false; f.s.tick = 131; assertEquals(0, skill.commitment(f.ctx), "a takeoff that never leaves the ground is given up");
+    }
     @Test void equipAndActualTakeoffUseTheNativeReleasedGapBeforeTheNextWingEdge() {
         assertTrue(flight.beginFlight(f.ctx)); tick(0); assertTrue(click(2)); assertFalse(jump());
         tick(4); assertFalse(jump(), "a requested armor use is not an equipment confirmation");

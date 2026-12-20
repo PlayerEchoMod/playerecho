@@ -58,8 +58,8 @@ final class SideRoute {
         if (worker == null || !WorldScope.same(worker, p)) return null;
         int ax=Moves.unpackX(claim.at()),az=Moves.unpackZ(claim.at()),fx=Moves.unpackX(claim.feet()),fz=Moves.unpackZ(claim.feet());
         var approach = BridgeQueue.approachColumns(path,entrance,hit);
-        var grid = new McBlockGrid(p,AllyBlocks.guard(host, p,pos->host.protectsBlock(p.level(),pos),now,"nav:keepAlly:plan"),io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p))
-                .jumpRule(Navigator.fallModel(p),rule,p.getHealth(),false,Navigator.totem(p))
+        var grid = new McBlockGrid(p,AllyBlocks.guard(host, p,pos->host.protectsBlock(p.level(),pos),now,"nav:keepAlly:plan"),io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p))
+                .jumpRule(DescendWish.fallModel(p),rule,p.getHealth(),false,DescendWish.totem(p))
                 .reservedColumns(col->{int x=(int)(col >> 32),z=(int)col;return approach.contains(col) || Math.abs(x-ax)<=2&&Math.abs(z-az)<=2 || Math.abs(x-fx)<=2&&Math.abs(z-fz)<=2;});
         long start = Navigator.start(grid,p);
         return new Start(grid, Moves.unpackX(start), Moves.unpackY(start), Moves.unpackZ(start), claim);
@@ -95,7 +95,7 @@ final class SideRoute {
         int fx=Moves.unpackX(feet),fy=Moves.unpackY(feet),fz=Moves.unpackZ(feet);
         var joined = sideSearch.status() == PathSearch.Status.FOUND && Moves.standable(grid,fx,fy,fz)
                 ? sideSearch.path().from(fx,fy,fz) : null;
-        if (joined != null && p.getDeltaMovement().y >= -0.1 && sideSearch.used() <= io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)
+        if (joined != null && p.getDeltaMovement().y >= -0.1 && sideSearch.used() <= io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)
                 && (sideSearch.used() == 0 || editOk && host.placeAllowed(p))) {
             plan.adopt(joined, PlanState.Source.SIDE, sideSearch.goal(), want, now);
             queue.sideAdopted();

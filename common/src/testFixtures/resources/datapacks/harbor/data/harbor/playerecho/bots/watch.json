@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "码头巡卫",
+  "naming": "preset:alnum",
+  "kit": {
+    "start": "main",
+    "symbols": {
+      "main": [
+        {"w": 3, "seq": [{"kit": "preset:troop:null_soldier.spoke"}]},
+        {"w": 1, "seq": [{"kit": "preset:troop:null_general.spoke"}]}
+      ]
+    }
+  },
+  "skin": "preset:null",
+  "playerecho:": {"style": "harbor:patrol", "proficiency": "harbor:trained"}
+}

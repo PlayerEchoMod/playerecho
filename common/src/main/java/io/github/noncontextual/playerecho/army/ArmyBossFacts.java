@@ -25,10 +25,10 @@ public record ArmyBossFacts(Predicate<LeaderArmy> leads,
                             Consumer<ServerPlayer> refillTotem,
                             BiConsumer<ServerPlayer, ItemStack> poppedTotem,
                             Consumer<LeaderArmy> cancelStaging,
-                            Predicate<UUID> soloSummon) {
+                            Consumer<LeaderArmy> voided) {
     private static ArmyBossFacts current = new ArmyBossFacts(a -> false, id -> false, f -> false,
             () -> false, (a, f) -> false, (a, e) -> false, (a, dig) -> true, (a, id) -> false,
-            a -> null, id -> {}, p -> {}, (p, stack) -> {}, a -> {}, id -> false);
+            a -> null, id -> {}, p -> {}, (p, stack) -> {}, a -> {}, a -> {});
 
     public static void install(ArmyBossFacts facts) {
         current = facts;

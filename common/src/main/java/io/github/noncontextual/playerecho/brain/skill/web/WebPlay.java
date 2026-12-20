@@ -13,8 +13,6 @@ import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -22,7 +20,6 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
 import io.github.noncontextual.playerecho.brain.skill.TierLerp;
 import io.github.noncontextual.playerecho.brain.skill.TierTable;
 
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -95,38 +92,13 @@ public final class WebPlay implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         return new SkillRun(this, null, Band.ESCAPE, c.regOrder, c.snap.tick, null);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 在放网（瞄准 / 切回原格）：宿主据此每 tick 决策 */

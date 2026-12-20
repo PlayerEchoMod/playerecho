@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "label": "Cindercrest",
+  "labelEn": "Cindercrest",
+  "status": "Cindercrest 阵营（首领 Saparata，副首领 ShoeBilly_；wiki + 作者 11-24：呼唤号角高空空降 + 普通缓降，有鞘翅者不给缓降）",
+  "roster": [
+    "soldier",
+    "captain"
+  ],
+  "abilities": [],
+  "_abilities": "Cindercrest 只有呼唤号角高空空降，没有凋零轨道炮、滞留图腾、光效、音效",
+  "eras": {
+    "saparata": {
+      "label": "Saparata",
+      "leaderKits": ["cinder:Saparata"],
+      "defaults": {"soldier": "preset:cinder:soldier", "captain": "preset:cinder:captain"}, "roster": {
+        "soldier": "cinder:soldier",
+        "captain": "cinder:captain"
+      },
+      "persons": [
+        "person:ShoeBilly_"
+      ],
+      "features": [
+        "horn"
+      ]
+    }
+  },
+  "deploy": {
+    "horn": {
+      "variant": "call",
+      "label": "呼唤号角",
+      "instrument": "minecraft:call_goat_horn",
+      "sites": {
+        "spacing": 6,
+        "rings": 3
+      },
+      "invisibilityTicks": 200,
+      "reveal": "auto",
+      "call": false,
+      "dropHeight": 32,
+      "slowFallTicks": 260,
+      "_doc": "呼唤号角（作者 11-24：「类似 law 但是高空 + 普通缓降效果，注意 shoebilly 不用缓降，有鞘翅他」）。高空 32 格投放，无鞘翅者给普通缓降（260 tick = 13 秒），有鞘翅者（ShoeBilly_ / captain）不给缓降直接切空战"
+    }
+  },
+  "pyramid": {
+    "1": 0.55,
+    "2": 0.35,
+    "3": 0.1
+  },
+  "floor": 1,
+  "skills": null,
+  "habits": {
+    "shield": {
+      "preRaiseDistance": 4.5,
+      "faceDot": 0.5
+    },
+    "strafe": {
+      "reversalTicks": [
+        8,
+        20
+      ]
+    },
+    "heal": {
+      "gapDistance": 0
+    },
+    "select": {
+      "cutFrac": 0.0,
+      "commitment": 0.0,
+      "failCooldown": 0
+    }
+  },
+  "prefs": {
+    "escape": {
+      "w": {}
+    },
+    "heal": {
+      "w": {
+        "eat:heal": 1.0
+      }
+    }
+  },
+  "persons": {
+    "ShoeBilly_": {
+      "name": "ShoeBilly_",
+      "profile": {"faction": "cinder", "rank": "captain"},
+      "kit": "person:ShoeBilly_",
+      "status": "Cindercrest 副首领（2nd in Command）：wiki 顶级鞘翅重锤战力，走 captain 的重锤空战大脑"
+    }
+  },
+  "token": {
+    "item": {
+      "id": "minecraft:shield",
+      "name": "",
+      "banner": {
+        "base": "black",
+        "patterns": [
+          {
+            "pattern": "minecraft:flower",
+            "color": "orange"
+          },
+          {
+            "pattern": "minecraft:mojang",
+            "color": "yellow"
+          },
+          {
+            "pattern": "minecraft:rhombus",
+            "color": "black"
+          },
+          {
+            "pattern": "minecraft:gradient_up",
+            "color": "red"
+          },
+          {
+            "pattern": "minecraft:triangle_bottom",
+            "color": "yellow"
+          },
+          {
+            "pattern": "minecraft:triangles_bottom",
+            "color": "red"
+          }
+        ]
+      },
+      "enchantments": {
+        "minecraft:unbreaking": 3,
+        "minecraft:mending": 1
+      },
+      "strip": [],
+      "glint": null,
+      "rarity": null,
+      "unbreakable": true,
+      "lore": [
+        "主手 潜行 + 右键 首领面板",
+        "主手潜行 + 右键己方 Bot 查看信息",
+        "左键 执行已选命令"
+      ]
+    },
+    "open": "sneakUse",
+    "voidOnPop": false,
+    "onLeaderDeath": "drop",
+    "_doc": "信物 = Cindercrest 火焰旗帜盾（同 cinder:Saparata 副手旗帜盾图案、耐久 III + 经验修补、不会坏）"
+  },
+  "ranks": {
+    "soldier": {
+      "iconStack": "minecraft:shield[minecraft:base_color=\"black\",minecraft:banner_patterns=[{pattern:\"minecraft:flower\",color:\"orange\"},{pattern:\"minecraft:mojang\",color:\"yellow\"},{pattern:\"minecraft:rhombus\",color:\"black\"},{pattern:\"minecraft:gradient_up\",color:\"red\"},{pattern:\"minecraft:triangle_bottom\",color:\"yellow\"},{pattern:\"minecraft:triangles_bottom\",color:\"red\"}]]",
+      "label": "Cindercrest 士兵",
+      "naming": "smp",
+      "status": "Cindercrest 满编下界合金重装步兵（剑盾）"
+    },
+    "captain": {
+      "iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={protection:4,unbreaking:3,mending:1},minecraft:trim={pattern:\"minecraft:dune\",material:\"minecraft:redstone\"}]",
+      "habits": {"drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.3, "sigma": 0.5, "lo": 0, "hi": 1.5}}}},
+      "label": "Cindercrest 队长",
+      "naming": "smp",
+      "vanguard": true,
+      "tierAll": 0,
+      "tier": {
+        "maceSmash": {
+          "add": 1
+        },
+        "windThrow": {
+          "add": 1
+        },
+        "glide": {
+          "add": 1
+        },
+        "firework": {
+          "add": 1
+        },
+        "armorSwap": {
+          "add": 1
+        },
+        "quickSwap": {
+          "add": 1
+        },
+        "pearlThrow": {
+          "add": 1
+        },
+        "spearStab": {
+          "add": 1
+        },
+        "axeBreak": {
+          "add": 1
+        },
+        "maceDefence": {
+          "add": 1
+        }
+      },
+      "prefs": {
+        "maceOpener": {
+          "mul": {
+            "ground": 0.2
+          }
+        }
+      },
+      "status": "Cindercrest 队长（重锤 + 鞘翅 + 下界合金剑，带队先锋；ShoeBilly_ 也解析到这一行）"
+    }
+  }
+}

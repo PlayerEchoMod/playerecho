@@ -27,14 +27,14 @@ import java.util.function.Predicate;
  * 数据来源：scratchpad pvp_tier_kits.md 各 MCTiers 节（1b–7b），附魔等级取 HelixCraft；UHC 金头 ×2 → 附魔金苹果 ×2，重锤潜影盒补足力量 / 迅捷各到 24（作者 11-05）
  */
 public class TierKitGameTests {
-    static final List<String> IDS = List.of("tier:mace", "tier:smp", "tier:nethop", "tier:pot", "tier:sword", "tier:axe", "tier:uhc");
+    static final List<String> IDS = List.of("mctiers:mace.standard", "mctiers:smp.standard", "mctiers:nethop.standard", "mctiers:pot.standard", "mctiers:sword.standard", "mctiers:axe.standard", "mctiers:uhc.standard");
 
     @GameTest(environment = "fakesoldiers-gametest:ac_kits", structure = "fakesoldiers-gametest:tower", maxTicks = 20)
     public void ac_tier_kits(GameTestHelper ctx) {
         MinecraftServer server = ctx.getLevel().getServer();
         List<String> all = Kits.allBuiltinIds();
         ctx.assertTrue(all.stream().filter(Kits::isTier).toList().equals(IDS), "the seven tier kit ids retain their order");
-        ctx.assertTrue(all.indexOf(IDS.get(0)) > all.indexOf(Kits.JAMATO_IDS.get(Kits.JAMATO_IDS.size() - 1)), "tier kits should come after the JamatoP troops");
+        ctx.assertTrue(all.indexOf(IDS.get(0)) > all.indexOf("troop:null_commander.jamato"), "tier kits should come after the JamatoP troops");
         List<Kits.Kit> kits = Kits.list(server);
         List<String> names = new ArrayList<>();
         for (String id : IDS) {
@@ -62,7 +62,7 @@ public class TierKitGameTests {
         }
 
         // 1b 重锤
-        List<ItemStack> m = Kits.builtinDefault(server, "tier:mace");
+        List<ItemStack> m = Kits.builtinDefault(server, "mctiers:mace.standard");
         expect(ctx, "mace sword", m, s -> s.is(Items.NETHERITE_SWORD) && lvl(ench, s, Enchantments.SHARPNESS) == 5 && lvl(ench, s, Enchantments.UNBREAKING) == 3, 1);
         expect(ctx, "mace axe", m, s -> s.is(Items.NETHERITE_AXE) && lvl(ench, s, Enchantments.SHARPNESS) == 5, 1);
         expect(ctx, "mace breach", m, s -> s.is(Items.MACE) && lvl(ench, s, Enchantments.BREACH) == 4 && lvl(ench, s, Enchantments.UNBREAKING) == 3, 1);
@@ -89,7 +89,7 @@ public class TierKitGameTests {
         ctx.assertTrue(used(m) == 36, "mace main slots " + used(m));
 
         // 2b SMP
-        List<ItemStack> s2 = Kits.builtinDefault(server, "tier:smp");
+        List<ItemStack> s2 = Kits.builtinDefault(server, "mctiers:smp.standard");
         expect(ctx, "smp swords", s2, s -> s.is(Items.NETHERITE_SWORD) && lvl(ench, s, Enchantments.SHARPNESS) == 5 && lvl(ench, s, Enchantments.FIRE_ASPECT) == 2
                 && lvl(ench, s, Enchantments.SWEEPING_EDGE) == 3, 2);
         expect(ctx, "smp knockback sword", s2, s -> s.is(Items.NETHERITE_SWORD) && lvl(ench, s, Enchantments.KNOCKBACK) == 1, 1);
@@ -108,7 +108,7 @@ public class TierKitGameTests {
                 && lvl(ench, s2.get(39), Enchantments.DEPTH_STRIDER) == 3 && lvl(ench, s2.get(39), Enchantments.MENDING) == 1, "smp boots " + s2.get(39));
 
         // 3b 下界合金药水（NethOP）
-        List<ItemStack> n = Kits.builtinDefault(server, "tier:nethop");
+        List<ItemStack> n = Kits.builtinDefault(server, "mctiers:nethop.standard");
         expect(ctx, "nethop sword", n, s -> s.is(Items.NETHERITE_SWORD) && lvl(ench, s, Enchantments.SHARPNESS) == 5 && lvl(ench, s, Enchantments.FIRE_ASPECT) == 0, 1);
         expect(ctx, "nethop healing", n, splash(Potions.STRONG_HEALING), 22);
         expect(ctx, "nethop strength", n, splash(Potions.STRONG_STRENGTH), 5);
@@ -120,7 +120,7 @@ public class TierKitGameTests {
             ctx.assertTrue(lvl(ench, n.get(i), Enchantments.PROTECTION) == 4 && lvl(ench, n.get(i), Enchantments.MENDING) == 1 && itemId(n.get(i)).startsWith("minecraft:netherite_"), "nethop armor " + n.get(i));
 
         // 4b 药水（Pot）
-        List<ItemStack> p = Kits.builtinDefault(server, "tier:pot");
+        List<ItemStack> p = Kits.builtinDefault(server, "mctiers:pot.standard");
         expect(ctx, "pot sword", p, s -> s.is(Items.DIAMOND_SWORD) && lvl(ench, s, Enchantments.SHARPNESS) == 5, 1);
         expect(ctx, "pot healing", p, splash(Potions.STRONG_HEALING), 26);
         expect(ctx, "pot strength", p, splash(Potions.STRONG_STRENGTH), 3);
@@ -133,14 +133,14 @@ public class TierKitGameTests {
             ctx.assertTrue(lvl(ench, p.get(i), Enchantments.PROTECTION) == 4 && itemId(p.get(i)).startsWith("minecraft:diamond_"), "pot armor " + p.get(i));
 
         // 5b 剑：报告表里剑只有耐久 III、护腿与靴子保护 III（HelixCraft 单一读数，照写）
-        List<ItemStack> sw = Kits.builtinDefault(server, "tier:sword");
+        List<ItemStack> sw = Kits.builtinDefault(server, "mctiers:sword.standard");
         ctx.assertTrue(nonEmpty(sw) == 5 && sw.get(0).is(Items.DIAMOND_SWORD) && lvl(ench, sw.get(0), Enchantments.UNBREAKING) == 3
                 && lvl(ench, sw.get(0), Enchantments.SHARPNESS) == 0, "sword kit " + sw);
         ctx.assertTrue(lvl(ench, sw.get(36), Enchantments.PROTECTION) == 4 && lvl(ench, sw.get(37), Enchantments.PROTECTION) == 4
                 && lvl(ench, sw.get(38), Enchantments.PROTECTION) == 3 && lvl(ench, sw.get(39), Enchantments.PROTECTION) == 3, "sword armor " + sw.subList(36, 40));
 
         // 6b 斧：全部无附魔
-        List<ItemStack> ax = Kits.builtinDefault(server, "tier:axe");
+        List<ItemStack> ax = Kits.builtinDefault(server, "mctiers:axe.standard");
         ctx.assertTrue(nonEmpty(ax) == 10, "axe kit has " + nonEmpty(ax) + " stacks");
         for (Item want : List.of(Items.DIAMOND_AXE, Items.DIAMOND_SWORD, Items.CROSSBOW, Items.BOW, Items.SHIELD, Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS))
             expect(ctx, "axe " + want, ax, s -> s.is(want), 1);
@@ -148,7 +148,7 @@ public class TierKitGameTests {
         for (ItemStack s : ax) ctx.assertTrue(s.getEnchantments().isEmpty(), "axe kit item enchanted: " + s);
 
         // 7b UHC
-        List<ItemStack> u = Kits.builtinDefault(server, "tier:uhc");
+        List<ItemStack> u = Kits.builtinDefault(server, "mctiers:uhc.standard");
         expect(ctx, "uhc sword", u, s -> s.is(Items.DIAMOND_SWORD) && lvl(ench, s, Enchantments.SHARPNESS) == 3, 1);
         expect(ctx, "uhc axe", u, s -> s.is(Items.DIAMOND_AXE) && lvl(ench, s, Enchantments.EFFICIENCY) == 3, 1);
         expect(ctx, "uhc pickaxe", u, s -> s.is(Items.DIAMOND_PICKAXE) && lvl(ench, s, Enchantments.EFFICIENCY) == 3, 1);

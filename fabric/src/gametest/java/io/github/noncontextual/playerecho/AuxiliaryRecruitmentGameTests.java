@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import net.minecraft.core.UUIDUtil;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.Positions;
@@ -12,12 +14,13 @@ import io.github.noncontextual.playerecho.army.Auxiliaries;
 import io.github.noncontextual.playerecho.army.BotProfiles;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.SquadPersons;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeStore;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.netty.buffer.Unpooled;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,10 +40,10 @@ import net.minecraft.world.phys.Vec3;
 
 public class AuxiliaryRecruitmentGameTests {
 
-    // B 站 12-12：选 Swight 的另一时期的 Bot 生成后，出兵范围里要有他那一队、出兵要放他走
+    // B 站 12-12：选 Swight 的另一套（BanditCart）Bot 生成后，出兵范围里要有他那一队、出兵要放他走
     @GameTest(environment="fakesoldiers-gametest:ac_auxiliary_era_deploy",structure="fakesoldiers-gametest:arena",maxTicks=200)
     public void otherEraAuxiliaryIsDeployable(GameTestHelper ctx) {
-        var spec = Auxiliaries.byBot("preset:person:Swight.swightbanditcart");
+        var spec = Auxiliaries.byBot("preset:person:Swight.banditcart");
         var server = ctx.getLevel().getServer();
         var army = LeaderArmy.nul();
         LeaderPanelGameTests.run(ctx, "gt_aux_era_deploy", (leader, tick) -> {
@@ -53,12 +56,13 @@ public class AuxiliaryRecruitmentGameTests {
             var bot = BotProfiles.online(server, spec.name());
             if (bot == null || bot.tickCount < 3) return false;
             var unit = NullArmy.unitOf(bot);
-            ctx.assertTrue(unit != null && unit.spec.placement().matches(Positions.auxiliary(spec.bot()), spec.bot(), leader.getUUID())
-                    && unit.rank == NullArmy.Rank.COMMANDER, "the selected Swight Bot has its own auxiliary treatment");
+            // 外援待遇（借 NULL 指挥官那行兵种）已取消（ontology §1.3、§3）：只核这名兵就是所选的 Swight Bot，不是兵种
+            ctx.assertTrue(unit != null && unit.spec.placement().matches(Positions.auxiliary(spec.bot()), spec.bot(), leader.getUUID(), false)
+                    && TroopFixture.of(unit) == null, "the selected Swight Bot spawns as itself, not as a troop: " + (unit == null ? null : unit.spec));
             int pool = Squad.auxiliaryPool(spec.name());
             var pickable = io.github.noncontextual.playerecho.ui.SquadPanel.list(army, SquadOps.roster(army));
             ctx.assertTrue(army.squadOf("swight") == pool && pickable.contains(pool), "the deploy-scope picker lists Swight's squad " + pool + ": " + pickable + " member at " + army.squadOf("swight"));
-            ctx.assertTrue(io.github.noncontextual.playerecho.deploy.StrikeJob.eligible(bot, army, Set.of(pool)),
+            ctx.assertTrue(io.github.noncontextual.playerecho.deploy.GateDeploy.eligible(bot, army, Set.of(pool)),
                     "a gate deploying only that squad takes Swight: tag " + bot.getTags() + " refusal " + NullArmy.unitRefusal(NullArmy.unitOf(bot)));
             return true;
         });
@@ -67,30 +71,31 @@ public class AuxiliaryRecruitmentGameTests {
     // B 站 12-12 截图（AUXUUID1212）：名字缓存里有真人 UUID 的外援从生成页生成，出兵范围的选编队页没有他那一队
     @GameTest(environment="fakesoldiers-gametest:ac_auxiliary_generate_deploy",structure="fakesoldiers-gametest:arena",maxTicks=200)
     public void generatedAuxiliaryIsOffered(GameTestHelper ctx) {
-        var spec = Auxiliaries.byBot("preset:person:Swight.swightdiamondkit");
+        var spec = Auxiliaries.byBot("preset:person:Swight.diamondkit");
         var server = ctx.getLevel().getServer();
         LeaderPanelGameTests.run(ctx, "gt_aux_gen_deploy", (leader, tick) -> {
             var army = StrikePanel.army(leader);
             if (tick < 3) return false;
             if (tick == 3) {
-                army.setEra("spoke");
+                army.setPreset("spokeishere");
                 server.services().nameToIdCache().add(new net.minecraft.server.players.NameAndId(java.util.UUID.fromString("ebd7af32-759e-41e2-b227-9eeb8576d609"), spec.name()));
                 var s = NullStrike.settings(leader, army);
                 s.clearGeneration();
                 s.toggle(Positions.auxiliary(spec.bot()), true);
                 String said = io.github.noncontextual.playerecho.army.GenerationDraft.stageNew(leader, s, s, army).text();
-                ctx.assertTrue(said.contains("已生成 1 名"), "the generation page stages Swight: " + said + " era " + army.era().id());
+                ctx.assertTrue(said.contains("已生成 1 名"), "the generation page stages Swight: " + said + " leader " + army.preset().id());
                 return false;
             }
             var bot = BotProfiles.online(server, spec.name());
             if (bot == null || bot.tickCount < 3) return false;
             var unit = NullArmy.unitOf(bot);
-            ctx.assertTrue(unit != null && unit.spec.placement().matches(Positions.auxiliary(spec.bot()), spec.bot(), leader.getUUID())
-                    && unit.rank == NullArmy.Rank.COMMANDER, "the selected Swight Bot has its own auxiliary treatment");
+            // 外援待遇（借 NULL 指挥官那行兵种）已取消（ontology §1.3、§3）：只核这名兵就是所选的 Swight Bot，不是兵种
+            ctx.assertTrue(unit != null && unit.spec.placement().matches(Positions.auxiliary(spec.bot()), spec.bot(), leader.getUUID(), false)
+                    && TroopFixture.of(unit) == null, "the selected Swight Bot spawns as itself, not as a troop: " + (unit == null ? null : unit.spec));
             int pool = Squad.auxiliaryPool(spec.name());
             var pickable = io.github.noncontextual.playerecho.ui.SquadPanel.list(army, SquadOps.roster(army));
             ctx.assertTrue(pickable.contains(pool), "the deploy-scope picker lists Swight's squad " + pool + ": " + pickable + " members " + army.squadOf("swight")
-                    + " unit army " + LeaderArmy.ofUnit(NullArmy.unitOf(bot)).faction + " panel army " + army.faction + " era " + army.era().id());
+                    + " unit army " + LeaderArmy.ofUnit(NullArmy.unitOf(bot)).faction + " panel army " + army.faction + " leader " + army.preset().id());
             return true;
         });
     }
@@ -98,7 +103,7 @@ public class AuxiliaryRecruitmentGameTests {
     // AG1128 R12
     @GameTest(environment="fakesoldiers-gametest:ac_auxiliary_profile_alias",structure="fakesoldiers-gametest:arena",maxTicks=150)
     public void longAuxiliaryNameEncodes(GameTestHelper ctx) {
-        var spec = Auxiliaries.byBot("preset:person:spongsandwillsion");
+        var spec = Auxiliaries.byBot("preset:person:spongsandwillsion.base");
         var world = ctx.getLevel();
         var server = world.getServer();
         var army = LeaderArmy.nul();
@@ -125,7 +130,7 @@ public class AuxiliaryRecruitmentGameTests {
                         "the initializing packet carries the alias and the original display name");
 
                 buf.clear();
-                var head = Kits.builtinIcon(server, spec.kit());
+                var head = KitIcons.builtinIcon(server, spec.kit());
                 var contents = new ClientboundContainerSetContentPacket(1, 0, List.of(head), ItemStack.EMPTY);
                 ClientboundContainerSetContentPacket.STREAM_CODEC.encode(buf, contents);
                 var profile = ClientboundContainerSetContentPacket.STREAM_CODEC.decode(buf).items().getFirst().get(DataComponents.PROFILE);
@@ -144,22 +149,22 @@ public class AuxiliaryRecruitmentGameTests {
             var army=LeaderArmy.nul();
             var other=LeaderArmy.of("law");
             var choices=Auxiliaries.choices();
-            var spec=choices.stream().filter(s -> s.bot().equals("preset:person:Marlowww")).findFirst().orElseThrow();
-            var imported=choices.stream().filter(s -> s.bot().equals("preset:person:truoriginal")).findFirst().orElseThrow();
+            var spec=choices.stream().filter(s -> s.bot().equals("preset:person:Marlowww.mafia")).findFirst().orElseThrow();
+            var imported=choices.stream().filter(s -> s.bot().equals("preset:person:truoriginal.base")).findFirst().orElseThrow();
             var expected=Set.of(spec.bot(),imported.bot());
             // 账号槽单列，外援页按 Bot 引用选择。
-            var shown=choices.stream().filter(s -> Auxiliaries.visible(s, army.era())).toList();
+            var shown=choices.stream().filter(s -> Auxiliaries.visible(s, army.preset())).toList();
             int specSlot=shown.indexOf(spec);
-            ctx.assertTrue(specSlot>=0 && specSlot<PanelClick.LIST,"the first auxiliary is on page one");
+            ctx.assertTrue(specSlot>=0,"the auxiliary is listed");
             String key=spec.name().toLowerCase(Locale.ROOT);
             if(tick==0) {
                 ctx.assertTrue(choices.stream().map(s -> Squad.auxiliaryPool(s.name())).distinct().count() == choices.stream().map(s -> s.name().toLowerCase(Locale.ROOT)).distinct().count()
                         && choices.stream().allMatch(s -> Squad.isAuxiliaryPool(Squad.auxiliaryPool(s.name()))),
                         "all eligible accounts have independent persisted squad slots");
                 var online=choices.stream().filter(s -> s.name().equals("Boosfer")).findFirst().orElseThrow();
-                ctx.assertTrue(NullArmy.personRefusal(server,online,army)!=null,"online player already reserves the account");
-                ctx.assertTrue(choices.stream().anyMatch(s->s.bot().equals("preset:person:JamatoP")),"the leader is a catalog Bot");
-                ctx.assertTrue(shown.stream().anyMatch(s->s.bot().equals("preset:person:SpokeIsHere"))
+                ctx.assertTrue(BotSpawning.personRefusal(server,online,army)!=null,"online player already reserves the account");
+                ctx.assertTrue(choices.stream().anyMatch(s->s.bot().equals("preset:person:JamatoP.null_leader")),"the leader is a catalog Bot");
+                ctx.assertTrue(shown.stream().anyMatch(s->s.bot().equals("preset:person:SpokeIsHere.null_leader"))
                         && shown.stream().noneMatch(s->SquadPersons.byName(s.name())!=null),"the roster has its own rows");
                 StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
                 GtFixtures.click(leader, 8);
@@ -185,18 +190,19 @@ public class AuxiliaryRecruitmentGameTests {
                 GtFixtures.click(leader, PanelClick.CONFIRM);
                 ctx.assertTrue(Auxiliaries.selected(NullStrike.settings(leader,army)).isEmpty(), "subpage confirm changes only its parent draft");
                 GtFixtures.click(leader, 8);
-                ctx.assertTrue(leader.containerMenu.getSlot(specSlot).getItem().getHoverName().getString().contains("✔"),
+                for(int page=0;page<specSlot/PanelClick.GRID;page++) GtFixtures.click(leader,PanelClick.NEXT);
+                ctx.assertTrue(leader.containerMenu.getSlot(PanelClick.cell(specSlot%PanelClick.GRID)).getItem().getHoverName().getString().contains("✔"),
                         "reopening reflects the confirmed parent selection");
                 int importedIndex=shown.indexOf(imported);
-                ctx.assertTrue(importedIndex>=PanelClick.LIST,"the new auxiliary is on a later page");
-                for(int page=0;page<importedIndex/PanelClick.LIST;page++) GtFixtures.click(leader,PanelClick.NEXT);
-                int importedSlot=importedIndex%PanelClick.LIST;
+                ctx.assertTrue(importedIndex>=PanelClick.GRID,"the new auxiliary is on a later page");
+                for(int page=specSlot/PanelClick.GRID;page<importedIndex/PanelClick.GRID;page++) GtFixtures.click(leader,PanelClick.NEXT);
+                int importedSlot=PanelClick.cell(importedIndex%PanelClick.GRID);
                 ctx.assertTrue(leader.containerMenu.getSlot(importedSlot).getItem().getHoverName().getString().equals(imported.name()),
                         "flipping pages shows the imported auxiliary");
                 GtFixtures.click(leader,importedSlot);
                 ctx.assertTrue(leader.containerMenu.getSlot(importedSlot).getItem().getHoverName().getString().contains("✔"),
                         "clicking selects this Bot");
-                ctx.assertTrue(leader.containerMenu instanceof LeaderChoices list && list.page()==importedIndex/PanelClick.LIST,
+                ctx.assertTrue(leader.containerMenu instanceof LeaderChoices list && list.page()==importedIndex/PanelClick.GRID,
                         "selecting a Bot stays on the original auxiliary page");
                 GtFixtures.click(leader,PanelClick.CONFIRM);
                 leader.containerMenu.clicked(StrikePanel.GEN_PRESET_ROW,1,ClickType.PICKUP,leader);
@@ -212,17 +218,17 @@ public class AuxiliaryRecruitmentGameTests {
                 ctx.assertTrue(selectedBots(settings).equals(expected),"real panel saved selections across pages");
                 ctx.assertTrue(selectedBots(StrikeStore.fromJson(StrikeStore.toJson(settings))).equals(expected)
                         && Auxiliaries.selected(NullStrike.settings(leader,other)).isEmpty(),"selection round trips in its own army only");
-                ctx.assertTrue(NullArmy.present(key) && NullArmy.nameTaken(server,key.toUpperCase(Locale.ROOT))
-                        && NullArmy.personRefusal(server,spec,other)!=null,
+                ctx.assertTrue(NullArmy.present(key) && BotSpawning.nameTaken(server,key.toUpperCase(Locale.ROOT))
+                        && BotSpawning.personRefusal(server,spec,other)!=null,
                         "global case-insensitive reservation prevents a second army from staging the name");
                 return false;
             }
             var unit=NullArmy.units().get(key);
             var importedUnit=NullArmy.units().get(imported.name());
             if(unit==null || importedUnit==null) return false;
-            ctx.assertTrue(importedUnit.spec.placement().matches(Positions.auxiliary(imported.bot()), imported.bot(), leader.getUUID()) && LeaderArmy.ofUnit(importedUnit)==army && army.squadOf(imported.name())==156,
+            ctx.assertTrue(importedUnit.spec.placement().matches(Positions.auxiliary(imported.bot()), imported.bot(), leader.getUUID(), false) && LeaderArmy.ofUnit(importedUnit)==army && army.squadOf(imported.name())==156,
                     "the imported era stages in its appended squad slot");
-            ctx.assertTrue(unit.spec.placement().matches(Positions.auxiliary(spec.bot()), spec.bot(), leader.getUUID()) && LeaderArmy.ofUnit(unit)==army && !unit.standalone()
+            ctx.assertTrue(unit.spec.placement().matches(Positions.auxiliary(spec.bot()), spec.bot(), leader.getUUID(), false) && LeaderArmy.ofUnit(unit)==army && !unit.standalone()
                     && unit.command.held() && army.squadOf(key)==Squad.auxiliaryPool(key),"selected Bot, owner and external staging pool");
             var pickable=io.github.noncontextual.playerecho.ui.SquadPanel.list(army,SquadOps.roster(army));
             ctx.assertTrue(pickable.contains(Squad.auxiliaryPool(key)) && pickable.contains(156),
@@ -260,10 +266,10 @@ public class AuxiliaryRecruitmentGameTests {
             var server=ctx.getLevel().getServer();
             var army=LeaderArmy.nul();
             var law=LeaderArmy.of("law");
-            String before=army.era().id();
+            String before=army.preset().id();
             try {
                 for (String era : new String[]{"spoke", "jamato"}) {
-                    army.setEra(era);
+                    io.github.noncontextual.playerecho.army.TroopFixture.setEra(army, era);
                     StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
                     for (var account : List.of(GtFixtures.SLICEE, GtFixtures.UNDERSCORE)) {
                         var bot = Players.bot(leader.getUUID(), account.bot());
@@ -292,11 +298,11 @@ public class AuxiliaryRecruitmentGameTests {
                 for (String id : new String[]{"SargeLAW", "Purpled", "OrionCat", "Morr0w", "Deputy_Ace", "TheG0DofWar"}) {
                     var p = SquadPersons.byId(id);
                     ctx.assertTrue(p != null && SquadPersons.of(law.faction).contains(p) && !SquadPersons.of(army.faction).contains(p)
-                            && NullArmy.personRefusal(server, p.spec(), law) == null
-                            && NullArmy.personRefusal(server, p.spec(), army) == null, "LAW owns the slot, the free Bot remains selectable: " + id);
+                            && BotSpawning.personRefusal(server, p.spec(), law) == null
+                            && BotSpawning.personRefusal(server, p.spec(), army) == null, "LAW owns the slot, the free Bot remains selectable: " + id);
                 }
             } finally {
-                army.setEra(before);
+                army.setPreset(before);
             }
             return true;
         });

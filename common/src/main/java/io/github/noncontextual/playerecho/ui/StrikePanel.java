@@ -1,18 +1,19 @@
 package io.github.noncontextual.playerecho.ui;
 
+import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SettingCommands;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.army.Roster;
 import io.github.noncontextual.playerecho.army.Squad;
-import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.SquadPersons;
-import io.github.noncontextual.playerecho.army.SquadScope;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.army.TotemRecall;
 import io.github.noncontextual.playerecho.deploy.GateBatches;
@@ -20,15 +21,13 @@ import io.github.noncontextual.playerecho.deploy.GatePresets;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.unit.Position;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.world.TargetKind;
 import io.github.noncontextual.playerecho.platform.CommandResult;
 import io.github.noncontextual.playerecho.world.SpokeNight;
 import io.github.noncontextual.playerecho.world.DeathSound;
-import io.github.noncontextual.playerecho.world.BlockPreference;
 import io.github.noncontextual.playerecho.world.SettingKey;
 import io.github.noncontextual.playerecho.access.Perm;
 import io.github.noncontextual.playerecho.ui.PanelCell.Tone;
@@ -54,7 +53,7 @@ import java.util.UUID;
  * NULL 首领的控制面板（主手持有效 Totem of NULL 右键）：箱子界面，物品当按钮，纯服务端，原版客户端也能用。
  * 守则见 design/panel_rules.md（作者 11-07）：一格一件事、一套点法（{@link PanelClick}）、大动作 = 进它自己的「设置 + 确认」页（草稿，确认才执行）、
  * 6 行大箱子（编队的属性页按内容定行数）、返回 = 最后一行第一格回上一级、确认 = 最后一行最后一格；确认格两种（{@link PanelFlow}）：子属性「确定（返回）」、
- * 下一步「下一步：X」，最后一步写真行为、执行完回主面板。编队的属性页（交战姿态 / 移动命令 / 仪态 / 预设 / 即时指令）见 design/stance_v3.md §7，流程在 {@link StanceFlow}。
+ * 下一步「下一步：X」，最后一步写真行为、执行完回主面板。编队的属性页（交战姿态 / 仪态 / 预设 / 即时指令）见 design/stance_v3.md §7，流程在 {@link StanceFlow}。
  */
 public abstract class StrikePanel extends PanelMenu {
     public enum View {
@@ -62,7 +61,7 @@ public abstract class StrikePanel extends PanelMenu {
         TEMPLATES("编辑模板", PanelTitle.TEMPLATE_EDIT), DEV("开发者工具", PanelTitle.DEV), DIFFICULTY("难度设置", PanelTitle.DIFFICULTY), EXPLOSION("爆炸破坏", PanelTitle.EXPLOSION), CANNON("凋零轨道炮", PanelTitle.CANNON),
         BOSS_BLOCKS("Boss 战 Bot 方块破坏", PanelTitle.BOSS_BLOCKS), TNT("TNT 矿车轰炸", PanelTitle.TNT),
         /* 编队的属性页（stance_v3 §7）：行数按内容（守则 10 的例外，作者 11-07「自适应箱子行数」）= 内容行 + 1 行导航 */
-        STANCE("交战姿态", PanelTitle.STANCE, 2), MOVE("移动命令", PanelTitle.MOVE, 2), POSTURE("仪态", PanelTitle.POSTURE, 6),
+        STANCE("交战姿态", PanelTitle.STANCE, 2), POSTURE("仪态", PanelTitle.POSTURE, 6),
         PRESET("预设", PanelTitle.PRESET, 2), INSTANT("即时指令", PanelTitle.INSTANT, 2);
 
         /** 页的名字（返回格「回到 X」、提示栏）；箱子标题另见 {@link #screenTitle}（R16：只写这一页做的操作） */
@@ -86,11 +85,10 @@ public abstract class StrikePanel extends PanelMenu {
             return this == DEV || this == DIFFICULTY || this == EXPLOSION || this == BOSS_BLOCKS;
         }
 
-        /** 编队的属性页（交战姿态 / 移动命令 / 仪态 / 预设 / 即时指令），走 {@link StanceFlow}；别的页为 null */
+        /** 编队的属性页（交战姿态 / 仪态 / 预设 / 即时指令），走 {@link StanceFlow}；别的页为 null */
         public StanceFlow.Top top() {
             return switch (this) {
                 case STANCE -> StanceFlow.Top.STANCE;
-                case MOVE -> StanceFlow.Top.MOVE;
                 case POSTURE -> StanceFlow.Top.POSTURE;
                 case PRESET -> StanceFlow.Top.PRESET;
                 case INSTANT -> StanceFlow.Top.INSTANT;
@@ -133,7 +131,7 @@ public abstract class StrikePanel extends PanelMenu {
         }
     }
 
-    /** 面板上的控件；TPL_POSITION、DIFF_PICK、DIFF_INFO、ST_OPTION、MV_OPTION 是一组格子（R14、R17 起没有摘要格、分区标签格） */
+    /** 面板上的控件；TPL_POSITION、DIFF_PICK、ST_OPTION 是一组格子（R14、R17 起没有摘要格、分区标签格） */
     public enum Control {
         SHAPE, GATES, LAYERS, INTERVAL, PLACEMENT, CENTRE, DENSITY, HOVER, GATE, GATE_RUN, GATE_PRESET,
         SOLDIERS, GENERALS, COMMANDERS, WRAITHS, STAGE, STAGE_RUN, REINFORCE, CLEAR_GENERATION, GEN_PRESET, GEN_PRESETS,
@@ -142,7 +140,7 @@ public abstract class StrikePanel extends PanelMenu {
         MOB_ORBITAL, CANNON, CANNON_FIRE, ORDNANCE_PRESET, TNT_STOP, CANNON_STOP, CANNON_PATTERN, CANNON_COUNT, CANNON_HEIGHT, CANNON_DIAMETER, CANNON_CENTRE, CANNON_WAVES, CANNON_TEMPLATES,
         /** TNT 矿车轰炸（design/tnt_minecart.md §2）：主面板格、页里六项参数、确认「轰炸」 */
         TNT, TNT_FIRE, TNT_WAVES, TNT_GAP, TNT_GATES, TNT_CARTS, TNT_SPEED, TNT_SPREAD, TNT_BATCH,
-        DIFFICULTY, REPERTOIRE, DIFF_PICK, DIFF_INFO,
+        DIFFICULTY, REPERTOIRE, DIFF_PICK,
         MSPT, CARPETFALL, ITEM_DESCRIPTIONS, FRIENDLY_FIRE, DEBUG, CREDITS,
         /** 地狱门页第 5 行的九个批次格（restock_gates_auto_1115 二）：第几格 = 第几批 */
         GATE_BATCH,
@@ -151,10 +149,10 @@ public abstract class StrikePanel extends PanelMenu {
         /** 已从布局去掉的旧控件（DevSwitchOnlyTest 核对它们不在开发者工具里）：存档槽入口、演示、上限、快速生成、分配队伍 */
         SLOTS, DEMO, UNIT_CAP, SPAWN, TEAM_NEW, ASSIGN_SELF,
         /** 主面板第3行：交战姿态 · 仪态 · 即时指令 · 预设；第4行移动命令，第5行设置 */
-        QUICK_FOLLOW, QUICK_HOLD, QUICK_CEASEFIRE, MOVE_STAND, MOVE_HOLD, MOVE_FOLLOW, MOVE_PATROL, MOVE_FREE,
-        STANCE, MOVE, POSTURE, PRESET, INSTANT, SQUADS, ENGAGE, BLOCKS, TOTEM_RECALL,
+        MOVE_AREA, MOVE_FOLLOW, MOVE_PATROL,
+        STANCE, POSTURE, PRESET, INSTANT, SQUADS, ENGAGE, BLOCKS, TOTEM_RECALL,
         /** 编队属性页上的格（stance_v3 §7）：选项、首要目标入口、仪态的九个子属性入口、预设 / 即时指令的选项、恢复默认、下一步 */
-        ST_OPTION, ST_PRIMARY, MV_OPTION, PS_MAIN, PS_OFF, PS_LEFT, PS_RIGHT, PS_ARMOR, PS_FACING, PS_PITCH, PS_JUMP, PS_CROUCH, PS_PRESET,
+        ST_OPTION, ST_PRIMARY, PS_MAIN, PS_OFF, PS_LEFT, PS_RIGHT, PS_ARMOR, PS_FACING, PS_PITCH, PS_JUMP, PS_CROUCH, PS_PRESET,
         PRESET_OPT, SPLASH_OPT, RESET, STEP,
         IDLEFILL, TPL_PICK, TPL_SOLDIERS, TPL_GENERALS, TPL_COMMANDERS, TPL_WRAITHS, TPL_POSITION, TPL_EDIT,
         /**
@@ -169,7 +167,7 @@ public abstract class StrikePanel extends PanelMenu {
         DEV_RECALL, DEV_TOTEM, EXPLOSION, EXPLOSION_DROPS, EXPLOSION_TNT, EXPLOSION_ORBITAL, EXPLOSION_CANNON,
         BOSS_BLOCKS, BOSS_PLACE, BOSS_DIG,
         /** 开发者面板：进入世界提示开 / 关（join_notice_1117）；简化 Bot 进服提示（QUIETJOIN1213） */
-        JOIN_NOTICE, QUIET_JOIN, AUXILIARIES, CARD, ADD_CARD
+        JOIN_NOTICE, QUIET_JOIN, QUIET_DEATH, AUXILIARIES, CARD, ADD_CARD
     }
 
     /** 每个控件的类别（守则 1）：决定右键 / Shift / 数字键认不认（{@link PanelClick#of}） */
@@ -187,23 +185,21 @@ public abstract class StrikePanel extends PanelMenu {
             STANCE_CELL = 27, MOVE_CELL = 36, POSTURE_CELL = 28, INSTANT_CELL = 29, PRESET_CELL = 30, ENGAGE_CELL = 45, BLOCKS_CELL = 46, TERRAIN_CELL = 47, PATROL_CELL = 53;
     /** 地狱门页：前三行设置，第 4 行预设，第 5 行批次格（作者 11-15） */
     public static final int GATE_PRESET_ROW = 27, BATCH_ROW = 36;
-    public static final Control[] MOVEMENT_CONTROLS = {Control.MOVE_STAND, Control.MOVE_HOLD, Control.MOVE_FOLLOW, Control.MOVE_PATROL, Control.MOVE_FREE};
+    public static final Control[] MOVEMENT_CONTROLS = {Control.MOVE_AREA, Control.MOVE_FOLLOW, Control.MOVE_PATROL};
 
     public static String movementId(Control control) {
         if (control == null) return null;
         return switch (control) {
-            case MOVE_STAND -> "stand";
-            case MOVE_HOLD -> "hold";
+            case MOVE_AREA -> "area";
             case MOVE_FOLLOW -> "follow";
             case MOVE_PATROL -> "patrol";
-            case MOVE_FREE -> "free";
             default -> null;
         };
     }
 
     static final Control[] MAIN = new Control[54], PORTAL = new Control[54], ARMY = new Control[54],
             DEV_L = new Control[54], DIFF = new Control[54], EXPLOSION_L = new Control[54], BOSS_BLOCKS_L = new Control[54], TPL_L = new Control[54], DEPLOY_L = new Control[54], CANNON_L = new Control[54], TNT_L = new Control[54],
-            STANCE_L = new Control[View.STANCE.size()], MOVE_L = new Control[View.MOVE.size()], POSTURE_L = new Control[View.POSTURE.size()],
+            STANCE_L = new Control[View.STANCE.size()], POSTURE_L = new Control[View.POSTURE.size()],
             PRESET_L = new Control[View.PRESET.size()], INSTANT_L = new Control[View.INSTANT.size()];
     /** 属性页的格：交战姿态页 首要目标 3（主动 · 被动 · 停火 · 首要目标 四个选项，作者 11-08 晚）；仪态页三组各占一行（没有行首名牌，R14）：装备 0–4、朝向 9–10、动作 18–19；恢复默认在最后一行（R15，{@link #resetCell}） */
     public static final int ST_PRIMARY_CELL = 3, PS_MAIN_CELL = 0, PS_OFF_CELL = 1, PS_LEFT_CELL = 2, PS_RIGHT_CELL = 3, PS_ARMOR_CELL = 4,
@@ -291,7 +287,7 @@ public abstract class StrikePanel extends PanelMenu {
                 {Control.DIFFICULTY, Control.REPERTOIRE, Control.DEV_RECALL, Control.CARPETFALL, Control.BOSS_BLOCKS, Control.DEV_TOTEM},
                 {Control.SPOKE, Control.SOUND, Control.EXPLOSION},
                 {Control.LEADER, Control.FRIENDLY_FIRE},
-                {Control.ITEM_DESCRIPTIONS, Control.JOIN_NOTICE, Control.QUIET_JOIN},
+                {Control.ITEM_DESCRIPTIONS, Control.JOIN_NOTICE, Control.QUIET_JOIN, Control.QUIET_DEATH},
                 {Control.MSPT, Control.DEBUG, Control.CONFIG_SCOPE, Control.MIGRATE_LEGACY}};
         for (int r = 0; r < devRows.length; r++) System.arraycopy(devRows[r], 0, DEV_L, r * 9, devRows[r].length);
         DEV_L[CREDITS_CELL] = Control.CREDITS;
@@ -313,7 +309,6 @@ public abstract class StrikePanel extends PanelMenu {
         TPL_L[27] = Control.IDLEFILL;
 
         for (int i = 0; i < io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.values().length; i++) DIFF[i] = Control.DIFF_PICK;
-        for (int i = 0; i < 3; i++) DIFF[9 + i] = Control.DIFF_INFO;
 
         Control[] cannonRow = {Control.CANNON_PATTERN, Control.CANNON_COUNT, Control.CANNON_HEIGHT, Control.CANNON_DIAMETER, Control.CANNON_CENTRE, null, Control.CANNON_WAVES, Control.CANNON_TEMPLATES};
         System.arraycopy(cannonRow, 0, CANNON_L, 0, cannonRow.length);
@@ -333,8 +328,6 @@ public abstract class StrikePanel extends PanelMenu {
         LeaderOrderSpec spec = LeaderOrderSpec.get();
         for (int i = 0; i < spec.stances.size(); i++) STANCE_L[i] = Control.ST_OPTION;
         STANCE_L[ST_PRIMARY_CELL] = Control.ST_PRIMARY;
-        // 移动命令页（单选）：五档（json 顺序 = 按允许的移动由少到多，作者 11-07）
-        for (int i = 0; i < spec.orders.size(); i++) MOVE_L[i] = Control.MV_OPTION;
         // 仪态页：三组各占一行（装备 / 朝向 / 动作）
         Control[] ps = {Control.PS_MAIN, Control.PS_OFF, Control.PS_LEFT, Control.PS_RIGHT, Control.PS_ARMOR, Control.PS_FACING, Control.PS_PITCH, Control.PS_JUMP, Control.PS_CROUCH};
         int[] at = {PS_MAIN_CELL, PS_OFF_CELL, PS_LEFT_CELL, PS_RIGHT_CELL, PS_ARMOR_CELL, PS_FACING_CELL, PS_PITCH_CELL, PS_JUMP_CELL, PS_CROUCH_CELL};
@@ -357,7 +350,7 @@ public abstract class StrikePanel extends PanelMenu {
         KINDS.put(Control.CLOSE_INTERVAL, PanelClick.Kind.COUNT);
         for (Control c : new Control[]{Control.SPOKE, Control.SOUND, Control.PATROL_PARTICLES,
                 Control.DEPLOY_MODE, Control.TRANSPORT, Control.DENSITY, Control.HOVER, Control.TNT_SPEED, Control.IDLEFILL, Control.MSPT, Control.CARPETFALL,
-                Control.REPERTOIRE, Control.CONFIG_SCOPE, Control.ITEM_DESCRIPTIONS, Control.DEBUG, Control.FRIENDLY_FIRE, Control.TEAM, Control.POSITION, Control.DEV_RECALL, Control.EXPLOSION_DROPS, Control.EXPLOSION_TNT, Control.EXPLOSION_ORBITAL, Control.EXPLOSION_CANNON, Control.BOSS_PLACE, Control.BOSS_DIG, Control.JOIN_NOTICE, Control.QUIET_JOIN})
+                Control.REPERTOIRE, Control.CONFIG_SCOPE, Control.ITEM_DESCRIPTIONS, Control.DEBUG, Control.FRIENDLY_FIRE, Control.TEAM, Control.POSITION, Control.DEV_RECALL, Control.EXPLOSION_DROPS, Control.EXPLOSION_TNT, Control.EXPLOSION_ORBITAL, Control.EXPLOSION_CANNON, Control.BOSS_PLACE, Control.BOSS_DIG, Control.JOIN_NOTICE, Control.QUIET_JOIN, Control.QUIET_DEATH})
             KINDS.put(c, PanelClick.Kind.STATE);
         for (Control c : new Control[]{Control.GATES, Control.LAYERS, Control.INTERVAL, Control.DEPLOY_WAVE, Control.DEPLOY_GAP, Control.CANNON_COUNT, Control.CANNON_HEIGHT, Control.CANNON_DIAMETER,
                 Control.TNT_WAVES, Control.TNT_GAP, Control.TNT_GATES, Control.TNT_CARTS, Control.TNT_SPREAD})
@@ -372,9 +365,9 @@ public abstract class StrikePanel extends PanelMenu {
                 Control.CLEAR_GENERATION, Control.TPL_EDIT, Control.CREDITS, Control.DEV_TOTEM, Control.STAGE, Control.DEPLOY, Control.RETURN_STAGE, Control.WITHDRAW, Control.GATE, Control.CANNON, Control.TNT, Control.TNT_FIRE, Control.TNT_STOP, Control.CANNON_STOP,
                 Control.RESET, Control.STEP, Control.GATE_BATCH, Control.GATE_NET, Control.MIGRATE_LEGACY})
             KINDS.put(c, PanelClick.Kind.ACTION);
-        for (Control c : new Control[]{Control.DIFF_PICK, Control.ST_OPTION, Control.MV_OPTION, Control.PRESET_OPT, Control.SPLASH_OPT})
+        for (Control c : new Control[]{Control.DIFF_PICK, Control.ST_OPTION, Control.PRESET_OPT, Control.SPLASH_OPT})
             KINDS.put(c, PanelClick.Kind.OPTION);
-        for (Control c : new Control[]{Control.STEALTH_COUNT, Control.LEADER, Control.TPL_PICK, Control.DIFF_INFO})
+        for (Control c : new Control[]{Control.STEALTH_COUNT, Control.LEADER, Control.TPL_PICK})
             KINDS.put(c, PanelClick.Kind.INFO);
         for (Control c : new Control[]{Control.STAGE, Control.GATE, Control.CANNON, Control.DEPLOY, Control.TNT, Control.STATUS, Control.TPL_POSITION})
             KINDS.put(c, PanelClick.Kind.EDITABLE);
@@ -437,10 +430,10 @@ public abstract class StrikePanel extends PanelMenu {
     /** player 为 null = 全部清掉 */
     public static void clearRuntime() {
         SELECTED.clear();
-        DRAFTS.clear();
-        GEN_DRAFTS.clear();
+        StrikeDrafts.DRAFTS.clear();
+        StrikeDrafts.GEN_DRAFTS.clear();
         StrikeDeploymentPage.clearDrafts();
-        BLOCK_DRAFT.clear();
+        BlockPreferencePage.BLOCK_DRAFT.clear();
         StrikeTemplatePage.clearPageState();
         StrikeOrderPage.clearPageState();
         UxOps.clearRuntime();
@@ -485,10 +478,10 @@ public abstract class StrikePanel extends PanelMenu {
 
     static boolean hasAbility(LeaderArmy a, Control c) {
         return switch (c) {
-            case GATE -> FactionDefs.declares(a.faction, FactionDefs.Feature.NETHER_GATE);
-            case TNT -> LeaderArmy.declaresSkill(a.faction, "tntMinecart");
-            case MOB_ORBITAL -> LeaderArmy.declaresSkill(a.faction, "mobOrbital");
-            case CANNON -> LeaderArmy.declaresSkill(a.faction, "witherCannon");
+            case GATE -> Abilities.offered(a.faction, Abilities.NETHER_GATE);
+            case TNT -> LeaderArmy.offers(a.faction, Abilities.TNT_MINECART);
+            case MOB_ORBITAL -> LeaderArmy.offers(a.faction, Abilities.MOB_ORBITAL);
+            case CANNON -> LeaderArmy.offers(a.faction, Abilities.WITHER_CANNON);
             case TOTEM_RECALL -> TotemRecall.available(a);
             default -> false;
         };
@@ -534,9 +527,9 @@ public abstract class StrikePanel extends PanelMenu {
         return new LeaderDispatcher.Action(faction, a.path(), a.args(), a.selector());
     }
 
-    /** 阵营有自己的兵种表（不是用 NULL 的那四行） */
+    /** 阵营有自己的兵种池表（不是用 NULL 的那四行） */
     static boolean ownRoster(String faction) {
-        return NullArmy.Rank.roster(faction) != NullArmy.Rank.roster(LeaderArmy.ROOT_KEYED);
+        return !Squad.families(faction).equals(Squad.families(LeaderArmy.ROOT_KEYED));
     }
 
     /** 兵种格一行的起点：生成页第 1 行；人物格与模板页的兵种格在第 2 行（§6.2「人物另起一行」） */
@@ -546,22 +539,22 @@ public abstract class StrikePanel extends PanelMenu {
         Control[] cells = TPL_L.clone();
         Arrays.fill(cells, TPL_RANK_ROW, TPL_RANK_ROW + 9, null);
         boolean own = ownRoster(army.faction);
-        for (var rank : Roster.of(army, viewer).ranks()) {
-            int slot = TPL_RANK_ROW + rank.ordinal();
+        for (var rank : Roster.of(army, viewer).kinds()) {
+            int slot = TPL_RANK_ROW + rank.index();
             cells[slot] = !own && TPL_L[slot] != null ? TPL_L[slot] : Control.TPL_RANK;
         }
         return cells;
     }
 
-    /** 主面板的箱子标题（§6 第 5 条，panel_rules 守则 10 的例外）：只有一个时期的阵营不写时期 */
+    /** 主面板的箱子标题（§6 第 5 条，panel_rules 守则 10 的例外）：只有一位领袖的军队不写领袖 */
     public static String mainTitle(LeaderArmy army) {
         if (FactionDefs.personalArmy(army.faction)) return PanelTitle.devTotem(Tokens.holderName(army.faction));
-        return army.label() + (FactionDefs.eraCount(army.faction) > 1 ? " " + army.era().label() : "") + " " + PanelTitle.LEADER;
+        return army.label() + (FactionDefs.leaderIds(army.faction).size() > 1 ? " " + army.preset().label() : "") + " " + PanelTitle.LEADER;
     }
 
-    /** 「阵营（时期）」；只有一个时期的阵营只写阵营 */
+    /** 「军队（领袖）」；只有一位领袖的军队只写军队 */
     public static String armyName(LeaderArmy a) {
-        return a.label() + (FactionDefs.eraCount(a.faction) > 1 ? "（" + a.era().label() + "）" : "");
+        return a.label() + (FactionDefs.leaderIds(a.faction).size() > 1 ? "（" + a.preset().label() + "）" : "");
     }
 
     public static String mainTitle(List<LeaderArmy> armies) {
@@ -598,10 +591,10 @@ public abstract class StrikePanel extends PanelMenu {
     }
 
     static int stagedCount(LeaderArmy army) {
-        return Staging.count(NullArmy.stagedCount(army), army == LeaderArmy.nul());
+        return Staging.count(StagedBots.stagedCount(army), army == LeaderArmy.nul());
     }
 
-    static int generationRankCell(Section sec, UnitRank rank) { return sec.base() + RANK_ROW + rank.ordinal(); }
+    static int generationRankCell(Section sec, Roster.Kind rank) { return sec.base() + RANK_ROW + rank.index(); }
     static int generationRankIndex(Section sec, int slot) { return slot - sec.base() - RANK_ROW; }
     static int positionBase(Section sec, int rankCount) {
         return sec.base() + (sec.own() ? POSITION_ROW : Math.min(7, rankCount));
@@ -612,8 +605,8 @@ public abstract class StrikePanel extends PanelMenu {
         for (int i = 0; i < PanelClick.BACK; i++) l[i] = null;
         for (Section sec : secs) {
             if (DevCards.layout(l, sec)) continue;
-            var ranks = Roster.of(sec.army(), viewer).ranks();
-            for (var rank : ranks) l[generationRankCell(sec, rank)] = !sec.own() && rank.ordinal() < 4 ? ARMY[rank.ordinal()] : Control.RANK;
+            var ranks = Roster.of(sec.army(), viewer).kinds();
+            for (var rank : ranks) l[generationRankCell(sec, rank)] = !sec.own() && rank.index() < 4 ? ARMY[rank.index()] : Control.RANK;
             int base = positionBase(sec, ranks.size());
             for (int i = 0; i < Math.min(9, SquadPersons.of(sec.army().faction).size()); i++) l[base + i] = Control.POSITION;
         }
@@ -653,7 +646,7 @@ public abstract class StrikePanel extends PanelMenu {
 
     /** 从上一级进入设置 + 确认页：草稿从真实状态重新读入 */
     public static void openFeature(ServerPlayer p, View view) {
-        beginDraft(p, view);
+        StrikeDrafts.beginDraft(p, view);
         open(p, view, 0);
     }
 
@@ -676,7 +669,7 @@ public abstract class StrikePanel extends PanelMenu {
             case BOSS_BLOCKS -> new StrikeBossBlocksPage(id, inv, viewer, page);
             case CANNON -> new StrikeCannonPage(id, inv, viewer, page);
             case TNT -> new StrikeTntPage(id, inv, viewer, page);
-            case STANCE, MOVE, POSTURE, PRESET, INSTANT -> new StrikeOrderPage(id, inv, viewer, view, page);
+            case STANCE, POSTURE, PRESET, INSTANT -> new StrikeOrderPage(id, inv, viewer, view, page);
         };
         panel.render();
         return panel;
@@ -698,7 +691,7 @@ public abstract class StrikePanel extends PanelMenu {
     }
 
     final void draftChosen(String what, View back) {
-        draftSettings(viewer).clamp();
+        StrikeDrafts.draftSettings(viewer).clamp();
         LeaderNotify.actionBar(viewer, what + PanelClick.UNCONFIRMED);
         openView(viewer, back);
     }
@@ -717,7 +710,6 @@ public abstract class StrikePanel extends PanelMenu {
             case CANNON -> CANNON_L;
             case TNT -> TNT_L;
             case STANCE -> STANCE_L;
-            case MOVE -> MOVE_L;
             case POSTURE -> POSTURE_L;
             case PRESET -> PRESET_L;
             case INSTANT -> INSTANT_L;
@@ -751,20 +743,19 @@ public abstract class StrikePanel extends PanelMenu {
 
     /** PanelSpec 用：这一格的草稿（生成页 = 它那一段的） */
     StrikeSettings specDraft() {
-        return view == View.ARMY && specSlot >= 0 ? draft(sectionAt(specSlot)) : draftSettings(viewer);
+        return view == View.ARMY && specSlot >= 0 ? draft(sectionAt(specSlot)) : StrikeDrafts.draftSettings(viewer);
     }
 
     /** 生成页这一段的草稿：面板对着的那支 = 平常那份草稿，其余各一份 */
     StrikeSettings draft(Section sec) {
-        if (sec.army() == army) return draftSettings(viewer);
-        return GEN_DRAFTS.computeIfAbsent(viewer.getUUID(), k -> new HashMap<>())
+        if (sec.army() == army) return StrikeDrafts.draftSettings(viewer);
+        return StrikeDrafts.GEN_DRAFTS.computeIfAbsent(viewer.getUUID(), k -> new HashMap<>())
                 .computeIfAbsent(sec.army().faction, f -> StrikeSettings.copy(NullStrike.settings(viewer, sec.army())));
     }
 
     /** slot 在它那组控件里的序号（PanelSpec 的 Ctx.index） */
     int groupIndex(Control c, int slot) {
         return switch (c) {
-            case DIFF_INFO -> slot - 9;
             case ORDNANCE_PRESET -> slot - 27;
             case GATE_PRESET -> slot - GATE_PRESET_ROW;
             case PS_PRESET -> slot - PS_PRESET_ROW;
@@ -773,11 +764,11 @@ public abstract class StrikePanel extends PanelMenu {
             case RANK -> generationRankIndex(sectionAt(slot), slot);
             case POSITION -> {
                 var sec = sectionAt(slot);
-                yield slot - positionBase(sec, Roster.of(sec.army(), viewer).ranks().size());
+                yield slot - positionBase(sec, Roster.of(sec.army(), viewer).kinds().size());
             }
             case CARD -> DevCards.index(sectionAt(slot), slot);
             case TPL_RANK -> slot - TPL_RANK_ROW;
-            case DIFF_PICK, ST_OPTION, MV_OPTION, PRESET_OPT -> slot;
+            case DIFF_PICK, ST_OPTION, PRESET_OPT -> slot;
 
             default -> 0;
         };
@@ -818,16 +809,16 @@ public abstract class StrikePanel extends PanelMenu {
             Control.TPL_SOLDIERS, Control.TPL_GENERALS, Control.TPL_COMMANDERS, Control.TPL_WRAITHS, Control.RANK, Control.TPL_RANK);
 
     /** 兵种格对着哪个兵种：具名的四格 = NULL 的四行，RANK / TPL_RANK = 这支军队 roster 的第几行；不是兵种格（或超出 roster）为 null */
-    UnitRank rankOf(Control c, int slot) {
+    Roster.Kind rankOf(Control c, int slot) {
         return switch (c) {
-            case SOLDIERS, TPL_SOLDIERS -> NullArmy.Rank.SOLDIER;
-            case GENERALS, TPL_GENERALS -> NullArmy.Rank.GENERAL;
-            case COMMANDERS, TPL_COMMANDERS -> NullArmy.Rank.COMMANDER;
-            case WRAITHS, TPL_WRAITHS -> NullArmy.Rank.WRAITH;
+            case SOLDIERS, TPL_SOLDIERS -> Roster.of(LeaderArmy.ROOT_KEYED, "soldier");
+            case GENERALS, TPL_GENERALS -> Roster.of(LeaderArmy.ROOT_KEYED, "general");
+            case COMMANDERS, TPL_COMMANDERS -> Roster.of(LeaderArmy.ROOT_KEYED, "commander");
+            case WRAITHS, TPL_WRAITHS -> Roster.of(LeaderArmy.ROOT_KEYED, io.github.noncontextual.playerecho.world.SettingKey.WRAITH.command);
             case RANK, TPL_RANK -> {
-                var ranks = NullArmy.Rank.roster(sectionAt(slot).army().faction);
+                var ranks = Roster.all(sectionAt(slot).army().faction);
                 int i = groupIndex(c, slot);
-                yield i >= 0 && i < ranks.length ? ranks[i] : null;
+                yield i >= 0 && i < ranks.size() ? ranks.get(i) : null;
             }
             default -> null;
         };
@@ -872,27 +863,13 @@ public abstract class StrikePanel extends PanelMenu {
 
     // ---------------- 草稿（守则 3、6：设置 + 确认页只改草稿，确认才写进设置并执行） ----------------
 
-    private static final Map<UUID, StrikeSettings> DRAFTS = new HashMap<>();
-    /** 生成页上别的军队那几段的草稿：玩家 → 军队 id → 草稿 */
-    private static final Map<UUID, Map<String, StrikeSettings>> GEN_DRAFTS = new HashMap<>();
-    /** 这名玩家设置 + 确认页的草稿（没有就按当前设置建一份） */
-    public static StrikeSettings draftSettings(ServerPlayer p) {
-        return DRAFTS.computeIfAbsent(p.getUUID(), k -> StrikeSettings.copy(NullStrike.settings(p, army(p))));
-    }
-
-    private static void beginDraft(ServerPlayer p, View v) {
-        DRAFTS.put(p.getUUID(), StrikeSettings.copy(NullStrike.settings(p, pageArmy(p, v))));
-        GEN_DRAFTS.remove(p.getUUID());
-        StrikeDeploymentPage.dropDraft(p.getUUID());
-    }
-
     /** 回主面板 = 所有没确认的草稿丢掉（守则：离开流程才丢草稿） */
     static void dropDrafts(ServerPlayer p) {
-        DRAFTS.remove(p.getUUID());
-        GEN_DRAFTS.remove(p.getUUID());
+        StrikeDrafts.DRAFTS.remove(p.getUUID());
+        StrikeDrafts.GEN_DRAFTS.remove(p.getUUID());
         StrikeDeploymentPage.dropDraft(p.getUUID());
         StrikeOrderPage.dropDraft(p.getUUID());
-        BLOCK_DRAFT.remove(p.getUUID());
+        BlockPreferencePage.BLOCK_DRAFT.remove(p.getUUID());
     }
 
     // ---------------- 点击 ----------------
@@ -973,91 +950,14 @@ public abstract class StrikePanel extends PanelMenu {
 
     // ---------------- 搭路方块（同地形破坏：左键先选材料，再选编队确认） ----------------
 
-    static Item blockItem(BlockPreference preference) {
-        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(preference.id));
-    }
-
-    static List<String> alsoAll(ServerPlayer player, SquadScope scope) {
-        if (!scope.all()) return List.of();
-        LeaderArmy selected = army(player);
-        return armies(player).stream().filter(a -> a != selected).map(a -> a.faction).toList();
-    }
-
-    /**
-     * 编队实际用的搭路方块（编队卡片）：单独设置 / 将军池默认黑曜石 / 没单独设的默认（11-08 起原来的全军偏好迁成这个默认，存档键不变）
-     */
-    public static String squadBlockLabel(LeaderArmy army, int n) {
-        BlockPreference set = army.squadBlocks.get(n);
-        if (set != null) return set.label + "（单独设置）";
-        if (n == Squad.POOL_GENERAL) return BlockPreference.OBSIDIAN.label + "（将军默认）";
-        return army.blockPreference.label + "（默认）";
-    }
-
-    /** 选方块页的草稿（单选打勾）；回主面板（离开流程）时丢掉 */
-    private static final Map<UUID, BlockPreference> BLOCK_DRAFT = new HashMap<>();
-
-    /** 选编队页的任务：键固定（不随方块变），记住上次应用到的编队 */
-    private static SquadPanel.Pending blockPending(BlockPreference b, java.util.function.Consumer<SquadPanel.Picked> done, Runnable back) {
-        return new SquadPanel.Pending("block", "", "搭路方块", done, back, PanelFlow.APPLY,
-                List.of(PanelCell.Line.kv("搭路方块", b.label), PanelCell.Line.intro("全选同时设置全军默认")));
-    }
-
-    /** 预选：上次应用到的编队里第一个（编号小的先，未编队池在后）现在用的方块；没应用过 = 没单独设的默认 */
-    static BlockPreference rememberedBlock(ServerPlayer viewer) {
-        LeaderArmy army = army(viewer);
-        SquadPanel.Ui u = SquadPanel.ui(viewer);
-        String k = SquadPanel.key(blockPending(army.blockPreference, x -> {}, null));
-        List<Integer> ordered = u.rememberedAll.contains(k) ? SquadPanel.list(army, SquadOps.roster(army))
-                : Squad.ordered(u.remembered.getOrDefault(k, java.util.Set.of()));
-        if (ordered.isEmpty()) return army.blockPreference;
-        int n = ordered.getFirst();
-        BlockPreference set = army.squadBlocks.get(n);
-        return set != null ? set : n == Squad.POOL_GENERAL ? BlockPreference.OBSIDIAN : army.blockPreference;
-    }
-
-    /** 主面板「搭路方块」：开一次新流程（草稿 = 上次应用的方块） */
-    public static void openBlockPreference(ServerPlayer viewer) {
-        if (!LeaderDispatcher.armies(LeaderDispatcher.Issuer.of(viewer)).contains(faction(viewer))) { viewer.closeContainer(); return; }
-        BLOCK_DRAFT.put(viewer.getUUID(), rememberedBlock(viewer));
-        openBlockPage(viewer);
-    }
-
-    /** 选方块页（按内容定行数）：四种方块单选，「✔」= 上次应用的，点一种直接进选编队页；返回回主面板 */
-    private static void openBlockPage(ServerPlayer viewer) {
-        UUID id = viewer.getUUID();
-        var choices = new ArrayList<LeaderChoices.Choice>();
-        for (BlockPreference preference : BlockPreference.values())
-            choices.add(tick(blockItem(preference), preference.label, () -> BLOCK_DRAFT.get(id) == preference, () -> {
-                BLOCK_DRAFT.put(id, preference);
-                pickBlockSquads(viewer, preference, () -> openBlockPage(viewer));
-            }, "优先使用已有方块；缺少时使用其他可用方块", "选中后选编队"));
-        LeaderChoices.single(viewer, PanelTitle.BLOCK, choices, () -> openView(viewer, View.MAIN), true);
-    }
-
-    /** 选编队页 →「应用到编队」：全选 = 全军（没单独设的默认 + 列出的全部编队与未编队池）；做完回主面板，失败留在选编队页 */
-    private static void pickBlockSquads(ServerPlayer viewer, BlockPreference b, Runnable back) {
-        SquadPanel.openPick(viewer, blockPending(b, picked -> {
-            LeaderArmy army = army(viewer);
-            List<Integer> squads = new ArrayList<>(picked.all() ? SquadPanel.list(army, SquadOps.roster(army)) : Squad.ordered(picked.squads()));
-            List<LeaderDispatcher.Action> acts = new ArrayList<>();
-            if (picked.all()) acts.add(LeaderDispatcher.Action.set(faction(viewer), SettingKey.BLOCK, b.id));
-            // 「全部」= 身上每支军队的全军（panel_tidy_1115）
-            for (String o : alsoAll(viewer, picked.scope())) acts.add(LeaderDispatcher.Action.set(o, SettingKey.BLOCK, b.id));
-            for (int n : squads) acts.add(LeaderDispatcher.Action.set(faction(viewer), SettingKey.SQUAD_BLOCK, Squad.token(faction(viewer), n), b.id));
-            if (!dispatchAll(viewer, acts)) return;
-            LeaderNotify.actionBar(viewer, (picked.all() ? "全军" : squads.size() + " 个编队") + " 搭路方块：" + b.label);
-            openView(viewer, View.MAIN);
-        }, back));
-    }
-
     // ---------------- 地形破坏（11-08 起按编队，同搭路方块：选择页（单选，点了直接进选编队页）→ 选编队页 →「应用到编队」→ 主面板） ----------------
 
     /** 编队卡片：允许 / 不允许（单独设置 / 跟随全军） */
     public static String squadTerrainLabel(LeaderArmy army, int n) {
         Boolean own = army.squadTerrain.get(n);
         boolean dig = army.digAllowed(n), place = army.placeAllowed(n);
-        String label = dig == place ? LeaderDispatcher.terrainLabel(dig)
-                : "挖掘 " + LeaderDispatcher.terrainLabel(dig) + " / 放置 " + LeaderDispatcher.terrainLabel(place);
+        String label = dig == place ? SettingCommands.terrainLabel(dig)
+                : "挖掘 " + SettingCommands.terrainLabel(dig) + " / 放置 " + SettingCommands.terrainLabel(place);
         return label + (own != null || army.squadDig.containsKey(n) || army.squadPlace.containsKey(n) ? "（单独设置）" : "（跟随全军）");
     }
 
@@ -1131,25 +1031,24 @@ public abstract class StrikePanel extends PanelMenu {
         if (control == null) return null;
         // 这个阵营哪个时期都没有的东西不在这里灰：那一格根本不画（§6 第 4 条）。这里只管「别的时期有、这个时期没有」
         LeaderArmy a = view == View.ARMY ? sectionAt(slot).army() : army;
-        FactionDefs.Era era = a.era();
-        // 主面板的技能格：身上有这项技能的军队里有一支这个时期能用就不灰
-        if (control == Control.MOB_ORBITAL) return abilityRefusal(Control.MOB_ORBITAL, FactionDefs.Feature.MOB_ORBITAL);
-        if (control == Control.TNT) return abilityRefusal(Control.TNT, FactionDefs.Feature.TNT_MINECART);
-        if (view == View.TNT && control != Control.BACK) return FactionDefs.Feature.TNT_MINECART.refusal(era);
+        // 主面板的技能格：身上有这项技能的军队里有一支的信物开着就不灰
+        if (control == Control.MOB_ORBITAL) return abilityRefusal(Control.MOB_ORBITAL, Abilities.MOB_ORBITAL);
+        if (control == Control.TNT) return abilityRefusal(Control.TNT, Abilities.TNT_MINECART);
+        if (view == View.TNT && control != Control.BACK) return a.token().refusal(Abilities.TNT_MINECART);
         if (view != View.DEPLOYMENT) return null;
         if (control == Control.DEPLOY_ROD || control == Control.DEPLOY_RUN)
-            return StrikeSettings.transportFeature(draftSettings(viewer).transport).refusal(era);
-        if (draftSettings(viewer).transport == StrikeSettings.Transport.STEALTH
+            return a.token().refusal(StrikeSettings.transportAbility(StrikeDrafts.draftSettings(viewer).transport));
+        if (StrikeDrafts.draftSettings(viewer).transport == StrikeSettings.Transport.STEALTH
                 && (control == Control.STEALTH_TARGET || control == Control.STEALTH_COUNT || control == Control.STEALTH_CANCEL))
-            return FactionDefs.hornRefusal(a.faction);
+            return a.token().refusal(Abilities.HORN);
         return null;
     }
 
-    private String abilityRefusal(Control c, FactionDefs.Feature f) {
+    private String abilityRefusal(Control c, String ability) {
         List<LeaderArmy> h = holders(armies, c);
-        if (h.isEmpty()) return f.refusal(army.era());
-        for (LeaderArmy a : h) if (f.refusal(a.era()) == null) return null;
-        return f.refusal(h.get(0).era());
+        if (h.isEmpty()) return army.token().refusal(ability);
+        for (LeaderArmy a : h) if (a.token().refusal(ability) == null) return null;
+        return h.get(0).token().refusal(ability);
     }
 
     /** 这个阵营有没有哪个时期出这个人物（没有 = 生成页上那一格不画） */
@@ -1248,7 +1147,7 @@ public abstract class StrikePanel extends PanelMenu {
         for (ServerPlayer player : realPlayers()) {
             UUID id = player.getUUID();
             String name = PanelHeads.name(player);
-            choices.add(LeaderChoices.Choice.tick(PanelHeads.cell(Kits.playerHead(player), name, false, ChatFormatting.AQUA).left("选为目标")
+            choices.add(LeaderChoices.Choice.tick(PanelHeads.cell(KitIcons.playerHead(player), name, false, ChatFormatting.AQUA).left("选为目标")
                     .kv("维度", SquadPanel.worldLabel(WorldScope.id(player)), Tone.VALUE).build(),
                     () -> now.kind == TargetKind.PLAYER && id.equals(now.player),
                     () -> store.accept(new Centre(TargetKind.PLAYER, id, null, name))));
@@ -1256,14 +1155,12 @@ public abstract class StrikePanel extends PanelMenu {
         LeaderChoices.single(viewer, title, choices, up, false);
     }
 
-    public static final UnitRank[] LORE_ORDER = {NullArmy.Rank.SOLDIER, NullArmy.Rank.GENERAL, NullArmy.Rank.COMMANDER, NullArmy.Rank.WRAITH};
-
     static int slot(Control[] layout, Control c) {
         for (int i = 0; i < layout.length; i++) if (layout[i] == c) return i;
         throw new IllegalArgumentException(c.name());
     }
 
-    private PanelCell back() {
+    PanelCell back() {
         String to = switch (view) {
             case TEMPLATES -> "模板设置";
             default -> view.parent().title;
@@ -1319,4 +1216,10 @@ public abstract class StrikePanel extends PanelMenu {
         return reason == null || reason.startsWith(UNAVAILABLE) ? reason : UNAVAILABLE + reason;
     }
 
+    /** 开关按完：提示一句，刷新各面板，留在本页 */
+    final boolean toggled(String msg) {
+        if (msg != null) LeaderNotify.actionBar(viewer, msg);
+        ArmyPanels.refreshAfterCommand(viewer.level().getServer());
+        return false;
+    }
 }

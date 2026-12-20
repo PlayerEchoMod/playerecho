@@ -67,11 +67,11 @@ public final class UnitFixtures {
         var snap = u == null || u.shadow == null ? null : u.shadow.snap;
         return "receipt=" + (r != null) + " pos=" + p.position() + " world=" + p.level().dimension().identifier()
                 + " ground=" + p.onGround() + " cooldown=" + p.getPortalCooldown() + " owner=" + in.moveBy
-                + " master=" + (u == null ? null : u.masterId()) + " life=" + (u == null ? null : u.incarnation)
+                + " master=" + (u == null ? null : u.calloutAnswer.masterId()) + " life=" + (u == null ? null : u.incarnation)
                 + " seq=" + (u == null ? -1 : u.view.seq()) + " view=" + (u == null ? null : u.view.anchor())
                 + " raw=" + (u == null || u.order() == null ? null : u.order().mode())
                 + " snapshot=" + (snap == null ? null : snap.command) + " need=" + (snap == null ? null : snap.need)
-                + " branch=" + (u == null ? null : u.followBranch) + " defendOnly=" + (u != null && u.combatDefendOnly())
+                + " branch=" + (u == null ? null : u.followBranch) + " defendOnly=" + (u != null && u.combatScope.combatDefendOnly())
                 + " returnExit=" + (u != null && PortalFollow.canLeaveReturn(p, u)) + " portalExit=" + (u != null && u.leavingPortal(p.level().getServer().getTickCount()))
                 + " allowed=" + (PortalFollow.allowed(p) != null)
                 + (r == null ? "" : " key=" + r.key + " movementTask=" + r.movementTask + " pending=" + PortalFollow.ARRIVALS.contains(r)
@@ -81,7 +81,7 @@ public final class UnitFixtures {
                 + " active=" + (r.leg == null ? -1 : r.leg.active));
     }
 
-    public static io.github.noncontextual.playerecho.brain.SkillGates gates(SoldierHost.Soldier subject) {
+    public static io.github.noncontextual.playerecho.brain.SkillGates gates(Soldier subject) {
         return subject.gates;
     }
 

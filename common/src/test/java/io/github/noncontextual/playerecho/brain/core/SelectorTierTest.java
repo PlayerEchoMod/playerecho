@@ -95,9 +95,9 @@ class SelectorTierTest {
     @Test
     void defensiveUniformWithinTopTier() {
         // AC-PARAM-7②：绕过第 1 步直接给最高档全 0 权重：最高档内均匀、低档 0
-        double[] p = TierPick.withinForTest(new double[]{0, 0, 0, 0}, new boolean[]{true, true, true, true}, new int[]{3, 3, 3, 2}, 0);
+        double[] p = TierPick.within(new double[]{0, 0, 0, 0}, new boolean[]{true, true, true, true}, new int[]{3, 3, 3, 2}, 0);
         assertArrayEquals(new double[]{1 / 3.0, 1 / 3.0, 1 / 3.0, 0}, p, 1e-15);
-        p = TierPick.withinForTest(new double[]{0, 0, 0}, new boolean[]{true, true, true}, new int[]{3, 3, 2}, 0.2);
+        p = TierPick.within(new double[]{0, 0, 0}, new boolean[]{true, true, true}, new int[]{3, 3, 2}, 0.2);
         assertEquals(0.5, p[0], 1e-15);
         assertEquals(0, p[2], 0);
     }
@@ -121,7 +121,9 @@ class SelectorTierTest {
         Rng a = Rng.seeded(21), b = Rng.seeded(21);
         int[] flat = {3, 3, 3};
         for (int i = 0; i < N; i++) assertEquals(TierPick.pick(w, ok, flat, 0, a), TierPick.pickGrouped(w, ok, same, grp, 0, b));
-        double[] p = TierPick.groupedProbabilities(w, ok, new int[]{3, 2, 1}, grp, 0);
+        double[] p = TierPick.grouped(w, ok, new int[]{3, 2, 1}, grp, 0);
+        double sum = java.util.Arrays.stream(p).sum();
+        for (int i = 0; i < p.length; i++) p[i] /= sum;
         assertEquals(0.4, p[0], 1e-12);
         assertEquals(0.0, p[1], 0.0);
         assertEquals(0.6, p[2], 1e-12);

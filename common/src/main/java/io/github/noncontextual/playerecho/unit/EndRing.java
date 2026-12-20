@@ -8,10 +8,7 @@ import io.github.noncontextual.playerecho.brain.core.PortalRing;
 import io.github.noncontextual.playerecho.brain.core.CommandLayer;
 import io.github.noncontextual.playerecho.brain.core.OrderView;
 import io.github.noncontextual.playerecho.brain.mech.BowlProbe;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
@@ -127,7 +124,7 @@ public final class EndRing {
      * 龙高飞够不着时由它决定"去补环格"而不是原地等（DragonWait；11-04 移植的等龙修复让 AC-END-16 一格不搭，11-05）
      */
     static boolean workNear(ServerPlayer p) {
-        if (!ENABLED || !McBlockGrid.placeAllowed.test(p) || io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p) <= 0) return false;
+        if (!ENABLED || !io.github.noncontextual.playerecho.brain.mt.WorldScope.is(p, net.minecraft.world.level.Level.END) || !McBlockGrid.placeAllowed.test(p) || io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p) <= 0) return false;
         State s = state(p.level());
         if (s == null) return false;
         return Math.hypot(p.getX() - (s.site.ox + 0.5), p.getZ() - (s.site.oz + 0.5)) <= DEST_ZONE;
@@ -141,7 +138,7 @@ public final class EndRing {
 
     /** 坑底先走上已有碗沿；不是建造 job，不授予挖放权限。每世界每 tick 最多16次 standable（48次显式 getBlockState）。 */
     static Stance entry(ServerPlayer p, BotUnit u) {
-        if (!ENABLED || u.command.held() || u.standing() || u.holdingCell() || u.combatDefendOnly()) {
+        if (!ENABLED || u.command.held() || u.holdSpot.standing() || u.holdSpot.holdingCell() || u.combatScope.combatDefendOnly()) {
             STEPS.remove(p);
             return null;
         }
@@ -156,7 +153,7 @@ public final class EndRing {
         var self = new io.github.noncontextual.playerecho.brain.core.Vec3(p.getX() - cx, p.getY(), p.getZ() - cz);
         long now = w.getServer().getTickCount();
         var cache = ENTRIES.computeIfAbsent(w, k -> new PortalRing.RimCache<>());
-        var key = new EntryKey(cache, site, u.heardSquad, u.heardSeq, u.view.anchor(), u.masterId(),
+        var key = new EntryKey(cache, site, u.heardSquad, u.heardSeq, u.view.anchor(), u.calloutAnswer.masterId(),
                 u.command.mode(), u.command.held(), u.command.hunt(), u.view.gate());
         PortalRing.Solid terrain = solid(w, site);
         var dest = STEPS.computeIfAbsent(p, k -> new PortalRing.RimEntry<>()).step(now, key,
@@ -176,7 +173,7 @@ public final class EndRing {
         if (s == null) return null;
         Site site = s.site;
         double dx = p.getX() - (site.ox + 0.5), dz = p.getZ() - (site.oz + 0.5);
-        if (!p.onGround() || Math.abs(p.getY() - site.stand()) > 0.6 || PortalRing.r(dx, dz) > INSIDE || io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p) <= 0) return null;
+        if (!p.onGround() || Math.abs(p.getY() - site.stand()) > 0.6 || PortalRing.r(dx, dz) > INSIDE || io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p) <= 0) return null;
         UUID id = p.getUUID();
         s.table.arrive(id, PortalRing.angle(dx, dz));
         BlockPos[] pick = new BlockPos[1];

@@ -28,10 +28,6 @@ public final class PanelFlow {
         return GENERATE + " " + n + " 名";
     }
 
-    public static final String DELETE_FACTION = "删除阵营";
-
-    public static final String SUMMON_FACTION = "生成独立阵营";
-
     public static String returnStage(int n) {
         return RETURN_STAGE + "：" + n + " 名";
     }
@@ -125,10 +121,12 @@ public final class PanelFlow {
             // 编队属性（作者 11-08 晚）：单选页点选项直接进选编队页，一个流程只做一件事
             new Flow("交战姿态 · 主动 / 被动 / 停火", List.of(pick("交战姿态页", SQUADS), act(SQUADS, APPLY, MAIN)), "交战姿态（一个流程只做一件事）"),
             new Flow("交战姿态 · 首要目标", List.of(pick("交战姿态页", "首要目标页"), next("首要目标页", NEXT_SQUADS, SQUADS), act(SQUADS, APPLY, MAIN)), "首要目标"),
-            new Flow("移动命令 · 坚守原地", List.of(pick(MAIN, SQUADS), act(SQUADS, APPLY, MAIN)), "坚守原地"),
+            new Flow("移动命令 · 区域（半径 0）", List.of(pick(MAIN, "区域半径页"), pick("区域半径页", SQUADS), act(SQUADS, APPLY, MAIN)), "站在原地不动"),
+            new Flow("移动命令 · 区域", List.of(pick(MAIN, "区域半径页"), pick("区域半径页", SQUADS), next(SQUADS, NEXT_DEST, WORLD)), "守住选中的地点"),
             new Flow("移动命令 · 跟随", List.of(pick(MAIN, "跟谁页"), pick("跟谁页", "选编队页 / 跟随某编队页 / 跟随某玩家页"),
                     pick("跟随某编队页 / 跟随某玩家页", SQUADS), act(SQUADS, APPLY, MAIN)), "跟随（首领 / 编队 / 玩家）"),
-            new Flow("移动命令 · 驻扎 / 自由活动 / 巡逻", List.of(pick(MAIN, SQUADS), next(SQUADS, NEXT_DEST + " / " + NEXT_ROUTE, WORLD)), "移动命令"),
+            new Flow("移动命令 · 跟随半径", List.of(choice("跟随半径页", "跟谁页")), "只记草稿"),
+            new Flow("移动命令 · 巡逻", List.of(pick(MAIN, SQUADS), next(SQUADS, NEXT_ROUTE, WORLD)), "巡逻"),
             new Flow("仪态", List.of(next("仪态页", NEXT_SQUADS, SQUADS), act(SQUADS, APPLY, MAIN)), "改过的仪态子属性一起"),
             new Flow("仪态子属性", List.of(choice("仪态子属性页", "仪态页"), choice("朝某玩家页", "仪态页")), "只记草稿"),
             new Flow("预设", List.of(pick("预设页", SQUADS), act(SQUADS, APPLY, MAIN)), "所选预设（隐身行军 / 恢复战备）的装备和动作"),
@@ -140,7 +138,7 @@ public final class PanelFlow {
                     "仅对打开的编队应用所选动作，不改变主面板记住的范围"),
             new Flow("搭路方块", List.of(pick("选方块页", SQUADS), act(SQUADS, APPLY, MAIN)), "这些编队的方块（全选 = 全军含未编队池）"),
             new Flow("地形破坏", List.of(next("地形破坏选择页", NEXT_SQUADS, SQUADS), act(SQUADS, APPLY, MAIN)), "这些编队允许 / 不允许（全选 = 全军含未编队池，也改默认）"),
-            new Flow("领 kit", List.of(direct(KITS, KITS)), "清背包换 kit（首领 kit：关界面）"),
+            new Flow("领 kit", List.of(direct(KITS, KITS)), "清背包换 kit；首领 kit 连同本阵营信物一起领（自己已带着、别人在线带着、会解散有 Bot 的军队时只换装备）"),
             new Flow("编辑 kit", List.of(act("kit 编辑", SAVE, KITS)), "命令打开的编辑器保存后回装备列表。由时期页打开时，右键编辑背包，Shift + 右键编辑末影箱，保存后回原时期页"),
             new Flow("领 NULL 信物", List.of(direct("特殊物品", "特殊物品")), "领信物"));
 

@@ -1,17 +1,20 @@
 package io.github.noncontextual.playerecho;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.ShulkerProbe;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.unit.SupplyJobs;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.world.SupplyMarks;
@@ -32,14 +35,14 @@ import java.util.List;
 public class ShulkerRestockGameTests {
     private static final class Subject {
         String name, life;
-        UnitRank rank;
+        TroopFixture rank;
 
-        void stage(GameTestHelper ctx, ServerPlayer leader, UnitRank rank) {
+        void stage(GameTestHelper ctx, ServerPlayer leader, TroopFixture rank) {
             this.rank = rank;
             ctx.assertTrue(Staging.platform(leader) == null && GtFixtures.troop(GtStaging.world(leader), GtStaging.cell(leader),
-                    0, rank, leader.getUUID(), true, Squad.pool(rank)), "stage one " + rank.key);
-            name = NullArmy.lastSpawned;
-            life = NullArmy.life(name);
+                    0, rank, leader.getUUID(), true, TroopFixture.pool(rank)), "stage one " + rank.key);
+            name = BotSpawning.lastSpawned;
+            life = StagedBots.life(name);
         }
 
         BotUnit unit(GameTestHelper ctx, ServerPlayer leader) {
@@ -109,13 +112,13 @@ public class ShulkerRestockGameTests {
                 if(stage[0]==0) {
                     if(tick<3) return false;
                     TerrainFixture.enabled=true;
-                    subject.stage(ctx,leader,NullArmy.Rank.WRAITH); stage[0]=1; return false;
+                    subject.stage(ctx,leader,TroopFixture.WRAITH); stage[0]=1; return false;
                 }
                 var unit=subject.unit(ctx,leader);
                 if(unit==null) return false;
                 var actor=server.getPlayerList().getPlayer(unit.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
                     actor.getInventory().clearContent();
                     for(var slot:new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.HEAD,net.minecraft.world.entity.EquipmentSlot.LEGS,net.minecraft.world.entity.EquipmentSlot.FEET})
                         actor.setItemSlot(slot,ItemStack.EMPTY);
@@ -173,13 +176,13 @@ public class ShulkerRestockGameTests {
                 if(stage[0]==0) {
                     if(tick<3) return false;
                     TerrainFixture.enabled=true;
-                    subject.stage(ctx,leader,NullArmy.Rank.SOLDIER); stage[0]=1; return false;
+                    subject.stage(ctx,leader,TroopFixture.SOLDIER); stage[0]=1; return false;
                 }
                 var unit=subject.unit(ctx,leader);
                 if(unit==null) return false;
                 var actor=server.getPlayerList().getPlayer(unit.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
                     actor.getInventory().setItem(1,new ItemStack(Items.NETHERITE_PICKAXE));
@@ -190,7 +193,7 @@ public class ShulkerRestockGameTests {
                     actor.getInventory().setItem(9,box);
                     // 钉住站位：两趟的候选格都按脚下算，兵不动时旧代码会原样选回同一格
                     var here=leader.position().add(3,0,0);
-                    var hold=LeaderOrderGameTests.say(leader,String.format(java.util.Locale.ROOT,"playerecho army order hold %.3f %.3f %.3f @all",here.x,here.y,here.z));
+                    var hold=LeaderOrderGameTests.say(leader,String.format(java.util.Locale.ROOT,"playerecho army order area %.3f %.3f %.3f @all",here.x,here.y,here.z));
                     ctx.assertTrue(hold.result()==1,"hold so both trips start from the same feet");
                     stage[0]=2; return false;
                 }
@@ -237,13 +240,13 @@ public class ShulkerRestockGameTests {
                         for(int y=1;y<5;y++) ctx.setBlock(new BlockPos(x,y,z),net.minecraft.world.level.block.Blocks.AIR);
                     }
                     TerrainFixture.enabled=true;
-                    subject.stage(ctx,leader,NullArmy.Rank.SOLDIER); stage[0]=1; return false;
+                    subject.stage(ctx,leader,TroopFixture.SOLDIER); stage[0]=1; return false;
                 }
                 var unit=subject.unit(ctx,leader);
                 if(unit==null) return false;
                 var actor=server.getPlayerList().getPlayer(unit.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
                     actor.getInventory().setItem(1,new ItemStack(Items.NETHERITE_PICKAXE));
@@ -312,12 +315,12 @@ public class ShulkerRestockGameTests {
                 if(stage[0]==0) {
                     if(tick<3) return false;
                     TerrainFixture.enabled=true;
-                    subject.stage(ctx,leader,mace ? NullArmy.Rank.WRAITH : NullArmy.Rank.SOLDIER); stage[0]=1; return false;
+                    subject.stage(ctx,leader,mace ? TroopFixture.WRAITH : TroopFixture.SOLDIER); stage[0]=1; return false;
                 }
                 var unit=subject.unit(ctx,leader);
                 if(unit==null) return false; var actor=server.getPlayerList().getPlayer(unit.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release low-health unit");
+                    ctx.assertTrue(BotSpawning.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release low-health unit");
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0,new ItemStack(mace?Items.MACE:Items.NETHERITE_SWORD));
                     actor.getInventory().setItem(1,new ItemStack(Items.NETHERITE_PICKAXE)); actor.getInventory().setItem(4,new ItemStack(Items.COBBLESTONE,32));
@@ -339,8 +342,8 @@ public class ShulkerRestockGameTests {
                 opened[0]|=actor.containerMenu instanceof net.minecraft.world.inventory.ShulkerBoxMenu||BotInput.of(actor).containerTxnsDone>0;
                 if(tick%100==0) ModLog.LOG.info("[box-heal] mace={} tick={} hp={} food={} phase={} screen={}/{} cursor={} why={}",mace,tick,actor.getHealth(),actor.getFoodData().getFoodLevel(),skill==null?-1:skill.phase(),actor.containerMenu.getClass().getSimpleName(),InventoryInput.inventoryOpen(actor),actor.containerMenu.getCarried(),io.github.noncontextual.playerecho.brain.BrainSystem.why(actor.getUUID()));
                 if(tick<130 && tick%4==0) {
-                    var host=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class); var snap=host.snap;
-                    ModLog.LOG.info("[box-heal-detail] mace={} t={} phase={} ownMenu={} otherMenu={} loose={} screen={} slotLock={} healSlot={} packBusy={} sustain={} eatStep={} active={} inputUi={} actual={} using={} useItem={} xhair={} sneak={}",mace,tick,skill==null?-1:skill.phase(),snap.restock.menuOwned,snap.restock.otherMenu,snap.restock.looseResource,snap.descend.screenOpen,snap.inv.slotLock,snap.inv.slotOf("#heal"),HostFetch.of(actor).busy(),host.sustain.active(snap.tick),host.sustain.current()==null?-1:host.sustain.current().step,skill!=null&&skill.active(),InventoryInput.inventoryOpen(actor),actor.containerMenu.getClass().getSimpleName(),actor.isUsingItem(),actor.getUseItem().getItem(),BotInput.crosshair(actor) instanceof net.minecraft.world.phys.BlockHitResult bh&&bh.getType()!=net.minecraft.world.phys.HitResult.Type.MISS?ctx.getLevel().getBlockState(bh.getBlockPos()).getBlock().getDescriptionId():"none",actor.isShiftKeyDown());
+                    var host=BrainProbe.of(unit).legacy("shadow",Soldier.class); var snap=host.snap;
+                    ModLog.LOG.info("[box-heal-detail] mace={} t={} phase={} ownMenu={} otherMenu={} loose={} screen={} slotLock={} healSlot={} packBusy={} sustain={} eatStep={} active={} inputUi={} actual={} using={} useItem={} xhair={} sneak={}",mace,tick,skill==null?-1:skill.phase(),snap.restock.menuOwned,snap.restock.otherMenu,snap.restock.looseResource,snap.descend.screenOpen,snap.inv.slotLock,snap.inv.slotOf("#heal"),HostFetch.of(actor).busy(),host.sustain.active(snap.tick),host.sustain.current()==null?-1:host.sustain.current().step,skill!=null&&skill.active(),InventoryInput.inventoryOpen(actor),actor.containerMenu.getClass().getSimpleName(),actor.isUsingItem(),actor.getUseItem().getItem(),Sight.crosshair(actor) instanceof net.minecraft.world.phys.BlockHitResult bh&&bh.getType()!=net.minecraft.world.phys.HitResult.Type.MISS?ctx.getLevel().getBlockState(bh.getBlockPos()).getBlock().getDescriptionId():"none",actor.isShiftKeyDown());
                 }
                 int ate=actor.getStats().getValue(net.minecraft.stats.Stats.ITEM_USED.get(Items.GOLDEN_APPLE))-used[0];
                 if(!placed[0]||!opened[0]||ate==0||skill==null||skill.working()) return false;
@@ -368,12 +371,12 @@ public class ShulkerRestockGameTests {
                     // MSPT 保护暂停生成时（上一批刚收尾）等它恢复，不算这条的失败
                     if(MsptGuard.throttled()) return false;
                     TerrainFixture.enabled=true; if(how==0) LeaderArmy.nul().terrain=false;
-                    subject.stage(ctx,leader,NullArmy.Rank.SOLDIER); stage[0]=1; return false;
+                    subject.stage(ctx,leader,TroopFixture.SOLDIER); stage[0]=1; return false;
                 }
                 var unit=subject.unit(ctx,leader);
                 if(unit==null) return false; var actor=server.getPlayerList().getPlayer(unit.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release guarded unit");
+                    ctx.assertTrue(BotSpawning.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release guarded unit");
                     actor.getInventory().clearContent(); actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD)); actor.getInventory().setItem(1,new ItemStack(Items.NETHERITE_PICKAXE));
                     actor.getInventory().setItem(4,new ItemStack(Items.COBBLESTONE,32));
                     ItemStack box=new ItemStack(Items.BLUE_SHULKER_BOX);
@@ -430,13 +433,13 @@ public class ShulkerRestockGameTests {
                 if(stage[0]==0) {
                     if(tick<3) return false;
                     TerrainFixture.enabled=true;
-                    subject.stage(ctx,leader,mace ? NullArmy.Rank.WRAITH : NullArmy.Rank.SOLDIER); stage[0]=1; return false;
+                    subject.stage(ctx,leader,mace ? TroopFixture.WRAITH : TroopFixture.SOLDIER); stage[0]=1; return false;
                 }
                 var unit=subject.unit(ctx,leader);
                 if(unit==null) return false;
                 var actor=server.getPlayerList().getPlayer(unit.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
                     SoldierGameTests.formationGoal(ctx, actor, leader, ctx.relativeVec(actor.position()));
                     actor.getEnderChestInventory().clearContent();
                     actor.getInventory().clearContent();
@@ -502,7 +505,7 @@ public class ShulkerRestockGameTests {
                     }
                     ctx.assertTrue(yielded[0],"actual hostile perception closes the owned box and yields combat control");
                     var here=actor.position();
-                    var hold=LeaderOrderGameTests.say(leader,String.format(java.util.Locale.ROOT,"playerecho army order hold %.3f %.3f %.3f @all",here.x,here.y,here.z));
+                    var hold=LeaderOrderGameTests.say(leader,String.format(java.util.Locale.ROOT,"playerecho army order area %.3f %.3f %.3f @all",here.x,here.y,here.z));
                     ctx.assertTrue(hold.result()==1,"hold at the post-combat location so ordinary follow cannot substitute for supply recovery");
                     enemy[0].discard(); enemy[0]=null;
                 }
@@ -568,13 +571,13 @@ public class ShulkerRestockGameTests {
                 if(stage[0]==0) {
                     if(tick<3) return false;
                     TerrainFixture.enabled=true;
-                    subject.stage(ctx,leader,NullArmy.Rank.SOLDIER); stage[0]=1; return false;
+                    subject.stage(ctx,leader,TroopFixture.SOLDIER); stage[0]=1; return false;
                 }
                 var unit=subject.unit(ctx,leader);
                 if(unit==null) return false;
                 var actor=server.getPlayerList().getPlayer(unit.id); if(actor==null) return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(NullArmy.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
+                    ctx.assertTrue(BotSpawning.release(server,subject.name,ctx.getLevel(),leader.position().add(3,0,0),0,null),"release actual unit");
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
                     // 偷换组用木镐（敲潜影盒约 30 tick）：下手的窗口够长，换走几 tick 落在敲的中途

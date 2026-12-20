@@ -17,7 +17,7 @@ public record FallModel(double safe, double mult, double protection, int resista
 
     /** 落点修正：干草块 / 蜂蜜块倍率 0.2、黏液块 0（不潜行）、床把下落距离减半、水 / 蛛网 / 细雪清零（Block.onLandedUpon 各实现） */
     public record Landing(double distanceFactor, double multiplier) {
-        public static final Landing NORMAL = new Landing(1, 1), NONE = new Landing(1, 0);
+        public static final Landing NORMAL = new Landing(1, 1), NONE = new Landing(1, 0), HAY = new Landing(1, 0.2f);
     }
 
     /** 下落 distance 格落在 landing 上受到的伤害（已减免，未取整：原版减免后不再取整） */

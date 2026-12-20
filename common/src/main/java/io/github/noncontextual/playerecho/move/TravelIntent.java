@@ -8,7 +8,6 @@ import io.github.noncontextual.playerecho.brain.control.route.MeansFamily;
 import io.github.noncontextual.playerecho.brain.control.route.MeansKind;
 import io.github.noncontextual.playerecho.brain.control.route.MoveIntent;
 import io.github.noncontextual.playerecho.brain.control.route.Reservations;
-import io.github.noncontextual.playerecho.brain.control.route.ReservationShadow;
 import io.github.noncontextual.playerecho.brain.control.route.RouteContext;
 import io.github.noncontextual.playerecho.brain.control.route.RouteParams;
 import io.github.noncontextual.playerecho.brain.control.route.RouteScorer;
@@ -242,6 +241,7 @@ public final class TravelIntent {
         double walk = left > 0 ? io.github.noncontextual.playerecho.brain.control.route.Primitives.time(io.github.noncontextual.playerecho.brain.control.route.Primitives.Prim.SPRINT, left, c) : Double.NaN;
         if (!builds && !hard) c.walkTicks = walk + walkTail(nav, c);
         c.situation = purpose;
+        c.chasePearl = RouteParams.chasePearl(s);
         c.onGround = s.self.onGround;
         c.pearlDamage = TravelPearl.damage(s);
         c.gates = gateOffers.apply(p, c.goal);
@@ -530,7 +530,7 @@ public final class TravelIntent {
     }
 
     /**
-     * 候选占用的共享资源；没有为 null（R1126 A5 从 ReservationShadow 搬来）。落点类手段（珍珠、风弹珍珠、鞘翅、风弹 / 搭路滑翔、风弹跳）= 落点格 LANDING；
+     * 候选占用的共享资源；没有为 null。落点类手段（珍珠、风弹珍珠、鞘翅、风弹 / 搭路滑翔、风弹跳）= 落点格 LANDING；
      * 按沟搭桥（EditPath gapN）= 沟对岸那格的桥头 BRIDGE_HEAD；其余（走路、整条已搜出的路）没有可数的共享资源，等待 0
      */
     public static Reservations.Resource resourceOf(String world, Candidate c) {
@@ -549,19 +549,6 @@ public final class TravelIntent {
             Reservations.Resource r = resourceOf(world, c);
             return r == null ? 0 : table.expectedWait(r, asker, now);
         };
-    }
-
-    /**
-     * M7 等待项的影子量法（ReservationShadow）：plain = 不计等待的选择；在 WAITED 的表上另选一次（候选 T + 等待），两份交 ReservationShadow 计数、登记。
-     * 返回计等待的选择
-     */
-    public static RouteScorer.Choice shadowRecord(UUID who, String world, long now, RouteScorer.Choice plain, List<Candidate> cs, RouteScorer.Offsets o, int k,
-                                           RouteScorer.Verifier verifier) {
-        RouteScorer.Choice waited = RouteScorer.choose(RouteScorer.withWait(cs, waitIn(ReservationShadow.WAITED.table, world, who, now)), o, k, verifier);
-        Candidate p = plain.chosen(), w = waited.chosen();
-        ReservationShadow.record(who, now, p == null ? null : p.kind(), p == null ? null : resourceOf(world, p),
-                w == null ? null : w.kind(), w == null ? null : resourceOf(world, w));
-        return waited;
     }
 
     private void hold(UUID id, String world, Candidate ch, long tick) {

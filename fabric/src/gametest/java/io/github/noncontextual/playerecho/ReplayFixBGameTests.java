@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -21,7 +23,7 @@ public class ReplayFixBGameTests {
     public void rfb_heal_stops_at_full_hp(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 112106);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawnHeld(ctx, new Vec3(20.5, 1, 30.5), -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, new Vec3(20.5, 1, 30.5), -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] full = {0}, bites = {0};

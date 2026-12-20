@@ -52,14 +52,12 @@ class CeremonyPanelEditTest {
         assertEquals(3, StrikePanel.ST_PRIMARY_CELL, "首要目标 is the fourth option");
         assertEquals(StrikePanel.Control.ST_PRIMARY, s[StrikePanel.ST_PRIMARY_CELL]);
         assertEquals(StrikePanel.Control.BACK, s[9]);
-        for (var v : List.of(StrikePanel.View.STANCE, StrikePanel.View.MOVE, StrikePanel.View.PRESET, StrikePanel.View.INSTANT)) {
+        for (var v : List.of(StrikePanel.View.STANCE, StrikePanel.View.PRESET, StrikePanel.View.INSTANT)) {
             var l = Arrays.asList(PanelFixtures.layout(v));
             assertFalse(l.contains(StrikePanel.Control.STEP) || l.contains(StrikePanel.Control.RESET), v + ": single choice, no confirm / reset cell");
         }
-        var m = PanelFixtures.layout(StrikePanel.View.MOVE);
         assertEquals(List.of("stand", "hold", "follow", "patrol", "free"), spec.orders.stream().map(LeaderOrderSpec.Option::id).toList());
         assertEquals(List.of("坚守原地", "驻扎", "跟随我", "巡逻", "自由活动"), spec.orders.stream().map(LeaderOrderSpec.Option::label).toList());
-        for (int i = 0; i < 5; i++) assertEquals(StrikePanel.Control.MV_OPTION, m[i]);
         assertEquals(StrikePanel.Control.PRESET_OPT, PanelFixtures.layout(StrikePanel.View.PRESET)[0], "预设：隐身行军");
         assertEquals(StrikePanel.Control.PRESET_OPT, PanelFixtures.layout(StrikePanel.View.PRESET)[1], "预设：恢复战备");
         assertEquals(StrikePanel.Control.SPLASH_OPT, PanelFixtures.layout(StrikePanel.View.INSTANT)[0], "即时指令：喷隐身");

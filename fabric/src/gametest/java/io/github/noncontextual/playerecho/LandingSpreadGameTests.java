@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -41,7 +43,7 @@ public class LandingSpreadGameTests {
                         double a = Math.PI / 2 * (i + 0.5) / N, r = 54 + (i % 3) * 4;
                         Vec3 from = ctx.absoluteVec(new Vec3(8.5 + Math.cos(a) * r, 1, 8.5 + Math.sin(a) * r));
                         ctx.assertTrue(GtFixtures.troop(world, from, (float) Math.toDegrees(a) + 90,
-                                i % 2 == 0 ? NullArmy.Rank.COMMANDER : NullArmy.Rank.WRAITH, leader.getUUID(), false), "spawn flyer " + i);
+                                i % 2 == 0 ? TroopFixture.COMMANDER : TroopFixture.WRAITH, leader.getUUID(), false), "spawn flyer " + i);
                     }
                     spawned = true;
                     return false;

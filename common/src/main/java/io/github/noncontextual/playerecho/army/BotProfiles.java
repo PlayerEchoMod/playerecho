@@ -39,18 +39,28 @@ public final class BotProfiles {
         return local != null && local.isPresent() ? local.get() : KitFamilies.playerProfile(new GameProfile(id, name));
     }
 
-    /** 原 CarpetProfileMixin 的改写：皮肤按登记生成时的卡（NullArmy.pendingSkin），没有登记的按名字的个体卡；受管的打标记 */
+    /** 原 CarpetProfileMixin 的改写：皮肤按登记生成时的卡（BotSpawning.pendingSkin），没有登记的按名字的个体卡；受管的打标记 */
     public static GameProfile dress(GameProfile base) {
         String name = ManagedProfile.familyName(base);
-        SkinCards.Look look = NullArmy.pendingSkin(name);
-        return dress(base, look != null ? look : SkinCards.get().person(name, null), NullArmy.managesProfile(base));
+        SkinCards.Look look = BotSpawning.pendingSkin(name);
+        return dress(base, look != null ? look : SkinCards.get().person(name, null), StagedBots.managesProfile(base));
     }
 
     public static GameProfile dress(GameProfile base, SkinCards.Look look, boolean managed) {
         GameProfile skinned = KitFamilies.playerProfile(SkinCards.get().apply(base, look, managed));
-        var online = io.github.noncontextual.playerecho.world.OnlineSkins.takePending(ManagedProfile.familyName(base));
+        String name = ManagedProfile.familyName(base);
+        var online = io.github.noncontextual.playerecho.world.OnlineSkins.takePending(name);
+        if (online == null && accountLook(look, name)) online = io.github.noncontextual.playerecho.world.AccountSkins.texture(name);
         if (online != null) skinned = io.github.noncontextual.playerecho.world.OnlineSkins.withTexture(skinned, online);
         return managed ? ManagedProfile.mark(skinned) : skinned;
+    }
+
+    /**
+     * 这张卡是不是「穿同名账号的皮」（Players.account 给的 SkinCards.person(name)）：只有它才套 AccountSkins 的结果；
+     * 明写的 vanilla（Look.NONE）、别人的人物皮、表里的皮都不套，哪怕这个名字以前查到过账号皮
+     */
+    static boolean accountLook(SkinCards.Look look, String name) {
+        return look != null && look.skin() == null && look.signed() == null && name != null && name.equalsIgnoreCase(look.person());
     }
 
     /** 已登记的 Birth 在冻结时解析过本地缓存，排队期间不再换身体。 */
@@ -66,9 +76,9 @@ public final class BotProfiles {
     private static void spawnProfile(MinecraftServer server, String name, UUID id, Vec3 pos, float yaw, Identifier dim, SkinCards.Look look) {
         NullIds.markOurs(id);
         GameProfile base = base(name, id);
-        GameProfile profile = look == null ? dress(base) : dress(base, look, NullArmy.managesProfile(base));
+        GameProfile profile = look == null ? dress(base) : dress(base, look, StagedBots.managesProfile(base));
         BotSpawner.spawn(server, profile, pos, yaw, 0, ResourceKey.create(Registries.DIMENSION, dim),
-                Staging.localSpectator() && NullArmy.stagedPending(name), name.equals(profile.name()) ? null : name);
+                Staging.localSpectator() && StagedBots.stagedPending(name), name.equals(profile.name()) ? null : name);
     }
 
     public static ServerPlayer online(MinecraftServer server, String name) {

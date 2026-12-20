@@ -24,7 +24,7 @@ abstract class StrikeOrdnancePage extends StrikePanel {
     }
 
     final boolean fireDraft() {
-        var d = draftSettings(viewer);
+        var d = StrikeDrafts.draftSettings(viewer);
         if (!applyOrdnance(d)) return false;
         var result = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(viewer),
                 LeaderDispatcher.Action.of(army.faction,"faction",family(),"fire"));
@@ -44,7 +44,7 @@ abstract class StrikeOrdnancePage extends StrikePanel {
             return;
         }
         String family = family();
-        var d = draftSettings(viewer);
+        var d = StrikeDrafts.draftSettings(viewer);
         if (save) {
             boolean ok = PanelPresets.save(viewer.getUUID(),army.faction,family,n,ordnanceValues(d));
             LeaderNotify.result(viewer,ok,ok ? "已保存预设 "+n : "预设保存失败");
@@ -59,7 +59,7 @@ abstract class StrikeOrdnancePage extends StrikePanel {
     }
 
     final void renderOrdnancePresets() {
-        var d = draftSettings(viewer);
+        var d = StrikeDrafts.draftSettings(viewer);
         String family = family();
         for (int n=1; n<=PanelPresets.SLOTS; n++) {
             var values = PanelPresets.read(viewer.getUUID(),army.faction,family,n);

@@ -12,7 +12,7 @@ import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.unit.Position;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -43,18 +43,15 @@ public final class RosterFixtures {
         java.util.Set<String> builtin = new java.util.HashSet<>(Kits.allBuiltinIds());
         for (String faction : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds())
             for (String eraId : EquipmentFixtures.eraIds(faction)) {
-                FactionDefs.Era era = FactionDefs.era(faction, eraId);
-                java.util.Set<String> seen = new java.util.HashSet<>();
-                for (String key : era.personKits()) {
-                    String where = faction + "·" + eraId + " 的 " + key;
-                    if (!builtin.contains(key)) out.add(where + "：没有这套内置 kit");
+                FactionDefs.Leader era = FactionDefs.leader(faction, eraId);
+                for (String person : era.persons()) {
+                    String key = io.github.noncontextual.playerecho.kits.EquipmentFixtures.personKit(era, person);
+                    String where = faction + "·" + eraId + " 的 " + person;
+                    if (key == null || !builtin.contains(key)) out.add(where + "：没有这套内置 kit");
                     else {
                         var category = Kits.builtinLabel(key).category();
                         if (category != Kits.Category.FREAK && category != Kits.Category.PERSON) out.add(where + "：不是人物类 kit");
                     }
-                    String person = FactionDefs.rosterPerson(faction, key);
-                    if (person == null || SquadPersons.byId(person) == null) out.add(where + "：对不上人物表里的人物");
-                    else if (!seen.add(person)) out.add(where + "：" + person + " 在这段时期的名单里出现了不止一次");
                 }
                 for (String person : era.persons()) if (SquadPersons.byId(person) == null) out.add(faction + "·" + eraId + " 的 " + person + "：人物表里没有");
             }
@@ -71,8 +68,8 @@ public final class RosterFixtures {
         return SquadTemplates.Template.of(e, SquadTemplates.KEY);
     }
 
-    public static SquadTemplates.Template with(SquadTemplates.Template subject, UnitRank r, int n) {
-        Position row = Position.editRow(subject.positions(), Position.troop(r.key, 0));
+    public static SquadTemplates.Template with(SquadTemplates.Template subject, TroopFixture r, int n) {
+        Position row = Position.editRow(subject.positions(), Position.bot(r.bot, 0));
         return subject.update(row.count(n));
     }
 
@@ -93,7 +90,7 @@ public final class RosterFixtures {
     }
 
     public static ResolvedProfile tree(Styles.Resolved subject) {
-        ResolvedProfile rp = Roster.resolved(subject.profile());
+        ResolvedProfile rp = PresetCatalog.profile(subject.root());
         JsonObject o = overlay(subject);
         return o == null ? rp : rp.withOverlay(o);
     }

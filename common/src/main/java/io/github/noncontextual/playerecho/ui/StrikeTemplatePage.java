@@ -1,16 +1,14 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.TemplateCommands;
 import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
-import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Roster;
 import io.github.noncontextual.playerecho.army.SquadPersons;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
-import io.github.noncontextual.playerecho.unit.UnitRank;
-import io.github.noncontextual.playerecho.kits.Kits;
 
 import io.github.noncontextual.playerecho.platform.CommandResult;
 
@@ -97,9 +95,9 @@ public final class StrikeTemplatePage extends StrikePanel {
         return switch (c) {
             case TPL_SOLDIERS, TPL_GENERALS, TPL_COMMANDERS, TPL_WRAITHS, TPL_RANK -> {
                 SquadTemplates.Template t = selected();
-                UnitRank k = rankOf(c, slot);
+                var k = rankOf(c, slot);
                 if (t == null || k == null) yield null;
-                var row = Position.editRow(t.positions(), Position.troop(k.key, 0));
+                var row = familyRow(t, k);
                 int n = count(row, army, true, step);
                 yield n == row.count() ? null : tplSet(t.update(row.count(n)));
             }
@@ -126,10 +124,10 @@ public final class StrikeTemplatePage extends StrikePanel {
         SquadTemplates.Template t = selected();
         put(slot(TPL_L, Control.TPL_PICK), t == null ? cell(Items.MAP, "模板", ChatFormatting.GRAY) : cell(Items.FILLED_MAP, "模板", ChatFormatting.AQUA));
         Roster roster = Roster.of(army, viewer);
-        for (var rank : roster.ranks()) {
-            int n = t == null ? 0 : t.count(rank);
-            put(TPL_RANK_ROW + rank.ordinal(), cell(Kits.unitIcon(viewer.level().getServer(), rank.key, roster.era()),
-                    rank.label, t == null ? ChatFormatting.DARK_GRAY : ChatFormatting.AQUA)
+        for (var rank : roster.kinds()) {
+            int n = t == null ? 0 : t.count(rank.family());
+            put(TPL_RANK_ROW + rank.index(), cell(io.github.noncontextual.playerecho.army.PresetCatalog.unitIcon(viewer.level().getServer(), rank.bot()),
+                    rank.label(), t == null ? ChatFormatting.DARK_GRAY : ChatFormatting.AQUA)
                     .count(Math.max(1, n)).glint(n > 0).kv("当前", String.valueOf(n), Tone.count(n)));
         }
         List<SquadPersons.Person> persons = SquadPersons.of(army.faction);
@@ -147,17 +145,24 @@ public final class StrikeTemplatePage extends StrikePanel {
         }
         int edit = slot(TPL_L, Control.TPL_EDIT);
         if (templateDraft || t == null) block(edit, "删除模板", "这个模板还没保存，不用删除");
-        else if (!LeaderDispatcher.bound(army, viewer.getUUID(), t.name()).isEmpty()) block(edit, "删除模板", "模板仍绑定队伍");
+        else if (!TemplateCommands.bound(army, viewer.getUUID(), t.name()).isEmpty()) block(edit, "删除模板", "模板仍绑定队伍");
         else put(edit, deleteArmed() ? cell(Items.TNT, "再点一次删除", ChatFormatting.YELLOW).kv("当前", t.name(), Tone.VALUE).kv("有效", DELETE_WINDOW / 20 + " 秒", Tone.VALUE)
                 : cell(Items.BARRIER, "删除模板", ChatFormatting.GOLD));
     }
     /** 模板编制写进格的键值段（兵种名与顺序按这个阵营）：all = 每个兵种一行（roster 顺序）加序号，否则只写不为 0 的（生成顺序）；人物一人一行 */
     static PanelCell templateKv(PanelCell c, String faction, SquadTemplates.Template t, int index, int of, boolean all) {
-        for (UnitRank k : all ? NullArmy.Rank.roster(faction) : NullArmy.Rank.spawnOrder(faction))
-            if (all || t.count(k) > 0) c.kv(k.label, String.valueOf(t.count(k)), Tone.count(t.count(k)));
-        for (var row : t.positions()) if (row.aux() != null && !row.value().reserve()) c.kv("人物", SquadTemplates.personName(row.aux()) + " × " + row.count(), Tone.VALUE);
+        for (String k : all ? io.github.noncontextual.playerecho.army.Squad.families(faction) : SquadTemplates.spawnOrder(faction))
+            if (all || t.count(k) > 0) c.kv(io.github.noncontextual.playerecho.army.Squad.familyLabel(k), String.valueOf(t.count(k)), Tone.count(t.count(k)));
+        for (var row : t.positions()) if (row.aux() != null && row.field() > 0) c.kv("人物", SquadTemplates.personName(row.aux()) + " × " + row.count(), Tone.VALUE);
         if (all) c.kv("序号", index + "/" + of, Tone.VALUE);
         return c;
+    }
+
+    /** 模板里这个兵种家族的那一行（换过领袖时旧 Bot 的行照样认）；没有则按此刻的 Bot 新开一行 */
+    private static Position familyRow(SquadTemplates.Template t, Roster.Kind k) {
+        for (var row : t.positions())
+            if (!row.leads() && row.aux() == null && k.family().equals(io.github.noncontextual.playerecho.army.Squad.family(row.bot()))) return row;
+        return Position.editRow(t.positions(), Position.bot(k.bot(), 0));
     }
 
     public static void openTemplateList(ServerPlayer p) {

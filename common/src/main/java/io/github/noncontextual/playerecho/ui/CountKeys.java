@@ -5,7 +5,7 @@ import io.github.noncontextual.playerecho.unit.UnitCap;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.Position;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -15,20 +15,18 @@ import net.minecraft.server.level.ServerPlayer;
  */
 public final class CountKeys {
     static final int KEYS = 7, PER_KEY = 100;
-    static final String HINT = "数字键 1–7 设为 100–700";
 
     private CountKeys() {}
 
     public record Value(int value, String note) {}
 
     static Value adjust(ServerPlayer viewer, LeaderArmy target, Position row, boolean template, int step, int preset) {
-        var era = target.era();
         var owner = viewer.getUUID();
-        var effective = Positions.effectiveRow(owner, era, row);
-        var bot = Players.bot(owner, Positions.ref(effective, era));
+        var effective = Positions.effectiveRow(owner, row);
+        var bot = Players.bot(owner, effective.bot());
         if (bot != null && bot.nick() != null) return new Value(row.count() == 0 ? 1 : 0, "");
         if (preset < 0) return new Value(Math.clamp(row.count() + step, 0, UnitCap.MAX), "");
-        int letters = !Positions.letters(owner, effective, era) ? -1 : template ? CommanderLetters.MAX : NullArmy.freeCommanderLetters(viewer.level().getServer());
+        int letters = !Positions.letters(owner, effective) ? -1 : template ? CommanderLetters.MAX : BotSpawning.freeCommanderLetters(viewer.level().getServer());
         return clamp(preset, UnitCap.get(), letters, template ? "指挥官上限（A–Z）" : "指挥官空字母");
     }
 

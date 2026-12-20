@@ -30,11 +30,11 @@ class KitStoreTest {
     void overrideRoundTripsThroughSavedJson() {
         JsonObject root = new JsonObject();
         root.addProperty("totemId", "abc");
-        KitStore.putOverride(root, "null:general", items(41));
+        KitStore.putOverride(root, "troop:null_general.spoke", items(41));
         // 存盘再读回（WorldState 用 Gson 写 playerecho.json）
         JsonObject reread = JsonParser.parseString(new Gson().toJson(root)).getAsJsonObject();
-        assertEquals(items(41), KitStore.override(reread, "null:general", 41));
-        assertNull(KitStore.override(reread, "null:soldier", 41));
+        assertEquals(items(41), KitStore.override(reread, "troop:null_general.spoke", 41));
+        assertNull(KitStore.override(reread, "troop:null_soldier.spoke", 41));
         assertEquals("abc", reread.get("totemId").getAsString());
     }
 
@@ -44,34 +44,34 @@ class KitStoreTest {
         UUID first = new UUID(0, 1), second = new UUID(0, 2);
         String wemmbu = "person:Wemmbu", jaden = "person:Jaden_MAN";
         assertNull(KitStore.preferredEra(root, first, wemmbu));
-        KitStore.putPreferredEra(root, first, wemmbu, wemmbu + ".wemmbujaden");
-        KitStore.putPreferredEra(root, first, jaden, jaden + ".jaden_man");
-        KitStore.putPreferredEra(root, second, wemmbu, wemmbu + ".wemmbumesamafia");
-        KitStore.putPreferredEra(root, first, wemmbu, wemmbu);
+        KitStore.putPreferredEra(root, first, wemmbu, wemmbu + ".jaden_2");
+        KitStore.putPreferredEra(root, first, jaden, jaden + ".base");
+        KitStore.putPreferredEra(root, second, wemmbu, wemmbu + ".mesamafia");
+        KitStore.putPreferredEra(root, first, wemmbu, wemmbu + ".kingdoms");
         JsonObject reread = JsonParser.parseString(root.toString()).getAsJsonObject();
-        assertEquals(wemmbu, KitStore.preferredEra(reread, first, wemmbu));
-        assertEquals(jaden + ".jaden_man", KitStore.preferredEra(reread, first, jaden));
-        assertEquals(wemmbu + ".wemmbumesamafia", KitStore.preferredEra(reread, second, wemmbu));
+        assertEquals(wemmbu + ".kingdoms", KitStore.preferredEra(reread, first, wemmbu));
+        assertEquals(jaden + ".base", KitStore.preferredEra(reread, first, jaden));
+        assertEquals(wemmbu + ".mesamafia", KitStore.preferredEra(reread, second, wemmbu));
         assertNull(KitStore.preferredEra(reread, second, jaden));
     }
 
     @Test
     void overridePadsAndTruncatesToKitSize() {
         JsonObject root = new JsonObject();
-        KitStore.putOverride(root, "null:SpokeIsHere", items(5));
-        List<JsonElement> padded = KitStore.override(root, "null:SpokeIsHere", 41);
+        KitStore.putOverride(root, "person:SpokeIsHere.null_leader", items(5));
+        List<JsonElement> padded = KitStore.override(root, "person:SpokeIsHere.null_leader", 41);
         assertEquals(41, padded.size());
         assertEquals(items(5), padded.subList(0, 5));
         assertTrue(padded.subList(5, 41).stream().allMatch(JsonElement::isJsonNull));
-        KitStore.putOverride(root, "null:SpokeIsHere", items(50));
-        assertEquals(items(41), KitStore.override(root, "null:SpokeIsHere", 41));
+        KitStore.putOverride(root, "person:SpokeIsHere.null_leader", items(50));
+        assertEquals(items(41), KitStore.override(root, "person:SpokeIsHere.null_leader", 41));
     }
 
     @Test
     void putReplacesAndRemoveRestoresDefault() {
         JsonObject root = new JsonObject();
         KitStore.putOverride(root, "Marlowww", items(41));
-        KitStore.putOverride(root, "person:Wemmbu", items(41));
+        KitStore.putOverride(root, "person:Wemmbu.kingdoms", items(41));
         List<JsonElement> changed = items(41);
         changed.set(0, new JsonPrimitive("mace"));
         KitStore.putOverride(root, "Marlowww", changed);
@@ -81,7 +81,7 @@ class KitStoreTest {
         assertNull(KitStore.override(root, "Marlowww", 41));
         assertFalse(KitStore.removeOverride(root, "Marlowww"));
         assertTrue(root.has(KitStore.KEY));
-        assertTrue(KitStore.removeOverride(root, "person:Wemmbu"));
+        assertTrue(KitStore.removeOverride(root, "person:Wemmbu.kingdoms"));
         // 最后一份覆盖删掉后不留空对象
         assertFalse(root.has(KitStore.KEY));
     }
@@ -89,42 +89,42 @@ class KitStoreTest {
     @Test
     void malformedOverrideIsIgnored() {
         JsonObject root = JsonParser.parseString("{\"kitOverrides\":{\"null:soldier\":{\"items\":3},\"null:general\":[]}}").getAsJsonObject();
-        assertNull(KitStore.override(root, "null:soldier", 41));
-        assertNull(KitStore.override(root, "null:general", 41));
+        assertNull(KitStore.override(root, "troop:null_soldier.spoke", 41));
+        assertNull(KitStore.override(root, "troop:null_general.spoke", 41));
         JsonObject wrongType = JsonParser.parseString("{\"kitOverrides\":7}").getAsJsonObject();
-        assertNull(KitStore.override(wrongType, "null:soldier", 41));
-        KitStore.putOverride(wrongType, "null:soldier", items(41));
-        assertEquals(items(41), KitStore.override(wrongType, "null:soldier", 41));
+        assertNull(KitStore.override(wrongType, "troop:null_soldier.spoke", 41));
+        KitStore.putOverride(wrongType, "troop:null_soldier.spoke", items(41));
+        assertEquals(items(41), KitStore.override(wrongType, "troop:null_soldier.spoke", 41));
     }
 
     @Test
     void enderSectionIsStoredSeparatelyAndOptional() {
         JsonObject root = new JsonObject();
-        KitStore.putOverride(root, "null:soldier", items(41));
+        KitStore.putOverride(root, "troop:null_soldier.spoke", items(41));
         // 没设末影箱：读回 null
-        assertNull(KitStore.ender(root, "null:soldier", 27));
-        KitStore.putEnder(root, "null:soldier", items(27));
-        KitStore.putEnder(root, "person:Wemmbu", items(3));
+        assertNull(KitStore.ender(root, "troop:null_soldier.spoke", 27));
+        KitStore.putEnder(root, "troop:null_soldier.spoke", items(27));
+        KitStore.putEnder(root, "person:Wemmbu.kingdoms", items(3));
         JsonObject reread = JsonParser.parseString(new Gson().toJson(root)).getAsJsonObject();
-        assertEquals(items(41), KitStore.override(reread, "null:soldier", 41));
-        assertEquals(items(27), KitStore.ender(reread, "null:soldier", 27));
+        assertEquals(items(41), KitStore.override(reread, "troop:null_soldier.spoke", 41));
+        assertEquals(items(27), KitStore.ender(reread, "troop:null_soldier.spoke", 27));
         // 只设了末影箱的内置 kit：背包仍用默认，但算改过
-        assertNull(KitStore.override(reread, "person:Wemmbu", 41));
-        assertEquals(27, KitStore.ender(reread, "person:Wemmbu", 27).size());
-        assertTrue(KitStore.edited(reread, "person:Wemmbu"));
-        assertFalse(KitStore.edited(reread, "null:general"));
+        assertNull(KitStore.override(reread, "person:Wemmbu.kingdoms", 41));
+        assertEquals(27, KitStore.ender(reread, "person:Wemmbu.kingdoms", 27).size());
+        assertTrue(KitStore.edited(reread, "person:Wemmbu.kingdoms"));
+        assertFalse(KitStore.edited(reread, "troop:null_general.spoke"));
         // 存背包不动末影箱，背包恢复默认也不动末影箱
-        KitStore.putOverride(reread, "null:soldier", items(41));
-        assertEquals(items(27), KitStore.ender(reread, "null:soldier", 27));
-        assertTrue(KitStore.removeOverride(reread, "null:soldier"));
-        assertEquals(items(27), KitStore.ender(reread, "null:soldier", 27));
-        assertNull(KitStore.override(reread, "null:soldier", 41));
+        KitStore.putOverride(reread, "troop:null_soldier.spoke", items(41));
+        assertEquals(items(27), KitStore.ender(reread, "troop:null_soldier.spoke", 27));
+        assertTrue(KitStore.removeOverride(reread, "troop:null_soldier.spoke"));
+        assertEquals(items(27), KitStore.ender(reread, "troop:null_soldier.spoke", 27));
+        assertNull(KitStore.override(reread, "troop:null_soldier.spoke", 41));
         // 不设末影箱 = 删掉那段；两段都没了条目消失，最后一个条目消失后不留空对象
-        KitStore.putEnder(reread, "null:soldier", null);
-        assertFalse(KitStore.edited(reread, "null:soldier"));
-        KitStore.putEnder(reread, "person:Wemmbu", null);
+        KitStore.putEnder(reread, "troop:null_soldier.spoke", null);
+        assertFalse(KitStore.edited(reread, "troop:null_soldier.spoke"));
+        KitStore.putEnder(reread, "person:Wemmbu.kingdoms", null);
         assertFalse(reread.has(KitStore.KEY));
-        KitStore.putEnder(reread, "person:Wemmbu", null);
+        KitStore.putEnder(reread, "person:Wemmbu.kingdoms", null);
         assertFalse(reread.has(KitStore.KEY));
     }
 
@@ -182,8 +182,8 @@ class KitStoreTest {
         assertEquals(new KitStore.Ref("custom", 3, null), KitStore.parseRef("自建 3"));
         assertEquals(new KitStore.Ref("custom", 3, null), KitStore.parseRef("c.3"));
         assertEquals(new KitStore.Ref("leader", 1, null), KitStore.parseRef("领袖 1"));
-        assertEquals(new KitStore.Ref(null, 0, "law:lawman"), KitStore.parseRef("law:lawman"));
-        assertEquals(new KitStore.Ref(null, 0, "null:JamatoP"), KitStore.parseRef("null:JamatoP"));
+        assertEquals(new KitStore.Ref(null, 0, "troop:law_lawman.lettuce"), KitStore.parseRef("troop:law_lawman.lettuce"));
+        assertEquals(new KitStore.Ref(null, 0, "person:JamatoP.null_leader"), KitStore.parseRef("person:JamatoP.null_leader"));
         for (String bad : List.of("12", "", "兵种", "兵种 0", "兵种 x", "士兵 3", "lawman", "兵种 3 4", "-1", "troop.", "99999999999"))
             assertNull(KitStore.parseRef(bad), bad);
     }

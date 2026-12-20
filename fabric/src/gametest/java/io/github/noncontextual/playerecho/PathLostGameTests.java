@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -68,7 +70,7 @@ public class PathLostGameTests {
                         var pos = ctx.absoluteVec(new Vec3(cx + .5, 1, 8.5));
                         boolean spawned = mode == 2 && i == 0
                                 ? GtFixtures.fighter(world, pos, "gt_lost_mace", leader.getUUID(), false)
-                                : GtFixtures.troop(world, pos, 0, NullArmy.Rank.SOLDIER, leader.getUUID(), false, groups[i]);
+                                : GtFixtures.troop(world, pos, 0, TroopFixture.SOLDIER, leader.getUUID(), false, groups[i]);
                         ctx.assertTrue(spawned, "spawn a real caged follower");
                     }
                     phase[0] = 1;
@@ -90,7 +92,7 @@ public class PathLostGameTests {
                     var reports = MessageLog.MSGS.stream().filter(m -> m.text().contains("路径丢失")).toList();
                     ctx.assertTrue(reports.isEmpty(), "command feedback must take priority over queued path reports");
                     LeaderNotify.actionBar(leader, "设置已更新");
-                    if (phase[0] == 2 && units.stream().allMatch(u -> BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class))) {
+                    if (phase[0] == 2 && units.stream().allMatch(u -> BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class))) {
                         phase[0] = 3;
                         ModLog.LOG.info("[path-lost] all four native followers reached FAR_GIVE_UP at tick={}", tick);
                     }
@@ -108,7 +110,7 @@ public class PathLostGameTests {
                     }
                 }
                 // 首领挪动后每名兵的原丢失状态都要真的清掉过一次；仍关在笼里会被导航立刻重新判丢失，那是同一次持续丢失（不再提示），不算没清
-                if (recover && first[0] >= 0) for (var u : units) if (!BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class)) cleared.add(u.id);
+                if (recover && first[0] >= 0) for (var u : units) if (!BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class)) cleared.add(u.id);
                 int wanted = recover ? 1 : 3;
                 ctx.assertTrue(reports.size() <= wanted, "recovered/removed members or unchanged losses must not produce extra reports: wanted=" + wanted + " reports=" + reports + " messages=" + MessageLog.MSGS);
                 if (reports.size() != wanted || tick - first[0] < 180) return false;

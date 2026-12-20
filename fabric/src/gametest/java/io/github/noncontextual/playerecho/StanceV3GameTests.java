@@ -6,8 +6,11 @@ import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
+import io.github.noncontextual.playerecho.unit.HoldSpot;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Mouse;
 import io.github.noncontextual.playerecho.world.WorldState;
 import io.github.noncontextual.playerecho.brain.core.Need;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -72,7 +75,7 @@ public class StanceV3GameTests {
                 }
                 case 1 -> {
                     ServerPlayer sp = units(server).get(0);
-                    ctx.assertTrue(!anyTargets(husk[0]) && !BotUnit.enemyOf(sp, husk[0]), "AC-STANCE3-1 ①: passive went for a passing hostile mob");
+                    ctx.assertTrue(!anyTargets(husk[0]) && !CalloutAnswer.enemyOf(sp, husk[0]), "AC-STANCE3-1 ①: passive went for a passing hostile mob");
                     if (t - mark[0] < 200) return false;
                     float hp = sp.getHealth();
                     ctx.assertTrue(husk[0].doHurtTarget(ctx.getLevel(), sp) && sp.getHealth() < hp, "fixture: the husk's real melee hurts a soldier");
@@ -95,7 +98,7 @@ public class StanceV3GameTests {
                     // 打过怪的兵先放下它（离场了），再让首领出手
                     if (t - mark[0] < 40) return false;
                     ServerPlayer sp = units(server).get(0);
-                    ctx.assertTrue(!BotUnit.enemyOf(sp, pig[0]), "AC-STANCE3-1 ③: a calm pig attackable under passive before the leader hit it");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(sp, pig[0]), "AC-STANCE3-1 ③: a calm pig attackable under passive before the leader hit it");
                     // AC-STANCE3-1 ③「首领用剑真打一只猪」：同 SimpleLeaderTargetGameTests（那边首领出手在 0.9.0 验收日志里有 [leader] … attacks 行），
                     // 剑在主手、信物移到副手；原来主手拿着信物出手，日志里没有这一下的 [leader] 行，「首领正在打的」没记上
                     p.setItemInHand(InteractionHand.OFF_HAND, p.getMainHandItem().copy());
@@ -113,13 +116,13 @@ public class StanceV3GameTests {
                     long d = t - mark[0];
                     ServerPlayer sp = units(server).get(0);
                     if (d < LeaderArmy.LEADER_TTL - 5) {
-                        ctx.assertTrue(BotUnit.enemyOf(sp, pig[0]), "AC-STANCE3-1 ③: the pig the leader is hitting is not attackable at " + d);
+                        ctx.assertTrue(CalloutAnswer.enemyOf(sp, pig[0]), "AC-STANCE3-1 ③: the pig the leader is hitting is not attackable at " + d);
                         if (anyTargets(pig[0]) && report.size() == 1) report.add("pig joined " + d);
                         return false;
                     }
                     if (d <= LeaderArmy.LEADER_TTL + 5) return false;
                     ctx.assertTrue(report.size() == 2, "AC-STANCE3-1 ③: nobody joined the leader on the pig within 5 s");
-                    ctx.assertTrue(!BotUnit.enemyOf(sp, pig[0]), "AC-STANCE3-1 ③: the pig still attackable " + d + " ticks after the leader's hit");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(sp, pig[0]), "AC-STANCE3-1 ③: the pig still attackable " + d + " ticks after the leader's hit");
                     if (d < LeaderArmy.LEADER_TTL + 100) return false;
                     ctx.assertTrue(!anyTargets(pig[0]), "AC-STANCE3-1 ③: soldiers still on the pig 5 s after the leader stopped");
                     pig[0].discard();
@@ -161,7 +164,7 @@ public class StanceV3GameTests {
                     long d = t - mark[0];
                     ServerPlayer sp = units(server).get(0);
                     if (d % 15 == 0) P.attack(sp);
-                    ctx.assertTrue(!anyTargets(P) && !BotUnit.enemyOf(sp, P), "AC-STANCE3-2 ①: a ceasefire soldier hit back at " + d);
+                    ctx.assertTrue(!anyTargets(P) && !CalloutAnswer.enemyOf(sp, P), "AC-STANCE3-2 ①: a ceasefire soldier hit back at " + d);
                     for (BotUnit u : NullArmy.soldiers()) {
                         BrainProbe b = BrainProbe.of(u);
                         if (b.need() == Need.AVOID && !b.has("voidOrLethalFall") && !b.has("trapped")) avoid[0]++;
@@ -170,7 +173,7 @@ public class StanceV3GameTests {
                     if (d < 200) return false;
                     ctx.assertTrue(LeaderArmy.nul().counter.has(P.getUUID(), server.getTickCount()), "fixture: P's hits are in the counter record");
                     var r = say(p, "playerecho army target set gt_st3_2_p @all");
-                    ctx.assertTrue(r.result() == 1 && LeaderArmy.nul().primary(Squad.POOL_SOLDIER).contains(P.getUUID()), "AC-STANCE3-2 ②: target set " + r.text());
+                    ctx.assertTrue(r.result() == 1 && LeaderArmy.nul().primaryPick.primary(Squad.POOL_SOLDIER).contains(P.getUUID()), "AC-STANCE3-2 ②: target set " + r.text());
                     stage[0] = 2;
                     mark[0] = t;
                 }
@@ -185,7 +188,7 @@ public class StanceV3GameTests {
                         ctx.assertTrue(attack.primary() && P.getUUID().equals(attack.target()), "wrong primary order: " + squad.state);
                     if (!targeted || attack == null) return false;
                     ctx.assertTrue(say(p, "playerecho army target clear @all").result() == 1 && squad.state.temp() == null
-                            && LeaderArmy.nul().primary(Squad.POOL_SOLDIER).isEmpty(), "clearing the primary list ends the hunt");
+                            && LeaderArmy.nul().primaryPick.primary(Squad.POOL_SOLDIER).isEmpty(), "clearing the primary list ends the hunt");
                     husk[0].discard();
                     SoldierGameTests.log("AC-STANCE3-2 pass: 200 ticks of hits, no hit back, no AVOID, husk ignored; target at %d, primary hunt at %d ticks after target set", firstTarget[0], t - mark[0]);
                     return true;
@@ -220,7 +223,7 @@ public class StanceV3GameTests {
                     for (int i = 0; i < 4; i++) a.move(names.get(i), i < 2 ? 1 : 2);
                     ctx.assertTrue(say(p, "playerecho army stance passive @1,2").result() == 1, "AC-STANCE3-3: stance passive");
                     var r = say(p, "playerecho army target set gt_st3_3_x @1,2");
-                    ctx.assertTrue(r.result() == 1 && a.primary(1).contains(X.getUUID()) && a.primary(2).contains(X.getUUID()), "AC-STANCE3-3: target set " + r.text());
+                    ctx.assertTrue(r.result() == 1 && a.primaryPick.primary(1).contains(X.getUUID()) && a.primaryPick.primary(2).contains(X.getUUID()), "AC-STANCE3-3: target set " + r.text());
                     ctx.assertTrue(say(p, "playerecho army target set gt_st3_3_lead @1").result() != 1, "AC-STANCE3-3: the leader himself must be refused");
                     stage[0] = 1;
                     mark[0] = t;
@@ -239,7 +242,7 @@ public class StanceV3GameTests {
                     X.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
                     X.hurtServer(ctx.getLevel(), X.damageSources().generic(), 10000);
                     X.setInvulnerable(true);
-                    ctx.assertTrue(X.isAlive() && a.primary(1).contains(X.getUUID()) && a.primary(2).contains(X.getUUID()),
+                    ctx.assertTrue(X.isAlive() && a.primaryPick.primary(1).contains(X.getUUID()) && a.primaryPick.primary(2).contains(X.getUUID()),
                             "AC-STANCE3-3 ②: a totem pop removed X from the primary targets");
                     stage[0] = 2;
                     mark[0] = t;
@@ -248,7 +251,7 @@ public class StanceV3GameTests {
                     if (t - mark[0] == 5) CritFixGameTests.kill(ctx, "gt_st3_3_x");
                     if (t - mark[0] < 25) return false;
                     ctx.assertTrue(server.getPlayerList().getPlayer(xid[0]) == null, "fixture: X logged off");
-                    ctx.assertTrue(a.primary(1).isEmpty() && a.primary(2).isEmpty(), "AC-STANCE3-3 ③: X still a primary target after logging off");
+                    ctx.assertTrue(a.primaryPick.primary(1).isEmpty() && a.primaryPick.primary(2).isEmpty(), "AC-STANCE3-3 ③: X still a primary target after logging off");
                     ctx.assertTrue(sq(1).state.temp() == null && sq(2).state.temp() == null && sq(1).state.order().type().equals("follow"),
                             "AC-STANCE3-3 ③: the hunt did not end back on the movement posture: " + sq(1).state + " / " + sq(2).state);
                     SoldierGameTests.log("AC-STANCE3-3 pass: both squads hunted X, totem pop kept it, logoff removed it and the squads went back to follow");
@@ -283,10 +286,10 @@ public class StanceV3GameTests {
                     for (String n : new ArrayList<>(a.members.keySet())) a.move(n, 1);
                     ctx.assertTrue(say(p, "playerecho army stance passive @1").result() == 1, "stance passive");
                     Vec3 at = ctx.absoluteVec(new Vec3(37.5, 1, 24.5));
-                    var h = say(p, String.format(Locale.ROOT, "playerecho army order hold %.3f %.3f %.3f @1", at.x, at.y, at.z));
-                    ctx.assertTrue(h.result() == 1, "order hold next to the soldiers " + h.text());
+                    var h = say(p, String.format(Locale.ROOT, "playerecho army order area %.3f %.3f %.3f @1", at.x, at.y, at.z));
+                    ctx.assertTrue(h.result() == 1, "order area next to the soldiers " + h.text());
                     var r = say(p, "playerecho army target set gt_lay_pri_x @1");
-                    ctx.assertTrue(r.result() == 1 && a.primary(1).contains(X.getUUID()), "target set " + r.text());
+                    ctx.assertTrue(r.result() == 1 && a.primaryPick.primary(1).contains(X.getUUID()), "target set " + r.text());
                     stage[0] = 1;
                     mark[0] = t;
                 }
@@ -426,9 +429,9 @@ public class StanceV3GameTests {
         int[] stage = {0};
         Map<String, Vec3> spot = new HashMap<>();
         String[] who = {null};
-        ctx.assertTrue(BotInput.standBlocks(new ItemStack(Items.ENDER_PEARL)) && BotInput.standBlocks(new ItemStack(Items.FIREWORK_ROCKET))
-                && BotInput.standBlocks(new ItemStack(Items.COBBLESTONE)) && !BotInput.standBlocks(new ItemStack(Items.GOLDEN_APPLE))
-                && !BotInput.standBlocks(new ItemStack(Items.BOW)), "AC-STANCE3-5: stand-blocked items");
+        ctx.assertTrue(Mouse.standBlocks(new ItemStack(Items.ENDER_PEARL)) && Mouse.standBlocks(new ItemStack(Items.FIREWORK_ROCKET))
+                && Mouse.standBlocks(new ItemStack(Items.COBBLESTONE)) && !Mouse.standBlocks(new ItemStack(Items.GOLDEN_APPLE))
+                && !Mouse.standBlocks(new ItemStack(Items.BOW)), "AC-STANCE3-5: stand-blocked items");
         army(ctx, 31005, "gt_st3_5_lead", 2, (p, t) -> {
             ServerPlayer E = fake(ctx, "gt_st3_5_e", new Vec3(40.5, 1, 60.5), true);
             if (E == null || E.tickCount < 2) return false;
@@ -437,8 +440,8 @@ public class StanceV3GameTests {
                 case 0 -> {
                     if (mark[0] == 0) {
                         ctx.assertTrue(say(p, "playerecho army stance active").result() >= 0, "stance active");
-                        var r = say(p, "playerecho army order stand @all");
-                        ctx.assertTrue(r.result() == 1 && sq(Squad.POOL_SOLDIER).state.order().type().equals("stand"), "AC-STANCE3-5: order stand " + r.text());
+                        var r = say(p, "playerecho army order area 0 @all");
+                        ctx.assertTrue(r.result() == 1 && sq(Squad.POOL_SOLDIER).state.order().type().equals("stand"), "AC-STANCE3-5: order area 0 " + r.text());
                         mark[0] = Math.max(1, t);
                     }
                     if (t - mark[0] < HEARD) return false;
@@ -448,7 +451,7 @@ public class StanceV3GameTests {
                         Vec3 s = LeaderOrderGameTests.holdPt(q);
                         ctx.assertTrue(s != null, "AC-STANCE3-5: no stand spot sampled for " + q.getName().getString());
                         spot.put(q.getName().getString(), s);
-                        on &= horiz(s, q.position()) <= BotUnit.HOLD_FOLLOW_RADIUS;
+                        on &= horiz(s, q.position()) <= HoldSpot.HOLD_FOLLOW_RADIUS;
                     }
                     if (!on) {
                         ctx.assertTrue(t - mark[0] < HEARD + 200, "AC-STANCE3-5: soldiers never settled on their stand spots");
@@ -465,7 +468,7 @@ public class StanceV3GameTests {
                 case 1 -> {
                     for (ServerPlayer q : units(server)) {
                         Vec3 s = spot.get(q.getName().getString());
-                        ctx.assertTrue(s != null && horiz(s, q.position()) <= BotUnit.HOLD_FOLLOW_RADIUS,
+                        ctx.assertTrue(s != null && horiz(s, q.position()) <= HoldSpot.HOLD_FOLLOW_RADIUS,
                                 "AC-STANCE3-5 ①: a standing soldier left its spot by " + (s == null ? "?" : String.format(Locale.ROOT, "%.2f", horiz(s, q.position()))));
                         ctx.assertTrue(!q.isFallFlying(), "AC-STANCE3-5 ①: a standing soldier took off");
                     }
@@ -480,7 +483,7 @@ public class StanceV3GameTests {
                 }
                 case 2 -> {
                     ServerPlayer s0 = server.getPlayerList().getPlayerByName(who[0]);
-                    if (horiz(spot.get(who[0]), s0.position()) > BotUnit.HOLD_FOLLOW_RADIUS) {
+                    if (horiz(spot.get(who[0]), s0.position()) > HoldSpot.HOLD_FOLLOW_RADIUS) {
                         ctx.assertTrue(t - mark[0] <= 200, "AC-STANCE3-5 ②: the pushed soldier did not walk back to its spot within 200 ticks");
                         return false;
                     }
@@ -506,7 +509,7 @@ public class StanceV3GameTests {
         int[] stage = {0};
         Map<String, net.minecraft.core.BlockPos> cell = new HashMap<>();
         Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> ring = new HashMap<>();
-        army(ctx, 31010, "gt_lay_stand_ld", new UnitRank[]{NullArmy.Rank.COMMANDER}, (p, t) -> {
+        army(ctx, 31010, "gt_lay_stand_ld", new TroopFixture[]{TroopFixture.COMMANDER}, (p, t) -> {
             switch (stage[0]) {
                 case 0 -> {
                     if (mark[0] == 0) {
@@ -519,8 +522,8 @@ public class StanceV3GameTests {
                         return false;
                     }
                     ctx.assertTrue(say(p, "playerecho army stance active").result() >= 0, "stance active");
-                    var r = say(p, "playerecho army order stand @all");
-                    ctx.assertTrue(r.result() == 1, "order stand " + r.text());
+                    var r = say(p, "playerecho army order area 0 @all");
+                    ctx.assertTrue(r.result() == 1, "order area 0 " + r.text());
                     stage[0] = 1;
                     mark[0] = t;
                 }
@@ -532,7 +535,7 @@ public class StanceV3GameTests {
                         ctx.assertTrue(s != null, "fixture: no stand spot for " + q.getName().getString());
                         // 允许在锚点一格内停稳，脚下可能是邻格。围住命令指定的格子。
                         cell.put(q.getName().getString(), net.minecraft.core.BlockPos.containing(s.x, q.getY(), s.z));
-                        on &= horiz(s, q.position()) <= BotUnit.HOLD_FOLLOW_RADIUS && q.onGround() && q.getDeltaMovement().horizontalDistanceSqr() < 1e-4;
+                        on &= horiz(s, q.position()) <= HoldSpot.HOLD_FOLLOW_RADIUS && q.onGround() && q.getDeltaMovement().horizontalDistanceSqr() < 1e-4;
                     }
                     if (!on) {
                         ctx.assertTrue(t - mark[0] < HEARD + 300, "fixture: soldiers never settled on their stand spots");
@@ -542,7 +545,7 @@ public class StanceV3GameTests {
                         var feet = cell.get(q.getName().getString());
                         // 身体（宽 0.6）跨进邻格时石圈会砌进身体里，原版碰撞放它从石头里往上跳出、落在圈顶上（12-07 盐 11 / 33 的「rose 1.75」）：先挪到格心再砌
                         Vec3 mid = new Vec3(feet.getX() + 0.5, q.getY(), feet.getZ() + 0.5);
-                        ctx.assertTrue(horiz(LeaderOrderGameTests.holdPt(q), mid) <= BotUnit.HOLD_FOLLOW_RADIUS, "fixture: stand spot too far from its cell centre for " + q.getName().getString());
+                        ctx.assertTrue(horiz(LeaderOrderGameTests.holdPt(q), mid) <= HoldSpot.HOLD_FOLLOW_RADIUS, "fixture: stand spot too far from its cell centre for " + q.getName().getString());
                         q.teleportTo(ctx.getLevel(), mid.x, mid.y, mid.z, java.util.Set.of(), q.getYRot(), q.getXRot(), false);
                         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) {
                             if (dx == 0 && dz == 0) continue;
@@ -608,14 +611,14 @@ public class StanceV3GameTests {
                 switch (stage[0]) {
                     case 0 -> {
                         if (mark[0] == 0) {
-                            var r = say(p, "playerecho army order stand @all");
-                            ctx.assertTrue(r.result() == 1, "AC-STANCE3-4c: order stand " + r.text());
+                            var r = say(p, "playerecho army order area 0 @all");
+                            ctx.assertTrue(r.result() == 1, "AC-STANCE3-4c: order area 0 " + r.text());
                             mark[0] = Math.max(1, t);
                         }
                         if (t - mark[0] < HEARD) return false;
                         Vec3 s = LeaderOrderGameTests.holdPt(q);
                         ctx.assertTrue(s != null, "AC-STANCE3-4c: no stand spot");
-                        if (horiz(s, q.position()) > BotUnit.HOLD_FOLLOW_RADIUS) {
+                        if (horiz(s, q.position()) > HoldSpot.HOLD_FOLLOW_RADIUS) {
                             ctx.assertTrue(t - mark[0] < HEARD + 200, "AC-STANCE3-4c: soldier never settled on its stand spot");
                             return false;
                         }
@@ -643,15 +646,15 @@ public class StanceV3GameTests {
                         double ds = horiz(spot[0], q.position()), dl = horiz(p.position(), q.position());
                         ctx.assertTrue(ds <= 3.5, String.format(Locale.ROOT, "AC-STANCE3-4c ①: walked away from the stand spot (%.2f)", ds));
                         ctx.assertTrue(dl >= 4.5, String.format(Locale.ROOT, "AC-STANCE3-4c ①: walked toward the leader (%.2f)", dl));
-                        if (ds > BotUnit.HOLD_FOLLOW_RADIUS) {
+                        if (ds > HoldSpot.HOLD_FOLLOW_RADIUS) {
                             ctx.assertTrue(t - mark[0] <= 200, "AC-STANCE3-4c ①: not back on the stand spot within 200 ticks (" + ds + ")");
                             return false;
                         }
                         ctx.assertTrue(yawOffLeader(q, p) < 8, "AC-STANCE3-4c ①: facing leader lost on arrival, yaw off " + yawOffLeader(q, p));
                         SoldierGameTests.log("AC-STANCE3-4c ① pass: back on the stand spot %d ticks after the push, facing kept", t - mark[0]);
                         hold[0] = spot[0].add(12, 0, 0);
-                        var r = say(p, String.format(Locale.ROOT, "playerecho army order hold %.3f %.3f %.3f", hold[0].x, hold[0].y, hold[0].z));
-                        ctx.assertTrue(r.result() == 1, "AC-STANCE3-4c ②: order hold " + r.text());
+                        var r = say(p, String.format(Locale.ROOT, "playerecho army order area %.3f %.3f %.3f", hold[0].x, hold[0].y, hold[0].z));
+                        ctx.assertTrue(r.result() == 1, "AC-STANCE3-4c ②: order area " + r.text());
                         stage[0] = 3;
                         mark[0] = t;
                     }
@@ -663,7 +666,7 @@ public class StanceV3GameTests {
                         double d = horiz(h, q.position());
                         best[0] = Math.min(best[0], d);
                         ctx.assertTrue(d <= best[0] + 1.5, String.format(Locale.ROOT, "AC-STANCE3-4c ②: distance to the hold point rose from %.2f to %.2f", best[0], d));
-                        if (d > BotUnit.HOLD_IDLE_RADIUS) return false;
+                        if (d > HoldSpot.HOLD_IDLE_RADIUS) return false;
                         ctx.assertTrue(yawOffLeader(q, p) < 8, "AC-STANCE3-4c ②: facing leader lost on arrival, yaw off " + yawOffLeader(q, p));
                         SoldierGameTests.log("AC-STANCE3-4c ② pass: hold point 12 blocks behind the gaze reached %d ticks after the order", t - mark[0]);
                         army.ceremonies(old);

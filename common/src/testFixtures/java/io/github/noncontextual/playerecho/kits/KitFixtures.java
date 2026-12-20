@@ -17,6 +17,14 @@ import static io.github.noncontextual.playerecho.kits.Kits.*;
 public final class KitFixtures {
     private KitFixtures() {}
 
+    /** 发布一轮数据包 kit（公开引用 → 41 格内容，名字 = 引用），不经资源管理器；传空表清掉 */
+    public static void publishPacks(java.util.Map<String, List<ItemStack>> kits) {
+        var entries = new java.util.TreeMap<String, PackKits.Entry>();
+        kits.forEach((ref, items) -> entries.put(ref, new PackKits.Entry(new KitProtocol.KitDef(new Header(java.util.Map.of("", ref), null, null, null), null, java.util.Map.of(), null,
+                List.of(), List.of(), null, List.of()), items, null)));
+        KitPacks.publishPacks(new KitPacks.PackRound(entries, List.of()));
+    }
+
     public static JsonObject copyBuiltin(MinecraftServer server, JsonObject root, String id) {
         JsonObject row = new JsonObject();
         row.addProperty("name", builtinName(id));
@@ -66,6 +74,6 @@ public final class KitFixtures {
         }
         ItemStack item = ItemStack.STRICT_CODEC.parse(server == null ? JsonOps.INSTANCE : ops(server), raw)
                 .getOrThrow(error -> new IllegalArgumentException(path + ".components"));
-        if (stackError(item) != null || server != null && isLeaderToken(item)) throw new IllegalArgumentException(path);
+        if (stackError(item) != null || server != null && KitIssue.isLeaderToken(item)) throw new IllegalArgumentException(path);
     }
 }

@@ -2,7 +2,6 @@ package io.github.noncontextual.playerecho.brain.skill;
 
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 
 import java.util.Set;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
@@ -15,27 +14,24 @@ public interface Skill {
     /** 与 skills/&lt;id&gt;.json、prefs 键一致 */
     String id();
 
-    Set<Purpose> purposes();
+    /** 开始时要交代的用途；不分用途的技能不用写 */
+    default Set<Purpose> purposes() {
+        return Set.of();
+    }
 
     /** 门控：背包 + 档位 &gt; 0 且该档会此用途 + 机制前置。也是第 0 步的 require，二者同一谓词 [X5] */
     boolean ready(SkillContext c);
 
     /** 机制适合度 0..1（射程、落点安全、转头暴露、蓄力），不含"想不想" */
-    double suitability(SkillContext c);
-
-    /** 有效距离；情境层判"近"用，调用方缓存 10 tick [X9] */
-    Range effectiveRange(SkillContext c);
+    default double suitability(SkillContext c) {
+        return 1;
+    }
 
     /**
      * MainSlot 每 tick 对全部候选调一次（门控与选招之前，有没有在跑都调）：只读快照，维护需要连续看的观察（0.9.3 F5c 绕背看对手是否一直转身跟着我）。
      * 不提交意图、不抽签
      */
     default void watch(SkillContext c) {}
-
-    /** Retreat、WaitOut 为 false，否则"近"恒成立 [X1] */
-    default boolean countsForNear() {
-        return true;
-    }
 
     /** 机会候选（§6.5 E5）：由不可用变为可用的那一 tick，MainSlot 在它和当前技能之间抽一次 */
     default boolean opportunistic() {
@@ -68,7 +64,9 @@ public interface Skill {
     /** Only audited skills opt in. Null leaves the original skill at its serial roster slot. */
     default Draft draft(SkillRun r, SkillContext c) { return null; }
 
-    Interruptibility interruptibility(SkillRun r);
+    default Interruptibility interruptibility(SkillRun r) {
+        return Interruptibility.ANY;
+    }
 
     /**
      * 需要层门控（brain_model §5 挂起）：本挂载从"跑"变成"因不服务当前需要被跳过"的那一 tick 调用一次。技能在此清掉只在 tick 里维护的

@@ -16,7 +16,9 @@ import net.minecraft.world.level.Level;
 public final class ExplosionRules {
     private ExplosionRules() {}
 
-    public static boolean tntTerrain = true, orbitalTerrain = true, cannonTerrain = true, drops = false;
+    /** 没存过的世界用的值（开发者面板「默认值为」也读这里） */
+    public static final boolean DEFAULT_TERRAIN = true, DEFAULT_DROPS = false;
+    public static boolean tntTerrain = DEFAULT_TERRAIN, orbitalTerrain = DEFAULT_TERRAIN, cannonTerrain = DEFAULT_TERRAIN, drops = DEFAULT_DROPS;
     /** 我们的爆炸正在 createExplosion 里（同一线程同步执行完） */
     private static boolean ours;
 
@@ -51,8 +53,8 @@ public final class ExplosionRules {
     }
 
     public static void load(JsonObject dev) {
-        tntTerrain = orbitalTerrain = cannonTerrain = true;
-        drops = false;
+        tntTerrain = orbitalTerrain = cannonTerrain = DEFAULT_TERRAIN;
+        drops = DEFAULT_DROPS;
         if (dev == null) return;
         Boolean old = JsonReq.boolOr(dev, "explosionTerrain", null), tnt = JsonReq.boolOr(dev, "explosionTntTerrain", null), orbital = JsonReq.boolOr(dev, "explosionOrbitalTerrain", null), cannon = JsonReq.boolOr(dev, "explosionCannonTerrain", null), d = JsonReq.boolOr(dev, "explosionDrops", null);
         if (old != null) tntTerrain = orbitalTerrain = cannonTerrain = old;

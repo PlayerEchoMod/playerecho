@@ -112,10 +112,30 @@ class HelpCallTest {
         CallOut.Params p = new CallOut.Params(128, null, HelpCall.LEADER_COOLDOWN);
         List<CallOut.Listener> ls = List.of(new CallOut.Listener(new Vec3(60, 64, 0), a, Rng.seeded(3), new Dist.Uniform(4, 12, true)));
         assertEquals(1, leader.shout(0, SELF, 9, SELF, ls, p));
-        long due = a.nextDue();
+        long due = CallOutTest.nextDue(a);
         assertTrue(due >= 4 && due <= 12, "延迟 " + due);
         assertEquals(0, leader.shout(19, SELF, 9, SELF, ls, p), "同一攻击者 20 tick 内不再喊");
         assertEquals(1, leader.shout(20, SELF, 9, SELF, ls, p));
         assertEquals(1, leader.shout(5, SELF, 10, SELF, ls, p), "另一名攻击者照喊");
+    }
+
+    /** 队友报位置只让人转头看：不跑过去、不放行活动范围；同一个敌人的呼救顶掉它，反过来不行 */
+    @Test
+    void aSightingOnlyTurnsTheHead() {
+        CallOut spotter = new CallOut(), inbox = new CallOut();
+        var listener = List.of(new CallOut.Listener(SELF, inbox, Rng.seeded(1), new Dist.Fixed(3)));
+        assertEquals(1, spotter.report(10, 5, new Vec3(60, 64, 0), listener, 40));
+        assertEquals(0, spotter.report(30, 5, new Vec3(60, 64, 0), listener, 40), "冷却内不重报");
+        assertTrue(spotter.mayShout(5, 10, 40), "报位置不占用呼救的冷却");
+        CallOut.Heard seen = inbox.poll(13);
+        assertTrue(seen.sighted());
+        HelpCall h = new HelpCall();
+        assertTrue(h.offer(seen, false, SELF, 13, P));
+        assertNull(h.runTo(), "不跑过去");
+        assertFalse(h.helping());
+        assertEquals(-1, h.exempt(-1), "不放行");
+        assertTrue(h.offer(call(5, 60, 14), false, SELF, 14, P), "呼救顶掉报位置");
+        assertEquals(5, h.exempt(-1));
+        assertFalse(h.offer(seen, false, SELF, 15, P), "在应呼救时不改成只看");
     }
 }

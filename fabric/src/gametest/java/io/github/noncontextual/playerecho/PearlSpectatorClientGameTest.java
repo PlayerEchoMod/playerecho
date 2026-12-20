@@ -1,11 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.ui.PearlRodPanel;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.PearlDeployment;
@@ -42,8 +45,8 @@ public final class PearlSpectatorClientGameTest implements FabricClientGameTest 
                 String problem = Staging.platform(player);
                 if (problem != null) return problem;
                 for (int i = 0; i < n; i++)
-                    if (!NullArmy.spawn(s.createCommandSourceStack().withSuppressedOutput(), GtStaging.world(player), GtStaging.cell(player), 0,
-                            i % 10 == 0 ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, player.getUUID(), null, true, 3)) return "spawn " + i + " refused";
+                    if (!BotSpawning.spawn(s.createCommandSourceStack().withSuppressedOutput(), GtStaging.world(player), GtStaging.cell(player), 0,
+                            (i % 10 == 0 ? TroopFixture.COMMANDER : TroopFixture.SOLDIER).bot, player.getUUID(), null, true, 3)) return "spawn " + i + " refused";
                 return null;
             });
             if (no != null) throw new AssertionError("staging failed: " + no);

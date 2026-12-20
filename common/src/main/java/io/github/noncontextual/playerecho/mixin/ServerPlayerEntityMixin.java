@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho.mixin;
 import io.github.noncontextual.playerecho.platform.Hooks;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.world.DeathSound;
 import io.github.noncontextual.playerecho.input.InputTable;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,7 +39,7 @@ public abstract class ServerPlayerEntityMixin implements InputTable.Slot {
     private void fakesoldiers$input(CallbackInfo ci) {
         ServerPlayer player = (ServerPlayer) (Object) this;
         long t = Hooks.observation.playerHeadStart(player);
-        BotInput.beforeTick(player);
+        InputTick.beforeTick(player);
         Hooks.observation.playerHeadEnd(player, t);
     }
 
@@ -46,7 +47,7 @@ public abstract class ServerPlayerEntityMixin implements InputTable.Slot {
     private void fakesoldiers$fall(CallbackInfo ci) {
         ServerPlayer player = (ServerPlayer) (Object) this;
         long t = Hooks.observation.playerTailStart();
-        BotInput.afterTick(player);
+        InputTick.afterTick(player);
         io.github.noncontextual.playerecho.brain.mech.ClientMotion.endDefer(player);
         Hooks.observation.playerTailEnd(player, t);
     }
@@ -95,6 +96,6 @@ public abstract class ServerPlayerEntityMixin implements InputTable.Slot {
     /** 兵死亡：身上的信物在原版掉落和消失诅咒之前丢在原地（army_model_addendum_1115 B3：不看 keepInventory） */
     @Inject(method = "die", at = @At("HEAD"))
     private void fakesoldiers$soldierDropsToken(DamageSource source, CallbackInfo ci) {
-        io.github.noncontextual.playerecho.army.TokenItems.soldierLeaves((ServerPlayer) (Object) this);
+        io.github.noncontextual.playerecho.army.TokenItems.died((ServerPlayer) (Object) this);
     }
 }

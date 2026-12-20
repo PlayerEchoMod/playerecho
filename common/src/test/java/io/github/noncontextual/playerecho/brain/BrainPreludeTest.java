@@ -7,11 +7,8 @@ import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.InvTxn;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -20,7 +17,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -36,12 +32,8 @@ class BrainPreludeTest {
         int ticks;
 
         public String id() { return "thrower"; }
-        public Set<Purpose> purposes() { return Set.of(); }
         public boolean ready(SkillContext c) { return c.snap.inv.has(PEARL); }
-        public double suitability(SkillContext c) { return 1; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
-        public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { ticks++; return Status.RUNNING; }
         public String moveItem(SkillContext c) { return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, PEARL); }
     }
@@ -152,7 +144,7 @@ class BrainPreludeTest {
         brain.tick(3, new long[5], false);
         assertNull(fetchGranted(), "two failures in a row: back off");
         assertEquals(1, skill.ticks, "and the skill runs on its own meanwhile");
-        brain.tick(3 + Brain.FETCH_RETRY, new long[5], false);
+        brain.tick(3 + BrainFetch.FETCH_RETRY, new long[5], false);
         assertNotNull(fetchGranted(), "then the prelude tries again");
     }
 
@@ -161,7 +153,7 @@ class BrainPreludeTest {
      */
     @Test void aRetryAfterAFailedFetchTriesAnotherSlotAndTheFailureIsReported() {
         List<String> seen = new ArrayList<>();
-        Brain.fetchLog = (h, line) -> seen.add(line);
+        BrainFetch.fetchLog = (h, line) -> seen.add(line);
         try {
             brain.tick(1, new long[5], false);
             InvTxn first = fetchGranted();
@@ -179,7 +171,7 @@ class BrainPreludeTest {
             brain.tick(3, new long[5], false);
             assertEquals(1, skill.ticks, "landed: the skill runs");
         } finally {
-            Brain.fetchLog = null;
+            BrainFetch.fetchLog = null;
         }
     }
 }

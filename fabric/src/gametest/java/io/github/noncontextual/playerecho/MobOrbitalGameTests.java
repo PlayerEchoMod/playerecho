@@ -141,9 +141,9 @@ public class MobOrbitalGameTests {
             GtFixtures.click(player, MobOrbitalPanel.SLOT_POTIONS);
             int pick = MobOrbital.potions(ctx.getLevel().enabledFeatures()).indexOf("minecraft:strong_strength");
             ctx.assertTrue(pick >= 0, "strong strength is offered in the potion picker");
-            for (int page = 0; page < pick / 45; page++) GtFixtures.click(player, PanelClick.NEXT);
-            GtFixtures.click(player, pick % 45);
-            ctx.assertTrue(name(player, pick % 45).startsWith("✔ "), "the picked potion is ticked on the draft: " + name(player, pick % 45));
+            for (int page = 0; page < pick / PanelClick.GRID; page++) GtFixtures.click(player, PanelClick.NEXT);
+            GtFixtures.click(player, PanelClick.cell(pick % PanelClick.GRID));
+            ctx.assertTrue(name(player, PanelClick.cell(pick % PanelClick.GRID)).startsWith("✔ "), "the picked potion is ticked on the draft: " + name(player, PanelClick.cell(pick % PanelClick.GRID)));
             ctx.assertTrue(name(player, PanelClick.CONFIRM).equals(PanelFlow.SUB_OK), "the potion page confirm is 确定（返回）");
             GtFixtures.click(player, PanelClick.CONFIRM);
             ctx.assertTrue(name(player, MobOrbitalPanel.SLOT_POTIONS).equals("喷溅药水") && LoreAsserts.current(player.containerMenu.getSlot(MobOrbitalPanel.SLOT_POTIONS).getItem()).startsWith("1 / "), "确定（返回） keeps the potion in the rod draft: " + LoreAsserts.dump(player.containerMenu.getSlot(MobOrbitalPanel.SLOT_POTIONS).getItem()));
@@ -268,7 +268,7 @@ public class MobOrbitalGameTests {
         LeaderPanelGameTests.run(ctx, "gt_mob_orbital_kit", (player, tick) -> {
             if (!ready(player, tick)) return false;
             var server = ctx.getLevel().getServer();
-            var items = Kits.builtinDefault(server, Kits.LEADER);
+            var items = Kits.builtinDefault(server, "person:SpokeIsHere.null_leader");
             // OR1126 H4
             var kitRod = KitFind.first(items, MobOrbital::isRod);
             ctx.assertTrue(MobOrbital.isRod(kitRod), "the Spoke kit holds a Mob Orbital rod: " + items);
@@ -280,7 +280,7 @@ public class MobOrbitalGameTests {
                 if (potion != null && potion.is(Potions.LONG_FIRE_RESISTANCE)) fire++;
             }
             ctx.assertTrue(fire == 1, "exactly one fire resistance potion replaced, the other stays; left=" + fire);
-            ctx.assertTrue(Kits.builtinVersion(Kits.LEADER) == 8, "null:SpokeIsHere builtin version 8 (5 = Mob Orbital rod, 6 = v-room, 7 = 8a355d96c, 8 = boss_kits bake a7dbba724)");
+            ctx.assertTrue(Kits.builtinVersion("person:SpokeIsHere.null_leader") == 8, "null:SpokeIsHere builtin version 8 (5 = Mob Orbital rod, 6 = v-room, 7 = 8a355d96c, 8 = boss_kits bake a7dbba724)");
             ItemStack rod = hold(player, kitRod.copy());
             var origin = target(player);
             ArmyWeapons.useMobOrbital(player, rod);

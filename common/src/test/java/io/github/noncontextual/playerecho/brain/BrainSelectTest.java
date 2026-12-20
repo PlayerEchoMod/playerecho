@@ -2,17 +2,16 @@ package io.github.noncontextual.playerecho.brain;
 
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Band;
+import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.MountRole;
+import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.SituationLayer;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -52,13 +51,8 @@ class BrainSelectTest {
         }
 
         public String id() { return id; }
-        public Set<Purpose> purposes() { return Set.of(); }
         public boolean ready(SkillContext c) { return ready; }
-        public double suitability(SkillContext c) { return 1; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
-        public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
-
         public Status tick(SkillRun r, SkillContext c, IntentSink out) {
             ticks++;
             if (first < 0) first = c.snap.tick;
@@ -119,12 +113,17 @@ class BrainSelectTest {
 
         public SituationLayer.Thresholds thresholds() { return TH; }
         public void flush(IntentSink out) {}
-        public void write(List<Intent> granted) {}
+        List<Intent> granted = List.of();
+        public void write(List<Intent> granted) { this.granted = List.copyOf(granted); }
         public boolean far() { return false; }
         public void backfill() {}
 
         Host mount(Skill s, MountRole role) {
-            mounts.add(new Mount(s, Band.MAIN, null, null, Rng.seeded(1)).as(role));
+            return mount(s, role, Band.MAIN);
+        }
+
+        Host mount(Skill s, MountRole role, Band band) {
+            mounts.add(new Mount(s, band, null, null, Rng.seeded(1)).as(role));
             return this;
         }
     }
@@ -665,5 +664,62 @@ class BrainSelectTest {
         assertFalse(Brain.hittable(s), "the fall lands far away");
         e.inReach = true;
         assertTrue(Brain.hittable(s));
+    }
+
+    /** 换需要到闲置后仍在滑翔的载体（MAIN 挂载）对闲置（COMMAND）的视角与潜行：在空中整捆拿到，落地后照原档让 */
+    @Test
+    void airborneCarrierKeepsItsBundleAgainstCommandLanes() {
+        F glide = new F("glide", Need.FIGHT) {
+            public Status tick(SkillRun r, SkillContext c, IntentSink out) {
+                out.submit(Intent.of(r).put(Channel.LOOK, "glide").put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.JUMP, true).put(Channel.SNEAK, false));
+                return super.tick(r, c, out);
+            }
+        };
+        F idle = new F("idle", null) {
+            public Status tick(SkillRun r, SkillContext c, IntentSink out) {
+                out.submit(Intent.of(r).subPriority(6).put(Channel.LOOK, "idle"));
+                out.submit(Intent.of(r).put(Channel.SNEAK, true));
+                return super.tick(r, c, out);
+            }
+        };
+        Host h = new Host().mount(glide, MountRole.need(Need.FIGHT)).mount(idle, MountRole.BACKGROUND, Band.COMMAND);
+        boolean[] target = {true}, air = {false}, save = {false};
+        h.scene = s -> {
+            if (target[0]) enemy(s, new Vec3(1, 0, 0), true);
+            s.self.onGround = !air[0];
+        };
+        Brain br = brain(h);
+        run(br, 1, 2);
+        glide.carrier = true;
+        target[0] = false;
+        air[0] = true;
+        run(br, 3, 4);
+        assertEquals(Need.IDLE, br.snap.need);
+        assertTrue(h.granted.stream().anyMatch(it -> "glide".equals(it.get(Channel.LOOK))), "airborne: the carrier keeps LOOK " + h.granted);
+        assertTrue(h.granted.stream().anyMatch(it -> Boolean.TRUE.equals(it.get(Channel.JUMP))), "airborne: idle SNEAK does not drop the carrier's JUMP");
+        air[0] = false;
+        run(br, 5, 5);
+        assertTrue(h.granted.stream().anyMatch(it -> "idle".equals(it.get(Channel.LOOK))), "grounded: the mounted band orders as before " + h.granted);
+        assertTrue(h.granted.stream().noneMatch(it -> Boolean.TRUE.equals(it.get(Channel.JUMP))));
+        air[0] = true;
+        F rescue = new F("rescue", null) {
+            public Status tick(SkillRun r, SkillContext c, IntentSink out) {
+                if (save[0]) out.submit(Intent.of(r).put(Channel.LOOK, "rescue"));
+                return super.tick(r, c, out);
+            }
+        };
+        h.mount(rescue, MountRole.CARRIER, Band.ESCAPE);
+        Brain br2 = brain(h);
+        glide.carrier = false;
+        target[0] = true;
+        air[0] = false;
+        run(br2, 1, 2);
+        glide.carrier = true;
+        target[0] = false;
+        air[0] = save[0] = true;
+        run(br2, 3, 4);
+        assertTrue(h.granted.stream().anyMatch(it -> "rescue".equals(it.get(Channel.LOOK))), "ESCAPE still beats the carrier " + h.granted);
+        for (Intent it : h.granted) assertEquals("rescue".equals(it.get(Channel.LOOK)), it.band().value >= Band.ESCAPE.value,
+                "bands stay as mounted, so the ESCAPE flags read the same bundles " + h.granted);
     }
 }

@@ -20,7 +20,8 @@ public final class TeamFriendlyFire {
 
     public static void clear() { override=null; }
     /** A new army team: the saved policy, else open (owner 11-18: friendly fire on by default). Existing teams keep their saved flag. */
-    public static boolean armyDefault() { return override==null||override; }
+    public static final boolean DEFAULT_OPEN = true;
+    public static boolean armyDefault() { return override==null?DEFAULT_OPEN:override; }
     public static void load(JsonObject root) {
         clear();
         if(root.get("devSettings") instanceof JsonObject settings
@@ -39,7 +40,7 @@ public final class TeamFriendlyFire {
             if(team.isAllowFriendlyFire())open=true;else closed=true;
             if(open&&closed)return State.MIXED;
         }
-        return open?State.OPEN:closed?State.CLOSED:Boolean.FALSE.equals(override)?State.CLOSED:State.OPEN;
+        return open?State.OPEN:closed?State.CLOSED:armyDefault()?State.OPEN:State.CLOSED;
     }
     public static void apply(Scoreboard scoreboard) {
         if(override!=null)for(var team:scoreboard.getPlayerTeams())

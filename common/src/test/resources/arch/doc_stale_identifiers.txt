@@ -9,12 +9,10 @@ MACE.md 22
 NAVIGATION.md 2
 REALISM.md 3
 SITUATIONS.md 10
-SKILLS.md 81
-design/arch_r1_1203.md 1
+SKILLS.md 80
 design/army_model_addendum_1115.md 3
 design/army_relations.md 1
 design/blast_defence.md 9
-design/block_preference.md 1
 design/bridge_ladder_design.md 4
 design/carpet_fall_design.md 2
 design/cohesion_style.md 7
@@ -22,9 +20,7 @@ design/combat_nav.md 4
 design/compose_4w_design.md 3
 design/determinism.md 6
 design/end_campaign.md 1
-design/faction_kits.md 3
 design/first_principles_1104.md 1
-design/kit_eras.md 9
 design/leader_commands.md 8
 design/mace_defence_drift_design.md 1
 design/mace_mirror.md 1
@@ -33,7 +29,7 @@ design/mob_orbital.md 2
 design/movement_fit_o11.md 3
 design/nav_backoff.md 1
 design/neoforge_port_p2_botplayer.md 4
-design/neoforge_port_p3_multiloader.md 46
+design/neoforge_port_p3_multiloader.md 45
 design/orbital_wolf_cannon_1124.md 7
 design/param_layers.md 1
 design/perf_1106.md 44
@@ -54,8 +50,8 @@ design/tnt_minecart.md 7
 design/usability_study_1029.md 1
 design/ux_package_design.md 3
 design/v3_contracts.md 3
-design/vexbot_ideas_1029.md 13
-design/vexbot_mpr_1116.md 29
+design/vexbot_ideas_1029.md 11
+design/vexbot_mpr_1116.md 28
 design/vexbot_reference.md 4
 design/web_play.md 10
 design/x1_registry_n3.md 2

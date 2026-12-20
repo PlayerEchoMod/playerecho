@@ -19,60 +19,76 @@ import net.minecraft.world.item.Items;
 
 /**
  * Display stacks never enter the cursor; issuance only fills an already empty main-inventory slot.
- * 底行按 design/panel_rules.md 守则 7：45 返回装备列表、48 / 50 翻页。领取没有可调参数（R4′，作者 11-08）：点了直接领，NULL 信物也一样。
+ * 底行 45 返回、46 筛选（信物 / 道具 / 武器 / 盔甲）、48 / 50 翻页。领取没有可调参数（R4′，作者 11-08）：点了直接领，NULL 信物也一样。
  */
 public final class SpecialItemsPanel extends PanelMenu {
-    public static final int SIZE=PanelClick.SIZE,PER_PAGE=PanelClick.LIST,TOTEM=0,BACK=PanelClick.BACK,PREV=PanelClick.PREV,NEXT=PanelClick.NEXT;
+    public static final int SIZE=PanelClick.SIZE,PER_PAGE=PanelClick.GRID,TOTEM=PanelClick.cell(0),FILTER=46,BACK=PanelClick.BACK,PREV=PanelClick.PREV,NEXT=PanelClick.NEXT;
+    private static final List<String> FILTERS=List.of("all","token","utility","weapon","armor");
     private final SimpleContainer display;
-    final List<SpecialItemsCatalog.Entry> entries;
-    private int page;
+    private final List<SpecialItemsCatalog.Entry> all;
+    List<SpecialItemsCatalog.Entry> entries;
+    private int page,filter;
     /** 上一次点击提示过「再点一次」的信物格（哪支军队）；点别的任何一格就作废 */
     private String confirmToken, armed;
 
-    private SpecialItemsPanel(int id,Inventory inventory,ServerPlayer viewer,SimpleContainer display,List<SpecialItemsCatalog.Entry> entries) {
+    /** 主面板「成为领袖」：只列各军队的信物 */
+    private final boolean tokens;
+
+    private SpecialItemsPanel(int id,Inventory inventory,ServerPlayer viewer,SimpleContainer display,List<SpecialItemsCatalog.Entry> entries,boolean tokens) {
         super(MenuType.GENERIC_9x6,id,inventory,display,PanelClick.ROWS,viewer);
-        this.display=display;this.entries=entries;render();
+        this.display=display;this.all=entries;this.entries=entries;this.tokens=tokens;render();
     }
-    public static void open(ServerPlayer player) {
+    public static void open(ServerPlayer player) { open(player,false); }
+    public static void openTokens(ServerPlayer player) { open(player,true); }
+    private static void open(ServerPlayer player,boolean tokens) {
         final List<SpecialItemsCatalog.Entry> entries;
-        try { entries=SpecialItemsCatalog.build(player.level().getServer()); }
+        try { entries=SpecialItemsCatalog.build(player.level().getServer()).stream().filter(e->!tokens||e.token()!=null).toList(); }
         catch(RuntimeException failure) {
             ModLog.LOG.error("读取特殊物品失败",failure);
             LeaderNotify.actionBar(player,"特殊物品读取失败，请查看日志");return;
         }
-        PanelMenu.show(player, Component.literal(PanelTitle.SPECIAL),
-                (id, inventory) -> new SpecialItemsPanel(id, inventory, player, new SimpleContainer(SIZE), entries));
+        PanelMenu.show(player, Component.literal(tokens?PanelTitle.CLAIM_LEADER:PanelTitle.SPECIAL),
+                (id, inventory) -> new SpecialItemsPanel(id, inventory, player, new SimpleContainer(SIZE), entries, tokens));
     }
     public void refresh(){render();broadcastChanges();}
     public int page(){return page;}
-    public int pages(){return (entries.size()+PER_PAGE-1)/PER_PAGE;}
+    public int pages(){return Math.max(1,(entries.size()+PER_PAGE-1)/PER_PAGE);}
+    /** 这一格是目录里第几件；空格、外圈和底行为 −1 */
+    private int at(int slot){int i=PanelClick.index(slot);return i<0||page*PER_PAGE+i>=entries.size()?-1:page*PER_PAGE+i;}
 
     @Override protected boolean raw(int slot,int button,ClickType action){armed=confirmToken;confirmToken=null;return false;}
     // 一套点法（PanelClick）：全是动作 / 入口格，右键什么都不做
     @Override protected PanelClick.Kind kindAt(int slot){
-        if(slot<PER_PAGE&&banner(page*PER_PAGE+slot))return PanelClick.Kind.EDITABLE; // TOKBANNER1213
-        return slot==BACK||slot==PREV||slot==NEXT||slot<PER_PAGE&&page*PER_PAGE+slot<entries.size()?PanelClick.Kind.ACTION:null;
+        int index=at(slot);
+        if(index>=0&&banner(index))return PanelClick.Kind.EDITABLE; // TOKBANNER1213
+        if(slot==FILTER)return tokens?null:PanelClick.Kind.STATE;
+        return slot==BACK||slot==PREV||slot==NEXT||index>=0?PanelClick.Kind.ACTION:null;
     }
     private boolean banner(int index){
         return index<entries.size()&&entries.get(index).token()!=null&&io.github.noncontextual.playerecho.army.TokenBanners.customizable(entries.get(index).token());
     }
     // 只有管理员能领（作者 11-06 夜，不看 kitclaim、不提示）：特殊物品含 NULL 信物，拿到就能当首领（群友报非 op 从这里领到了物品）
-    @Override protected boolean opOnly(int slot,PanelClick.Click click){return slot<PER_PAGE;}
+    @Override protected boolean opOnly(int slot,PanelClick.Click click){return at(slot)>=0;}
     @Override protected String opRefusal(int slot){return "";}
     @Override protected boolean onClick(int slot,PanelClick.Click click) {
-        if(slot==BACK){KitPanel.open(viewer);return true;}
+        if(slot==BACK){if(tokens)EntryPanel.open(viewer);else KitPanel.open(viewer);return true;}
         if(slot==PREV||slot==NEXT) {
             page=PanelClick.turnPage(page,pages(),slot);
             refresh();return true;
         }
-        int index=page*PER_PAGE+slot;
+        if(slot==FILTER) {
+            filter=Math.floorMod(filter+click.dir(),FILTERS.size());
+            entries=filter==0?all:all.stream().filter(e->e.category()==filter-1).toList();
+            page=0;refresh();return true;
+        }
+        int index=at(slot);
         if(click.right()){TokenBannerPage.open(viewer,entries.get(index).token());return true;} // TOKBANNER1213
         if(entries.get(index).token()!=null)claimToken(entries.get(index).token(),armed);else issue(index);
         refresh();return true;
     }
     /**
      * 信物格：别人带着 → 拒绝一行字；会解散一支有兵的军队 → 第一次只提示，同一格再点一次才执行；否则当场发。
-     * 投放顺序：背包主区空格 → 副手空位 → 满包时直接掉落在玩家脚边。
+     * 放在哪见 Tokens.toHand。
      */
     private void claimToken(String faction,String armed) {
         Tokens.Claim claim=Tokens.claim(viewer,LeaderArmy.of(faction),faction.equals(armed),false);
@@ -82,27 +98,9 @@ public final class SpecialItemsPanel extends PanelMenu {
         }
         deliver(claim.token());
     }
-    /** 投放顺序：副手空位优先（setStackInHand(OFF_HAND)）→ 主背包 0..35 空格 → 都满时原版掉落在脚边 */
     private void deliver(ItemStack item) {
         String name=item.getHoverName().getString();
-        if(viewer.getOffhandItem().isEmpty()) {
-            viewer.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND,item);
-            viewer.getInventory().setChanged();
-            viewer.inventoryMenu.broadcastChanges();
-            LeaderNotify.actionBar(viewer,"已领取 "+name+"（副手）");
-            return;
-        }
-        for(int i=0;i<36;i++) {
-            if(viewer.getInventory().getItem(i).isEmpty()) {
-                viewer.getInventory().setItem(i,item);
-                viewer.getInventory().setChanged();
-                viewer.inventoryMenu.broadcastChanges();
-                LeaderNotify.actionBar(viewer,"已领取 "+name);
-                return;
-            }
-        }
-        viewer.drop(item,false);
-        LeaderNotify.actionBar(viewer,"已领取 "+name+"（背包已满，掉落在脚边）");
+        LeaderNotify.actionBar(viewer,"已领取 "+name+"（"+Tokens.toHand(viewer,item)+"）");
     }
     private boolean issue(int index) {
         ItemStack item=entries.get(index).issue().get();
@@ -116,13 +114,13 @@ public final class SpecialItemsPanel extends PanelMenu {
     private String owner(ItemStack stack) {
         if(!ArmyToolItem.isTool(stack))return null;
         String army=ArmyToolItem.army(stack),label=LeaderArmy.labelOf(army);
-        return Tokens.carries(viewer,army)?"属于 "+label+" 军（你带着它的信物）":"属于 "+label+" 军：使用时要带着 "+label+" 的有效信物";
+        return Tokens.carries(viewer,army)?label+" 军。你带着它的信物，可以使用":label+" 军。使用时需要带着 "+label+" 的有效信物";
     }
     private void render() {
         for(int i=0;i<SIZE;i++)display.setItem(i,StrikePanel.filler());
         boolean op=Perm.op(viewer);
-        for(int slot=0;slot<PER_PAGE&&page*PER_PAGE+slot<entries.size();slot++) {
-            int index=page*PER_PAGE+slot;
+        for(int i=0;i<PER_PAGE&&page*PER_PAGE+i<entries.size();i++) {
+            int index=page*PER_PAGE+i,slot=PanelClick.cell(i);
             var entry=entries.get(index);
             // 标题 = 物品真实显示名（名字、颜色、格式原样）；说明第一行点击说明（管理员才有，非管理员不提示，作者 11-06 夜）
             // 领取不看任何军队的时期（作者 11-17：召出 JamatoP boss 后 LAW 首领领不了 LAW 号角）；时期只在使用时按物品标记的军队判
@@ -143,7 +141,10 @@ public final class SpecialItemsPanel extends PanelMenu {
             if(edit!=null)cell.right(edit);
             display.setItem(slot,cell.build());
         }
-        PanelClick.renderPages(display, PanelClick.ROWS, page, Math.max(1, pages()));
-        display.setItem(BACK, PanelClick.backCell("回到装备列表").build());
+        PanelClick.renderPages(display, PanelClick.ROWS, page, pages());
+        if(!tokens)display.setItem(FILTER,PanelCell.of(Items.HOPPER).name(PanelLore.tr("nav.filter"),ChatFormatting.AQUA)
+                .about(PanelLore.tr("special."+FILTERS.get(filter))).about(PanelLore.tr("nav.count",entries.size()))
+                .left(PanelLore.tr("hint.next")).right(PanelLore.tr("hint.prev")).build());
+        display.setItem(BACK, PanelClick.backCell(tokens?"回到主面板":"回到装备列表").build());
     }
 }

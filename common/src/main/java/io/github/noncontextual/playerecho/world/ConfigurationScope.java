@@ -14,7 +14,7 @@ import java.nio.file.Path;
  * an explicit "shared":false stays isolated. GameTests pin isolated with -Dplayerecho.configScopeDefault=isolated.
  */
 public final class ConfigurationScope {
-    static final boolean DEFAULT_SHARED=!"isolated".equals(SwitchRegistry.property("playerecho.configScopeDefault"));
+    public static final boolean DEFAULT_SHARED=!"isolated".equals(SwitchRegistry.property("playerecho.configScopeDefault"));
     private static final Gson GSON=new GsonBuilder().setPrettyPrinting().serializeNulls().create();
     private static final Gson WORLD_GSON=new GsonBuilder().setPrettyPrinting().create();
     private final Path path;
@@ -26,7 +26,7 @@ public final class ConfigurationScope {
         isolated=world.deepCopy();
         try {
             try {document=GSON.fromJson(Files.readString(path),JsonObject.class);}
-            catch(java.nio.file.NoSuchFileException missing){document=new JsonObject();document.addProperty("format",SaveSchema.VERSION);}
+            catch(java.nio.file.NoSuchFileException missing){document=new JsonObject();document.addProperty("format",SaveSchema.VERSION);document.addProperty(Migration.KEY,Migration.CURRENT);}
             SaveSchema.requireVersion(document, "format");
             if(document.has("settings") && !(document.get("settings") instanceof JsonObject))throw new IOException("invalid shared settings");
             if(document.has("shared") && (!(document.get("shared") instanceof com.google.gson.JsonPrimitive p) || !p.isBoolean()))
@@ -60,6 +60,16 @@ public final class ConfigurationScope {
         if(settings.equals(document.get("settings")))return;
         JsonObject next=document.deepCopy();next.add("settings",settings);
         write(next);document=next;
+    }
+
+    /** 共享设置当场存；世界文档在这里复制一份，返回的那段（还原隔离设置、转文字）可以在别的线程跑 */
+    java.util.function.Supplier<String> deferred(JsonObject live) throws IOException {
+        save(live);
+        JsonObject copy=live.deepCopy(), own=shared ? isolated : null;
+        return () -> {
+            if(own!=null)ConfigProjection.restore(own,copy);
+            return WORLD_GSON.toJson(copy);
+        };
     }
 
     public void persist(JsonObject live,Path worldFile) throws IOException {

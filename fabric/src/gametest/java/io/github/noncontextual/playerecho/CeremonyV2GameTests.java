@@ -3,9 +3,11 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.world.WorldState;
 import io.github.noncontextual.playerecho.brain.core.Ceremony;
 import io.github.noncontextual.playerecho.brain.core.Need;
@@ -50,8 +52,8 @@ public class CeremonyV2GameTests {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(24.5 + i * 4, 1, 25.5)), 0,
-                    NullArmy.Rank.SOLDIER, leader.getUUID(), false), "spawn actual army soldier");
-            names.add(NullArmy.lastSpawned);
+                    TroopFixture.SOLDIER, leader.getUUID(), false), "spawn actual army soldier");
+            names.add(BotSpawning.lastSpawned);
         }
         return names;
     }
@@ -189,7 +191,7 @@ public class CeremonyV2GameTests {
     public void stealthMarchMakesSoldierGeneralAndCommanderInvisibleWithBuiltinKits(GameTestHelper ctx) {
         var army = LeaderArmy.nul();
         var old = army.ceremoniesCopy();
-        UnitRank[] ranks = {NullArmy.Rank.SOLDIER, NullArmy.Rank.GENERAL, NullArmy.Rank.COMMANDER};
+        TroopFixture[] ranks = {TroopFixture.SOLDIER, TroopFixture.GENERAL, TroopFixture.COMMANDER};
         int[] phase = {0}, since = {0};
         List<String> names = new ArrayList<>();
         Map<String, Integer> before = new HashMap<>();
@@ -205,7 +207,7 @@ public class CeremonyV2GameTests {
                     for (int i = 0; i < ranks.length; i++) {
                         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(24.5 + i * 4, 1, 25.5)), 0,
                                 ranks[i], leader.getUUID(), false), "spawn actual " + ranks[i]);
-                        names.add(NullArmy.lastSpawned);
+                        names.add(BotSpawning.lastSpawned);
                     }
                     phase[0] = 1;
                     return false;
@@ -215,8 +217,8 @@ public class CeremonyV2GameTests {
                 if (phase[0] == 1) {
                     for (int i = 0; i < ps.size(); i++) {
                         // 内置默认本身（存档覆盖 / 别的用例钉的老排版都不算）
-                        var kit = Kits.builtinDefault(server, io.github.noncontextual.playerecho.army.LeaderArmy.nullEra().roster().get(ranks[i].key));
-                        Kits.apply(ps.get(i), kit, null);
+                        var kit = Kits.builtinDefault(server, io.github.noncontextual.playerecho.army.TroopFixture.kit(io.github.noncontextual.playerecho.army.LeaderArmy.nullPreset(), ranks[i].key));
+                        KitIssue.apply(ps.get(i), kit, null);
                         int n = count(ps.get(i), invis);
                         ctx.assertTrue(n >= 2, ranks[i] + " builtin kit carries at least 2 long splash invisibility, got " + n);
                         before.put(names.get(i), n);

@@ -30,7 +30,8 @@ public final class KitRefs {
             String id = words.size() == 2 ? McTiers.kitId(words.get(1)) : null;
             return id != null ? new Ref(id, null) : Ref.no("写法：mctiers <" + String.join("|", McTiers.KITS) + ">");
         }
-        if (words.size() == 1 && McTiers.kitId(head) != null) return new Ref(McTiers.kitId(head), null);
+        // 与数据包 kit 同名的写法交给 Kits.resolve 认作数据包（审计 #21）
+        if (words.size() == 1 && McTiers.kitId(head) != null && !KitPacks.packIds().contains(KitPacks.PACK + head)) return new Ref(McTiers.kitId(head), null);
         if (head.equals(ERAS)) {
             if (words.size() != 3) return Ref.no("写法：eras <家族> <时期>");
             return era(words.get(1), words.get(2));

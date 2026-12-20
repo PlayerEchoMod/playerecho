@@ -28,7 +28,21 @@ class ThreatTableTest {
         ThreatTable t = new ThreatTable(P);
         t.hit(2, 6, 0);
         assertEquals(2, t.challenger(1, 0, 100, id -> 3, id -> true), "7 > 6*1.1");
-        assertEquals(-1, t.challenger(1, 0, 100, id -> 10, id -> true), "7 < 6*1.3");
+        assertEquals(-1, t.challenger(1, 0, 100, id -> id == 1 ? 3 : 10, id -> true), "7 < 6*1.3");
+    }
+
+    @Test
+    void aNearEnemyThatHasNotHitTakesOverAFarCurrentTarget() {
+        ThreatTable t = new ThreatTable(P);
+        assertEquals(5, t.challenger(1, 0, 100, id -> id == 1 ? 30 : 3, id -> true, 5), "6 > 6*4/30*1.1");
+        assertEquals(-1, t.challenger(1, 0, 20, id -> id == 1 ? 30 : 3, id -> true, 5), "hold not over");
+    }
+
+    @Test
+    void aNearEnemyThatHasNotHitDoesNotPullOffANearCurrentTarget() {
+        ThreatTable t = new ThreatTable(P);
+        assertEquals(-1, t.challenger(1, 0, 100, id -> 3, id -> true, 5));
+        assertEquals(-1, t.challenger(1, 0, 100, id -> id == 1 ? 3 : 12, id -> true, 5), "far newcomer");
     }
 
     @Test

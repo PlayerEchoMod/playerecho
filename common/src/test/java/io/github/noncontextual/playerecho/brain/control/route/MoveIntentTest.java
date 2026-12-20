@@ -189,7 +189,7 @@ class MoveIntentTest {
         mi.initiated(MoveIntent.Initiator.FLIGHT_CHOICE, MoveIntent.Act.START, "f", 1130);     // 窗口 1：2 个
         mi.initiated(MoveIntent.Initiator.COMBAT_NAV, MoveIntent.Act.KEEP, "lazy", 1310);
         mi.initiated(MoveIntent.Initiator.NAVIGATOR, MoveIntent.Act.SWITCH, "s", 1320);        // 窗口 3：含 KEEP 2 个、不含 1 个
-        MoveIntent.WindowStats ws = new MoveIntent.WindowStats();
+        var ws = new io.github.noncontextual.playerecho.MoveWindows();
         ws.add(mi.windows(1450));                                                              // 0..3 收齐，窗口 4 未满不收
         assertEquals(4, ws.windows);
         assertEquals(3, ws.active);

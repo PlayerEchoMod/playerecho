@@ -5,7 +5,7 @@ import io.github.noncontextual.playerecho.army.RosterFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.army.SquadPersons;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.unit.Origin;
 import io.github.noncontextual.playerecho.world.SkinBundle;
 import io.github.noncontextual.playerecho.world.SkinCards;
@@ -31,7 +31,7 @@ class GenerationCardsTest {
 
     @AfterEach
     void restore() {
-        WorldState.root().remove(LeaderArmy.ERA_KEY);
+        WorldState.root().remove(LeaderArmy.PRESET_KEY);
         LeaderArmy.clearAll();
     }
 
@@ -55,21 +55,21 @@ class GenerationCardsTest {
                 assertEquals("wraith", cards.troop("null", era, wraithRank).skin(), "Wraith " + wraithRank + " uses wraith skin");
         for (String faction : new String[]{"law", "mafia", "nether", "cinder"}) assertSame(SkinCards.Look.NONE, cards.troop(faction, null, "soldier"), faction + ": Q2 pending");
         assertEquals(SkinCards.NULL, cards.person("_________", null).skin());
-        assertTrue(SquadPersons.UNDERSCORE.nullSkin() && !SquadPersons.SLICEE.nullSkin());
-        assertEquals("law", cards.person("LettuceK", "law:LettuceK").era(), "individual (id, era)");
-        assertEquals("cinder", cards.person("lettucek", "person:LettuceK").era());
-        var plain = cards.person("LettuceK", "person:LettuceK.lettucehq");
+        assertTrue(SquadPersons.byId("underscore").spec().nullSkin() && !SquadPersons.byId("slicee").spec().nullSkin());
+        assertEquals("law", cards.person("LettuceK", "person:LettuceK.law_leader").era(), "individual (id, era)");
+        assertEquals("cinder", cards.person("lettucek", "person:LettuceK.cinder_captain").era());
+        var plain = cards.person("LettuceK", "person:LettuceK.hq");
         assertEquals("LettuceK", plain.person(), "→ (id): own account skin");
         assertNull(plain.era());
-        assertEquals("law", Kits.skinEra("law:LettuceK"), "skinEra moved into the skin table, still answered by kit");
-        assertNull(Kits.skinEra("person:_slicee"));
+        assertEquals("law", KitIcons.skinEra("person:LettuceK.law_leader"), "skinEra moved into the skin table, still answered by kit");
+        assertNull(KitIcons.skinEra("person:slicee.null"));
     }
 
     @Test void localSkinIsAMarkerAndSignedSkinReplacesTextures() {
         SkinCards cards = SkinCards.get();
         GameProfile body = new GameProfile(UUID.randomUUID(), "Shade");
         GameProfile wraith = cards.apply(body, cards.troop("null", "spoke", "wraith"));
-        assertTrue(wraith.properties().get("textures").isEmpty(), "Wraith has no signed skin");
+        assertTrue(cards.signed(wraith, "wraith"), "Wraith card carries its MineSkin signature (12-17)");
         assertEquals("wraith", cards.local(wraith), "modded clients draw wraith.png from the marker, not the id");
         GameProfile black = cards.apply(body, cards.troop("null", "spoke", "soldier"));
         assertTrue(ArmyFixtures.nullSkin(black) && "null".equals(cards.local(black)) && black.properties().get(SkinCards.MARKER).isEmpty());
@@ -87,7 +87,7 @@ class GenerationCardsTest {
     @Test void switchingOffAPositionKeepsItsSelectedBot() {
         var draft = new io.github.noncontextual.playerecho.deploy.StrikeSettings();
         var base = io.github.noncontextual.playerecho.army.Positions.named("slicee");
-        var selected = base.choose("preset:null:soldier");
+        var selected = base.choose("preset:troop:null_soldier.spoke");
         draft.adjust(selected, 3);
         draft.toggle(base, false);
         assertEquals(selected.count(0), draft.positions.getFirst());
@@ -95,18 +95,13 @@ class GenerationCardsTest {
         assertEquals(selected, draft.positions.getFirst());
     }
 
-    @Test void aPeriodChangeOnlyChangesAnUnselectedTroopRow() {
-        var row = io.github.noncontextual.playerecho.unit.Position.troop("soldier", 1);
-        var initial = io.github.noncontextual.playerecho.kits.FactionDefs.era("null", "spoke");
-        var selected = row.choose(io.github.noncontextual.playerecho.army.Positions.ref(row, initial));
-        var before = io.github.noncontextual.playerecho.army.EntryFixtures.preset(selected.value().bot(), "Gtx", null, null, 2);
-        LeaderArmy.nul().setEra("jamato");
-        Origin jamato = new Origin("null", "jamato");
-        var era = LeaderArmy.nullEra();
-        assertEquals(selected.value().bot(), io.github.noncontextual.playerecho.army.Positions.ref(selected, era));
-        assertNotEquals(before.bot(), io.github.noncontextual.playerecho.army.Positions.ref(row, era));
-        assertEquals("null:soldier", before.kit());
-        assertEquals(jamato, LeaderArmy.nul().birth(), "new soldiers are born in the army's current era");
+    @Test void aLeaderChangeKeepsTheRowsBot() {
+        var row = io.github.noncontextual.playerecho.unit.Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1);
+        var before = io.github.noncontextual.playerecho.army.EntryFixtures.preset(row.bot(), "Gtx", null, null, 2);
+        io.github.noncontextual.playerecho.army.TroopFixture.setEra(LeaderArmy.nul(), "jamato");
+        assertEquals("preset:troop:null_soldier.spoke", row.bot(), "rows name their Bot; the leader no longer rewrites unselected rows (ontology §1.3)");
+        assertEquals("troop:null_soldier.spoke", before.kit());
+        assertEquals(new Origin("null"), LeaderArmy.nul().birth());
     }
 
     @Test void randomNamesNeverTakeAFixedCardName() {
@@ -121,7 +116,7 @@ class GenerationCardsTest {
         }
         assertEquals(26, taken.size(), "no individual card holds a commander letter");
         for (int i = 0; i < 200; i++) {
-            String n = RosterFixtures.fresh(name -> false, "pool", io.github.noncontextual.playerecho.brain.core.GlobalRng.INSTANCE);
+            String n = RosterFixtures.fresh(name -> false, "troop:null_wraith.made", io.github.noncontextual.playerecho.brain.core.GlobalRng.INSTANCE);
             assertFalse(SquadPersons.fixedName(n), n);
         }
     }

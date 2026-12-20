@@ -8,12 +8,15 @@ import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.ui.PanelTitle;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.HornControl;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.SquadPersons;
@@ -27,7 +30,7 @@ import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.ArmyToolItem;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
@@ -79,7 +82,7 @@ public class FactionLawGameTests {
         StealthDeployment.disbanded(server, LeaderArmy.nul().faction);
         for (String id : armies) {
             LeaderArmy a = LeaderArmy.byId(id);
-            if (a != null) NullArmy.dismissAll(server, a);
+            if (a != null) Dismissal.dismissAll(server, a);
         }
         for (String p : players) {
             var q = server.getPlayerList().getPlayerByName(p);
@@ -192,135 +195,6 @@ public class FactionLawGameTests {
     }
 
     /**
-     * S5.1：兵种是阵营文件 roster 里的行。五个兵种的测试阵营 gt_five：第五个兵种的一名兵落在自己的未编队池（编号 32），两轮 20 tick 清理之后还在；
-     * 模板页有五个数量格，点第五格改的是第五个兵种的数量；生成页有五个兵种格；军队档案写出再读回，这名兵仍在 32 号池。
-     * 对照：同一刻生成的 NULL 士兵在 28 号池。两军各自解释同一个池号，NULL 的 32 号池是 Wraith 矛锤手。
-     */
-    @GameTest(environment = "fakesoldiers-gametest:ac_army_pool_five", structure = "fakesoldiers-gametest:arena", maxTicks = 700)
-    public void aFifthRankHasItsOwnPool(GameTestHelper ctx) {
-        int[] phase = {0}, at = {0};
-        String id = "gt_five";
-        List<String> names = new ArrayList<>();
-        LeaderPanelGameTests.run(ctx, "gt_five_a", LeaderPanelGameTests.singleArmy((leader, tick) -> {
-            if (tick < 3) return false;
-            var server = ctx.getLevel().getServer();
-            try {
-                LeaderArmy a = LeaderArmy.nul(), b = LeaderArmy.of(id);
-                UnitRank[] roster = NullArmy.Rank.roster(id);
-                if (phase[0] == 0) {
-                    leader.getInventory().setItem(9, Tokens.claim(leader, b, true, false).token());
-                    at[0] = tick;
-                    phase[0] = 1;
-                    return false;
-                }
-                if (phase[0] == 1) {
-                    if (tick - at[0] < 5) return false;
-                    ctx.assertTrue(leader.getUUID().equals(a.leader) && leader.getUUID().equals(b.leader), "fixture: he leads both armies");
-                    ctx.assertTrue(roster.length == 5 && roster[4].key.equals("slicee") && roster[4].ordinal() == 4 && id.equals(roster[4].faction) && Squad.pool(roster[4]) == 32,
-                            "the test faction's roster has five rows and the fifth one's pool is 32: " + Arrays.toString(roster));
-                    ctx.assertTrue(Arrays.equals(Arrays.copyOf(Squad.poolNos(id), 5), new int[]{28, 29, 30, 31, 32})
-                            && Squad.isAuxiliaryPool(Squad.poolNos(id)[5]) && Squad.poolInfo(id, 32).rank() == roster[4]
-                            && Squad.poolInfo(id, 32).name().equals("未编队：五号"), "its pool table is generated from the roster: " + Squad.pools(id));
-                    // kit_eras §1.5：两个新 Wraith 角色追加在原有四个池后面
-                    UnitRank[] nul = NullArmy.Rank.values();
-                    ctx.assertTrue(Arrays.stream(nul).map(r -> r.key).toList().equals(List.of("soldier", "general", "commander", "wraith", "wraith_spear", "wraith_cart"))
-                            && Arrays.equals(Arrays.copyOf(Squad.POOLS, 8), new int[]{28, 29, 30, 31, 32, 33, 36, 37})
-                            && Squad.isAuxiliaryPool(Squad.POOLS[8])
-                            && Squad.poolInfo(LeaderArmy.ROOT_KEYED, 32).rank() == nul[4] && Squad.poolOf(LeaderArmy.ROOT_KEYED, "0s") == 28 && Squad.poolOf(LeaderArmy.ROOT_KEYED, "0w") == 31,
-                            "control: the NULL army adds two Wraith pools behind its four original ranks: " + Arrays.toString(nul) + " " + Arrays.toString(Squad.POOLS));
-                    ctx.assertTrue(roster[2] != NullArmy.Rank.COMMANDER && roster[2].key.equals("commander") && NullArmy.Rank.byKey(id, "commander") == roster[2],
-                            "a rank is identified by faction and key: the test faction's commander is not the NULL commander");
-                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(6.5, 1, 6.5)), 0, roster[4], leader.getUUID(), false, -1, b), "fixture: a soldier of the fifth rank");
-                    names.add(NullArmy.lastSpawned);
-                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 6.5)), 0, NullArmy.Rank.SOLDIER, leader.getUUID(), false, -1, a), "fixture: a NULL soldier");
-                    names.add(NullArmy.lastSpawned);
-                    at[0] = tick;
-                    phase[0] = 2;
-                    return false;
-                }
-                var five = server.getPlayerList().getPlayerByName(names.get(0));
-                var plain = server.getPlayerList().getPlayerByName(names.get(1));
-                if (five == null || plain == null || NullArmy.unitOf(five) == null || NullArmy.unitOf(plain) == null || NullArmy.joining() > 0) {
-                    ctx.assertTrue(tick - at[0] < 300, "fixture: the soldiers never came online");
-                    return false;
-                }
-                if (phase[0] == 2) {
-                    at[0] = tick;
-                    phase[0] = 3;
-                    return false;
-                }
-                if (phase[0] == 3) {
-                    // 两轮 20 tick 清理（补池、空闲补位、成员清理）之后
-                    if (tick - at[0] < 45) return false;
-                    BotUnit u = NullArmy.unitOf(five);
-                    ctx.assertTrue(GtFixtures.defaultTroop(u, roster[4]) && LeaderArmy.ofUnit(u) == b && Integer.valueOf(32).equals(b.members.get(names.get(0))) && !a.members.containsKey(names.get(0)),
-                            "the fifth-rank soldier sits in its own pool 32 after the sweeps: rank " + u.rank + " squad " + b.members.get(names.get(0)));
-                    ctx.assertTrue(b.squads[32].label().equals("未编队：五号") && SquadOps.roster(b).have[32][4] == 1, "pool 32 is named after the rank and counts it: " + b.squads[32].label());
-                    ctx.assertTrue(Integer.valueOf(28).equals(a.members.get(names.get(1))) && a.squads[28].label().equals("未编队：士兵"),
-                            "control: the NULL soldier spawned in the same tick sits in pool 28: " + a.members.get(names.get(1)));
-                    // 模板页：五个数量格；点第五格 = 第五个兵种 +1
-                    StrikePanel.open(leader, b);
-                    StrikePanel.openView(leader, StrikePanel.View.TEMPLATES);
-                    StrikePanel tp = GtFixtures.panel(ctx, leader, "templates");
-                    ctx.assertTrue(tp.army() == b && count(tp, StrikePanel.Control.TPL_RANK) == 5 && count(tp, StrikePanel.Control.TPL_SOLDIERS) == 0,
-                            "the template page of a five-rank faction has five count cells: " + Arrays.toString(PanelFixtures.cells(tp)));
-                    for (int i = 0; i < 5; i++) {
-                        int cell = StrikePanel.TPL_RANK_ROW + i;
-                        ctx.assertTrue(PanelFixtures.cells(tp)[cell] == StrikePanel.Control.TPL_RANK && !filler(tp, cell),
-                                "count cell " + i + " renders a rank control");
-                    }
-                    leader.containerMenu.clicked(StrikePanel.TPL_RANK_ROW + 4, 0, ClickType.PICKUP, leader);
-                    var made = SquadTemplates.of(leader.getUUID(), id);
-                    ctx.assertTrue(made.size() == 1 && made.get(0).count(roster[4]) == 1 && made.get(0).total() == 1 && made.get(0).count(NullArmy.Rank.SOLDIER) == 0,
-                            "clicking the fifth cell adds one of the fifth rank to the template: " + made + " " + LeaderNotify.pending(leader));
-                    var back = RosterFixtures.of(made.get(0).json());
-                    ctx.assertTrue(made.get(0).equals(back), "a template with a count by rank key survives being written and read: " + made.get(0).json());
-                    // 生成页：五个兵种格
-                    StrikePanel.open(leader, b);
-                    StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
-                    StrikePanel gp = GtFixtures.panel(ctx, leader, "generation");
-                    ctx.assertTrue(count(gp, StrikePanel.Control.RANK) == 5 && count(gp, StrikePanel.Control.SOLDIERS) == 0 && count(gp, StrikePanel.Control.POSITION) == 0,
-                            "the generation page has five rank cells and no person cell: " + Arrays.toString(PanelFixtures.cells(gp)));
-                    // 对照：NULL 保留原有具名格，并为两种新 Wraith 各加一格。
-                    StrikePanel.open(leader, a);
-                    StrikePanel.openView(leader, StrikePanel.View.TEMPLATES);
-                    StrikePanel np = GtFixtures.panel(ctx, leader, "NULL templates");
-                    ctx.assertTrue(count(np, StrikePanel.Control.TPL_SOLDIERS) == 1 && count(np, StrikePanel.Control.TPL_RANK) == 2,
-                            "control: the NULL template page has a named soldier cell and two new role cells");
-                    StrikePanel.open(leader, a);
-                    StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
-                    var ng = GtFixtures.panel(ctx, leader, "NULL generation");
-                    ctx.assertTrue(count(ng, StrikePanel.Control.SOLDIERS) == 1 && count(ng, StrikePanel.Control.RANK) == 2,
-                            "control: the NULL generation page has a named soldier cell and two new role cells");
-                    leader.closeContainer();
-                    // 档案写出再读回：保留固定编队编号，第五个池的成员还在
-                    JsonObject saved = b.json();
-                    ctx.assertTrue(saved.getAsJsonArray("squads").size() == Squad.COUNT, "the army record stores all fixed slots: " + saved.getAsJsonArray("squads").size());
-                    b.members.clear();
-                    b.read(saved);
-                    ctx.assertTrue(Integer.valueOf(32).equals(b.members.get(names.get(0))), "after writing and reading the record the soldier is still in pool 32: " + b.members);
-                    // 「0」按各军的池表展开；两军的 32 号池各有自己的兵种和写法。
-                    var all5 = Arrays.stream(LeaderDispatcher.parseSquad(id, "0")).boxed().toList();
-                    var allNull = Arrays.stream(LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0")).boxed().toList();
-                    ctx.assertTrue(LeaderDispatcher.parseSquad(id, Squad.token(id, 32))[0] == 32 && LeaderDispatcher.parseSquad(id, "32")[0] == 32 && LeaderDispatcher.parseSquad(id, "0s")[0] == 28
-                            && all5.equals(Arrays.stream(Squad.poolNos(id)).boxed().toList()) && all5.contains(32)
-                            && LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, Squad.token(LeaderArmy.ROOT_KEYED, 32))[0] == 32 && LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, Squad.token(id, 32))[0] == -1
-                            && allNull.equals(Arrays.stream(Squad.poolNos(LeaderArmy.ROOT_KEYED)).boxed().toList()) && allNull.contains(32),
-                            "pool tokens follow the faction's table: " + Squad.token(id, 32) + " " + all5 + " / NULL " + allNull);
-                    SquadTemplates.of(leader.getUUID(), id).clear();
-                    end(ctx, List.of(id));
-                    return true;
-                }
-                return false;
-            } catch (RuntimeException failed) {
-                SquadTemplates.of(leader.getUUID(), id).clear();
-                end(ctx, List.of(id));
-                throw failed;
-            }
-        }));
-    }
-
-    /**
      * S5.4：领 LAW 的首领 kit（数据里的 leaderKit）后是 LAW 军的首领，身上原有的 NULL 图腾还在、仍是 NULL 军的首领；kit 里的沉思号角带 LAW 的标记。
      * 生成四个兵种各一名加八名人物：校验 kit_eras §1.5 的装备，各在自己的池里，人物名字唯一、第二次生成被拒。
      */
@@ -342,9 +216,9 @@ public class FactionLawGameTests {
             var server = ctx.getLevel().getServer();
             try {
                 LeaderArmy a = LeaderArmy.nul(), law = LeaderArmy.of(LAW);
-                UnitRank[] roster = NullArmy.Rank.roster(LAW);
+                TroopFixture[] roster = TroopFixture.roster(LAW);
                 if (phase[0] == 0) {
-                    String no = GtFixtures.claim(leader, "law", "lettuce", "law:LettuceK");
+                    String no = GtFixtures.claim(leader, "law", "lettuce", "person:LettuceK.law_leader");
                     ctx.assertTrue(no == null, "explicit LAW token claim and equipment issue succeed: " + no);
                     ctx.assertTrue(plainTotems(leader) == 0, "P-117: the player's law:LettuceK has no plain totem (only the Boss template adds two): " + plainTotems(leader));
                     at[0] = tick;
@@ -362,13 +236,13 @@ public class FactionLawGameTests {
                     ctx.assertTrue(!horn.isEmpty() && LAW.equals(ArmyToolItem.army(horn)) && "ponder".equals(EquipmentFixtures.hornVariant(horn))
                             && SpokeSupplies.sameInstrument(horn, SpokeSupplies.horn(LAW)) && !SpokeSupplies.sameInstrument(horn, SpokeSupplies.horn()),
                             "the kit's horn is the Ponder horn tagged for the LAW army: " + horn);
-                    ctx.assertTrue(law.era().id().equals("lettuce") && Arrays.stream(roster).map(r -> r.key).toList().equals(List.of("grunt", "lawman", "elite", "elytramacer"))
+                    ctx.assertTrue(law.preset().id().equals("lettuce") && Arrays.stream(roster).map(r -> r.key).toList().equals(List.of("grunt", "lawman", "elite", "elytramacer"))
                             && Staging.platform(leader) == null, "fixture: one era, four ranks, a staging platform");
                     StrikeSettings s = NullStrike.settings(leader, law);
                     s.clearGeneration();
-                    for (UnitRank r : roster) s.setCount(r, 1);
+                    for (TroopFixture r : roster) s.setCount(r.bot, 1);
                     for (SquadPersons.Person person : SquadPersons.of(LAW)) s.toggle(Positions.named(person.id()), true);
-                    ctx.assertTrue(SquadPersons.of(LAW).size() == 8 && GenerationDraft.requested(s, law.era()) == 12 && s.count(NullArmy.Rank.SOLDIER) == 0 && s.count(NullArmy.Rank.COMMANDER) == 0,
+                    ctx.assertTrue(SquadPersons.of(LAW).size() == 8 && GenerationDraft.requested(s) == 12 && s.count(TroopFixture.SOLDIER.bot) == 0 && s.count(TroopFixture.COMMANDER.bot) == 0,
                             "twelve requested: four ranks and eight persons, none in the NULL fields");
                     String said = GenerationDraft.stageNew(leader, s, s, law).text();
                     ctx.assertTrue(said.contains("已生成 12 名"), "the LAW army stages twelve: " + said);
@@ -378,15 +252,15 @@ public class FactionLawGameTests {
                 }
                 if (phase[0] == 2) {
                     List<BotUnit> units = unitsOf(law);
-                    if (units.size() < 12 || NullArmy.joining() > 0 || units.stream().anyMatch(u -> body(server, u) == null || body(server, u).tickCount < 10)) {
+                    if (units.size() < 12 || BotSpawning.joining() > 0 || units.stream().anyMatch(u -> body(server, u) == null || body(server, u).tickCount < 10)) {
                         ctx.assertTrue(tick - at[0] < 400, "the LAW soldiers never came online: " + units.size());
                         return false;
                     }
                     ctx.assertTrue(unitsOf(a).isEmpty(), "none of them joined the NULL army");
-                    for (UnitRank r : roster) {
+                    for (TroopFixture r : roster) {
                         var of = units.stream().filter(u -> GtFixtures.defaultTroop(u, r)).toList();
-                        ctx.assertTrue(of.size() == 1 && Integer.valueOf(Squad.pool(r)).equals(law.members.get(body(server, of.get(0)).getName().getString().toLowerCase(Locale.ROOT))),
-                                "one " + r.key + " in its own pool " + Squad.pool(r) + ": " + of.size());
+                        ctx.assertTrue(of.size() == 1 && Integer.valueOf(TroopFixture.pool(r)).equals(law.members.get(body(server, of.get(0)).getName().getString().toLowerCase(Locale.ROOT))),
+                                "one " + r.key + " in its own pool " + TroopFixture.pool(r) + ": " + of.size());
                         ServerPlayer p = body(server, of.get(0));
                         ItemStack head = p.getItemBySlot(EquipmentSlot.HEAD), shield = find(p, Items.SHIELD);
                         String what = r.key + ": head " + head + " shield " + banner(shield);
@@ -396,7 +270,7 @@ public class FactionLawGameTests {
                             case "lawman" -> ctx.assertTrue(head.is(Items.DIAMOND_HELMET) && level(server, head, Enchantments.PROTECTION) == 2
                                     && level(server, find(p, Items.DIAMOND_SWORD), Enchantments.SHARPNESS) == 2 && yellowFlowerShield(shield, DyeColor.WHITE), what);
                             case "elite" -> ctx.assertTrue(head.is(Items.NETHERITE_HELMET) && level(server, head, Enchantments.PROTECTION) == 4
-                                    && level(server, find(p, Items.NETHERITE_SWORD), Enchantments.SHARPNESS) == 5 && yellowFlowerShield(shield, DyeColor.BLACK) && !r.vanguard, what);
+                                    && level(server, find(p, Items.NETHERITE_SWORD), Enchantments.SHARPNESS) == 5 && yellowFlowerShield(shield, DyeColor.BLACK), what);
                             case "elytramacer" -> ctx.assertTrue(head.is(Items.NETHERITE_HELMET) && !find(p, Items.ELYTRA).isEmpty() && level(server, find(p, Items.MACE), Enchantments.DENSITY) == 5
                                     && level(server, find(p, Items.MACE), Enchantments.WIND_BURST) == 2 && !find(p, Items.NETHERITE_SPEAR).isEmpty(), what);
                             default -> throw ctx.assertionException(net.minecraft.network.chat.Component.literal("unexpected LAW rank " + r.key));
@@ -405,11 +279,11 @@ public class FactionLawGameTests {
                     for (SquadPersons.Person person : SquadPersons.of(LAW)) {
                         var of = units.stream().filter(u -> u.spec != null && person.id().equals(u.spec.placement().account())).toList();
                         int home = Squad.personPool(person.id());
-                        ctx.assertTrue(of.size() == 1 && body(server, of.get(0)).getName().getString().equals(person.name()) && of.get(0).rank == NullArmy.Rank.byKey(LAW, "elite")
+                        ctx.assertTrue(of.size() == 1 && body(server, of.get(0)).getName().getString().equals(person.name()) && TroopFixture.of(of.get(0)) == TroopFixture.byKey(LAW, "elite")
                                 && person.spec().profile().equals(of.get(0).spec.profile())
                                 && person.spec().proficiency().equals(of.get(0).spec.proficiency())
                                 && Positions.named(person.id()).value().bot().equals(of.get(0).spec.bot())
-                                && of.get(0).rank == NullArmy.Rank.execution(LAW, of.get(0).spec.placement())
+                                && TroopFixture.of(of.get(0)) == TroopFixture.execution(LAW, of.get(0).spec.placement())
                                 && Integer.valueOf(home).equals(law.members.get(RosterFixtures.key(person))) && Squad.poolPerson(home).equals(person)
                                 && law.members.values().stream().filter(n -> n == home).count() == 1,
                                 "person " + person.name() + " has their own one-member squad and uses the selected Bot's style and proficiency: " + of.size());
@@ -417,9 +291,9 @@ public class FactionLawGameTests {
                         ItemStack issued = body(server, of.get(0)).getItemBySlot(EquipmentSlot.HEAD);
                         ctx.assertTrue(issued.is(expected.getItem()) && trim(issued).equals(trim(expected)),
                                 person.name() + " wears its own kit helmet: " + issued + " instead of " + expected);
-                        ctx.assertTrue("已在场或待上线".equals(NullArmy.personRefusal(server, person.spec(), law)), person.name() + " is unique: a second one is refused");
+                        ctx.assertTrue("已在场或待上线".equals(BotSpawning.personRefusal(server, person.spec(), law)), person.name() + " is unique: a second one is refused");
                     }
-                    ctx.assertTrue(!NullArmy.nameTaken(server, GtFixtures.SLICEE.nick()) && NullArmy.personRefusal(server, SquadPersons.byId("Deputy_Ace").spec(), a) != null,
+                    ctx.assertTrue(!BotSpawning.nameTaken(server, GtFixtures.SLICEE.nick()) && BotSpawning.personRefusal(server, SquadPersons.byId("Deputy_Ace").spec(), a) != null,
                             "a free Bot can change armies, a fixed name present in LAW cannot be used again in NULL");
                     end(ctx, List.of(LAW));
                     return true;
@@ -475,8 +349,8 @@ public class FactionLawGameTests {
                             "the two horns differ in two parameters: spacing and what happens on arrival: " + def);
                     ctx.assertTrue(Staging.platform(leader) == null, "fixture: the staging platform is ready");
                     for (int i = 0; i < n; i++) {
-                        ctx.assertTrue(GtFixtures.troop(Staging.world(leader.level()), Staging.nextCell(leader), 0, NullArmy.Rank.byKey(LAW, "lawman"), leader.getUUID(), true, 4, law), "fixture: LAW soldier " + i);
-                        ctx.assertTrue(GtFixtures.troop(Staging.world(leader.level()), Staging.nextCell(leader), 0, NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4, a), "fixture: NULL soldier " + i);
+                        ctx.assertTrue(GtFixtures.troop(Staging.world(leader.level()), Staging.nextCell(leader), 0, TroopFixture.byKey(LAW, "lawman"), leader.getUUID(), true, 4, law), "fixture: LAW soldier " + i);
+                        ctx.assertTrue(GtFixtures.troop(Staging.world(leader.level()), Staging.nextCell(leader), 0, TroopFixture.SOLDIER, leader.getUUID(), true, 4, a), "fixture: NULL soldier " + i);
                     }
                     at[0] = tick;
                     phase[0] = 2;
@@ -484,7 +358,7 @@ public class FactionLawGameTests {
                 }
                 List<BotUnit> lawUnits = unitsOf(law), nullUnits = unitsOf(a);
                 if (phase[0] == 2) {
-                    if (lawUnits.size() < n || nullUnits.size() < n || NullArmy.joining() > 0
+                    if (lawUnits.size() < n || nullUnits.size() < n || BotSpawning.joining() > 0
                             || lawUnits.stream().anyMatch(u -> body(server, u) == null || body(server, u).tickCount < 20) || nullUnits.stream().anyMatch(u -> body(server, u) == null || body(server, u).tickCount < 20)) {
                         ctx.assertTrue(tick - at[0] < 500, "fixture: the staged soldiers never came online: " + lawUnits.size() + " / " + nullUnits.size());
                         return false;
@@ -538,7 +412,7 @@ public class FactionLawGameTests {
                     ctx.assertTrue(batchOf("null", "prepared") != null && nullUnits.stream().allMatch(u -> u.command.held()), "the NULL batch has not moved");
                     // 对照：想象号角送同样人数。先把 LAW 的十二名送走：它们已经在首领身边自由走动，站在想象号角紧挨着首领的那一圈落点上时，
                     // 那一批会按现有规则（落点被占）整批中断，对照就量不到了
-                    NullArmy.dismissAll(server, law);
+                    Dismissal.dismissAll(server, law);
                     leader.setItemInHand(InteractionHand.MAIN_HAND, dream.copy());
                     landed[0] = 0;
                     at[0] = tick;
@@ -628,10 +502,10 @@ public class FactionLawGameTests {
                 if (phase[0] == 2) {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue(b.getUUID().equals(law.leader) && leader.getUUID().equals(a.leader), "fixture: the second player leads the LAW army, the first the NULL army");
-                    ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(15.5, 1, 14.5)), 0, NullArmy.Rank.byKey(LAW, "lawman"), b.getUUID(), false, 4, law), "fixture: a lawman");
-                    names.add(NullArmy.lastSpawned);
-                    ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(5.5, 1, 14.5)), 0, NullArmy.Rank.SOLDIER, leader.getUUID(), false, 4, a), "fixture: a NULL soldier");
-                    names.add(NullArmy.lastSpawned);
+                    ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(15.5, 1, 14.5)), 0, TroopFixture.byKey(LAW, "lawman"), b.getUUID(), false, 4, law), "fixture: a lawman");
+                    names.add(BotSpawning.lastSpawned);
+                    ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(5.5, 1, 14.5)), 0, TroopFixture.SOLDIER, leader.getUUID(), false, 4, a), "fixture: a NULL soldier");
+                    names.add(BotSpawning.lastSpawned);
                     at[0] = tick;
                     phase[0] = 3;
                     return false;
@@ -733,7 +607,7 @@ public class FactionLawGameTests {
                 StrikePanel.open(leader, law);
                 StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
                 StrikePanel g = GtFixtures.panel(ctx, leader, "LAW generation");
-                UnitRank[] roster = NullArmy.Rank.roster(LAW);
+                TroopFixture[] roster = TroopFixture.roster(LAW);
                 ctx.assertTrue(count(g, StrikePanel.Control.RANK) == 4 && roster.length == 4, "LAW generation offers four rank cells");
                 for (int i = 0; i < roster.length; i++) ctx.assertTrue(PanelFixtures.cells(g)[StrikePanel.RANK_ROW + i] == StrikePanel.Control.RANK && name(g, StrikePanel.RANK_ROW + i).startsWith(roster[i].label),
                         "generation row 1 cell " + i + " is " + roster[i].label + ": " + name(g, StrikePanel.RANK_ROW + i));
@@ -750,8 +624,8 @@ public class FactionLawGameTests {
                 // 点第 4 格（elytramacer）和第一名人物：改的是草稿里 LAW 自己的数量
                 leader.containerMenu.clicked(StrikePanel.RANK_ROW + 3, 0, ClickType.PICKUP, leader);
                 leader.containerMenu.clicked(StrikePanel.POSITION_ROW, 0, ClickType.PICKUP, leader);
-                StrikeSettings draft = StrikePanel.draftSettings(leader);
-                ctx.assertTrue(draft.count(roster[3]) == 1 && draft.positions.contains(Positions.named(persons.getFirst().id())) && draft.count(NullArmy.Rank.COMMANDER) == 0 && GenerationDraft.requested(draft, law.era()) == 2,
+                StrikeSettings draft = StrikeDrafts.draftSettings(leader);
+                ctx.assertTrue(draft.count(roster[3].bot) == 1 && draft.positions.contains(Positions.named(persons.getFirst().id())) && draft.count(TroopFixture.COMMANDER.bot) == 0 && GenerationDraft.requested(draft) == 2,
                         "the clicks change the draft's LAW counts: " + draft.positions);
                 // 对照：NULL 面板
                 StrikePanel.open(leader, a);
@@ -795,10 +669,10 @@ public class FactionLawGameTests {
                 if (phase[0] == 1) {
                     if (tick - at[0] < 5) return false;
                     ctx.assertTrue(io.github.noncontextual.playerecho.brain.assign.Repertoire.current().id().equals("canon"), "fixture: the canon repertoire is selected");
-                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(6.5, 1, 6.5)), 0, NullArmy.Rank.byKey(LAW, "elytramacer"), leader.getUUID(), false, 4, law), "fixture: a LAW elytramacer");
-                    names.add(NullArmy.lastSpawned);
-                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 6.5)), 0, NullArmy.Rank.COMMANDER, leader.getUUID(), false, 4, a), "fixture: a NULL commander");
-                    names.add(NullArmy.lastSpawned);
+                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(6.5, 1, 6.5)), 0, TroopFixture.byKey(LAW, "elytramacer"), leader.getUUID(), false, 4, law), "fixture: a LAW elytramacer");
+                    names.add(BotSpawning.lastSpawned);
+                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 6.5)), 0, TroopFixture.COMMANDER, leader.getUUID(), false, 4, a), "fixture: a NULL commander");
+                    names.add(BotSpawning.lastSpawned);
                     at[0] = tick;
                     phase[0] = 2;
                     return false;
@@ -811,9 +685,9 @@ public class FactionLawGameTests {
                 }
                 var hm = SoldierGameTests.habits(macer);
                 var hc = SoldierGameTests.habits(commander);
-                ctx.assertTrue(LeaderArmy.ofUnit(NullArmy.unitOf(macer)) == law && GtFixtures.defaultTroop(NullArmy.unitOf(macer), NullArmy.Rank.byKey(LAW, "elytramacer"))
-                        && GtFixtures.defaultTroop(NullArmy.unitOf(commander), NullArmy.Rank.COMMANDER), "fixture: a LAW elytramacer and the NULL commander");
-                ctx.assertTrue(hc.num("dive.boost.use", -1) == 0 && hc.num("firework.chainDown", -1) == 0 && hc.num("mace.opener.pearlWind", -1) == 0,
+                ctx.assertTrue(LeaderArmy.ofUnit(NullArmy.unitOf(macer)) == law && GtFixtures.defaultTroop(NullArmy.unitOf(macer), TroopFixture.byKey(LAW, "elytramacer"))
+                        && GtFixtures.defaultTroop(NullArmy.unitOf(commander), TroopFixture.COMMANDER), "fixture: a LAW elytramacer and the NULL commander");
+                ctx.assertTrue(hc.num("dive.boost.use", -1) == 0 && hc.num("mace.opener.pearlWind", -1) == 0,
                         "control: the NULL commander has no firework mace in the canon repertoire: dive.boost.use " + hc.num("dive.boost.use", -1));
                 ctx.assertTrue(hm.num("dive.boost.use", 0) > 0, "the LAW elytramacer keeps the firework mace in the canon repertoire: dive.boost.use " + hm.num("dive.boost.use", 0));
                 ctx.assertTrue(hm.num("idle.fidgetScale", -1) == 0.1, "the LAW faction layer scales idle fidgets to a tenth: " + hm.num("idle.fidgetScale", -1));
@@ -845,23 +719,23 @@ public class FactionLawGameTests {
                 }
                 if (phase[0] == 1) {
                     if (tick - at[0] < 5) return false;
-                    ctx.assertTrue("spoke".equals(a.era().id()), "fixture: the NULL army is in the Spoke era");
-                    UnitRank[] roster = NullArmy.Rank.roster(LAW);
+                    ctx.assertTrue("spokeishere".equals(a.preset().id()), "fixture: the NULL army is in the Spoke era");
+                    TroopFixture[] roster = TroopFixture.roster(LAW);
                     for (int i = 0; i < 12; i++)
                         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(3.5 + i % 4 * 2, 1, 3.5 + i / 4 * 2)), 0, roster[i % 3], leader.getUUID(), false, 4, law), "fixture: LAW soldier " + i);
                     for (int i = 0; i < 3; i++)
-                        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(13.5 + i * 2, 1, 15.5)), 0, NullArmy.Rank.SOLDIER, leader.getUUID(), false, 4, a), "fixture: NULL soldier " + i);
+                        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(13.5 + i * 2, 1, 15.5)), 0, TroopFixture.SOLDIER, leader.getUUID(), false, 4, a), "fixture: NULL soldier " + i);
                     at[0] = tick;
                     phase[0] = 2;
                     return false;
                 }
                 List<BotUnit> lawUnits = unitsOf(law), nullUnits = unitsOf(a);
-                if (lawUnits.size() < 12 || nullUnits.size() < 3 || NullArmy.joining() > 0) {
+                if (lawUnits.size() < 12 || nullUnits.size() < 3 || BotSpawning.joining() > 0) {
                     ctx.assertTrue(tick - at[0] < 300, "fixture: the soldiers never came online: " + lawUnits.size() + " / " + nullUnits.size());
                     return false;
                 }
-                for (BotUnit u : lawUnits) ctx.assertTrue(GtFixtures.defaultTroop(u, u.rank) && u.habits.profile().num("idle.fidgetScale", -1) == 0.1, "a LAW " + u.rank.key + " fidgets at a tenth: " + u.habits.profile().num("idle.fidgetScale", -1));
-                for (BotUnit u : nullUnits) ctx.assertTrue(GtFixtures.defaultTroop(u, NullArmy.Rank.SOLDIER) && u.habits.profile().num("idle.fidgetScale", -1) == 1, "control: a NULL soldier of the Spoke era fidgets at 1: " + u.habits.profile().num("idle.fidgetScale", -1));
+                for (BotUnit u : lawUnits) ctx.assertTrue(GtFixtures.defaultTroop(u, TroopFixture.of(u)) && u.habits.profile().num("idle.fidgetScale", -1) == 0.1, "a LAW " + TroopFixture.of(u).key + " fidgets at a tenth: " + u.habits.profile().num("idle.fidgetScale", -1));
+                for (BotUnit u : nullUnits) ctx.assertTrue(GtFixtures.defaultTroop(u, TroopFixture.SOLDIER) && u.habits.profile().num("idle.fidgetScale", -1) == 1, "control: a NULL soldier of the Spoke era fidgets at 1: " + u.habits.profile().num("idle.fidgetScale", -1));
                 end(ctx, List.of(LAW));
                 return true;
             } catch (RuntimeException failed) {

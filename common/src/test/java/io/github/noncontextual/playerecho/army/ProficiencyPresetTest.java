@@ -11,11 +11,11 @@ class ProficiencyPresetTest {
         var levels = PresetCatalog.proficiencies();
         assertTrue(levels.keySet().stream().noneMatch(k -> k.startsWith("preset:pvp:")));
         PresetCatalog.bots().forEach((id, bot) -> {
-            assertTrue(levels.containsKey(bot.proficiency()), id);
-            if (bot.proficiency().startsWith("preset:person:"))
-                assertTrue(id.equals(bot.proficiency()) || id.startsWith(bot.proficiency() + "."), id);
+            assertTrue(levels.containsKey(bot.proficiencyRef().id()), id);
+            if (bot.proficiencyRef().id().startsWith("preset:person:"))
+                assertTrue(id.equals(bot.proficiencyRef().id()) || id.startsWith(bot.proficiencyRef().id() + "."), id);
         });
-        assertEquals("preset:person:Swight", PresetCatalog.bots().get("preset:person:Swight.swightdiamondkit").proficiency());
+        assertEquals("preset:person:Swight", PresetCatalog.bots().get("preset:person:Swight.diamondkit").proficiencyRef().id());
         var ash = levels.get("preset:person:Ashswagg");
         assertArrayEquals(new double[]{0, 0, 0, 0.5, 0, 0.5}, Proficiencies.levelOdds(ash.base(), null));
         assertEquals(2.0, Proficiencies.custom(ash, new Proficiencies.Seat(3), Rng.seeded(1)).get("tier.base"));

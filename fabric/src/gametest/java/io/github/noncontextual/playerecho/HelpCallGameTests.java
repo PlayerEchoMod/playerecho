@@ -21,7 +21,7 @@ import java.util.UUID;
 
 /**
  * first_principles_1104 C9 呼救（AC-HELP-2..4，作者 11-07「首领挨打自动呼救」「主要是向挂机的呼救…距离在玩家视距 80% 内就行」「有目标了就不接受新的喊话」）。
- * 场景都是真挨打：尸壳（不动、不出声）每 20 tick 用原版伤害打首领一下（伤害来源 = 尸壳，经 LeaderSwing.hurt → NullArmy.leaderCall）；
+ * 场景都是真挨打：尸壳（不动、不出声）每 20 tick 用原版伤害打首领一下（伤害来源 = 尸壳，经 LeaderSwing.hurt → LeaderCalls.leaderCall）；
  * 首领与尸壳在兵 70 格外一堵 5 格高基岩墙后面，兵挨打那一刻看不见它们。兵的身体、选目标与寻路都不打桩。
  */
 public class HelpCallGameTests {
@@ -103,7 +103,7 @@ public class HelpCallGameTests {
                     case 0 -> {
                         Vec3 c = centre(ctx);
                         var a = "hold".equals(order)
-                                ? LeaderDispatcher.Action.of("null", "order", "hold", java.math.BigDecimal.valueOf(c.x).toPlainString(), java.math.BigDecimal.valueOf(c.y).toPlainString(), java.math.BigDecimal.valueOf(c.z).toPlainString()).at("all")
+                                ? LeaderDispatcher.Action.of("null", "order", "area", java.math.BigDecimal.valueOf(c.x).toPlainString(), java.math.BigDecimal.valueOf(c.y).toPlainString(), java.math.BigDecimal.valueOf(c.z).toPlainString()).at("all")
                                 : LeaderDispatcher.Action.of("null", "order", "follow").at("all");
                         ctx.assertTrue(LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), a).ok(), ac + ": order " + order + " accepted");
                         stage[0] = 1;
@@ -132,7 +132,7 @@ public class HelpCallGameTests {
                         }
                         for (BotUnit u : NullArmy.soldiers()) {
                             var q = server.getPlayerList().getPlayer(u.id);
-                            if (u.listeningCallout() || u.target == husk) heard.putIfAbsent(u.id, since);
+                            if (u.calloutAnswer.listeningCallout() || u.target == husk) heard.putIfAbsent(u.id, since);
                             if (u.target == husk && !how.containsKey(u.id)) {
                                 how.put(u.id, UnitFixtures.simple(u.targeting).lastAcquiredSource());
                                 acquired.put(u.id, since);
@@ -237,7 +237,7 @@ public class HelpCallGameTests {
                         for (BotUnit u : NullArmy.soldiers()) {
                             ctx.assertTrue(u.target == local[0], "AC-HELP-4: a fighting soldier left its own target for the leader's call (target "
                                     + (u.target == null ? "-" : u.target.getName().getString()) + ")");
-                            ctx.assertTrue(!u.listeningCallout(), "AC-HELP-4: a soldier with a target accepted a help call");
+                            ctx.assertTrue(!u.calloutAnswer.listeningCallout(), "AC-HELP-4: a soldier with a target accepted a help call");
                         }
                         if (since < 200) return false;
                         local[0].discard();
@@ -247,7 +247,7 @@ public class HelpCallGameTests {
                     default -> {
                         long since = t - mark[0];
                         if (since % 20 == 0) hitLeader(ctx, leader, scene[0].husk);
-                        boolean all = NullArmy.soldiers().stream().allMatch(u -> u.listeningCallout() || u.target == scene[0].husk);
+                        boolean all = NullArmy.soldiers().stream().allMatch(u -> u.calloutAnswer.listeningCallout() || u.target == scene[0].husk);
                         if (!all) {
                             ctx.assertTrue(since < 200, "AC-HELP-4: idle again, soldiers did not accept the next call");
                             return false;

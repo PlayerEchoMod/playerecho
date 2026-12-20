@@ -6,6 +6,7 @@ import io.github.noncontextual.playerecho.ui.JoinNotice;
 import io.github.noncontextual.playerecho.army.BotJoinLines;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.UnitCap;
@@ -76,7 +77,7 @@ final class GlobalSwitches {
         sw("Tokens.holders", io.github.noncontextual.playerecho.army.GtArmies::holders, io.github.noncontextual.playerecho.army.GtArmies::restoreHolders);
         sw("GtArmies.holdJoin", () -> GtArmies.holdJoin, v -> GtArmies.holdJoin = v);
         sw("GtArmies.syncJoin", () -> GtArmies.syncJoin, v -> GtArmies.syncJoin = v);
-        sw("NullArmy.JOINS_PER_TICK", () -> NullArmy.JOINS_PER_TICK, v -> NullArmy.JOINS_PER_TICK = v);
+        sw("BotSpawning.JOINS_PER_TICK", () -> BotSpawning.JOINS_PER_TICK, v -> BotSpawning.JOINS_PER_TICK = v);
         sw("LeaderStands.ON", () -> LeaderStands.ON, v -> LeaderStands.ON = v);
         sw("UnitCap", UnitCap::get, UnitCap::set);
         sw("LeaderArmy.logging", () -> LeaderArmy.logging, v -> LeaderArmy.logging = v);
@@ -137,8 +138,8 @@ final class GlobalSwitches {
                 v -> io.github.noncontextual.playerecho.brain.perception.LosCache.budget = v);
         sw("DescendProbe.VOID_TIMING", () -> io.github.noncontextual.playerecho.brain.mech.DescendProbe.VOID_TIMING,
                 v -> io.github.noncontextual.playerecho.brain.mech.DescendProbe.VOID_TIMING = v);
-        sw("DescendProbe.VOID_LAND_SCAN", () -> io.github.noncontextual.playerecho.brain.mech.DescendProbe.VOID_LAND_SCAN,
-                v -> io.github.noncontextual.playerecho.brain.mech.DescendProbe.VOID_LAND_SCAN = v);
+        sw("VoidLanding.VOID_LAND_SCAN", () -> io.github.noncontextual.playerecho.brain.mech.VoidLanding.VOID_LAND_SCAN,
+                v -> io.github.noncontextual.playerecho.brain.mech.VoidLanding.VOID_LAND_SCAN = v);
         sw("HearingSwitch.override", () -> io.github.noncontextual.playerecho.brain.perception.HearingSwitch.override,
                 v -> io.github.noncontextual.playerecho.brain.perception.HearingSwitch.override = v);
         sw("CoarseLeg.ON", () -> io.github.noncontextual.playerecho.brain.control.route.coarse.CoarseLeg.ON,

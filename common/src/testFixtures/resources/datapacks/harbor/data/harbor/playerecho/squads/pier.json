@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "name": "北码头",
+  "positions": [
+    {"id": "front", "bot": "harbor:guard", "count": 6, "field": 3},
+    {"id": "eye", "bot": "harbor:watch", "count": 2},
+    {"id": "spare", "bot": "harbor:guard", "count": 0}
+  ],
+  "order": {"type": "follow"},
+  "stance": "active",
+  "after": "follow"
+}

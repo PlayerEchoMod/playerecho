@@ -48,10 +48,4 @@ public record NavParams(
                 progressMin, giveUpTicks, reservedWait, tickNanos);
     }
 
-    /** 同一组参数、水平外扩换成 margin（第一阶段在默认范围里穷尽时放宽一次找绕远的路） */
-    public NavParams withMargin(int margin) {
-        return new NavParams(nodesPerTick, minGrant, searchNodes, margin, marginY, heuristicWeight, maxFall, maxFallWater, riskFall,
-                maxBreakTicks, breakPenalty, placePenalty, doorTicks, directMax, directEvery, repathEvery, goalMoved, deviation, stuckTicks,
-                progressMin, giveUpTicks, reservedWait, tickNanos);
-    }
 }

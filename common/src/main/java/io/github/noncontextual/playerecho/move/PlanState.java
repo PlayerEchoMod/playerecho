@@ -11,7 +11,6 @@ import io.github.noncontextual.playerecho.brain.control.nav.NavProf;
 import io.github.noncontextual.playerecho.brain.control.nav.Path;
 import io.github.noncontextual.playerecho.brain.control.nav.PathFollow;
 import io.github.noncontextual.playerecho.brain.control.nav.PathSearch;
-import io.github.noncontextual.playerecho.brain.control.route.Means;
 import io.github.noncontextual.playerecho.brain.control.route.MoveIntent;
 import io.github.noncontextual.playerecho.brain.control.route.MoveIntentShadow;
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
@@ -89,7 +88,7 @@ public final class PlanState {
         // backoff_audit_1207 §6.6；SUITE1207 回归修复 B2
         if (p.onGround() || groundY == Integer.MIN_VALUE) groundY = at.getY();
         long[] parts = {net.minecraft.core.BlockPos.asLong(at.getX(), groundY, at.getZ()), to.asLong(),
-                io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p), 0,
+                io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p), 0,
                 io.github.noncontextual.playerecho.brain.mech.McBlockGrid.sectionVersion(w, to.getX(), to.getY(), to.getZ())};
         boolean fresh = holdPremise == 0;
         long[] was = holdParts;
@@ -109,15 +108,15 @@ public final class PlanState {
 
     /**
      * 垫柱失败的那一格此刻还封着（backoff_audit_1207 §6.7 a19）：前提 = 那一格所在 16³ 区段的方块变化计数（起跳空间被挖开 / 填上就变），
-     * Navigator.PILLAR_BAN 作半衰期。没注入失败记忆时按旧口径封 PILLAR_BAN
+     * StepFailures.PILLAR_BAN 作半衰期。没注入失败记忆时按旧口径封 PILLAR_BAN
      */
     boolean pillarBanned(io.github.noncontextual.playerecho.brain.core.AtomFailMemory fails, net.minecraft.server.level.ServerLevel w, net.minecraft.core.BlockPos at, int now) {
         if (at == null) return false;
-        if (fails == null) return pillarPending != Integer.MIN_VALUE && now < pillarPending + Navigator.PILLAR_BAN;
+        if (fails == null) return pillarPending != Integer.MIN_VALUE && now < pillarPending + StepFailures.PILLAR_BAN;
         var kind = io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.PILLAR;
         long premise = io.github.noncontextual.playerecho.brain.mech.McBlockGrid.sectionVersion(w, at.getX(), at.getY(), at.getZ());
         if (pillarPending != Integer.MIN_VALUE) {
-            fails.record(kind, at.asLong(), premise, pillarPending, Navigator.PILLAR_BAN);
+            fails.record(kind, at.asLong(), premise, pillarPending, StepFailures.PILLAR_BAN);
             pillarPending = Integer.MIN_VALUE;
         }
         return !fails.worth(kind, at.asLong(), premise, now, io.github.noncontextual.playerecho.brain.core.AtomFailMemory.RETRY_COST);
@@ -319,6 +318,18 @@ public final class PlanState {
             Navigator.trace.event(traceP, tickNow, "X " + src + " " + was.expanded());
         // P4-0b：借走廊 / 侧路换下了在跑的主搜索
         if (Prof.profile && was != null && search == null) NavProf.drop(was, src == Source.SIDE ? "side" : "sharedInFlight");
+    }
+
+    /** 采纳一条不经主搜索得到的路，并把规划参数复位成“刚搜完 asked” */
+    void adoptFresh(Path path, Source src, PathSearch.Goal goal, PathSearch.Goal asked, int now) {
+        searchFall = 0;
+        searchEmergency = false;
+        adopt(path, src, goal, null, now);
+        this.asked = asked;
+        replan = false;
+        replanWhy = 0;
+        searchWide = false;
+        lastSearch = now;
     }
 
     private void take(Path path, Source src, PathSearch.Goal goal, PathSearch.Goal asked, int now) {

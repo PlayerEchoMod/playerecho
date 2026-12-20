@@ -293,22 +293,26 @@ class StandCellsTest {
         for (int k = 0; k < 5; k++) s.assign(k, false, field, List.of(), ms);
         // 先热身从头分的那条路（JIT），再量
         for (int k = 0; k < 20; k++) new StandCells().assign(0, false, field, List.of(), ms);
-        long t0 = System.nanoTime();
-        int reps = 20;
-        for (int k = 0; k < reps; k++) {
-            StandCells f = new StandCells();
-            f.assign(0, false, field, List.of(), ms);
+        // 量 5 轮、取最快一轮：门限量的是算法的耗时，GC 停顿与并行测试抢 CPU 只会拉长个别轮
+        int reps = 20, rounds = 5;
+        double fresh = Double.MAX_VALUE, steady = Double.MAX_VALUE;
+        for (int round = 0; round < rounds; round++) {
+            long t0 = System.nanoTime();
+            for (int k = 0; k < reps; k++) new StandCells().assign(0, false, field, List.of(), ms);
+            fresh = Math.min(fresh, (System.nanoTime() - t0) / 1e6 / reps);
         }
-        double fresh = (System.nanoTime() - t0) / 1e6 / reps;
         List<StandCells.Member> on = new ArrayList<>();
         for (StandCells.Member m : ms) {
             StandCells.Slot c = s.of(m.id());
             on.add(c == null ? m : new StandCells.Member(m.id(), c.x() + 0.5, 0, c.z() + 0.5, m.pref()));
         }
         s.assign(10, false, field, List.of(), on);
-        t0 = System.nanoTime();
-        for (int k = 0; k < reps; k++) s.assign(11 + k, false, field, List.of(), on);
-        double steady = (System.nanoTime() - t0) / 1e6 / reps;
+        int tick = 11;
+        for (int round = 0; round < rounds; round++) {
+            long t0 = System.nanoTime();
+            for (int k = 0; k < reps; k++) s.assign(tick++, false, field, List.of(), on);
+            steady = Math.min(steady, (System.nanoTime() - t0) / 1e6 / reps);
+        }
         System.out.printf("StandCells 300 soldiers, %d cands: fresh %.2f ms, steady %.2f ms (kept %d, scans %d)%n", field.size(), fresh, steady, s.keptLast(), s.scans());
         assertEquals(s.owners(), s.keptLast());
         assertTrue(fresh < 40, "fresh assignment " + fresh + " ms");

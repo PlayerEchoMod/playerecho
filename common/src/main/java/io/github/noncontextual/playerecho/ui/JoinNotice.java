@@ -97,8 +97,9 @@ public final class JoinNotice {
         return String.join("、", ids.stream().map(Kits::builtinName).distinct().toList());
     }
 
-    /** {…} 里的是指令：青色、可点（填进输入框，不执行）；其余灰色 */
+    /** {…} 里的是指令：青色、可点（填进输入框，不执行）；{https://…} 是网址，点了打开；其余灰色 */
     static MutableComponent render(String s) {
+        s = fill(s);
         MutableComponent out = Component.empty();
         int i = 0;
         while (i < s.length()) {
@@ -109,12 +110,22 @@ public final class JoinNotice {
             }
             if (a > i) out.append(Component.literal(s.substring(i, a)).withStyle(ChatFormatting.GRAY));
             String cmd = s.substring(a + 1, b);
+            boolean url = cmd.startsWith("https://");
             out.append(Component.literal(cmd).withStyle(st -> st.withColor(ChatFormatting.AQUA)
-                    .withClickEvent(new ClickEvent.SuggestCommand(cmd))
-                    .withHoverEvent(new HoverEvent.ShowText(Component.literal("点一下填进聊天栏")))));
+                    .withClickEvent(url ? new ClickEvent.OpenUrl(java.net.URI.create(cmd)) : new ClickEvent.SuggestCommand(cmd))
+                    .withHoverEvent(new HoverEvent.ShowText(Component.literal(url ? "点一下打开网页" : "点一下填进聊天栏")))));
             i = b + 1;
         }
         return out;
+    }
+
+    /** 文字里写死会和代码分家的数，运行时按代码填 */
+    public static String fill(String s) {
+        return s.replace("%kits%", String.join(" / ", io.github.noncontextual.playerecho.kits.McTiers.KITS))
+                .replace("%levelMin%", String.valueOf(io.github.noncontextual.playerecho.army.Proficiencies.MIN_LEVEL))
+                .replace("%levelMax%", String.valueOf(io.github.noncontextual.playerecho.army.Proficiencies.MAX_LEVEL))
+                .replace("%unitcapNow%", String.valueOf(io.github.noncontextual.playerecho.unit.UnitCap.get()))
+                .replace("%unitcap%", String.valueOf(io.github.noncontextual.playerecho.unit.UnitCap.MAX));
     }
 
     public static JsonObject text() {

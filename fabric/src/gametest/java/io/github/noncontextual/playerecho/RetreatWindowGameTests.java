@@ -1,9 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,12 +26,12 @@ public class RetreatWindowGameTests {
 
     @GameTest(environment = "fakesoldiers-gametest:ac_s21_soldier_window", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1200)
     public void s21_low_hp_soldier_makes_window(GameTestHelper ctx) {
-        pressure(ctx, NullArmy.Rank.SOLDIER, 21041);
+        pressure(ctx, TroopFixture.SOLDIER, 21041);
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_s21_commander_window", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1200)
     public void s21_low_hp_commander_makes_window(GameTestHelper ctx) {
-        pressure(ctx, NullArmy.Rank.COMMANDER, 21042);
+        pressure(ctx, TroopFixture.COMMANDER, 21042);
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_s21_eat_wall", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1200)
@@ -43,7 +43,7 @@ public class RetreatWindowGameTests {
         for (int z = 22; z <= 38; z++) for (int y = 1; y <= 2; y++) ctx.setBlock(new BlockPos(19, y, z), Blocks.STONE);
         Husk husk = SoldierGameTests.dummy(ctx, at.add(12, 0, 0));
         husk.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] eatTicks = {0}, bumps = {0}, eaten = {0}, apples = {-1};
@@ -94,7 +94,7 @@ public class RetreatWindowGameTests {
         if (p.getInventory().countItem(Items.GOLDEN_APPLE) < 4) p.getInventory().add(new ItemStack(Items.GOLDEN_APPLE, 16));
     }
 
-    private static void pressure(GameTestHelper ctx, UnitRank rank, long seed) {
+    private static void pressure(GameTestHelper ctx, TroopFixture rank, long seed) {
         SoldierGameTests.reset(ctx, seed);
         SoldierGameTests.arena(ctx, 6);
         // OR1126 #56
@@ -115,7 +115,7 @@ public class RetreatWindowGameTests {
             if (bot[0] == null) {
                 ServerPlayer p = SoldierGameTests.unit(ctx);
                 if (p == null) return;
-                if (rank == NullArmy.Rank.COMMANDER && MacePack.LIVE.get(p.getUUID()) == null) return;
+                if (rank == TroopFixture.COMMANDER && MacePack.LIVE.get(p.getUUID()) == null) return;
                 bot[0] = p;
                 start[0] = ctx.getTick();
                 var h = NullArmy.unitOf(p).habits.profile();
@@ -149,7 +149,7 @@ public class RetreatWindowGameTests {
             if (eating && !wasEating[0]) eats[0]++;
             wasEating[0] = eating;
             var u = NullArmy.unitOf(p);
-            if (u != null && BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) != null && BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) != null && BrainProbe.of(u).legacy("shadow.snap.situation",io.github.noncontextual.playerecho.brain.core.Situation.class) == io.github.noncontextual.playerecho.brain.core.Situation.HEAL) healTicks[0]++;
+            if (u != null && BrainProbe.of(u).legacy("shadow",Soldier.class) != null && BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) != null && BrainProbe.of(u).legacy("shadow.snap.situation",io.github.noncontextual.playerecho.brain.core.Situation.class) == io.github.noncontextual.playerecho.brain.core.Situation.HEAL) healTicks[0]++;
             boolean moved = prev[0] != null && new Vec3(bp.x - prev[0].x, 0, bp.z - prev[0].z).horizontalDistance() > 0.01;
             prev[0] = bp;
             // 出手或开吃：两次之间（含开场到第一次、最后一次到结束）最长隔多少 tick
@@ -170,7 +170,7 @@ public class RetreatWindowGameTests {
             if (t - lastInput[0] > IDLE_LIMIT) idleRuns[0]++;
             maxActGap[0] = Math.max(maxActGap[0], (int) (t - lastAct[0]));
             GtInput.clickProbes.remove(probe.get());
-            var retreat = u != null && BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) != null ? BrainProbe.of(u).legacy("shadow.retreat",io.github.noncontextual.playerecho.brain.skill.sustain.RetreatGap.class) : null;
+            var retreat = u != null && BrainProbe.of(u).legacy("shadow",Soldier.class) != null ? BrainProbe.of(u).legacy("shadow.retreat",io.github.noncontextual.playerecho.brain.skill.sustain.RetreatGap.class) : null;
             SoldierGameTests.log("S2-1 %s: HEAL ticks %d/%d, swings %d, eats %d, longest act gap %d, idle runs >= %d ticks: %d, retreat ok %d fail %d ticks %d, engage %s",
                     rank, healTicks[0], WINDOW, swings[0], eats[0], maxActGap[0], IDLE_LIMIT, idleRuns[0],
                     retreat == null ? -1 : retreat.successes(), retreat == null ? -1 : retreat.failures(), retreat == null ? -1 : retreat.ticks(),

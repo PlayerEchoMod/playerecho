@@ -94,6 +94,11 @@ public final class ChunkView implements BlockGetter {
         table.replace(key, now);
     }
 
+    /** 连续读同一区块的很多格时先取一次；没有就中止 */
+    public LevelChunk chunkAt(int x, int z) {
+        return table.get(ChunkPos.asLong(x, z));
+    }
+
     private LevelChunk chunk(BlockPos pos) {
         return table.get(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
     }

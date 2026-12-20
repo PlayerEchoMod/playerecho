@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** QUIETJOIN1213：Bot 退出的那一行跟进服同一个开关 */
+/** QUIETJOIN1213：Bot 退出的那一行；解散跟进服同一个开关，阵亡另一个（BotJoinLines.quietLeft） */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class BotLeftLineMixin {
     @Shadow public ServerPlayer player;
@@ -19,6 +19,6 @@ public abstract class BotLeftLineMixin {
     @WrapOperation(method = "removePlayerFromWorld", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Z)V"))
     private void fakesoldiers$botLeftLine(PlayerList list, Component line, boolean overlay, Operation<Void> original) {
-        if (!BotJoinLines.quiet(player)) original.call(list, line, overlay);
+        if (!BotJoinLines.quietLeft(player)) original.call(list, line, overlay);
     }
 }

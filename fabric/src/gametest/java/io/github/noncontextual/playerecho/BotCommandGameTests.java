@@ -46,14 +46,16 @@ public class BotCommandGameTests {
                     if (gear == null || style == null) return false;
                     var gearUnit = NullArmy.unitOf(gear);
                     var styleUnit = NullArmy.unitOf(style);
-                    ctx.assertTrue(gear.getTags().contains("pe.kit.law:lawman") && gearUnit.profile().endsWith("soldier") && "null".equals(gearUnit.origin.faction()),
-                            "a kit alone keeps the NULL soldier style and origin: " + gearUnit.profile() + " " + gearUnit.origin);
-                    ctx.assertTrue(style.getTags().contains("pe.kit.null:soldier") && styleUnit.profile().endsWith("slicee"),
+                    ctx.assertTrue(gear.getTags().contains("pe.kit.troop:law_lawman.lettuce") && SoloBots.NEUTRAL_STYLE.equals(gearUnit.profile()) && SoloBots.NEUTRAL_PROFICIENCY.equals(gearUnit.spec.proficiency()) && "null".equals(gearUnit.origin.faction()),
+                            "a kit alone (old id resolved to the current one) takes the neutral style and proficiency, NULL origin: " + gear.getTags() + " " + gearUnit.profile() + " " + gearUnit.spec.proficiency() + " " + gearUnit.origin);
+                    ctx.assertTrue(style.getTags().contains("pe.kit.troop:null_soldier.spoke") && styleUnit.profile().endsWith("slicee"),
                             "player sets the style, kit overrides the gear: " + styleUnit.profile() + " " + style.getTags());
                     ctx.assertTrue(batch.stream().allMatch(p -> p.getTeam() != null && p.getTeam().getName().equals(TEAM)), "batch joined the vanilla team");
                     ctx.assertTrue(one.getTeam() == null, "no per-bot scoreboard team");
-                    ctx.assertTrue(batch.stream().allMatch(p -> SkinCards.get().signed(p.getGameProfile(), "null")
-                            || "null".equals(SkinCards.get().local(p.getGameProfile()))), "the default Bot supplies its own skin");
+                    // 没写皮肤时 /pecho bot 按名字查正版皮（SoloBots.spawn 的 onlineLookup）；GameTest 服不联网，穿原版皮，不套 Bot 自己的表皮
+                    ctx.assertTrue(batch.stream().allMatch(p -> SkinCards.get().local(p.getGameProfile()) == null && p.getGameProfile().properties().get("textures").isEmpty()),
+                            "a named Bot without a skin option looks its name up (vanilla offline): "
+                            + batch.stream().map(p -> p.getName().getString() + "=" + SkinCards.get().local(p.getGameProfile()) + "/" + p.getGameProfile().properties().keySet()).toList());
                     ctx.assertTrue(io.github.noncontextual.playerecho.army.Relations.friendly(batch.get(0), batch.get(1)), "same team are friends");
                     ctx.assertTrue(!io.github.noncontextual.playerecho.army.Relations.friendly(one, batch.get(0)), "different bots are not friends");
                     ctx.assertTrue(LeaderArmy.ofUnit(NullArmy.unitOf(one)).faction.equals("bot:" + ONE.toLowerCase()), "own army");
@@ -67,8 +69,9 @@ public class BotCommandGameTests {
                     ctx.assertTrue(run(player, "pecho bot " + ONE + " status") == 1, "status");
                     ctx.assertTrue(run(player, "pecho bot " + ONE + " stance ceasefire") == 1, "ceasefire");
                     ctx.assertTrue(run(player, "pecho bot " + ONE + " stance active") == 1, "resume");
-                    ctx.assertTrue(run(player, "playerecho bot " + ONE + " goto ~ ~ ~6") == 1, "goto");
+                    ctx.assertTrue(run(player, "playerecho bot " + ONE + " area ~ ~ ~6") == 1, "area");
                     ctx.assertTrue(run(player, "pecho bot " + ONE + " tier 5") == 1, "lowest player level");
+                    ctx.assertTrue(run(player, "playerecho bot " + ONE + " tier 0") == 1 && io.github.noncontextual.playerecho.brain.data.Perfect.on(NullArmy.unitOf(one).habits.profile()), "tier 0 is the perfect tier");
                     ctx.assertTrue(run(player, "playerecho bot " + ONE + " tier 1") == 1, "tier change");
                     ctx.assertTrue(run(player, "playerecho bot " + player.getGameProfile().name() + " status") == 0, "a real player is not a bot");
                     ctx.assertTrue(run(player, "playerecho bot @a[tag=" + TAG + "] kill") == 0, "several need confirm");

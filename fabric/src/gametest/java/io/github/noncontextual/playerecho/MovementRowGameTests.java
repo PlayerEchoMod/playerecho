@@ -27,7 +27,7 @@ public class MovementRowGameTests {
             var army = LeaderArmy.nul(); var one = army.squads[1]; var two = army.squads[2];
             var oldOne = one.json(); var oldTwo = two.json();
             try {
-                var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("移动行", java.util.List.of(Position.troop("soldier", 1))));
+                var template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("移动行", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
                 one.template = two.template = template;
                 one.state = two.state = new UnitOrders.State("active", new UnitOrders.Order("follow", null, null, 0), null);
                 StrikePanel.open(player);
@@ -41,21 +41,24 @@ public class MovementRowGameTests {
                     tap(player, c, 1);
                     ctx.assertTrue(player.containerMenu == before && OrderFixtures.pick(player) == null, "movement right click is inert");
                 }
-                tap(player, StrikePanel.Control.MOVE_STAND, 0);
+                tap(player, StrikePanel.Control.MOVE_AREA, 0);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 choose(player, 1);
                 ctx.assertTrue(one.state.standing().type().equals("stand") && two.state.standing().type().equals("follow"), "parameterless stand changes only confirmed squad");
                 tap(player, StrikePanel.Control.MOVE_FOLLOW, 0);
                 ctx.assertTrue(player.containerMenu instanceof LeaderChoices && one.state.standing().type().equals("stand"), "follow selects its target before squads");
-                player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+                player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
                 choose(player, 1);
                 ctx.assertTrue(one.state.standing().type().equals("follow"), "follow applies after selecting target and squad");
                 for (String id : List.of("hold", "free", "patrol")) {
                     LeaderClick.clear(); // Each case starts with a fresh independent world gesture.
                     var before = one.state; var other = two.state;
                     tap(player, PanelFixtures.movementControl(id), 0);
+                    boolean area = !id.equals("patrol");
+                    if (area) player.containerMenu.clicked(GtFixtures.choice(player, PanelFixtures.areaChoice(id)), 0, ClickType.PICKUP, player);
                     ctx.assertTrue(player.containerMenu instanceof SquadPanel && OrderFixtures.pick(player) == null, "world-interaction commands select squads first: " + id);
                     choose(player, 1);
-                    ctx.assertTrue(OrderFixtures.pick(player) != null && OrderFixtures.pick(player).order.equals(id) && one.state.equals(before), "squad confirmation only begins world input: " + id);
+                    ctx.assertTrue(OrderFixtures.pick(player) != null && OrderFixtures.pick(player).order.equals(area ? "area" : id) && one.state.equals(before), "squad confirmation only begins world input: " + id);
                     if (id.equals("patrol")) {
                         LeaderClick.attackBlock(player, ctx.absolutePos(new BlockPos(15, 0, 15)));
                         ctx.assertTrue(one.state.equals(before) && OrderFixtures.pick(player).route.size() == 1, "unfinished route does not apply");

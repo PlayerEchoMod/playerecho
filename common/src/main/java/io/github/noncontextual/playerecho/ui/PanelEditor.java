@@ -86,6 +86,11 @@ public abstract class PanelEditor<D> extends PanelMenu {
         return false;
     }
 
+    /** 改名格；第 4 行被内容占满的页换到底行 */
+    protected int renameSlot() {
+        return RENAME;
+    }
+
     protected String name() {
         return "";
     }
@@ -125,7 +130,7 @@ public abstract class PanelEditor<D> extends PanelMenu {
         content();
         if (icons()) put(ICON, PanelCell.of(shownIcon()).display().name(PanelLore.tr("edit.icon"), ChatFormatting.AQUA)
                 .left(PanelLore.tr("edit.sample")).right(PanelLore.tr("edit.empty_hand")));
-        if (names()) put(RENAME, PanelCell.of(Items.NAME_TAG).name(PanelLore.tr("edit.rename"), ChatFormatting.AQUA)
+        if (names()) put(renameSlot(), PanelCell.of(Items.NAME_TAG).name(PanelLore.tr("edit.rename"), ChatFormatting.AQUA)
                 .intro(PanelLore.desc(name(), ChatFormatting.WHITE)).left(PanelLore.tr("edit.rename")));
         PanelCell back = PanelClick.backButton(PanelLore.tr(draft.readOnly() ? "nav.back" : "nav.cancel"));
         put(BACK, (draft.readOnly() ? back : back.about(PanelLore.tr("edit.discard"))).left(PanelLore.tr("nav.back")));
@@ -193,6 +198,7 @@ public abstract class PanelEditor<D> extends PanelMenu {
     @Override
     protected boolean onClick(int slot, PanelClick.Click c) {
         if (!footer[slot]) return onContent(slot, c);
+        if (slot == renameSlot()) slot = RENAME;
         switch (slot) {
             case ICON -> sample(c.right());
             case RENAME -> {

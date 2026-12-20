@@ -194,15 +194,7 @@ public final class SwimControl {
     /** 路上往前看：兵到它一路都是游泳格的、最远的那一格（至多 4 格）的脚点；route 为空返回 null */
     static Vec3 routeAim(McBlockGrid g, ServerPlayer p, long[] route) {
         if (route == null || route.length == 0) return null;
-        int near = 0;
-        double nd = Double.MAX_VALUE;
-        for (int i = 0; i < route.length; i++) {
-            double d = sq(Moves.unpackX(route[i]) + 0.5 - p.getX()) + sq(Moves.unpackY(route[i]) - p.getY()) + sq(Moves.unpackZ(route[i]) + 0.5 - p.getZ());
-            if (d < nd) {
-                nd = d;
-                near = i;
-            }
-        }
+        int near = WaterExitTakeover.nearest(route, p);
         Vec3 from = p.position().add(0, 0.3, 0);
         for (int j = Math.min(route.length - 1, near + 4); j > near; j--) {
             Vec3 at = new Vec3(Moves.unpackX(route[j]) + 0.5, Moves.unpackY(route[j]) + 0.15, Moves.unpackZ(route[j]) + 0.5);
@@ -212,7 +204,7 @@ public final class SwimControl {
         return new Vec3(Moves.unpackX(r) + 0.5, Moves.unpackY(r) + SWIM_AIM_Y, Moves.unpackZ(r) + 0.5);
     }
 
-    private static double sq(double v) {
+    static double sq(double v) {
         return v * v;
     }
 

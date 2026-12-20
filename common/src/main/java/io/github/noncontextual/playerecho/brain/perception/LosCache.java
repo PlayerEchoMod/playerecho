@@ -46,7 +46,8 @@ public final class LosCache {
 
         /** null 表示还需补射。旧命中只在缓存有效期内可用。 */
         Boolean cached(long now, int ttl, boolean moved, boolean canCast) {
-            if (tick == now || now - tick < ttl && !moved) {
+            // 同一 tick 里目标也可能被传走（珍珠、紫颂果、指令）：挪过位的不算命中
+            if (!moved && (tick == now || now - tick < ttl)) {
                 hits++;
                 return result;
             }
@@ -79,7 +80,7 @@ public final class LosCache {
         Ray r = CACHE.get(key);
         boolean canCast = priority || used < budget;
         if (r != null) {
-            Boolean cached = r.cached(tick, ttl, r.tick != tick && moved(r, p, e), canCast);
+            Boolean cached = r.cached(tick, ttl, moved(r, p, e), canCast);
             if (cached != null) return cached;
         } else if (!canCast) {
             deferred++;

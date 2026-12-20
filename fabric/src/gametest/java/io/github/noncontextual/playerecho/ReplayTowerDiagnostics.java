@@ -99,7 +99,7 @@ final class ReplayTowerDiagnostics {
     /** Read the UUID chosen by the real spawn, including players not joined yet; never resolve names online. */
     private static Map<String, UUID> queuedIds(GameTestHelper ctx) {
         try {
-            var field = NullArmy.class.getDeclaredField("JOINS");
+            var field = io.github.noncontextual.playerecho.army.BotSpawning.class.getDeclaredField("JOINS");
             field.setAccessible(true);
             Map<String, UUID> out = new TreeMap<>();
             for (Object job : (Collection<?>) field.get(null)) {
@@ -294,9 +294,9 @@ final class ReplayTowerDiagnostics {
             var d = u == null || u.shadow == null ? null : u.shadow.descend;
             WalkState walk = walkState(u, d);
             BotInput in = p == null ? null : BotInput.of(p);
-            String nav = u == null ? "-" : u.nav().descendDebug((int) now);
+            String nav = u == null ? "-" : u.nav().descendWish.descendDebug((int) now);
             String control = u == null ? "unit=-" : "need=" + (s == null ? "-" : s.need) + " branch=" + u.followBranch
-                    + " owner=" + in.moveBy + " leg=" + in.leg + " wanted=" + u.nav().descendWanted((int) now, p)
+                    + " owner=" + in.moveBy + " leg=" + in.leg + " wanted=" + u.nav().descendWish.descendWanted((int) now, p)
                     + " active=" + (d == null ? "-" : d.active()) + " method=" + (d == null ? "-" : d.method())
                     + " phase=" + (d == null ? "-" : d.phaseName()) + " noMethod=" + (d == null ? "-" : d.noMethod())
                     + " nav={" + nav + "}";

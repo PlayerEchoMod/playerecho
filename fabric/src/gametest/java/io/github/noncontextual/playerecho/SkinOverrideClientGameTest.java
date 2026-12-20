@@ -2,7 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.world.SkinBundle;
 import com.google.common.collect.ImmutableMultimap;
 import com.mojang.authlib.GameProfile;
@@ -21,20 +21,20 @@ public final class SkinOverrideClientGameTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         SkinBundle bundle = SkinBundle.get();
-        SkinBundle.LocalSkin local = bundle.override(StrikeJob.SLICEE);
-        SkinBundle.Entry signed = bundle.byName(StrikeJob.SLICEE);
-        if (local == null || signed == null) throw new AssertionError("skins.json must carry both the signed skin and the override of " + StrikeJob.SLICEE);
-        UUID offline = UUID.nameUUIDFromBytes(("OfflinePlayer:" + StrikeJob.SLICEE).getBytes(StandardCharsets.UTF_8));
+        SkinBundle.LocalSkin local = bundle.override("_slicee");
+        SkinBundle.Entry signed = bundle.byName("_slicee");
+        if (local == null || signed == null) throw new AssertionError("skins.json must carry both the signed skin and the override of " + "_slicee");
+        UUID offline = UUID.nameUUIDFromBytes(("OfflinePlayer:" + "_slicee").getBytes(StandardCharsets.UTF_8));
         // exactly what the server hands every client for the _slicee body
-        GameProfile body = ArmyFixtures.personProfile(new GameProfile(offline, StrikeJob.SLICEE, new PropertyMap(ImmutableMultimap.of())));
+        GameProfile body = ArmyFixtures.personProfile(new GameProfile(offline, "_slicee", new PropertyMap(ImmutableMultimap.of())));
         if (body.properties().get("textures").isEmpty()) throw new AssertionError("server profile lost its signed textures");
         PlayerSkin overridden = fetch(context, body);
         require(overridden, "skins/override/" + local.texture(), local.slim() ? PlayerModelType.SLIM : PlayerModelType.WIDE);
-        // the same signed property under a name without an override still draws the bundled signed PNG
-        GameProfile other = new GameProfile(UUID.randomUUID(), "NoOverride_1", body.properties());
+        // the account's signed property under a name without an override still draws the bundled signed PNG (the body now carries the override's MineSkin signature)
+        GameProfile other = new GameProfile(UUID.randomUUID(), "NoOverride_1", new PropertyMap(ImmutableMultimap.of("textures", signed.property())));
         require(fetch(context, other), "skins/bundled/" + signed.textureHash(), signed.slim() ? PlayerModelType.SLIM : PlayerModelType.WIDE);
 
-        GameProfile lettuce = Kits.headProfile("LettuceK").partialProfile();
+        GameProfile lettuce = KitIcons.headProfile("LettuceK").partialProfile();
         for (String era : new String[]{"law", "cinder", "law"}) {
             SkinBundle.LocalSkin period = bundle.override("LettuceK", era);
             if (period == null) throw new AssertionError("missing LettuceK@" + era);

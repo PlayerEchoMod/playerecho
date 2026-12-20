@@ -63,8 +63,8 @@ class NavL2FixTest {
     @Test
     void reuseAndSharedBorrowPrecedesCoarseTrunk() throws Exception {
         String nav = Files.readString(java.nio.file.Path.of("common/src/main/java/io/github/noncontextual/playerecho/move/Navigator.java"));
-        int reuseAt = nav.indexOf("reuse(g, p, sx, sy, sz, want, now)");
-        int rejoinAt = nav.indexOf("walkRejoin(g, p, sx, sy, sz, want, asked, now)");
+        int reuseAt = nav.indexOf("rejoin.edit(g, p, sx, sy, sz, want, ");
+        int rejoinAt = nav.indexOf("rejoin.walk(g, p, sx, sy, sz, want, asked, style, now)");
         int borrowAt = nav.indexOf("shared.borrow(g, p, sx, sy, sz, asked, target, exactNow, now)");
         int trunkAt = nav.indexOf("coarseTrunk(g, p, sx, sy, sz, want, asked, now)");
         assertTrue(reuseAt > 0 && rejoinAt > 0 && borrowAt > 0 && trunkAt > 0);
@@ -102,15 +102,15 @@ class NavL2FixTest {
 
     @Test
     void legacyShadowRebuildClearsCoarseState() throws Exception {
-        String shadow = Files.readString(java.nio.file.Path.of("common/src/main/java/io/github/noncontextual/playerecho/unit/SoldierHost.java"));
+        String shadow = Files.readString(java.nio.file.Path.of("common/src/main/java/io/github/noncontextual/playerecho/unit/Soldier.java"));
         int rebuilt = shadow.indexOf("private Soldier rebuilt()");
         int nextEnd = shadow.indexOf("return u.shadow = next;", rebuilt);
         assertTrue(rebuilt > 0 && nextEnd > rebuilt, "rebuilt() method found");
         assertTrue(shadow.substring(rebuilt, nextEnd).contains("clearCoarse()"), "rebuilt() must clear Navigator coarse pending state");
 
-        String nav = Files.readString(java.nio.file.Path.of("common/src/main/java/io/github/noncontextual/playerecho/move/Navigator.java"));
-        assertTrue(nav.contains("void clearCoarse()"), "Navigator must expose clearCoarse()");
-        assertTrue(nav.contains("coarse.clear();"), "Navigator.clearCoarse() must call coarse.clear()");
+        String nav = Files.readString(java.nio.file.Path.of("common/src/main/java/io/github/noncontextual/playerecho/move/CoarseTrunk.java"));
+        assertTrue(nav.contains("void clearCoarse()"), "CoarseTrunk must expose clearCoarse()");
+        assertTrue(nav.contains("coarse.clear();"), "CoarseTrunk.clearCoarse() must call coarse.clear()");
     }
 
     @Test

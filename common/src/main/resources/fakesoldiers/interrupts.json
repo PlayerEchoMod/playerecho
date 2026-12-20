@@ -29,6 +29,7 @@
     "4": [
       "invisibility",
       "buff",
+      "douse",
       "restock",
       "pickup",
       "mend",
@@ -80,13 +81,15 @@
       "holder": "buff",
       "preempting": "sustain",
       "fate": "suspend",
-      "why": "T1 回血抢占药"
+      "when": "SUSTAIN_HEAL",
+      "why": "T1 回血抢占药（只在回血时：补吸收 / 解饿不挂起丢药，两边按主手占用排队，谁先开始谁做完；12-17 Wraith 站着不动）"
     },
     {
       "holder": "invisibility",
       "preempting": "sustain",
       "fate": "suspend",
-      "why": "T1 回血抢占隐身"
+      "when": "SUSTAIN_HEAL",
+      "why": "T1 回血抢占隐身（只在回血时：补吸收 / 解饿不挂起丢药，两边按主手占用排队，谁先开始谁做完；12-17 Wraith 站着不动）"
     },
     {
       "holder": "mend",
@@ -117,6 +120,36 @@
       "preempting": "retreat",
       "fate": "suspend",
       "why": "T1 后撤抢占弓"
+    },
+    {
+      "holder": "douse",
+      "preempting": "sustain",
+      "fate": "suspend",
+      "why": "T2 同脱网：保命抢占倒水灭火"
+    },
+    {
+      "holder": "douse",
+      "preempting": "escape",
+      "fate": "suspend",
+      "why": "T2 同脱网：保命抢占倒水灭火"
+    },
+    {
+      "holder": "douse",
+      "preempting": "descend",
+      "fate": "suspend",
+      "why": "T2 同脱网：保命抢占倒水灭火"
+    },
+    {
+      "holder": "douse",
+      "preempting": "retreat",
+      "fate": "suspend",
+      "why": "T2 同脱网：保命抢占倒水灭火"
+    },
+    {
+      "holder": "douse",
+      "preempting": "engageSlotEscape",
+      "fate": "suspend",
+      "why": "T2 同脱网：保命抢占倒水灭火"
     },
     {
       "holder": "buff",

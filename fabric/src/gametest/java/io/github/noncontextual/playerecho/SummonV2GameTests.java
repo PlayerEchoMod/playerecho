@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import static io.github.noncontextual.playerecho.ui.GtDev.tr;
 
 import io.github.noncontextual.playerecho.boss.SummonStaging;
@@ -17,15 +19,21 @@ import io.github.noncontextual.playerecho.ui.BotPanel;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Roster;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.boss.CustomFactions;
 import io.github.noncontextual.playerecho.boss.FactionTemplateLoader;
 import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.SummonRequests;
 import io.github.noncontextual.playerecho.kits.ArmyToolItem;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.StrikeInteractions;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
@@ -48,9 +56,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 public final class SummonV2GameTests {
-    private static final String MAFIA = "preset:mafia:untrimmed";
-    private static final String WEMMBU = "preset:person:Wemmbu";
-    private static final String JAMATO = "preset:person:JamatoP";
+    private static final String MAFIA = "preset:troop:mafia_untrimmed.ashswagg";
+    private static final String WEMMBU = "preset:person:Wemmbu.kingdoms";
+    private static final String JAMATO = "preset:person:JamatoP.null_leader";
 
     @GameTest(environment = "fakesoldiers-gametest:ac_custom_faction", structure = "fakesoldiers-gametest:arena", maxTicks = 450)
     public void customFactionSummonsItsOwnHostileArmy(GameTestHelper ctx) {
@@ -75,7 +83,7 @@ public final class SummonV2GameTests {
                     var template = fixture(UUID.randomUUID(), "混编测试", 1, JAMATO);
                     template = template.withSquad(0, squadDraft.update(template.squads().getFirst().commander()));
                     ctx.assertTrue(CustomFactions.save(player.getUUID(), null, template), "save the mixed roster");
-                    clickNamed(ctx, player, "管理阵营");
+                    clickNamed(ctx, player, "管理军队");
                     clickNamed(ctx, player, template.name());
                     clickNamed(ctx, player, "阵营技能");
                     clickNamed(ctx, player, "生物轨道炮");
@@ -102,9 +110,9 @@ public final class SummonV2GameTests {
                 if (bots.size() < 3) return;
                 ctx.assertTrue(bots.size() == 3 && NullArmy.strength(army) == 3, "exactly three active bots share one army");
                 ctx.assertTrue(!army.ledBy(player.getUUID()), "the summoner does not control the enemy army");
-                ctx.assertTrue(army.allowsSkill("mobOrbital") && army.era().has(FactionDefs.Feature.MOB_ORBITAL),
+                ctx.assertTrue(army.token().allows("mobOrbital") && army.token().allows(io.github.noncontextual.playerecho.kits.Abilities.MOB_ORBITAL),
                         "selected skill must be available to the army");
-                ctx.assertTrue(!army.skillReady("tntMinecart", server.getTickCount()) && !army.allowsSkill("witherCannon"),
+                ctx.assertTrue(!army.skillReady("tntMinecart", server.getTickCount()) && !army.token().allows("witherCannon"),
                         "unselected skills cannot enter the automatic fallback");
                 ServerPlayer leader = bots.stream().filter(bot -> bot.getUUID().equals(army.leader)).findFirst().orElse(null);
                 ctx.assertTrue(leader != null && JAMATO.equals(NullArmy.unitOf(leader).spec.bot())
@@ -115,7 +123,7 @@ public final class SummonV2GameTests {
                 assertRoster(ctx, player, CustomFactions.list(player.getUUID()).getFirst(),
                         bots.stream().map(NullArmy::unitOf).toList(), 3);
                 ctx.assertTrue(Set.copyOf(bots.stream().map(p -> NullArmy.unitOf(p).spec.kit()).toList())
-                        .equals(Set.of(Kits.WEMMBU, "mafia:untrimmed", Kits.LEADER_JAMATO)), "each selected Bot receives its equipment");
+                        .equals(Set.of("person:Wemmbu.kingdoms", "troop:mafia_untrimmed.ashswagg", "person:JamatoP.null_leader")), "each selected Bot receives its equipment");
                 if (!submittedOwn[0]) {
                     assertInstantArrival(ctx, bots);
                     claimDev(ctx, player);
@@ -130,7 +138,7 @@ public final class SummonV2GameTests {
                 ServerPlayer own = stagedBot(server, personal);
                 if (own == null) return;
                 assertCard(ctx, player, NullArmy.unitOf(own), GtFixtures.SLICEE.bot());
-                ctx.assertTrue(NullArmy.release(server, own.getScoreboardName(), ctx.getLevel(), ctx.absoluteVec(new Vec3(10.5, 1, 12.5)), 0, null),
+                ctx.assertTrue(BotSpawning.release(server, own.getScoreboardName(), ctx.getLevel(), ctx.absoluteVec(new Vec3(10.5, 1, 12.5)), 0, null),
                         "the Dev army deploys separately");
                 ctx.assertTrue(!own.isAlliedTo(leader) && MaceKit.isEnemy(own, leader) && MaceKit.isEnemy(leader, own),
                         "the enemy army and the summoner's separately created army are mutual enemies");
@@ -157,7 +165,7 @@ public final class SummonV2GameTests {
                 ctx.assertTrue(CustomFactions.save(player.getUUID(), null, template), "save the restricted template");
                 io.github.noncontextual.playerecho.ui.SummonPanel.open(player);
                 clickNamed(ctx, player, template.name());
-                clickNamed(ctx, player, "扮演该阵营首领");
+                clickNamed(ctx, player, "亲自担任首领");
                 return false;
             }
             var army = LeaderArmy.byId(FactionDefs.personalArmy(player.getUUID()));
@@ -170,9 +178,9 @@ public final class SummonV2GameTests {
             ctx.assertTrue(army.faction.equals(Tokens.handArmy(player)), "select the role even with another token in inventory");
             for (var key : FactionTemplate.FACTION_SKILLS) {
                 boolean expected = key.equals("mobOrbital");
-                ctx.assertTrue(army.allowsSkill(key) == expected && sub.allowsSkill(key) == expected,
+                ctx.assertTrue(army.token().allows(key) == expected && sub.token().allows(key) == expected,
                         "the player and Bot leader share the template permission for " + key);
-                ctx.assertTrue(LeaderArmy.declaresSkill(Tokens.handArmy(player), key) == expected,
+                ctx.assertTrue(LeaderArmy.offers(Tokens.handArmy(player), key) == expected,
                         "held token exposes only its own army's skill " + key);
             }
             cleanup(server, player);
@@ -221,21 +229,21 @@ public final class SummonV2GameTests {
                                         .map(Slot::getItem).filter(stack -> stack.isEmpty() || stack.is(Items.BLACK_STAINED_GLASS_PANE))
                                         .noneMatch(stack -> stack.hasFoil()),
                                 "no empty Dev panel cell has a highlight");
-                        ctx.assertTrue(army.era().id().equals("dev") && army.era().roster().isEmpty()
-                                        && army.era().persons().isEmpty() && army.era().leaderKits().isEmpty(),
+                        ctx.assertTrue(army.preset().id().equals("dev") && army.preset().troops().isEmpty()
+                                        && army.preset().persons().isEmpty() && army.preset().leaderKits().isEmpty(),
                                 "the personal army has its own era and roster");
                         ctx.assertTrue(Roster.of(army, player).unrestricted(), "the matching totem unlocks the full Bot roster");
                         ctx.assertTrue(!Roster.of(army, player == a ? b : a).unrestricted(), "another player cannot use this roster");
-                        for (var feature : FactionDefs.Feature.values())
-                            ctx.assertTrue(army.era().has(feature), "the Dev army exposes " + feature.label);
+                        for (String feature : io.github.noncontextual.playerecho.kits.Abilities.PER_LEADER)
+                            ctx.assertTrue(army.token().allows(feature), "the Dev army exposes " + feature);
                         ctx.assertTrue(inventory.getNonEquipmentItems().stream().noneMatch(ArmyToolItem::isTool), "claiming the Dev totem gives only the totem (G3.1)");
                     }
                     customSlot[0] = GtFixtures.newKit(server, a.getUUID());
-                    ctx.assertTrue(customSlot[0] >= 0 && Kits.set(server, a.getUUID(), customSlot[0], List.of(new ItemStack(Items.DIAMOND_SWORD)))
-                            && Kits.rename(server, a.getUUID(), customSlot[0], "Dev 自建测试"), "create a saved custom kit");
+                    ctx.assertTrue(customSlot[0] >= 0 && KitDrafts.set(server, a.getUUID(), customSlot[0], List.of(new ItemStack(Items.DIAMOND_SWORD)))
+                            && KitIcons.rename(server, a.getUUID(), customSlot[0], "Dev 自建测试"), "create a saved custom kit");
                     customRef[0] = Kits.spawnRef(Kits.list(server, a.getUUID()).get(customSlot[0]));
                     botNo[0] = EntryFixtures.add(a.getUUID(), EntryStore.BOTS, new BotEntries.Bot("Dev 自建测试", null, "preset:alnum",
-                            new com.google.gson.JsonPrimitive(customRef[0]), new com.google.gson.JsonPrimitive("preset:null"), "preset:commander", "preset:commander"));
+                            new com.google.gson.JsonPrimitive(customRef[0]), new com.google.gson.JsonPrimitive("preset:null"), "preset:neutral", "preset:troop:null_commander"));
                     ctx.assertTrue(botNo[0] > 0, "create a saved custom Bot");
                     rightClickNamed(ctx, a, "生成");
                     clickNamed(ctx, a, "添加卡");
@@ -273,8 +281,8 @@ public final class SummonV2GameTests {
                                 && botA.getInventory().getNonEquipmentItems().stream().anyMatch(item -> item.is(Items.DIAMOND_SWORD)),
                         "the Dev picker equips the saved custom kit in staging");
                 ctx.assertTrue(GtFixtures.SLICEE.kit().equals(NullArmy.unitOf(botB).spec.kit()), "the selected Bot receives its kit");
-                ctx.assertTrue(NullArmy.release(server, botA.getScoreboardName(), ctx.getLevel(), ctx.absoluteVec(new Vec3(10.5, 1, 11.5)), 0, null)
-                        && NullArmy.release(server, botB.getScoreboardName(), ctx.getLevel(), ctx.absoluteVec(new Vec3(24.5, 1, 11.5)), 0, null),
+                ctx.assertTrue(BotSpawning.release(server, botA.getScoreboardName(), ctx.getLevel(), ctx.absoluteVec(new Vec3(10.5, 1, 11.5)), 0, null)
+                        && BotSpawning.release(server, botB.getScoreboardName(), ctx.getLevel(), ctx.absoluteVec(new Vec3(24.5, 1, 11.5)), 0, null),
                         "both personal armies can deploy their staged Bots");
                 ctx.assertTrue(a.getUUID().equals(armyA.leader) && b.getUUID().equals(armyB.leader), "each owner leads their own army");
                 ctx.assertTrue(!aId.equals(bId) && !armyA.sameHolder(armyB), "distinct armies belong to distinct players");
@@ -290,7 +298,7 @@ public final class SummonV2GameTests {
                 ctx.assertTrue(EntryFixtures.delete(a.getUUID(), EntryStore.BOTS, botNo[0]) == 0,
                         "delete the test Bot after cancelling generation " + EntryStore.usage(a.getUUID(), EntryStore.BOTS, botNo[0]));
                 botNo[0] = 0;
-                ctx.assertTrue(Kits.delete(server, a.getUUID(), customSlot[0]), "delete the custom Kit after cancelling pending generation");
+                ctx.assertTrue(KitDrafts.delete(server, a.getUUID(), customSlot[0]), "delete the custom Kit after cancelling pending generation");
                 CritFixGameTests.kill(ctx, first);
                 CritFixGameTests.kill(ctx, second);
                 cleaned[0] = true;
@@ -302,7 +310,7 @@ public final class SummonV2GameTests {
                 cleanup(server, a);
                 cleanup(server, b);
                 if (botNo[0] > 0) EntryFixtures.delete(a.getUUID(), EntryStore.BOTS, botNo[0]);
-                if (customSlot[0] >= 0) Kits.delete(server, a.getUUID(), customSlot[0]);
+                if (customSlot[0] >= 0) KitDrafts.delete(server, a.getUUID(), customSlot[0]);
                 CritFixGameTests.kill(ctx, first);
                 CritFixGameTests.kill(ctx, second);
                 throw failure;
@@ -320,7 +328,10 @@ public final class SummonV2GameTests {
             if (player == null || player.tickCount < 2) return;
             CommandGameTests.op(player, true);
             try {
-                var expected = PresetCatalog.catalog(player.getUUID(), EntryStore.BOTS).stream().map(PresetCatalog.Entry::name).toList();
+                // 总览里同一 XXX 的多条折成一格，占第一条的位置（PanelList.listed）
+                var entries = PresetCatalog.catalog(player.getUUID(), EntryStore.BOTS);
+                var seen = new java.util.HashSet<String>();
+                var expected = entries.stream().filter(e -> seen.add(e.family())).map(e -> e.key().id()).toList();
                 claimDev(ctx, player);
                 rightClickNamed(ctx, player, "生成");
                 clickNamed(ctx, player, "添加卡");
@@ -329,7 +340,7 @@ public final class SummonV2GameTests {
                 ctx.assertTrue(!shown.isEmpty() && shown.equals(expected.subList(0, shown.size())),
                         "generation starts with the Bot catalog in order");
                 ctx.assertTrue(picker.slots.stream().noneMatch(slot -> LoreAsserts.lines(slot.getItem()).stream()
-                                .anyMatch(line -> line.startsWith("本次可生成："))) && named(player, "阵营预设") != null,
+                                .anyMatch(line -> line.startsWith("本次可生成："))) && named(player, "军队预设") != null,
                         "the Bot tab has navigation to the faction presets and no preset cards");
                 var catalog = new java.util.ArrayList<String>();
                 do {
@@ -337,7 +348,10 @@ public final class SummonV2GameTests {
                     ctx.assertTrue(catalog.size() <= expected.size(), "Bot catalog must wrap after the last page");
                     clickNamed(ctx, player, io.github.noncontextual.playerecho.ui.PanelClick.nextLabel().getString());
                 } while (picker.page() != 0);
-                ctx.assertTrue(catalog.equals(expected), "all pages follow the Bot definitions, including Wraith variants");
+                int diff = 0;
+                while (diff < Math.min(catalog.size(), expected.size()) && catalog.get(diff).equals(expected.get(diff))) diff++;
+                ctx.assertTrue(catalog.equals(expected), "all pages follow the Bot definitions, including Wraith variants: shown " + catalog.size() + " expected " + expected.size()
+                        + " first difference at " + diff + ": " + catalog.subList(diff, Math.min(catalog.size(), diff + 3)) + " vs " + expected.subList(diff, Math.min(expected.size(), diff + 3)));
                 ctx.succeed();
             } finally {
                 cleanup(server, player);
@@ -347,13 +361,13 @@ public final class SummonV2GameTests {
     }
 
     private static List<String> catalogCards(BotPanel panel) {
-        return panel.slots.stream().limit(PanelClick.LIST).filter(slot -> !slot.getItem().is(Items.BLACK_STAINED_GLASS_PANE))
-                .map(slot -> slot.getItem().getHoverName().getString()).toList();
+        return java.util.stream.IntStream.range(0, PanelClick.LIST).mapToObj(slot -> io.github.noncontextual.playerecho.ui.PanelFixtures.shownRef(panel, slot))
+                .filter(java.util.Objects::nonNull).toList();
     }
 
     private static FactionTemplate fixture(UUID id, String label, int n, String ref) {
         var squad = FactionTemplateLoader.emptySquad().update(Position.bot(MAFIA, n))
-                .update(new Position("lead", new Position.Value(Position.Treatment.leader("commander", null, null), ref, 1, false)));
+                .update(Position.leader("lead", ref, null, null));
         return new FactionTemplate(id.toString(), label, FactionDefs.customArmy(id), List.of(), List.of(squad), new com.google.gson.JsonObject(), null);
     }
 
@@ -380,9 +394,9 @@ public final class SummonV2GameTests {
                     claimDev(ctx, player);
                     rightClickNamed(ctx, player, "生成");
                     clickNamed(ctx, player, "添加卡");
-                    clickNamed(ctx, player, "阵营预设");
+                    clickNamed(ctx, player, "军队预设");
                     Slot card = named(player, spoke.name());
-                    ctx.assertTrue(card != null && LoreAsserts.lines(card.getItem()).contains("队数：" + spoke.squads().size()),
+                    ctx.assertTrue(card != null && LoreAsserts.lines(card.getItem()).contains("编队数量：" + spoke.squads().size()),
                             "the Spoke preset shows its squad count");
                     clickNamed(ctx, player, spoke.name());
                     Slot formation = named(player, spoke.name());
@@ -395,32 +409,36 @@ public final class SummonV2GameTests {
                 // generation_1206 G2.4：带首领的那一队进各自的从属军，按总指挥军加它的从属军数
                 var commanded = commanded(army);
                 List<ServerPlayer> bots = commanded.stream().flatMap(a -> deployedBots(server, a).stream()).toList();
-                int reserve = spoke.squads().stream().flatMap(s -> s.positions().stream())
-                        .filter(row -> row.value().reserve()).mapToInt(Position::count).sum();
+                // protocols_1217 §2：预备 = count − field，生成时在场的是各行 field；待命按 ontology §9.4 公式（行里写了 staged 的照写的）
+                int reserve = spoke.squads().stream().flatMap(s -> s.positions().stream()).mapToInt(row -> row.count() - row.field()).sum();
+                int standby = spoke.squads().stream().flatMap(s -> s.positions().stream()).mapToInt(SummonV2GameTests::standby).sum();
+                int members = spoke.size() - reserve + standby;
+                int staged = commanded.stream().mapToInt(StagedBots::stagedCount).sum(), pending = commanded.stream().mapToInt(a -> StagedBots.stagedPending(a, null)).sum();
+                if (server.getTickCount() % 100 == 0)
+                    SoldierGameTests.log("dev presets phase %d: field %d of %d, staged %d of %d, pending %d", phase[0], bots.size(), spoke.size() - reserve, staged, standby, pending);
                 if (bots.size() < spoke.size() - reserve + (phase[0] == 2 ? 2 : 0)) return;
-                if (commanded.stream().mapToInt(NullArmy::stagedCount).sum() != reserve
-                        || commanded.stream().mapToInt(a -> NullArmy.stagedPending(a, null)).sum() != 0) return;
+                if (staged != standby || pending != 0) return;
                 ctx.assertTrue(player.getUUID().equals(army.leader) && bots.stream()
                         .allMatch(bot -> Relations.friendly(bot, player) && !MaceKit.isEnemy(bot, player)),
                         "all deployed presets belong to the holder and treat the holder as friendly");
                 var roster = NullArmy.units().values().stream().filter(u -> !u.standalone() && commanded.contains(LeaderArmy.ofUnit(u))).toList();
                 var original = roster.stream().filter(u -> spoke.id().equals(u.spec.placement().address().template())).toList();
-                assertRoster(ctx, player, spoke, original, spoke.size());
+                assertRoster(ctx, player, spoke, original, members);
                 if (phase[0] == 1) {
-                    ctx.assertTrue(roster.size() == spoke.size(), "the Spoke template fills exactly its own rows");
+                    ctx.assertTrue(roster.size() == members, "the Spoke template fills exactly its own rows: " + roster.size() + " of " + members);
                     ctx.assertTrue(!BossSummons.isActive("spokeishere"), "the Spoke preset did not summon a hostile Boss");
                     io.github.noncontextual.playerecho.unit.UnitCap.set(NullArmy.count() + 2);
                     rightClickNamed(ctx, player, "生成");
                     clickNamed(ctx, player, "清空本次");
                     clickNamed(ctx, player, "添加卡");
-                    clickNamed(ctx, player, "阵营预设");
+                    clickNamed(ctx, player, "军队预设");
                     clickNamed(ctx, player, custom.name());
                     confirmGeneration(ctx, player);
                     phase[0]++;
                     return;
                 }
                 var added = roster.stream().filter(u -> custom.id().equals(u.spec.placement().address().template())).toList();
-                ctx.assertTrue(roster.size() == spoke.size() + 2, "the second template stops at UnitCap");
+                ctx.assertTrue(roster.size() == members + 2, "the second template stops at UnitCap: " + roster.size() + " of " + (members + 2));
                 assertRoster(ctx, player, custom, added, 2);
                 ctx.assertTrue(added.stream().anyMatch(u -> u.spec.placement().leader() && WEMMBU.equals(u.spec.bot()))
                         && added.stream().anyMatch(u -> MAFIA.equals(u.spec.bot()) && u.spec.placement().address().index() == 0),
@@ -433,6 +451,13 @@ public final class SummonV2GameTests {
                 throw failure;
             }
         });
+    }
+
+    /** ontology §9.4 的维持待命数：min(剩余 − 在场, ⌈1.5 × 维持在场⌉ − 在场)，下限 0；行里写了 staged 用写的 */
+    private static int standby(Position row) {
+        if (row.leads()) return 0;
+        if (row.value().staged() != null) return row.value().staged();
+        return Math.max(0, Math.min(row.count() - row.field(), (int) Math.ceil(1.5 * row.field()) - row.field()));
     }
 
     private static boolean longInvisibility(ItemStack stack) {
@@ -485,14 +510,17 @@ public final class SummonV2GameTests {
                     rightClickNamed(ctx, player, "生成");
                     ctx.assertTrue(player.containerMenu instanceof StrikePanel page && page.view() == StrikePanel.View.ARMY, "right click opens the NULL generation page");
                     clickNamed(ctx, player, "添加卡");
-                    GtFixtures.chooseBot(ctx, player, soldier);
-                    ctx.assertTrue(named(player, soldier) != null && "1 名".equals(drafted(named(player, soldier).getItem())), "the picked Bot is a card with one Bot");
+                    GtFixtures.chooseBotRef(ctx, player, Players.DEFAULT_BOT);
+                    ctx.assertTrue(named(player, soldier) != null && "1 名".equals(drafted(named(player, soldier).getItem())), "the picked Bot is a card with one Bot: "
+                            + soldier + " " + (named(player, soldier) == null ? "no cell on " + player.containerMenu.getClass().getSimpleName() + " "
+                            + player.containerMenu.slots.stream().limit(54).map(sl -> sl.getItem().getHoverName().getString()).filter(n -> !n.equals("Air")).distinct().toList()
+                            : LoreAsserts.lines(named(player, soldier).getItem())));
                     clickNamed(ctx, player, soldier);
                     ctx.assertTrue("2 名".equals(drafted(named(player, soldier).getItem())), "left click adds one");
                     rightClickNamed(ctx, player, soldier);
                     ctx.assertTrue("1 名".equals(drafted(named(player, soldier).getItem())), "right click removes one");
                     clickNamed(ctx, player, "添加卡");
-                    clickNamed(ctx, player, "阵营预设");
+                    clickNamed(ctx, player, "军队预设");
                     clickNamed(ctx, player, spoke.name());
                     ctx.assertTrue(named(player, spoke.name()) != null, "a faction preset is an 编成 row");
                     rightClickNamed(ctx, player, spoke.name());
@@ -508,7 +536,7 @@ public final class SummonV2GameTests {
                     phase[0]++;
                     return;
                 }
-                if (NullArmy.stagedCount(army) < phase[0]) return;
+                if (StagedBots.stagedCount(army) < phase[0]) return;
                 if (phase[0] == 1) {
                     ctx.assertTrue(player.containerMenu instanceof StrikePanel, "confirming the generation returns to the leader panel");
                     StrikeInteractions.onUseItem(player, ctx.getLevel(), InteractionHand.MAIN_HAND);
@@ -521,7 +549,7 @@ public final class SummonV2GameTests {
                     return;
                 }
                 var staged = NullArmy.units().values().stream().filter(u -> LeaderArmy.ofUnit(u) == army).toList();
-                ctx.assertTrue(NullArmy.stagedCount(army) == 2 && staged.size() == 2
+                ctx.assertTrue(StagedBots.stagedCount(army) == 2 && staged.size() == 2
                         && staged.stream().map(u -> u.incarnation).distinct().count() == 2
                         && staged.stream().map(u -> u.spec.placement().address().instance()).distinct().count() == 2,
                         "repeat generation creates two independent lives in separate submissions");
@@ -547,15 +575,15 @@ public final class SummonV2GameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_faction_template_multi_boss", structure = "fakesoldiers-gametest:arena", maxTicks = 1100)
     public void aSavedTemplateDeploysTwoBossSquadsInOneHostileArmy(GameTestHelper ctx) {
         var server = ctx.getLevel().getServer();
-        var first = fixture(UUID.randomUUID(), "双首领", 1, "preset:person:Wemmbu");
-        var second = fixture(UUID.randomUUID(), "另一编队", 1, "preset:person:FlameFrags");
+        var first = fixture(UUID.randomUUID(), "双首领", 1, "preset:person:Wemmbu.kingdoms");
+        var second = fixture(UUID.randomUUID(), "另一编队", 1, "preset:person:FlameFrags.law_war");
         var template = first.withSquads(List.of(first.squads().getFirst(), second.squads().getFirst()));
         LeaderPanelGameTests.run(ctx, "gt_two_bosses", (summoner, tick) -> {
             if (tick == 0) {
                 CommandGameTests.op(summoner, true);
                 summoner.setInvulnerable(true);
                 ctx.assertTrue(CustomFactions.save(summoner.getUUID(), null, template), "save the two squads");
-                String reason = BossSummons.summonCustom(summoner, template.id());
+                String reason = SummonRequests.summonCustom(summoner, template.id());
                 ctx.assertTrue(reason == null, "the template submits both squads: " + reason);
                 return false;
             }
@@ -627,7 +655,7 @@ public final class SummonV2GameTests {
             player.containerMenu.clicked(io.github.noncontextual.playerecho.ui.SummonActions.Confirm.OK, 0, ClickType.PICKUP, player);
             ctx.assertTrue(!BossSummons.isActive("ashswagg") && player.containerMenu instanceof io.github.noncontextual.playerecho.ui.SummonPanel,
                     "confirmation removes the summon and returns to the catalog");
-            var template = fixture(UUID.randomUUID(), "面板验收", 2, "preset:person:JamatoP");
+            var template = fixture(UUID.randomUUID(), "面板验收", 2, "preset:person:JamatoP.null_leader");
             ctx.assertTrue(CustomFactions.save(player.getUUID(), null, template), "fixture: saved template with a leader and a member Bot");
             player.containerMenu.clicked(io.github.noncontextual.playerecho.ui.PanelList.CREATE, 0, ClickType.PICKUP, player);
             clickNamed(ctx, player, template.name());
@@ -656,13 +684,13 @@ public final class SummonV2GameTests {
             clickNamed(ctx, player, template.name());
             clickNamed(ctx, player, tr("faction.squad", 1));
             clickNamed(ctx, player, tr("faction.leader"));
-            clickNamed(ctx, player, Players.bot(player.getUUID(), "preset:person:JamatoP").name());
+            clickNamed(ctx, player, Players.bot(player.getUUID(), "preset:person:JamatoP.null_leader").name());
             ctx.assertTrue(player.containerMenu instanceof io.github.noncontextual.playerecho.ui.BotPanel, "the leader uses the same Bot picker");
             ctx.assertTrue(CustomFactions.save(player.getUUID(), edited, null), "remove the test template");
             ctx.assertTrue(Tokens.claimDev(player), "fixture: claim the personal-army totem");
             var army = LeaderArmy.byId(FactionDefs.personalArmy(player.getUUID()));
-            ctx.assertTrue(stageDraft(player, army, "preset:mafia:untrimmed", 4) == 4, "fixture: queue four Bots for the personal army");
-            NullArmy.disband(server, army);
+            ctx.assertTrue(stageDraft(player, army, "preset:troop:mafia_untrimmed.ashswagg", 4) == 4, "fixture: queue four Bots for the personal army");
+            Dismissal.disband(server, army);
             return false;
         });
     }
@@ -686,14 +714,14 @@ public final class SummonV2GameTests {
     }
 
     private static void pickBot(GameTestHelper ctx, ServerPlayer player, String ref) {
-        GtFixtures.chooseBot(ctx, player, Players.bot(player.getUUID(), ref).name());
+        GtFixtures.chooseBotRef(ctx, player, ref);
     }
 
     private static void assertCard(GameTestHelper ctx, ServerPlayer owner, BotUnit unit, String ref) {
         var seat = unit.spec.placement();
-        ctx.assertTrue(seat.matches(Position.bot(ref, 1), ref, owner.getUUID()) && owner.getUUID().equals(seat.partition())
+        ctx.assertTrue(seat.matches(Position.bot(ref, 1), ref, owner.getUUID(), false) && owner.getUUID().equals(seat.partition())
                 && seat.address() != null && seat.address().instance() != null && ref.equals(seat.address().row())
-                && unit.rank == NullArmy.Rank.COMMANDER && unit.command.held(), "staged Bot card " + ref);
+                && unit.command.held(), "staged Bot card " + ref);
     }
 
     private static void assertRoster(GameTestHelper ctx, ServerPlayer owner, FactionTemplate template,
@@ -708,13 +736,16 @@ public final class SummonV2GameTests {
             ctx.assertTrue(at != null && template.id().equals(at.template()) && at.instance() != null
                     && at.squad() > 0 && at.squad() <= template.squads().size(), "template address " + at);
             var group = template.squads().get(at.squad() - 1);
-            var row = group.positions().stream().filter(p -> at.row().equals(p.id())).findFirst().orElseThrow();
-            var ref = Positions.ref(row, FactionDefs.era(template.army(), group.era()));
+            var row = group.positions().stream().filter(p -> Position.baseId(at.row()).equals(p.id())).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("no template row " + at.row()));
+            var ref = row.bot();
             ctx.assertTrue(at.index() < row.count() && slots.add(at) && unit.incarnation != null && lives.add(unit.incarnation)
                     && at.instance().equals(instances.computeIfAbsent(at.squad(), ignored -> at.instance())),
                     "each life occupies one slot in its squad's summon " + at);
-            ctx.assertTrue(seat.matches(row, ref, owner.getUUID()) && unit.rank == NullArmy.Rank.execution(unit.origin.faction(), seat)
-                    && unit.command.held() == row.value().reserve(), "Bot, treatment, rank and reserve for " + at);
+            // 召唤运行时把一行拆成在场行与预备行（id + RESERVE）：预备行的人是待命的 standby
+            boolean reserve = at.row().endsWith(Position.RESERVE);
+            ctx.assertTrue(seat.matches(row, ref, owner.getUUID(), reserve) && TroopFixture.of(unit) == TroopFixture.execution(unit.origin.faction(), seat)
+                    && unit.command.held() == reserve, "Bot, treatment, rank and reserve for " + at + " seat " + seat + " held " + unit.command.held());
             var equipment = Players.player(owner.getUUID(), ref).kit();
             ctx.assertTrue(equipment.labels().contains(unit.spec.kit()), "equipment from the selected Bot for " + at);
         }
@@ -792,7 +823,7 @@ public final class SummonV2GameTests {
         LeaderArmy army = LeaderArmy.byId(id);
         if (army != null) {
             SummonStaging.cancelArmy(army);
-            NullArmy.disband(server, army);
+            Dismissal.disband(server, army);
             io.github.noncontextual.playerecho.army.GtArmies.forget(id);
         }
     }

@@ -373,7 +373,7 @@ public final class ColumnClimb {
         phase = Phase.PROBE;
         rise = (int) Math.ceil(dest.y - p.getY());
         horiz = Math.hypot(dest.x - p.getX(), dest.z - p.getZ());
-        canPillar = place && io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p) >= rise;
+        canPillar = place && io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p) >= rise;
         probeUntil = now + PROBE_SEARCH;
         probeBestY = fy;
     }
@@ -416,7 +416,7 @@ public final class ColumnClimb {
         long dc = Moves.pack(Mth.floor(dest.x), Mth.floor(dest.y + 0.01), Mth.floor(dest.z));
         Object key = site == null ? me : site;
         long[] cands = withoutBridgeTops(ClimbSlots.COLUMNS.candidates(g, key, trail, lc, dc, now));
-        int blocks = io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p);
+        int blocks = io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p);
         ClimbColumns.Choice c = ClimbSlots.COLUMNS.choose(g, key, world, me, cands, p.getX(), fy, p.getZ(), minRise, blocks, bad::contains, now);
         switch (c.status()) {
             // 这次新核的列用满了：站着，下一 tick 接着核（核过的按首领记着，不重核）
@@ -461,7 +461,7 @@ public final class ColumnClimb {
         this.shortBy = shortBy;
         this.why = why;
         NavProf.note("nav:column:" + (busy ? "queued" : "infeasible:" + why));
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} climb {}: short {} blocks (have {})", p.getName().getString(), why, shortBy, io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));
+        if (InputSession.debug) ModLog.LOG.info("[nav] {} climb {}: short {} blocks (have {})", p.getName().getString(), why, shortBy, io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));
         phase = Phase.WAIT;
         col = null;
         pillar = null;
@@ -472,7 +472,7 @@ public final class ColumnClimb {
         recheckAt = now + (busy ? QUEUE_RECHECK : WAIT_RECHECK);
         // 排队每 QUEUE_RECHECK 重进这里：只在没有待跑的那次时定时，不往后推
         if (probeAgainAt <= now) probeAgainAt = now + WAIT_RECHECK;
-        waitBlocks = io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p);
+        waitBlocks = io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p);
         progressAt = now;
         best = Double.POSITIVE_INFINITY;
         return holding ? Directive.HOLD : new Directive(Mode.GO, waitAt);
@@ -510,7 +510,7 @@ public final class ColumnClimb {
         }
         // 隔一阵重看：排队的到点就看；做不到的看身上的块多了（捡到了）、首领走远了（等候点离首领太远）、原来没有能用的列（方块变了）。不许放块时不看（垫不了）
         boolean far = leaderCell != null && Math.hypot(leaderCell.getX() + 0.5 - waitAt.x, leaderCell.getZ() + 0.5 - waitAt.z) > WAIT_REPICK;
-        if (place && now >= recheckAt && (queued || far || shortBy == 0 || io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p) > waitBlocks) && p.onGround()) {
+        if (place && now >= recheckAt && (queued || far || shortBy == 0 || io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p) > waitBlocks) && p.onGround()) {
             recheckAt = now + WAIT_RECHECK;
             bad.clear();
             tried = 0;

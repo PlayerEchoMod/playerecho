@@ -2,15 +2,12 @@ package io.github.noncontextual.playerecho.ui;
 
 import com.google.gson.JsonPrimitive;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
-import io.github.noncontextual.playerecho.army.NullArmy;
-import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.boss.CustomFactions;
 import io.github.noncontextual.playerecho.boss.CustomFactions.Edit;
 import io.github.noncontextual.playerecho.boss.FactionTemplate;
 import io.github.noncontextual.playerecho.boss.FactionTemplateLoader;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
-import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.unit.Position;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +26,7 @@ import net.minecraft.world.item.Items;
  * 预设只开放人选、人数与兵种替换，42、43、47、51 锁定；自建可改名、图标、增删编队、删除。
  */
 final class FactionEditor extends PanelEditor<Edit> {
-    static final int PER_PAGE = 41, REPLACE = 41, LEADER_KIT = 44, SKILLS = 46, ADD = 47;
+    static final int PER_PAGE = 21, REPLACE = 37, LEADER_KIT = 38, SKILLS = 39, ADD = 47;
 
     private FactionEditor(int id, Inventory inv, ServerPlayer viewer, PanelDraft<Edit> draft, int page) {
         super(id, inv, viewer, draft, page);
@@ -83,7 +80,7 @@ final class FactionEditor extends PanelEditor<Edit> {
         var squads = e().template().squads();
         for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < squads.size(); i++) {
             int at = page * PER_PAGE + i;
-            inv.setItem(i, squadCard(viewer, e(), shown, at).left(PanelLore.tr("faction.squads")).build());
+            inv.setItem(PanelClick.cell(i), squadCard(viewer, e(), shown, at).left(PanelLore.tr("faction.squads")).build());
         }
         inv.setItem(REPLACE, PanelCell.of(Items.WHITE_BANNER).name(PanelLore.tr("faction.replace"), ChatFormatting.AQUA)
                 .about(PanelLore.tr("faction.help.replace")).left(PanelLore.tr("faction.replace")).build());
@@ -115,7 +112,8 @@ final class FactionEditor extends PanelEditor<Edit> {
     }
 
     @Override protected PanelClick.Kind contentKind(int slot) {
-        if (slot < PER_PAGE) return page * PER_PAGE + slot < e().template().squads().size() ? PanelClick.Kind.ENTRY : null;
+        int i = PanelClick.index(slot);
+        if (i >= 0 && i < PER_PAGE) return page * PER_PAGE + i < e().template().squads().size() ? PanelClick.Kind.ENTRY : null;
         if (slot == REPLACE) return PanelClick.Kind.ENTRY;
         if (slot == LEADER_KIT && structural()) return PanelClick.Kind.EDITABLE;
         if (slot == SKILLS && structural()) return PanelClick.Kind.ENTRY;
@@ -123,8 +121,9 @@ final class FactionEditor extends PanelEditor<Edit> {
     }
 
     @Override protected boolean onContent(int slot, PanelClick.Click c) {
-        if (slot < PER_PAGE) {
-            FactionSquadPage.open(viewer, child(), page * PER_PAGE + slot);
+        int i = PanelClick.index(slot);
+        if (i >= 0 && i < PER_PAGE) {
+            FactionSquadPage.open(viewer, child(), page * PER_PAGE + i);
             return true;
         }
         if (slot == REPLACE) {
@@ -188,8 +187,14 @@ final class FactionEditor extends PanelEditor<Edit> {
         return null;
     }
 
-    static FactionDefs.Era era(Edit e, int squad) {
-        return FactionDefs.era(e.template().army(), squad(e, squad).era());
+    /** 这一队召唤时用的领袖（队没写为军队第一位） */
+    static FactionDefs.Leader preset(Edit e, int squad) {
+        return FactionDefs.leader(e.template().army(), squad(e, squad).preset());
+    }
+
+    /** 兵种行：非首领、不占账号、Bot 是内置兵种 */
+    static boolean troopRow(Position raw) {
+        return !raw.leads() && raw.aux() == null && raw.bot().startsWith("preset:troop:");
     }
 
     /** 覆盖后的这一行；人数为 0 或被移除时为 null */
@@ -203,16 +208,15 @@ final class FactionEditor extends PanelEditor<Edit> {
         var patch = e.row(squad, raw.id());
         if (patch != null && patch.get("bot") instanceof JsonPrimitive bot) return bot.getAsString();
         var eff = effective(shown, squad, raw.id());
-        return Positions.ref(eff != null ? eff : raw, era(e, squad));
+        return eff != null ? eff.bot() : raw.bot();
     }
 
     static Component source(Edit e, FactionTemplate shown, int squad, Position raw) {
         var patch = e.row(squad, raw.id());
         if (patch != null && patch.has("bot")) return PanelLore.tr("position.patched");
-        if (raw.value().bot() != null) return PanelLore.tr("position.explicit");
         var eff = effective(shown, squad, raw.id());
         if (eff == null && (patch == null || !patch.has("count"))) return PanelLore.tr("position.removed");
-        return PanelLore.tr(eff != null && eff.value().bot() != null ? "position.replaced" : "position.default");
+        return PanelLore.tr(eff != null && !eff.bot().equals(raw.bot()) ? "position.replaced" : "position.explicit");
     }
 
     static int count(FactionTemplate shown, int squad, String id) {
@@ -223,21 +227,12 @@ final class FactionEditor extends PanelEditor<Edit> {
     static Component treatment(Edit e, int squad, Position raw) {
         if (raw.leads()) return PanelLore.tr("faction.leader");
         if (raw.aux() != null) return PanelLore.tr("position.aux");
-        if (raw.troop() == null) return PanelLore.tr("position.empty");
-        return troop(Position.Troop.parse(era(e, squad).faction(), raw.troop()));
-    }
-
-    static Component troop(Position.Troop key) {
-        var rank = NullArmy.Rank.byKey(key.faction(), key.rank());
-        return Component.literal(FactionDefs.name(key.faction()) + "/" + (rank == null ? key.rank() : rank.label));
+        if (!troopRow(raw)) return PanelLore.tr("position.member");
+        return Component.literal(io.github.noncontextual.playerecho.army.Squad.familyLabel(io.github.noncontextual.playerecho.army.Squad.family(raw.bot())));
     }
 
     static ItemStack rowIcon(ServerPlayer viewer, Edit e, FactionTemplate shown, int squad, Position raw) {
-        if (raw.troop() != null && raw.value().bot() == null) {
-            var era = era(e, squad);
-            var key = Position.Troop.parse(era.faction(), raw.troop());
-            return Kits.unitIcon(viewer.level().getServer(), key.rank(), Positions.period(raw, era));
-        }
+        if (troopRow(raw)) return io.github.noncontextual.playerecho.army.PresetCatalog.unitIcon(viewer.level().getServer(), ref(e, shown, squad, raw));
         return FactionTemplateCards.botIcon(viewer, ref(e, shown, squad, raw));
     }
 
@@ -264,12 +259,12 @@ final class FactionEditor extends PanelEditor<Edit> {
                 .name(FactionTemplateCards.botName(viewer, ref(e, shown, squad, raw)), ChatFormatting.AQUA)
                 .kv(PanelLore.tr("position.id"), Component.literal(raw.id()), PanelCell.Tone.VALUE)
                 .kv(PanelLore.tr("position.treatment"), treatment(e, squad, raw), PanelCell.Tone.VALUE)
-                .kv(PanelLore.tr("position.bot"), Component.literal(java.util.Objects.requireNonNullElse(ref(e, shown, squad, raw), "—")), PanelCell.Tone.VALUE)
+                .kv(PanelLore.tr("position.bot"), Component.literal(FactionTemplateCards.botName(viewer, ref(e, shown, squad, raw))), PanelCell.Tone.VALUE)
                 .kv(PanelLore.tr("position.source"), source(e, shown, squad, raw), PanelCell.Tone.VALUE)
                 .kv(PanelLore.tr("position.count"), Component.literal(Integer.toString(n)), PanelCell.Tone.count(n))
                 .kv(PanelLore.tr("position.arrival"), s.entrances().containsKey(raw.id()) ? mode(s.arrival(raw).mode())
                         : PanelLore.tr("position.inherit"), PanelCell.Tone.VALUE)
-                .about(PanelLore.tr(raw.value().reserve() ? "position.reserve" : "position.main"));
+                .about(PanelLore.tr(raw.reserve() > 0 ? "position.reserve" : "position.main"));
         if (n == 0) cell.about(PanelLore.tr("position.hidden"));
         return cell;
     }
@@ -279,11 +274,11 @@ final class FactionEditor extends PanelEditor<Edit> {
         var effective = shown.squads().get(squad);
         int main = 0, reserve = 0;
         for (var row : effective.positions()) {
-            if (row.value().reserve()) reserve += row.count();
-            else main += row.count();
+            reserve += row.reserve();
+            main += row.field();
         }
         var leader = s.commander();
-        String era = s.era() == null ? null : era(e, squad).label();
+        String era = s.preset() == null ? null : preset(e, squad).label();
         return PanelCell.of(leader == null ? new ItemStack(Items.WHITE_BANNER) : FactionTemplateCards.botIcon(viewer, ref(e, shown, squad, leader)))
                 .display().hideTooltipParts().name(PanelLore.tr("faction.squad", squad + 1), ChatFormatting.AQUA)
                 .kv(PanelLore.tr("faction.leader"), leader == null ? PanelLore.tr("position.none")
@@ -320,7 +315,7 @@ final class FactionEditor extends PanelEditor<Edit> {
         var modes = new java.util.LinkedHashMap<>(s.entrances());
         modes.values().removeIf(m -> m.mode() == FactionTemplate.Mode.WITH_LEADER);
         var entrance = s.entrance().mode() == FactionTemplate.Mode.WITH_LEADER ? FactionTemplateLoader.entrance(FactionTemplate.Mode.INSTANT) : s.entrance();
-        return new FactionTemplate.Squad(s.era(), s.positions(), entrance, modes, s.after());
+        return new FactionTemplate.Squad(s.preset(), s.positions(), entrance, modes, s.after());
     }
 
     /** 本队第一个没用过的 p1、p2… */

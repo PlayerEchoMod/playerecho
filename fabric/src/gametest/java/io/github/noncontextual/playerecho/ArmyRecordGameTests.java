@@ -1,8 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.SupplyJobs;
@@ -17,7 +21,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * 兵记下自己的军队（design/army_model.md §4.4、S1.1）：登记生成的那一刻定下，之后召唤者当不当首领都不变；补给记录带着军队。
  * 对照：同一状态下按召唤者算（LeaderArmy.forOwner）给出的是 NULL 军——改之前兵在上线时就是这样被算进 NULL 军的。
- * 同一个场景里顺带两件：信物状态一张表（S1.2 的 heldArmies）；时期跟军队走（S1.3）——NULL 军是 JamatoP 时期时，另一支军队的兵按自己军队的时期
+ * 同一个场景里顺带两件：信物状态一张表（S1.2 的 heldArmies）；领袖（rc.4 的时期，ontology §1.1）跟军队走——NULL 军领袖是 JamatoP 时，另一支军队仍是自己的领袖。
+ * 时期取消后兵种行不再按时期取默认 Bot（ontology §7），两名兵各用显式 Bot；出生时冻结，之后换领袖不重抽（ontology §1.2）
  */
 public class ArmyRecordGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_army_record", structure = "fakesoldiers-gametest:arena", maxTicks = 600)
@@ -26,9 +31,9 @@ public class ArmyRecordGameTests {
         String[] names = new String[2];
         String other = "gt_rec_b", id = "gt_rec";
         var root = WorldState.root();
-        var oldEra = root.has(LeaderArmy.ERA_KEY) ? root.get(LeaderArmy.ERA_KEY).deepCopy() : null;
+        var oldEra = root.has(LeaderArmy.PRESET_KEY) ? root.get(LeaderArmy.PRESET_KEY).deepCopy() : null;
         Runnable end = () -> {
-            if (oldEra == null) root.remove(LeaderArmy.ERA_KEY); else root.add(LeaderArmy.ERA_KEY, oldEra);
+            if (oldEra == null) root.remove(LeaderArmy.PRESET_KEY); else root.add(LeaderArmy.PRESET_KEY, oldEra);
             end(ctx, names, other, id);
         };
         LeaderPanelGameTests.run(ctx, "gt_rec_a", (leaderA, tick) -> {
@@ -56,15 +61,15 @@ public class ArmyRecordGameTests {
                 if (phase[0] == 2) {
                     if (tick - at[0] < 5) return false;
                     ctx.assertTrue(leaderB.getUUID().equals(b.leader) && LeaderArmy.forOwner(leaderB.getUUID()) == b, "fixture: B leads the second army: " + b.leader);
-                    // NULL 军切到 JamatoP 时期；第二支军队没定过时期，是缺省的第一个时期
-                    root.addProperty(LeaderArmy.ERA_KEY, "jamato");
-                    ctx.assertTrue(a.era().id().equals("jamato") && b.era().id().equals("spoke"), "fixture: the two armies are in different eras: " + a.era().id() + " / " + b.era().id());
-                    ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(14.5, 1, 20.5)), 0,
-                            NullArmy.Rank.SOLDIER, leaderA.getUUID(), false, 4), "army A soldier");
-                    names[0] = NullArmy.lastSpawned;
+                    // NULL 军换成 JamatoP；第二支军队没定过领袖，是军队文件里的第一位
+                    root.addProperty(LeaderArmy.PRESET_KEY, "jamatop");
+                    ctx.assertTrue(a.preset().id().equals("jamatop") && b.preset().id().equals("spokeishere"), "fixture: the two armies have different leaders: " + a.preset().id() + " / " + b.preset().id());
+                    ctx.assertTrue(BotSpawning.spawn(server.createCommandSourceStack().withSuppressedOutput(), world, ctx.absoluteVec(new Vec3(14.5, 1, 20.5)), 0,
+                            "preset:troop:null_soldier.jamato", leaderA.getUUID(), null, false, 4, LeaderArmy.forOwner(leaderA.getUUID())), "army A soldier");
+                    names[0] = BotSpawning.lastSpawned;
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(26.5, 1, 20.5)), 0,
-                            NullArmy.Rank.SOLDIER, leaderB.getUUID(), false, 4), "army B soldier");
-                    names[1] = NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER, leaderB.getUUID(), false, 4), "army B soldier");
+                    names[1] = BotSpawning.lastSpawned;
                     // 登记之后、上线之前：B 交出信物，这支军队的首领和上一任首领都清掉。之后按召唤者再也找不回这支军队
                     leaderB.getInventory().clearContent();
                     b.leader = null;
@@ -97,9 +102,9 @@ public class ArmyRecordGameTests {
                 JsonObject nul = new JsonObject();
                 SupplyJobs.identity(nul, ua, names[0]);
                 ctx.assertTrue(NullArmy.supplyArmy(JsonParser.parseString(nul.toString()).getAsJsonObject()) == a, "control: a NULL-army soldier's record reads back as the NULL army");
-                ctx.assertTrue(ub.rank.name().equals(SupplyJobs.text(read, "rank"))
-                        && SupplyJobs.specJson(ub.spec).get("placement").equals(read.getAsJsonObject("spec").get("placement")),
-                        "the supply snapshot preserves the actual rank, Bot, partition and treatment");
+                // 兵种表已删，记录里不再有 rank：兵是谁只看 spec 里的 Bot 与位置（ontology §1.2）
+                ctx.assertTrue(SupplyJobs.specJson(ub.spec).equals(read.getAsJsonObject("spec")) && !read.has("rank"),
+                        "the supply snapshot preserves the actual Bot, partition and position: " + read.getAsJsonObject("spec"));
                 read.addProperty("army", "gt_rec_gone");
                 boolean refused = false;
                 try {
@@ -108,26 +113,27 @@ public class ArmyRecordGameTests {
                     refused = true;
                 }
                 ctx.assertTrue(refused, "a record naming an army that no longer exists is not handed to another army");
-                // S1.3：两军各按登记时的时期取默认 Bot，之后换期不重抽。
+                // 各兵按自己的 Bot 出生，之后换领袖不重抽
                 ctx.assertTrue(ua.spec.placement().troop() && ub.spec.placement().troop()
-                        && ua.rank.key.equals("soldier") && ub.rank.key.equals("soldier")
-                        && "preset:null:soldier.jamato".equals(ua.spec.bot()) && "preset:null:soldier".equals(ub.spec.bot()),
-                        "the two registrations freeze different soldier defaults");
+                        && TroopFixture.of(ua).key.equals("soldier") && TroopFixture.of(ub).key.equals("soldier")
+                        && "preset:troop:null_soldier.jamato".equals(ua.spec.bot()) && "preset:troop:null_soldier.spoke".equals(ub.spec.bot()),
+                        "each registration freezes its own explicit soldier Bot");
                 double fa = ua.habits.profile().num("idle.fidgetScale", -1), fb = ub.habits.profile().num("idle.fidgetScale", -1);
-                ctx.assertTrue(fb == 1, "the second army's soldier was drawn in its own army's era (spoke), not the NULL army's: fidget scale " + fb);
-                ctx.assertTrue(fa == 0.1, "control: the NULL-army soldier registered in the same tick was drawn in JamatoP: fidget scale " + fa);
-                ctx.assertTrue("null:soldier".equals(ub.spec.kit()) && "null:soldier.jamato".equals(ua.spec.kit()),
+                ctx.assertTrue(fb == 1, "the second army's soldier was drawn with its own Bot's style (spoke): fidget scale " + fb);
+                ctx.assertTrue(fa == 0.1, "control: the NULL-army soldier registered in the same tick was drawn with the jamato Bot's style: fidget scale " + fa);
+                ctx.assertTrue("troop:null_soldier.spoke".equals(ub.spec.kit()) && "troop:null_soldier.jamato".equals(ua.spec.kit()),
                         "each soldier received the equipment of its selected Bot");
-                ctx.assertTrue(NullArmy.Rank.inEra(NullArmy.Rank.WRAITH, b.era()) && !NullArmy.Rank.inEra(NullArmy.Rank.WRAITH, a.era()) && !NullArmy.Rank.inEra(NullArmy.Rank.WRAITH, LeaderArmy.nullEra()),
-                        "an era's roster is asked of the army; without an army in hand the answer is the NULL army's");
-                ctx.assertTrue(b.setEra("jamato") && !b.setEra("jamato") && b.era().id().equals("jamato"), "the second army changes era by itself");
+                ctx.assertTrue(TroopFixture.inEra(TroopFixture.WRAITH, b.preset()) && !TroopFixture.inEra(TroopFixture.WRAITH, a.preset()) && !TroopFixture.inEra(TroopFixture.WRAITH, LeaderArmy.nullPreset()),
+                        "a leader's squads are asked of the army; without an army in hand the answer is the NULL army's");
+                ctx.assertTrue(b.setPreset("jamatop") && !b.setPreset("jamatop") && b.preset().id().equals("jamatop"), "the second army changes its leader by itself");
                 var savedArmy = root.getAsJsonObject(LeaderArmy.KEY).getAsJsonObject(id);
-                ctx.assertTrue(savedArmy.get("era").getAsString().equals("jamato") && root.get(LeaderArmy.ERA_KEY).getAsString().equals("jamato")
-                        && !root.getAsJsonObject(LeaderArmy.KEY).getAsJsonObject("null").has("era"), "its era is saved on its own record; the NULL army's stays at the existing root key");
-                root.addProperty(LeaderArmy.ERA_KEY, "spoke");
-                ctx.assertTrue(b.era().id().equals("jamato") && a.era().id().equals("spoke") && NullArmy.unitRefusal(ua) == null && NullArmy.unitRefusal(ub) == null,
-                        "control: changing the NULL army's era does not change the second army's");
-                ctx.assertTrue("preset:null:soldier".equals(ub.spec.bot()) && ub.habits.profile().num("idle.fidgetScale", -1) == 1, "a soldier already in the field keeps the profile it was drawn with");
+                ctx.assertTrue(savedArmy.has("preset") && savedArmy.get("preset").getAsString().equals("jamatop") && root.get(LeaderArmy.PRESET_KEY).getAsString().equals("jamatop")
+                        && !(root.getAsJsonObject(LeaderArmy.KEY).get("null") instanceof JsonObject n && n.has("preset")),
+                        "its leader is saved on its own record; the NULL army's stays at the root key: " + savedArmy);
+                root.addProperty(LeaderArmy.PRESET_KEY, "spokeishere");
+                ctx.assertTrue(b.preset().id().equals("jamatop") && a.preset().id().equals("spokeishere") && NullArmy.unitRefusal(ua) == null && NullArmy.unitRefusal(ub) == null,
+                        "control: changing the NULL army's leader does not change the second army's");
+                ctx.assertTrue("preset:troop:null_soldier.spoke".equals(ub.spec.bot()) && ub.habits.profile().num("idle.fidgetScale", -1) == 1, "a soldier already in the field keeps the profile it was drawn with");
                 // 信物状态一张表（S1.2）：一名玩家身上的有效信物各指挥哪支军队，按背包格的顺序；作废的和普通图腾不算。同一 tick 内放上再拿走，军队看不到
                 var inv = leaderA.getInventory();
                 var nullToken = inv.getItem(0).copy();
@@ -161,7 +167,7 @@ public class ArmyRecordGameTests {
     /** 夹具的收尾只管 NULL 军的编队：第二支军队的兵在这里送走，再把那支军队从表里拿掉 */
     private static void end(GameTestHelper ctx, String[] names, String other, String id) {
         var server = ctx.getLevel().getServer();
-        NullArmy.dismissWhere(server, q -> {
+        Dismissal.dismissWhere(server, q -> {
             String n = q.getName().getString().toLowerCase(java.util.Locale.ROOT);
             return n.equals(names[0]) || n.equals(names[1]);
         });

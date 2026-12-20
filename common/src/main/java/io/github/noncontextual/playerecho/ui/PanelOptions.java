@@ -8,7 +8,7 @@ import net.minecraft.world.entity.player.Inventory;
 
 /**
  * pecho_ui_1214 §1.1 简单选项表（6 行）：0–44 每格一个选项（实物或纸、选项名、值、「✓ 已选」），L 回填并回发起格、R 无效；
- * 45 返回不改原值，48–50 翻页，52 说明。options 每次调用都给新格（重画、复验都会再取）。
+ * 45 返回不改原值，48–50 翻页，53 说明。options 每次调用都给新格（重画、复验都会再取）。
  */
 public final class PanelOptions extends PanelList<PanelOptions.Option> {
     /** key = 选项身份（复验用），cell 不写点法，pick = 回填草稿并重开发起页 */
@@ -56,8 +56,6 @@ public final class PanelOptions extends PanelList<PanelOptions.Option> {
     @Override protected void choose(Option o) { o.pick().run(); }
 
     @Override protected boolean viewable() { return false; }
-
-    @Override protected Corner corner() { return Corner.BACK; }
 
     @Override protected List<Component> help() { return help; }
 }

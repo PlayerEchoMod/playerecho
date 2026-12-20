@@ -1,0 +1,363 @@
+{
+  "format": "1.0.0",
+  "shared": true,
+  "settings": {
+    "ux": {
+      "difficulty": "perfect",
+      "repertoire": "canon",
+      "mspt": {
+        "enabled": false,
+        "high": 45.0,
+        "low": 35.0,
+        "seconds": 5
+      }
+    },
+    "unitCap": 700,
+    "deathSound": true,
+    "leaderOrders": {
+      "null": {
+        "terrain": false,
+        "blockPreference": "end_stone"
+      },
+      "cinder": {
+        "terrain": true,
+        "blockPreference": "end_stone"
+      },
+      "law": {
+        "terrain": true,
+        "blockPreference": "end_stone"
+      },
+      "mafia": {
+        "terrain": true,
+        "blockPreference": "end_stone"
+      },
+      "nether": {
+        "terrain": true,
+        "blockPreference": "end_stone"
+      },
+      "dev:00000000-0000-4000-8000-000000000001": {
+        "terrain": true,
+        "blockPreference": "end_stone"
+      },
+      "sub:00000000-0000-4000-8000-000000000001/jamatop/1": {
+        "terrain": true,
+        "blockPreference": "end_stone"
+      }
+    },
+    "strikeSettings": {
+      "00000000-0000-4000-8000-000000000001": {
+        "kind": "CROSSHAIR",
+        "targetPlayer": null,
+        "targetName": null,
+        "shape": "square",
+        "gates": 1,
+        "layers": 1,
+        "interval": 1,
+        "placement": "SURFACE",
+        "density": "NORMAL",
+        "hoverHeight": "LOW",
+        "closeOrder": "ALL",
+        "closeInterval": 4,
+        "deploy": "SURGE",
+        "deployWave": 1,
+        "deployGap": 20,
+        "transport": "GATE",
+        "gateDelivery": {
+          "deploy": "SURGE",
+          "wave": 1,
+          "gap": 20
+        },
+        "pearlDelivery": {
+          "deploy": "SURGE",
+          "wave": 1,
+          "gap": 20
+        },
+        "fillScope": -1,
+        "ceremonySquads": "all",
+        "actionSquads": "all"
+      },
+      "00000000-0000-4000-8000-000000000029": {
+        "kind": "SELF",
+        "targetPlayer": null,
+        "targetName": null,
+        "shape": "circle",
+        "gates": 128,
+        "layers": 1,
+        "interval": 1,
+        "placement": "SURFACE",
+        "density": null,
+        "hoverHeight": null,
+        "closeOrder": null,
+        "closeInterval": null,
+        "deploy": "BATCH",
+        "deployWave": 1,
+        "deployGap": 20,
+        "transport": "PEARL",
+        "gateDelivery": {
+          "deploy": "BATCH",
+          "wave": 1,
+          "gap": 20
+        },
+        "pearlDelivery": {
+          "deploy": "BATCH",
+          "wave": 1,
+          "gap": 20
+        },
+        "fillScope": -1,
+        "ceremonySquads": null,
+        "actionSquads": null
+      }
+    },
+    "panelPresets": {
+      "00000000-0000-4000-8000-000000000001": {
+        "null": {
+          "generation": {
+            "1": {
+              "positions": [
+                {
+                  "id": "preset:troop:null_soldier.spoke",
+                  "bot": "preset:troop:null_soldier.spoke",
+                  "count": 20
+                },
+                {
+                  "id": "preset:troop:null_general.spoke",
+                  "bot": "preset:troop:null_general.spoke",
+                  "count": 3
+                },
+                {
+                  "id": "preset:troop:null_commander.spoke",
+                  "bot": "preset:troop:null_commander.spoke",
+                  "count": 3
+                },
+                {
+                  "id": "preset:troop:null_wraith.spoke",
+                  "bot": "preset:troop:null_wraith.spoke",
+                  "count": 3
+                },
+                {
+                  "id": "preset:troop:null_wraith_spear.spoke",
+                  "bot": "preset:troop:null_wraith_spear.spoke",
+                  "count": 3
+                },
+                {
+                  "id": "preset:troop:null_wraith_cart.spoke",
+                  "bot": "preset:troop:null_wraith_cart.spoke",
+                  "count": 3
+                },
+                {
+                  "id": "slicee",
+                  "bot": "preset:person:slicee.null",
+                  "count": 1
+                },
+                {
+                  "id": "underscore",
+                  "bot": "preset:person:underscore.null",
+                  "count": 1
+                }
+              ],
+              "botTemplates": []
+            },
+            "2": {
+              "positions": [
+                {
+                  "id": "preset:troop:null_wraith_cart.spoke",
+                  "bot": "preset:troop:null_wraith_cart.spoke",
+                  "count": 3
+                }
+              ],
+              "botTemplates": []
+            },
+            "9": {
+              "positions": [],
+              "botTemplates": []
+            },
+            "8": {
+              "positions": [],
+              "botTemplates": []
+            },
+            "7": {
+              "positions": [],
+              "botTemplates": []
+            },
+            "6": {
+              "positions": [],
+              "botTemplates": []
+            },
+            "5": {
+              "positions": [
+                {
+                  "id": "preset:troop:null_wraith_cart.spoke",
+                  "bot": "preset:troop:null_wraith_cart.spoke",
+                  "count": 6
+                }
+              ],
+              "botTemplates": []
+            },
+            "3": {
+              "positions": [
+                {
+                  "id": "preset:troop:null_wraith.spoke",
+                  "bot": "preset:troop:null_wraith.spoke",
+                  "count": 2
+                },
+                {
+                  "id": "preset:troop:null_wraith_cart.spoke",
+                  "bot": "preset:troop:null_wraith_cart.spoke",
+                  "count": 6
+                },
+                {
+                  "id": "preset:troop:null_wraith_spear.spoke",
+                  "bot": "preset:troop:null_wraith_spear.spoke",
+                  "count": 2
+                }
+              ],
+              "botTemplates": []
+            },
+            "4": {
+              "positions": [
+                {
+                  "id": "preset:troop:null_wraith_cart.spoke",
+                  "bot": "preset:troop:null_wraith_cart.spoke",
+                  "count": 30
+                },
+                {
+                  "id": "slicee",
+                  "bot": "preset:person:slicee.null",
+                  "count": 1
+                },
+                {
+                  "id": "underscore",
+                  "bot": "preset:person:underscore.null",
+                  "count": 1
+                }
+              ],
+              "botTemplates": []
+            }
+          },
+          "ceremony": {
+            "1": {
+              "armor": "off"
+            },
+            "2": {
+              "armor": "on"
+            }
+          },
+          "cannon": {
+            "1": {
+              "pattern": "hemisphere",
+              "counts": {
+                "disc": 1400,
+                "hemisphere": 1296,
+                "multiround": 6250
+              },
+              "kind": "CROSSHAIR"
+            },
+            "2": {
+              "pattern": "multiround",
+              "counts": {
+                "disc": 1400,
+                "hemisphere": 1296,
+                "multiround": 6250
+              },
+              "kind": "CROSSHAIR"
+            }
+          },
+          "tnt": {
+            "1": {
+              "waves": 4,
+              "gap": 20,
+              "gates": 0,
+              "carts": 1,
+              "launch": 0.2,
+              "spread": 10,
+              "batch": 0
+            }
+          }
+        },
+        "law": {
+          "generation": {
+            "1": {
+              "positions": [
+                {
+                  "id": "preset:troop:law_lawman.lettuce",
+                  "bot": "preset:troop:law_lawman.lettuce",
+                  "count": 50
+                },
+                {
+                  "id": "preset:troop:law_elite.lettuce",
+                  "bot": "preset:troop:law_elite.lettuce",
+                  "count": 20
+                },
+                {
+                  "id": "preset:troop:law_elytramacer.lettuce",
+                  "bot": "preset:troop:law_elytramacer.lettuce",
+                  "count": 10
+                },
+                {
+                  "id": "Deputy_Ace",
+                  "bot": "preset:person:Deputy_Ace.law",
+                  "count": 1
+                },
+                {
+                  "id": "SargeLAW",
+                  "bot": "preset:person:SargeLAW.bot",
+                  "count": 1
+                },
+                {
+                  "id": "SargeRaxby",
+                  "bot": "preset:person:SargeRaxby.law",
+                  "count": 1
+                },
+                {
+                  "id": "the_Oroboros",
+                  "bot": "preset:person:the_Oroboros.law",
+                  "count": 1
+                },
+                {
+                  "id": "TheG0DofWar",
+                  "bot": "preset:person:TheG0DofWar.law",
+                  "count": 1
+                },
+                {
+                  "id": "Purpled",
+                  "bot": "preset:person:Purpled.law",
+                  "count": 1
+                },
+                {
+                  "id": "OrionCat",
+                  "bot": "preset:person:OrionCat.law",
+                  "count": 1
+                },
+                {
+                  "id": "Morr0w",
+                  "bot": "preset:person:Morr0w.law",
+                  "count": 1
+                }
+              ],
+              "botTemplates": []
+            }
+          }
+        },
+        "dev:00000000-0000-4000-8000-000000000001": {
+          "generation": {
+            "9": {
+              "positions": [
+                {
+                  "id": "preset:troop:null_wraith_cart.spoke",
+                  "bot": "preset:troop:null_wraith_cart.spoke",
+                  "count": 1
+                },
+                {
+                  "id": "preset:person:Jaden_MAN.farlands",
+                  "bot": "preset:person:Jaden_MAN.farlands",
+                  "count": 1
+                }
+              ],
+              "botTemplates": []
+            }
+          }
+        }
+      }
+    }
+  }
+}

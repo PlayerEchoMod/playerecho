@@ -7,10 +7,12 @@ import io.github.noncontextual.playerecho.deploy.GateWave;
 import io.github.noncontextual.playerecho.deploy.GlideCall;
 import io.github.noncontextual.playerecho.deploy.PearlDeployment;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.HoldSpot;
 import io.github.noncontextual.playerecho.unit.PortalFollow;
 import io.github.noncontextual.playerecho.unit.UnitMembership;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.move.NavGeometry;
+import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.unit.UnitOrders.Pt;
@@ -76,10 +78,10 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
 
     @Override public GateRules gateRules() { return GateRules.forFaction(faction); }
 
-    @Override public String tntRefusal() { return FactionDefs.Feature.TNT_MINECART.refusal(era()); }
+    @Override public String tntRefusal() { return token().refusal(Abilities.TNT_MINECART); }
 
     @Override public int stagedPending(java.util.Set<Integer> squads) {
-        return NullArmy.stagedPending(this, squads);
+        return StagedBots.stagedPending(this, squads);
     }
 
     @Override public int temporarySquadLimit() { return Squad.BOSS_SQUAD; }
@@ -125,7 +127,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     public List<String> standbyNames(List<io.github.noncontextual.playerecho.unit.Position> rows,
                                      Map<String, Integer> wanted, UUID owner) {
         var requests = new LinkedHashMap<String, Integer>();
-        for (var row : rows) if (row.value().reserve() && wanted.containsKey(row.id()))
+        for (var row : rows) if (row.reserveOnly() && wanted.containsKey(row.id()))
             requests.put(row.id(), wanted.get(row.id()));
         return claimHeld(requests, NullArmy.units().keySet(), (id, name) -> {
             var unit = NullArmy.units().get(name);
@@ -133,7 +135,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             var row = rows.stream().filter(p -> id.equals(p.id())).findFirst().orElseThrow();
             var seat = unit.spec.placement();
             return (seat.address() == null || seat.address().row().equals(id))
-                    && seat.matches(row, Positions.ref(row, era()), owner);
+                    && seat.matches(row, row.bot(), owner, true);
         });
     }
 
@@ -171,7 +173,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             if (entry.getValue() != squad) continue;
             String name = entry.getKey();
             BotUnit unit = NullArmy.units().get(name.toLowerCase(Locale.ROOT));
-            move(name, unit == null ? NullArmy.pendingPool(name) : Squad.homePool(name, unit.rank));
+            move(name, unit == null ? StagedBots.pendingPool(name) : Squad.homePool(name, unit.faction(), unit.spec.bot()));
         }
     }
 
@@ -234,9 +236,9 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
 
     /** generation_1206 G2.4：上级军 id，只有从属军有；落盘 */
     String parent;
-    private LeaderArmy root;
+    LeaderArmy root;
     private int rootEpoch = -1;
-    private static int epoch;
+    static int epoch;
     public static final int MAX_PARENT_DEPTH = 8;
 
     public void parent(String id) {
@@ -287,8 +289,8 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     /** 首领正在打的（stance_v3 §2「首领先打不算」）：首领最后一次打中它后 LEADER_TTL tick 内；与反击记录分开，不落盘，卸任时清空 */
     public static final int LEADER_TTL = 100;
     public final CounterTable leaderTargets = new CounterTable(LEADER_TTL);
-    /** 首要目标（stance_v3 §2）：编队号 → 玩家 UUID（只存非空的）；名字只作显示，随 primary 落盘 */
-    public final Map<Integer, java.util.Set<UUID>> primary = new java.util.TreeMap<>();
+    /** 军队主目标：点名、合法性、消失 */
+    public final PrimaryTarget primaryPick = new PrimaryTarget(this);
     public final Map<UUID, String> primaryNames = new LinkedHashMap<>();
     /** 领袖：当前带着有效信物的在线玩家（可空）；本次开服以来有过领袖、最后一次有领袖的 tick */
     public UUID leader;
@@ -309,8 +311,12 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
 
     /** gate_network_1210 §12.1 #2①：首领个人的进门目的地（null = 没设，进网络门随机出）；落盘 */
     public io.github.noncontextual.playerecho.deploy.GateRoute gateDest;
-    /** special_role_autoskills_1210：特殊角色在场时自动放的技能（RoleSkills 的 key），只存开着的；落盘，缺省全关 */
-    public final java.util.Set<String> roleSkills = new java.util.TreeSet<>();
+    /** 成员授权（ontology §5）：Abilities.grantKey(能力, Bot 键)，只存开着的；落盘，缺省全关 */
+    public final java.util.Set<String> grants = new java.util.TreeSet<>();
+    /** 真人首领自动化的维持在场数（ontology §9.4）：编制行 id → 人数，只存设过的行；落盘 */
+    public final Map<String, Integer> maintain = new java.util.LinkedHashMap<>();
+    /** 维持在场数套用自哪份召唤计划（面板上 Shift + 右键的那张领袖卡，FactionTemplate id）；null = 按军队当前领袖。落盘 */
+    public String maintainPlan;
 
     /** gate_network_1210 §12.1 #3：进网络门的是谁（GateNetwork.entrant） */
     public static io.github.noncontextual.playerecho.brain.control.route.GateAccess.Entrant gateEntrant(net.minecraft.world.entity.Entity e) {
@@ -318,7 +324,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         BotUnit u = BotUnit.directory.player(p);
         if (u != null) {
             LeaderArmy a = u.standalone() ? null : ofUnit(u);
-            return a != null && a.era().has(FactionDefs.Feature.NETHER_GATE) ? io.github.noncontextual.playerecho.brain.control.route.GateAccess.Entrant.GATE_BOT
+            return a != null && a.token().allows(Abilities.NETHER_GATE) ? io.github.noncontextual.playerecho.brain.control.route.GateAccess.Entrant.GATE_BOT
                     : io.github.noncontextual.playerecho.brain.control.route.GateAccess.Entrant.BOT;
         }
         for (LeaderArmy a : all()) if (p.getUUID().equals(a.leader)) return io.github.noncontextual.playerecho.brain.control.route.GateAccess.Entrant.LEADER;
@@ -338,6 +344,8 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     /** 按编队的地形破坏：编队号 → 允许 / 不允许，只存单独设过的（leaderOrders.<阵营>.squadTerrain）；编队解散 / 重组不清 */
     public final Map<Integer, Boolean> squadTerrain = new java.util.TreeMap<>();
     public static final String SQUAD_TERRAIN = SettingKey.SQUAD_TERRAIN.save;
+    /** 存档键：真人首领的维持在场数（ontology §9.4） */
+    public static final String MAINTAIN = "maintain", MAINTAIN_PLAN = "maintainPlan";
     /** 单项覆盖优先，未设项沿用编队或全军权限。 */
     public final Map<Integer, Boolean> squadDig = new java.util.TreeMap<>(), squadPlace = new java.util.TreeMap<>();
     public static final String SQUAD_DIG = SettingKey.SQUAD_DIG.save, SQUAD_PLACE = SettingKey.SQUAD_PLACE.save;
@@ -363,12 +371,12 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     /** 这名兵编队的装备（同 ceremonyFor 的认法；不在军队里为默认） */
     static Ceremony.Equip equipFor(String name) {
         String key = name.toLowerCase(Locale.ROOT);
-        LeaderArmy owner = owner(key);
+        LeaderArmy owner = LeaderArmyFile.owner(key);
         return owner == null ? Ceremony.Equip.DEFAULT : owner.equip(owner.members.get(key));
     }
 
     /**
-     * 首领给编队下仪态的先后（作者 11-08「隐身期间脱甲空手不也是仪态层吗？」）：每下一次（面板 / 命令，经 LeaderDispatcher.ceremony）全局序号 +1、记到那些编队上；
+     * 首领给编队下仪态的先后（作者 11-08「隐身期间脱甲空手不也是仪态层吗？」）：每下一次（面板 / 命令，经 PostureCommands.ceremony）全局序号 +1、记到那些编队上；
      * 隐身投送那一层（BotUnit.stealthStance）出发后它的编队记上更新的号 = 首领下了新仪态，那一层让位。不落盘（那一层本身也不落盘）
      */
     private static long postureSeq;
@@ -380,13 +388,13 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
 
     void postureApplied(SquadScope scope) {
         long seq = ++postureSeq;
-        for (int n : LeaderDispatcher.squadSet(faction, scope)) postureSet[n] = seq;
+        for (int n : SquadSelectors.squadSet(faction, scope)) postureSet[n] = seq;
     }
 
     /** 这名兵编队最近一次被下仪态的序号（同 equipFor 的认法；不在军队里为 0） */
     static long postureSetFor(String name) {
         String key = name.toLowerCase(Locale.ROOT);
-        LeaderArmy owner = owner(key);
+        LeaderArmy owner = LeaderArmyFile.owner(key);
         Integer n = owner == null ? null : owner.members.get(key);
         return n == null || n < 0 || n >= Squad.COUNT ? 0 : owner.postureSet[n];
     }
@@ -415,14 +423,14 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
 
     /** 这名兵待做的强制动作；没有为 null */
     public static ForcedOrder forcedFor(String name) {
-        LeaderArmy owner = owner(name.toLowerCase(Locale.ROOT));
+        LeaderArmy owner = LeaderArmyFile.owner(name.toLowerCase(Locale.ROOT));
         return owner == null ? null : owner.forced.get(name.toLowerCase(Locale.ROOT));
     }
 
     /** 兵做完了这一单（id 对得上才删，期间又派了新的一单不删） */
     public static void forcedDone(String name, long id) {
         String key = name.toLowerCase(Locale.ROOT);
-        LeaderArmy owner = owner(key);
+        LeaderArmy owner = LeaderArmyFile.owner(key);
         if (owner != null && owner.forced.get(key) != null && owner.forced.get(key).id() == id) owner.forced.remove(key);
     }
 
@@ -459,11 +467,23 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     public final Map<UUID, String> enemyPlayerNames = new LinkedHashMap<>();
     public final java.util.Set<String> placed = new java.util.LinkedHashSet<>();
 
-    private static final Map<String, LeaderArmy> ARMIES = new LinkedHashMap<>();
+    static final Map<String, LeaderArmy> ARMIES = new LinkedHashMap<>();
 
     private LeaderArmy(String faction) {
         this.faction = faction;
         for (int i = 0; i < Squad.COUNT; i++) squads[i] = new Squad(i, faction);
+        seedEnemies();
+    }
+
+    /** 军队文件的 enemies（protocols_1217 §3）是新建军队的敌人表初值；之后由领袖设置改、随存档走（读档覆盖） */
+    private void seedEnemies() {
+        if (!(ContentRegistry.get().configuredFaction(faction).get("enemies") instanceof JsonObject e)) return;
+        for (String team : FactionDefs.strings(e, "teams")) enemyTeams.put(team, Hostility.Level.ENEMY);
+        activeTargets.addAll(FactionDefs.strings(e, "mobs"));
+        String preset = io.github.noncontextual.playerecho.kits.KitIds.PRESET;
+        for (String other : FactionDefs.strings(e, "factions")) hostile.add(other.startsWith(preset) ? other.substring(preset.length()) : other);
+        // 构造时还不在 ARMIES 里，hostileChanged 数不到自己
+        if (!hostile.isEmpty()) ArmyHostility.anyHostile = true;
     }
 
     /** 第一次建立编队状态（存档里还没有）时 28 个编队都是出兵默认；之后不再重置（§2.1） */
@@ -481,18 +501,18 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         if (existing != null) return existing;
         LeaderArmy army = of(id);
         for (LeaderArmy other : all()) {
-            if (other != army && FactionDefs.personalArmy(other.faction)) army.declareHostile(other.faction);
+            if (other != army && FactionDefs.personalArmy(other.faction)) army.hostility.declareHostile(other.faction);
         }
         WorldState.markDirty();
         return army;
     }
 
-    /** NULL 军的时期在盘上的键（playerecho.json 根键，存档格式不改）；读写只经 LeaderArmy.era / setEra */
-    public static final String ERA_KEY = "nullEra";
+    /** NULL 军用哪位领袖的信物在盘上的键（playerecho.json 根键）；读写只经 LeaderArmy.preset / setPreset */
+    public static final String PRESET_KEY = "nullPreset";
 
-    /** design/army_model.md §1、S1.3 */
-    public static FactionDefs.Era nullEra() {
-        return LeaderArmy.nul().era();
+    /** NULL 军此刻的领袖（信物来源） */
+    public static FactionDefs.Leader nullPreset() {
+        return LeaderArmy.nul().preset();
     }
 
     public static final String ROOT_KEYED = io.github.noncontextual.playerecho.brain.data.ContentRegistry.NULL;
@@ -501,44 +521,55 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         return of(ROOT_KEYED);
     }
 
-    /** 存下来的时期 id（ROOT_KEYED 以外的军队；落盘 leaderOrders.&lt;id&gt;.era）；null = 还没定过，取阵营文件里的第一个时期 */
-    private String era;
-    private ArmySkills represented;
+    /** 存下来的领袖 id（ROOT_KEYED 以外的军队；落盘 leaderOrders.&lt;id&gt;.preset）；null = 还没定过，取军队文件里的第一位领袖 */
+    String preset;
+    Abilities.Grant represented;
 
-    public void represent(ArmySkills skills) {
-        if (java.util.Objects.equals(represented, skills)) return;
-        represented = skills;
+    public void represent(Abilities.Grant grant) {
+        if (java.util.Objects.equals(represented, grant)) return;
+        represented = grant;
         WorldState.markDirty();
     }
 
-    FactionDefs.Era skillEra() {
-        return represented == null ? era() : FactionDefs.era(represented.source(), represented.period());
+    FactionDefs.Leader skillLeader() {
+        return represented == null ? preset() : FactionDefs.leader(represented.source(), represented.preset());
     }
 
-    public boolean allowsSkill(String key) {
-        if (represented != null) return represented.allows(key);
-        return switch (key) {
-            case "tntMinecart" -> era().has(FactionDefs.Feature.TNT_MINECART);
-            case "mobOrbital" -> era().has(FactionDefs.Feature.MOB_ORBITAL);
-            default -> FactionDefs.ability(faction, key);
-        };
+    /** 这支军队的有效信物开着哪些能力（ontology §5）；时期 features 在第 4 步迁走前仍是来源之一 */
+    public Abilities.Token token() {
+        return Abilities.token(faction, preset(), represented);
     }
 
-    public static boolean declaresSkill(String faction, String key) {
+    static JsonObject saveGrant(Abilities.Grant g) {
+        var obj = new JsonObject();
+        obj.addProperty("source", g.source());
+        if (g.preset() != null) obj.addProperty("preset", g.preset());
+        var skills = new JsonArray();
+        for (String key : Abilities.SELECTABLE) if (g.selected().contains(key)) skills.add(key);
+        obj.add("skills", skills);
+        return obj;
+    }
+
+    static Abilities.Grant readGrant(JsonObject obj) {
+        var keys = new java.util.HashSet<String>();
+        if (obj.get("skills") instanceof JsonArray a)
+            for (var e : a) if (e.isJsonPrimitive() && Abilities.SELECTABLE.contains(e.getAsString())) keys.add(e.getAsString());
+        String source = obj.get("source").getAsString();
+        String preset = obj.has("preset") ? obj.get("preset").getAsString() : null;
+        return new Abilities.Grant(source, preset, keys);
+    }
+
+    /** 面板出不出这一格：自建 / 模板指定了信物能力的军队按信物，否则按阵营菜单 */
+    public static boolean offers(String faction, String id) {
         var army = byId(faction);
-        if (army != null && army.represented != null) return army.allowsSkill(key);
-        return switch (key) {
-            case "tntMinecart" -> FactionDefs.declares(faction, FactionDefs.Feature.TNT_MINECART);
-            case "mobOrbital" -> FactionDefs.declares(faction, FactionDefs.Feature.MOB_ORBITAL);
-            default -> FactionDefs.ability(faction, key);
-        };
+        return army != null && army.represented != null ? army.token().allows(id) : Abilities.offered(faction, id);
     }
 
     /** faction_templates §统一自动化 5：技能冷却记在军队上，手动与自动共用（本次开服有效，不落盘） */
     private final java.util.Map<String, Integer> skillReadyAt = new java.util.HashMap<>();
 
     public boolean skillReady(String skill, int now) {
-        if (ArmySkills.OPTIONS.contains(skill) && !allowsSkill(skill)) return false;
+        if (skill.equals(Abilities.recipeAbility(skill)) && !token().allows(skill)) return false;
         return now >= skillReadyAt.getOrDefault(skill, Integer.MIN_VALUE);
     }
 
@@ -551,46 +582,44 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         skillReadyAt.clear();
     }
 
-    private String savedEra() {
-        if (!ROOT_KEYED.equals(faction)) return era;
-        return WorldState.root().get(LeaderArmy.ERA_KEY) instanceof com.google.gson.JsonPrimitive p && p.isString() ? p.getAsString() : null;
+    private String savedPreset() {
+        if (!ROOT_KEYED.equals(faction)) return preset;
+        return WorldState.root().get(PRESET_KEY) instanceof com.google.gson.JsonPrimitive p && p.isString() ? p.getAsString() : null;
     }
 
     /**
-     * 这支军队现在的时期（作者 11-15：时期是军队的属性，不是世界的开关；design/army_model.md §1、S1.3）：
-     * 决定能出哪些兵种 / 人物 / 手段、领哪套 kit、哪一层偏好。每次现读存下来的 id，不缓存
+     * 这支军队此刻用哪位领袖的信物（ontology §1.1、§7；取代旧的时期）：决定信物开哪些能力。每次现读存下来的 id，不缓存
      */
-    public FactionDefs.Era era() {
-        var base = FactionDefs.era(faction, savedEra());
-        return represented == null ? base : represented.apply(base);
+    public FactionDefs.Leader preset() {
+        return FactionDefs.leader(faction, savedPreset());
     }
 
-    /** 改时期并落盘；本来就是这个时期（且存过）返回 false，什么都不做 */
-    public boolean setEra(String id) {
-        if (savedEra() != null && id.equals(era().id())) return false;
-        if (ROOT_KEYED.equals(faction)) WorldState.root().addProperty(LeaderArmy.ERA_KEY, id);
-        else era = id;
+    /** 改领袖并落盘；本来就是这一位（且存过）返回 false，什么都不做 */
+    public boolean setPreset(String id) {
+        if (savedPreset() != null && id.equals(preset().id())) return false;
+        if (ROOT_KEYED.equals(faction)) {
+            WorldState.root().addProperty(PRESET_KEY, id);
+        } else preset = id;
         WorldState.save();
         return true;
     }
 
     /**
-     * 领信物时这支军队换时期（带着信物领本阵营另一个时期的首领 kit；重领时按所领 kit 的时期）：落盘；新时期没有的投送手段，
-     * 没送出的批次取消（作者 11-14 夜「号角可以先取消」，design/eras.md）；在场的兵留下，新生成、新出兵按新时期。
-     * 信物说明第一行由下一次背包扫描改。只在切时期这一刻刷新打开的面板，不做 tick 扫描
+     * 换领袖（召唤期间用召唤计划的领袖、领另一位领袖的 kit 时）：落盘；新信物没有的投送手段，没送出的批次取消（作者 11-14 夜「号角可以先取消」）；
+     * 在场的兵留下。信物说明第一行由下一次背包扫描改。只在这一刻刷新打开的面板，不做 tick 扫描
      */
-    public boolean changeEra(MinecraftServer server, String id) {
-        if (!setEra(id)) return false;
+    public boolean changePreset(MinecraftServer server, String id) {
+        if (!setPreset(id)) return false;
         if (this == nul()) {
-            String pearlRefusal = FactionDefs.Feature.PEARL_ORBITAL.refusal(era());
+            String pearlRefusal = token().refusal(Abilities.PEARL_ORBITAL);
             if (pearlRefusal != null) PearlDeployment.cancelUnsent(server, pearlRefusal);
         }
-        LeaderDispatcher.presentation.eraChanged(server);
+        LeaderDispatcher.presentation.presetChanged(server);
         return true;
     }
 
     /**
-     * 解散军队时清军队自己的状态（NullArmy.disband 送走兵、结束批次之后调）：成员表、反击记录、首领正在打的、首要目标清空，
+     * 解散军队时清军队自己的状态（Dismissal.disband 送走兵、结束批次之后调）：成员表、反击记录、首领正在打的、首要目标清空，
      * 各编队的姿态与命令回出兵默认。留下：编队名与模板绑定、搭路方块与地形开关、敌对声明、闲散兵补缺开关——那些是设置，不随一批兵走
      */
     void clearForReissue() {
@@ -604,7 +633,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         counter.reset();
         leaderTargets.reset();
         if (!keepTargets) {
-            primary.clear();
+            primaryPick.primary.clear();
             primaryNames.clear();
             activeTargets.clear();
         }
@@ -631,8 +660,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
      */
 
     @Override public io.github.noncontextual.playerecho.unit.Origin birth() {
-        FactionDefs.Era now = era();
-        return new io.github.noncontextual.playerecho.unit.Origin(now.faction(), now.id());
+        return new io.github.noncontextual.playerecho.unit.Origin(preset().faction());
     }
 
     public static LeaderArmy byId(String id) {
@@ -660,7 +688,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         if (ARMIES.remove(id) == null) return;
         ORDERED = null;
         epoch++;
-        hostileChanged();
+        ArmyHostility.hostileChanged();
     }
 
     /** 召唤者 owner 的兵进哪支军队：owner 是哪支军队的现任首领 / 归属人就进哪支（他名下不止一支时取表里靠前的），都不是进 NULL 军 */
@@ -690,57 +718,25 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         return label != null ? label : faction.toUpperCase(Locale.ROOT);
     }
 
-    /** NullArmy.trackTotem 每 tick 用：这一遍扫描里带着本军有效信物的在线真人（每 tick 清空重填；多于一人时只有一人的算数，其余是复制品） */
+    /** LeaderTokens.trackTotem 每 tick 用：这一遍扫描里带着本军有效信物的在线真人（每 tick 清空重填；多于一人时只有一人的算数，其余是复制品） */
     public final List<ServerPlayer> carriers = new ArrayList<>(2);
     /** NullArmy.assignSlots 每 tick 算一次：首领此刻在不在服务器里、归属人是谁 */
     boolean leaderOnline;
     UUID heldBy;
     /** 与本军敌对的军队 id（落盘）。敌对是相互的：任一方把对方列进来就算（hostileTo）。只经 declareHostile / clearHostile / 读档改 */
     public final java.util.Set<String> hostile = new java.util.TreeSet<>();
-    /** 有没有任何一支军队声明过敌对：每兵每次敌我判断先看它（design/army_model.md §5.3），没有声明时 hostileTo 一步返回 */
-    private static boolean anyHostile;
 
-    public static boolean anyHostile() {
-        return anyHostile || ArmyBossFacts.current().anyHostileArmies().getAsBoolean();
-    }
-
-    static void hostileChanged() {
-        boolean any = false;
-        for (LeaderArmy a : ARMIES.values()) any |= !a.hostile.isEmpty();
-        anyHostile = any;
-    }
-
-    public void declareHostile(String other) {
-        hostile.add(other);
-        hostileChanged();
-    }
-
-    /** 不再与 other 敌对（只撤本军这一侧的声明；对方自己声明的照旧算，敌对是相互的） */
-    public void clearHostile(String other) {
-        hostile.remove(other);
-        hostileChanged();
-    }
-
-    private boolean declared(LeaderArmy other) {
-        if (other == this || sameHolder(other)) return false;
-        if (declaredPair(this, other)) return true;
-        LeaderArmy mine = root(), theirs = other.root();
-        return (mine != this || theirs != other) && declaredPair(mine, theirs);
-    }
-
-    private static boolean declaredPair(LeaderArmy a, LeaderArmy b) {
-        return a.hostile.contains(b.faction) || b.hostile.contains(a.faction)
-                || ArmyBossFacts.current().hostileArmy().test(a, b.faction) || ArmyBossFacts.current().hostileArmy().test(b, a.faction);
-    }
+    /** 军队之间的敌对声明 */
+    public final ArmyHostility hostility = new ArmyHostility(this);
 
     /** e 是与本军敌对的那支军队的兵、首领或归属人。同一个归属人的两支军队之间声明了敌对也不生效 */
     public boolean hostileTo(Entity e) {
-        if (!anyHostile()) return false;
+        if (!ArmyHostility.anyHostile()) return false;
         if (e instanceof ServerPlayer sp) {
             BotUnit u = NullArmy.unitOf(sp);
-            if (u != null) return !u.standalone() && declared(LeaderArmy.ofUnit(u));
+            if (u != null) return !u.standalone() && hostility.declared(LeaderArmy.ofUnit(u));
         }
-        for (LeaderArmy a : all()) if (a.ledBy(e.getUUID()) && declared(a)) return true;
+        for (LeaderArmy a : all()) if (a.ledBy(e.getUUID()) && hostility.declared(a)) return true;
         return false;
     }
 
@@ -792,7 +788,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     }
 
     /** 全部军队的快照（建 / 删军队时重建）：每 tick 的循环遍历它，循环体里新建军队不会改到正在遍历的表 */
-    private static List<LeaderArmy> ORDERED;
+    static List<LeaderArmy> ORDERED;
 
     public static List<LeaderArmy> all() {
         List<LeaderArmy> all = ORDERED;
@@ -801,8 +797,8 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     }
 
     /**
-     * 这名兵搭路优先的方块（design/block_preference.md §3）：NULL 兵（非独立）才有；在唯一一支军队里 = 编队设置 → 军衔默认 → 全军偏好，
-     * 不在军队里只有军衔默认（座位的 pathBlock），同时在两支军队里为 null
+     * 这名兵搭路优先的方块（design/block_preference.md §3）：NULL 兵（非独立）才有；在唯一一支军队里 = 编队设置 → 打法默认 → 全军偏好，
+     * 不在军队里只有打法默认（根打法的 pathBlock），同时在两支军队里为 null
      */
     public static BlockPreference blockPreference(ServerPlayer player) {
         BotUnit unit = NullArmy.unitOf(player);
@@ -813,9 +809,9 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             if (owner != null) return null;
             owner = army;
         }
-        BlockPreference rank = BlockPreference.byId(unit.rank.pathBlock);
-        return owner == null ? BlockPreference.resolve(false, null, rank, null)
-                : BlockPreference.resolve(true, owner.squadBlock(owner.members.get(key)), rank, owner.blockPreference);
+        BlockPreference style = BlockPreference.byId(PresetCatalog.pathBlock(unit.spec.profile()));
+        return owner == null ? BlockPreference.resolve(false, null, style, null)
+                : BlockPreference.resolve(true, owner.squadBlock(owner.members.get(key)), style, owner.blockPreference);
     }
 
     /** 编队 n 单独设的优先方块，没设（或 n 为 null）为 null */
@@ -840,7 +836,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         ARMIES.clear();
         ORDERED = null;
         epoch++;
-        anyHostile = false;
+        ArmyHostility.anyHostile = false;
     }
 
     // ---------------- 编队成员 ----------------
@@ -1010,7 +1006,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         if (v.none()) return v;
         // 首领正在打的、本编队的首要目标（stance_v3 §2）：不随听到延迟，换编队即换（新进编队的兵继承编队的整套交战姿态）
         return new OrderView(v.anchor(), v.fixed(), v.station(), v.gate(), v.scan(), v.attack(), v.leashAt(), v.leash(), v.seq(), v.counter(), v.tick(),
-                leaderTargets, primary.get(squadOf(name)));
+                leaderTargets, primaryPick.primary.get(squadOf(name)));
     }
 
     /**
@@ -1021,27 +1017,27 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         GateStep s = u.gateStep;
         double dx = p.getX() - s.at().x(), dz = p.getZ() - s.at().z();
         double d2 = dx * dx + dz * dz;
-        boolean stood = d2 < BotUnit.HOLD_FOLLOW_RADIUS * BotUnit.HOLD_FOLLOW_RADIUS && p.onGround() && p.getDeltaMovement().horizontalDistanceSqr() < GateStep.STILL_V2;
+        boolean stood = d2 < HoldSpot.HOLD_FOLLOW_RADIUS * HoldSpot.HOLD_FOLLOW_RADIUS && p.onGround() && p.getDeltaMovement().horizontalDistanceSqr() < GateStep.STILL_V2;
         if (now >= s.until() || !s.at().world().equals(WorldScope.id(p)) || d2 < GateStep.ARRIVE * GateStep.ARRIVE || stood) {
             u.gateStep = null;
             return null;
         }
         u.command.roaming(false);
         u.squadLead = null;
-        u.holdCell = true;
-        u.holdGap = Double.NaN;
+        u.holdSpot.holdCell = true;
+        u.holdSpot.holdGap = Double.NaN;
         u.attackTick(p, this, -1, null, now);
         int no = squadOf(name);
         LeaderOrderSpec spec = LeaderOrderSpec.get();
         LeaderOrderSpec.Option so = spec.stance(squads[no].state.stance());
         return new OrderView(OrderView.Anchor.SELF, leader(u.anchorId(0), s.at()), OrderView.Station.FORMATION, LeaderOrderSpec.gate(so == null ? spec.stances.get(0) : so),
-                OrderView.Scan.DYNAMIC, null, null, 0, u.heardSeq, counter, now, leaderTargets, primary.get(no));
+                OrderView.Scan.DYNAMIC, null, null, 0, u.heardSeq, counter, now, leaderTargets, primaryPick.primary.get(no));
     }
 
     private OrderView view0(BotUnit u, String name, ServerPlayer p, Player master, long now) {
         // 漫步标志只在本 tick 是自由活动漫步时开（下面设）；攻击、别的指令、没有命令时关掉
         u.command.roaming(false);
-        u.holdCell = false;
+        u.holdSpot.holdCell = false;
         u.squadLead = null;
         if (master == null && u.owner == null && !hadLeader) {
             u.attackTick(p, this, -1, null, now);
@@ -1119,20 +1115,25 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
                 : u.anchorId(k == OrderView.Anchor.LOCAL ? 3 : LeaderOrderSpec.slots(oo) ? 1 : 2), at);
         // 牵引区（v3_contracts §7 作者裁定续）：驻扎 / 巡逻 / 自由活动到了以后都有（去目的地的路上没有）；区心按命令取（驻扎点、巡逻路线上离兵最近的点、
         // 活动点），半径 = 每兵牵引半径
+        OrderView.Station station = LeaderOrderSpec.station(oo);
+        boolean standing = station == OrderView.Station.STAND;
+        if (standing && pts.travel) station = OrderView.Station.FORMATION;
         boolean solo = FactionDefs.soloArmy(faction);
-        Vec3 leash = at == null || pts.travel || solo ? null : LeashZoneBand.centre(k, at.vec(), k == OrderView.Anchor.ROUTE ? route(o.route()) : null,
+        Vec3 leash = at == null || pts.travel || solo && o.radius() == 0 ? null : LeashZoneBand.centre(k, at.vec(), k == OrderView.Anchor.ROUTE ? route(o.route()) : null,
                 o.route() != null && o.route().loop(), new Vec3(p.getX(), p.getY(), p.getZ()));
         // 自由活动：牵引半径至少比本兵闲逛范围大 3 格（作者 11-05 夜），闲逛范围内遇敌照常打，追太远才放掉回去
-        double leashR = LeaderOrderSpec.station(oo) == OrderView.Station.WANDER ? LeashZoneBand.freeLeash(u.holdLeash, u.roamRadius()) : u.holdLeash;
-        OrderView v = new OrderView(k, null, LeaderOrderSpec.station(oo), gate, LeaderOrderSpec.scan(oo), null,
+        double roamR = o.radius() > 0 ? o.radius() : u.roamRadius(), holdR = o.radius() > 0 ? o.radius() : u.holdLeash;
+        double leashR = station == OrderView.Station.WANDER ? LeashZoneBand.freeLeash(holdR, roamR) : holdR;
+        OrderView v = new OrderView(k, null, station, gate, LeaderOrderSpec.scan(oo), null,
                 leash, leashR, u.heardSeq, counter, now);
         // 自由活动（到了中心以后）：锚点换成本兵在活动半径内取的漫步目的地，站位正好落在目的地上（作者 10-31 Q13）
-        boolean roam = LeaderOrderSpec.station(oo) == OrderView.Station.WANDER && at != null && !pts.travel && at.world().equals(world);
+        boolean roam = station == OrderView.Station.WANDER && at != null && !pts.travel && at.world().equals(world);
         u.command.roaming(roam);
         if (roam) {
-            Vec3 seen = solo ? u.roam.contact(world) : null;
-            Pt centre = seen == null ? at : new Pt(world, seen.x(), seen.y(), seen.z(), 0f);
-            Pt to = u.roam.next(p, u.roamRadius(), centre, now, u.idleAfk(), () -> roamMates(p, no), u.roamRng);
+            Vec3 searched = solo ? u.unseenBelief() : null;
+            Pt centre = !solo ? at : u.roam.soloCentre(u.target == null ? -1 : u.target.getId(),
+                    searched == null ? null : new Pt(world, searched.x(), searched.y(), searched.z(), 0f), () -> p.onGround() ? Pt.at(p, p.getYRot()) : null, at);
+            Pt to = u.roam.next(p, roamR, centre, now, u.idleAfk(), () -> roamMates(p, no), u.roamRng);
             return withFixed(v, cancel(u, leader(u.anchorId(4), to)));
         }
         // leaderless_roam_1210：跟随首领而军队此刻没有在线首领 → 在首领本维度最后出现处附近自由活动；本维度没见过首领照旧原地。
@@ -1149,9 +1150,9 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         }
         // 驻扎带目的地的每兵站格（§4.12）：锚点就是站格，命令层按 exactSpot 直接用，不减站位偏移
         // 坚守原地（stance_v3 §3）同样按自己的点站：点就是下令那一刻脚下
-        u.holdCell = k == OrderView.Anchor.SELF && LeaderOrderSpec.slots(oo) && (o.dest() != null || LeaderOrderSpec.station(oo) == OrderView.Station.STAND) && fixed != null;
-        u.holdGap = u.holdCell && pts.gapFor != null && pts.gapFor == pts.slot ? pts.gap : Double.NaN;
-        return withFixed(v, u.holdCell ? fixed : v.ownPoint() ? cancel(u, fixed) : fixed);
+        u.holdSpot.holdCell = k == OrderView.Anchor.SELF && LeaderOrderSpec.slots(oo) && (o.dest() != null || standing) && fixed != null;
+        u.holdSpot.holdGap = u.holdSpot.holdCell && pts.gapFor != null && pts.gapFor == pts.slot ? pts.gap : Double.NaN;
+        return withFixed(v, u.holdSpot.holdCell ? fixed : v.ownPoint() ? cancel(u, fixed) : fixed);
     }
 
     /** 跟随首领的兵按自由活动打（leaderless_roam_1210）：首领不在线，或在别的维度而本兵没有门可走 */
@@ -1385,10 +1386,10 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             army.points.forEach((name, pts) -> points.put(name, pts.copy()));
             undo.add(() -> { army.points.clear(); army.points.putAll(points); });
             Map<Integer, java.util.Set<UUID>> primary = new java.util.TreeMap<>();
-            army.primary.forEach((n, ids) -> primary.put(n, new java.util.LinkedHashSet<>(ids)));
+            army.primaryPick.primary.forEach((n, ids) -> primary.put(n, new java.util.LinkedHashSet<>(ids)));
             Map<UUID, String> names = new LinkedHashMap<>(army.primaryNames);
             undo.add(() -> {
-                army.primary.clear(); army.primary.putAll(primary);
+                army.primaryPick.primary.clear(); army.primaryPick.primary.putAll(primary);
                 army.primaryNames.clear(); army.primaryNames.putAll(names);
             });
             for (Squad sq : selected) {
@@ -1549,7 +1550,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         UnitOrders.Temp t = sq.state.temp();
         if (t == null) return;
         sq.set(new UnitOrders.State(sq.state.stance(), t.fallback(), null));
-        if (t.fallback().route() != null) relocate(server, sq, t.fallback().route());
+        if (t.fallback().route() != null) squadTravel.relocate(server, sq, t.fallback().route());
     }
 
     /** 兵看见了本编队的攻击目标（丢失计时用） */
@@ -1566,7 +1567,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     // ---------------- 每 tick：领袖、攻击、巡逻、到不了（§4.1–§4.3、C7、C9） ----------------
 
     /**
-     * 每 tick（NullArmy.trackTotem 之后、兵决策之前）记下首领。没有在线首领时命令原样不动（作者 11-15「首领死了兵留下」「所有兵留下，
+     * 每 tick（LeaderTokens.trackTotem 之后、兵决策之前）记下首领。没有在线首领时命令原样不动（作者 11-15「首领死了兵留下」「所有兵留下，
      * 保持最后的常驻命令」；design/army_model.md §2.1 总则 3）：原来「信物离手 600 tick 全军改自由活动、攻击丢弃、反击记录清空」的卸任取消，
      * 首领带着信物下线、信物掉在地上、放进箱子都是同一条规则。
      * 返回本 tick 是否刚好满 GRACE 没有在线首领：等首领再给一次输入才能结束的批次（隐身、珍珠、召来）在这一刻走各自的中断流程
@@ -1601,104 +1602,25 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             if (by == null) by = bySquad(server);
             // 空编队：攻击只做"目标成了友军"那一查（丢失计时在没有在场成员时本来就暂停，C5），巡逻跳过
             if (atk) attackTick(server, sq, by[sq.no], now);
-            else if (!by[sq.no].isEmpty()) patrolTick(server, sq, by[sq.no], sq.state.order().route(), now);
+            else if (!by[sq.no].isEmpty()) squadTravel.patrolTick(server, sq, by[sq.no], sq.state.order().route(), now);
         }
-        travelTick(server, now);
+        squadTravel.travelTick(server, now);
         followCheck();
         primaryTick(server, now);
     }
 
     // ---------------- 首要目标（stance_v3 §2；作者 11-07：真阵亡 / 下线即从集合里移除） ----------------
 
-    /** 第 squad 队的首要目标（面板读；没有为空集） */
-    public java.util.Set<UUID> primary(int squad) {
-        java.util.Set<UUID> s = primary.get(squad);
-        return s == null ? java.util.Set.of() : java.util.Collections.unmodifiableSet(s);
-    }
-
-    /** 首要目标的显示名：在线按现名，否则按设下时记的名字 */
-    public String primaryName(MinecraftServer server, UUID id) {
-        ServerPlayer q = server == null ? null : server.getPlayerList().getPlayer(id);
-        return q != null ? q.getName().getString() : primaryNames.getOrDefault(id, id.toString());
-    }
-
-    /** 这几队的首要目标换成 ids（UUID → 名字，按给的顺序；空 = 清空）。不再在集合里的目标的进行中攻击结束（回移动命令）；返回改了几队 */
-    public int primary(MinecraftServer server, List<Squad> sqs, Map<UUID, String> ids) {
-        int n = 0;
-        for (Squad sq : sqs) {
-            java.util.Set<UUID> cur = primary.get(sq.no);
-            if (ids.isEmpty() ? cur == null : cur != null && cur.equals(ids.keySet())) continue;
-            if (ids.isEmpty()) primary.remove(sq.no);
-            else primary.put(sq.no, new java.util.LinkedHashSet<>(ids.keySet()));
-            UnitOrders.Temp t = sq.state.temp();
-            if (t != null && t.primary() && !ids.containsKey(t.target())) revert(server, sq);
-            n++;
-        }
-        primaryNames.putAll(ids);
-        primaryNames.keySet().removeIf(id -> primary.values().stream().noneMatch(set -> set.contains(id)));
-        return n;
-    }
-
-    /**
-     * 玩家 id 真阵亡（不死图腾挡下的不算）或下线（作者 11-07）：从每支军队每个编队的首要目标里移除，正因它打着的攻击结束、回移动命令。返回是否有改动
-     */
-    public static boolean primaryGone(MinecraftServer server, UUID id, String why) {
-        boolean any = false;
-        for (LeaderArmy a : ARMIES.values()) {
-            String name = a.primaryName(server, id);
-            for (var it = a.primary.entrySet().iterator(); it.hasNext(); ) {
-                var e = it.next();
-                if (!e.getValue().remove(id)) continue;
-                any = true;
-                Squad sq = a.squads[e.getKey()];
-                UnitOrders.Temp t = sq.state.temp();
-                if (t != null && t.primary() && t.target().equals(id)) {
-                    a.revert(server, sq);
-                }
-                if (server != null) a.tell(server, sq.label() + "：" + name + " " + why + "，已从首要目标里移除");
-                if (e.getValue().isEmpty()) it.remove();
-            }
-            a.primaryNames.keySet().removeIf(k -> a.primary.values().stream().noneMatch(set -> set.contains(k)));
-        }
-        return any;
-    }
-
-    /** 能当首要目标去打的：在线、活着、不是创造 / 旁观、不是自己人 */
-    public boolean legalPlayerTarget(MinecraftServer server, ServerPlayer q) {
-        return canNamePrimary(server, null, q);
-    }
-
-    /** 信物刚换手时，归属扫描可能还没运行。提交和列头像都检查发令者此刻持有的信物。 */
-    public boolean canNameEnemy(MinecraftServer server, ServerPlayer issuer, ServerPlayer q) {
-        if (friend(server, q)) return false;
-        if (issuer == null) return true;
-        if (q == issuer || TeamCache.teammate(issuer, q)) return false;
-        BotUnit unit = NullArmy.unitOf(q);
-        return unit == null || unit.standalone() || !Tokens.carries(issuer, unit.faction());
-    }
-
-    public boolean canNamePrimary(MinecraftServer server, ServerPlayer issuer, ServerPlayer q) {
-        return q != null && q.isAlive() && !q.isRemoved() && Relations.targetablePlayer(q) && canNameEnemy(server, issuer, q);
-    }
-
-    /**
-     * 首要目标要不要发攻击指令去猎杀：只有跟随（锚点 = 首领 / 某队 / 某玩家，有跟随视距圈管着）；坚守原地、驻扎、巡逻、自由活动不发——攻击指令换掉移动命令、
-     * 没有牵引区，等于把兵带出区（作者 11-08）。没认出的命令按出兵默认（跟随）
-     */
-    public static boolean huntsPrimary(LeaderOrderSpec.Option order) {
-        return order == null || "leader".equals(order.effect("anchor"));
-    }
-
     private void primaryTick(MinecraftServer server, long now) {
-        if (primary.isEmpty()) return;
+        if (primaryPick.primary.isEmpty()) return;
         List<Member>[] by = bySquad(server);
-        for (var e : primary.entrySet()) {
+        for (var e : primaryPick.primary.entrySet()) {
             Squad sq = squads[e.getKey()];
             UnitOrders.Temp t = sq.state.temp();
             // 只有跟随的编队去猎杀（作者 11-08：首要目标只在牵引区里打）：坚守原地（脚不动，11-07）、驻扎 / 巡逻 / 自由活动（牵引区）不发攻击指令，
             // 首要目标照姿态门槛可打，够不够得着、出没出区由各自的移动命令管
             LeaderOrderSpec.Option so = LeaderOrderSpec.get().order(sq.state.standing().type());
-            if (!huntsPrimary(so)) {
+            if (!PrimaryTarget.huntsPrimary(so)) {
                 if (t != null && t.primary()) revert(server, sq);
                 continue;
             }
@@ -1709,7 +1631,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             boolean curOk = false;
             for (UUID id : e.getValue()) {
                 ServerPlayer q = server.getPlayerList().getPlayer(id);
-                if (!legalPlayerTarget(server, q)) continue;
+                if (!primaryPick.legalPlayerTarget(server, q)) continue;
                 for (Member m : by[sq.no]) {
                     if (!m.active() || !WorldScope.same(m.p(), q)) continue;
                     boolean current = t != null && id.equals(t.target());
@@ -1781,7 +1703,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     }
 
     /** 巡逻的有效成员：与路线同维度、在场、未冻结、已听到巡逻（锚点为路线）的成员 */
-    private static List<Member> patrolMembers(List<Member> members, UnitOrders.Route r) {
+    static List<Member> patrolMembers(List<Member> members, UnitOrders.Route r) {
         List<Member> out = new ArrayList<>();
         for (Member m : members)
             if (m.active() && WorldScope.id(m.p()).equals(r.world()) && m.u().view.anchor() == OrderView.Anchor.ROUTE) out.add(m);
@@ -1792,144 +1714,12 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
     public static boolean logging;
     public static final List<String> EVENTS = new ArrayList<>();
 
-    private static void event(Squad sq, String what) {
+    static void event(Squad sq, String what) {
         if (logging) EVENTS.add(sq.no + " " + what + " " + sq.wp);
     }
 
-    /**
-     * 巡逻（§4.3）：每 tick 只发生一种事件，按先后判：①交战暂停（有效成员一半以上在交战）；②到点前进（不在交战的有效成员一半以上离自己的阵位
-     * ≤ reachRadius）；③卡住跳点（不在暂停中累计 stuckAfter tick 没前进）。暂停结束（40 tick 内没有有效成员有目标）做一次战后重定位
-     */
-    private void patrolTick(MinecraftServer server, Squad sq, List<Member> members, UnitOrders.Route r, long now) {
-        List<Member> eff = patrolMembers(members, r);
-        if (eff.isEmpty()) return;
-        int engaged = 0;
-        for (Member m : eff) if (m.u().engagedTarget() != null) engaged++;
-        if (engaged * 2 > eff.size()) {
-            sq.paused = true;
-            sq.lastEngaged = now;
-            return;
-        }
-        if (sq.paused) {
-            if (engaged > 0) sq.lastEngaged = now;
-            if (now - sq.lastEngaged < PAUSE_QUIET) return;
-            sq.paused = false;
-            relocate(server, sq, r);
-            event(sq, "relocate");
-            return;
-        }
-        Vec3 waypoint = r.pts().get(Math.floorMod(sq.wp, r.pts().size())).vec();
-        int calm = 0, near = 0;
-        for (Member m : eff) {
-            if (m.u().engagedTarget() != null) continue;
-            calm++;
-            var anchor = m.u().view.fixed();
-            if (anchor == null || !waypoint.equals(anchor.pos())) continue;
-            CommandLayer.Order o = m.u().order();
-            if (o != null && o.mode() == CommandLayer.Mode.FOLLOW && o.dest() != null
-                    && CommandLayer.patrolReached(new Vec3(m.p().getX(), m.p().getY(), m.p().getZ()), o.dest())) near++;
-        }
-        if (calm > 0 && near * 2 > calm) {
-            advance(sq, r);
-            event(sq, "reach");
-            return;
-        }
-        if (++sq.stuck >= STUCK_AFTER) {
-            advance(sq, r);
-            event(sq, "skip");
-        }
-    }
-
-    private static void advance(Squad sq, UnitOrders.Route r) {
-        int[] n = r.next(sq.wp, sq.dir);
-        sq.wp = n[0];
-        sq.dir = n[1];
-        sq.stuck = 0;
-    }
-
-    /** 战后重定位：当前路点改为离编队中心最近的路点，方向不变，卡住计时清零 */
-    void relocate(MinecraftServer server, Squad sq, UnitOrders.Route r) {
-        double x = 0, y = 0, z = 0;
-        int n = 0;
-        for (Member m : membersOf(server, sq.no))
-            if (m.active() && WorldScope.id(m.p()).equals(r.world())) {
-                x += m.p().getX();
-                y += m.p().getY();
-                z += m.p().getZ();
-                n++;
-            }
-        sq.stuck = 0;
-        if (n == 0) return;
-        x /= n;
-        y /= n;
-        z /= n;
-        int best = sq.wp;
-        double bd = Double.MAX_VALUE;
-        for (int i = 0; i < r.pts().size(); i++) {
-            Pt p = r.pts().get(i);
-            double d = (p.x() - x) * (p.x() - x) + (p.y() - y) * (p.y() - y) + (p.z() - z) * (p.z() - z);
-            if (d < bd) {
-                bd = d;
-                best = i;
-            }
-        }
-        sq.wp = best;
-    }
-
-    /** 驻扎 / 自由活动带目的地：travel.timeout 内没走到自己的点，就在原地驻扎（中心改为此刻位置）；一个编队一次命令只通知一次（§4.1） */
-    private void travelTick(MinecraftServer server, long now) {
-        int[] stuck = new int[Squad.COUNT];
-        for (Map.Entry<String, BotUnit> e : NullArmy.units().entrySet()) {
-            Pts pts = points.get(e.getKey());
-            if (pts == null || !pts.travel || LeaderArmy.ofUnit(e.getValue()) != this) continue;
-            BotUnit u = e.getValue();
-            ServerPlayer p = server.getPlayerList().getPlayer(u.id);
-            int no = squadOf(e.getKey());
-            Squad sq = squads[no];
-            UnitOrders.Order o = sq.state.standing();
-            // 计时从下令那一刻起（同一条命令的兵同时到期）；不在场、冻结的兵不计时；读档后 / 冻结时收到的从第一次在场起算
-            if (p == null || u.command.held() || sq.state.temp() != null) {
-                pts.travelStart = now;
-                continue;
-            }
-            if (pts.travelStart < 0) pts.travelStart = now;
-            if (o.dest() == null) {
-                pts.travel = false;
-                continue;
-            }
-            boolean slots = LeaderOrderSpec.slots(LeaderOrderSpec.get().order(o.type()));
-            Pt goal = slots ? pts.slot : o.dest();
-            if (goal == null || !goal.world().equals(WorldScope.id(p))) {
-                pts.travel = false;
-                continue;
-            }
-            if (goal.dist(p) <= (slots ? HOLD_ARRIVE : FREE_ARRIVE)) {
-                pts.travel = false;
-                continue;
-            }
-            if (now - pts.travelStart < TRAVEL_TIMEOUT) continue;
-            Pt here = Pt.at(p, goal.yaw());
-            if (slots) {
-                // 原地驻扎也站在过得了落点检查的格上（§4.12）：此刻位置在台边 / 半截台阶上时换成连着的最近安全格
-                List<Vec3> safe = NavGeometry.holdCells(p, p.getX(), p.getY(), p.getZ(), 1);
-                // 脚心那列底下是空的（踩在台阶 / 台边的半格上）就从身体压着的四角列再找，免得退回半空的原始位置（11-01 R3 台阶边站 500 tick）
-                double w = p.getBbWidth() / 2 - 0.01;
-                for (int k = 0; k < 4 && safe.isEmpty(); k++)
-                    safe = NavGeometry.holdCells(p, p.getX() + (k % 2 == 0 ? -w : w), p.getY(), p.getZ() + (k < 2 ? -w : w), 1);
-                if (!safe.isEmpty()) here = new Pt(here.world(), safe.get(0).x(), safe.get(0).y(), safe.get(0).z(), here.yaw());
-            }
-            if (slots) pts.slot = here;
-            else pts.freeAt = here;
-            pts.travel = false;
-            stuck[no]++;
-        }
-        for (int i = 0; i < Squad.COUNT; i++) {
-            if (stuck[i] == 0 || squads[i].unreachSeq == squads[i].seq) continue;
-            squads[i].unreachSeq = squads[i].seq;
-            tell(server, squads[i].spaced() + "到不了（" + stuck[i] + " 人在原地驻扎）");
-            WorldState.markDirty();
-        }
-    }
+    /** 巡逻与长途移动的每 tick 推进 */
+    final SquadTravel squadTravel = new SquadTravel(this);
 
     /** 给这支军队的领袖发动作栏提示（不在线就不发） */
     public void tell(MinecraftServer server, String text) {
@@ -1939,281 +1729,12 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
 
     // ---------------- 落盘（§8） ----------------
 
-    public JsonObject json() {
-        JsonObject o = new JsonObject();
-        JsonArray sq = new JsonArray();
-        for (Squad s : squads) sq.add(s.json());
-        o.add("squads", sq);
-        JsonObject mem = new JsonObject();
-        for (Map.Entry<String, Integer> e : members.entrySet()) mem.addProperty(e.getKey(), e.getValue());
-        o.add("members", mem);
-        if (!allies.isEmpty()) {
-            JsonArray al = new JsonArray();
-            for (UUID id : allies) al.add(id.toString());
-            o.add("allies", al);
-        }
-        if (!hostile.isEmpty()) {
-            JsonArray h = new JsonArray();
-            for (String id : hostile) h.add(id);
-            o.add("hostile", h);
-        }
-        if (era != null) o.addProperty("era", era);
-        if (represented != null) o.add("representedArmy", represented.save());
-        JsonObject et = new JsonObject();
-        enemyTeams.forEach((t, l) -> et.addProperty(t, l.key()));
-        o.add("enemyTeams", et);
-        if (!enemyPlayers.isEmpty()) {
-            JsonObject ep = new JsonObject();
-            enemyPlayers.forEach((id, l) -> {
-                JsonObject row = new JsonObject();
-                row.addProperty("level", l.key());
-                if (enemyPlayerNames.containsKey(id)) row.addProperty("name", enemyPlayerNames.get(id));
-                ep.add(id.toString(), row);
-            });
-            o.add("enemyPlayers", ep);
-        }
-        JsonObject pts = new JsonObject();
-        for (Map.Entry<String, Pts> e : points.entrySet()) {
-            JsonObject q = new JsonObject();
-            Pts p = e.getValue();
-            putMap(q, "hold", p.hold);
-            putMap(q, "free", p.free);
-            putMap(q, "local", p.local);
-            if (p.slot != null) q.add("slot", p.slot.json());
-            if (p.freeAt != null) q.add("freeAt", p.freeAt.json());
-            if (p.travel) q.addProperty("travel", true);
-            pts.add(e.getKey(), q);
-        }
-        o.add("points", pts);
-        o.addProperty("nextId", nextId);
-        if (parent != null) o.addProperty("parent", parent);
-        o.addProperty(SettingKey.IDLEFILL.save, idlefill);
-        if (automation) o.addProperty(SettingKey.AUTOMATION.save, true);
-        if (gateDest != null) o.add("gateDest", gateDest.json());
-        if (!roleSkills.isEmpty()) {
-            JsonArray rs = new JsonArray();
-            for (String k : roleSkills) rs.add(k);
-            o.add(SettingKey.ROLE_SKILL.save, rs);
-        }
-        o.addProperty(SettingKey.TERRAIN.save, terrain);
-        if (!squadTerrain.isEmpty()) {
-            JsonObject st = new JsonObject();
-            for (var e : squadTerrain.entrySet()) st.addProperty(String.valueOf(e.getKey()), e.getValue());
-            o.add(SQUAD_TERRAIN, st);
-        }
-        for (String key : List.of(SQUAD_DIG, SQUAD_PLACE)) {
-            Map<Integer, Boolean> table = key.equals(SQUAD_DIG) ? squadDig : squadPlace;
-            if (!table.isEmpty()) {
-                JsonObject values = new JsonObject();
-                table.forEach((n, allowed) -> values.addProperty(String.valueOf(n), allowed));
-                o.add(key, values);
-            }
-        }
-        JsonObject cer = new JsonObject();
-        for (int n = 0; n < ceremonies.length; n++) if (!ceremonies[n].equals(Ceremony.DEFAULT)) cer.add(String.valueOf(n), ceremonies[n].json());
-        o.add("ceremonies", cer);
-        JsonObject eq = new JsonObject();
-        for (int n = 0; n < equips.length; n++) if (!equips[n].equals(Ceremony.Equip.DEFAULT)) eq.add(String.valueOf(n), equips[n].json());
-        o.add("equips", eq);
-        o.add(SettingKey.BLOCK.save, blockPreference.json());
-        if (!squadBlocks.isEmpty()) o.add(SQUAD_BLOCKS, BlockPreference.tableJson(squadBlocks));
-        if (!activeTargets.isEmpty()) {
-            JsonArray targets = new JsonArray();
-            for (String id : activeTargets) targets.add(id);
-            o.add("activeTargets", targets);
-        }
-        if (!primary.isEmpty()) {
-            JsonObject pr = new JsonObject(), names = new JsonObject();
-            for (var e : primary.entrySet()) {
-                JsonArray ids = new JsonArray();
-                for (UUID id : e.getValue()) {
-                    ids.add(id.toString());
-                    if (primaryNames.containsKey(id)) names.addProperty(id.toString(), primaryNames.get(id));
-                }
-                pr.add(String.valueOf(e.getKey()), ids);
-            }
-            o.add("primary", pr);
-            o.add("primaryNames", names);
-        }
-        if (!placed.isEmpty()) {
-            JsonArray pl = new JsonArray();
-            for (String n : placed) pl.add(n);
-            o.add("placed", pl);
-        }
-        return o;
-    }
-
-    private static void putMap(JsonObject q, String k, Map<String, Pt> m) {
-        if (m.isEmpty()) return;
-        JsonObject o = new JsonObject();
-        for (Map.Entry<String, Pt> e : m.entrySet()) o.add(e.getKey(), e.getValue().json());
-        q.add(k, o);
-    }
-
-    private static void readMap(JsonObject q, String k, Map<String, Pt> m) {
-        if (q.has(k)) for (Map.Entry<String, JsonElement> e : q.getAsJsonObject(k).entrySet()) {
-            Pt p = Pt.of(e.getValue(), "leaderOrders.points." + k);
-            if (p != null) m.put(e.getKey(), p);
-        }
-    }
-
-    public static final String CEASEFIRE = "ceasefire";
-
-    /**
-     * 这名兵编队的按键与朝向（stance_v3：设了一直生效，没有「开着」这一说）：只属于一支军队时为所在编队的那一份，否则默认。
-     * 不在军队里或同名出现在几支军队里都是默认
-     */
-    static Ceremony ceremonyFor(String name) {
-        String key = name.toLowerCase(Locale.ROOT);
-        LeaderArmy owner = owner(key);
-        return owner == null ? Ceremony.DEFAULT : owner.ceremony(owner.members.get(key));
-    }
-
-    private static LeaderArmy owner(String key) {
-        LeaderArmy owner = null;
-        for (LeaderArmy army : ARMIES.values()) if (army.members.containsKey(key)) {
-            if (owner != null) return null;
-            owner = army;
-        }
-        return owner;
-    }
-
-    public void read(JsonObject o) {
-        for (Squad s : squads) {
-            s.reset();
-            s.seq = 0;
-        }
-        members.clear();
-        allies.clear();
-        if (o.get("allies") instanceof JsonArray al) for (JsonElement id : al) try {
-            allies.add(UUID.fromString(id.getAsString()));
-        } catch (RuntimeException bad) {
-            ModLog.dataFailure("leaderArmies." + faction + ".allies", bad);
-        }
-        hostile.clear();
-        if (o.get("hostile") instanceof JsonArray h) for (JsonElement id : h) if (id.isJsonPrimitive()) hostile.add(id.getAsString());
-        readEnemies(o);
-        hostileChanged();
-        era = !ROOT_KEYED.equals(faction) && o.get("era") instanceof com.google.gson.JsonPrimitive saved && saved.isString() ? saved.getAsString() : null;
-        represented = o.get("representedArmy") instanceof JsonObject role ? ArmySkills.read(role) : null;
-        points.clear();
-        placed.clear();
-        idlefill = true;
-        automation = false;
-        var dest = o.has("gateDest") ? io.github.noncontextual.playerecho.deploy.GateRoute.read(o.get("gateDest")) : null;
-        gateDest = dest == null || dest.kind() == io.github.noncontextual.playerecho.deploy.GateRoute.Kind.RANDOM ? null : dest;
-        roleSkills.clear();
-        if (o.get(SettingKey.ROLE_SKILL.save) instanceof JsonArray rs) for (JsonElement k : rs)
-            if (k instanceof com.google.gson.JsonPrimitive kp && kp.isString() && RoleSkills.known(kp.getAsString())) roleSkills.add(kp.getAsString());
-        terrain = !o.has(SettingKey.TERRAIN.save) || o.get(SettingKey.TERRAIN.save).getAsBoolean();
-        squadTerrain.clear();
-        squadTerrain.putAll(readTerrainTable(o.get(SQUAD_TERRAIN), SQUAD_TERRAIN));
-        squadDig.clear(); squadDig.putAll(readTerrainTable(o.get(SQUAD_DIG), SQUAD_DIG));
-        squadPlace.clear(); squadPlace.putAll(readTerrainTable(o.get(SQUAD_PLACE), SQUAD_PLACE));
-        java.util.Arrays.fill(ceremonies, Ceremony.DEFAULT);
-        if (o.get("ceremonies") instanceof JsonObject all) for (var e : all.entrySet()) try {
-            int n = Integer.parseInt(e.getKey());
-            if (n >= 0 && n < ceremonies.length) ceremonies[n] = Ceremony.read(e.getValue());
-        } catch (RuntimeException bad) {
-            ModLog.dataFailure("leaderArmies." + faction + ".ceremonies", bad);
-        }
-        java.util.Arrays.fill(equips, Ceremony.Equip.DEFAULT);
-        if (o.get("equips") instanceof JsonObject eqs) for (var e : eqs.entrySet()) try {
-            int n = Integer.parseInt(e.getKey());
-            if (n >= 0 && n < equips.length && e.getValue() instanceof JsonObject row && EQUIP_ITEM_KEYS.containsAll(row.keySet()))
-                equips[n] = Ceremony.Equip.read(row);
-        } catch (NumberFormatException bad) {
-            ModLog.dataFailure("leaderArmies." + faction + ".equips", bad);
-        }
-        blockPreference = BlockPreference.read(o.get(SettingKey.BLOCK.save));
-        squadBlocks.clear();
-        squadBlocks.putAll(BlockPreference.readTable(o.get(SQUAD_BLOCKS), Squad.COUNT));
-        activeTargets.clear();
-        counter.reset();
-        leaderTargets.reset();
-        readPrimary(o, primary, primaryNames);
-        JsonArray sq = o.get("squads") instanceof JsonArray rows ? rows : new JsonArray();
-        for (int i = 0; i < Math.min(sq.size(), Squad.COUNT); i++) if (sq.get(i).isJsonObject()) squads[i].read(sq.get(i).getAsJsonObject());
-        if (o.has("members")) for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("members").entrySet()) {
-            int n = e.getValue().getAsInt();
-            if (n >= 0 && n < Squad.COUNT) members.put(e.getKey(), n);
-        }
-        if (o.has("points")) for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("points").entrySet()) {
-            JsonObject q = e.getValue().getAsJsonObject();
-            Pts p = new Pts();
-            readMap(q, "hold", p.hold);
-            readMap(q, "free", p.free);
-            readMap(q, "local", p.local);
-            p.slot = Pt.of(q.get("slot"), "leaderOrders.points.slot");
-            p.freeAt = Pt.of(q.get("freeAt"), "leaderOrders.points.freeAt");
-            p.travel = q.has("travel") && q.get("travel").getAsBoolean();
-            points.put(e.getKey(), p);
-        }
-        nextId = o.has("nextId") ? o.get("nextId").getAsLong() : 1;
-        parent = o.get("parent") instanceof com.google.gson.JsonPrimitive up && up.isString() ? up.getAsString() : null;
-        epoch++;
-        idlefill = !o.has(SettingKey.IDLEFILL.save) || o.get(SettingKey.IDLEFILL.save).getAsBoolean();
-        automation = o.get(SettingKey.AUTOMATION.save) instanceof com.google.gson.JsonPrimitive auto && auto.isBoolean() && auto.getAsBoolean();
-        if (o.get("activeTargets") instanceof JsonArray targets) for (var target : targets)
-            if (target instanceof com.google.gson.JsonPrimitive p && p.isString() && p.getAsString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
-                activeTargets.add(p.getAsString());
-        placed.clear();
-        if (o.get("placed") instanceof JsonArray pl) for (JsonElement e : pl) if (members.get(e.getAsString()) instanceof Integer n && Squad.isPool(n)) placed.add(e.getAsString());
-    }
-
-    /** 首要目标（stance_v3 §6 primary）：编队号 → [UUID…]，坏项跳过 */
-    static void readPrimary(JsonObject o, Map<Integer, java.util.Set<UUID>> out, Map<UUID, String> names) {
-        out.clear();
-        names.clear();
-        if (!(o.get("primary") instanceof JsonObject pr)) return;
-        for (var e : pr.entrySet()) {
-            int n;
-            try {
-                n = Integer.parseInt(e.getKey());
-            } catch (NumberFormatException bad) {
-                ModLog.dataFailure("primary", bad);
-                continue;
-            }
-            if (n < 0 || n >= Squad.COUNT || !(e.getValue() instanceof JsonArray ids)) continue;
-            java.util.Set<UUID> set = new java.util.LinkedHashSet<>();
-            for (JsonElement id : ids) if (id instanceof com.google.gson.JsonPrimitive p && p.isString()) try {
-                set.add(UUID.fromString(p.getAsString()));
-            } catch (IllegalArgumentException bad) {
-                ModLog.dataFailure("primary." + n, bad);
-            }
-            if (!set.isEmpty()) out.put(n, set);
-        }
-        if (o.get("primaryNames") instanceof JsonObject nm) for (var e : nm.entrySet()) try {
-            UUID id = UUID.fromString(e.getKey());
-            if (e.getValue() instanceof com.google.gson.JsonPrimitive p && p.isString()) names.put(id, p.getAsString());
-        } catch (IllegalArgumentException bad) {
-            ModLog.dataFailure("primaryNames", bad);
-        }
-    }
-
-    public static void load(JsonObject root) {
-        ARMIES.clear();
-        ORDERED = null;
-        epoch++;
-        anyHostile = false;
-        if (root.has(KEY) && root.get(KEY).isJsonObject())
-            for (Map.Entry<String, JsonElement> e : root.getAsJsonObject(KEY).entrySet())
-                if (e.getValue().isJsonObject()) {
-                    try {
-                        of(e.getKey()).read(e.getValue().getAsJsonObject());
-                    } catch (RuntimeException ex) {
-                        // 存档里这支军队的数据坏了：丢掉它（编队回默认指令），不让整个存档读取失败
-                        ModLog.dataFailure("leaderArmies." + e.getKey(), ex);
-                        ARMIES.remove(e.getKey());
-                        ORDERED = null;
-        epoch++;
-                    }
-                }
-    }
+    /** 军队存档的读写 */
+    public final LeaderArmyFile file = new LeaderArmyFile(this);
 
     public static void store(JsonObject root) {
         JsonObject o = new JsonObject();
-        for (LeaderArmy a : ARMIES.values()) if (!FactionDefs.soloArmy(a.faction)) o.add(a.faction, a.json());
+        for (LeaderArmy a : ARMIES.values()) if (!FactionDefs.soloArmy(a.faction)) o.add(a.faction, a.file.json());
         root.add(KEY, o);
     }
 
@@ -2222,7 +1743,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         store(WorldState.root());
     }
 
-    private void readEnemies(JsonObject o) {
+    void readEnemies(JsonObject o) {
         enemyTeams.clear();
         enemyPlayers.clear();
         enemyPlayerNames.clear();
@@ -2245,7 +1766,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         for(var entry:all.entrySet()) {
             if(!(entry.getValue() instanceof JsonObject data))continue;
             LeaderArmy parsed=new LeaderArmy(entry.getKey());
-            parsed.read(data);
+            parsed.file.read(data);
             LeaderArmy current=of(entry.getKey());
             current.terrain=parsed.terrain;current.idlefill=parsed.idlefill;current.automation=parsed.automation;
             current.squadTerrain.clear();current.squadTerrain.putAll(parsed.squadTerrain);
@@ -2257,7 +1778,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             System.arraycopy(parsed.equips, 0, current.equips, 0, current.equips.length);
             current.activeTargets.clear();current.activeTargets.addAll(parsed.activeTargets);
             current.enemyTeams.clear();current.enemyTeams.putAll(parsed.enemyTeams);
-            current.primary.clear();current.primary.putAll(parsed.primary);
+            current.primaryPick.primary.clear();current.primaryPick.primary.putAll(parsed.primaryPick.primary);
             current.primaryNames.clear();current.primaryNames.putAll(parsed.primaryNames);
             for(int i=0;i<current.squads.length;i++) {
                 Squad squad=current.squads[i];

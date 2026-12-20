@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.LeaderClick;
-import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.OrderCommands;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,16 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LeaderCoordsTest {
     @Test
     void rejectsBadCoordinates() {
-        assertTrue(LeaderDispatcher.validCoord(0, 64, 0, -64, 319));
-        assertTrue(LeaderDispatcher.validCoord(-3.0E7, -64, 3.0E7, -64, 319));
-        assertTrue(LeaderDispatcher.validCoord(0, 320, 0, -64, 319));
-        assertFalse(LeaderDispatcher.validCoord(Double.NaN, 64, 0, -64, 319));
-        assertFalse(LeaderDispatcher.validCoord(0, Double.NaN, 0, -64, 319));
-        assertFalse(LeaderDispatcher.validCoord(0, 64, Double.POSITIVE_INFINITY, -64, 319));
-        assertFalse(LeaderDispatcher.validCoord(1e308, 64, 0, -64, 319));
-        assertFalse(LeaderDispatcher.validCoord(0, 64, -3.0E7 - 1, -64, 319));
-        assertFalse(LeaderDispatcher.validCoord(0, -65, 0, -64, 319));
-        assertFalse(LeaderDispatcher.validCoord(0, 99999, 0, -64, 319));
+        assertTrue(OrderCommands.validCoord(0, 64, 0, -64, 319));
+        assertTrue(OrderCommands.validCoord(-3.0E7, -64, 3.0E7, -64, 319));
+        assertTrue(OrderCommands.validCoord(0, 320, 0, -64, 319));
+        assertFalse(OrderCommands.validCoord(Double.NaN, 64, 0, -64, 319));
+        assertFalse(OrderCommands.validCoord(0, Double.NaN, 0, -64, 319));
+        assertFalse(OrderCommands.validCoord(0, 64, Double.POSITIVE_INFINITY, -64, 319));
+        assertFalse(OrderCommands.validCoord(1e308, 64, 0, -64, 319));
+        assertFalse(OrderCommands.validCoord(0, 64, -3.0E7 - 1, -64, 319));
+        assertFalse(OrderCommands.validCoord(0, -65, 0, -64, 319));
+        assertFalse(OrderCommands.validCoord(0, 99999, 0, -64, 319));
     }
 
     @Test

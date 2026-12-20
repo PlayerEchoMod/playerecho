@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** AC-WEIGHT-1..3：按物品选做法 = 权重 → 去掉不可用 → 归一；权重取 styles.json（失足自救 fallRescue.w、空中逃生 airEscape） */
+/** AC-WEIGHT-1..3：按物品选做法 = 权重 → 去掉不可用 → 归一；权重取 defaults.json（失足自救 fallRescue.w：12-16 起只在效用近似平手里破平手，design/fall_rescue.md §5；空中逃生 airEscape） */
 class WeightedChoiceTest {
     static final int N = 20000;
 

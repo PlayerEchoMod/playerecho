@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.brain.assign.Repertoire;
 import io.github.noncontextual.playerecho.brain.data.Difficulty;
 import io.github.noncontextual.playerecho.dev.BenchStats;
@@ -25,26 +28,26 @@ import java.util.TreeMap;
 
 /**
  * UT1206 U2 取证（docs/waves/UT1206.md「U2 复现与实施」）：B 站反馈输入 = 难度 5（tier.perfect）+ 全技能，两名 NULL 指挥官按真实出兵路径生成
- * （NullArmy.spawn 指挥官、自带 kit 与习惯，不用 tier:mace 档案覆盖），互为敌对对打 ROUND tick。按兵记风弹锤（windJumpSmash:*）与烟花锤（elytraDive）
+ * （BotSpawning.spawn 指挥官、自带 kit 与习惯，不用 tier:mace 档案覆盖），互为敌对对打 ROUND tick。按兵记风弹锤（windJumpSmash:*）与烟花锤（elytraDive）
  * 宏段：开场 tick、退出结局、段内锤击出手数；数 40 tick 内 A→B→A、开场后未出手就退出、手持风弹 ↔ 烟花 10 tick 内往返。不是门槛（required = false）。
  */
 public class U2CommanderGameTests {
     static final int ROUND = 2400, MAX_TICKS = 6000, JOIN_AGE = 80, JOIN_TIMEOUT = 600, BOUNCE = 40, FLIP = 10;
-    static final String TEAM_A = "u2_a", TEAM_B = "u2_b", KIT = "tier:mace";
+    static final String TEAM_A = "u2_a", TEAM_B = "u2_b", KIT = "mctiers:mace.standard";
     static final Vec3 SPAWN_A = new Vec3(32.5, 1, 40.5), SPAWN_B = new Vec3(48.5, 1, 40.5);
 
     @GameTest(environment = "fakesoldiers-gametest:u2_commander_perfect_full", structure = "fakesoldiers-gametest:arena_open", maxTicks = MAX_TICKS, required = false)
     public void u2_commander_perfect_full(GameTestHelper ctx) {
-        duel(ctx, "u2_commander_perfect_full", NullArmy.Rank.COMMANDER, 12071);
+        duel(ctx, "u2_commander_perfect_full", TroopFixture.COMMANDER, 12071);
     }
 
     /** 对手换成地面近战的 NULL 士兵（同难度 5 + 全技能，自带 kit）：指挥官对地面移动目标 */
     @GameTest(environment = "fakesoldiers-gametest:u2_commander_vs_soldier", structure = "fakesoldiers-gametest:arena_open", maxTicks = MAX_TICKS, required = false)
     public void u2_commander_vs_soldier(GameTestHelper ctx) {
-        duel(ctx, "u2_commander_vs_soldier", NullArmy.Rank.SOLDIER, 12072);
+        duel(ctx, "u2_commander_vs_soldier", TroopFixture.SOLDIER, 12072);
     }
 
-    private static void duel(GameTestHelper ctx, String label, io.github.noncontextual.playerecho.unit.UnitRank opp, long seed) {
+    private static void duel(GameTestHelper ctx, String label, io.github.noncontextual.playerecho.army.TroopFixture opp, long seed) {
         SoldierGameTests.reset(ctx, seed);
         MinecraftServer server = ctx.getLevel().getServer();
         NullMirrorGameTests.arena(ctx);
@@ -71,7 +74,7 @@ public class U2CommanderGameTests {
                 if (now - st[1] < 20) return;
                 Difficulty.set(Difficulty.Preset.PERFECT);
                 Repertoire.set(Repertoire.of("full"));
-                SoldierGameTests.spawnHeld(ctx, SPAWN_A, -90f, NullArmy.Rank.COMMANDER, null);
+                SoldierGameTests.spawnHeld(ctx, SPAWN_A, -90f, TroopFixture.COMMANDER, null);
                 SoldierGameTests.spawnHeld(ctx, SPAWN_B, 90f, opp, null);
                 st[0] = 1;
                 st[1] = now;

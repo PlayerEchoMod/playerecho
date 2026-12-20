@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
@@ -16,6 +18,7 @@ import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
@@ -68,6 +71,7 @@ public class SpecialItemsGameTests {
         int before=occupied(player);
         panel.clicked(SpecialItemsPanel.TOTEM,0,ClickType.PICKUP,player);
         ctx.assertTrue(player.containerMenu==panel&&occupied(player)==before+1,"a click issues exactly one token and stays on the special items page");
+        ctx.assertTrue(!player.getInventory().getItem(empty).is(Items.TOTEM_OF_UNDYING)||Tokens.opensPanel(player.getMainHandItem(),false),"the claimed token is in the main hand, so right click opens its panel");
         return player.getInventory().getItem(empty);
     }
 
@@ -115,6 +119,7 @@ public class SpecialItemsGameTests {
     }
     /** OR1126 H5 */
     static int target(ServerPlayer player) {
+        if(player.getMainHandItem().isEmpty()||player.getInventory().getFreeSlot()>=0)return player.getInventory().getSelectedSlot();
         if(player.getOffhandItem().isEmpty())return 40;
         for(int i=0;i<36;i++)if(player.getInventory().getItem(i).isEmpty())return i;
         return -1;
@@ -153,15 +158,15 @@ public class SpecialItemsGameTests {
         LeaderPanelGameTests.run(ctx,"gt_special_keep",(player,tick)->{
             if(tick<3)return false;
             if(phase[0]==0) {
-                NullStrike.settings(player).setCount(NullArmy.Rank.SOLDIER, 1);
+                NullStrike.settings(player).setCount(TroopFixture.SOLDIER.bot, 1);
                 ctx.assertTrue(GenerationDraft.stage(player).startsWith("已生成 1 名"),"real waiting soldier for existing binding");
                 phase[0]=1;return false;
             }
             if(NullArmy.units().values().stream().noneMatch(unit->player.getUUID().equals(unit.owner))
-                    ||NullArmy.stagedIn(LeaderArmy.nul(), Set.of(Squad.POOL_SOLDIER)).isEmpty())return false;
+                    ||StagedBots.stagedIn(LeaderArmy.nul(), Set.of(Squad.POOL_SOLDIER)).isEmpty())return false;
             player.getInventory().setItem(9,SpokeSupplies.rod());
             PearlRodPanel.openRods(player);
-            player.containerMenu.clicked(0,0,ClickType.PICKUP,player);
+            player.containerMenu.clicked(GtFixtures.choice(player, 0),0,ClickType.PICKUP,player);
             ctx.assertTrue(player.containerMenu instanceof SquadPanel,"real rod selection reaches waiting squads");
             var squads=(SquadPanel)player.containerMenu;
             squads.clicked(PanelFixtures.squadCellIndex(squads, Squad.POOL_SOLDIER),0,ClickType.PICKUP,player);
@@ -179,6 +184,9 @@ public class SpecialItemsGameTests {
             String id=tokenId();
             for(int slot:new int[]{SpecialSlots.orbital(),SpecialSlots.horn(),SpecialSlots.fish(),SpecialSlots.orbital()})
                 item(ctx,claim(ctx,player,panel,slot,slot==SpecialSlots.horn()),slot);
+            // 领到的东西占主手，手里原有的挪进空格（TOKHAND1219）
+            ItemStack held=before.set(player.getInventory().getSelectedSlot(),ItemStack.EMPTY);
+            ctx.assertTrue(snapshot(player.getInventory()).stream().anyMatch(s->ItemStack.matches(s,held)),"the held item is moved, not lost");
             unchanged(ctx,player.getInventory(),before,true,"occupied inventory/equipment unchanged");
             unchanged(ctx,player.getEnderChestInventory(),ender,false,"ender contents unchanged");
             ctx.assertTrue(saved(DeploymentClaims.PEARL_KEY).equals(bindings)&&saved(KitStore.KEY).equals(kits)&&tokenId().equals(id),"granting supplies preserves existing binding, Kit overrides and unique token");
@@ -288,13 +296,13 @@ public class SpecialItemsGameTests {
             ctx.assertTrue(player.containerMenu instanceof KitPanel,"operator command does not grant the viewer menu permissions");
             var panel=afterDeop(ctx,player);
             int shown=Math.min(PanelFixtures.count(panel),SpecialItemsPanel.PER_PAGE);
-            for(int slot=0;slot<shown;slot++)
+            for(int slot:java.util.stream.IntStream.range(0,shown).map(PanelClick::cell).toArray())
                 ctx.assertTrue(!loreHas(panel.getSlot(slot).getItem(),"领取 1 个"),"non-op entry has no claim hint slot="+slot);
             var before=snapshot(player.getInventory());var ender=snapshot(player.getEnderChestInventory());
             String id=tokenId();var pending=List.copyOf(LeaderNotify.pending(player));
             MessageLog.track(player.getName().getString());
             try {
-                for(int slot=0;slot<shown;slot++)
+                for(int slot:java.util.stream.IntStream.range(0,shown).map(PanelClick::cell).toArray())
                     for(ClickType action:new ClickType[]{ClickType.PICKUP,ClickType.QUICK_MOVE})panel.clicked(slot,0,action,player);
                 ctx.assertTrue(MessageLog.MSGS.isEmpty()&&LeaderNotify.pending(player).equals(pending),"non-op click sends no message or action bar");
             } finally {MessageLog.stop();}

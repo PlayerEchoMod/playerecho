@@ -43,7 +43,6 @@ class DecisionEntryTest {
         public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
         public boolean ready(SkillContext c) { return ok; }
         public double suitability(SkillContext c) { return suit; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 6); }
         public SkillRun start(SkillContext c) { return new SkillRun(this, Purpose.ATTACK, Band.MAIN, 0, c.snap.tick, null); }
         public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }

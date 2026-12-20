@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -42,7 +42,7 @@ public class ItemCategoryGameTests {
     }
 
     private static void check(GameTestHelper ctx, ItemStack s) {
-        String expected = oldKind(s), actual = SnapshotBuilder.kind(s);
+        String expected = oldKind(s), actual = ItemFacts.kind(s);
         if ("ARMOR".equals(expected)) expected = switch (s.get(DataComponents.EQUIPPABLE).slot()) {
             case CHEST -> "CHESTPLATE";
             case HEAD -> "HELMET";

@@ -34,7 +34,7 @@ public final class TierChain {
         tree.add("tier", tier);
         Map<String, Double> drawn = new TreeMap<>(r.drawn());
         JsonObject pyr = Difficulty.apply(p.top("pyramid").getAsJsonObject()), jit = p.top("jitter").getAsJsonObject();
-        boolean perfect = Difficulty.current() == Difficulty.Preset.PERFECT;
+        boolean perfect = Difficulty.current().compareTo(Difficulty.Preset.PERFECT) >= 0;
         int floor = TierDistribution.floor(p);
         int base = drawBase(pyr, seed);
         tier.addProperty("base", base);

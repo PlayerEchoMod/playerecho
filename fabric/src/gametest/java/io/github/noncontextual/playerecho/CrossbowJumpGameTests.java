@@ -2,7 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -23,7 +23,7 @@ public class CrossbowJumpGameTests {
         double[] chargingRun = {0};
         Vec3[] last = {null};
         Husk[] foe = {null};
-        LeaderOrderGameTests.army(ctx, 11210904, "gt_xbow_j", new UnitRank[]{NullArmy.Rank.GENERAL}, (leader, tick) -> {
+        LeaderOrderGameTests.army(ctx, 11210904, "gt_xbow_j", new TroopFixture[]{TroopFixture.GENERAL}, (leader, tick) -> {
             ctx.assertTrue(NullArmy.soldiers().size() == 1, "fixture requires exactly one real soldier");
             BotUnit u = NullArmy.soldiers().iterator().next();
             var a = ctx.getLevel().getServer().getPlayerList().getPlayer(u.id);
@@ -75,7 +75,7 @@ public class CrossbowJumpGameTests {
         long[] seeds = {11211101, 11211102, 11211103, 11211104, 11211105, 11211106};
         int rounds = seeds.length * 2;
         int[] airShots = new int[2], airHits = new int[2], shots = new int[2], hits = new int[2], wait = new int[2], waitAir = new int[2], standHops = new int[2], hops = new int[2];
-        LeaderOrderGameTests.rounds(ctx, rounds, k -> seeds[k / 2], k -> "gt_xbow_h" + k, new UnitRank[]{NullArmy.Rank.GENERAL}, k -> {
+        LeaderOrderGameTests.rounds(ctx, rounds, k -> seeds[k / 2], k -> "gt_xbow_h" + k, new TroopFixture[]{TroopFixture.GENERAL}, k -> {
             int on = k % 2;
             int[] stage = {0}, mark = {0}, pending = {-1};
             boolean[] air = {false};

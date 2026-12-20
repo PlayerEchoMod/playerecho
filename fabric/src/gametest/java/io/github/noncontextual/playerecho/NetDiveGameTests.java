@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
@@ -114,8 +117,8 @@ public class NetDiveGameTests {
         Fixture(GameTestHelper ctx,Mode mode){
             this.ctx=ctx;this.mode=mode;server=ctx.getLevel().getServer();
             overrides=WorldState.root().has(KitStore.KEY)?WorldState.root().get(KitStore.KEY).deepCopy():null;
-            era=WorldState.root().has(LeaderArmy.ERA_KEY)?WorldState.root().get(LeaderArmy.ERA_KEY).deepCopy():null;
-            KitStore.removeOverride(WorldState.root(),"null:commander");WorldState.root().remove(LeaderArmy.ERA_KEY);
+            era=WorldState.root().has(LeaderArmy.PRESET_KEY)?WorldState.root().get(LeaderArmy.PRESET_KEY).deepCopy():null;
+            KitStore.removeOverride(WorldState.root(),"troop:null_commander.spoke");WorldState.root().remove(LeaderArmy.PRESET_KEY);
             BotUnit.testSeed=SEED;GlobalRng.set(Rng.seeded(SEED));SoldierGameTests.seeded=ctx;// R7-3：自己钉的种子，LeaderPanelGameTests.run 不再按场景名复位
             io.github.noncontextual.playerecho.brain.BrainSystem.lod=false;ElytraNet.ENABLED=true;ElytraNet.CHAIN=mode!=Mode.STANDOFF;
         }
@@ -190,7 +193,7 @@ public class NetDiveGameTests {
                 if(mode==Mode.ORDER){
                     int pool=LeaderArmy.nul().squadOf(name);
                     var at=leader.position();
-                    var action=LeaderDispatcher.Action.of("null","order","hold",coordinate(at.x),coordinate(at.y),coordinate(at.z)).at(Squad.token(LeaderArmy.ROOT_KEYED, pool));
+                    var action=LeaderDispatcher.Action.of("null","order","area",coordinate(at.x),coordinate(at.y),coordinate(at.z)).at(Squad.token(LeaderArmy.ROOT_KEYED, pool));
                     var result=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),action);
                     if(!result.ok())throw new IllegalStateException("real replacement command rejected: "+result.text());
                 }else if(mode==Mode.TARGET)dragon.discard();
@@ -284,7 +287,7 @@ public class NetDiveGameTests {
             BotUnit.testSeed=oldSeed;GlobalRng.set(oldRng);io.github.noncontextual.playerecho.brain.BrainSystem.lod=oldLod;
             ElytraNet.ENABLED=oldNet;ElytraNet.CHAIN=oldChain;
             if(overrides==null)WorldState.root().remove(KitStore.KEY);else WorldState.root().add(KitStore.KEY,overrides);
-            if(era==null)WorldState.root().remove(LeaderArmy.ERA_KEY);else WorldState.root().add(LeaderArmy.ERA_KEY,era);
+            if(era==null)WorldState.root().remove(LeaderArmy.PRESET_KEY);else WorldState.root().add(LeaderArmy.PRESET_KEY,era);
             }
         }
     }
@@ -361,8 +364,8 @@ public class NetDiveGameTests {
                         world.getChunk(pos);world.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
                     }
                     ctx.assertTrue(Staging.platform(leader)==null,"initialize the genuine staging platform");
-                    ctx.assertTrue(GtFixtures.troop(GtStaging.world(leader),GtStaging.cell(leader),-90,NullArmy.Rank.COMMANDER,leader.getUUID(),true,1),"spawn a real default Kit commander");
-                    f.name=NullArmy.lastSpawned;f.owner=leader.getUUID();phase[0]=1;return false;
+                    ctx.assertTrue(GtFixtures.troop(GtStaging.world(leader),GtStaging.cell(leader),-90,TroopFixture.COMMANDER,leader.getUUID(),true,1),"spawn a real default Kit commander");
+                    f.name=BotSpawning.lastSpawned;f.owner=leader.getUUID();phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(f.name);var actor=f.server.getPlayerList().getPlayerByName(f.name);
                 if(unit==null||actor==null)return false;
@@ -372,7 +375,7 @@ public class NetDiveGameTests {
                     actor.setHealth(actor.getMaxHealth());actor.getFoodData().setFoodLevel(20);actor.fallDistance=0;
                     f.identity=actor.getUUID();f.life=unit.incarnation;
                     f.rocketBefore=actor.getStats().getValue(Stats.ITEM_USED.get(Items.FIREWORK_ROCKET));
-                    ctx.assertTrue(NullArmy.release(f.server,f.name,ctx.getLevel(),ctx.absoluteVec(new net.minecraft.world.phys.Vec3(40.5,90,40.5)),-90,null),"only the initial real deployment places the actor in air");
+                    ctx.assertTrue(BotSpawning.release(f.server,f.name,ctx.getLevel(),ctx.absoluteVec(new net.minecraft.world.phys.Vec3(40.5,90,40.5)),-90,null),"only the initial real deployment places the actor in air");
                     if(mode==Mode.NO_STRIKE||mode==Mode.OBSERVE){
                         f.dragon=ctx.spawn(EntityType.ENDER_DRAGON,new net.minecraft.world.phys.Vec3(40.5,20,40.5));
                         f.dragon.getPhaseManager().setPhase(EnderDragonPhase.HOVERING);f.dragon.setSilent(true);
@@ -469,6 +472,22 @@ public class NetDiveGameTests {
                 }
                 ctx.assertTrue(f.recoveryObservedAt>=f.released&&f.attackIssuedAt>=f.recoveryObservedAt,"actual mounted source must precede the real ATTACK");
                 if(tick%40==0)SoldierGameTests.log("AC-NET-DIVE %s t%d pos=%s target=%s dragon=%s phase=%s mode=%s token=%s/%s/%s recovery=%s/%s net=%s inputs=%s/%s",mode,tick,ctx.relativeVec(actor.position()),unit.target,ctx.relativeVec(f.dragon.position()),f.dragon.getPhaseManager().getCurrentPhase().getPhase(),BrainProbe.of(unit).legacy("shadow.mace.slot.state()",String.class),f.seen!=null&&f.seen.adopted(),f.seen!=null&&f.seen.initialized(),f.seen!=null&&f.seen.committed(),BrainProbe.of(unit).legacy("shadow.mace.recovery.active()",Boolean.class),BrainProbe.of(unit).legacy("shadow.mace.recovery.owned()",Boolean.class),ElytraNet.describe(actor),BotInput.of(actor).lookBy,BotInput.of(actor).moveBy);
+                if(tick%20==0)try{
+                    var cls=io.github.noncontextual.playerecho.unit.ElytraNet.class;
+                    var stf=cls.getDeclaredField("STATE");stf.setAccessible(true);
+                    Object net=((java.util.Map<?,?>)stf.get(null)).get(actor.getUUID());
+                    if(net!=null){
+                        java.util.function.Function<String,Object> fld=n->{try{var x=cls.getDeclaredField(n);x.setAccessible(true);return x.get(net);}catch(ReflectiveOperationException e){return "?";}};
+                        java.util.function.Function<String,Object> st=n->{try{var x=cls.getDeclaredMethod(n,net.minecraft.server.level.ServerPlayer.class);x.setAccessible(true);return x.invoke(null,actor);}catch(ReflectiveOperationException e){return "?"+e;}};
+                        var dh=cls.getDeclaredField("diveHandoff");dh.setAccessible(true);Object handoff=dh.get(net);
+                        var dk=handoff.getClass().getDeclaredMethod("diveKey",net.minecraft.server.level.ServerPlayer.class);dk.setAccessible(true);
+                        var d=f.dragon;
+                        SoldierGameTests.log("AC-NET-OFFERGATE t%d evadeFrom=%s pending=%s deployed=%s equipped=%s ready=%s key=%s dy=%.1f dxz=%.1f rockets=%s step=%s hint=%s/%s standoffY=%s standoffTicks=%s pilot=%s dragonY=%.1f",tick,fld.apply("evadeFrom"),fld.apply("pendingDive"),fld.apply("deployed"),
+                                st.apply("chainEquipped"),st.apply("chainReady"),dk.invoke(handoff,actor)!=null,actor.getY()-d.getBoundingBox().minY,Math.hypot(d.getX()-actor.getX(),d.getZ()-actor.getZ()),st.apply("rockets"),
+                                fld.apply("step"),fld.apply("landingHint"),fld.apply("landingHeightKnown"),fld.apply("standoffY"),fld.apply("standoffTicks"),
+                                fld.apply("pilot") instanceof io.github.noncontextual.playerecho.brain.core.NetPilot pl?pl.phase():"-",d.getBoundingBox().minY);
+                    }
+                }catch(ReflectiveOperationException e){SoldierGameTests.log("AC-NET-OFFERGATE probe %s",e);}
                 if(tick%40==0){
                     var pack=MacePack.LIVE.get(actor.getUUID());
                     if(pack!=null&&pack.snap!=null){
@@ -480,9 +499,9 @@ public class NetDiveGameTests {
                 if(mode==Mode.ORDINARY){
                     var receipt=NetRecoveryFlightProbe.LIVE.get(actor.getUUID());
                     ctx.assertTrue(f.ordinaryPressureAt>=0||f.server.getTickCount()-f.released<300,"setup must naturally reach real high ordinary Recovery before inventory pressure");
-                    ctx.assertTrue(f.ordinaryPressureAt<0||f.ordinaryCommitAt>=0||f.server.getTickCount()-f.ordinaryPressureAt<250,"ordinary Net lease did not lead to a fresh native receiver within its bounded pressure episode");
+                    ctx.assertTrue(f.ordinaryPressureAt<0||f.ordinaryCommitAt>=0||f.server.getTickCount()-f.ordinaryPressureAt<250,"ordinary Net lease did not lead to a fresh native receiver within its bounded pressure episode (probe failure="+(receipt==null?"no receipt":receipt.failure)+")");
                     if(f.ordinaryCommitAt<0||receipt==null||receipt.receiverHeads<3)return false;
-                    ctx.assertTrue(receipt.failure==null&&receipt.accepted>0&&receipt.acceptedAt>f.ordinaryPressureAt,"observe actual native LOOK+MOVE acceptance after the genuine old source and handler SWAP");
+                    ctx.assertTrue(receipt.failure==null&&receipt.accepted>0&&receipt.acceptedAt>f.ordinaryPressureAt,"observe actual native LOOK+MOVE acceptance after the genuine old source and handler SWAP: failure="+receipt.failure+" accepted="+receipt.accepted+" acceptedAt="+receipt.acceptedAt+" pressureAt="+f.ordinaryPressureAt);
                     ctx.assertTrue(receipt.source==receipt.pressureSource&&receipt.sourceRecoveryClock==receipt.pressureRecoveryClock&&receipt.sourceAirClock==receipt.pressureAirClock,"same original source id and clocks must survive the native Net lease");
                     ctx.assertTrue(receipt.pressureMenuAt>f.ordinaryPressureAt&&receipt.nativeWingStoppedAt>f.ordinaryPressureAt&&receipt.nativeRedeployedAt>=receipt.nativeWingStoppedAt&&f.ordinaryCommitAt>receipt.acceptedAt,"observe actual inventory opening, real native wing stop, redeployment, then later receiver commit");
                     ctx.assertTrue(f.ordinaryAdopted&&f.ordinaryPrimed&&f.ordinaryGrant&&f.ordinaryNetBeforeCommit,"second receiver must traverse original prepare/adopt/prime/grant/native commit");

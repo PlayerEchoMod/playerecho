@@ -35,7 +35,7 @@ public final class LedgeGuard {
      */
     static boolean HOLD_ALL = "hold".equalsIgnoreCase(SwitchRegistry.property("playerecho.ledgeGate", "true"));
     /**
-     * 保命的潜行（{@link #posture} 与跳坑 STOP，BotInput.head 里同一个 safeSneak）压不压过仪态"禁止主动潜行"（Ceremony.Crouch.OFF）。
+     * 保命的潜行（{@link #posture} 与跳坑 STOP，InputTick.head 里同一个 safeSneak）压不压过仪态"禁止主动潜行"（Ceremony.Crouch.OFF）。
      * 默认压过（AI 助手代定，待作者裁决：仪态行进中的兵会在屋顶边上可见地蹲下）；-Dplayerecho.ledgeSneakOverCeremony=false 时仪态压过保命，同改前
      */
     public static boolean SNEAK_OVER_CEREMONY = !"false".equalsIgnoreCase(SwitchRegistry.property("playerecho.ledgeSneakOverCeremony", "true"));
@@ -143,7 +143,7 @@ public final class LedgeGuard {
     // ---------------- 靠边姿态 ----------------
 
     /**
-     * BotInput.head、起跳闸之前：这一 tick 为保命要不要按住潜行（返回 true = 要；与跳坑 STOP 的潜行同是 BotInput.head 的 safeSneak，和仪态的取舍见 SNEAK_OVER_CEREMONY）。
+     * InputTick.head、起跳闸之前：这一 tick 为保命要不要按住潜行（返回 true = 要；与跳坑 STOP 的潜行同是 InputTick.head 的 safeSneak，和仪态的取舍见 SNEAK_OVER_CEREMONY）。
      * 挂边：身体中心所在列（或按这一 tick 的速度下一刻所在的列）是悬崖列（被挤出去的、搭完路停下的、带着冲势落在边上的），且这一 tick 不是声明过的边缘作业 / 离开正按着键在做；
      * 被挤：自己人朝悬崖那边挤我（{@link #pushedOff}）（离开那一步正按着键时不管）。
      * 声明了 LEAVE / EDGE_WORK 但这一 tick 没按移动键、没跳（跳坑前只转头、搭路停一拍、排队等）= 这一 tick 没在离开，照自由走动保护
@@ -264,7 +264,7 @@ public final class LedgeGuard {
     // ---------------- 起跳闸 ----------------
 
     /**
-     * BotInput.head、后果检查之前：这一帧要按跳、人在地上（原版这一 tick 会起跳）时判。返回 PASS / HOLD / STOP。
+     * InputTick.head、后果检查之前：这一帧要按跳、人在地上（原版这一 tick 会起跳）时判。返回 PASS / HOLD / STOP。
      * <ul>
      * <li>LEAVE 带落点 / 飞行段、且计划本来就带起跳（{@link #jumpPlanned}）：飞行段与上台阶、梯子照按（后果检查按落点格核对）；跳坑起跳按 {@link #leapSafe} 核对，不过 = STOP（停在坑边）。</li>
      * <li>EDGE_WORK 的垫高跳：被挤着且 PILLAR_NEAR 内有悬崖列时 HOLD（等邻兵挪开再跳）。</li>
@@ -362,7 +362,7 @@ public final class LedgeGuard {
 
     // ---------------- 记账 ----------------
 
-    /** BotInput.head 写 setJumping 的地方：这一 tick 真的起跳（按着跳、在地上）就记下这次起跳 */
+    /** InputTick.head 写 setJumping 的地方：这一 tick 真的起跳（按着跳、在地上）就记下这次起跳 */
     static void takeoff(ServerPlayer p, BotInput in, int fwd, int str, boolean jump, boolean sneak, boolean sprintKey, int now) {
         if (tracing()) record(p, in, fwd, str, jump, sneak, sprintKey, now);
         if (!jump || !p.onGround() || p.isInWater() || p.isInLava() || p.isPassenger() || p.onClimbable()) return;
@@ -410,13 +410,13 @@ public final class LedgeGuard {
         }
     }
 
-    /** 拦下的那一跳也按来源记（BotInput.head 在闸拦下时调） */
+    /** 拦下的那一跳也按来源记（InputTick.head 在闸拦下时调） */
     static void held(BotInput in) {
         in.ledge.holds++;
         TAKEOFF.computeIfAbsent((in.jumpBy == null ? "?" : in.jumpBy) + "/" + in.ledge.legNow.name().charAt(0), k -> new int[3])[2]++;
     }
 
-    /** BotInput.tail 移动包结算之后：着地刷新脚高；离地后比最近着地处低 FALL_REPORT 格以上就报一次 */
+    /** InputTick.tail 移动包结算之后：着地刷新脚高；离地后比最近着地处低 FALL_REPORT 格以上就报一次 */
     static void afterMove(ServerPlayer p, BotInput in, int now) {
         Trace t = in.ledge;
         if (p.hurtTime >= 9) t.hurtAt = now;

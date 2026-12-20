@@ -11,20 +11,16 @@ import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.skill.Proficiency;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 
 /**
  * compose 搬到行军与战斗间隙（TODO 4w，design/compose_4w_design.md §3 F1 / F3、§7；AC-COMP-1 / 2 / 4）。每兵一个，常驻：
@@ -50,7 +46,6 @@ public final class ComposeDrive implements Skill {
     private double probeNav, probeTurn;
     private boolean probeGlance, probeMicro;
 
-    private static final Range NONE = new Range(0, 0);
     /** 触及（近战 3 格）+ 0.3 以内不算间隙；6 格以外不算对峙 */
     static final double REACH = 3.0, PAD = 0.3, FAR = 6;
     /** 出手计划在这么多 tick 内：不新开、正在滚的切回 */
@@ -93,38 +88,13 @@ public final class ComposeDrive implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         return new SkillRun(this, null, Band.BASELINE, c.regOrder, c.snap.tick, null);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 全局开关且本兵没被 compose.off 关掉（GameTest 对照按兵关，不碰同时在跑的别的测试；0.8.0 part 11） */
@@ -302,7 +272,7 @@ public final class ComposeDrive implements Skill {
         lastSel = s.inv.selected;
         if (lull && !wasLull) {
             yielded = false;
-            // 每段间隙开头重读速率：习惯在出兵后改过（/playerecho set habit、GameTest 钉值）时从下一段间隙起生效
+            // 每段间隙开头重读速率：习惯在出兵后改过（/playerecho unit <Bot> habit、GameTest 钉值）时从下一段间隙起生效
             sneakRate = Math.max(0, c.habit.required("compose.lull.sneak"));
             hotbarRate = Math.max(0, c.habit.required("compose.lull.hotbar"));
             sneakAt = now + wait(sneakRate, rng);

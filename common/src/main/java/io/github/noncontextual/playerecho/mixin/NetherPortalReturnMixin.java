@@ -22,6 +22,8 @@ abstract class NetherPortalReturnMixin {
         }
         var net = io.github.noncontextual.playerecho.deploy.GateNetwork.decide(world, entity, pos);
         if (net.handled()) cir.setReturnValue(net.transition());
+        else if (entity instanceof net.minecraft.server.level.ServerPlayer p && io.github.noncontextual.playerecho.bot.Bots.serverSide(p)
+                && io.github.noncontextual.playerecho.unit.PortalChunks.loading(world, p)) cir.setReturnValue(null);
     }
 
     @Inject(method = "getPortalDestination", at = @At("RETURN"), cancellable = true)

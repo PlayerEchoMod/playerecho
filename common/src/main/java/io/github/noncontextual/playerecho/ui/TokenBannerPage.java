@@ -51,7 +51,7 @@ public final class TokenBannerPage {
                         color -> apply(player, army, current(player, army).withBase(color), "已改底色：" + dyeName(color)), () -> open(player, army)),
                 null, PanelClick.Kind.ENTRY, null));
         String full = n >= TokenBanners.MAX_LAYERS ? "已有 " + TokenBanners.MAX_LAYERS + " 层（盾最多显示 " + TokenBanners.MAX_LAYERS + " 层）" : null;
-        choices.add(Choice.guarded(guarded(Items.LOOM, ADD, "在最上面加一层：先选颜色，再选图案", full)
+        choices.add(Choice.guarded(guarded(Items.LOOM, ADD, "在最上面加一层图案。先选颜色，再选图案", full)
                         .kv("层数", n + " / " + TokenBanners.MAX_LAYERS, PanelCell.Tone.count(n)).left(full == null ? "选择颜色与图案" : null).build(),
                 () -> full,
                 () -> pickColor(player, PanelTitle.BANNER_COLOR, null, color -> pickPattern(player, army, color), () -> open(player, army))));
@@ -61,9 +61,9 @@ public final class TokenBannerPage {
         choices.add(Choice.guarded(remove.build(), () -> empty,
                 () -> apply(player, army, current(player, army).withoutLast(), "已删除第 " + n + " 层")));
         String plain = custom ? null : "现在就是阵营默认";
-        Choice reset = Choice.guarded(guarded(Items.WHITE_BANNER, RESET, "删掉自定义，回到阵营文件里的图案", plain)
+        Choice reset = Choice.guarded(guarded(Items.WHITE_BANNER, RESET, "删除你的自定义图案，使用这个阵营原来的图案", plain)
                 .left(plain == null ? "恢复阵营默认" : null).build(), () -> plain, () -> apply(player, army, null, "已恢复阵营默认"));
-        LeaderChoices.admin(player, PanelTitle.TOKEN_BANNER, choices, () -> SpecialItemsPanel.open(player), null, List.of(reset), 0, false);
+        LeaderChoices.admin(player, PanelTitle.TOKEN_BANNER, choices, () -> SpecialItemsPanel.openTokens(player), null, List.of(reset), 0, false);
     }
 
     private static TokenBanners.Spec current(ServerPlayer player, String army) {

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.perception.PearlTeleports;
@@ -41,7 +43,7 @@ public class FollowPearlBankGameTests {
                     bank(33,58);
                     leader.snapTo(far);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,-90,
-                            NullArmy.Rank.COMMANDER,leader.getUUID(),false),"spawn direct-pearl follower");
+                            TroopFixture.COMMANDER,leader.getUUID(),false),"spawn direct-pearl follower");
                     spawned=true;
                     return false;
                 }
@@ -122,7 +124,7 @@ public class FollowPearlBankGameTests {
                     bank(33,58);
                     leader.snapTo(far);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,-90,
-                            NullArmy.Rank.COMMANDER,leader.getUUID(),false),"spawn direct-pearl follower");
+                            TroopFixture.COMMANDER,leader.getUUID(),false),"spawn direct-pearl follower");
                     spawned=true;
                     return false;
                 }

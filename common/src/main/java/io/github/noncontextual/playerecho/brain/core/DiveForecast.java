@@ -225,6 +225,48 @@ public final class DiveForecast {
         return true;
     }
 
+    /**
+     * 他砸得动的那些 tick 里，眼睛离我碰撞箱最近时比触及多出几格（负 = 够得着）。我每 tick 的脚下位置由 me 给出，他一路按住朝我的方向键（steer 格 / tick²）：真人和完全体都会边落边拐，
+     * 只按直线落算会把跑开高估（COUNTER1218）
+     */
+    public static double clearance(Body b, double fall0, int start, double[][] me, double floor, double steer) {
+        double fall = fall0, gap = Double.POSITIVE_INFINITY;
+        for (int k = start + 1; k < me.length; k++) {
+            double[] m = me[k];
+            double hx = m[0] - b.x, hz = m[2] - b.z, h = Math.hypot(hx, hz);
+            if (h > 0.1) b = b.withVel(b.vx + steer * hx / h, b.vy, b.vz + steer * hz / h);
+            Body n = ballisticStep(b);
+            if (n.y < b.y) fall += b.y - n.y;
+            b = n;
+            if (fall > MIN_FALL) gap = Math.min(gap, eyeToBox(b.x, b.y + EYE, b.z, m[0], m[1], m[2]) - REACH);
+            if (b.y <= floor) break;
+        }
+        return gap;
+    }
+
+    /**
+     * 他在滑翔：照此刻的速度直飞，一路朝我拐（turn 格 / tick²），随时能收翅砸下来。只算他离我最近时差多少格够得着；
+     * 往上飞的不算，等他低头再说
+     */
+    public static double glideClearance(Body b, double[][] me, double floor, double turn) {
+        double gap = Double.POSITIVE_INFINITY;
+        if (b.vy >= 0) return gap;
+        for (int k = 1; k < me.length; k++) {
+            double[] m = me[k];
+            double hx = m[0] - b.x, hz = m[2] - b.z, h = Math.hypot(hx, hz), vx = b.vx, vz = b.vz;
+            if (h > 0.1) {
+                // 到我这儿还要 left tick：只补差的那点横向速度，不会冲过头
+                double left = Math.max(1, (b.y - m[1]) / -b.vy), wx = hx / left - vx, wz = hz / left - vz, w = Math.hypot(wx, wz), f = w <= turn ? 1 : turn / w;
+                vx += wx * f;
+                vz += wz * f;
+            }
+            b = new Body(b.x + vx, b.y + b.vy, b.z + vz, vx, b.vy, vz);
+            gap = Math.min(gap, eyeToBox(b.x, b.y + EYE, b.z, m[0], m[1], m[2]) - REACH);
+            if (b.y <= floor) break;
+        }
+        return gap;
+    }
+
     // ---------------- 伤害 ----------------
 
     /** 锤加成（MACE.md §3）：d ≤ 3：4d；3 &lt; d ≤ 8：12 + 2(d − 3)；d &gt; 8：22 + (d − 8)；d ≤ 1.5 为 0 */

@@ -78,7 +78,7 @@ public final class InvTxn {
     }
 
     /**
-     * 执行时复核来源格（R6-9）：第一下点击之前界面格 slot 里还得是 kind 这种东西（mainKinds 口径，SnapshotBuilder.kind），不是就关、PREMISE_LOST("source …")。
+     * 执行时复核来源格（R6-9）：第一下点击之前界面格 slot 里还得是 kind 这种东西（mainKinds 口径，ItemFacts.kind），不是就关、PREMISE_LOST("source …")。
      * 计划按某一 tick 的快照算、执行在之后，中间背包被换了（夹具换 kit、捡到东西）时不按旧计划挪新东西。第一次交出去之前设
      */
     public InvTxn expect(int slot, String kind) {

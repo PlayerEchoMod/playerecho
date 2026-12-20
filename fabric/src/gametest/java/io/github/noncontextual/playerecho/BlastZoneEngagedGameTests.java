@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
@@ -103,8 +106,8 @@ public class BlastZoneEngagedGameTests {
                     job[0] = StrikeJob.create(ctx.getLevel(), ctx.absolutePos(new BlockPos(C, TOP + 17, C)), s, leader.getUUID(), null, foe, Rng.seeded(4051));
                     for (int i = 0; i < 4; i++) {
                         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(C - 3 + 2 * i + 0.5, TOP + 3, C - 2.5)), 0,
-                                NullArmy.Rank.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "soldier " + i);
-                        names.add(NullArmy.lastSpawned);
+                                TroopFixture.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "soldier " + i);
+                        names.add(BotSpawning.lastSpawned);
                     }
                     stage[0] = 1;
                     return false;

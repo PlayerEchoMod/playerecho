@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
+import io.github.noncontextual.playerecho.kits.Ref;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -19,6 +20,10 @@ final class PanelLore {
     private PanelLore() {}
 
     static final String PREFIX = "playerecho.pecho.";
+    /** 说明一行的宽度：汉字算 2，其余算 1 */
+    static final int WIDTH = 42;
+    /** 自动换行的续行标记（Style 的 insertion，玩家看不见） */
+    public static final String WRAPPED = "playerecho:wrapped";
     private static final Map<String, String> ZH = zh();
 
     /**
@@ -28,7 +33,48 @@ final class PanelLore {
     static MutableComponent tr(String key, Object... args) {
         String full = PREFIX + key, zh = ZH.get(full);
         if (zh == null) throw new IllegalArgumentException("zh_cn.json 缺键：" + full);
+        for (Object a : args) if (a instanceof Ref) throw new IllegalArgumentException(full + "：引用不是名字，先查出名字：" + a);
         return Component.translatableWithFallback(full, zh, args);
+    }
+
+    /** 超过 {@link #WIDTH} 的说明行拆成几行，尽量断在标点或空格后；样式照原样，续行带 {@link #WRAPPED} */
+    static java.util.List<Component> wrap(Component line) {
+        record Glyph(int cp, net.minecraft.network.chat.Style style) {
+            int width() { return cp >= 0x2E80 ? 2 : 1; }
+        }
+        java.util.List<Glyph> all = new java.util.ArrayList<>();
+        for (Component part : line.toFlatList()) part.getString().codePoints().forEach(cp -> all.add(new Glyph(cp, part.getStyle())));
+        if (all.stream().mapToInt(Glyph::width).sum() <= WIDTH) return java.util.List.of(line);
+        java.util.List<Component> out = new java.util.ArrayList<>();
+        for (int from = 0; from < all.size(); ) {
+            int to = from, width = 0, cut = -1;
+            while (to < all.size() && width + all.get(to).width() <= WIDTH) {
+                width += all.get(to).width();
+                to++;
+                if (width * 2 >= WIDTH && "。；：，、）」 ".indexOf(all.get(to - 1).cp()) >= 0) cut = to;
+            }
+            if (to < all.size()) {
+                if (cut > 0) to = cut;
+                // 行首不放标点，英文词和数字不从中间断开
+                else while (to > from + 1 && ("。；：，、）」".indexOf(all.get(to).cp()) >= 0 || word(all.get(to).cp()) && word(all.get(to - 1).cp()))) to--;
+            }
+            MutableComponent row = null;
+            for (int i = from; i < to; ) {
+                var style = all.get(i).style();
+                StringBuilder text = new StringBuilder();
+                while (i < to && all.get(i).style().equals(style)) text.appendCodePoint(all.get(i++).cp());
+                MutableComponent run = Component.literal(text.toString()).withStyle(style);
+                if (row == null) row = run;
+                else row.append(run);
+            }
+            out.add(from == 0 ? row : row.withStyle(st -> st.withInsertion(WRAPPED)));
+            from = to;
+        }
+        return out;
+    }
+
+    private static boolean word(int cp) {
+        return cp < 0x80 && (Character.isLetterOrDigit(cp) || cp == '_' || cp == '/' || cp == '.');
     }
 
     private static Map<String, String> zh() {

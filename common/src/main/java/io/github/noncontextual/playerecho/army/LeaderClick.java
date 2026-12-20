@@ -45,6 +45,8 @@ public final class LeaderClick {
         boolean armed;
         /** 选的是「全部编队」时身上别的军队：同一个点 / 目标 / 路线也发给它们的全部编队（panel_tidy_1115） */
         List<String> also = List.of();
+        /** 区域的半径 */
+        public int radius;
 
         Pick(String kind, String order, String faction, String selector, String label, String world, long now) {
             this.kind = kind;
@@ -164,7 +166,7 @@ public final class LeaderClick {
     private static Hit ray(ServerPlayer p) {
         Entity e = Crosshair.sightTarget(p, RAY);
         if (e != null) return Hit.entity(e);
-        UnitOrders.Pt top = LeaderDispatcher.crosshairTop(p);
+        UnitOrders.Pt top = OrderCommands.crosshairTop(p);
         return top == null ? new Hit(Kind.AIR, null, null) : new Hit(Kind.BLOCK, null, top);
     }
 
@@ -207,24 +209,34 @@ public final class LeaderClick {
         LeaderArmy army = LeaderArmy.ofUnit(u);
         Squad s = army.squads[army.squadOf(e.getName().getString().toLowerCase(Locale.ROOT))];
         String tgt = u.target == null ? "无" : u.target.getName().getString();
-        return e.getName().getString() + "｜" + (!u.spec.placement().troop() ? "人物" : u.rank.label) + "｜" + s.label() + "：" + LeaderDispatcher.stateLine(s) + "｜目标 " + tgt;
+        return e.getName().getString() + "｜" + (!u.spec.placement().troop() ? "人物" : Squad.familyLabel(Squad.family(u.spec.bot()))) + "｜" + s.label() + "：" + LeaderDispatcher.stateLine(s) + "｜目标 " + tgt;
     }
 
     // ---------------- 选点状态（§5.1） ----------------
 
     public static void beginPick(ServerPlayer p, String kind, String order, String faction, String selector, String label, List<String> also) {
+        beginPick(p, kind, order, 0, faction, selector, label, also);
+    }
+
+    /** 区域：选一个点，再按 radius 下令 */
+    public static void beginArea(ServerPlayer p, int radius, String faction, String selector, String label, List<String> also) {
+        beginPick(p, "pos", "area", radius, faction, selector, label, also);
+    }
+
+    private static void beginPick(ServerPlayer p, String kind, String order, int radius, String faction, String selector, String label, List<String> also) {
         long now = p.level().getServer().getTickCount();
         Pick pk = new Pick(kind, order, faction, selector, label, WorldScope.id(p), now);
         pk.also = List.copyOf(also);
+        pk.radius = radius;
         PICKS.put(p.getUUID(), pk);
         LeaderNotify.actionBar(p, prompt(pk));
     }
 
     static String prompt(Pick pk) {
         return switch (pk.kind) {
-            case "pos" -> "待选点：给 " + pk.label + " 下令：" + LeaderOrderSpec.get().label(pk.order) + "——左键选点，潜行左键取消";
+            case "pos" -> "待选点：给 " + pk.label + " 下令：" + LeaderOrderSpec.get().label(OrderCommands.areaType(pk.radius)) + "，半径 " + pk.radius + " 格——左键选点，潜行左键取消";
             case "entity" -> "给 " + pk.label + " 下令：攻击——左键选目标，潜行左键取消";
-            default -> "巡逻路点 " + pk.route.size() + "/" + LeaderDispatcher.MAX_WAYPOINTS + " · 左键加点 · 点首点成环 · 潜行左键完成往返";
+            default -> "巡逻路点 " + pk.route.size() + "/" + OrderCommands.MAX_WAYPOINTS + " · 左键加点 · 点首点成环 · 潜行左键完成往返";
         };
     }
 
@@ -244,7 +256,7 @@ public final class LeaderClick {
                 else if (h.kind() != Kind.BLOCK) LeaderNotify.actionBar(p, "请左键一个方块");
                 else {
                     PICKS.remove(p.getUUID());
-                    sendAll(p, pk, List.of(pk.order, num(h.top().x()), num(h.top().y()), num(h.top().z())));
+                    sendAll(p, pk, List.of(pk.order, num(h.top().x()), num(h.top().y()), num(h.top().z()), String.valueOf(pk.radius)));
                 }
             }
             case "entity" -> {
@@ -286,15 +298,15 @@ public final class LeaderClick {
         if (!pk.route.isEmpty()) {
             UnitOrders.Pt q = pk.route.get(pk.route.size() - 1);
             double d = Math.sqrt((top.x() - q.x()) * (top.x() - q.x()) + (top.y() - q.y()) * (top.y() - q.y()) + (top.z() - q.z()) * (top.z() - q.z()));
-            if (d > LeaderDispatcher.MAX_LEG) {
-                LeaderNotify.actionBar(p, "离上一个路点超过 " + (int) LeaderDispatcher.MAX_LEG + " 格");
+            if (d > OrderCommands.MAX_LEG) {
+                LeaderNotify.actionBar(p, "离上一个路点超过 " + (int) OrderCommands.MAX_LEG + " 格");
                 return;
             }
         }
         pk.route.add(top);
         pk.armed = false;
-        if (pk.route.size() >= LeaderDispatcher.MAX_WAYPOINTS) {
-            finish(p, pk, false, "已到 " + LeaderDispatcher.MAX_WAYPOINTS + " 个路点上限");
+        if (pk.route.size() >= OrderCommands.MAX_WAYPOINTS) {
+            finish(p, pk, false, "已到 " + OrderCommands.MAX_WAYPOINTS + " 个路点上限");
             return;
         }
         LeaderNotify.actionBar(p, prompt(pk));

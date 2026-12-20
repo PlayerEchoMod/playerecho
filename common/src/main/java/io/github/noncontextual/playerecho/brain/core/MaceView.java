@@ -23,6 +23,8 @@ public final class MaceView {
     public int backpackFlex = -1;
     public boolean inventoryBusy;
     public int spearInv = -1;
+    /** 背包主区那支矛的突进等级 */
+    public int lungeInv;
     public int riptideSlot = -1;
     public int throwTridentSlot = -1;
     public boolean tridentReturns;
@@ -130,6 +132,7 @@ public final class MaceView {
         elytraHotbar = chestHotbar = emptySlot = elytraInv = -1;
         backpackFlex = -1; inventoryBusy = false;
         spearInv = -1;
+        lungeInv = 0;
         riptideSlot = -1;
         throwTridentSlot = -1;
         tridentReturns = false;
@@ -162,7 +165,7 @@ public final class MaceView {
     }
 
     /** 鞘翅在快捷栏，或背包里有且快捷栏有空格可整理（MACE.md §4.5.1） */
-    /** 推进烟花 / 鞘翅的选择器（inv.where 口径，SnapshotBuilder.selectors；hotbar_v2 §1：只在背包主区的由统一前奏当场取） */
+    /** 推进烟花 / 鞘翅的选择器（inv.where 口径，ItemFacts.selectors；hotbar_v2 §1：只在背包主区的由统一前奏当场取） */
 
     public boolean elytraReachable() {
         return elytraUsable && (elytraHotbar >= 0 || wearingElytra || elytraInv >= 0 && emptySlot >= 0);

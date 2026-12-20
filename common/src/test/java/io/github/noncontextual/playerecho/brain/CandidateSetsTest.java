@@ -2,12 +2,9 @@ package io.github.noncontextual.playerecho.brain;
 
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -16,7 +13,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,12 +38,8 @@ class CandidateSetsTest {
         }
 
         public String id() { return id; }
-        public Set<Purpose> purposes() { return Set.of(); }
         public boolean ready(SkillContext c) { return true; }
-        public double suitability(SkillContext c) { return 1; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
-        public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }
         public Need serves() { return serves; }
         public double preference(HabitView h) { return pref; }

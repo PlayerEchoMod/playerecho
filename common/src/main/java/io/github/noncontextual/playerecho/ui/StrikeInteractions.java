@@ -13,6 +13,8 @@ import io.github.noncontextual.playerecho.kits.ArmyToolItem;
 import io.github.noncontextual.playerecho.kits.KitFamilies;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.kits.SpokeSupplies;
 import io.github.noncontextual.playerecho.world.DeploymentRod;
 import io.github.noncontextual.playerecho.weapons.MobOrbital;
@@ -48,16 +50,17 @@ public final class StrikeInteractions {
     public static void register() {
         Hooks.USE_ITEM.register(StrikeInteractions::onUseItem);
         Hooks.USE_ENTITY.register((player, world, hand, entity, hit) -> {
-            if (!(player instanceof ServerPlayer sp) || hand != Tokens.tokenHand(player)) return InteractionResult.PASS;
+            // 右键开界面只认主手的信物；副手信物只当指挥棒（选点、命令归属）
+            if (!(player instanceof ServerPlayer sp) || hand != InteractionHand.MAIN_HAND || !Tokens.isToken(player.getMainHandItem())) return InteractionResult.PASS;
             ItemStack stack = player.getItemInHand(hand);
             String army = Tokens.validArmy(stack);
             if (army == null || Tokens.voidsOnHook(stack, army)) return InteractionResult.PASS;
-            return LeaderClick.inspect(sp, entity) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+            return LeaderClick.inspect(sp, entity) ? InteractionResult.CONSUME : InteractionResult.PASS;
         });
         Hooks.USE_BLOCK.register((player, world, hand, hit) -> {
             ItemStack main = player.getMainHandItem();
             boolean tool = hand == InteractionHand.MAIN_HAND && (DeploymentRod.marked(main) || MobOrbital.isRod(main) || OrbitalCannon.isRod(main) || WolfCannon.isRod(main));
-            if (!tool && !(Tokens.isToken(player.getItemInHand(hand)) && hand == Tokens.tokenHand(player))) return InteractionResult.PASS;
+            if (!tool && !(hand == InteractionHand.MAIN_HAND && Tokens.isToken(main))) return InteractionResult.PASS;
             return onUseItem(player, world, hand);
         });
         Hooks.ATTACK_ENTITY.register(StrikeInteractions::onAttackEntity);
@@ -109,7 +112,8 @@ public final class StrikeInteractions {
     }
 
     /**
-     * 手上的信物（Tokens.tokenHand，OFFTOKEN1213）：按它的数据开首领面板（Tokens.opensPanel），开的是这件信物那支军队的；不该开的这一下交回原版（盾举起来）。
+     * 主手的信物：按它的数据开首领面板（Tokens.opensPanel），开的是这件信物那支军队的；不该开的这一下交回原版（盾举起来）。
+     * 副手的信物不开面板；开面板这一下不挥手（CONSUME）
      */
     public static InteractionResult onUseItem(Player player, Level world, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
@@ -136,15 +140,15 @@ public final class StrikeInteractions {
                 ArmyWeapons.useWolfCannon(sp, stack);
             return InteractionResult.SUCCESS;
         }
-        if (Tokens.opensPanel(stack, player.isShiftKeyDown()) && hand == Tokens.tokenHand(player)) {
-            if (world.isClientSide() || !(player instanceof ServerPlayer sp)) return InteractionResult.SUCCESS;
+        if (hand == InteractionHand.MAIN_HAND && Tokens.opensPanel(stack, player.isShiftKeyDown())) {
+            if (world.isClientSide() || !(player instanceof ServerPlayer sp)) return InteractionResult.CONSUME;
             String army = Tokens.validArmy(stack);
             if (army == null || !Tokens.carries(sp, army)) {
                 LeaderNotify.actionBar(sp, "这枚 " + LeaderArmy.labelOf(ArmyToolItem.army(stack)) + " 信物已失效");
-                return InteractionResult.SUCCESS;
+                return InteractionResult.CONSUME;
             }
             if (!LeaderClick.justInspected(sp)) StrikePanel.open(sp, LeaderArmy.of(army));
-            return InteractionResult.SUCCESS;
+            return InteractionResult.CONSUME;
         }
         return InteractionResult.PASS;
     }
@@ -197,7 +201,7 @@ public final class StrikeInteractions {
      * Perm.kitClaim；改 kit 的子命令要管理员
      */
     static LiteralArgumentBuilder<CommandSourceStack> kitNode(String name) {
-        return literal(name)
+        var node = literal(name)
                 .executes(ctx -> {
                     KitPanel.open(ctx.getSource().getPlayerOrException());
                     return 1;
@@ -207,17 +211,7 @@ public final class StrikeInteractions {
                     return 1;
                 }))
                 // <kit> = 类别 + 类别内编号、内置 id
-                .then(literal("give").then(argument("kit", StringArgumentType.greedyString()).suggests(StrikeInteractions::suggestKits).executes(ctx -> {
-                    ServerPlayer p = ctx.getSource().getPlayerOrException();
-                    if (!Perm.op().test(ctx.getSource())) { ctx.getSource().sendFailure(Component.literal(Perm.KIT_DENIED)); return 0; }
-                    var kits = Kits.list(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException().getUUID());
-                    int i = kitArg(ctx.getSource(), kits, StringArgumentType.getString(ctx, "kit"));
-                    if (i < 0) return 0;
-                    String refused = ArmyKits.claim(p, kits.get(i));
-                    if (refused != null) { ctx.getSource().sendFailure(Component.literal(refused)); return 0; }
-                    LeaderNotify.actionBar(p, Kits.claimReceipt(kits, i));
-                    return 1;
-                })))
+                .then(literal("give").then(argument("kit", StringArgumentType.greedyString()).suggests(StrikeInteractions::suggestKits).executes(KitCommands::give)))
                 .then(literal("eras")
                         .then(literal("list")
                                 .executes(ctx -> reply(ctx.getSource(), "Kit 家族：" + String.join("、", KitFamilies.catalog().keySet())))
@@ -229,7 +223,10 @@ public final class StrikeInteractions {
                 .then(literal("new").executes(ctx -> {
                     KitPanel.create(ctx.getSource().getPlayerOrException());
                     return 1;
-                }))
+                }).then(argument("name", StringArgumentType.greedyString())
+                        .executes(ctx -> saveWorn(ctx.getSource(), StringArgumentType.getString(ctx, "name")))))
+                .then(literal("update").then(argument("kit", StringArgumentType.greedyString()).suggests(StrikeInteractions::suggestKits)
+                        .executes(ctx -> updateWorn(ctx.getSource(), StringArgumentType.getString(ctx, "kit")))))
                 .then(literal("edit").then(argument("kit", StringArgumentType.greedyString()).suggests(StrikeInteractions::suggestKits).executes(ctx -> {
                     int i = kitArg(ctx.getSource(), Kits.list(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException().getUUID()), StringArgumentType.getString(ctx, "kit"));
                     if (i < 0) return 0;
@@ -243,6 +240,8 @@ public final class StrikeInteractions {
                     return 1;
                 })))
                 .then(renameNode());
+        KitCommands.attach(node);
+        return node;
     }
 
     private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> eraFamilyArg() {
@@ -253,8 +252,8 @@ public final class StrikeInteractions {
     private static int listKitEras(CommandSourceStack src, String text) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         var catalog = KitFamilies.catalog();
         String family = KitFamilies.find(catalog, text);
-        if (family == null) return kitEraError(src, "没有 Kit 家族 " + text);
-        var era = src.getEntity() instanceof ServerPlayer p ? ArmyKits.armyEra(p) : LeaderArmy.nullEra();
+        if (family == null) return kitError(src, "没有 Kit 家族 " + text);
+        var era = src.getEntity() instanceof ServerPlayer p ? ArmyKits.armyPreset(p) : LeaderArmy.nullPreset();
         List<String> ids = catalog.get(family);
         String current = KitFamilies.current(family, ids, era);
         StringBuilder out = new StringBuilder(Kits.builtinName(family));
@@ -267,25 +266,25 @@ public final class StrikeInteractions {
 
     private static int giveKitEra(CommandSourceStack src, String text) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer player = src.getPlayerOrException();
-        if (!Perm.op().test(src)) return kitEraError(src, Perm.KIT_DENIED);
+        if (!Perm.op().test(src)) return kitError(src, Perm.KIT_DENIED);
         String[] args = text.strip().split("\\s+");
-        if (args.length != 2) return kitEraError(src, "写法：kit eras give <家族> <时期>");
+        if (args.length != 2) return kitError(src, "写法：kit eras give <家族> <时期>");
         var ref = io.github.noncontextual.playerecho.kits.KitRefs.era(args[0], args[1]);
-        if (ref.error() != null) return kitEraError(src, ref.error());
+        if (ref.error() != null) return kitError(src, ref.error());
         String key = ref.id();
         var kits = Kits.listing(src.getServer(), player.getUUID(), key::equals).kits();
         Kits.Kit kit = kits.stream().filter(Kits.Kit::isBuiltin).findFirst().orElse(null);
         if (kit == null) {
             String problem = Kits.eraProblem(src.getServer(), key);
-            return kitEraError(src, problem == null ? "这套装备不可用" : problem);
+            return kitError(src, problem == null ? "这套装备不可用" : problem);
         }
         String refused = ArmyKits.claim(player, kit);
-        if (refused != null) return kitEraError(src, refused);
+        if (refused != null) return kitError(src, refused);
         LeaderNotify.actionBar(player, Kits.claimReceipt(kit));
         return 1;
     }
 
-    private static int kitEraError(CommandSourceStack src, String problem) {
+    static int kitError(CommandSourceStack src, String problem) {
         src.sendFailure(Component.literal(problem));
         return 0;
     }
@@ -314,6 +313,40 @@ public final class StrikeInteractions {
         return builder.buildFuture();
     }
 
+    private static final String WITH_ENDER = " ender";
+
+    /** kit new <名字> [ender]：身上的装备（加 ender 连末影箱）直接存成自建 kit，不开编辑页 */
+    private static int saveWorn(CommandSourceStack src, String text) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = src.getPlayerOrException();
+        boolean ender = text.stripTrailing().endsWith(WITH_ENDER);
+        String name = io.github.noncontextual.playerecho.army.Squad.validName(ender ? text.stripTrailing().substring(0, text.stripTrailing().length() - WITH_ENDER.length()) : text);
+        if (name == null) return kitError(src, "名字不能为空，也不能超过 " + net.minecraft.world.inventory.AnvilMenu.MAX_NAME_LENGTH + " 个字");
+        var kits = Kits.list(src.getServer(), p.getUUID());
+        if (!Kits.named(kits, name).isEmpty()) return kitError(src, "已经有「" + name + "」了；要用身上的覆盖它：/pecho kit update " + name);
+        if (Kits.resolve(kits, name).index() >= 0) return kitError(src, "「" + name + "」已经指着另一套 Kit，换个名字");
+        var items = Kits.snapshot(p);
+        var chest = ender ? Kits.snapshotEnder(p) : null;
+        if (items.stream().allMatch(ItemStack::isEmpty) && (chest == null || chest.stream().allMatch(ItemStack::isEmpty))) return kitError(src, "身上没有能存的东西");
+        int no = KitDrafts.create(src.getServer(), p.getUUID(), new KitDrafts.Draft(name, items, chest, null, null, null));
+        if (no == 0) return kitError(src, "没有保存成功，请稍后重试");
+        return reply(src, "已保存 自建 #" + no + " " + name + (ender ? "（含末影箱）" : "") + "，领取：/pecho kit give " + name);
+    }
+
+    /** kit update <kit>：用身上的装备覆盖一套自建的背包区；末影箱不动 */
+    private static int updateWorn(CommandSourceStack src, String text) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = src.getPlayerOrException();
+        var kits = Kits.list(src.getServer(), p.getUUID());
+        int i = kitArg(src, kits, text);
+        if (i < 0) return 0;
+        Kits.Kit kit = kits.get(i);
+        if (kit.isBuiltin()) return kitError(src, "只能更新自建的 Kit");
+        var items = Kits.snapshot(p);
+        if (items.stream().allMatch(ItemStack::isEmpty)) return kitError(src, "身上没有能存的东西");
+        var draft = KitDrafts.draft(src.getServer(), p.getUUID(), kit);
+        if (draft == null || !KitDrafts.save(src.getServer(), p.getUUID(), Kits.spawnRef(kit), false, draft.withItems(items))) return kitError(src, "没有保存成功，请稍后重试");
+        return reply(src, "已更新 自建 #" + kit.no() + " " + kit.name());
+    }
+
     /** kit rename 自建 <编号> <名字>（自建也可写 custom / c） */
     private static LiteralArgumentBuilder<CommandSourceStack> renameNode() {
         var node = literal("rename");
@@ -335,12 +368,12 @@ public final class StrikeInteractions {
             src.sendFailure(Component.literal("内置 kit 不能改名"));
             return 0;
         }
-        if (!Kits.rename(server, src.getPlayer().getUUID(), i, name)) { src.sendFailure(Component.literal("改名失败：无法保存，请稍后重试")); return 0; }
+        if (!KitIcons.rename(server, src.getPlayer().getUUID(), i, name)) { src.sendFailure(Component.literal("改名失败：无法保存，请稍后重试")); return 0; }
         return reply(src, "已改名：" + Kits.ref(kits, i) + " " + name);
     }
 
     /** 命令里的 <kit> → Kits.list 下标；找不到在聊天栏报错返回 -1 */
-    private static int kitArg(CommandSourceStack src, List<Kits.Kit> kits, String text) {
+    static int kitArg(CommandSourceStack src, List<Kits.Kit> kits, String text) {
         Kits.Resolved r = Kits.resolve(kits, text);
         if (r.index() < 0) {
             src.sendFailure(Component.literal(r.error()));
@@ -350,17 +383,19 @@ public final class StrikeInteractions {
     }
 
     /** <kit> 的补全：四个类别名与全部内置 id */
-    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestKits(
+    static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestKits(
             com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx, com.mojang.brigadier.suggestion.SuggestionsBuilder b) {
         String typed = b.getRemaining().toLowerCase(java.util.Locale.ROOT);
         List<String> all = new java.util.ArrayList<>();
         for (Kits.Category c : Kits.Category.values()) all.add(c.label);
         all.addAll(Kits.allBuiltinIds());
+        if (ctx.getSource().getPlayer() != null)
+            for (var kit : Kits.list(ctx.getSource().getServer(), ctx.getSource().getPlayer().getUUID())) if (!kit.isBuiltin()) all.add(kit.name());
         for (String s : all) if (s.toLowerCase(java.util.Locale.ROOT).startsWith(typed)) b.suggest(s);
         return b.buildFuture();
     }
 
-    private static int reply(CommandSourceStack src, String msg) {
+    static int reply(CommandSourceStack src, String msg) {
         if (msg != null) src.sendSuccess(() -> Component.literal("[PlayerEcho] " + msg).withStyle(ChatFormatting.GRAY), false);
         return 1;
     }

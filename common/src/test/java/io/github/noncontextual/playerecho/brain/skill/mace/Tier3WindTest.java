@@ -15,7 +15,6 @@ import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.TierTable;
 import io.github.noncontextual.playerecho.brain.skill.escape.WindPearlEscape;
-import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -79,6 +78,39 @@ class Tier3WindTest {
 
     static boolean jumped(List<Intent> out) {
         return out.stream().anyMatch(i -> Boolean.TRUE.equals(i.get(Channel.JUMP)));
+    }
+
+    /** WIND1218：鞘翅起飞的风弹，抬着头时照走，低过 45° 松键 */
+    @Test
+    void walksUntilTheHeadGoesDown() {
+        Snapshot s = snap();
+        SkillContext c = new SkillContext(s, null, null, habit(3), null, Rng.seeded(5));
+        WindLift w = new WindLift(t -> ContentRegistry.get().skill("mace").tier(String.valueOf(t)));
+        w.start(c, WindLift.Use.ELYTRA);
+        SkillRun r = new SkillRun(null, io.github.noncontextual.playerecho.brain.core.Purpose.HEIGHT, io.github.noncontextual.playerecho.brain.core.Band.MAIN, 0, s.tick, s.situation);
+        for (double[] x : new double[][]{{0, 1}, {30, 1}, {60, 0}}) {
+            s.self.pitch = (float) x[0];
+            s.tick++;
+            List<Intent> out = new ArrayList<>();
+            w.tick(r, c, out::add);
+            var m = out.stream().map(i -> (io.github.noncontextual.playerecho.brain.core.Move) i.get(Channel.MOVE_PLANAR)).filter(java.util.Objects::nonNull).findFirst().orElseThrow();
+            assertEquals(x[1], Math.abs(m.forward()) + Math.abs(m.strafe()), 1e-9, "pitch " + x[0]);
+        }
+    }
+
+    /** WIND1218：刚离地时人在脚边不算，要看落下来的时候 */
+    @Test
+    void dropCountsOnlyTheWayDown() {
+        Snapshot s = snap();
+        s.self.onGround = false;
+        s.self.pos = new Vec3(0, 74, 0);
+        s.self.vel = new Vec3(0, 0.2, 0);
+        assertTrue(AirStrike.dropsOnto(s, enemy(1, new Vec3(2, 64, 0))));
+        assertFalse(AirStrike.dropsOnto(s, enemy(1, new Vec3(14, 64, 0))));
+        s.self.pos = new Vec3(0, 64.4, 0);
+        s.self.vel = new Vec3(0.5, 1.47, 0);
+        assertFalse(AirStrike.dropsOnto(s, enemy(1, new Vec3(-12, 64, 0))));
+        assertEquals(16, ElytraTiming.ticksToApex(1.47), 1);
     }
 
     @Test
@@ -208,7 +240,6 @@ class Tier3WindTest {
             public java.util.Set<io.github.noncontextual.playerecho.brain.core.Purpose> purposes() { return java.util.Set.of(); }
             public boolean ready(SkillContext ctx) { return true; }
             public double suitability(SkillContext ctx) { return 1; }
-            public io.github.noncontextual.playerecho.brain.core.Range effectiveRange(SkillContext ctx) { return new io.github.noncontextual.playerecho.brain.core.Range(0, 0); }
             public SkillRun start(SkillContext ctx) { throw new UnsupportedOperationException(); }
             public io.github.noncontextual.playerecho.brain.skill.Status tick(SkillRun run, SkillContext ctx, io.github.noncontextual.playerecho.brain.core.IntentSink out) { return io.github.noncontextual.playerecho.brain.skill.Status.RUNNING; }
             public io.github.noncontextual.playerecho.brain.skill.Interruptibility interruptibility(SkillRun run) { return io.github.noncontextual.playerecho.brain.skill.Interruptibility.ANY; }

@@ -81,22 +81,15 @@ class ComboPearlTest {
 
     /**
      * R7-4 后续（作者「为啥还在区分是锤兵还是步兵」）：锤视图（身上有锤）被连打 4 下、有珍珠 → 防连击照样申请珍珠，下一 tick 锤视图的逃生挂载扔出只扔珍珠的一段。
-     * 宿主的接线同这里：ComboBreak 直接接 SoldierPearlEscape.comboRequest，不看视图
+     * 宿主的接线同这里（SoldierHost）：ComboBreak 接逃生挂载 EscapeSlot.comboRequest，不看视图
      */
     @Test
     void maceViewComboStillRequestsThePearl() {
         SoldierPearlEscape e = esc();
         EscapeSlot slot = new EscapeSlot(e, () -> true)
                 .mace(new EscapeSlot.Candidate("escape", new WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> 0.0)), null, () -> true);
-        io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak cb = new io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak(e::comboRequest);
-        java.util.Map<String, Double> m = java.util.Map.of("jumpAt", 2.0, "pearlAt", 4.0, "jumpCooldown", 12.0, "pearlCooldown", 60.0, "chainFresh", 12.0,
-                "armTicks", 30.0, "hopDelayMax", 4.0, "hopSkip", 0.0);
-        io.github.noncontextual.playerecho.brain.data.ProfParams prof = new io.github.noncontextual.playerecho.brain.data.ProfParams() {
-            public int tier() { return 3; }
-            public String method() { return "reactive"; }
-            public io.github.noncontextual.playerecho.brain.core.Dist dist(String key) { throw new IllegalArgumentException(key); }
-            public double num(String key, double fallback) { return m.getOrDefault(key, fallback); }
-        };
+        io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak cb = new io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak(slot::comboRequest);
+        io.github.noncontextual.playerecho.brain.data.ProfParams prof = comboProf();
         SkillRun reflex = new SkillRun(cb, null, io.github.noncontextual.playerecho.brain.core.Band.REFLEX, 0, 0, null);
         Snapshot s = full();
         s.mace.mace = 0;
@@ -109,7 +102,6 @@ class ComboPearlTest {
             s.tick++;
         }
         assertEquals(1, cb.pearls(), "4 hits in the mace view: the pearl escape takes the request");
-        assertTrue(e.comboPending());
         s.self.freshHit = false;
         slot.tick(new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null), new SkillContext(s, null, null, habit(1), null, rng), it -> {});
         assertEquals(1, e.comboStarts(), "the mace-view escape mount throws it");
@@ -126,5 +118,109 @@ class ComboPearlTest {
         tick(e, s, 1, Rng.seeded(4));
         assertEquals(0, e.comboStarts());
         assertFalse(e.active());
+    }
+
+    private static io.github.noncontextual.playerecho.brain.data.ProfParams comboProf() {
+        java.util.Map<String, Double> m = java.util.Map.of("jumpAt", 2.0, "pearlAt", 4.0, "jumpCooldown", 12.0, "pearlCooldown", 60.0, "chainFresh", 12.0,
+                "armTicks", 30.0, "hopDelayMax", 4.0, "hopSkip", 0.0);
+        return new io.github.noncontextual.playerecho.brain.data.ProfParams() {
+            public int tier() { return 3; }
+            public String method() { return "reactive"; }
+            public io.github.noncontextual.playerecho.brain.core.Dist dist(String key) { throw new IllegalArgumentException(key); }
+            public double num(String key, double fallback) { return m.getOrDefault(key, fallback); }
+        };
+    }
+
+    /** 被连 4 下（宿主接线：ComboBreak → EscapeSlot.comboRequest），需要 = 交战、主技能空；返回下一 tick 的快照 */
+    private static Snapshot comboed(EscapeSlot slot, Rng rng) {
+        io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak cb = new io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak(slot::comboRequest);
+        SkillRun reflex = new SkillRun(cb, null, io.github.noncontextual.playerecho.brain.core.Band.REFLEX, 0, 0, null);
+        Snapshot s = full();
+        s.need = io.github.noncontextual.playerecho.brain.core.Need.FIGHT;
+        s.primary = null;
+        for (int i = 0; i < 4; i++) {
+            s.self.freshHit = true;
+            s.self.hitsInRow++;
+            cb.tick(reflex, new SkillContext(s, null, comboProf(), habit(1), null, rng), it -> {});
+            s.tick++;
+        }
+        assertEquals(1, cb.pearls(), "the escape mount takes the request");
+        s.self.freshHit = false;
+        return s;
+    }
+
+    /**
+     * 交战需要下防连击照样扔得出去：申请待接的下一 tick 逃生挂载以反射借用续做（不是载体），被放行、开始只扔珍珠的一段；
+     * 对手不在近处了（条件失效）就放下，不站着瞄
+     */
+    @Test
+    void comboPearlStartsUnderFightAndLetsGoWhenTheComboIsOver() {
+        SoldierPearlEscape e = esc();
+        EscapeSlot slot = new EscapeSlot(e, () -> false);
+        SkillRun mount = new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null);
+        Rng rng = Rng.seeded(9);
+        Snapshot s = comboed(slot, rng);
+        SkillContext c = new SkillContext(s, null, null, habit(1), null, rng);
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.Continuation.REFLEX, slot.continues(c), "a pending combo request keeps the mount running under FIGHT");
+        slot.tick(mount, c, it -> {});
+        assertEquals(1, e.comboStarts());
+        assertTrue(e.active());
+        s.tick++;
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.Continuation.REFLEX, slot.continues(c), "borrowed, not a carrier");
+        s.targets.clear();
+        slot.tick(mount, c, it -> {});
+        assertFalse(e.active(), "nobody near any more: drop the unthrown pearl");
+        s.tick++;
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.Continuation.NONE, slot.continues(c));
+    }
+
+    /** 防连击借用在地上转不到位、一直没扔出：COMBO_LIMIT 后放下，不凭借用一直占着腿和视角 */
+    @Test
+    void comboPearlThatNeverThrowsIsDroppedAfterTheLimit() {
+        SoldierPearlEscape e = esc();
+        EscapeSlot slot = new EscapeSlot(e, () -> false);
+        SkillRun mount = new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null);
+        Rng rng = Rng.seeded(9);
+        Snapshot s = comboed(slot, rng);
+        SkillContext c = new SkillContext(s, null, null, habit(1), null, rng);
+        int ticks = 0;
+        java.util.List<io.github.noncontextual.playerecho.brain.core.Intent> clicks = new java.util.ArrayList<>();
+        do {
+            slot.tick(mount, c, it -> {
+                if (it.get(io.github.noncontextual.playerecho.brain.core.Channel.MOUSE_R) == io.github.noncontextual.playerecho.brain.core.Button.CLICK) clicks.add(it);
+            });
+            s.tick++;
+            ticks++;
+        } while (e.active() && ticks < 40);
+        assertTrue(clicks.isEmpty(), "the view never turns in this fixture, so nothing is thrown");
+        assertTrue(ticks <= SoldierPearlEscape.COMBO_LIMIT + 2, "dropped after the limit, took " + ticks);
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.Continuation.NONE, slot.continues(c));
+    }
+
+    /** 转身扔的时候对手出了视野（不可见、还记得、仍在近处）：借用照做，转到位扔出去 */
+    @Test
+    void comboPearlIsStillThrownWhenTheTurnLosesSightOfTheAttacker() {
+        SoldierPearlEscape e = esc();
+        EscapeSlot slot = new EscapeSlot(e, () -> false);
+        SkillRun mount = new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null);
+        Rng rng = Rng.seeded(9);
+        Snapshot s = comboed(slot, rng);
+        SkillContext c = new SkillContext(s, null, null, habit(1), null, rng);
+        java.util.List<io.github.noncontextual.playerecho.brain.core.Intent> clicks = new java.util.ArrayList<>();
+        slot.tick(mount, c, it -> {});
+        assertEquals(1, e.comboStarts());
+        Snapshot.EnemyView foe = s.targets.get(0);
+        foe.visible = false;
+        foe.remembered = true;
+        WindPearlEscape w = e.inner();
+        for (int i = 0; i < SoldierPearlEscape.COMBO_LIMIT && clicks.isEmpty(); i++) {
+            s.self.yaw = (float) w.plannedYaw();
+            s.self.pitch = (float) w.plannedPitch();
+            s.tick++;
+            slot.tick(mount, c, it -> {
+                if (it.get(io.github.noncontextual.playerecho.brain.core.Channel.MOUSE_R) == io.github.noncontextual.playerecho.brain.core.Button.CLICK) clicks.add(it);
+            });
+        }
+        assertFalse(clicks.isEmpty(), "out of sight but remembered and near: the pearl still goes");
     }
 }

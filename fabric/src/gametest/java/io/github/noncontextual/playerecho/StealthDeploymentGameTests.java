@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -14,7 +16,10 @@ import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.army.HornControl;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.PostureCommands;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.SquadScope;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
@@ -228,7 +233,7 @@ public class StealthDeploymentGameTests {
                 ctx.assertTrue(Staging.platform(leader) == null, "prepare actual staging platform");
                 var stage = Staging.world(leader.level());
                 ctx.assertTrue(GtFixtures.troop(stage, Staging.nextCell(leader), 0,
-                        NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4), "spawn actual staged unit");
+                        TroopFixture.SOLDIER, leader.getUUID(), true, 4), "spawn actual staged unit");
                 ctx.assertTrue(GtFixtures.fighter(stage, Staging.nextCell(leader),
                         "gt_arc_solo", leader.getUUID(), true), "prepare private fighter");
                 CritFixGameTests.spawn(ctx, "gt_arc_next", new Vec3(14.5, 1, 10.5), 0);
@@ -258,10 +263,10 @@ public class StealthDeploymentGameTests {
             ctx.assertTrue(EquipmentEscrow.reclaim(leader, memberBody).contains("没有可回收"), "prior leader without current token must not reclaim");
             ctx.assertTrue(EquipmentEscrow.reclaim(successor, privateBody).contains("没有可回收") && !EquipmentEscrow.recovery(privateBody).isEmpty(), "army leadership must not take another owner's private fighter gear");
             StrikeDeploymentPage.openRecovery(successor);
-            ctx.assertTrue(successor.containerMenu.getSlot(0).getItem().getHoverName().getString().contains(memberBody.getName().getString())
-                    && !successor.containerMenu.getSlot(1).getItem().getHoverName().getString().contains("gt_arc_solo"), "successor recovery menu must list army member but not another owner's private fighter");
+            ctx.assertTrue(successor.containerMenu.getSlot(GtFixtures.choice(successor, 0)).getItem().getHoverName().getString().contains(memberBody.getName().getString())
+                    && !successor.containerMenu.getSlot(GtFixtures.choice(successor, 1)).getItem().getHoverName().getString().contains("gt_arc_solo"), "successor recovery menu must list army member but not another owner's private fighter");
             // stance_v3 §10：点角色只打勾，最后一格「回收」才回收
-            successor.containerMenu.clicked(0, 0, ClickType.PICKUP, successor);
+            successor.containerMenu.clicked(GtFixtures.choice(successor, 0), 0, ClickType.PICKUP, successor);
             ctx.assertTrue(!EquipmentEscrow.recovery(memberBody).isEmpty() && successor.containerMenu.getSlot(PanelClick.CONFIRM).getItem().getHoverName().getString().equals(PanelFlow.RECOVER),
                     "ticking a role recovers nothing until 回收");
             successor.containerMenu.clicked(PanelClick.CONFIRM, 0, ClickType.PICKUP, successor);
@@ -270,7 +275,7 @@ public class StealthDeploymentGameTests {
             ctx.assertTrue(reclaim.done() && reclaim.branch() == Tokens.Branch.TAKEOVER, "original owner takes back command");
             leader.setItemInHand(InteractionHand.MAIN_HAND, reclaim.token());
             ctx.assertTrue(EquipmentEscrow.reclaim(leader, privateBody).startsWith("已回收"), "private owner's recovery stays available after regaining authority");
-            NullArmy.dismissFighters(server); CritFixGameTests.kill(ctx, "gt_arc_next");
+            Dismissal.dismissFighters(server); CritFixGameTests.kill(ctx, "gt_arc_next");
             return true;
         });
     }
@@ -440,7 +445,7 @@ public class StealthDeploymentGameTests {
         String refusal = Staging.platform(owner);
         ctx.assertTrue(refusal == null, "prepare standby: " + refusal);
         ctx.assertTrue(GtFixtures.troop(Staging.world(owner.level()), Staging.nextCell(owner), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), true, squad), "spawn actual staged unit");
+                TroopFixture.SOLDIER, owner.getUUID(), true, squad), "spawn actual staged unit");
     }
 
     private static List<Map.Entry<String, BotUnit>> units(ServerPlayer owner) {
@@ -449,7 +454,7 @@ public class StealthDeploymentGameTests {
     }
 
     private static ItemStack nullLeaderHorn(GameTestHelper ctx) {
-        return Kits.builtinDefault(ctx.getLevel().getServer(), Kits.LEADER).stream()
+        return Kits.builtinDefault(ctx.getLevel().getServer(), "person:SpokeIsHere.null_leader").stream()
                 .filter(stack -> SpokeSupplies.markedHorn(stack) && LeaderArmy.ROOT_KEYED.equals(ArmyToolItem.army(stack)))
                 .findFirst().orElseThrow(() -> new AssertionError("missing NULL horn in the standard Spoke kit")).copy();
     }
@@ -495,12 +500,12 @@ public class StealthDeploymentGameTests {
                 ctx.assertTrue(HornControl.mode(leader, LeaderArmy.nul()).equals("call"), "nearby role without a bound batch still defaults to recall");
                 leader.getEnderChestInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
                 PearlRodPanel.openRods(leader);
-                leader.containerMenu.clicked(0, 0, ClickType.PICKUP, leader);
+                leader.containerMenu.clicked(GtFixtures.choice(leader, 0), 0, ClickType.PICKUP, leader);
                 var picker = (SquadPanel) leader.containerMenu;
                 picker.clicked(PanelFixtures.squadCellIndex(picker, 3), 0, ClickType.PICKUP, leader);
                 picker.clicked(SquadPanel.CONFIRM, 0, ClickType.PICKUP, leader);
                 // v2 珍珠绑定只记编队号、绑定时不占兵（pearl_crew §2）：原「与竿批次重叠拒绝」改为绑定后第 3 队不被占用
-                ctx.assertTrue(NullArmy.stagedIn(LeaderArmy.nul(), Set.of(3)).stream().noneMatch(DeploymentReservations::reserved), "a bound v2 rod must not reserve squad 3 before launch");
+                ctx.assertTrue(StagedBots.stagedIn(LeaderArmy.nul(), Set.of(3)).stream().noneMatch(DeploymentReservations::reserved), "a bound v2 rod must not reserve squad 3 before launch");
                 var storedHorn = nullLeaderHorn(ctx);
                 var instrument = storedHorn.get(DataComponents.INSTRUMENT);
                 var marker = storedHorn.get(DataComponents.CUSTOM_DATA).copyTag();
@@ -538,9 +543,10 @@ public class StealthDeploymentGameTests {
                         && updatedMarker.equals(marker), "status refresh may update owned description provenance, but must preserve instrument and every other custom field");
                 var role = server.getPlayerList().getPlayerByName(GtFixtures.UNDERSCORE.nick());
                 var roleUnit = NullArmy.unitOf(role);
-                ctx.assertTrue(roleUnit != null && roleUnit.rank == NullArmy.Rank.COMMANDER
-                        && roleUnit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID()),
-                        "the nearby caller is the selected Bot in the underscore slot");
+                // 人物借 NULL 指挥官兵种的待遇已取消（ontology §1.3、§5.1）：只核这名兵是下划线 Bot 本身
+                ctx.assertTrue(roleUnit != null && TroopFixture.of(roleUnit) == null
+                        && roleUnit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID(), false),
+                        "the nearby caller is the selected Bot in the underscore slot: " + (roleUnit == null ? null : roleUnit.spec));
                 var home = leader.position();
                 role.teleportTo(ctx.getLevel(), home.x + 8.01, home.y, home.z, Set.of(), 0, 0, false);
                 ctx.assertTrue(HornControl.mode(leader, LeaderArmy.nul()).equals("stealth"), "a bound stealth batch takes priority regardless of role distance");
@@ -550,7 +556,7 @@ public class StealthDeploymentGameTests {
                 NullStrike.settings(leader).switchTransport(StrikeSettings.Transport.STEALTH);
                 StrikePanel.openView(leader, StrikePanel.View.DEPLOYMENT);
                 // 11-11 起隐身方式的出兵范围是灰格「出兵范围」（范围 = 号角分配），仍占同一格
-                ctx.assertTrue(leader.containerMenu.getSlot(5).getItem().getHoverName().getString().startsWith("出兵范围")
+                ctx.assertTrue(leader.containerMenu.getSlot(GtFixtures.choice(leader, 5)).getItem().getHoverName().getString().startsWith("出兵范围")
                         && java.util.Arrays.stream(PanelFixtures.layout(StrikePanel.View.DEPLOYMENT)).filter(java.util.Objects::nonNull).noneMatch(c -> c.name().contains("REVEAL")),
                         "the new scope control must not bring back automatic reveal duration");
                 var horn = nullLeaderHorn(ctx);
@@ -700,7 +706,7 @@ public class StealthDeploymentGameTests {
                 }
                 ctx.assertTrue(EquipmentEscrow.held(player) && unit.inStealthStance(), "landed and not revealed: still escrowed, still 脱甲 + 空手");
                 var r = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "ceremony",
-                        LeaderDispatcher.postureArgs("posture", SquadScope.of(4), List.of("armor", "on")).toArray(String[]::new)));
+                        PostureCommands.postureArgs("posture", SquadScope.of(4), List.of("armor", "on")).toArray(String[]::new)));
                 ctx.assertTrue(r.ok(), "the squad 仪态 照常 is accepted: " + r.text());
                 applied[0] = tick; phase[0] = 3; return false;
             }
@@ -814,7 +820,7 @@ public class StealthDeploymentGameTests {
             player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, foreign);
             ctx.assertTrue(!EquipmentEscrow.restore(player) && player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD) == foreign,
                     "conflicting new helmet must not be overwritten");
-            var blockedWithdraw = NullArmy.withdraw(ctx.getLevel().getServer(), LeaderArmy.nul(), Set.of(4));
+            var blockedWithdraw = Dismissal.withdraw(ctx.getLevel().getServer(), LeaderArmy.nul(), Set.of(4));
             ctx.assertTrue(EquipmentEscrow.data(player).items().size() == 1 && !blockedWithdraw.ok() && blockedWithdraw.text().contains("冲突"),
                     "only conflicting original stays escrowed; dismissal cannot delete it");
             player.getInventory().setItem(34, foreign);

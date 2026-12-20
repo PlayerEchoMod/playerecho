@@ -1,8 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.deploy.GlideCall;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
@@ -55,8 +59,8 @@ public class FreshUnderscoreEffectGameTests {
                 var actor=server.getPlayerList().getPlayerByName(GtFixtures.UNDERSCORE.nick());
                 if(phase[0]>=4)ctx.assertTrue(unit!=null&&actor!=null,"existing-life effect owner disappeared");
                 if(unit==null||actor==null||actor.tickCount<3)return false;
-                ctx.assertTrue(unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(),GtFixtures.UNDERSCORE.bot(),leader.getUUID())
-                        &&unit.rank==NullArmy.Rank.COMMANDER,"both lives use the underscore Bot and its account treatment");
+                ctx.assertTrue(unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID(), false)
+                        &&TroopFixture.of(unit)==null,"both lives use the underscore Bot and its account treatment");
                 if(phase[0]==1) {
                     ctx.assertTrue(unit.habits.profile().num("invisibility.renew",-1)==0,"underscore never borrows Wraith entry/renew");
                     for(String atom:new String[]{"glide","firework","quickSwap","armorSwap"})unit.habits.profile().override("tier."+atom,3);
@@ -69,7 +73,7 @@ public class FreshUnderscoreEffectGameTests {
                     ctx.assertTrue(!GtFixtures.spawn(world,source,-90,
                             GtFixtures.UNDERSCORE,leader.getUUID(),false,-1),"an existing actor must reject duplicate generation");
                     ctx.assertTrue(NullArmy.units().get(GtFixtures.UNDERSCORE.nick())==unit&&firstLife[0].equals(unit.incarnation)
-                            &&NullArmy.pendingLife(GtFixtures.UNDERSCORE.nick())==null,"rejected spawn cannot create a new life/pending request");
+                            &&StagedBots.pendingLife(GtFixtures.UNDERSCORE.nick())==null,"rejected spawn cannot create a new life/pending request");
                     ctx.assertTrue(actor.getEffect(MobEffects.INVISIBILITY)==invis&&invis.getDuration()==duration
                             &&actor.getEffect(MobEffects.SPEED)==speed,"failed spawn cannot alter the old actor's deliberate effects");
                     if(fresh) {
@@ -79,7 +83,7 @@ public class FreshUnderscoreEffectGameTests {
                         var effects=saved.get("active_effects");
                         ctx.assertTrue(effects!=null&&effects.toString().contains("minecraft:invisibility")&&effects.toString().contains("minecraft:speed"),"real UUID playerdata must actually contain both effects before logout");
                         int squad=LeaderArmy.nul().squadOf(GtFixtures.UNDERSCORE.nick());
-                        NullArmy.withdraw(server, LeaderArmy.nul(), Set.of(squad));phase[0]=2;at[0]=tick;return false;
+                        Dismissal.withdraw(server, LeaderArmy.nul(), Set.of(squad));phase[0]=2;at[0]=tick;return false;
                     }
                     phase[0]=4;at[0]=tick;return false;
                 }

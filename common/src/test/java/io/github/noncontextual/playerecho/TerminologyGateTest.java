@@ -216,6 +216,21 @@ class TerminologyGateTest {
         assertTrue(old.isEmpty(), "old-style 「不可用 …」 lines (use StrikePanel.unavailable):\n  " + String.join("\n  ", old));
     }
 
+    /** 退役词规则（12-16 登记，ENGINEERING_RULES 第 8 条）自己不失灵：12-16 审计列的漏报 / 误报写法逐条钉住 */
+    @Test void retiredTermRulesCatchVariantsAndSpareOtherWords() throws IOException {
+        java.util.Map<String, Rule> byWord = new java.util.HashMap<>();
+        for (Rule r : rules(config())) byWord.put(r.word(), r);
+        Rule tier = byWord.get("档 1 / 2 / 3（三档制）"), diff = byWord.get("难度 1 … 难度 5"), set = byWord.get("/pecho set"), spar = byWord.get("dev spar <kit> <档>");
+        for (String bad : List.of("档 1 / 2 / 3", "三档", "档位", "第1档（最弱）", "档：3", "档 %s", "档 %d", "[陪练] 档 ")) assertTrue(tier.bad(bad), bad);
+        for (String ok : List.of("存档", "读档", "归档", "档案：%s", "命令文档", "换档", "黑手党 铜档", "黑手党 钻档", "内部档值 0–3", "熟练度等级 1")) assertFalse(tier.bad(ok), ok);
+        for (String bad : List.of("难度 1", "难度：1", "难度  1", "难度5")) assertTrue(diff.bad(bad), bad);
+        for (String ok : List.of("难度：新兵", "难度 10 倍")) assertFalse(diff.bad(ok), ok);
+        for (String bad : List.of("/pecho set unitcap", "pecho set unitcap", "/playerecho  set unitcap", "/PECHO SET unitcap")) assertTrue(set.bad(bad), bad);
+        for (String ok : List.of("/pecho config unitcap", "/pecho dev ab set null x", "/pecho settings")) assertFalse(set.bad(ok), ok);
+        for (String bad : List.of("dev spar sword 3", "dev spar SWORD 3", "dev spar  sword 3", "dev spar <kit> <档>")) assertTrue(spar.bad(bad), bad);
+        for (String ok : List.of("dev spar player preset:null:soldier kit sword tier 1", "dev spar stop")) assertFalse(spar.bad(ok), ok);
+    }
+
     /** 门禁自己不失灵：泛称判红，兵种名 / 难度名 / 保留的动作词放行；小写 bot 判红（地图 / Carpet 的也算，那些叫假人），纯英文放行；JSON 数组里的字符串按数组所在的键扫；注释和日志行不扫，字面量和文本块扫 */
     @Test void matcherFlagsGenericUseAndSparesNames() throws IOException {
         List<Rule> rules = rules(config());

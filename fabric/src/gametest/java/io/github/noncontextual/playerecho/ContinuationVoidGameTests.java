@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
@@ -65,7 +67,7 @@ public class ContinuationVoidGameTests {
         // 整场跑在本测试自己的全局随机流上，收尾还回去（11-07 回归修复 C8）：原先只在出兵那一下换流、之后接着用套件里前面各项留下的流，
         // 前面任何一项多抽 / 少抽一次全局随机数（S2a 删旧换副手段就少了它的反应抽签）这一项后半段的抽值就变，套件里红、单跑绿
         Rng[] suiteRng={null};
-        Runnable cleanup=()->{if(suiteRng[0]!=null){GlobalRng.set(suiteRng[0]);suiteRng[0]=null;}BotUnit.testSeed=oldSeed;AirEscapeSourceProbe.unit=null;io.github.noncontextual.playerecho.brain.mech.DescendProbe.VOID_LAND_SCAN=null;if(actorId[0]!=null)ContinuationHeadProbe.remove(actorId[0]);if(enemy[0]!=null)enemy[0].discard();for(var c:chunks)ctx.getLevel().setChunkForced(c.x,c.z,false);};
+        Runnable cleanup=()->{if(suiteRng[0]!=null){GlobalRng.set(suiteRng[0]);suiteRng[0]=null;}BotUnit.testSeed=oldSeed;AirEscapeSourceProbe.unit=null;io.github.noncontextual.playerecho.brain.mech.VoidLanding.VOID_LAND_SCAN=null;if(actorId[0]!=null)ContinuationHeadProbe.remove(actorId[0]);if(enemy[0]!=null)enemy[0].discard();for(var c:chunks)ctx.getLevel().setChunkForced(c.x,c.z,false);};
         LeaderPanelGameTests.run(ctx,combat?"gt_cont_air_void":safeReturn?"gt_cont_safe_return":"gt_cont_direct_void",(leader,tick)->{
             try{
                 var world=ctx.getLevel();var server=world.getServer();var destination=ctx.absoluteVec(new Vec3(110.5,1,200.5));
@@ -82,7 +84,7 @@ public class ContinuationVoidGameTests {
                     var random=GlobalRng.get();GlobalRng.set(Rng.seeded(11030401L+Long.getLong("fakesoldiers.seedSalt",0)));
                     try{
                         ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(110.5,1,140.5)),0,
-                                combat?NullArmy.Rank.COMMANDER:NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn real flight source");
+                                combat?TroopFixture.COMMANDER:TroopFixture.SOLDIER,leader.getUUID(),false),"spawn real flight source");
                     }finally{GlobalRng.set(Rng.seeded(11030401L*31+(combat?1:safeReturn?2:3)+Long.getLong("fakesoldiers.seedSalt",0)));}
                     suiteRng[0]=random;
                     phase[0]=1;return false;
@@ -105,7 +107,7 @@ public class ContinuationVoidGameTests {
                 if(phase[0]==1){
                     SoldierGameTests.log("AC-CONTINUATION-IDENTITY combat=%s id=%s seed=%d salt=%d",combat,actor.getUUID(),unit.seedEpoch,Long.getLong("fakesoldiers.seedSalt",0));
                     AirEscapeSourceProbe.unit=unit;
-                    io.github.noncontextual.playerecho.brain.mech.DescendProbe.VOID_LAND_SCAN=scan->{if(scan.player().equals(actor.getUUID())){
+                    io.github.noncontextual.playerecho.brain.mech.VoidLanding.VOID_LAND_SCAN=scan->{if(scan.player().equals(actor.getUUID())){
                         ModLog.LOG.info("[continuation-loaded-lands] combat={} {}",combat,scan);
                         if(BrainProbe.of(unit).legacy("shadow.descend.active()",Boolean.class)){
                             lastActiveScanAt[0]=scan.tick();lastActiveScanPos[0]=new Vec3(scan.pos().x(),scan.pos().y(),scan.pos().z());
@@ -226,7 +228,7 @@ public class ContinuationVoidGameTests {
                         ctx.assertTrue(tick-began[0]<1950,"selected safe landing and resumed current FOLLOW must precede the observation HOLD: "+t.last);
                         if(!settled||!supported||!currentFollow)return false;
                         var at=actor.position();
-                        var hold=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","hold",
+                        var hold=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","area",
                                 String.format(Locale.ROOT,"%.6f",at.x),String.format(Locale.ROOT,"%.6f",at.y),String.format(Locale.ROOT,"%.6f",at.z)).at("all"));
                         ctx.assertTrue(hold.ok(),"real observation HOLD at actual safe landing accepted: "+hold.text());
                         observationHold[0]=committedCommand(ctx,unit,"hold");
@@ -367,7 +369,7 @@ public class ContinuationVoidGameTests {
         var model=BrainProbe.of(unit).legacy("shadow.descend.voidTravel",io.github.noncontextual.playerecho.brain.skill.flight.TravelGlide.class);
         double dist=goal==null?Double.NaN:Math.hypot(goal.x()-s.self.pos.x(),goal.z()-s.self.pos.z());
         double above=goal==null?Double.NaN:s.self.pos.y()-goal.y();
-        double error=BrainProbe.of(unit).legacy("shadow.descend.approachErr",Double.class);
+        double error=BrainProbe.of(unit).legacy("shadow.descend.voidCrossing.approachErr",Double.class);
         double limit=Math.max(16,model.approachDistance(s)+s.self.vel.horizontalLength()*error);
         String recent=DescendLog.EVENTS.stream().filter(e->e.bot().equals(actor.getName().getString())&&e.tick()>=s.tick-20)
                 .map(e->e.tick()+":"+e.what()).collect(java.util.stream.Collectors.joining(" | "));
@@ -401,7 +403,7 @@ public class ContinuationVoidGameTests {
         ModLog.LOG.info("[continuation-native-phase] combat={} t={} elapsed={} phase={} wait={} pos={} vel={} hp={} absorption={} ground={} glide={} slot={} escape={} escapeLast={} air={} lift={} continuationSource={} mode={} active={} pendingTakeover={} descend={} boost={} target={} visible={} hpLow={} task={} taskWanted={} goal={} life={} LOOK={} MOVE={} input={} HEAD={}",
                 combat,tick,tick-began,phase,wait,ctx.relativeVec(actor.position()),actor.getDeltaMovement(),actor.getHealth(),actor.getAbsorptionAmount(),actor.onGround(),actor.isFallFlying(),pack.slot.state(),pack.escape.state(),pack.escape.last(),pack.air.phase(),pack.lift.state(),source,c==null?null:c.mode(),c!=null&&c.active(),c!=null&&c.takeoverPending(),BrainProbe.of(unit).legacy("shadow.descend.active()",Boolean.class),s.self.fireworkBoostLeft,target==null?-1:target.id,target!=null&&target.visible,s.hpLow,Integer.toHexString(System.identityHashCode(s.lift.taskKey)),s.lift.wanted,s.lift.goal,unit.incarnation,in.lookBy,in.moveBy,in.frame(),trace==null?"not-installed":trace.last);
         ModLog.LOG.info("[continuation-native-meal] combat={} t={} phase={} actualEnchantedUSED={} ateInAir={} controller={} actualUsing={} active={} useTicks={} useLeft={} hand={} selected={} enchantedSlot4={} healSlot={} snapUsing={} snapConsumable={} snapActive={} snapAte={} inventoryBusy={} cursor={} lock={} reportUse={} consumed={} why={}",
-                combat,tick,phase,used,ateInAir,controller,actor.isUsingItem(),io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.id(actor.getUseItem()),actor.getTicksUsingItem(),actor.getUseItemRemainingTicks(),actor.getMainHandItem(),actor.getInventory().getSelectedSlot(),actor.getInventory().getItem(4),s.inv.slotOf(ItemIds.HEAL),s.self.usingItem,s.self.activeConsumable,s.self.activeItem,s.self.ate,InventoryInput.inventoryBusy(actor),actor.containerMenu.getCarried(),s.inv.slotLock,report.use,report.consumed,io.github.noncontextual.playerecho.brain.BrainSystem.why(unit.id));
+                combat,tick,phase,used,ateInAir,controller,actor.isUsingItem(),io.github.noncontextual.playerecho.brain.perception.ItemFacts.id(actor.getUseItem()),actor.getTicksUsingItem(),actor.getUseItemRemainingTicks(),actor.getMainHandItem(),actor.getInventory().getSelectedSlot(),actor.getInventory().getItem(4),s.inv.slotOf(ItemIds.HEAL),s.self.usingItem,s.self.activeConsumable,s.self.activeItem,s.self.ate,InventoryInput.inventoryBusy(actor),actor.containerMenu.getCarried(),s.inv.slotLock,report.use,report.consumed,io.github.noncontextual.playerecho.brain.BrainSystem.why(unit.id));
     }
     /** Sparse phase-4 observation only; never invokes a mutable controller/probe operation. */
     private static void diagnoseVoid(boolean combat,int tick,int menuAge,BotUnit unit,

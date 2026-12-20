@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SettingCommands;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.Squad;
@@ -124,7 +125,7 @@ public final class SquadOrders {
         for (boolean dig : new boolean[]{true, false}) {
             boolean allowed = dig ? army.digAllowed(squad) : army.placeAllowed(squad);
             String op = dig ? "挖掘" : "放置";
-            var item = StrikePanel.stateCell(dig ? Items.IRON_PICKAXE : Items.COBBLESTONE, op, LeaderDispatcher.terrainLabel(allowed),
+            var item = StrikePanel.stateCell(dig ? Items.IRON_PICKAXE : Items.COBBLESTONE, op, SettingCommands.terrainLabel(allowed),
                     PanelCell.Tone.of(allowed), allowed).leftOrRight("切换").shiftClick("恢复继承").build();
             choices.add(LeaderChoices.Choice.state(item, (right, shift) -> {
                 if (!current(p, squad, identity)) return;
@@ -173,7 +174,7 @@ public final class SquadOrders {
 
     // 守则 10
     private static Component terrainStat(String op, boolean allowed) {
-        return PanelLore.stat(op, LeaderDispatcher.terrainLabel(allowed), PanelLore.switchColor(allowed));
+        return PanelLore.stat(op, SettingCommands.terrainLabel(allowed), PanelLore.switchColor(allowed));
     }
 
     private static void confirm(ServerPlayer p, int squad, String identity, List<Component> details, LeaderDispatcher.Action action, Runnable back) {

@@ -3,14 +3,16 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.MaceKit;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.brain.core.OrderView;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -48,7 +50,7 @@ public class SliceeCmdGameTests {
         Husk[] c = {null};
         Vec3[] hold = {null};
         List<String> report = new ArrayList<>();
-        LeaderOrderGameTests.army(ctx, 31101, "gt_slc_lead", new UnitRank[0], (p, t) -> {
+        LeaderOrderGameTests.army(ctx, 31101, "gt_slc_lead", new TroopFixture[0], (p, t) -> {
             // Q（带 sr.enemy、没动过手的假人）只在被动那两段在场附近：被动听到之前不放，免得先被打
             ServerPlayer q = stage[0] == 2 || stage[0] == 3 ? LeaderOrderGameTests.fake(ctx, "gt_slc_q", new Vec3(48.5, 1, 30.5), true) : null;
             BotUnit u = NullArmy.units().get(slicee);
@@ -70,22 +72,22 @@ public class SliceeCmdGameTests {
                             GtFixtures.SLICEE, p.getUUID(), false, -1), "AC-SLICEE-CMD-1 ①: second spawnPerson accepted");
                     int named = 0;
                     for (ServerPlayer x : server.getPlayerList().getPlayers()) if (x.getName().getString().equalsIgnoreCase(slicee)) named++;
-                    ctx.assertTrue(named == 1 && ArmyFixtures.pending() == 0 && ArmyFixtures.pendingFighters() == 0 && NullArmy.fighterNames().isEmpty()
+                    ctx.assertTrue(named == 1 && ArmyFixtures.pending() == 0 && ArmyFixtures.pendingFighters() == 0 && Dismissal.fighterNames().isEmpty()
                                     && NullArmy.personCount() == 1 && NullArmy.personCount() == 1 && NullArmy.count() == 0,
                             "AC-SLICEE-CMD-1 ①: not unique: players " + named + ", persons " + NullArmy.personCount() + ", maces " + NullArmy.personCount() + ", NULL " + NullArmy.count());
                     // 人物：没有模板队要它 → 未编队：slicee；大脑 = 指挥官（锤兵宿主），习惯层与 kit 按 slicee
                     ctx.assertTrue(LeaderOrderGameTests.army().squadOf(slicee) == Squad.personPool("slicee"), "AC-SLICEE-CMD-1 ①: _slicee in squad " + LeaderOrderGameTests.army().squadOf(slicee));
-                    ctx.assertTrue(GtFixtures.SLICEE.bot().equals(u.spec.bot()) && u.rank == NullArmy.Rank.COMMANDER && MacePack.LIVE.containsKey(u.id),
-                            "AC-SLICEE-CMD-1 ①: not a commander-brained person: spec " + u.spec + ", rank " + u.rank);
+                    ctx.assertTrue(GtFixtures.SLICEE.bot().equals(u.spec.bot()) && TroopFixture.of(u) == null && MacePack.LIVE.containsKey(u.id),
+                            "AC-SLICEE-CMD-1 ①: not a commander-brained person: spec " + u.spec + ", rank " + TroopFixture.of(u));
                     ctx.assertTrue(u.profile().equals(GtFixtures.SLICEE.profile()), "AC-SLICEE-CMD-1 ①: profile " + u.profile());
                     // 习惯：maceOpener 的 ground 中心是 slicee 的（指挥官那层 × 0.2，IntendedChangeTest），去掉每兵倍数后逐位比
                     ContentRegistry reg = ContentRegistry.get();
                     double mine = u.habits.profile().prefs("maceOpener", Map.of()).get("ground") / u.habits.profile().num("prefsUnit.maceOpener.ground", 1);
-                    double sl = reg.unit("null", "slicee").prefs("maceOpener", Map.of()).get("ground"), cm = reg.unit("null", "commander").prefs("maceOpener", Map.of()).get("ground");
+                    double sl = io.github.noncontextual.playerecho.army.PresetCatalog.profile("preset:person:slicee").prefs("maceOpener", Map.of()).get("ground"), cm = io.github.noncontextual.playerecho.army.PresetCatalog.profile("preset:troop:null_commander.spoke").prefs("maceOpener", Map.of()).get("ground");
                     ctx.assertTrue(Math.abs(mine - sl) < 1e-9 * Math.max(1, sl) && Math.abs(sl - cm) > 1e-6,
                             String.format(Locale.ROOT, "AC-SLICEE-CMD-1 ①: maceOpener.ground centre %.4f, slicee %.4f, commander %.4f", mine, sl, cm));
                     // kit：四件护甲都是 null:slicee 里的那件（带纹饰），且至少一件不在指挥官 kit 里（两套头盔相同，胸甲纹饰不同）
-                    List<ItemStack> sk = Kits.effective(server, Kits.SLICEE), ck = Kits.effective(server, io.github.noncontextual.playerecho.army.LeaderArmy.nullEra().roster().get("commander"));
+                    List<ItemStack> sk = Kits.effective(server, "person:slicee.null"), ck = Kits.effective(server, io.github.noncontextual.playerecho.army.TroopFixture.kit(io.github.noncontextual.playerecho.army.LeaderArmy.nullPreset(), "commander"));
                     List<String> notCmd = new ArrayList<>();
                     for (EquipmentSlot es : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
                         ctx.assertTrue(has(sk, sp.getItemBySlot(es)), "AC-SLICEE-CMD-1 ①: " + es + " " + sp.getItemBySlot(es) + " not from null:slicee");
@@ -109,8 +111,8 @@ public class SliceeCmdGameTests {
                     wolf[0] = LeaderOrderGameTests.calm(ctx, EntityType.WOLF, new Vec3(44.5, 1, 30.5));
                     wolf[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1024);
                     wolf[0].setHealth(1024);
-                    ctx.assertTrue(MaceKit.isEnemy(sp, q) && !BotUnit.enemyOf(sp, q), "AC-SLICEE-CMD-1 ②: Q (sr.enemy, never hit) should be an enemy only under active");
-                    ctx.assertTrue(!BotUnit.enemyOf(sp, wolf[0]), "AC-SLICEE-CMD-1 ②: calm wolf attackable under passive");
+                    ctx.assertTrue(MaceKit.isEnemy(sp, q) && !CalloutAnswer.enemyOf(sp, q), "AC-SLICEE-CMD-1 ②: Q (sr.enemy, never hit) should be an enemy only under active");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(sp, wolf[0]), "AC-SLICEE-CMD-1 ②: calm wolf attackable under passive");
                     stage[0] = 3;
                     mark[0] = t;
                 }
@@ -123,7 +125,7 @@ public class SliceeCmdGameTests {
                     report.add("② passive: Q and calm wolf within 6 blocks untargeted 300 ticks");
                     // ③ 驻扎到 30 格外
                     Vec3 R = ctx.absoluteVec(new Vec3(12.5, 1, 44.5));
-                    var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f @0slicee", R.x, R.y, R.z));
+                    var r = LeaderOrderGameTests.say(p, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f @0slicee", R.x, R.y, R.z));
                     ctx.assertTrue(r.result() == 1, "AC-SLICEE-CMD-1 ③: " + r.text());
                     stage[0] = 4;
                     mark[0] = t;
@@ -167,7 +169,7 @@ public class SliceeCmdGameTests {
                     report.add("④ patrol: waypoints " + seq + " in " + (t - mark[0]) + " ticks, 0 skips");
                     LeaderArmy.logging = false;
                     // ⑤ 驻扎在领袖身边，再攻击 25 格外的尸壳：攻击结束回到驻扎、点不变
-                    var r = LeaderOrderGameTests.say(p, "playerecho army order hold ~ ~ ~ @0slicee");
+                    var r = LeaderOrderGameTests.say(p, "playerecho army order area ~ ~ ~ @0slicee");
                     ctx.assertTrue(r.result() == 1, "AC-SLICEE-CMD-1 ⑤: " + r.text());
                     stage[0] = 6;
                     mark[0] = t;

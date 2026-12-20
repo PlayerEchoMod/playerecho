@@ -1,0 +1,10 @@
+{
+ "_doc": "数据包文件的 rc.4 旧形状（合成：现行协议外壳 + rc.4 旧键）。键 = 数据包里的路径，类型取 playerecho/ 下一段",
+ "data/oldpack/playerecho/kits/base.json": {"format": 1, "name": "Old base", "base": "preset:null:soldier", "include": ["preset:law:grunt", "preset:fac:Wemmbu", "preset:jamato:soldier"], "items": []},
+ "data/oldpack/playerecho/bots/guard.json": {"format": 1, "name": "Guard", "naming": "preset:alnum", "kit": {"preset:null:soldier": 2, "preset:mafia:iron": 1}, "skin": "preset:alnum", "playerecho:": {"style": "preset:null:soldier", "proficiency": "preset:null:wraith"}},
+ "data/oldpack/playerecho/bots/scout.json": {"format": 1, "name": "Scout", "naming": "preset:alnum", "kit": "preset:cinder:captain", "skin": "preset:alnum", "playerecho:": {"style": "preset:null/spoke/wraith_spear", "proficiency": "preset:commander"}},
+ "data/oldpack/playerecho/styles/calm.json": {"format": 1, "name": "Calm", "playerecho:": {"base": "preset:law:grunt", "habits": {}}},
+ "data/oldpack/playerecho/bots/wraithling.json": {"format": 1, "name": "Wraithling", "naming": "preset:pool", "kit": "preset:null:wraith", "skin": "preset:account", "playerecho:": {"style": "preset:neutral", "proficiency": "preset:neutral"}},
+ "data/oldpack/playerecho/name_rules/oldpool.json": {"format": 1, "name": "Old Wraith pool", "rule": {"gen": "pool", "names": "@wraith"}},
+ "data/oldpack/playerecho/bots/current.json": {"format": 1, "name": "Current", "naming": "preset:alnum", "kit": "preset:troop:null_soldier.spoke", "skin": "preset:alnum", "playerecho:": {"style": "preset:troop:null_soldier", "proficiency": "preset:troop:null_soldier"}}
+}

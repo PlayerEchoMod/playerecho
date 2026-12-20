@@ -125,6 +125,29 @@ class SoldierPearlEscapeTest {
         assertTrue(slot.active());
     }
 
+    /**
+     * 载体只算已在发生的物理过程：地面上转身瞄准、珍珠还没扔出时需要层回到 FIGHT，逃生挂载不续做（交回需要层放下，不扔）；
+     * 人离了地照样续做
+     */
+    @Test
+    void groundedUnthrownPearlIsNotACarrier() {
+        SoldierPearlEscape low = esc();
+        EscapeSlot slot = new EscapeSlot(low, () -> false);
+        Snapshot s = chosen();
+        s.need = io.github.noncontextual.playerecho.brain.core.Need.AVOID;
+        Rng rng = Rng.seeded(7);
+        SkillContext c = ctx(s, 1, rng, null);
+        slot.tick(MOUNT, c, it -> {});
+        assertTrue(low.active(), "aiming the pearl");
+        s.tick++;
+        s.primary = null;
+        s.need = io.github.noncontextual.playerecho.brain.core.Need.FIGHT;
+        assertTrue(s.self.onGround);
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.Continuation.NONE, slot.continues(c), "on the ground, nothing thrown: let it go");
+        s.self.onGround = false;
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.Continuation.CARRIER, slot.continues(c), "airborne: the escape still owns the landing");
+    }
+
     /** 手段：着地、珍珠可用且落地扛得住、escapePearl.near 内看得见有敌人；不看残血与情境、不看金苹果 */
     @Test
     void triggerNeedsANearEnemyAndAUsablePearl() {

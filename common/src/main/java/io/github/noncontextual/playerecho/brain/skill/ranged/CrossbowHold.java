@@ -4,19 +4,12 @@ import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 
-import java.util.Set;
 
 /** Retains a started draw as a held client key; shot choice and explicit release belong to their owners. */
 public final class CrossbowHold implements Skill {
     @Override public String id() { return "crossbowHold"; }
-    @Override public Set<Purpose> purposes() { return Set.of(); }
     @Override public boolean ready(SkillContext c) { return true; }
-    @Override public double suitability(SkillContext c) { return 1; }
-    @Override public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
-    @Override public boolean countsForNear() { return false; }
     @Override public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
-    @Override public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
-
     @Override
     public Status tick(SkillRun r, SkillContext c, IntentSink out) {
         if (holding(c)) out.submit(hold(r));

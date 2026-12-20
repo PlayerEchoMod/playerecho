@@ -11,7 +11,6 @@ import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
@@ -42,7 +41,6 @@ import java.util.function.ToIntFunction;
 public final class WindPearlEscape implements Skill {
     enum Phase { AIM, LAUNCH, RISE, PEARL, EAT }
 
-    private static final Range RANGE = new Range(0, 6);
 
     private final ToIntFunction<Snapshot> windSlot, pearlSlot;
     private final ToDoubleFunction<Snapshot> height;
@@ -61,6 +59,9 @@ public final class WindPearlEscape implements Skill {
     /** 出手那 tick 的 Self.pearlTeleports（-1 = 这颗已判过落点）；BF1129 #1 */
     private int teleportsAtThrow = -1;
     private long started, phaseAt, throwAt, jumpAt, pearlAt = Long.MIN_VALUE / 2, eatAt;
+    /** 诊断 [pearl-aim]：上一捆手上（HOTBAR）的申请被拒的 tick 与 Intent.denyReason */
+    private long tickNow, handDeniedAt = Long.MIN_VALUE;
+    private String handDenied;
     private boolean thrown, pearlThrown, usePearl, useWind, eating, replanned;
     private double yaw, pitch, pitchErr;
     /** 本段扔向抽签用的一个均匀数（start 时在战斗流上抽，同原来抽侧后 / 正背向的那一次）、空方向的挑剔程度 β、转向代价 λ（AC-PE-4，作者 / 协调者 10-31） */
@@ -100,8 +101,6 @@ public final class WindPearlEscape implements Skill {
     static final double SIDE = 110;
     /** RISE / PEARL 段原来的固定放弃时限（tick），按转向估时放宽时的下限 */
     static final int RISE_LIMIT = 15, PEARL_LIMIT = 20;
-    /** 珍珠扔出后这么多 tick 还没落地也开吃 */
-    static final int LAND_WAIT = 60;
 
     /** 换成士兵用法：只在被围时风弹起跳、地上扔转到位才扔 */
     public WindPearlEscape soldier() {
@@ -120,6 +119,16 @@ public final class WindPearlEscape implements Skill {
     /** 珍珠出手那一 tick 的传送计数（没扔出为 −1）：为补给扔完后据此判落地 */
     int teleportsAtThrow() {
         return teleportsAtThrow;
+    }
+
+    /** 出手后边飞边吃：在吃金苹果 */
+    boolean eatingApple() {
+        return eating;
+    }
+
+    /** 珍珠已出手：等冷却确认的那几 tick，或确认后还没传送 */
+    boolean pearlAway(long now) {
+        return pearlThrown ? teleportsAtThrow >= 0 : now - pearlAt <= 3;
     }
 
     /** 这次计划的扔向偏航（度，单元照报） */
@@ -240,11 +249,6 @@ public final class WindPearlEscape implements Skill {
     }
 
     @Override
-    public Range effectiveRange(SkillContext c) {
-        return RANGE;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         Snapshot s = c.snap;
         useWind = !pearlOnly && s.self.onGround && windReady(s) && s.mace.headroom >= 4 && (!soldier || surrounded(s, c.habit));
@@ -309,7 +313,7 @@ public final class WindPearlEscape implements Skill {
         var t = io.github.noncontextual.playerecho.brain.skill.TierLerp.at(q -> d.tier(String.valueOf(q)), h.required("tier.aim"));
         var b = d.json.getAsJsonObject("base");
         if (t == null || b == null) return Double.NaN;
-        if (angle <= b.get("throwDeg").getAsDouble()) return 1;
+        if (angle <= b.get("throwDeg").getAsDouble() || io.github.noncontextual.playerecho.brain.data.Perfect.on(h)) return 1;
         return h.required("aim.speed") * (t.need("a") + t.need("b") * Math.log(1 + angle / b.get("w").getAsDouble()) / Math.log(2));
     }
 
@@ -330,6 +334,11 @@ public final class WindPearlEscape implements Skill {
 
     public String phase() {
         return phase == null ? "-" : phase.name().toLowerCase();
+    }
+
+    /** 风弹已经扔到脚下，人还没离地 */
+    boolean launched() {
+        return phase == Phase.LAUNCH && thrown;
     }
 
     boolean launching() {
@@ -453,6 +462,7 @@ public final class WindPearlEscape implements Skill {
     public Status tick(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         long now = s.tick;
+        tickNow = now;
         if (now - started > 200) return Status.FAILURE;
         switch (phase) {
             case AIM -> {
@@ -527,6 +537,10 @@ public final class WindPearlEscape implements Skill {
                     usePearl = false;
                     return toEat(s);
                 }
+                if (io.github.noncontextual.playerecho.brain.core.DebugCat.PEARL.on)
+                    io.github.noncontextual.playerecho.brain.core.ModLog.LOG.info(String.format(java.util.Locale.ROOT,
+                            "[pearl-aim] t%d pos=%.2f,%.2f,%.2f err=%.1f ready=%s landsOk=%s throw=%s handDenied=%s",
+                            now, s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), error, ready, landsOk, throwNow, handDeniedAt == now - 1 ? handDenied : "-"));
                 keys(r, out, 0, false);
                 // 转头时先占住右键，别让 Sustain 先开吃。
                 if (soldier) out.submit(Intent.of(r).subPriority(-1).put(Channel.HOTBAR, new HotbarSlot(pearlSlot.applyAsInt(s))).put(Channel.MOUSE_R, Button.RELEASE));
@@ -552,6 +566,18 @@ public final class WindPearlEscape implements Skill {
         Snapshot.EnemyView best = null;
         for (Snapshot.EnemyView e : PearlPlan.visibleEnemies(s)) if (best == null || e.dist < best.dist) best = e;
         return best;
+    }
+
+    @Override
+    public void denied(SkillRun r, Intent i) {
+        Skill.super.denied(r, i);
+        // 出手那 tick 的占位松右键（sub −1）输给同 tick 的 CLICK 是预期，不算手被拒；同 tick 先被拒的那捆（CLICK）的原因为准
+        if (i.has(Channel.HOTBAR) && handDeniedAt != tickNow && !(pearlAt == tickNow && i.get(Channel.MOUSE_R) == Button.RELEASE)) {
+            handDenied = i.denyReason;
+            handDeniedAt = tickNow;
+        }
+        // 扔珍珠的 CLICK 当场被拒：没出手，撤掉待确认，下一 tick 可以再扔
+        if (pearlAt == tickNow && i.get(Channel.MOUSE_R) == Button.CLICK) pearlAt = Long.MIN_VALUE / 2;
     }
 
     /** 诊断 [pearl-plan]（DebugCat.PEARL）：出手这一 tick 的快照朝向 / 速度、计划落点与按此刻朝向的模拟（宿主 [pearl-release] 按 tick 与位置对上） */

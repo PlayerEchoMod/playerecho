@@ -15,7 +15,7 @@ import java.util.function.IntConsumer;
  * </ul>
  * 纯数据，不读 Minecraft：世界里的观察由调用方每 tick 装进 {@link View}。一个实例 = 一格的一次放置，结果只回一次。
  */
-public final class PlaceAtom {
+public final class PlaceAtom extends BlockAtom {
     /** filled = 目标格此刻有不可替换的方块；hasBlock = 身上有可放的方块；occupied = 有别的实体碰撞箱占着这一格 */
     public record View(boolean filled, boolean hasBlock, boolean occupied, long premise) {
         public View(boolean filled, boolean hasBlock, boolean occupied) {
@@ -23,25 +23,14 @@ public final class PlaceAtom {
         }
     }
 
-    private final long cell;
-    private final int patience, failTicks;
-    private final AtomFailMemory mem;
-    private final IntConsumer navFail;
-    private final AtomResult.Listener listener;
     private boolean seenEmpty, pressed, premised;
     private double retryHalf, retryCost = AtomFailMemory.RETRY_COST;
     private long lastPremise;
     private int waited;
-    private AtomResult result;
 
     /** mem / navFail 可为 null（单测、没注入失败记忆的兵） */
     public PlaceAtom(long cell, int patience, AtomFailMemory mem, int failTicks, IntConsumer navFail, AtomResult.Listener listener) {
-        this.cell = cell;
-        this.patience = patience;
-        this.mem = mem;
-        this.failTicks = failTicks;
-        this.navFail = navFail;
-        this.listener = listener == null ? AtomResult.Listener.NONE : listener;
+        super(cell, patience, mem, failTicks, navFail, listener);
     }
 
     /** 记录口径（backoff_audit_1207 §6.7 a16）：失败按 View.premise 记、failTicks 作半衰期；前提变了立刻可再放 */
@@ -55,19 +44,6 @@ public final class PlaceAtom {
         retryHalf = half;
         retryCost = cost;
         return premised();
-    }
-
-    public long cell() {
-        return cell;
-    }
-
-    /** null = 还没结束 */
-    public AtomResult result() {
-        return result;
-    }
-
-    public boolean finished() {
-        return result != null;
     }
 
     /** 本 tick 的前提：第一个不成立的原因，成立为 null（不含"本来就有方块"，那要看过往 tick） */
@@ -104,20 +80,10 @@ public final class PlaceAtom {
         return clicked;
     }
 
-    /** 判定失败（自己的耐心到了，或调用方的看门狗）：两边失败记忆都写；已结束则不重复写 */
-    public AtomResult fail(String reason, int now) {
-        if (result != null) return result;
+    @Override
+    void remember(int now) {
         if (mem != null && premised) mem.record(AtomFailMemory.Kind.PLACE, cell, lastPremise, now, failTicks);
         else if (mem != null) mem.fail(AtomFailMemory.Kind.PLACE, cell, now + failTicks);
-        if (navFail != null) navFail.accept(now);
-        end(AtomResult.failed(reason));
-        return result;
-    }
-
-    private void end(AtomResult r) {
-        if (result != null) return;
-        result = r;
-        listener.finished(r);
     }
 
     @Override

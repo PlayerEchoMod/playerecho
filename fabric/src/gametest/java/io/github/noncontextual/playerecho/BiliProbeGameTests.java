@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.brain.Brain;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
@@ -99,8 +102,8 @@ public final class BiliProbeGameTests {
                 leader.teleportTo(world, lead.x, lead.y, lead.z, java.util.Set.of(), 0, 0, false);
                 for (int i = 0; i < SOLDIERS; i++) {
                     ctx.assertTrue(GtFixtures.troop(world,
-                            ctx.absoluteVec(new Vec3(26.5 + 4 * i, 1, 26.5)), 0, NullArmy.Rank.SOLDIER, leader.getUUID(), false), "spawn soldier");
-                    names.add(NullArmy.lastSpawned);
+                            ctx.absoluteVec(new Vec3(26.5 + 4 * i, 1, 26.5)), 0, TroopFixture.SOLDIER, leader.getUUID(), false), "spawn soldier");
+                    names.add(BotSpawning.lastSpawned);
                 }
                 if (!scene.equals("idle") && !scene.equals("deck")) {
                     var board = server.getScoreboard();
@@ -179,7 +182,7 @@ public final class BiliProbeGameTests {
                         t.liftPhase = "?";
                     }
                     try {
-                        Object wj = probe.legacy("shadow.travel.windJump", Object.class);
+                        Object wj = probe.legacy("shadow.flightIntake.travel.windJump", Object.class);
                         t.windJump = wj == null ? "-" : String.valueOf(wj);
                     } catch (RuntimeException e) {
                         t.windJump = "?";
@@ -298,8 +301,8 @@ public final class BiliProbeGameTests {
                 leader.teleportTo(world, at.x, at.y, at.z, java.util.Set.of(), 0, 0, false);
                 for (int i = 0; i < 3; i++) {
                     ctx.assertTrue(GtFixtures.troop(world,
-                            ctx.absoluteVec(new Vec3(22.5 + 3 * i, 1, 24.5)), 0, NullArmy.Rank.WRAITH, leader.getUUID(), false), "spawn Wraith");
-                    names.add(NullArmy.lastSpawned);
+                            ctx.absoluteVec(new Vec3(22.5 + 3 * i, 1, 24.5)), 0, TroopFixture.WRAITH, leader.getUUID(), false), "spawn Wraith");
+                    names.add(BotSpawning.lastSpawned);
                 }
                 return false;
             }

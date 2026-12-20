@@ -17,7 +17,7 @@ import io.github.noncontextual.playerecho.brain.skill.Triggers;
 
 /**
  * 攻击选择（docs/SKILLS.md §4.7 HitSelect，techniques #24）：冷却好了不先出手，按住 W + 疾跑等对手先打我；挨打后过 offset tick、
- * 准星在目标上就疾跑满蓄力出手，客户端自身水平速度 ×0.6（BotInput.click），受到的击退剩 60%。等 maxWait tick 没挨打就照常出手。
+ * 准星在目标上就疾跑满蓄力出手，客户端自身水平速度 ×0.6（Mouse.click），受到的击退剩 60%。等 maxWait tick 没挨打就照常出手。
  * 等的这段主动不举盾：以 REFLEX、subPriority 1 申请松右键，压过 ShieldUse 在对手冷却将满时的 REFLEX 举盾（真人 hit-select 时不举盾）。
  */
 public final class HitSelect extends TechniqueSkill {
@@ -89,13 +89,7 @@ public final class HitSelect extends TechniqueSkill {
             return Status.RUNNING;
         }
         if (waited > r.param(MAX_WAIT) + GIVE_UP) return Status.FAILURE;
-        r.plannedAttack = c.snap.tick;
-        trackTarget(r, c, out);
-        if (s.usingItem) {
-            hold(r, weapon, out);
-            release(r, out);
-            return Status.RUNNING;
-        }
+        if (!readyToStrike(r, c, weapon, out)) return Status.RUNNING;
         int pressed = r.has(WTAP) ? (int) r.param(WTAP) : 0;
         if (s.canSprint && !s.sprinting && pressed < wtap) {
             r.param(WTAP, pressed + 1);

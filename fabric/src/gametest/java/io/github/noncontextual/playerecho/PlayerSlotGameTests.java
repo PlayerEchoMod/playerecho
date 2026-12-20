@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.world.HumanSlots;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -27,7 +30,7 @@ public class PlayerSlotGameTests {
                 if(tick<3)return false;
                 for(int i=0;i<names.length;i++){
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(18.5+4*i,1,20.5)),0,
-                            NullArmy.Rank.SOLDIER,owner.getUUID(),true,4),"enqueue an actual managed generic bot");names[i]=NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER,owner.getUUID(),true,4),"enqueue an actual managed generic bot");names[i]=BotSpawning.lastSpawned;
                 }
                 spawned[0]=true;return false;
             }

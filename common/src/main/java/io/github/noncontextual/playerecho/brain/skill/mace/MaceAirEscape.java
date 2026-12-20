@@ -4,9 +4,7 @@ import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -25,7 +23,6 @@ import java.util.Set;
  */
 public final class MaceAirEscape implements Skill {
     public static final String ID = "escape:maceAir";
-    private static final Range NONE = new Range(0, 0);
 
     /** 宿主（EngageSlot）报的锤宏状态 */
     public interface Macro {
@@ -99,21 +96,6 @@ public final class MaceAirEscape implements Skill {
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         throw new UnsupportedOperationException("escape:maceAir runs inside the mace macro (EngageSlot)");
     }
@@ -121,10 +103,5 @@ public final class MaceAirEscape implements Skill {
     @Override
     public Status tick(SkillRun r, SkillContext c, IntentSink out) {
         return Status.RUNNING;
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 }

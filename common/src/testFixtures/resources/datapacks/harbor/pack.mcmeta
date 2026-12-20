@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "PlayerEcho 协议示例：码头巡卫（港务队）",
+    "min_format": [94, 1],
+    "max_format": [94, 1]
+  }
+}

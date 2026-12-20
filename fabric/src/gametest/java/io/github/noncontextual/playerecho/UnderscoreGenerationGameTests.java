@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
@@ -33,7 +37,7 @@ public class UnderscoreGenerationGameTests {
             if(phase[0]==0){
                 JsonObject old=new JsonObject();old.addProperty("soldiers",2);
                 ctx.assertTrue(!(StrikeStore.fromJson(old).quantity(selected.slot()) > 0),"legacy drafts without an underscore field must not select it");
-                ctx.assertTrue(!(settings.quantity(selected.slot()) > 0)&&GenerationDraft.requested(settings, LeaderArmy.nullEra())==0,"new generation page starts with no role selected");
+                ctx.assertTrue(!(settings.quantity(selected.slot()) > 0)&&GenerationDraft.requested(settings)==0,"new generation page starts with no role selected");
                 ctx.assertTrue(!ArmyFixtures.presentSpec(selected.nick())
                         && server.getPlayerList().getPlayerByName(selected.nick())==null,"fixture needs no existing underscore");
                 StrikePanel.open(leader);
@@ -43,23 +47,23 @@ public class UnderscoreGenerationGameTests {
                 ctx.assertTrue(!panel.getSlot(GtFixtures.menuSlot(leader, selected.nick())).getItem().hasFoil(),"unselected underscore is not enchanted");
                 GtFixtures.click(leader, GtFixtures.menuSlot(leader, selected.nick()));
                 // panel_rules 守则 3：生成页改的是草稿，确认生成才写进设置
-                var draft=StrikePanel.draftSettings(leader);
+                var draft=StrikeDrafts.draftSettings(leader);
                 ctx.assertTrue(draft.positions.contains(selected.row()),"the draft stores the selected Bot and its account row");
-                ctx.assertTrue((draft.quantity(selected.slot()) > 0)&&!(draft.quantity("slicee") > 0)&&GenerationDraft.requested(draft, LeaderArmy.nullEra())==1,"underscore must have an independent one-person budget");
+                ctx.assertTrue((draft.quantity(selected.slot()) > 0)&&!(draft.quantity("slicee") > 0)&&GenerationDraft.requested(draft)==1,"underscore must have an independent one-person budget");
                 ctx.assertTrue(!(settings.quantity(selected.slot()) > 0),"the real generation settings stay untouched before 确认");
                 panel=GtFixtures.panel(ctx, leader);
                 ctx.assertTrue(panel.getSlot(GtFixtures.menuSlot(leader, selected.nick())).getItem().hasFoil(),"selected underscore is visibly enabled");
                 GtFixtures.press(ctx, leader, StrikePanel.Control.STAGE_RUN, 0);
-                life[0]=NullArmy.pendingLife(selected.nick());
+                life[0]=StagedBots.pendingLife(selected.nick());
                 ctx.assertTrue(life[0]!=null,"confirming generation requests the selected person immediately");
-                ctx.assertTrue(GtFixtures.panel(ctx, leader).view()==StrikePanel.View.MAIN&&(settings.quantity(selected.slot()) > 0)&&GenerationDraft.requested(settings, LeaderArmy.nullEra())==1,"successful generation must return to the main panel and keep the role selection");
+                ctx.assertTrue(GtFixtures.panel(ctx, leader).view()==StrikePanel.View.MAIN&&(settings.quantity(selected.slot()) > 0)&&GenerationDraft.requested(settings)==1,"successful generation must return to the main panel and keep the role selection");
                 createdAt[0]=tick;phase[0]=1;return false;
             }
             var actor=server.getPlayerList().getPlayerByName(selected.nick());
             if(phase[0]==1){
                 if(actor==null||NullArmy.unitOf(actor)==null){ctx.assertTrue(tick-createdAt[0]<200,"generated underscore must actually join");return false;}
                 var unit=NullArmy.unitOf(actor);
-                ctx.assertTrue(unit.rank==NullArmy.Rank.COMMANDER&&unit.spec.placement().matches(selected.row(),selected.bot(),leader.getUUID())
+                ctx.assertTrue(TroopFixture.of(unit)==null&&unit.spec.placement().matches(selected.row(), selected.bot(), leader.getUUID(), false)
                         &&selected.kit().equals(unit.spec.kit()),"the account receives its selected Bot and fixed equipment");
                 ctx.assertTrue(actor.level()==GtStaging.world(leader)&&BrainProbe.of(unit).legacy("command.held()",Boolean.class),"actual underscore must be on the staging world and awaiting deployment");
                 ctx.assertTrue(actor.isInvulnerable()&&actor.getTags().contains(StrikeJob.DEPLOY_TAG),"actual staging protections must be active");
@@ -73,10 +77,10 @@ public class UnderscoreGenerationGameTests {
                 duplicateAt[0]=tick;phase[0]=2;return false;
             }
             ctx.assertTrue(actor!=null&&actor.getUUID().equals(id[0]),"duplicate request must not replace the actual player entity");
-            ctx.assertTrue(life[0].equals(NullArmy.life(selected.nick()))
-                    && NullArmy.pendingLife(selected.nick())==null,"duplicate request must not create or replace a pending lifecycle");
+            ctx.assertTrue(life[0].equals(StagedBots.life(selected.nick()))
+                    && StagedBots.pendingLife(selected.nick())==null,"duplicate request must not create or replace a pending lifecycle");
             var unit=NullArmy.unitOf(actor);
-            ctx.assertTrue(unit!=null&&unit.rank==NullArmy.Rank.COMMANDER&&unit.spec.placement().matches(selected.row(),selected.bot(),leader.getUUID())
+            ctx.assertTrue(unit!=null&&TroopFixture.of(unit)==null&&unit.spec.placement().matches(selected.row(), selected.bot(), leader.getUUID(), false)
                     &&BrainProbe.of(unit).legacy("command.held()",Boolean.class)
                     && actor.level()==GtStaging.world(leader),"original role must remain staged without deployment");
             same(ctx,actor.getInventory(),items,"inventory");same(ctx,actor.getEnderChestInventory(),ender,"ender chest");

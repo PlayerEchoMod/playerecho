@@ -32,9 +32,11 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 public class PvpTechniqueGameTests {
-    private static final String JADEN = "person:Jaden_MAN.jadenriptidemace";
-    private static final String WRAITH = "null:wraith_cart";
-    private static final String EGG = "person:eggchan.eggchan_avengers";
+    private static final String JADEN = "person:Jaden_MAN.riptidemace";
+    /** 他的副手激流偏好写在打法上（offhand.riptide，ontology §8 第 4 步） */
+    private static final String JADEN_STYLE = "preset:person:Jaden_MAN";
+    private static final String WRAITH = "troop:null_wraith_cart.spoke";
+    private static final String EGG = "person:eggchan.avengers";
     private static final Vec3 START = new Vec3(31.5, 1, 40.5);
     private static final Vec3 END = new Vec3(35.5, 1, 40.5);
     private enum CartCase { NORMAL, CROSSBOW, FLAME, ALLY_PRESENT, ALLY_ARRIVES, FAR }
@@ -82,7 +84,7 @@ public class PvpTechniqueGameTests {
             case BUCKET -> "pvpRiptideBucket";
             default -> "pvpRiptide";
         };
-        ctx.assertTrue(PvpBench.spawn(server.createCommandSourceStack(), level, ctx.absoluteVec(START), -90, actorName, JADEN, 3), "spawn Jaden");
+        ctx.assertTrue(PvpBench.spawn(server.createCommandSourceStack(), level, ctx.absoluteVec(START), -90, actorName, JADEN, JADEN_STYLE, 3), "spawn Jaden");
         var target = SoldierGameTests.dummy(ctx, END);
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         boolean[] launched = {false}, smashed = {false}, swapped = {false};
@@ -204,7 +206,7 @@ public class PvpTechniqueGameTests {
         var level = ctx.getLevel();
         var server = level.getServer();
         String actorName = "pvpTrident";
-        String kit = "person:Boosfer";
+        String kit = "person:Boosfer.kings_arc";
         ctx.assertTrue(PvpBench.spawn(server.createCommandSourceStack(), level, ctx.absoluteVec(START), -90, actorName, kit, 3),
                 "spawn Boosfer with the authentic loyalty trident");
         var target = SoldierGameTests.dummy(ctx, START.add(12, 0, 0));
@@ -291,7 +293,7 @@ public class PvpTechniqueGameTests {
         Vec3 start = scene == CartCase.FAR ? START.add(-16, 0, 0) : normal ? START.add(-4, 0, 0) : START;
         ctx.assertTrue(cart.member(world, ctx.absoluteVec(start), -90, row, true), "spawn Wraith cart");
         if (friendly) {
-            var friend = GtBot.select(null, Players.DEFAULT_BOT, allyName, "null:soldier", null, null, 3);
+            var friend = GtBot.select(null, Players.DEFAULT_BOT, allyName, "troop:null_soldier.spoke", null, null, 3);
             Vec3 allyStart = scene == CartCase.ALLY_PRESENT ? closeAlly : END.add(0, 0, 28);
             ctx.assertTrue(friend.member(world, ctx.absoluteVec(allyStart), -90, row, true),
                     "spawn authentic same-army bot");
@@ -411,7 +413,7 @@ public class PvpTechniqueGameTests {
         var jaden = Kits.builtinEntry(server, JADEN, new com.google.gson.JsonObject());
         var egg = Kits.builtinEntry(server, EGG, new com.google.gson.JsonObject());
         var wraith = Kits.builtinEntry(server, WRAITH, new com.google.gson.JsonObject());
-        var smokebomb = Kits.builtinEntry(server, "person:smokebomb_", new com.google.gson.JsonObject());
+        var smokebomb = Kits.builtinEntry(server, "person:smokebomb_.base", new com.google.gson.JsonObject());
         ctx.assertTrue(jaden.items().stream().anyMatch(s -> s.is(Items.TRIDENT) && s.getEnchantments().getLevel(enchant) > 0)
                 && has(jaden.items(), Items.MACE), "Jaden riptide era carries both pieces");
         ctx.assertTrue(egg.items().stream().anyMatch(s -> s.is(Items.TRIDENT) && s.getEnchantments().getLevel(enchant) > 0)
@@ -441,8 +443,8 @@ public class PvpTechniqueGameTests {
         Vec3 posA = ctx.absoluteVec(new Vec3(32.5, 1, 40.5));
         Vec3 posB = ctx.absoluteVec(new Vec3(48.5, 1, 40.5));
         Vec3 center = ctx.absoluteVec(new Vec3(40.5, 1, 40.5));
-        ctx.assertTrue(PvpBench.spawn(src, level, posA, -90f, "Jaden_MAN", JADEN, 3), "spawn Jaden_MAN");
-        ctx.assertTrue(PvpBench.spawn(src, level, posB, 90f, "wraithRiptide", "null:wraith", 3), "spawn wraith");
+        ctx.assertTrue(PvpBench.spawn(src, level, posA, -90f, "Jaden_MAN", JADEN, JADEN_STYLE, 3), "spawn Jaden_MAN");
+        ctx.assertTrue(PvpBench.spawn(src, level, posB, 90f, "wraithRiptide", "troop:null_wraith.spoke", 3), "spawn wraith");
         long[] began = {-1};
         boolean[] prevSpin = {false, false};
         int[] launches = {0, 0}, offTrident = {0, 0}, hits = {0, 0}, prevHurt = {0, 0}, glides = {0, 0};

@@ -2,7 +2,9 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.LeaderArmyFile;
+import io.github.noncontextual.playerecho.army.PostureCommands;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadScope;
 import io.github.noncontextual.playerecho.world.ConfigProjection;
@@ -52,7 +54,7 @@ class CeremonyPersistenceTest {
         assertFalse(saved.has("ceremony") || saved.has("idleMode"), "old keys are no longer written");
         assertFalse(saved.getAsJsonObject("equips").toString().contains("hands"), "equips are written as armor / main / off");
         assertFalse(saved.getAsJsonObject("ceremonies").toString().contains("\"on\""), "no ceremony on switch any more");
-        LeaderArmy.load(JsonParser.parseString(root.toString()).getAsJsonObject());
+        LeaderArmyFile.load(JsonParser.parseString(root.toString()).getAsJsonObject());
         var back = LeaderArmy.nul();
         assertEquals(RAISE, back.ceremony(2));
         assertEquals(FULL, back.ceremony(5));
@@ -66,7 +68,7 @@ class CeremonyPersistenceTest {
 
     @Test void missingUnknownAndWrongTypesDefaultWithoutDiscardingOtherArmyFields() {
         var army = LeaderArmy.nul();
-        var saved = army.json(); saved.addProperty("terrain", false); saved.addProperty("nextId", 99);
+        var saved = army.file.json(); saved.addProperty("terrain", false); saved.addProperty("nextId", 99);
         saved.getAsJsonObject("members").addProperty("keep", 4);
         JsonElement[] invalid = {JsonNull.INSTANCE, new JsonPrimitive("unknown"), new JsonPrimitive(1), new JsonArray(),
                 json("{\"3\":{\"left\":\"nope\",\"jump\":3,\"pitch\":\"up\"},\"x\":{}}")};
@@ -75,7 +77,7 @@ class CeremonyPersistenceTest {
             input.add("ceremonies", value);
             input.add("equips", json("{\"1\":{\"hands\":\"empty\"},\"2\":{\"main\":\"nope\",\"off\":3,\"armor\":\"maybe\"}}"));
             java.util.Arrays.fill(army.ceremonies, FULL);
-            army.read(input);
+            army.file.read(input);
             for (int n = 0; n < Squad.COUNT; n++) assertEquals(Ceremony.DEFAULT, army.ceremony(n), value.toString());
             assertEquals(Ceremony.Equip.DEFAULT, army.equip(1), "unknown equipment keys do not set either hand");
             assertEquals(Ceremony.Equip.DEFAULT, army.equip(2), "unknown equip values are dropped");
@@ -85,22 +87,22 @@ class CeremonyPersistenceTest {
     }
 
     @Test void equipAndLookChangeOnlyTheGivenKeys() {
-        assertTrue(LeaderDispatcher.postureValid("equip", List.of("armor", "off", "main", "bow", "off", "shield", "right", "hold", "jump", "hold", "crouch", "tap")));
-        assertFalse(LeaderDispatcher.postureValid("equip", List.of("left", "tap", "right", "tap")), "left and right are mutually exclusive");
-        assertFalse(LeaderDispatcher.postureValid("equip", List.of("facing", "leader")), "gaze is ceremony look");
-        assertFalse(LeaderDispatcher.postureValid("look", List.of("main", "bow")), "items are ceremony equip");
-        assertFalse(LeaderDispatcher.postureValid("equip", List.of("main", "lance")));
-        assertTrue(LeaderDispatcher.postureValid("look", List.of("facing", "same", "pitch", "-45")));
-        assertFalse(LeaderDispatcher.postureValid("look", List.of("pitch", "120")));
+        assertTrue(PostureCommands.postureValid("equip", List.of("armor", "off", "main", "bow", "off", "shield", "right", "hold", "jump", "hold", "crouch", "tap")));
+        assertFalse(PostureCommands.postureValid("equip", List.of("left", "tap", "right", "tap")), "left and right are mutually exclusive");
+        assertFalse(PostureCommands.postureValid("equip", List.of("facing", "leader")), "gaze is ceremony look");
+        assertFalse(PostureCommands.postureValid("look", List.of("main", "bow")), "items are ceremony equip");
+        assertFalse(PostureCommands.postureValid("equip", List.of("main", "lance")));
+        assertTrue(PostureCommands.postureValid("look", List.of("facing", "same", "pitch", "-45")));
+        assertFalse(PostureCommands.postureValid("look", List.of("pitch", "120")));
         Ceremony keys = Ceremony.DEFAULT.withCrouch(Ceremony.Crouch.HOLD).withFacing(Ceremony.Facing.MINUS_X);
-        assertEquals(keys.withRight(Ceremony.Press.HOLD), LeaderDispatcher.postureKeys(keys, List.of("main", "sword", "right", "hold")), "only right changes");
-        assertEquals(keys.withPitch(15), LeaderDispatcher.postureKeys(keys, List.of("pitch", "15")), "facing stays when only the pitch is given");
+        assertEquals(keys.withRight(Ceremony.Press.HOLD), PostureCommands.postureKeys(keys, List.of("main", "sword", "right", "hold")), "only right changes");
+        assertEquals(keys.withPitch(15), PostureCommands.postureKeys(keys, List.of("pitch", "15")), "facing stays when only the pitch is given");
         Ceremony.Equip e = new Ceremony.Equip(true, Ceremony.Hold.BOW, Ceremony.Hold.DEFAULT);
-        assertEquals(e.withOff(Ceremony.Hold.SHIELD), LeaderDispatcher.postureEquip(e, List.of("off", "shield", "right", "hold")));
+        assertEquals(e.withOff(Ceremony.Hold.SHIELD), PostureCommands.postureEquip(e, List.of("off", "shield", "right", "hold")));
         assertEquals(List.of("equip", "all", "armor", "off", "main", "empty", "off", "empty", "left", "none", "right", "hold", "jump", "default", "crouch", "default"),
-                OrderFixtures.equipArgs(LeaderDispatcher.ALL_SQUADS, Ceremony.Equip.STRIPPED, RAISE));
+                OrderFixtures.equipArgs(SquadSelectors.ALL_SQUADS, Ceremony.Equip.STRIPPED, RAISE));
         assertEquals(List.of("look", "all", "facing", "same", "pitch", "default"),
-                OrderFixtures.lookArgs(LeaderDispatcher.ALL_SQUADS, Ceremony.DEFAULT.withFacing(Ceremony.Facing.SAME)));
+                OrderFixtures.lookArgs(SquadSelectors.ALL_SQUADS, Ceremony.DEFAULT.withFacing(Ceremony.Facing.SAME)));
         assertEquals(FULL.cleared().formation(), Ceremony.Formation.CIRCLE, "cancel clears keys and gaze, not the formation");
         assertEquals(Ceremony.DEFAULT, FULL.cleared().withFormation(Ceremony.Formation.KEEP).withSpacing(Ceremony.SPACING_DEFAULT));
     }
@@ -144,7 +146,7 @@ class CeremonyPersistenceTest {
         var army = LeaderArmy.nul();
         army.equips[3] = Ceremony.Equip.STRIPPED;
         army.equips[5] = new Ceremony.Equip(false, Ceremony.Hold.EMPTY, Ceremony.Hold.TOTEM);
-        LeaderArmy.load(wrap(army.json()));
+        LeaderArmyFile.load(wrap(army.file.json()));
         assertEquals(Ceremony.Equip.STRIPPED, LeaderArmy.nul().equip(3));
         assertEquals(new Ceremony.Equip(false, Ceremony.Hold.EMPTY, Ceremony.Hold.TOTEM), LeaderArmy.nul().equip(5));
         assertEquals(Ceremony.Equip.DEFAULT, LeaderArmy.nul().equip(1));
@@ -166,7 +168,7 @@ class CeremonyPersistenceTest {
     @Test void reconfigureAdoptsPosturesButPreservesLiveSquadMembers() {
         var army = LeaderArmy.nul();
         army.members.put("local", 4);
-        var source = army.json();
+        var source = army.file.json();
         JsonObject cer = new JsonObject(); cer.add("4", RAISE.json()); source.add("ceremonies", cer);
         JsonObject eq = new JsonObject(); eq.add("4", SWORD_SHIELD.json()); source.add("equips", eq);
         source.getAsJsonObject("members").addProperty("remote", 6);

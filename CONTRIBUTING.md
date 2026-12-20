@@ -20,7 +20,7 @@
 - GameTest 的环境名在 `fabric/src/gametest/resources/data/fakesoldiers-gametest/test_environment/`，测试代码在 `fabric/src/gametest/java/`。
 - 公开源码不包含三份本地录像与第三方地图提取的地形夹具（均不进发行 JAR），因此以下 11 个依赖它们的 GameTest 环境仅在开发仓库可运行：`ac_city_a`、`ac_city_b`、`ac_city_c`、`ac_city_load`、`ac_city_m`、`ac_w5_city_chase`、`ac_w5_air_chase`、`ac_replay_tower_down`、`ac_replay_tower_rim_shallow`、`ac_replay_tower_rim_deep`、`ac_replay_roof_stay`；常规冒烟集（`tools/gt/smoke.txt`）不受影响。
 - 同一个工作目录一次只跑一个 Gradle 任务。
-- 改了行为，就跑这块行为对应的 GameTest。改了大脑 / 移动，至少再跑一遍相关的整组环境。
+- 改了行为，建议跑这块行为对应的 GameTest；跑没跑、结果如何，在 PR 里写明。
 
 ## 规则（大多由测试强制）
 

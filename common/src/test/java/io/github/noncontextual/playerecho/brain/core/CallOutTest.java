@@ -88,8 +88,8 @@ class CallOutTest {
         List<CallOut.Listener> ls = List.of(new CallOut.Listener(new Vec3(60, 90, 0), high, Rng.seeded(1)),
                 new CallOut.Listener(new Vec3(0, 64, 102.3), own, Rng.seeded(2), new Dist.Uniform(30, 30, true)));
         assertEquals(2, v.shout(0, new Vec3(0, 64, 0), 3, Vec3.ZERO, ls, wide), "高 26 格、水平 60 格的也在 102.4 格的圈内");
-        assertEquals(30, own.nextDue(), "自己的延迟分布");
-        assertTrue(high.nextDue() >= 4 && high.nextDue() <= 12);
+        assertEquals(30, nextDue(own), "自己的延迟分布");
+        assertTrue(nextDue(high) >= 4 && nextDue(high) <= 12);
     }
 
     @Test
@@ -100,9 +100,14 @@ class CallOutTest {
         box.schedule(5, Vec3.ZERO, 30);
         box.schedule(6, Vec3.ZERO, 18);
         assertEquals(2, box.pending());
-        assertEquals(15, box.nextDue());
+        assertEquals(15, nextDue(box));
         assertNull(box.poll(14));
         assertEquals(5, box.poll(19).attacker(), "到期的里最早的（15）；6 同时到期、被丢弃");
         assertEquals(0, box.pending());
+    }
+
+    /** 最早一次喊话到期的 tick */
+    static long nextDue(CallOut box) {
+        return box.inbox.stream().mapToLong(CallOut.Heard::due).min().orElse(Long.MAX_VALUE);
     }
 }

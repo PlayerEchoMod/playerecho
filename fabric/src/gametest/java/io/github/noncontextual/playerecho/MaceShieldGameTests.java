@@ -1,8 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.kits.NullKits;
 import io.github.noncontextual.playerecho.brain.core.DiveForecast;
 import io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -57,7 +58,7 @@ public class MaceShieldGameTests {
 
     /** 内置默认 kit（不是测试钉的老排版）快捷栏里盾在哪格；没有为 −1 */
     static int kitHasShield(GameTestHelper ctx, String id) {
-        var items = NullKits.data(ctx.getLevel().getServer(), id);
+        var items = io.github.noncontextual.playerecho.kits.Kits.builtinDefault(ctx.getLevel().getServer(), id);
         if (items == null) return -1;
         for (int i = 0; i < 9; i++) if (items.get(i).is(Items.SHIELD)) return i;
         return -1;
@@ -97,7 +98,7 @@ public class MaceShieldGameTests {
         Random rnd = new Random(seed);
         Vec3 home = new Vec3(20.5, 1, 40.5);
         double height = 12;
-        SoldierGameTests.spawn(ctx, home, -90f, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawn(ctx, home, -90f, TroopFixture.COMMANDER, null);
         ServerPlayer[] dv = MaceDefenceGameTests.diver(ctx, home.add(0.6, height, 0), true);
         ServerPlayer[] bot = {null};
         boolean[] configured = {false};
@@ -130,8 +131,8 @@ public class MaceShieldGameTests {
             var h = u.habits.profile();
             if (!configured[0]) {
                 configured[0] = true;
-                kitSlot[0] = kitHasShield(ctx, "null:commander");
-                int js = kitHasShield(ctx, "null:commander.jamato"), ss = kitHasShield(ctx, "person:_slicee");
+                kitSlot[0] = kitHasShield(ctx, "troop:null_commander.spoke");
+                int js = kitHasShield(ctx, "troop:null_commander.jamato"), ss = kitHasShield(ctx, "person:slicee.null");
                 log("AC-MACE-SHIELD-1 builtin kits: shield on hotbar slot null:commander %d, jamato:commander %d, null:slicee %d; fixture offhand %s",
                         kitSlot[0], js, ss, p.getOffhandItem().getItem());
                 ctx.assertTrue(kitSlot[0] == 4 && js == 4 && ss == 3, "builtin mace kits without the hotbar shield");
@@ -258,7 +259,7 @@ public class MaceShieldGameTests {
         SoldierGameTests.arena(ctx, 24);
         var dummy = SoldierGameTests.dummy(ctx, new Vec3(24.5, 1, 40.5));
         dummy.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
-        SoldierGameTests.spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, TroopFixture.COMMANDER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] shieldTicks = {0}, hits = {0}, offhandBad = {0};

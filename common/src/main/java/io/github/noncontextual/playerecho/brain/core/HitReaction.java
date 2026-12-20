@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.core;
 
-import java.util.function.DoubleUnaryOperator;
 import java.util.function.IntPredicate;
 
 /**
@@ -29,12 +28,4 @@ public final class HitReaction {
         latch.clear();
     }
 
-    /**
-     * XHAIR 换过去的概率（旧 TargetSelector.switchProbability 的 B1 规则）：原目标在 hitRadius 外、打中的那名在内 → FAR_SWITCH；
-     * 否则查 target.switchByDelta 表，Δ = d(当前) − d(打中的)
-     */
-    public static double xhairSwitch(double current, double struck, double hitRadius, DoubleUnaryOperator table) {
-        if (current > hitRadius && struck <= hitRadius) return TargetSelector.FAR_SWITCH;
-        return table.applyAsDouble(current - struck);
-    }
 }

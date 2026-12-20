@@ -131,7 +131,7 @@ public final class AxeBreak extends MeleeSkill {
      * F5b（design/shield_axe_093.md）：对手这次举盾每多撑一个 decideEvery 段，重掷的概率 × decideGrowth（上限 1）；第一次仍是 decideBase
      */
     private boolean decide(SkillContext c, int held) {
-        if (c.habit.required("tier.perfect") > 0 || tiers == null) return true;
+        if (io.github.noncontextual.playerecho.brain.data.Perfect.on(c.habit) || tiers == null) return true;
         double x = c.habit.required("tier.axeBreak");
         ProfParams p = x < 0 ? null : tiers.at((int) Math.min(3, Math.floor(x)));
         double base = p == null ? Double.NaN : p.num("decideBase", Double.NaN);
@@ -205,7 +205,7 @@ public final class AxeBreak extends MeleeSkill {
             else r.param(REACT, has(p, "react") ? Math.max(0, Math.round(p.dist("react").sample(c.rng))) : 0);
             double same = has(p, "sameTickProb") ? p.dist("sameTickProb").sample(c.rng) : 0;
             // 0.9.3 F2：档 3 同 tick 率降到 0.85，完全体照旧每次同 tick（照常抽，不动随机序列）
-            r.param(SAME_TICK, has(p, "sameTickProb") && c.habit.required("tier.perfect") > 0 ? 1 : same);
+            r.param(SAME_TICK, has(p, "sameTickProb") && io.github.noncontextual.playerecho.brain.data.Perfect.on(c.habit) ? 1 : same);
         }
         return r;
     }

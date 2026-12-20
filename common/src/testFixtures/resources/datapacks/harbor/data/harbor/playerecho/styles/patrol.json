@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "近岸巡逻",
+  "icon": "minecraft:compass",
+  "playerecho:": {
+    "base": "preset:neutral",
+    "habits": {"follow.absentFree": {"dist": "uniform", "lo": 200, "hi": 400, "int": true}},
+    "prefs": {"engage.critTiming": 0.8},
+    "actions": []
+  }
+}

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GtBot;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.army.Players;
@@ -10,6 +12,7 @@ import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.kits.McTiers;
 
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.unit.Placement;
 import io.github.noncontextual.playerecho.dev.PvpBench;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -31,16 +34,16 @@ public class TntCartShowcaseGameTests {
     private static void member(GameTestHelper ctx, String ref, String name, String kit, Vec3 at, float yaw) {
         var bot = GtBot.select(null, ref, name, kit, null, null, 3);
         ctx.assertTrue(bot.member(ctx.getLevel(), ctx.absoluteVec(at), yaw, Position.bot(ref, 1), true), "stage " + name);
-        var placement = NullArmy.placement(name);
-        ctx.assertTrue(placement != null && ref.equals(placement.bot()) && placement.treatment() == null
-                && !placement.standalone(), "explicit Bot without a troop or leader position: " + name);
+        var placement = StagedBots.placement(name);
+        ctx.assertTrue(placement != null && ref.equals(placement.bot()) && placement.account() == null && !placement.leader()
+                && !placement.standalone(), "explicit Bot without a leader or personal seat: " + name);
     }
 
     private static void solo(GameTestHelper ctx, String ref, String name, String kit, Vec3 at, float yaw) {
         String style = SwitchRegistry.property("playerecho.benchProfile");
         var bot = GtBot.select(null, ref, name, kit, style == null || style.isBlank() ? null : style, null, 3);
         ctx.assertTrue(bot.solo(ctx.getLevel(), ctx.absoluteVec(at), yaw, true, NullIds::fresh), "stage opponent " + name);
-        var seat = NullArmy.placement(name);
+        var seat = StagedBots.placement(name);
         ctx.assertTrue(seat != null && seat.standalone() && ref.equals(seat.bot()), "independent opponent " + name);
     }
 
@@ -52,9 +55,9 @@ public class TntCartShowcaseGameTests {
         var at = seat.address();
         // Solo leaders have no army seat. LAW resolves the commander treatment through its rank alias.
         ctx.assertTrue(at != null && id.equals(at.template()) && row.id().equals(at.row()) && at.index() == 0
-                && seat.equals(Placement.of(row, row.value().bot(), null, at, template.solo()))
-                && unit.rank == NullArmy.Rank.execution(unit.origin.faction(), seat)
-                && unit.incarnation.equals(NullArmy.life(actor.getScoreboardName())), "summoned leader " + id + " " + seat);
+                && seat.equals(io.github.noncontextual.playerecho.army.Positions.placement(null, row, row.value().bot(), at, false))
+                && TroopFixture.of(unit) == TroopFixture.execution(unit.origin.faction(), seat)
+                && unit.incarnation.equals(StagedBots.life(actor.getScoreboardName())), "summoned leader " + id + " " + seat);
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_selfplay_tnt_cart", structure = "fakesoldiers-gametest:arena_open", maxTicks = LENGTH + 400)
@@ -72,13 +75,13 @@ public class TntCartShowcaseGameTests {
         for (int i = 0; i < 2; i++) {
             String n = "cartWraith" + i;
             carts.add(n);
-            member(ctx, "preset:null:soldier", n, "null:wraith_cart", new Vec3(16.5, 4, 22.5 + i * 7), -90);
+            member(ctx, "preset:troop:null_soldier.spoke", n, "troop:null_wraith_cart.spoke", new Vec3(16.5, 4, 22.5 + i * 7), -90);
         }
         String[] names = {"cartSmoke", "cartFlame", "cartSarge"};
-        String[] bots = {"preset:person:smokebomb_", "preset:person:FlameFrags", "preset:person:SargeLAW.sargelawbot"};
+        String[] bots = {"preset:person:smokebomb_.base", "preset:person:FlameFrags.law_war", "preset:person:SargeLAW.bot"};
         for (int i = 0; i < names.length; i++) {
             carts.add(names[i]);
-            solo(ctx, bots[i], names[i], i == 1 ? "person:FlameFrags.flamecart" : null, new Vec3(12.5, 4, 36.5 + i * 8), -90);
+            solo(ctx, bots[i], names[i], i == 1 ? "person:FlameFrags.cart" : null, new Vec3(12.5, 4, 36.5 + i * 8), -90);
         }
         for (int i = 0; i < 6; i++) {
             String n = "rushSword" + i;
@@ -162,15 +165,15 @@ public class TntCartShowcaseGameTests {
         for (int i = 0; i < 2; i++) {
             String n = "plainSpear" + i;
             wraiths.add(n);
-            member(ctx, "preset:null:wraith_spear", n, null, new Vec3(22.5, 1, 30.5 + i * 8), -90);
+            member(ctx, "preset:troop:null_wraith_spear.spoke", n, null, new Vec3(22.5, 1, 30.5 + i * 8), -90);
         }
         for (int i = 0; i < 5; i++) {
             String n = "plainCart" + i;
             wraiths.add(n);
-            member(ctx, "preset:null:wraith_cart", n, null, new Vec3(18.5, 1, 22.5 + i * 7), -90);
+            member(ctx, "preset:troop:null_wraith_cart.spoke", n, null, new Vec3(18.5, 1, 22.5 + i * 7), -90);
         }
         // 此组用普通 Bot 加两个图腾，对照下组的真实模板召唤。
-        member(ctx, "preset:person:LettuceK", "LettuceK", null, new Vec3(54.5, 1, 38.5), 90);
+        member(ctx, "preset:person:LettuceK.law_leader", "LettuceK", null, new Vec3(54.5, 1, 38.5), 90);
 
         long[] began = {-1};
         int[] carts0 = new int[wraiths.size()];
@@ -271,12 +274,12 @@ public class TntCartShowcaseGameTests {
         for (int i = 0; i < 2; i++) {
             String n = "raidSpear" + i;
             wraiths.add(n);
-            member(ctx, "preset:null:wraith_spear", n, null, new Vec3(22.5, 1, 30.5 + i * 8), -90);
+            member(ctx, "preset:troop:null_wraith_spear.spoke", n, null, new Vec3(22.5, 1, 30.5 + i * 8), -90);
         }
         for (int i = 0; i < 5; i++) {
             String n = "raidCart" + i;
             wraiths.add(n);
-            member(ctx, "preset:null:wraith_cart", n, null, new Vec3(18.5, 1, 22.5 + i * 7), -90);
+            member(ctx, "preset:troop:null_wraith_cart.spoke", n, null, new Vec3(18.5, 1, 22.5 + i * 7), -90);
         }
 
         var bossKind = io.github.noncontextual.playerecho.boss.JamatoBoss.resolve("LettuceK");
@@ -392,7 +395,7 @@ public class TntCartShowcaseGameTests {
         for (int i = 0; i < 8; i++) {
             String n = "eightCart" + i;
             wraiths.add(n);
-            member(ctx, "preset:null:wraith_cart", n, null, new Vec3(20.5, 1, 20.5 + i * 5.0), -90);
+            member(ctx, "preset:troop:null_wraith_cart.spoke", n, null, new Vec3(20.5, 1, 20.5 + i * 5.0), -90);
         }
         var bossKind = io.github.noncontextual.playerecho.boss.JamatoBoss.resolve("LettuceK");
         ctx.assertTrue(bossKind != null, "LettuceK summonable must exist");
@@ -493,7 +496,7 @@ public class TntCartShowcaseGameTests {
         for (int i = 0; i < 6; i++) {
             String n = "brawlCart" + i;
             wraiths.add(n);
-            member(ctx, "preset:null:wraith_cart", n, null, new Vec3(18.5, 1, 22.5 + i * 6.0), -90);
+            member(ctx, "preset:troop:null_wraith_cart.spoke", n, null, new Vec3(18.5, 1, 22.5 + i * 6.0), -90);
         }
         var lettuceKind = io.github.noncontextual.playerecho.boss.JamatoBoss.resolve("LettuceK");
         var wemmbuKind = io.github.noncontextual.playerecho.boss.JamatoBoss.resolve("Wemmbu");
@@ -528,7 +531,9 @@ public class TntCartShowcaseGameTests {
             if (began[0] < 0) {
                 if (lettuce == null || wemmbu == null) return;
                 assertLeader(ctx, lettuce, "lettucek");
-                assertLeader(ctx, wemmbu, "wemmbu");
+                // Wemmbu 不再是召唤领袖（protocols_1217 §8：army none 改为独立 Bot，summon 保留为别名）
+                var w = NullArmy.unitOf(wemmbu);
+                ctx.assertTrue(w != null && io.github.noncontextual.playerecho.army.SoloBots.is(wemmbu) && wemmbuKind.id().equals(w.spec.bot()), "Wemmbu is the standalone Bot " + wemmbuKind.id() + ": " + (w == null ? null : w.spec));
                 began[0] = ctx.getTick();
                 for (String n : wraiths) {
                     ServerPlayer p = PvpBench.online(server, n);

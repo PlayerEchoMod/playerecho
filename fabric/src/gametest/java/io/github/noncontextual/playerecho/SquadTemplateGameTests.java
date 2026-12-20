@@ -9,8 +9,13 @@ import io.github.noncontextual.playerecho.ui.LeaderChoices;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
+import io.github.noncontextual.playerecho.army.LeaderArmyFile;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
@@ -22,7 +27,7 @@ import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitCap;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.world.WorldState;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -42,19 +47,28 @@ import java.util.function.Consumer;
 
 /** 编队模板第一刀的验收（design/squad_templates.md §11，AC-TPL-1…8 与 AC-TPL-9 的命令部分） */
 public class SquadTemplateGameTests {
-    private static final UnitRank S = NullArmy.Rank.SOLDIER, G = NullArmy.Rank.GENERAL, C = NullArmy.Rank.COMMANDER;
+    private static final TroopFixture S = TroopFixture.SOLDIER, G = TroopFixture.GENERAL, C = TroopFixture.COMMANDER;
     private static final int LEFT = 0, RIGHT = 1;
 
-    @GameTest(environment = "fakesoldiers-gametest:ac_kit_era_pinned_spawn", structure = "fakesoldiers-gametest:arena", maxTicks = 300)
+    @GameTest(environment = "fakesoldiers-gametest:ac_kit_era_pinned_spawn", structure = "fakesoldiers-gametest:arena", maxTicks = 500)
     public void ac_kit_era_pinned_spawn(GameTestHelper ctx) {
-        var selected = new GtFixtures.Account("SargeLAW", "preset:person:SargeLAW.sargelawmissions");
+        var selected = new GtFixtures.Account("SargeLAW", "preset:person:SargeLAW.missions");
         var server = ctx.getLevel().getServer();
         var law = LeaderArmy.of("law");
         String key = selected.nick().toLowerCase(java.util.Locale.ROOT);
+        long[] began = {-1};
         LeaderPanelGameTests.run(ctx, "gt_era_pin", (leader, tick) -> {
             boolean done = true;
             try {
-                if (tick == 0) {
+                // 前面批次留下的 LettuceK 召唤占着 SargeLAW 这个固定名：先撤掉，等名字空出来再开始
+                if (tick == 0) io.github.noncontextual.playerecho.boss.BossSummons.removeAll(server);
+                if (began[0] < 0) {
+                    if (BotSpawning.nameTaken(server, selected.nick())) {
+                        ctx.assertTrue(tick < 150, "a leftover SargeLAW never logged off");
+                        done = false;
+                        return false;
+                    }
+                    began[0] = tick;
                     leader.getInventory().clearContent();
                     var claim = Tokens.claim(leader, law, false, false);
                     ctx.assertTrue(claim.done(), "claim LAW for the template editor");
@@ -64,10 +78,11 @@ public class SquadTemplateGameTests {
                     int emptyTemplate = GtFixtures.menuSlot(leader, "空模板");
                     ctx.assertTrue(emptyTemplate >= 0, "template list offers an empty template");
                     GtFixtures.click(leader, emptyTemplate);
-                    int slot = GtFixtures.menuSlot(leader, selected.nick());
-                    ctx.assertTrue(slot >= 0, "template lists the SargeLAW account");
+                    // 模板行按这一行当前的 Bot 命名（lettucek.json 里 SargeLAW 行是 preset:person:SargeLAW.bot）
+                    int slot = GtFixtures.menuSlot(leader, Players.bot(leader.getUUID(), "preset:person:SargeLAW.bot").name());
+                    ctx.assertTrue(slot >= 0, "template lists the SargeLAW account: " + leader.containerMenu.slots.stream().map(c -> c.getItem().getHoverName().getString()).filter(n -> !n.isBlank()).toList());
                     GtFixtures.click(leader, slot, RIGHT);
-                    GtFixtures.chooseBot(ctx, leader, Players.bot(leader.getUUID(), selected.bot()).name());
+                    GtFixtures.chooseBotRef(ctx, leader, selected.bot());
                     var template = SquadTemplates.of(leader.getUUID(), "law").getFirst();
                     ctx.assertTrue(selected.row().equals(template.account(selected.slot())), "template saves the exact Bot on the LAW account");
                     var bound = LeaderOrderGameTests.say(leader, "playerecho squad law new " + template.name() + " 7");
@@ -77,7 +92,7 @@ public class SquadTemplateGameTests {
                 }
                 var unit = NullArmy.units().get(key);
                 var body = unit == null ? null : server.getPlayerList().getPlayer(unit.id);
-                ctx.assertTrue(tick < 200, "the template person never came online");
+                ctx.assertTrue(tick - began[0] < 200, "the template person never came online");
                 if (body == null) {
                     done = false;
                     return false;
@@ -87,14 +102,16 @@ public class SquadTemplateGameTests {
                 int received = Kits.snapshot(body).stream().filter(stack -> stack.is(Items.WRITABLE_BOOK)).mapToInt(ItemStack::getCount).sum();
                 var seat = unit.spec.placement();
                 ctx.assertTrue(LeaderArmy.ofUnit(unit) == law && law.squadOf(key) == 7
-                        && seat.matches(selected.row(), selected.bot(), leader.getUUID()) && seat.address().squad() == 7
-                        && selected.slot().equals(seat.address().row()) && unit.rank == NullArmy.Rank.execution(law.faction, seat)
-                        && selected.kit().equals(unit.equipment.kit(body)), "LAW position, selected Bot and pinned equipment");
+                        && seat.matches(selected.row(), selected.bot(), leader.getUUID(), false) && seat.address().squad() == 7
+                        && selected.slot().equals(seat.address().row()) && TroopFixture.of(unit) == TroopFixture.execution(law.faction, seat)
+                        && selected.kit().equals(unit.equipment.kit(body)), "LAW position, selected Bot and pinned equipment: army " + LeaderArmy.ofUnit(unit).faction
+                        + " squad " + law.squadOf(key) + " seat " + seat + " troop " + TroopFixture.of(unit) + "/" + TroopFixture.execution(law.faction, seat)
+                        + " kit " + unit.equipment.kit(body) + " want " + selected.kit());
                 ctx.assertTrue(books > 0 && received == books, "the pinned era's books were issued: " + received + " / " + books);
                 return true;
             } finally {
                 if (done) {
-                    NullArmy.dismissAll(server, law);
+                    Dismissal.dismissAll(server, law);
                     for (Squad sq : law.squads) if (sq.template != null && leader.getUUID().equals(sq.template.owner())) sq.template = null;
                     SquadTemplates.of(leader.getUUID(), "law").clear();
                 }
@@ -148,7 +165,7 @@ public class SquadTemplateGameTests {
     }
 
     /** 一支有领袖的军队（LeaderOrderGameTests.army），结束或失败时把末地待命的兵、人物、模板与上限一并清掉 */
-    static void run(GameTestHelper ctx, long seed, String lead, UnitRank[] ranks, Steps steps) {
+    static void run(GameTestHelper ctx, long seed, String lead, TroopFixture[] ranks, Steps steps) {
         MinecraftServer server = ctx.getLevel().getServer();
         SquadTemplates.clear();
         LeaderOrderGameTests.army(ctx, seed, lead, ranks, (p, t) -> {
@@ -164,8 +181,8 @@ public class SquadTemplateGameTests {
     }
 
     static void tidy(MinecraftServer server) {
-        NullArmy.dismissAll(server);
-        NullArmy.dismissFighters(server);
+        Dismissal.dismissAll(server);
+        Dismissal.dismissFighters(server);
         SquadTemplates.clear();
         if (UnitCap.get() != UnitCap.MAX) UnitCap.set(UnitCap.MAX);
     }
@@ -186,7 +203,7 @@ public class SquadTemplateGameTests {
     }
 
     /** 只统计该军兵种位置，执行同一 rank 的外援另计。 */
-    static List<String> ranked(int n, UnitRank k) {
+    static List<String> ranked(int n, TroopFixture k) {
         List<String> l = new ArrayList<>();
         for (Map.Entry<String, BotUnit> e : NullArmy.units().entrySet())
             if (LeaderArmy.ofUnit(e.getValue()) == army() && GtFixtures.defaultTroop(e.getValue(), k) && army().squadOf(e.getKey()) == n && army().members.containsKey(e.getKey())) l.add(e.getKey());
@@ -200,13 +217,13 @@ public class SquadTemplateGameTests {
     }
 
     private static java.util.Set<String> lives(int squad) {
-        return in(squad).stream().map(NullArmy::life).collect(java.util.stream.Collectors.toSet());
+        return in(squad).stream().map(StagedBots::life).collect(java.util.stream.Collectors.toSet());
     }
 
     private static void assertAccount(GameTestHelper ctx, GtFixtures.Account account, String life, int squad) {
         var unit = NullArmy.units().get(account.nick().toLowerCase(java.util.Locale.ROOT));
-        ctx.assertTrue(unit != null && unit.rank == C && unit.incarnation.equals(life)
-                && unit.spec.placement().matches(account.row(), account.bot(), null)
+        ctx.assertTrue(unit != null && TroopFixture.of(unit) == null && unit.incarnation.equals(life)
+                && unit.spec.placement().matches(account.row(), account.bot(), null, false)
                 && LeaderArmy.ofUnit(unit) == army() && army().squadOf(account.nick()) == squad,
                 account.bot() + " should retain life " + life + " in squad " + squad);
     }
@@ -239,9 +256,11 @@ public class SquadTemplateGameTests {
     static void release(GameTestHelper ctx, Vec3 rel) {
         MinecraftServer server = ctx.getLevel().getServer();
         Vec3 at = ctx.absoluteVec(rel);
-        for (UnitRank k : NullArmy.Rank.values())
-            for (String n : ArmyFixtures.staged(k)) NullArmy.release(server, n, ctx.getLevel(), at, 0f, null);
-        for (String n : ArmyFixtures.stagedFighters()) NullArmy.release(server, n, ctx.getLevel(), at, 0f, null);
+        for (TroopFixture k : TroopFixture.values())
+            for (String n : ArmyFixtures.staged(k)) BotSpawning.release(server, n, ctx.getLevel(), at, 0f, null);
+        for (String n : ArmyFixtures.stagedFighters()) BotSpawning.release(server, n, ctx.getLevel(), at, 0f, null);
+        // 人物 Bot 不是兵种（TroopFixture.of 为 null），上面两条都不列
+        for (String n : ArmyFixtures.staged(null)) BotSpawning.release(server, n, ctx.getLevel(), at, 0f, null);
     }
 
     static void kill(GameTestHelper ctx, List<String> names) {
@@ -293,7 +312,7 @@ public class SquadTemplateGameTests {
         return true;
     }
 
-    static final UnitRank[] NONE = {};
+    static final TroopFixture[] NONE = {};
 
     // ---------------- AC-TPL-1 ----------------
 
@@ -305,7 +324,7 @@ public class SquadTemplateGameTests {
     public void ac_tpl_1_template_and_bind(GameTestHelper ctx) {
         run(ctx, 31001, "gt_tpl1_lead", NONE, new Steps()
                 .once("set + panel", p -> {
-                    ok(ctx, p, GtFixtures.template("突击组", Position.troop("soldier", 5), Position.troop("general", 1), Position.troop("commander", 1), GtFixtures.SLICEE.row()));
+                    ok(ctx, p, GtFixtures.template("突击组", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 5), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "commander").bot, 1), GtFixtures.SLICEE.row()));
                     // 兵设置只管出兵（作者 11-01）：兵种与设置之间的格 5、第 3 行返回以外的格在布局里为空、画出来是填充玻璃（panel_layout_pass §3）
                     StrikePanel.openView(p, StrikePanel.View.ARMY);
                     StrikePanel army = GtFixtures.panel(ctx, p);
@@ -323,23 +342,23 @@ public class SquadTemplateGameTests {
                     ctx.assertTrue(name(sp.getSlot(SquadPanel.TPL_MGR).getItem()).equals("模板设置") && mgr.contains("闲散 Bot 补缺：开\n"), "AC-TPL-1: cell " + SquadPanel.TPL_MGR + " " + mgr);
                     sp.clicked(SquadPanel.TPL_MGR, LEFT, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu instanceof LeaderChoices, "AC-TPL-1: template list");
-                    p.containerMenu.clicked(0, LEFT, ClickType.PICKUP, p);
+                    p.containerMenu.clicked(GtFixtures.choice(p, 0), LEFT, ClickType.PICKUP, p);
                     StrikePanel h = GtFixtures.panel(ctx, p);
                     ctx.assertTrue(h.view() == StrikePanel.View.TEMPLATES && h.getRowCount() == 6, "AC-TPL-1: template editor (large chest, rule 10) opened " + h.view());
                     ctx.assertTrue(name(h, StrikePanel.Control.TPL_PICK).equals("模板") && "突击组".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_PICK)).getItem())), "AC-TPL-1: cell 0 " + name(h, StrikePanel.Control.TPL_PICK) + " / " + LoreAsserts.text(h, StrikePanel.Control.TPL_PICK));
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.TPL_SOLDIERS, LEFT);
-                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_SOLDIERS).equals("士兵") && "6".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_SOLDIERS)).getItem())) && SquadTemplates.find(p.getUUID(), "null", "突击组").count(io.github.noncontextual.playerecho.army.NullArmy.Rank.SOLDIER) == 6,
+                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_SOLDIERS).equals("NULL 士兵") && "6".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_SOLDIERS)).getItem())) && SquadTemplates.find(p.getUUID(), "null", "突击组").count(io.github.noncontextual.playerecho.army.TroopFixture.SOLDIER.bot) == 6,
                             "AC-TPL-1: cell 1 left " + name(h, StrikePanel.Control.TPL_SOLDIERS));
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.TPL_SOLDIERS, RIGHT);
-                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_SOLDIERS).equals("士兵") && "5".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_SOLDIERS)).getItem())), "AC-TPL-1: cell 1 right " + name(h, StrikePanel.Control.TPL_SOLDIERS));
+                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_SOLDIERS).equals("NULL 士兵") && "5".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_SOLDIERS)).getItem())), "AC-TPL-1: cell 1 right " + name(h, StrikePanel.Control.TPL_SOLDIERS));
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.TPL_WRAITHS, LEFT);
-                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_WRAITHS).equals(NullArmy.Rank.WRAITH.label) && "1".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_WRAITHS)).getItem())) && SquadTemplates.find(p.getUUID(), "null", "突击组").count(io.github.noncontextual.playerecho.army.NullArmy.Rank.WRAITH) == 1,
+                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_WRAITHS).equals(TroopFixture.WRAITH.label) && "1".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_WRAITHS)).getItem())) && SquadTemplates.find(p.getUUID(), "null", "突击组").count(io.github.noncontextual.playerecho.army.TroopFixture.WRAITH.bot) == 1,
                             "AC-TPL-1: cell 4 left " + name(h, StrikePanel.Control.TPL_WRAITHS));
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.TPL_SOLDIERS, LEFT);
-                    ctx.assertTrue(SquadTemplates.find(p.getUUID(), "null", "突击组").count(io.github.noncontextual.playerecho.army.NullArmy.Rank.WRAITH) == 1, "AC-TPL-1: soldier edit dropped the wraith count");
+                    ctx.assertTrue(SquadTemplates.find(p.getUUID(), "null", "突击组").count(io.github.noncontextual.playerecho.army.TroopFixture.WRAITH.bot) == 1, "AC-TPL-1: soldier edit dropped the wraith count");
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.TPL_SOLDIERS, RIGHT);
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.TPL_WRAITHS, RIGHT);
-                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_WRAITHS).equals(NullArmy.Rank.WRAITH.label) && "0".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_WRAITHS)).getItem())), "AC-TPL-1: cell 4 right " + name(h, StrikePanel.Control.TPL_WRAITHS));
+                    ctx.assertTrue(name(h, StrikePanel.Control.TPL_WRAITHS).equals(TroopFixture.WRAITH.label) && "0".equals(LoreAsserts.current(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_WRAITHS)).getItem())), "AC-TPL-1: cell 4 right " + name(h, StrikePanel.Control.TPL_WRAITHS));
                     // 左键移除位置，右键从 Bot 目录重新指定。
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.TPL_POSITION, LEFT);
                     ctx.assertTrue(name(h, StrikePanel.Control.TPL_POSITION).equals("_slicee")
@@ -347,13 +366,13 @@ public class SquadTemplateGameTests {
                             "AC-TPL-1: person cell " + name(h, StrikePanel.Control.TPL_POSITION));
                     h.clicked(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_POSITION), RIGHT, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu instanceof io.github.noncontextual.playerecho.ui.BotPanel, "AC-TPL-1: position opens Bot selection");
-                    GtFixtures.chooseBot(ctx, p, GtFixtures.SLICEE.nick());
+                    GtFixtures.chooseBotRef(ctx, p, GtFixtures.SLICEE.bot());
                     h = GtFixtures.panel(ctx, p);
                     ctx.assertTrue(name(h, StrikePanel.Control.TPL_POSITION).equals("✔ _slicee")
                             && LoreAsserts.text(h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_POSITION)).getItem()).contains("模板：1 名"),
                             "AC-TPL-1: selecting a Bot restores the row " + name(h, StrikePanel.Control.TPL_POSITION));
                     ctx.assertTrue(SquadTemplates.find(p.getUUID(), "null", "突击组").positions().equals(List.of(
-                            Position.troop("soldier", 5), Position.troop("general", 1), Position.troop("commander", 1),
+                            Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 5), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "commander").bot, 1),
                             GtFixtures.SLICEE.row())), "AC-TPL-1: command and editor preserve the ordered positions");
                     ItemStack idle = h.getSlot(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.IDLEFILL)).getItem();
                     ctx.assertTrue(name(idle).equals("闲散 Bot 补缺") && "开".equals(LoreAsserts.current(idle)), "AC-TPL-7: cell 13 " + LoreAsserts.dump(idle)); // 守则 16 的 2B
@@ -375,27 +394,35 @@ public class SquadTemplateGameTests {
                     ctx.assertTrue(ranked(1, S).size() == 5 && ranked(1, G).size() == 1 && ranked(1, C).size() == 1 && in(1).contains("_slicee"), "AC-TPL-1: squad 1 " + in(1));
                     ctx.assertTrue(lives(1).size() == 8 && !lives(1).contains(null), "AC-TPL-1: one life per filled place");
                     for (String name : in(1)) {
-                        var seat = NullArmy.placement(name);
+                        var seat = StagedBots.placement(name);
                         var address = seat.address();
                         ctx.assertTrue(address.squad() == 1 && "突击组".equals(address.template())
-                                && address.row().equals(seat.account() == null ? seat.rank() : seat.account()),
+                                && address.row().equals(seat.account() == null ? seat.bot() : seat.account()),
                                 "template row for " + name + ": " + address);
                     }
-                    ok(ctx, p, "army order hold ~ ~ ~ @1");
+                    ok(ctx, p, "army order area ~ ~ ~ @1");
                     release(ctx, new Vec3(40.5, 1, 30.5));
                 })
-                .then("heard", 20, (p, dt) -> dt >= 3 && heardCurrent(1))
+                .then("heard", 20, (p, dt) -> {
+                    if (dt == 19) for (String name : in(1)) {
+                        BotUnit u = NullArmy.units().get(name);
+                        if (u != null && (u.heardSquad != 1 || u.orderHeard != sq(1).state))
+                            SoldierGameTests.log("AC-TPL-1 not heard: %s squad=%d heard=%s current=%s standalone=%s held=%s online=%s", name, u.heardSquad, u.orderHeard, sq(1).state, u.standalone(),
+                                    u.command.held(), p.level().getServer().getPlayerList().getPlayer(u.id) != null);
+                    }
+                    return dt >= 3 && heardCurrent(1);
+                })
                 .once("delete + refusals", p -> {
                     for (String n : in(1)) {
                         BotUnit u = NullArmy.units().get(n);
                         if (u != null) ctx.assertTrue(u.orderHeard.order().type().equals("hold"), "AC-TPL-1: " + n + " reads " + u.orderHeard);
                     }
                     no(ctx, p, "squad template delete 突击组", "仍绑定 第 1 队");
-                    ok(ctx, p, GtFixtures.template("乙", Position.troop("soldier", 1)));
+                    ok(ctx, p, GtFixtures.template("乙", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1)));
                     no(ctx, p, "squad template rename 乙 突击组", "已有模板");
                     no(ctx, p, GtFixtures.template("零"), "合计至少 1");
-                    no(ctx, p, GtFixtures.template("多", Position.troop("soldier", SquadTemplates.MAX_COUNT), Position.troop("general", 1)), "位置无效");
-                    no(ctx, p, GtFixtures.template("怪", Position.troop("soldier", 1), Position.bot("preset:nobody", 1)), "value.bot");
+                    no(ctx, p, GtFixtures.template("多", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, SquadTemplates.MAX_COUNT), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1)), "位置无效");
+                    no(ctx, p, GtFixtures.template("怪", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1), Position.bot("preset:nobody", 1)), "positions[preset:nobody].bot 无效");
                     SoldierGameTests.log("AC-TPL-1 pass: 兵设置 8/18-26 empty, assign 52 -> 模板管理 cells 0/1/4/5/13/26, squad new -> squad 1 bound with no generation, stage fill -> 8 staged (incl. _slicee), released units read squad 1, delete/dup/0/over-cap/bad id refused");
                 }));
     }
@@ -409,7 +436,7 @@ public class SquadTemplateGameTests {
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_tpl_2", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2400)
     public void ac_tpl_2_fill_order(GameTestHelper ctx) {
-        UnitRank[] wave = new UnitRank[13];
+        TroopFixture[] wave = new TroopFixture[13];
         java.util.Arrays.fill(wave, 0, 10, S);
         wave[10] = G;
         wave[11] = G;
@@ -423,14 +450,14 @@ public class SquadTemplateGameTests {
                     for (Map.Entry<String, BotUnit> e : NullArmy.units().entrySet()) {
                         int no = army().squadOf(e.getKey());
                         count[no]++;
-                        ctx.assertTrue(no == Squad.pool(e.getValue().rank), "AC-TPL-2 ①: " + e.getKey() + " " + e.getValue().rank + " in squad " + no);
+                        ctx.assertTrue(no == TroopFixture.pool(TroopFixture.of(e.getValue())), "AC-TPL-2 ①: " + e.getKey() + " " + TroopFixture.of(e.getValue()) + " in squad " + no);
                     }
                     ctx.assertTrue(count[Squad.POOL_SOLDIER] == 10 && count[Squad.POOL_GENERAL] == 2 && count[Squad.POOL_COMMANDER] == 1, "AC-TPL-2 ①: " + java.util.Arrays.toString(count));
                     String st = status(ctx, p);
-                    ctx.assertTrue(st.contains("未编队：士兵\n人数：10\n") && st.contains("未编队：将军\n人数：2\n") && st.contains("未编队：指挥官\n人数：1\n") && !st.contains("第 1 队"), "AC-TPL-10: status " + st);
+                    ctx.assertTrue(st.contains("未编队：NULL 士兵\n人数：10\n") && st.contains("未编队：NULL 将军\n人数：2\n") && st.contains("未编队：NULL 指挥官\n人数：1\n") && !st.contains("第 1 队"), "AC-TPL-10: status " + st);
                     ok(ctx, p, "config idlefill off");
-                    ok(ctx, p, GtFixtures.template("U", Position.troop("soldier", 2)));
-                    ok(ctx, p, GtFixtures.template("T", Position.troop("soldier", 5), Position.troop("general", 1), Position.troop("commander", 1)));
+                    ok(ctx, p, GtFixtures.template("U", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2)));
+                    ok(ctx, p, GtFixtures.template("T", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 5), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "commander").bot, 1)));
                     LeaderOrderGameTests.Said u = ok(ctx, p, "squad new U 5");
                     ctx.assertTrue(u.text().contains("从未编队调 2 名") && Staging.count() == 0, "AC-TPL-12: squad new did not pull from the pool: " + u.text());
                     ok(ctx, p, "squad new T 7");
@@ -443,8 +470,8 @@ public class SquadTemplateGameTests {
                 })
                 .then("dead", 200, (p, dt) -> ranked(5, S).isEmpty() && ranked(7, S).isEmpty())
                 .once("② stage 8", p -> {
-                    ctx.assertTrue(kind(7).contains("缺 士兵 5") && kind(5).contains("缺 士兵 2"), "AC-TPL-2 ②: " + kind(5) + " / " + kind(7));
-                    draft(p, Position.troop(S.key, 8));
+                    ctx.assertTrue(kind(7).contains("缺 NULL 士兵 5") && kind(5).contains("缺 NULL 士兵 2"), "AC-TPL-2 ②: " + kind(5) + " / " + kind(7));
+                    draft(p, Position.bot(S.bot, 8));
                     ok(ctx, p, "army stage");
                     var result = ok(ctx, p, "army reinforce");
                     ctx.assertTrue(result.text().contains("从未编队调 7 名"), "AC-TPL-2: fill both rows from the pool " + result.text());
@@ -486,7 +513,7 @@ public class SquadTemplateGameTests {
         run(ctx, 31003, "gt_tpl3_lead", NONE, new Steps()
                 .once("squad new 7", p -> {
                     army().idlefill = false;
-                    ok(ctx, p, GtFixtures.template("突击组", Position.troop("soldier", 5), Position.troop("general", 1), Position.troop("commander", 1), GtFixtures.SLICEE.row()));
+                    ok(ctx, p, GtFixtures.template("突击组", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 5), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "commander").bot, 1), GtFixtures.SLICEE.row()));
                     LeaderOrderGameTests.Said s = ok(ctx, p, "squad new 突击组 7");
                     ctx.assertTrue(Staging.count() == 0 && s.text().contains(SquadOps.GO_GENERATE), "AC-TPL-3: squad new generated " + Staging.count() + " " + s.text());
                     ok(ctx, p, "army stage fill 7");
@@ -496,8 +523,8 @@ public class SquadTemplateGameTests {
                 .then("dead", 200, (p, dt) -> ranked(7, S).size() == 3)
                 .once("status + stage 4", p -> {
                     String st = status(ctx, p);
-                    ctx.assertTrue(st.contains("第 7 队\n模板：突击组\n人数：6/8\n缺额：士兵 2\n"), "AC-TPL-3: status " + st);
-                    draft(p, Position.troop(S.key, 4));
+                    ctx.assertTrue(st.contains("第 7 队\n模板：突击组\n人数：6/8\n缺额：NULL 士兵 2\n"), "AC-TPL-3: status " + st);
+                    draft(p, Position.bot(S.bot, 4));
                     ok(ctx, p, "army stage");
                     ok(ctx, p, "army reinforce");
                 })
@@ -519,7 +546,7 @@ public class SquadTemplateGameTests {
                 .once("orders, wipe", p -> {
                     ctx.assertTrue(ranked(Squad.POOL_SOLDIER, S).isEmpty(), "AC-TPL-3: reinforce left the pool soldiers " + ranked(Squad.POOL_SOLDIER, S));
                     ok(ctx, p, "army stance passive @7");
-                    ok(ctx, p, "army order hold ~ ~ ~ @7");
+                    ok(ctx, p, "army order area ~ ~ ~ @7");
                     kill(ctx, in(7));
                 })
                 .then("wiped", 300, (p, dt) -> in(7).isEmpty() && settled())
@@ -538,7 +565,7 @@ public class SquadTemplateGameTests {
     public void ac_tpl_4_manual_squad(GameTestHelper ctx) {
         List<String> trio = new ArrayList<>();
         int[] bar = {0};
-        run(ctx, 31004, "gt_tpl4_lead", new UnitRank[]{S, S, S}, new Steps()
+        run(ctx, 31004, "gt_tpl4_lead", new TroopFixture[]{S, S, S}, new Steps()
                 .idle(10)
                 .once("assign to 9", p -> {
                     trio.addAll(in(Squad.POOL_SOLDIER));
@@ -547,7 +574,7 @@ public class SquadTemplateGameTests {
                     String st = status(ctx, p);
                     ctx.assertTrue(st.contains("第 9 队\n模板：手动\n人数：3\n"), "AC-TPL-4: status " + st);
                     ok(ctx, p, "army stance passive @9");
-                    ok(ctx, p, "army order hold ~ ~ ~ @9");
+                    ok(ctx, p, "army order area ~ ~ ~ @9");
                     CritFixGameTests.kill(ctx, trio.get(0));
                 })
                 .then("one dead", 200, (p, dt) -> in(9).size() == 2 && dt >= 40)
@@ -591,10 +618,10 @@ public class SquadTemplateGameTests {
         String[] life = {null};
         String[] a = {null};
         java.util.UUID[] id = {null};
-        run(ctx, 31005, "gt_tpl5_lead", new UnitRank[]{S, S}, new Steps()
+        run(ctx, 31005, "gt_tpl5_lead", new TroopFixture[]{S, S}, new Steps()
                 .idle(10)
                 .once("squad new 7", p -> {
-                    ok(ctx, p, GtFixtures.template("突击组", Position.troop("soldier", 1), GtFixtures.SLICEE.row()));
+                    ok(ctx, p, GtFixtures.template("突击组", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1), GtFixtures.SLICEE.row()));
                     ok(ctx, p, "squad new 突击组 7");
                     ok(ctx, p, "army stage fill 7");
                     a[0] = in(Squad.POOL_SOLDIER).get(0);
@@ -616,7 +643,7 @@ public class SquadTemplateGameTests {
                 .once("② unassigned -> assigned", p -> {
                     release(ctx, new Vec3(40.5, 1, 30.5));
                     id[0] = player(ctx, sl).getUUID();
-                    life[0] = NullArmy.life(sl);
+                    life[0] = StagedBots.life(sl);
                     ok(ctx, p, "squad assign " + sl + " 0");
                     ctx.assertTrue(army().squadOf(sl) == Squad.personPool("slicee"), "AC-TPL-5 ② / AC-TPL-11: assign to 0 should put _slicee into 未编队：slicee");
                     ok(ctx, p, "army reinforce");
@@ -654,7 +681,7 @@ public class SquadTemplateGameTests {
                 .once("④ stage then reinforce", p -> {
                     ok(ctx, p, "army stage");
                     ctx.assertTrue(NullArmy.personCount() == 1, "AC-TPL-5 ④: stage did not stage _slicee");
-                    life[0] = NullArmy.pendingLife(sl);
+                    life[0] = StagedBots.pendingLife(sl);
                     LeaderOrderGameTests.Said r = ok(ctx, p, "army stage fill");
                     ctx.assertTrue(NullArmy.personCount() == 1, "AC-TPL-5 ④: stage fill staged a second _slicee: " + r.text());
                 })
@@ -671,7 +698,7 @@ public class SquadTemplateGameTests {
                                 "gt_tpl_mace" + i, null, false), "queue independent Bot " + i);
                     ctx.assertTrue(NullArmy.personCount() == NullArmy.MAX_FIGHTERS, "AC-TPL-5 ⑥: fighters " + NullArmy.personCount());
                     LeaderOrderGameTests.Said r = ok(ctx, p, "army stage fill");
-                    ctx.assertTrue(NullArmy.personCount() == 12 && NullArmy.personalRoom(army()) == 0
+                    ctx.assertTrue(NullArmy.personCount() == 12 && BotSpawning.personalRoom(army()) == 0
                             && !ArmyFixtures.presentSpec(sl) && r.text().contains(shortage("7/slicee", sl, 1, "fighter_cap", 12)), "AC-TPL-5 ⑥: " + r.text());
                 })
                 .then("⑥ maces online", 600, (p, dt) -> settled())
@@ -690,14 +717,14 @@ public class SquadTemplateGameTests {
     public void ac_tpl_6_cap_shortfall(GameTestHelper ctx) {
         // 上线前失败会先清掉 PENDING，刚登录的固定名角色就无法随队遣散。保留原始回执，等上线后再验文案。
         String[] receipt = {null};
-        run(ctx, 31006, "gt_tpl6_lead", new UnitRank[]{S, S, S, S, S}, new Steps()
+        run(ctx, 31006, "gt_tpl6_lead", new TroopFixture[]{S, S, S, S, S}, new Steps()
                 .idle(10)
                 .once("cap 10, squad new", p -> {
                     // 场上 5 名都亲手放进池，不被建队调走（按设计的数：上限 10、已有 5、少生成 2）
                     for (String n : in(Squad.POOL_SOLDIER)) ok(ctx, p, "squad assign " + n + " 0");
                     UnitCap.set(10);
-                    ok(ctx, p, GtFixtures.template("突击组", Position.troop(C.key, 1), Position.troop(G.key, 1),
-                            Position.troop(S.key, 5), GtFixtures.SLICEE.row()));
+                    ok(ctx, p, GtFixtures.template("突击组", Position.bot(C.bot, 1), Position.bot(G.bot, 1),
+                            Position.bot(S.bot, 5), GtFixtures.SLICEE.row()));
                     ok(ctx, p, "squad new 突击组");
                     receipt[0] = ok(ctx, p, "army stage fill 1").text();
                     var gaps = SquadTemplates.vacancies(sq(1), SquadOps.roster(army()));
@@ -710,7 +737,7 @@ public class SquadTemplateGameTests {
                     ctx.assertTrue(receipt[0].contains("待命 6 名") && receipt[0].contains(shortage("1/soldier", S.label, 2, "unit_cap", 10)),
                             "AC-TPL-6: " + receipt[0]);
                     ctx.assertTrue(ranked(1, C).size() == 1 && ranked(1, G).size() == 1 && ranked(1, S).size() == 3 && in(1).contains("_slicee"), "AC-TPL-6: " + in(1));
-                    ctx.assertTrue(ranked(1, S).stream().map(n -> NullArmy.placement(n).address().index()).sorted().toList()
+                    ctx.assertTrue(ranked(1, S).stream().map(n -> StagedBots.placement(n).address().index()).sorted().toList()
                             .equals(List.of(0, 1, 2)), "AC-TPL-6: first three indices of the soldier row");
                     UnitCap.set(UnitCap.MAX);
                     int before = Staging.count();
@@ -735,11 +762,11 @@ public class SquadTemplateGameTests {
         String[] r = {null, null};
         int[] bar = {0};
         Vec3 centre = new Vec3(40.5, 1, 50.5);
-        run(ctx, 31007, "gt_tpl7_lead", new UnitRank[]{S, S, S, S, S, G, G}, new Steps()
+        run(ctx, 31007, "gt_tpl7_lead", new TroopFixture[]{S, S, S, S, S, G, G}, new Steps()
                 .idle(10)
                 .once("squad new 7", p -> {
                     ok(ctx, p, "config idlefill off");
-                    ok(ctx, p, GtFixtures.template("T", Position.troop("soldier", 2), Position.troop("general", 1), GtFixtures.SLICEE.row()));
+                    ok(ctx, p, GtFixtures.template("T", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1), GtFixtures.SLICEE.row()));
                     ok(ctx, p, "squad new T 7");
                     ok(ctx, p, "army stage fill 7");
                 })
@@ -799,7 +826,7 @@ public class SquadTemplateGameTests {
         com.google.gson.JsonObject root = new com.google.gson.JsonObject();
         run(ctx, 31008, "gt_tpl8_lead", NONE, new Steps()
                 .once("squad new 7", p -> {
-                    ok(ctx, p, GtFixtures.template("突击组", Position.troop("soldier", 2), GtFixtures.SLICEE.row()));
+                    ok(ctx, p, GtFixtures.template("突击组", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2), GtFixtures.SLICEE.row()));
                     ok(ctx, p, "squad new 突击组 7");
                     ok(ctx, p, "army stage fill 7");
                 })
@@ -810,10 +837,10 @@ public class SquadTemplateGameTests {
                     ctx.assertTrue(WorldState.root().has(SquadTemplates.KEY) && WorldState.root().has(LeaderArmy.KEY), "AC-TPL-8: WorldState.save did not write leaderTemplates / leaderOrders");
                     for (var e : WorldState.root().entrySet()) root.add(e.getKey(), e.getValue().deepCopy());
                     MinecraftServer server = ctx.getLevel().getServer();
-                    NullArmy.dismissAll(server);
-                    NullArmy.dismissFighters(server);
+                    Dismissal.dismissAll(server);
+                    Dismissal.dismissFighters(server);
                     com.google.gson.JsonObject read = com.google.gson.JsonParser.parseString(root.toString()).getAsJsonObject();
-                    LeaderArmy.load(read);
+                    LeaderArmyFile.load(read);
                     SquadTemplates.clear();
                     SquadTemplates.load(read);
                 })
@@ -821,7 +848,7 @@ public class SquadTemplateGameTests {
                 .once("refill", p -> {
                     ctx.assertTrue(sq(7).template != null && sq(7).template.tpl().name().equals("突击组") && kind(7).startsWith("模板：突击组 0/3"), "AC-TPL-8: " + sq(7).template + " " + kind(7));
                     ctx.assertTrue(SquadTemplates.find(p.getUUID(), "null", "突击组").positions().equals(
-                            List.of(Position.troop(S.key, 2), GtFixtures.SLICEE.row())), "AC-TPL-8: positions survive store/load");
+                            List.of(Position.bot(S.bot, 2), GtFixtures.SLICEE.row())), "AC-TPL-8: positions survive store/load");
                     ok(ctx, p, "army stage fill");
                     ctx.assertTrue(Staging.count() == 3, "AC-TPL-8: stage fill after restart staged " + Staging.count());
                 })
@@ -831,20 +858,20 @@ public class SquadTemplateGameTests {
 
     // ---------------- AC-TPL-9（命令部分） ----------------
 
-    /** 同一支军队用 squad new 建第 4 队（模板）、用 assign 建第 9 队（手动）：同一条 order hold @4,9 两队都收到；状态卡片标题只写队号，第 4 队键值「模板：突击组」，第 9 队「模板：手动」 */
+    /** 同一支军队用 squad new 建第 4 队（模板）、用 assign 建第 9 队（手动）：同一条 order area @4,9 两队都收到；状态卡片标题只写队号，第 4 队键值「模板：突击组」，第 9 队「模板：手动」 */
     @GameTest(environment = "fakesoldiers-gametest:ac_tpl_9", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_tpl_9_both_ways(GameTestHelper ctx) {
-        run(ctx, 31009, "gt_tpl9_lead", new UnitRank[]{S, S}, new Steps()
+        run(ctx, 31009, "gt_tpl9_lead", new TroopFixture[]{S, S}, new Steps()
                 .idle(10)
                 .once("build both", p -> {
-                    ok(ctx, p, GtFixtures.template("突击组", Position.troop("soldier", 1)));
+                    ok(ctx, p, GtFixtures.template("突击组", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1)));
                     ok(ctx, p, "squad new 突击组 4");
                     ok(ctx, p, "squad assign " + in(Squad.POOL_SOLDIER).get(0) + " 9");
                 })
                 .then("online", 600, (p, dt) -> settled() && in(4).size() == 1)
                 .once("order both", p -> {
                     release(ctx, new Vec3(40.5, 1, 30.5));
-                    ok(ctx, p, "army order hold ~ ~ ~ @4,9");
+                    ok(ctx, p, "army order area ~ ~ ~ @4,9");
                     String st = status(ctx, p);
                     ctx.assertTrue(st.contains("第 4 队\n模板：突击组\n人数：1/1\n") && st.contains("第 9 队\n模板：手动\n人数：1\n"), "AC-TPL-9: status " + st);
                     ctx.assertTrue(sq(4).state.order().type().equals("hold") && sq(9).state.order().type().equals("hold"), "AC-TPL-9: " + sq(4).state + " / " + sq(9).state);
@@ -857,7 +884,7 @@ public class SquadTemplateGameTests {
                         }
                     return true;
                 })
-                .once("done", p -> SoldierGameTests.log("AC-TPL-9 pass (commands): template squad 4 and manual squad 9 both took order hold @4,9")));
+                .once("done", p -> SoldierGameTests.log("AC-TPL-9 pass (commands): template squad 4 and manual squad 9 both took order area @4,9")));
     }
 
     // ---------------- AC-TPL-11 ----------------
@@ -867,17 +894,17 @@ public class SquadTemplateGameTests {
     public void ac_tpl_11_person_pool(GameTestHelper ctx) {
         run(ctx, 31011, "gt_tpl11_lead", NONE, new Steps()
                 .once("stage", p -> {
-                    draft(p, GtFixtures.SLICEE.row(), Position.troop(S.key, 1), Position.troop(G.key, 1));
+                    draft(p, GtFixtures.SLICEE.row(), Position.bot(S.bot, 1), Position.bot(G.bot, 1));
                     ok(ctx, p, "army stage");
                 })
                 .then("online", 600, (p, dt) -> settled() && army().members.containsKey("_slicee") && in(Squad.POOL_SOLDIER).size() == 1)
                 .once("check", p -> {
                     int slicee = Squad.personPool("slicee"), underscore = Squad.personPool("underscore");
-                    assertAccount(ctx, GtFixtures.SLICEE, NullArmy.life(GtFixtures.SLICEE.nick()), slicee);
+                    assertAccount(ctx, GtFixtures.SLICEE, StagedBots.life(GtFixtures.SLICEE.nick()), slicee);
                     ctx.assertTrue(army().squadOf("_slicee") == slicee && in(slicee).equals(List.of("_slicee")) && in(Squad.POOL_GENERAL).size() == 1,
                             "AC-TPL-11: _slicee in " + army().squadOf("_slicee"));
                     String st = status(ctx, p);
-                    ctx.assertTrue(st.contains("未编队：_slicee\n人数：1\n") && st.contains("未编队：士兵\n人数：1\n") && st.contains("未编队：将军\n人数：1\n"), "AC-TPL-11: status " + st);
+                    ctx.assertTrue(st.contains("未编队：_slicee\n人数：1\n") && st.contains("未编队：NULL 士兵\n人数：1\n") && st.contains("未编队：NULL 将军\n人数：1\n"), "AC-TPL-11: status " + st);
                     UnitOrders.State other = sq(underscore).state, generic = sq(Squad.POOL_SOLDIER).state;
                     ok(ctx, p, "army stance passive @0slicee");
                     ctx.assertTrue(sq(slicee).state.stance().equals("passive") && sq(underscore).state.equals(other) && sq(Squad.POOL_SOLDIER).state.equals(generic),
@@ -905,7 +932,7 @@ public class SquadTemplateGameTests {
         String sl = GtFixtures.SLICEE.nick();
         List<String> s9 = new ArrayList<>();
         String[] g = {null};
-        run(ctx, 31013, "gt_tpl13_lead", new UnitRank[]{S, S, S, G}, new Steps()
+        run(ctx, 31013, "gt_tpl13_lead", new TroopFixture[]{S, S, S, G}, new Steps()
                 .once("stage slicee", p -> {
                     draft(p, GtFixtures.SLICEE.row());
                     ok(ctx, p, "army stage");
@@ -924,7 +951,7 @@ public class SquadTemplateGameTests {
                     ctx.assertTrue(army().squadOf(g[0]) == Squad.POOL_GENERAL && army().squadOf(sl) == Squad.personPool("slicee"), "AC-TPL-13: general / _slicee -> " + army().squadOf(g[0]) + " / " + army().squadOf(sl));
                     ctx.assertTrue(in(9).isEmpty() && sq(9).state.stance().equals("active") && d.text().contains("已解散 第 9 队"), "AC-TPL-13: squad 9 " + sq(9).state + " " + d.text());
                     // 模板队解散：绑定清掉，成员回池
-                    ok(ctx, p, GtFixtures.template("X", Position.troop("soldier", 1)));
+                    ok(ctx, p, GtFixtures.template("X", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1)));
                     ok(ctx, p, "squad new X 5");
                     ctx.assertTrue(sq(5).template != null && ranked(5, S).size() == 1, "AC-TPL-13: squad 5 " + in(5));
                     String x = ranked(5, S).get(0);
@@ -946,7 +973,7 @@ public class SquadTemplateGameTests {
         StrikePanel.openFeature(p, StrikePanel.View.ARMY);
         StrikePanel g = GtFixtures.click(ctx, p, StrikePanel.Control.REINFORCE, LEFT);
         // 生成页是设置 + 确认页（panel_rules 守则 3、6）：缺额填进草稿，确认生成才写进设置
-        ctx.assertTrue(g.view() == StrikePanel.View.ARMY && StrikePanel.draftSettings(p).fillScope == 0, "AC-TPL-16: fill scope " + StrikePanel.draftSettings(p).fillScope);
+        ctx.assertTrue(g.view() == StrikePanel.View.ARMY && StrikeDrafts.draftSettings(p).fillScope == 0, "AC-TPL-16: fill scope " + StrikeDrafts.draftSettings(p).fillScope);
         return g;
     }
 
@@ -980,19 +1007,19 @@ public class SquadTemplateGameTests {
                 .idle(10)
                 .once("① no slot: fill, then stage the separate account", p -> {
                     army().idlefill = false;
-                    ok(ctx, p, GtFixtures.template("甲", Position.troop("soldier", 1)));
-                    ok(ctx, p, GtFixtures.template("乙", Position.troop("soldier", 1), GtFixtures.UNDERSCORE.row()));
+                    ok(ctx, p, GtFixtures.template("甲", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1)));
+                    ok(ctx, p, GtFixtures.template("乙", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1), GtFixtures.UNDERSCORE.row()));
                     List<SquadTemplates.Template> ts = SquadTemplates.of(p.getUUID(), "null");
                     ctx.assertTrue(ts.size() == 2 && ts.get(1).accounts().contains("underscore"), "AC-TPL-16: template slot 2 " + ts);
                     ctx.assertTrue(underscores(ctx) == 0 && !ArmyFixtures.presentSpec(us), "AC-TPL-16: fixture needs no underscore");
                     sq(3).template = new Squad.Binding(p.getUUID(), ts.get(0));
                     fillOnGeneration(ctx, p);
-                    ctx.assertTrue(StrikePanel.draftSettings(p).quantity("3/soldier") == 1 && !lit(p) && StrikePanel.draftSettings(p).count(NullArmy.Rank.SOLDIER) == 1, "AC-TPL-16 ①: fill of a slotless template must not light the underscore");
+                    ctx.assertTrue(StrikeDrafts.draftSettings(p).quantity("3/soldier") == 1 && !lit(p) && StrikeDrafts.draftSettings(p).count(TroopFixture.SOLDIER.bot) == 1, "AC-TPL-16 ①: fill of a slotless template must not light the underscore");
                     from[0] = GtEvents.notifications.size();
                     GtFixtures.click(p, GtFixtures.menuSlot(p, us));
                     String hint = LeaderOrderGameTests.bar(from[0]);
                     ctx.assertTrue(hint.contains(Component.translatable("playerecho.generation.no_vacancy", us).getString()), "AC-TPL-16 ①: " + hint);
-                    ctx.assertTrue(!lit(p) && StrikePanel.draftSettings(p).positions.stream().noneMatch(row -> row.aux() != null)
+                    ctx.assertTrue(!lit(p) && StrikeDrafts.draftSettings(p).positions.stream().noneMatch(row -> row.aux() != null)
                             && NullStrike.settings(p).quantity("underscore") == 0, "AC-TPL-16 ①: no auxiliary vacancy in the target");
                     from[0] = GtEvents.notifications.size();
                     GtFixtures.click(ctx, p, StrikePanel.Control.STAGE_RUN, LEFT);
@@ -1002,10 +1029,10 @@ public class SquadTemplateGameTests {
                     StrikePanel.openFeature(p, StrikePanel.View.ARMY);
                     GtFixtures.click(ctx, p, StrikePanel.Control.CLEAR_GENERATION, LEFT);
                     GtFixtures.click(p, GtFixtures.menuSlot(p, us));
-                    ctx.assertTrue(lit(p) && StrikePanel.draftSettings(p).positions.contains(GtFixtures.UNDERSCORE.row()),
+                    ctx.assertTrue(lit(p) && StrikeDrafts.draftSettings(p).positions.contains(GtFixtures.UNDERSCORE.row()),
                             "AC-TPL-16 ①: select the free account on the generation page");
                     GtFixtures.press(ctx, p, StrikePanel.Control.STAGE_RUN, LEFT);
-                    life[0] = NullArmy.pendingLife(us);
+                    life[0] = StagedBots.pendingLife(us);
                     ctx.assertTrue(life[0] != null && Integer.valueOf(Squad.personPool("underscore")).equals(SquadOps.roster(army()).person.get("underscore"))
                             && Staging.count() == 2, "AC-TPL-16 ①: two lives across both requests, the auxiliary in its pool");
                 })
@@ -1031,8 +1058,8 @@ public class SquadTemplateGameTests {
                     ctx.assertTrue(bar.contains(SquadOps.GO_GENERATE) && !bar.contains("从未编队调") && NullArmy.count() == units && p.containerMenu instanceof SquadPanel,
                             "AC-TPL-16 ②: empty soldier pool must only say go to generation: " + bar);
                     fillOnGeneration(ctx, p);
-                    StrikeSettings s = StrikePanel.draftSettings(p);
-                    ctx.assertTrue(!(s.quantity("underscore") > 0) && !lit(p) && s.quantity("2/soldier") == 1 && s.count(NullArmy.Rank.SOLDIER) == 1, "AC-TPL-16 ②: present underscore must not be lit again: underscore " + (s.quantity("underscore") > 0) + " soldiers " + s.count(NullArmy.Rank.SOLDIER));
+                    StrikeSettings s = StrikeDrafts.draftSettings(p);
+                    ctx.assertTrue(!(s.quantity("underscore") > 0) && !lit(p) && s.quantity("2/soldier") == 1 && s.count(TroopFixture.SOLDIER.bot) == 1, "AC-TPL-16 ②: present underscore must not be lit again: underscore " + (s.quantity("underscore") > 0) + " soldiers " + s.count(TroopFixture.SOLDIER.bot));
                     from[0] = GtEvents.notifications.size();
                     GtFixtures.click(ctx, p, StrikePanel.Control.STAGE_RUN, LEFT);
                     bar = LeaderOrderGameTests.bar(from[0]);
@@ -1050,19 +1077,19 @@ public class SquadTemplateGameTests {
                     var elsewhere = ok(ctx, p, "army reinforce @4");
                     ctx.assertTrue(elsewhere.text().contains(occupied), "AC-TPL-16 ③: " + elsewhere.text());
                     fillOnGeneration(ctx, p);
-                    ctx.assertTrue(!(StrikePanel.draftSettings(p).quantity("underscore") > 0) && !lit(p) && StrikePanel.draftSettings(p).quantity("4/soldier") == 1 && StrikePanel.draftSettings(p).count(NullArmy.Rank.SOLDIER) == 1, "AC-TPL-16 ③: underscore in squad 2 must not be lit for squad 4");
+                    ctx.assertTrue(!(StrikeDrafts.draftSettings(p).quantity("underscore") > 0) && !lit(p) && StrikeDrafts.draftSettings(p).quantity("4/soldier") == 1 && StrikeDrafts.draftSettings(p).count(TroopFixture.SOLDIER.bot) == 1, "AC-TPL-16 ③: underscore in squad 2 must not be lit for squad 4");
 
                     from[0] = GtEvents.notifications.size();
                     GtFixtures.click(p, GtFixtures.menuSlot(p, us));
                     String hint = LeaderOrderGameTests.bar(from[0]);
                     ctx.assertTrue(hint.contains(occupied), "AC-TPL-16 ③: " + hint);
-                    ctx.assertTrue(!lit(p) && StrikePanel.draftSettings(p).positions.stream().noneMatch(row -> row.aux() != null),
+                    ctx.assertTrue(!lit(p) && StrikeDrafts.draftSettings(p).positions.stream().noneMatch(row -> row.aux() != null),
                             "AC-TPL-16 ③: an occupied fixed name cannot be added");
                     from[0] = GtEvents.notifications.size();
                     GtFixtures.click(ctx, p, StrikePanel.Control.STAGE_RUN, LEFT);
                     String bar = LeaderOrderGameTests.bar(from[0]);
                     ctx.assertTrue(bar.contains("新增 1 名"), "AC-TPL-16 ③: bar " + bar);
-                    ctx.assertTrue(army().squadOf(us) == 2 && underscores(ctx) == 1 && NullArmy.pendingLife(us) == null, "AC-TPL-16 ③: underscore moved or duplicated");
+                    ctx.assertTrue(army().squadOf(us) == 2 && underscores(ctx) == 1 && StagedBots.pendingLife(us) == null, "AC-TPL-16 ③: underscore moved or duplicated");
                 })
                 .then("③ settled", 600, (p, dt) -> settled() && ranked(4, S).size() == 1)
                 .once("done", p -> {

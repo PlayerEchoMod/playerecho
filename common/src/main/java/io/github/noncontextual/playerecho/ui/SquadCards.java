@@ -47,7 +47,7 @@ public final class SquadCards {
         if (order.dest() != null) out.add(PanelCell.Line.kv(st.temp() == null ? "目的地" : "恢复后的目的地", order.dest().coords()));
         if (order.route() != null) out.add(PanelCell.Line.kv("巡逻路点", String.valueOf(order.route().pts().size())));
         out.addAll(postureRows(army.equip(sq.no), army.ceremony(sq.no)));
-        out.add(PanelCell.Line.kv("搭路方块", StrikePanel.squadBlockLabel(army, sq.no)));
+        out.add(PanelCell.Line.kv("搭路方块", BlockPreferencePage.squadBlockLabel(army, sq.no)));
         out.add(PanelCell.Line.kv("地形破坏", StrikePanel.squadTerrainLabel(army, sq.no)));
         out.add(PanelCell.Line.kv("滞留图腾", SquadOrders.recallLabel(sq.totemRecall), PanelCell.Tone.of(sq.totemRecall)));
         return out;
@@ -76,10 +76,10 @@ public final class SquadCards {
 
     /** 首要目标的状态行；没有目标时显示「首要目标：无」。 */
     static PanelCell.Line primaryLine(LeaderArmy army, Squad sq) {
-        var ids = army.primary(sq.no);
+        var ids = army.primaryPick.primary(sq.no);
         if (ids.isEmpty()) return PanelCell.Line.kv("首要目标", "无");
         List<String> l = new ArrayList<>();
-        for (var id : ids) l.add(army.primaryName(WorldState.server(), id));
+        for (var id : ids) l.add(army.primaryPick.primaryName(WorldState.server(), id));
         return PanelCell.Line.kv("首要目标", String.join("、", l));
     }
 }

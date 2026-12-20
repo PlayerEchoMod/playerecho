@@ -41,7 +41,7 @@ class DeterminismGuardTest {
             new Allow("BrainSystem.java", "SOURCE", "System.nanoTime()", "分段计时，只进剖析表与状态画像"),
             new Allow("core/Prof.java", "SOURCE", "System.nanoTime()", "剖析口的分段计时（t0 / lap / lap2），只进剖析表；关着时不读时钟"),
             new Allow("StateProf.java", "SOURCE", "System.", "状态画像的耗时与文件时间戳，不进决策"),
-            new Allow("mech/DescendProbe.java", "SOURCE", "System.nanoTime()", "VOID_TIMING 测量（GameTest 读耗时），不进决策"),
+            new Allow("mech/VoidLanding.java", "SOURCE", "System.nanoTime()", "VOID_TIMING 测量（GameTest 读耗时），不进决策"),
             new Allow("control/nav/NavBudget.java", "SOURCE", "System.nanoTime", "F1 墙钟上限：生产默认开（作者 11-13，保 tick），GameTest 与单测默认关（-Dplayerecho.perfSearchCap=false）；开了寻路结果随机器负载变，见 determinism.md §7"),
             new Allow("SkillRegistry.java", "SOURCE", "System.identityHashCode()", "诊断签名字符串（rng@…），不进决策"),
             new Allow("perception/PlayerIndex.java", "SOURCE", "System.identityHashCode()", "MT 预测签名，只与同一进程里自己上一次的签名比"),
@@ -54,7 +54,8 @@ class DeterminismGuardTest {
     record RootRng(String file, int count, String why) {}
 
     static final List<RootRng> ROOT_RNG = List.of(
-            new RootRng("boss/BossSummons.java", 2, "TNT 批次种子（2_duplicates.md D-T14，待改种子化）；音效音高。落点抖动 ×2 随 DEP1206 B2 删掉"),
+            new RootRng("boss/LeaderSkillDriver.java", 1, "TNT 批次种子（2_duplicates.md D-T14，待改种子化）。落点抖动 ×2 随 DEP1206 B2 删掉"),
+            new RootRng("boss/CannonRods.java", 1, "竿碎掉的音效音高（从 BossSummons 搬来）"),
             new RootRng("deploy/PearlDeployment.java", 2, "爆炸音效音高，不进决策"));
 
     static boolean rng(DeterminismScan.Finding f) {

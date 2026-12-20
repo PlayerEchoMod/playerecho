@@ -214,42 +214,44 @@ public final class ArchScan {
     static final String MOVE = "forward|strafe";
     static final Pattern MC_DIRECT = Pattern.compile("\\.\\s*(?:setYRot|setXRot|setYHeadRot|setYBodyRot|setSelectedSlot|releaseUsingItem|startUsingItem)\\(|\\.\\s*swing\\(\\s*(?:InteractionHand\\s*\\.|\\w*[Hh]and\\b)"
             + "|gameMode\\s*\\.\\s*(?:useItem|useItemOn|startDestroyBlock|handleBlockBreakAction|destroyBlock)\\(");
-    static final Pattern BOT_CHANNEL_CALLS = Pattern.compile("\\bBotInput\\s*\\.\\s*(?:face|look|hold|attack|airSwing|attackFlick|use|holdUse|holdIdleShield"
+    static final Pattern BOT_CHANNEL_CALLS = Pattern.compile("\\b(?:BotInput|Mouse|InputTick)\\s*\\.\\s*(?:face|look|hold|attack|airSwing|attackHolding|use|holdUse|holdIdleShield"
             + "|stopUsing|useOnBlock|openBlock|holdAttack|click|swing|selectSlot|walkTo|steer|dropSelected)\\(");
 
     static final String BOT = "input/BotInput.java", WRITER = "input/InputWriter.java";
+    /** 输入层自己：每 tick 执行按键、准星、左右键 */
+    static final String TICK = "input/InputTick.java", SIGHT = "input/Sight.java", MOUSE = "input/Mouse.java";
 
     public static List<Hit> m5Keys(List<Src> s) {
-        return botFieldWrites("M5.keys", s, not(BOT), KEYS);
+        return botFieldWrites("M5.keys", s, not(BOT, TICK), KEYS);
     }
 
     public static List<Hit> m5Look(List<Src> s) {
-        return botFieldWrites("M5.look", s, not(BOT, WRITER), LOOK);
+        return botFieldWrites("M5.look", s, not(BOT, WRITER, TICK), LOOK);
     }
 
     public static List<Hit> m5Hotbar(List<Src> s) {
-        return botFieldWrites("M5.hotbar", s, not(BOT, WRITER), HOTBAR);
+        return botFieldWrites("M5.hotbar", s, not(BOT, WRITER, TICK), HOTBAR);
     }
 
     public static List<Hit> m5Use(List<Src> s) {
-        return botFieldWrites("M5.use", s, not(BOT, WRITER), USE);
+        return botFieldWrites("M5.use", s, not(BOT, WRITER, TICK, MOUSE), USE);
     }
 
     public static List<Hit> m5Move(List<Src> s) {
-        return botFieldWrites("M5.move", s, not(BOT, WRITER), MOVE);
+        return botFieldWrites("M5.move", s, not(BOT, WRITER, TICK), MOVE);
     }
 
     public static List<Hit> m5Mc(List<Src> s) {
-        return grep("M5.mc", s, not(BOT), MC_DIRECT);
+        return grep("M5.mc", s, not(BOT, TICK, SIGHT, MOUSE), MC_DIRECT);
     }
 
     public static List<Hit> m5Calls(List<Src> s) {
-        return grep("M5.calls", s, not(BOT, WRITER), BOT_CHANNEL_CALLS);
+        return grep("M5.calls", s, not(BOT, WRITER, TICK), BOT_CHANNEL_CALLS);
     }
 
     // ---------------- M0 移动意图 / M8 目标 ----------------
 
-    static final Pattern ADOPT = Pattern.compile("(?<!NavProf)\\.\\s*adopt\\(");
+    static final Pattern ADOPT = Pattern.compile("(?<!NavProf)\\.\\s*adopt(?:Fresh)?\\(");
     static final Pattern DROP = Pattern.compile("\\.\\s*invalidate\\(\\s*(?:PlanState\\s*\\.\\s*)?Reason\\s*\\.");
     static final Pattern CALLER_REPLAN = Pattern.compile("\\bnav(?:\\(\\))?\\s*\\.\\s*(?:disengage|retryFollow|retarget)\\(");
     static final Pattern MEANS_SWITCH = Pattern.compile("\\.\\s*lift\\s*\\.\\s*wanted\\s*=(?!=)|\\b[fF]lightDraw\\s*\\.\\s*choose\\(|\\bBridgeFlight\\s*\\.\\s*(?:requested|overBridge)\\("
@@ -341,7 +343,7 @@ public final class ArchScan {
         return hits;
     }
 
-    static final Set<String> REL_GUARDED = Set.of("boss/BossSummons.java", "boss/AutoSkills.java", "unit/MaceKit.java");
+    static final Set<String> REL_GUARDED = Set.of("boss/BossSummons.java", "boss/LeaderSkillDriver.java", "boss/HandRecipes.java", "boss/AutoSkills.java", "unit/MaceKit.java");
     static final Pattern REL_DIRECT = Pattern.compile("\\bTeamCache\\s*\\.\\s*teammate\\s*\\(|\\.\\s*hostileTo\\s*\\(");
 
     public static List<Hit> relEnemyDirect(List<Src> s) {
@@ -667,7 +669,7 @@ public final class ArchScan {
                     "WaterBucket", "WindGlide", "WindJump", "WindPearl", "GateRide" -> "M2";
             case "RouteScorer", "RouteShadow", "GateExitChoice", "GateAccess" -> "M3";
             case "Primitives", "ExecLog", "MotionFact" -> "M6";
-            case "Reservations", "ReservationShadow", "ClimbSlotTable", "ExitClaimTable", "AllyBlockTable" -> "M7";
+            case "Reservations", "ClimbSlotTable", "ExitClaimTable", "AllyBlockTable" -> "M7";
             case "Goals" -> "M8";
             // Stock（道具可用数，RouteContext.stock 的值类型，无依赖）归 ctx：AG1128 R3 L-T14，拆掉 M1 ↔ ctx 名义环
             case "RouteContext", "Situation", "Stock", "GateOffer" -> "ctx";
@@ -839,7 +841,7 @@ public final class ArchScan {
      * 层序（数大 = 上层，可以引下层）：节点按最长前缀取层。来自摸底 1_layers_deps.md L-T1 (b)：platform/fabric、mixin ＞ 根包 ＞ bot / platform ＞ brain 顶层
      * ＞ perception / mech / mt ＞ mixin 访问器 ＞ skill ＞ control ＞ nav / route ＞ data / assign ＞ core。bot / platform 放在 brain 之上，是因为 L-T2 要砍的正是 brain → bot / platform
      */
-    static final List<Map.Entry<String, Integer>> LAYERS = List.of(Map.entry("platform/fabric", 100), Map.entry("mixin", 100), Map.entry("boot", 100), Map.entry("dev", 100), Map.entry("root.", 90), Map.entry("input", 90), Map.entry("kits", 90), Map.entry("ui", 90), Map.entry("boss", 90), Map.entry("army", 90), Map.entry("deploy", 90), Map.entry("unit", 90), Map.entry("move", 90),
+    static final List<Map.Entry<String, Integer>> LAYERS = List.of(Map.entry("platform/fabric", 100), Map.entry("mixin", 100), Map.entry("boot", 100), Map.entry("dev", 100), Map.entry("migrate", 95), Map.entry("root.", 90), Map.entry("input", 90), Map.entry("kits", 90), Map.entry("ui", 90), Map.entry("boss", 90), Map.entry("army", 90), Map.entry("deploy", 90), Map.entry("unit", 90), Map.entry("move", 90),
             Map.entry("access", 90), Map.entry("world", 90), Map.entry("weapons", 90),
             Map.entry("bot", 80), Map.entry("platform", 80), Map.entry("brain", 70), Map.entry("brain/perception", 60), Map.entry("brain/mech", 60),
             Map.entry("brain/mt", 60), Map.entry("mixin/acc", 55), Map.entry("brain/skill", 50), Map.entry("brain/control", 40), Map.entry("brain/control/nav", 30),

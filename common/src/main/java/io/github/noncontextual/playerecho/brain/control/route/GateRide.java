@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.control.route;
 
-import io.github.noncontextual.playerecho.brain.core.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;

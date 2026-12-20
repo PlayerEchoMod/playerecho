@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.input;
 
+import io.github.noncontextual.playerecho.brain.mech.DescendProbe;
 import io.github.noncontextual.playerecho.brain.control.nav.Cell;
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
 import io.github.noncontextual.playerecho.brain.data.NavParams;
@@ -85,7 +86,7 @@ public final class InputHazard {
         // 已经泡在岩浆里：前面还是岩浆也不拦（要先出去；群友 11-13「泡岩浆里会卡住」——Navigator.lavaEscape 按的前进键以前在这里被吞掉，兵只会原地上下浮）
         if (p.isInLava()) return false;
         if (bx != p.getBlockX() || bz != p.getBlockZ()) {
-            int bad = inPortal(g, p) ? Cell.AVOID : Cell.AVOID | Cell.PORTAL;
+            int bad = DescendProbe.inPortal(g, p) ? Cell.AVOID : Cell.AVOID | Cell.PORTAL;
             if (Cell.has(g.cell(bx, y, bz), bad) || Cell.has(g.cell(bx, y + 1, bz), bad)) return true;
         }
         BotInput bi = BotInput.of(p);
@@ -105,18 +106,6 @@ public final class InputHazard {
             return false;
         }
         return cliff;
-    }
-
-    /** 碰撞箱碰到的格（脚、头两层）里有传送门（Navigator.leavePortal 也用） */
-    public static boolean inPortal(McBlockGrid g, ServerPlayer p) {
-        var b = p.getBoundingBox();
-        int y = Mth.floor(p.getY() + 0.01);
-        for (int bx = Mth.floor(b.minX); bx <= Mth.floor(b.maxX); bx++) {
-            for (int bz = Mth.floor(b.minZ); bz <= Mth.floor(b.maxZ); bz++) {
-                if (Cell.has(g.cell(bx, y, bz) | g.cell(bx, y + 1, bz), Cell.PORTAL)) return true;
-            }
-        }
-        return false;
     }
 
     /** (x, y, z) 这一列往下 depth 格内（含 y）有能站的面 */

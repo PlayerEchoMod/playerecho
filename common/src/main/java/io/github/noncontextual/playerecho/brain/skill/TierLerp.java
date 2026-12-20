@@ -10,6 +10,8 @@ import io.github.noncontextual.playerecho.brain.data.ProfParams;
  * 之间按 u 插。门控（会哪些做法、null = 不会、method）一律取整数档；x 为整数、高档为 null 或缺键时返回低档原值，不消耗随机数。
  */
 public final class TierLerp {
+    private static final java.util.Map<String, String> PATHS = new java.util.concurrent.ConcurrentHashMap<>();
+
     private TierLerp() {}
 
     /** x 档的参数：u = 0 或高档没有这一档 / 不会时返回低档同一对象 */
@@ -30,7 +32,7 @@ public final class TierLerp {
 
     /** 本兵在 atom 上的浮点档，截到 [0, maxTier] */
     public static double x(HabitView h, String atom, double fallback, int maxTier) {
-        return Math.max(0, Math.min(maxTier, h.num("tier." + atom, fallback)));
+        return Math.max(0, Math.min(maxTier, h.num(PATHS.computeIfAbsent(atom, "tier."::concat), fallback)));
     }
 
     /** 纯数组锚点（熟练度系数、失误率）：anchors[i] = 档 i 的值，x 超出两端取端点 */

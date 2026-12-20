@@ -69,7 +69,7 @@ public final class ContinuationHeadProbe {
         if(receiver&&look&&t.moveAllowed&&!in.netActive){t.descendHeads++;if(t.firstAccepted<0)t.firstAccepted=now;}
         if(in.netActive){t.netHeads++;if(t.firstAccepted<0)t.firstAccepted=now;}
         t.heads++;
-        String chest=io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.id(p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST));
+        String chest=io.github.noncontextual.playerecho.brain.perception.ItemFacts.id(p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST));
         boolean transition=!t.observed||p.onGround()!=t.lastGround||p.isFallFlying()!=t.lastGliding||!Objects.equals(chest,t.lastChest);
         t.observed=true;t.lastGround=p.onGround();t.lastGliding=p.isFallFlying();t.lastChest=chest;
         var probe=BrainProbe.of(t.unit);var snap=probe.legacy("shadow.mace.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class);

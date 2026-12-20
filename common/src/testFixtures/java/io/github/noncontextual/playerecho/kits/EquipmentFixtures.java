@@ -1,7 +1,5 @@
 package io.github.noncontextual.playerecho.kits;
 
-import com.google.gson.JsonObject;
-import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -15,21 +13,20 @@ public final class EquipmentFixtures {
     private static final List<String> CODES = List.of("Ma", "Sm", "Ne", "Po", "Sw", "Ax", "Uh");
 
     public static boolean declaresPerson(String faction, String person) {
-        if (FactionDefs.devEra(faction)) return false;
-        JsonObject eras = FactionDefs.child(FactionDefs.content(faction), "eras");
-        if (eras != null) for (String id : eras.keySet()) if (FactionDefs.era(faction, id).hasPerson(person)) return true;
+        if (FactionDefs.devArmy(faction)) return false;
+        for (String id : FactionDefs.leaderIds(faction)) if (FactionDefs.leader(faction, id).hasPerson(person)) return true;
         return false;
     }
 
     public static boolean declaresRank(String faction, String rank) {
-        JsonObject eras = FactionDefs.child(FactionDefs.content(faction), "eras");
-        if (eras != null) for (String id : eras.keySet()) if (FactionDefs.era(faction, id).hasRank(rank)) return true;
+        for (String id : FactionDefs.leaderIds(faction))
+            if (io.github.noncontextual.playerecho.army.TroopFixture.bot(FactionDefs.leader(faction, id), rank) != null) return true;
         return false;
     }
 
+    /** NULL 里领这套 kit 的领袖 id；没有为 null */
     public static String eraForLeader(String kit) {
-        JsonObject eras = FactionDefs.child(ContentRegistry.get().configuredFaction("null"), "eras");
-        for (String id : eras.keySet()) if (FactionDefs.era("null", id).leaderKits().contains(kit)) return id;
+        for (String id : FactionDefs.leaderIds("null")) if (FactionDefs.leader("null", id).leaderKits().contains(kit)) return id;
         return null;
     }
 
@@ -37,14 +34,10 @@ public final class EquipmentFixtures {
         return commander != null && FactionDefs.subordinateArmy(faction) && faction.startsWith(FactionDefs.SUBORDINATE + commander + "/");
     }
 
-    public static String personKit(FactionDefs.Era subject, String person) {
-        for (String key : subject.personKits()) if (person.equals(FactionDefs.rosterPerson(subject.faction(), key))) return key;
+    public static String personKit(FactionDefs.Leader subject, String person) {
+        for (var d : FactionDefs.persons(subject.faction()))
+            if (d.id().equals(person) && subject.hasPerson(person)) return KitIds.canonical(KitIds.Type.KIT, d.bot().substring(KitIds.PRESET.length()));
         return null;
-    }
-
-    public static synchronized void reset() {
-        KitEras.families = null;
-        KitEras.eras = null;
     }
 
     public static <T> int enderChestSlot(List<T> items, Predicate<T> isEmpty) {
@@ -79,16 +72,16 @@ public final class EquipmentFixtures {
 
     private static boolean ambiguous(List<Kits.Kit> kits, Kits.Kit k) {
         if (!k.isBuiltin()) return false;
-        String who = Kits.person(k.builtin());
+        String who = KitIcons.person(k.builtin());
         for (Kits.Kit o : kits)
-            if (o != k && o.isBuiltin() && (o.name().equals(k.name()) || who != null && who.equals(Kits.person(o.builtin())))) return true;
+            if (o != k && o.isBuiltin() && (o.name().equals(k.name()) || who != null && who.equals(KitIcons.person(o.builtin())))) return true;
         return false;
     }
 
+    /** 军队的领袖 id（rc.4 的时期表）；Dev 信物军队为 [dev] */
     public static List<String> eraIds(String faction) {
-        if (FactionDefs.devEra(faction)) return List.of(FactionDefs.PERSONAL_ERA);
-        JsonObject eras = FactionDefs.child(ContentRegistry.get().configuredFaction(faction), "eras");
-        return eras == null ? List.of() : List.copyOf(eras.keySet());
+        if (FactionDefs.devArmy(faction)) return List.of(FactionDefs.PERSONAL_PRESET);
+        return FactionDefs.leaderIds(faction);
     }
     public static boolean isLeaderId(String id) {
         return FactionDefs.leaderKitOwner(id) != null;

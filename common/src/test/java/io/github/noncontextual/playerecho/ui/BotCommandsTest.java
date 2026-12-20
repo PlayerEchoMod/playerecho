@@ -62,12 +62,12 @@ class BotCommandsTest {
         List<String> kit = suggest("kit ", BotSelection.OPTIONS);
         assertTrue(kit.contains("sword") && kit.contains("mctiers"), kit.toString());
         assertFalse(kit.contains(BotSelection.TIER), "only values right after an option: " + kit);
-        assertEquals(List.of("1", "2", "3", "4", "5"), suggest("tier ", BotSelection.OPTIONS));
+        assertEquals(List.of("0", "1", "2", "3", "4", "5"), suggest("tier ", BotSelection.OPTIONS));
         List<String> next = suggest("player preset:null:soldier kit sword ", BotSelection.OPTIONS);
         assertFalse(next.contains(BotSelection.PLAYER) || next.contains(BotSelection.KIT), next.toString());
         assertTrue(next.contains(BotSelection.TIER), next.toString());
         assertEquals(BotSelection.PLAYER, suggest("", List.of(BotSelection.PLAYER, BotSelection.KIT)).getFirst());
-        assertEquals("tier:sword", KitRefs.resolve(null, List.of("sword")).id());
+        assertEquals("mctiers:sword.standard", KitRefs.resolve(null, List.of("sword")).id());
     }
 
     @Test

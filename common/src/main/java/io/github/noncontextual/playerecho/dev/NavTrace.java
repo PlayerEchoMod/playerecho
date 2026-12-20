@@ -85,7 +85,7 @@ public final class NavTrace {
         String d = "-";
         if (lead != null) d = String.format(java.util.Locale.ROOT, "%.1f/%.1f", lead.position().distanceTo(p.position()),
                 Math.hypot(lead.getX() - p.getX(), lead.getZ() - p.getZ()));
-        line(now, p, String.format(java.util.Locale.ROOT, "P %.2f,%.2f,%.2f blocks=%d lead=%s og=%b %s", p.getX(), p.getY(), p.getZ(), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p), d, p.onGround(), nav));
+        line(now, p, String.format(java.util.Locale.ROOT, "P %.2f,%.2f,%.2f blocks=%d lead=%s og=%b %s", p.getX(), p.getY(), p.getZ(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p), d, p.onGround(), nav));
     }
 
     /** -Dplayerecho.navTraceEvery=N（默认 1 = 全部兵）：只记名字散列 mod N == 0 的兵（人多时抽样；按名字定，各跑同一批） */

@@ -19,9 +19,11 @@ public final class StunSlam {
 
     /** 本兵这一档的参数；不会（档表 null、习惯关）为 null */
     static ProfParams params(HabitView h) {
-        if (h.required("stunSlam.use") < 0.5) return null;
+        boolean perfect = io.github.noncontextual.playerecho.brain.data.Perfect.on(h);
+        // 等级 0 什么招都会
+        if (h.required("stunSlam.use") < 0.5 && !io.github.noncontextual.playerecho.brain.data.Perfect.on(h.num("tier.base", 0))) return null;
         var def = ContentRegistry.get().skill("stunSlam");
-        if (h.required("tier.perfect") > 0) return new Perfect(def.json.getAsJsonObject("perfect"));
+        if (perfect) return new Perfect(def.json.getAsJsonObject("perfect"));
         int tier = Math.min(MaceKit.tier(h, "axeBreak"), MaceKit.tier(h, "quickSwap"));
         return def.tier(String.valueOf(tier));
     }

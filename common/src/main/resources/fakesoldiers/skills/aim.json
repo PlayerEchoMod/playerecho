@@ -4,14 +4,15 @@
   "shared": { "leadTicks": 1.5 },
   "tiers": {
     "0": null,
-    "1": { "blindClick": 1, "selfLead": 0, "pursuitGain": 0.6, "a": 1.2, "b": 2.4, "sdAlong": 0.18, "sdCross": 0.08, "floor": 4.0, "tau": 7, "ouDeg": 10.0, "status": "外推（SKILLS §3.7.3）" },
-    "2": { "blindClick": 1, "selfLead": 0.5, "pursuitGain": 0.65, "a": 1.0, "b": 2.0, "sdAlong": 0.15, "sdCross": 0.06, "floor": 2.5, "tau": 4, "ouDeg": 8.0, "status": "外推" },
-    "3": { "blindClick": 0, "selfLead": 1.0, "pursuitGain": 0.7, "a": 1.0, "b": 1.7, "sdAlong": 0.06, "sdCross": 0.02, "floor": 1.0, "tau": 1, "ouDeg": 3.0, "status": "完美体（0.8.0 part 3）：转头速度取顶尖真人量级、不取瞬时；过冲 / 抖动属执行误差，压到灵敏度量子的数倍（不取 0）" }
+    "1": { "handLag": 0.31, "handLead": 0.25, "handBias": 0.0, "handTheta": 0.22, "handDead": 0.08, "handDeadPitch": 10.88, "handGain": 0.66, "handFollow": 0.34, "handEase": 0.83, "handNoise": 0.04, "blindClick": 1, "selfLead": 0, "pursuitGain": 0.6, "a": 1.2, "b": 2.4, "sdAlong": 0.18, "sdCross": 0.08, "floor": 4.0, "tau": 7, "ouDeg": 10.0, "status": "外推（SKILLS §3.7.3）" },
+    "2": { "handLag": 0.505, "handLead": 0.345, "handBias": 0.065, "handTheta": 0.175, "handDead": 0.09, "handDeadPitch": 11.895, "handGain": 0.77, "handFollow": 0.24, "handEase": 0.78, "handNoise": 0.03, "blindClick": 1, "selfLead": 0.5, "pursuitGain": 0.65, "a": 1.0, "b": 2.0, "sdAlong": 0.15, "sdCross": 0.06, "floor": 2.5, "tau": 4, "ouDeg": 8.0, "status": "外推" },
+    "3": { "handLag": 0.7, "handLead": 0.44, "handBias": 0.13, "handTheta": 0.13, "handDead": 0.1, "handDeadPitch": 12.91, "handGain": 0.88, "handFollow": 0.14, "handEase": 0.73, "handNoise": 0.02, "blindClick": 0, "selfLead": 1.0, "pursuitGain": 0.7, "a": 1.0, "b": 1.7, "sdAlong": 0.06, "sdCross": 0.02, "floor": 1.0, "tau": 1, "ouDeg": 3.0, "status": "完美体（0.8.0 part 3）：转头速度取顶尖真人量级、不取瞬时；过冲 / 抖动属执行误差，压到灵敏度量子的数倍（不取 0）" }
   },
   "sensitivity": { "status": "量化步长 = (s*0.6+0.2)^3*8*0.15 度（原版鼠标灵敏度换算，AimModel 在 Java 里算；配置只放值，AG1128 R6）；每兵 s 是习惯 aim.sensitivity" },
   "evidence": "SKILLS §3.7.3；标定目标 replay_2026-10-26 §2（作者 1 tick 到位 3%、单 tick 峰值中位 23.3°、过冲 ≥ 10° 0.58、命中误差 4.7–9.7°）",
   "selfLeadStatus": "F6b（docs/design/shield_axe_093.md F6）：瞄点按转头生效时（下一 tick）自己的眼睛位置取，位移 = selfLead × 上一 tick 的水平位移；档 3 1.0、档 2 0.5、档 1 0（熟练玩家对自己的横移有本体感补偿，新手没有，同目标预测的档分）；竖直不前置",
   "blindClickStatus": "design/sword_edge.md §2（AI 助手代定，11-12）：准星不在目标上（画出来的碰撞箱上、射线 3.0 内）时还按「大致在人身上」点（MeleeSkill.aimed 的容差路 / 耐心路）。档 3 为 0：只认准星（这两条路的点击 0.9.3 后命中 0–11%，档 3 触及边缘的点空全来自容差路：射线落在箱子上但超过 3.0）；档 1 / 2 为 1（照旧，真人命中 / 挥手 0.35–0.7 的一部分来自这里）。门控按 tier.aim 的整数档取",
+  "handStatus": "docs/design/hand_track_1219.md：盯着对手时的手，动作的顺滑、停手和反向抖动按作者 29 份录像，准星在目标上的比例各档都高于原来的跟踪；档 2 取中点",
   "pursuitStatus": "F6a（docs/design/shield_axe_093.md F6）：跟着在动的目标（本 tick 申请的方向比上一 tick 挪了 0.3°–20°）时甩动不中止重来、每 tick 增益不低于 pursuitGain；不动的目标与改前逐位相同。档 1 0.6 / 档 2 0.65 / 档 3 0.7（复刻上 0.6–0.8 结果相近，取值保留档序）",
   "status": "§14-1：无硬上限，Fitts 主运动"
 }

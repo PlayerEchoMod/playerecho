@@ -7,6 +7,7 @@ import io.github.noncontextual.playerecho.ui.PresetDetails;
 import io.github.noncontextual.playerecho.ui.StanceFlow;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.SquadScope;
 import io.github.noncontextual.playerecho.brain.core.Ceremony;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class StanceFlowTest {
 
     @Test void onlyPostureIsAMultiPropertyPage() {
         for (StanceFlow.Top t : StanceFlow.Top.values()) assertEquals(t != StanceFlow.Top.POSTURE, PanelFixtures.single(t), t.name());
-        for (StanceFlow.Top t : List.of(StanceFlow.Top.STANCE, StanceFlow.Top.MOVE, StanceFlow.Top.PRESET, StanceFlow.Top.INSTANT)) {
+        for (StanceFlow.Top t : List.of(StanceFlow.Top.STANCE, StanceFlow.Top.PRESET, StanceFlow.Top.INSTANT)) {
             StanceFlow f = open(t);
             assertEquals(StanceFlow.Page.TOP, f.page(), t + " opens on its option page (11-08 晚：even with one option)");
             assertFalse(quiet(f.ok()).ok(), t + ": a single-choice page has no confirm cell");
@@ -90,7 +91,7 @@ class StanceFlowTest {
         var a = only(s);
         assertEquals("stance", a.path());
         assertEquals(List.of("ceasefire"), a.args(), "one thing per flow: no target command");
-        assertEquals(LeaderDispatcher.selector(LeaderArmy.ROOT_KEYED, SQ3), a.selector());
+        assertEquals(SquadSelectors.selector(LeaderArmy.ROOT_KEYED, SQ3), a.selector());
     }
 
     @Test void stanceBackFromTheTopPageLeavesTheFlow() {
@@ -128,11 +129,11 @@ class StanceFlowTest {
 
     @Test void moveStandGoesStraightToTheSquadPicker() {
         StanceFlow f = open(StanceFlow.Top.MOVE);
-        assertEquals(StanceFlow.Page.SQUADS, quiet(f.move("stand")).to(), "坚守原地 → 选编队页");
+        assertEquals(StanceFlow.Page.SQUADS, quiet(f.area(0)).to(), "坚守原地 → 选编队页");
         assertEquals("应用到编队", f.finalLabel());
         var a = only(f.apply(SQ3));
         assertEquals("order", a.path());
-        assertEquals(List.of("stand"), a.args(), "坚守原地：squads only, no destination");
+        assertEquals(List.of("area", "0"), a.args(), "坚守原地：squads only, no destination");
     }
 
     @Test void followPicksWhoThenSquads() {
@@ -162,12 +163,19 @@ class StanceFlowTest {
         k.enter(StanceFlow.Page.FOLLOW);
         assertEquals(StanceFlow.Page.SQUADS, quiet(k.followLeader()).to(), "首领 → 选编队页");
         assertEquals(List.of("follow"), only(k.apply(SQ2)).args(), "跟随首领 = order follow");
+
+        StanceFlow r = new StanceFlow(StanceFlow.Top.MOVE, open(StanceFlow.Top.MOVE).base, StanceFlow.Page.FOLLOW);
+        r.enter(StanceFlow.Page.FOLLOW_RADIUS);
+        assertEquals(StanceFlow.Page.FOLLOW, quiet(r.followRadius(16)).to(), "半径选完回跟谁页");
+        r.enter(StanceFlow.Page.FOLLOW_PLAYER);
+        r.followPlayer(A, "alice");
+        assertEquals(List.of("follow", "player", "alice", "radius", "16"), only(r.apply(SQ2)).args());
     }
 
     @Test void moveWorldCommandsPickSquadsThenCloseIntoTheWorld() {
         for (String id : List.of("hold", "free", "patrol")) {
             StanceFlow f = open(StanceFlow.Top.MOVE);
-            assertEquals(StanceFlow.Page.SQUADS, quiet(f.move(id)).to(), id + " → 选编队页");
+            assertEquals(StanceFlow.Page.SQUADS, quiet(switch (id) { case "hold" -> f.area(4); case "free" -> f.area(16); default -> f.patrol(); }).to(), id + " → 选编队页");
             boolean route = id.equals("patrol");
             assertEquals(route ? PanelFlow.NEXT_ROUTE : PanelFlow.NEXT_DEST, f.finalLabel(), id + " is a 下一步 into the world");
             StanceFlow.Step s = f.apply(SQ3);
@@ -211,7 +219,7 @@ class StanceFlowTest {
         f.ok();
         var a = only(f.apply(SQ3));
         assertEquals("ceremony", a.path());
-        assertEquals(List.of("posture", LeaderDispatcher.squadsToken(SQ3), "main", "sword", "right", "hold", "facing", "player", "facePlayer", A.toString(),
+        assertEquals(List.of("posture", SquadSelectors.squadsToken(SQ3), "main", "sword", "right", "hold", "facing", "player", "facePlayer", A.toString(),
                 "facePlayerName", "alice", "pitch", "-30"), a.args(), "one ceremony posture with only the changed sub-properties, in page order");
     }
 
@@ -229,7 +237,7 @@ class StanceFlowTest {
         f.ok();
         assertFalse(f.apply(SQ3).ok(), "朝指针方块 without a block under the crosshair stays on the squad picker");
         f.faceBlock(1, 64, -2);
-        assertEquals(List.of("posture", LeaderDispatcher.squadsToken(SQ3), "facing", "block", "faceBlock", "1,64,-2"), only(f.apply(SQ3)).args());
+        assertEquals(List.of("posture", SquadSelectors.squadsToken(SQ3), "facing", "block", "faceBlock", "1,64,-2"), only(f.apply(SQ3)).args());
     }
 
     @Test void postureResetTouchesEveryField() {
@@ -238,7 +246,7 @@ class StanceFlowTest {
         f.reset();
         f.ok();
         var args = only(f.apply(SQ3)).args();
-        assertEquals(List.of("posture", LeaderDispatcher.squadsToken(SQ3), "main", "default", "off", "default", "left", "none", "right", "none", "armor", "on",
+        assertEquals(List.of("posture", SquadSelectors.squadsToken(SQ3), "main", "default", "off", "default", "left", "none", "right", "none", "armor", "on",
                 "facing", "default", "pitch", "default", "jump", "default", "crouch", "default"), args);
     }
 
@@ -248,12 +256,12 @@ class StanceFlowTest {
         assertNull(p.draft().preset);
         assertEquals(StanceFlow.Page.SQUADS, quiet(p.preset(StanceFlow.Preset.STEALTH)).to(), "隐身行军 opens squad selection");
         assertEquals("应用到编队", p.finalLabel());
-        assertEquals(List.of("action", "stealth", LeaderDispatcher.squadsToken(SQ3)), only(p.apply(SQ3)).args());
+        assertEquals(List.of("action", "stealth", SquadSelectors.squadsToken(SQ3)), only(p.apply(SQ3)).args());
         assertEquals(StanceFlow.Page.TOP, p.back().to());
         assertNull(p.draft().preset);
         assertEquals(StanceFlow.Page.SQUADS, quiet(p.preset(StanceFlow.Preset.READY)).to());
         assertEquals(List.of("预设：恢复战备", "盔甲：穿", "主手：照常", "副手：照常"), texts(p.summary()));
-        assertEquals(List.of("posture", LeaderDispatcher.squadsToken(SQ3), "armor", "on", "main", "default", "off", "default"), only(p.apply(SQ3)).args());
+        assertEquals(List.of("posture", SquadSelectors.squadsToken(SQ3), "armor", "on", "main", "default", "off", "default"), only(p.apply(SQ3)).args());
 
         StanceFlow i = open(StanceFlow.Top.INSTANT);
         assertEquals(StanceFlow.Page.SQUADS, quiet(i.instant()).to(), "click 喷隐身 → 选编队页");
@@ -265,7 +273,7 @@ class StanceFlowTest {
         j.instant();
         StanceFlow.Step s = j.apply(SQ3);
         assertEquals(StanceFlow.Page.MAIN, s.to());
-        assertEquals(List.of("action", "splash", LeaderDispatcher.squadsToken(SQ3)), only(s).args());
+        assertEquals(List.of("action", "splash", SquadSelectors.squadsToken(SQ3)), only(s).args());
     }
 
     @Test void openingReadsTheRealStateOfTheRememberedSquad() {

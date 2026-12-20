@@ -4,8 +4,8 @@ import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 
 /**
- * 听觉总开关（docs/design/hearing_off.md；作者 11-12「听觉全部关掉先」）。先后：测试覆盖 {@link #override} → JVM -Dplayerecho.hearing=true|false →
- * defaults.json 顶层 hearing.enabled（缺省 false）。关着时兵不听（BotUnit 走 Ear.off，不复制、不遍历声音、不抽数），
+ * 听觉总开关（docs/design/hearing_off.md §8；作者 12-16「听觉默认打开，确保性能没问题」）。先后：测试覆盖 {@link #override} → JVM -Dplayerecho.hearing=true|false →
+ * defaults.json 顶层 hearing.enabled（现为 true；缺这一段按 false）。关着时兵不听（BotUnit 走 Ear.off，不复制、不遍历声音、不抽数），
  * SoundTape 也不记（BrainSystem 每 tick 把 SoundTape.listening 置成 有兵 ∧ 开着）。小队喊话、首领命令不走这里（CallOut / 命令通道）
  */
 public final class HearingSwitch {

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -49,7 +51,7 @@ public class StealthApproachRestartGameTests {
             if (phase[0] == 0) {
                 owner.getInventory().clearContent(); owner.setItemInHand(InteractionHand.MAIN_HAND, Tokens.issue(server, LeaderArmy.nul()));
                 LeaderArmy.nul().idlefill = false;
-                ctx.assertTrue(Staging.platform(owner) == null && GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0, NullArmy.Rank.SOLDIER, owner.getUUID(), true, 4), "prepare actual staged life");
+                ctx.assertTrue(Staging.platform(owner) == null && GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0, TroopFixture.SOLDIER, owner.getUUID(), true, 4), "prepare actual staged life");
                 phase[0] = 1; return;
             }
             var row = NullArmy.units().entrySet().stream().filter(e -> owner.getUUID().equals(e.getValue().owner)).findFirst().orElse(null);

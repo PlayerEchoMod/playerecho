@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.deploy.GenerationCommit;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.world.MsptGuard;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,33 +46,34 @@ public final class GenerationDraft {
     }
 
     public static GenerationCommit.Result stageNew(ServerPlayer leader, StrikeSettings settings, StrikeSettings s, LeaderArmy army) {
-        if (s.botTemplates.isEmpty() && requested(s, army.era()) == 0)
+        if (s.botTemplates.isEmpty() && requested(s) == 0)
             return new GenerationCommit.Result(false, false, "先设置本次生成数量");
-        return GenerationCommit.run(leader, army.faction, settings, s, NullArmy::generationMembers, draft -> generate(leader, draft, army));
+        return GenerationCommit.run(leader, army.faction, settings, s, StagedBots::generationMembers, draft -> generate(leader, draft, army));
     }
 
     public static GenerationCommit.Outcome generate(ServerPlayer leader, StrikeSettings s, LeaderArmy army) {
         var server = leader.level().getServer();
         var owner = leader.getUUID();
-        var era = army.era();
         var names = new java.util.HashSet<String>();
-        var rows = Positions.effective(owner, null, 0, era, s.positions);
-        String no = Positions.check(rows, era, owner, names);
+        var rows = Positions.effective(owner, null, 0, s.positions);
+        String no = Positions.check(rows, owner, names);
         if (no != null) return new GenerationCommit.Outcome(0, 0, no);
-        for (String name : names) if (NullArmy.nameTaken(server, name))
+        for (String name : names) if (BotSpawning.nameTaken(server, name))
             return new GenerationCommit.Outcome(0, 0, name + " 已在场或待上线");
         no = Staging.platform(leader);
         if (no != null) return new GenerationCommit.Outcome(0, 0, no);
         int n = 0, squads = 0;
         List<String> notes = new ArrayList<>();
         var instance = java.util.UUID.randomUUID();
-        for (Position row : rows.stream().sorted(java.util.Comparator.comparing(p -> p.value().reserve())).toList()) {
-            for (int i = 0; i < row.count(); i++) {
-                var result = NullArmy.stagePosition(Staging.world(leader.level()), Staging.nextCell(leader), army, owner, row, era, -1,
-                        new io.github.noncontextual.playerecho.unit.Placement.Address(null, instance, 0, row.id(), i));
+        // 先生各行的在场部分（field），再生预备部分（count − field），同 rc.4 先主行后预备行
+        for (boolean reserve : new boolean[]{false, true}) for (Position row : rows) {
+            int from = reserve ? row.field() : 0, to = reserve ? row.count() : row.field();
+            for (int i = from; i < to; i++) {
+                var result = BotSpawning.stagePosition(Staging.world(leader.level()), Staging.nextCell(leader), army, owner, row, -1,
+                        new io.github.noncontextual.playerecho.unit.Placement.Address(null, instance, 0, row.id(), i), reserve, false);
                 if (result.name() == null) {
                     notes.add(Component.translatableWithFallback("playerecho.generation.skipped", "%s 未新增 %s 名（%s）",
-                            row.id(), row.count() - i, result.message()).getString());
+                            label(owner, row.id()), to - i, result.message()).getString());
                     break;
                 }
                 n++;
@@ -92,11 +92,11 @@ public final class GenerationDraft {
         return new GenerationCommit.Outcome(n, 0, text);
     }
 
-    public static int requested(StrikeSettings settings, FactionDefs.Era era) {
-        return requested(settings, era, id -> 0);
+    public static int requested(StrikeSettings settings) {
+        return requested(settings, id -> 0);
     }
 
-    public static int requested(StrikeSettings settings, FactionDefs.Era era, java.util.function.ToIntFunction<String> templateSize) {
+    public static int requested(StrikeSettings settings, java.util.function.ToIntFunction<String> templateSize) {
         return settings.positions.stream().mapToInt(Position::count).sum() + settings.botTemplates.stream().mapToInt(templateSize).sum();
     }
 
@@ -107,9 +107,9 @@ public final class GenerationDraft {
         return out;
     }
 
-    private static String signature(Squad squad, FactionDefs.Era era) {
+    private static String signature(Squad squad) {
         return squad.identity + ":" + squad.template.owner() + ":" + squad.template.tpl().json()
-                + ":" + Position.json(SquadTemplates.effective(squad, era));
+                + ":" + Position.json(SquadTemplates.effective(squad));
     }
 
     /** army = 补齐哪支军队的模板队（面板对着的那一支）；s 是这名玩家对它的那一份设置或草稿 */
@@ -117,11 +117,11 @@ public final class GenerationDraft {
         s.clearGeneration();
         s.fillScope = scope;
         var squads = targets(army, s);
-        for (Squad sq : squads) s.fillTargets.put(sq.no, signature(sq, army.era()));
+        for (Squad sq : squads) s.fillTargets.put(sq.no, signature(sq));
         for (var step : Reinforcement.plan(player.level().getServer(), army, squads, false)) {
             if (step.source() != null) continue;
-            var bot = Players.bot(step.owner(army), Positions.ref(step.row(), army.era()));
-            if (bot == null || bot.nick() != null && NullArmy.nameTaken(player.level().getServer(), bot.nick())) continue;
+            var bot = Players.bot(step.owner(army), step.row().bot());
+            if (bot == null || bot.nick() != null && BotSpawning.nameTaken(player.level().getServer(), bot.nick())) continue;
             var row = step.draft(s.quantity(step.key()) + 1);
             Position.set(s.positions, row);
         }
@@ -130,16 +130,22 @@ public final class GenerationDraft {
     }
 
     /** An excluded card never enlarges the fill scope. Look up its fixed name at click time. */
+    /** 提示里写 Bot 的名字（NULL 士兵），不写引用（preset:troop:null_soldier.spoke）；读不到才写引用 */
+    static String label(java.util.UUID owner, String ref) {
+        var bot = ref == null ? null : Players.bot(owner, ref);
+        return bot == null ? String.valueOf(ref) : bot.name();
+    }
+
     public static Component unavailable(ServerPlayer player, LeaderArmy army, Position row) {
-        var bot = Players.bot(player.getUUID(), Positions.ref(row, army.era()));
-        if (bot != null && bot.nick() != null && NullArmy.nameTaken(player.level().getServer(), bot.nick()))
+        var bot = Players.bot(player.getUUID(), row.bot());
+        if (bot != null && bot.nick() != null && BotSpawning.nameTaken(player.level().getServer(), bot.nick()))
             return occupied(army, bot.nick());
         return Component.translatableWithFallback("playerecho.generation.no_vacancy", "%s 在补齐范围内没有缺额",
                 bot == null ? row.id() : bot.nick() == null ? bot.name() : bot.nick());
     }
 
     static Component occupied(LeaderArmy army, String nick) {
-        var owner = NullArmy.armyOf(nick);
+        var owner = StagedBots.armyOf(nick);
         int squad = owner == null ? 0 : NullArmy.assignedSquad(owner, nick);
         if (squad <= 0) return Component.translatableWithFallback("playerecho.generation.taken", "%s 已在场或待上线", nick);
         if (owner == army && !Squad.isPool(squad))
@@ -166,7 +172,7 @@ public final class GenerationDraft {
         record Request(Position row, java.util.UUID owner) {}
         var rows = new ArrayList<Request>();
         if (s.fillScope < 0) {
-            for (var row : Positions.effective(player.getUUID(), null, 0, army.era(), s.positions))
+            for (var row : Positions.effective(player.getUUID(), null, 0, s.positions))
                 rows.add(new Request(row, player.getUUID()));
         } else {
             var squads = targets(army, s);
@@ -177,8 +183,8 @@ public final class GenerationDraft {
         for (var request : rows) {
             var row = request.row();
             if (row.count() == 0) continue;
-            var bot = Players.bot(request.owner(), Positions.ref(row, army.era()));
-            if (bot == null || bot.nick() != null && (row.count() > 1 || NullArmy.nameTaken(player.level().getServer(), bot.nick())
+            var bot = Players.bot(request.owner(), row.bot());
+            if (bot == null || bot.nick() != null && (row.count() > 1 || BotSpawning.nameTaken(player.level().getServer(), bot.nick())
                     || !names.add(bot.nick().toLowerCase(java.util.Locale.ROOT)))) continue;
             if (row.aux() == null) regular += row.count();
             else named += row.count();
@@ -190,12 +196,12 @@ public final class GenerationDraft {
         List<Squad> squads = targets(army, s);
         if (!validTargets(army, s, squads))
             return new GenerationCommit.Result(false, false, "补齐范围已变化，请重新填入缺额");
-        return GenerationCommit.run(player, army.faction, settings, s, NullArmy::generationMembers, draft -> fill(player, army, draft, squads));
+        return GenerationCommit.run(player, army.faction, settings, s, StagedBots::generationMembers, draft -> fill(player, army, draft, squads));
     }
 
     private static boolean validTargets(LeaderArmy army, StrikeSettings s, List<Squad> squads) {
         return !s.fillTargets.isEmpty() && squads.size() == s.fillTargets.size()
-                && squads.stream().allMatch(sq -> signature(sq, army.era()).equals(s.fillTargets.get(sq.no)));
+                && squads.stream().allMatch(sq -> signature(sq).equals(s.fillTargets.get(sq.no)));
     }
 
     private static GenerationCommit.Outcome fill(ServerPlayer player, LeaderArmy army, StrikeSettings s, List<Squad> squads) {
@@ -205,17 +211,17 @@ public final class GenerationDraft {
         List<String> notes = new ArrayList<>();
         for (var selected : s.positions) {
             if (selected.count() == 0 || selected.aux() == null) continue;
-            if (squads.stream().flatMap(sq -> SquadTemplates.effective(sq, army.era()).stream()).noneMatch(p -> selected.aux().equals(p.aux())))
+            if (squads.stream().flatMap(sq -> SquadTemplates.effective(sq).stream()).noneMatch(p -> selected.aux().equals(p.aux())))
                 notes.add(selected.id() + " 没有对应的编队位置");
             else if (steps.stream().noneMatch(step -> selected.aux().equals(step.row().aux())))
                 notes.add(selected.id() + " 已满或不可调入");
         }
         var names = new java.util.HashSet<String>();
         for (var step : steps) if (step.source() == null) {
-            String error = Positions.check(List.of(step.row().count(1)), army.era(), step.owner(army), names);
+            String error = Positions.check(List.of(step.row().count(1)), step.owner(army), names);
             if (error != null) return new GenerationCommit.Outcome(0, 0, error);
         }
-        for (var name : names) if (NullArmy.nameTaken(player.level().getServer(), name))
+        for (var name : names) if (BotSpawning.nameTaken(player.level().getServer(), name))
             return new GenerationCommit.Outcome(0, 0, occupied(army, name).getString());
         if (steps.stream().anyMatch(step -> step.source() == null)) {
             String no = Staging.platform(player);
@@ -224,7 +230,7 @@ public final class GenerationDraft {
         for (var step : steps) {
             if (step.source() != null) {
                 if (Reinforcement.pull(army, step)) pulled++;
-            } else rows.add(step, step.label(step.owner(army), army.era()), Reinforcement.spawn(player, army, step));
+            } else rows.add(step, step.label(step.owner(army)), Reinforcement.spawn(player, army, step));
         }
         int spawned = rows.spawned();
         notes.addAll(rows.shortages());

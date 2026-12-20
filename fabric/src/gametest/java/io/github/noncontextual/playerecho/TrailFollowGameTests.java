@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.move.LeaderTrails;
 import io.github.noncontextual.playerecho.move.Navigator;
@@ -70,7 +72,7 @@ public class TrailFollowGameTests {
             }
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(salted("ac_trail_follow_l_wall".hashCode()))));
-                for (int k = 0; k < 10; k++) spawn(ctx, new Vec3(8.5 + (k % 5) * 2, 1, 16.5 + (k / 5) * 2), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 10; k++) spawn(ctx, new Vec3(8.5 + (k % 5) * 2, 1, 16.5 + (k / 5) * 2), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -144,7 +146,7 @@ public class TrailFollowGameTests {
             }
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(salted("ac_trail_follow_pearl_gap".hashCode()))));
-                for (int k = 0; k < 4; k++) spawn(ctx, new Vec3(37.5 + k * 2, 9, 26.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 4; k++) spawn(ctx, new Vec3(37.5 + k * 2, 9, 26.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }

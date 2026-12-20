@@ -31,15 +31,6 @@ public final class LeaderOrderSpec {
             return effects.get(type);
         }
 
-        /** 带一个点：pos = 必填（驻扎、自由活动，作者 10-31 Q12 起没有原地版），pos? = 可选（留给以后的指令） */
-        public boolean takesPos() {
-            return params.contains("pos?") || params.contains("pos");
-        }
-
-        public boolean needsPos() {
-            return params.contains("pos");
-        }
-
         public boolean takesRoute() {
             return params.contains("route");
         }
@@ -52,7 +43,7 @@ public final class LeaderOrderSpec {
             "station", Set.of("formation", "wander", "stand"),
             "scan", Set.of("dynamic", "fixed"));
     private static final List<String> STANCE_NEEDS = List.of("target"), ORDER_NEEDS = List.of("anchor", "station", "scan");
-    static final Set<String> PARAMS = Set.of("pos", "pos?", "route");
+    static final Set<String> PARAMS = Set.of("route");
 
     static LeaderOrderSpec current;
 

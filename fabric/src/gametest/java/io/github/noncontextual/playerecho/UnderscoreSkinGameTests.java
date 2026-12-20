@@ -6,7 +6,7 @@ import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.SoloBots;
 import io.github.noncontextual.playerecho.world.SkinCards;
 import io.github.noncontextual.playerecho.kits.KitIds;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import com.google.common.collect.ImmutableMultimap;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
@@ -56,18 +56,18 @@ public class UnderscoreSkinGameTests {
         ctx.assertTrue(ArmyFixtures.nullSkin(renamed)&&!ArmyFixtures.nullSkin(unsigned)&&!ArmyFixtures.nullSkin(wrongSignature),"fallback identity is the actual complete signed texture, never the account name or value alone");
         ctx.assertTrue(ArmyFixtures.nullSkin(reference),"the NULL card skin is recognized by its signed property");
         // 旧键 char:<名字> 经 KitIds 别名读成 person:<名字>（11-20 键名规范化），图标与新键一致
-        for(var icon:java.util.List.of(Kits.builtinIcon(ctx.getLevel().getServer(),GtFixtures.UNDERSCORE.kit()),
-                Kits.builtinIcon(ctx.getLevel().getServer(),"char:"+GtFixtures.UNDERSCORE.nick()),Kits.personHead(GtFixtures.UNDERSCORE.nick(), null),Kits.playerHead(first))) {
+        for(var icon:java.util.List.of(KitIcons.builtinIcon(ctx.getLevel().getServer(),GtFixtures.UNDERSCORE.kit()),
+                KitIcons.builtinIcon(ctx.getLevel().getServer(),"char:"+GtFixtures.UNDERSCORE.nick()),KitIcons.personHead(GtFixtures.UNDERSCORE.nick(), null),KitIcons.playerHead(first))) {
             var component=icon.get(net.minecraft.core.component.DataComponents.PROFILE);
             ctx.assertTrue(component!=null&&ArmyFixtures.nullSkin(component.partialProfile()),"kit and online player icons must carry the fixed NULL skin before any account lookup");
             ctx.assertTrue(component.partialProfile().properties().get("textures").equals(reference.properties().get("textures")),"icon and actual managed body use the same signed black texture");
         }
         for(String name:new String[]{GtFixtures.SLICEE.nick(),"OtherPerson"}) {
-            var component=Kits.personHead(name, null).get(net.minecraft.core.component.DataComponents.PROFILE);
+            var component=KitIcons.personHead(name, null).get(net.minecraft.core.component.DataComponents.PROFILE);
             ctx.assertTrue(component!=null&&!ArmyFixtures.nullSkin(component.partialProfile()),"other role icons keep their account skin source");
         }
-        ctx.assertTrue(!ArmyFixtures.nullSkin(Kits.headProfile(GtFixtures.UNDERSCORE.nick()).partialProfile()),"generic real-player selection remains account-based");
-        ctx.assertTrue(Kits.playerHead(vanilla).get(net.minecraft.core.component.DataComponents.PROFILE).partialProfile()==original,"real player icons retain their actual profile even with the same account name");
+        ctx.assertTrue(!ArmyFixtures.nullSkin(KitIcons.headProfile(GtFixtures.UNDERSCORE.nick()).partialProfile()),"generic real-player selection remains account-based");
+        ctx.assertTrue(KitIcons.playerHead(vanilla).get(net.minecraft.core.component.DataComponents.PROFILE).partialProfile()==original,"real player icons retain their actual profile even with the same account name");
         SoldierGameTests.log("AC-UNDERSCORE-SKIN native Bot construction and repeated old identity passed; signed property/fallback predicate checked, client rendering not exercised");
         ctx.succeed();
     }

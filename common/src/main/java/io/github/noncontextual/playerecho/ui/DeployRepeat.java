@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
 import io.github.noncontextual.playerecho.deploy.PearlRecord;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
@@ -24,7 +24,7 @@ final class DeployRepeat {
     /** 这支军队能用的入场方式（面板出兵格只列触发为面板左键、扔竿、吹号的那几张） */
     static List<StrikeSettings.Transport> usable(LeaderArmy army) {
         return java.util.Arrays.stream(StrikeSettings.Transport.values())
-                .filter(t -> StrikeSettings.transportFeature(t).refusal(army.era()) == null).toList();
+                .filter(t -> army.token().refusal(StrikeSettings.transportAbility(t)) == null).toList();
     }
 
     /** Shift+左键：换到下一张；返回动作栏那一句 */
@@ -40,7 +40,7 @@ final class DeployRepeat {
     /** 上一次的编队里此刻待命区没有兵的那几队，动作栏写成「；跳过：…（不在待命区）」；都在为空串 */
     static String skipped(LeaderArmy army, DeployShortcut.Scope scope) {
         var gone = new LinkedHashMap<Integer, String>();
-        scope.squads().forEach((n, id) -> { if (NullArmy.stagedIn(army, Set.of(n)).isEmpty()) gone.put(n, id); });
+        scope.squads().forEach((n, id) -> { if (StagedBots.stagedIn(army, Set.of(n)).isEmpty()) gone.put(n, id); });
         return gone.isEmpty() ? "" : "；跳过：" + DeployShortcut.label(army.faction, new DeployShortcut.Scope(gone)) + "（不在待命区）";
     }
 
@@ -50,7 +50,7 @@ final class DeployRepeat {
         var scope = DeployShortcut.read(viewer, army, transport);
         if (scope == null) return transport == StrikeSettings.Transport.PEARL ? "还没有上一次的珍珠编队，右键绑定投送竿" : "还没有上一次的号角分配，右键分配";
         if (!DeployShortcut.validScope(army, scope)) return "编队已变化，右键重新选择";
-        if (skipped(army, scope).length() > 0 && scope.squads().keySet().stream().allMatch(n -> NullArmy.stagedIn(army, Set.of(n)).isEmpty()))
+        if (skipped(army, scope).length() > 0 && scope.squads().keySet().stream().allMatch(n -> StagedBots.stagedIn(army, Set.of(n)).isEmpty()))
             return "上一次的编队都不在待命区";
         if (transport == StrikeSettings.Transport.PEARL && emptyRod(viewer, army) < 0) return "背包里没有空的" + army.label() + "投送竿";
         return null;

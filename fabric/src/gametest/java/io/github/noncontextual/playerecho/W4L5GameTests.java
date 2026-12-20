@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -85,7 +87,7 @@ public class W4L5GameTests {
         GtFixtures.enemyTeam("gt_law", true);
         String target = "GtW4Hop";
         Vec3 home = new Vec3(40.5, 1, 40.5);
-        SoldierGameTests.spawn(ctx, home, 180f, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawn(ctx, home, 180f, TroopFixture.COMMANDER, null);
         ServerPlayer[] bot = {null};
         boolean[] spawned = {false};
         long[] start = {-1};

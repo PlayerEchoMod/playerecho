@@ -7,6 +7,7 @@ import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.deploy.StrikeStore;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class AuxiliarySquadsTest {
         var data = Kits.auxiliarySquads();
         assertEquals(159, Squad.COUNT);
         assertEquals(82, Squad.COUNT - 77);
-        data.forEach((family, slot) -> assertEquals(Kits.personName(family), Squad.auxiliaryAccount(slot), family));
+        data.forEach((family, slot) -> assertEquals(KitIcons.personName(family), Squad.auxiliaryAccount(slot), family));
         assertNull(Squad.auxiliaryAccount(145));
 
         var accountsBySlot = new HashMap<Integer, String>();
@@ -60,7 +61,8 @@ class AuxiliarySquadsTest {
 
     @Test void generationPresetAndArmySaveRoundTripOldAndNewAuxiliaries() {
         var settings = new StrikeSettings();
-        String oldRef = "aux:preset:person:Leow0ok", newRef = "aux:preset:person:ApexPoint";
+        String oldRef = "aux:preset:person:Leow0ok.law_war", newRef = "aux:preset:person:ApexPoint.bat";
+        // 旧存档的外援旧 Bot 键（preset:person:Leow0ok）由 migrate 在读档时换掉（MigrationFixturesTest），这里只走现行键
         for (String id : List.of(oldRef, newRef)) settings.toggle(io.github.noncontextual.playerecho.army.Positions.auxiliary(id.substring(4)), true);
         var original = Auxiliaries.selected(settings);
         assertEquals(List.of(oldRef, newRef), original.stream().map(spec -> spec.placement().account()).toList());
@@ -70,10 +72,10 @@ class AuxiliarySquadsTest {
             army.join("leow0ok", 57);
             army.join("apexpoint", 77);
             var saved = new JsonObject();
-            saved.add("army", army.json());
+            saved.add("army", army.file.json());
             saved.add("preset", StrikeStore.generationJson(settings));
             var loaded = JsonParser.parseString(saved.toString()).getAsJsonObject();
-            army.read(loaded.getAsJsonObject("army"));
+            army.file.read(loaded.getAsJsonObject("army"));
             var restored = Auxiliaries.selected(StrikeStore.fromJson(loaded.getAsJsonObject("preset")));
             assertEquals(original, restored);
             assertEquals(57, army.squadOf("leow0ok"));

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.SoldierNavHost;
@@ -100,7 +102,7 @@ public class ClimbBackGameTests {
             if (!spawned[0]) {
                 for (Vec3 start : List.of(new Vec3(32.5, 1, 37.5), new Vec3(38.5, 1, 37.5))) {
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(start),
-                            180f, NullArmy.Rank.SOLDIER, m.getUUID(), true), "could not spawn a staged ally");
+                            180f, TroopFixture.SOLDIER, m.getUUID(), true), "could not spawn a staged ally");
                 }
                 spawned[0] = true;
                 return;
@@ -204,7 +206,7 @@ public class ClimbBackGameTests {
             m.snapTo(ctx.absoluteVec(lead));
             m.setOnGround(true);
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(20.5, 1, 35.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(20.5, 1, 35.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -292,7 +294,7 @@ public class ClimbBackGameTests {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_climb_back".hashCode()))));
                 for (int k = 0; k < n; k++) {
                     int sx = 22 + (k * 7) % 37, sz = rz + 20 + (k * 11) % 21;
-                    spawn(ctx, new Vec3(sx + 0.5, 1, sz + 0.5), 180f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(sx + 0.5, 1, sz + 0.5), 180f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -305,7 +307,7 @@ public class ClimbBackGameTests {
                 StringBuilder inv = new StringBuilder();
                 for (ServerPlayer q : us) {
                     if (blocks >= 0) setBlocks(q, blocks);
-                    inv.append(' ').append(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q));
+                    inv.append(' ').append(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q));
                 }
                 log(tag + " blocks per soldier:%s", inv);
             }
@@ -397,7 +399,7 @@ public class ClimbBackGameTests {
                 if (t >= 1100 && per.length() < 3000) {
                     var u = NullArmy.unitOf(q);
                     per.append(String.format(Locale.ROOT, " [%s %.1f,%.1f,%.1f max %.0f blocks %d stall %d span400 %.1f %s slot=%s %s %s]", q.getName().getString(), r.x, r.y, r.z,
-                            maxY.getOrDefault(q.getUUID(), 0.0), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q), st, span, on ? "LEVEL" : "below", ClimbSlots.TABLE.holds(q.getUUID()),
+                            maxY.getOrDefault(q.getUUID(), 0.0), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q), st, span, on ? "LEVEL" : "below", ClimbSlots.TABLE.holds(q.getUUID()),
                             u == null ? "-" : u.nav().columnDebug(), u == null ? "-" : String.valueOf(BrainProbe.of(q).legacy("command.climbDebug()", String.class))));
                 }
                 // 最后 400 tick 里这 100 tick 挪了 1 格以上的兵：在做什么（主技能、攀爬阶段）
@@ -406,7 +408,7 @@ public class ClimbBackGameTests {
                     double mv = Math.hypot(a5.x - r.x, a5.z - r.z);
                     if (mv > 1) log(tag + " mover t=%d %s moved %.1f (%.1f,%.1f -> %.1f,%.1f) skill=%s column=%s cant=%s homing=%s blocked=%s %s", t, q.getName().getString(), mv, a5.x, a5.z, r.x, r.z,
                             BrainProbe.of(q).primarySkill(), NullArmy.unitOf(q) == null ? "-" : NullArmy.unitOf(q).nav().columnDebug(),
-                            BrainProbe.of(q).legacy("command.cantReturn()", Boolean.class), BrainProbe.of(q).legacy("command.homing()", Boolean.class),
+                            BrainProbe.of(q).legacy("command.returnTries.cantReturn()", Boolean.class), BrainProbe.of(q).legacy("command.homing()", Boolean.class),
                             NullArmy.unitOf(q).nav().returnBlocked(server.getTickCount()), BrainProbe.of(q).legacy("command.climbDebug()", String.class));
                 }
             }

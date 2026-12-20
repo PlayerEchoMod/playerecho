@@ -1,8 +1,9 @@
 package io.github.noncontextual.playerecho;
 
-import io.github.noncontextual.playerecho.army.LeaderArmy;
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
-import io.github.noncontextual.playerecho.world.WorldState;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -15,16 +16,14 @@ import static io.github.noncontextual.playerecho.SoldierGameTests.*;
 /** 真实空闲输入的照报；十分之一验参数，短录像中的实际次数受串长、耦合、饥饿与安全门影响。 */
 public class IdleFidgetGameTests {
     @GameTest(environment="fakesoldiers-gametest:ac_idle_fidgets_spoke", structure="fakesoldiers-gametest:arena_open", maxTicks=3000)
-    public void spokeFidgets(GameTestHelper ctx) { measure(ctx, "spoke"); }
+    public void spokeFidgets(GameTestHelper ctx) { measure(ctx, "spoke", TroopFixture.SOLDIER.bot, 1); }
 
     @GameTest(environment="fakesoldiers-gametest:ac_idle_fidgets_jamato", structure="fakesoldiers-gametest:arena_open", maxTicks=3000)
-    public void jamatoFidgets(GameTestHelper ctx) { measure(ctx, "jamato"); }
+    public void jamatoFidgets(GameTestHelper ctx) { measure(ctx, "jamato", "preset:troop:null_soldier.jamato", 0.1); }
 
-    private static void measure(GameTestHelper ctx, String era) {
+    // 时期已取消（ontology §2）：Jamato 的少动是 Bot troop:null_soldier.jamato 的打法 prefs，按 Bot 显式生成
+    private static void measure(GameTestHelper ctx, String label, String bot, double scale) {
         reset(ctx, 111410); arena(ctx, 4);
-        var root = WorldState.root();
-        var old = root.has(LeaderArmy.ERA_KEY) ? root.get(LeaderArmy.ERA_KEY).deepCopy() : null;
-        root.addProperty(LeaderArmy.ERA_KEY, era);
         String owner = "gt_fidgets";
         CritFixGameTests.spawn(ctx, owner, new Vec3(40.5, 1, 40.5), 0);
         var server = ctx.getLevel().getServer();
@@ -36,7 +35,11 @@ public class IdleFidgetGameTests {
                 var master = server.getPlayerList().getPlayerByName(owner);
                 if (master == null) return;
                 if (!spawned[0]) {
-                    for (int i = 0; i < 12; i++) spawn(ctx, new Vec3(34.5 + i % 4 * 3, 1, 34.5 + i / 4 * 3), 0, NullArmy.Rank.SOLDIER, master.getUUID());
+                    for (int i = 0; i < 12; i++) {
+                        forgetCachedIds(server);
+                        ctx.assertTrue(BotSpawning.spawn(server.createCommandSourceStack().withSuppressedOutput(), ctx.getLevel(),
+                                ctx.absoluteVec(new Vec3(34.5 + i % 4 * 3, 1, 34.5 + i / 4 * 3)), 0, bot, master.getUUID(), null), "soldier fixture refused: " + bot);
+                    }
                     spawned[0] = true; return;
                 }
                 var us = units(ctx);
@@ -45,12 +48,10 @@ public class IdleFidgetGameTests {
                     start[0] = ctx.getTick();
                     for (var actor : us) {
                         var h = habits(actor);
-                        ctx.assertTrue(h.num("idle.fidgetScale", -1) == (era.equals("jamato") ? 0.1 : 1), "era prefs must reach the constructed soldier");
+                        ctx.assertTrue(h.num("idle.fidgetScale", -1) == scale, "the Bot's style prefs must reach the constructed soldier");
                         h.override("idle.engine", "compose");
                         h.override("idle.compose.engagement", "restless");
                     }
-                    // 构造后恢复世界时期；观察期间的兵必须保留自己的档案。
-                    if (old == null) root.remove(LeaderArmy.ERA_KEY); else root.add(LeaderArmy.ERA_KEY, old);
                 }
                 long t = ctx.getTick() - start[0];
                 int[] totals = new int[6];
@@ -68,12 +69,11 @@ public class IdleFidgetGameTests {
                 if (t < 2500) return;
                 double minutes = idleTicks[0] / 1200.0;
                 log("ERA-FIDGETS era=%s actors=%d idleTicks=%d soldierMinutes=%.3f counts=%s perMin jump=%.3f sneak=%.3f hotbar=%.3f eat=%.3f swing=%.3f punch=%.3f",
-                        era, us.size(), idleTicks[0], minutes, java.util.Arrays.toString(totals),
+                        label, us.size(), idleTicks[0], minutes, java.util.Arrays.toString(totals),
                         totals[0]/minutes, totals[1]/minutes, totals[2]/minutes, totals[3]/minutes, totals[4]/minutes, totals[5]/minutes);
                 ctx.assertTrue(minutes > 10, "measurement needs at least ten soldier-minutes of real idle exposure");
                 done[0] = true; CritFixGameTests.kill(ctx, owner); finish(ctx);
             } catch (RuntimeException ex) {
-                if (old == null) root.remove(LeaderArmy.ERA_KEY); else root.add(LeaderArmy.ERA_KEY, old);
                 done[0] = true; CritFixGameTests.kill(ctx, owner); throw ex;
             }
         });

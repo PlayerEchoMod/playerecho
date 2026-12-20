@@ -1,0 +1,20 @@
+{
+  "id": "douse", "purposes": [], "channels": ["HOTBAR", "LOOK", "MOUSE_L", "MOUSE_R", "MOVE_PLANAR", "SPRINT"],
+  "maxTier": 0,
+  "tiers": {
+    "0": { "method": "pourFeet", "status": "着火时往脚下倒水，灭了收回（SITUATIONS S20；vexbot_rest_1105 FireEscapeController 的触发条件与约 10 tick 收回）" }
+  },
+  "spend": 14,
+  "burnPerSecond": 1,
+  "lavaPerSecond": 8,
+  "lavaTicks": 40,
+  "minPitch": 80,
+  "aimPatience": 12,
+  "wetPatience": 10,
+  "pickupPatience": 20,
+  "clickGap": 4,
+  "retryTicks": 20,
+  "evidence": "docs/SITUATIONS.md S20；docs/research/vexbot_rest_1105.md FireEscapeController（触发条件、约 10 tick 收回）",
+  "status": "推断：代价与耐心没有真人数据",
+  "note": "spend = 低头、倒、等灭、收一共站住的 tick（推断）；burnPerSecond / lavaPerSecond = 原版着火、岩浆每秒伤害（没算护甲与防火）；lavaTicks = 走出岩浆大约要的 tick（推断）"
+}

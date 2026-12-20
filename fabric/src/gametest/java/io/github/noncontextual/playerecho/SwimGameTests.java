@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.McTiers;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -148,7 +150,7 @@ public class SwimGameTests {
                 long s = salted(tag.hashCode());
                 BotUnit.testSeed = s;
                 io.github.noncontextual.playerecho.brain.core.GlobalRng.set(io.github.noncontextual.playerecho.brain.core.Rng.of(new java.util.Random(s)));
-                spawn(ctx, new Vec3(westWater - 3.5, 3, 40.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(westWater - 3.5, 3, 40.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -209,7 +211,7 @@ public class SwimGameTests {
             }
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (!spawned[0]) {
-                for (int i = 0; i < n; i++) spawn(ctx, new Vec3(26.5, bank + 1, n == 1 ? 40.5 : 37.5 + 6 * i), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int i = 0; i < n; i++) spawn(ctx, new Vec3(26.5, bank + 1, n == 1 ? 40.5 : 37.5 + 6 * i), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -301,7 +303,7 @@ public class SwimGameTests {
             Vec3 at = r.t0 >= 0 && ctx.getTick() - r.t0 >= 20 ? lead : west;
             if (m.position().distanceToSqr(ctx.absoluteVec(at)) > 1e-4) m.snapTo(ctx.absoluteVec(at));
             if (!r.spawned) {
-                spawn(ctx, new Vec3(24.5, 6, 40.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(24.5, 6, 40.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 r.spawned = true;
                 return;
             }
@@ -400,7 +402,7 @@ public class SwimGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (!r.spawned) {
                 if (ctx.getTick() < readyTick) return;
-                spawn(ctx, start, -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, start, -90f, TroopFixture.SOLDIER, m.getUUID());
                 r.spawned = true;
                 return;
             }
@@ -521,7 +523,7 @@ public class SwimGameTests {
             }
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (!r.spawned) {
-                spawn(ctx, start, -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, start, -90f, TroopFixture.SOLDIER, m.getUUID());
                 r.spawned = true;
                 return;
             }
@@ -595,7 +597,7 @@ public class SwimGameTests {
             }
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (!r.spawned) {
-                spawn(ctx, start, -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, start, -90f, TroopFixture.SOLDIER, m.getUUID());
                 r.spawned = true;
                 return;
             }
@@ -734,12 +736,12 @@ public class SwimGameTests {
     /** 作者 12-01 截图「这俩人互相绕圈圈好久没出手」：Saparata（剑 + 双盾）对 NULL 兵（剑盾），浅水与陆地 */
     @GameTest(environment = "fakesoldiers-gametest:ac_shield_duel_shallow", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_shield_duel_shallow(GameTestHelper ctx) {
-        fight(ctx, true, 1, "cinder:Saparata", "null:soldier", 1200, "AC-SHIELD-DUEL shallow");
+        fight(ctx, true, 1, "person:Saparata.cinder_leader", "troop:null_soldier.spoke", 1200, "AC-SHIELD-DUEL shallow");
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_shield_duel_land", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_shield_duel_land(GameTestHelper ctx) {
-        fight(ctx, false, 1, "cinder:Saparata", "null:soldier", 1200, "AC-SHIELD-DUEL land");
+        fight(ctx, false, 1, "person:Saparata.cinder_leader", "troop:null_soldier.spoke", 1200, "AC-SHIELD-DUEL land");
     }
 
     /**
@@ -748,23 +750,23 @@ public class SwimGameTests {
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_axe_standoff_shallow", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_axe_standoff_shallow(GameTestHelper ctx) {
-        fight(ctx, true, 1, "cinder:Saparata", "null:soldier", 1200, "AC-AXE-STANDOFF shallow");
+        fight(ctx, true, 1, "person:Saparata.cinder_leader", "troop:null_soldier.spoke", 1200, "AC-AXE-STANDOFF shallow");
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_axe_standoff_land", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_axe_standoff_land(GameTestHelper ctx) {
-        fight(ctx, false, 1, "cinder:Saparata", "null:soldier", 1200, "AC-AXE-STANDOFF land");
+        fight(ctx, false, 1, "person:Saparata.cinder_leader", "troop:null_soldier.spoke", 1200, "AC-AXE-STANDOFF land");
     }
 
     /** 录像里两人脚下 y 在 61.2–61.8 之间起伏、不着地（2 格以上深水里踩水，不是游泳姿态）：2 格深与 3 格深 */
     @GameTest(environment = "fakesoldiers-gametest:ac_axe_standoff_wade", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_axe_standoff_wade(GameTestHelper ctx) {
-        fight(ctx, true, 2, "cinder:Saparata", "null:soldier", 1200, "AC-AXE-STANDOFF wade");
+        fight(ctx, true, 2, "person:Saparata.cinder_leader", "troop:null_soldier.spoke", 1200, "AC-AXE-STANDOFF wade");
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_axe_standoff_deep", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_axe_standoff_deep(GameTestHelper ctx) {
-        fight(ctx, true, 3, "cinder:Saparata", "null:soldier", 1200, "AC-AXE-STANDOFF deep");
+        fight(ctx, true, 3, "person:Saparata.cinder_leader", "troop:null_soldier.spoke", 1200, "AC-AXE-STANDOFF deep");
     }
 
     static final String TEAM_A = "sw_a", TEAM_B = "sw_b";

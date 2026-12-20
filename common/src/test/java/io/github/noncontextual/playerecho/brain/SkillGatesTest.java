@@ -321,6 +321,7 @@ class SkillGatesTest {
                 "buff<-escape", "invisibility<-escape", "mend<-escape", "pickup<-escape", "restock<-escape",
                 "buff<-engageSlotEscape", "invisibility<-engageSlotEscape", "mend<-engageSlotEscape", "pickup<-engageSlotEscape", "restock<-engageSlotEscape",
                 "pickup<-engageSlot", "lift<-maceDefence",
+                "douse<-sustain", "douse<-escape", "douse<-descend", "douse<-retreat", "douse<-engageSlotEscape",
                 // AI 助手 11-05 对 §8.3 第 1 条：逃生 / 下高处 / 空中恢复 / 起飞 / 逃生情境 Engage 开始时暂停正在跑的（改前它们的门读抢占方）；
                 // N3 第 4 步删去逃生 → 进食 / 后撤 / 拉弓三行（避险对回血归需要层：门控 + 承诺锁）
                 "lift<-escape",
@@ -338,7 +339,7 @@ class SkillGatesTest {
                 "engageSlot<-invisibility"), rows);
         // 抢占方自己有 claims 的（逃生、起飞、逃生情境 Engage）开始时照旧等被抢方（N3 第 4 步删掉了逃生对进食 / 后撤 / 拉弓"立即抢占"的三行）
         for (Interrupt r : SkillClaims.interrupts())
-            if (Set.of("escape", "lift", "engageSlotEscape").contains(r.preempting()) && !Set.of("buff", "invisibility", "mend", "pickup", "restock", "webEscape", "follow", "moveTo", "regroup").contains(r.holder()))
+            if (Set.of("escape", "lift", "engageSlotEscape").contains(r.preempting()) && !Set.of("buff", "invisibility", "mend", "pickup", "restock", "webEscape", "douse", "follow", "moveTo", "regroup").contains(r.holder()))
                 assertFalse(r.ignoreHolder(), r.holder() + " <- " + r.preempting());
     }
 
@@ -366,7 +367,6 @@ class SkillGatesTest {
         public Set<io.github.noncontextual.playerecho.brain.core.Purpose> purposes() { return Set.of(); }
         public boolean ready(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { return true; }
         public double suitability(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { return 1; }
-        public io.github.noncontextual.playerecho.brain.core.Range effectiveRange(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { return new io.github.noncontextual.playerecho.brain.core.Range(0, 0); }
         public io.github.noncontextual.playerecho.brain.skill.SkillRun start(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { throw new UnsupportedOperationException(); }
         public io.github.noncontextual.playerecho.brain.skill.Status tick(io.github.noncontextual.playerecho.brain.skill.SkillRun r, io.github.noncontextual.playerecho.brain.skill.SkillContext c,
                                                                io.github.noncontextual.playerecho.brain.core.IntentSink out) { return io.github.noncontextual.playerecho.brain.skill.Status.RUNNING; }

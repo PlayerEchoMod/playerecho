@@ -5,9 +5,6 @@ import io.github.noncontextual.playerecho.army.BotEntries;
 import io.github.noncontextual.playerecho.army.EntryStore;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.PresetCatalog;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
-import io.github.noncontextual.playerecho.kits.Kits;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -17,18 +14,16 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 /**
- * pecho_ui_1214 §7 唯一的 Bot 目录：管理模式（主面板 29）L 只读详情、R 预设复制 / 自建编辑、47 先选预设再命名；
+ * pecho_ui_1214 §7 唯一的 Bot 目录：管理模式（主面板 31）L 只读详情、R 预设复制 / 自建编辑、Shift + L 生成一名独立 Bot、47 先选预设再命名、
+ * 53 按编制生成（§3 第 4 行分层生成，同 /pecho bot）；
  * 选择模式（阵营、信物面板）L 回传完整引用、R 只读详情，可带一个 47 附加格（恢复默认人选、切到阵营预设）。
- * 筛选：全部、六类、「在用中」（只看自建 Bot 的位置与配置引用）；45 按阵营筛。
+ * 筛选同打法、熟练度目录（PanelCatalog.FILTER_KEYS）；同一个 XXX 的多套 Bot 折叠成一格。
  */
 public final class BotPanel extends PanelList<PresetCatalog.Entry> {
-    private static final int USED = Kits.Category.values().length + 1;
-
     /** 选择模式的 47：书「阵营预设」「恢复默认人选」一类的附加动作；about 可为 null */
     public record Extra(Item icon, Component name, Component about, Runnable run) {}
 
     private final Component title;
-    private final Extra extra;
     private Players.Entries entries = Players.Entries.NONE;
 
     private BotPanel(int id, Inventory inv, ServerPlayer viewer, State state, PanelPick pick, Runnable back, Component title, Extra extra) {
@@ -37,7 +32,7 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
         this.extra = extra;
     }
 
-    /** 主面板 29 */
+    /** 主面板 31 */
     public static void open(ServerPlayer p) {
         open(p, State.FIRST, null, () -> EntryPanel.open(p), PanelTitle.page("home.bot.name"), null);
     }
@@ -55,8 +50,8 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
     static void openAt(ServerPlayer p, String ref) {
         var all = PresetCatalog.catalog(p.getUUID(), EntryStore.BOTS);
         int at = 0;
-        for (int i = 0; i < all.size(); i++) if (all.get(i).ref().equals(ref)) at = i;
-        open(p, new State(0, 0, at / PER_PAGE), null, () -> EntryPanel.open(p), PanelTitle.page("home.bot.name"), null);
+        for (int i = 0; i < all.size(); i++) if (all.get(i).key().id().equals(ref)) at = i;
+        open(p, new State(0, at / PER_PAGE, 0), null, () -> EntryPanel.open(p), PanelTitle.page("home.bot.name"), null);
     }
 
     private static void open(ServerPlayer p, State state, PanelPick pick, Runnable back, Component title, Extra extra) {
@@ -83,33 +78,24 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
 
     @Override protected List<PresetCatalog.Entry> rows() {
         entries = Players.entries(viewer.getUUID());
-        String faction = state.faction() == 0 ? null : factionIds().get(state.faction() - 1);
-        int f = state.filter();
-        List<PresetCatalog.Entry> out = new ArrayList<>();
-        for (var e : PresetCatalog.catalog(viewer.getUUID(), EntryStore.BOTS)) {
-            if (pick != null && pick.presetsOnly() && e.custom()) continue;
-            if (f == USED ? !e.custom() || !EntryStore.usage(viewer.getUUID(), EntryStore.BOTS, PresetCatalog.customNo(e.ref())).placed()
-                    : !e.matches(f == 0 ? null : Kits.Category.values()[f - 1], faction)) continue;
-            if (f == USED && faction != null && !e.factions().contains(faction)) continue;
-            out.add(e);
-        }
-        return out;
+        return PanelCatalog.rows(viewer, EntryStore.BOTS, state.filter(), pick != null && pick.presetsOnly());
     }
 
     @Override protected boolean same(PresetCatalog.Entry shown, PresetCatalog.Entry now) {
-        return shown.equals(now) && entries.bot(now.ref()) != null;
+        return shown.equals(now) && entries.bot(now.key().id()) != null;
     }
 
-    @Override protected String ref(PresetCatalog.Entry e) { return e.ref(); }
+    @Override protected String ref(PresetCatalog.Entry e) { return e.key().id(); }
 
     @Override protected PanelCell card(PresetCatalog.Entry e) {
-        BotEntries.Bot b = entries.bot(e.ref());
-        if (b == null) return PanelCell.of(Items.BARRIER).name(e.name(), ChatFormatting.GRAY).unavailable(PanelLore.tr("edit.missing", e.name(), e.ref()));
+        BotEntries.Bot b = entries.bot(e.key().id());
+        if (b == null) return PanelCell.of(Items.BARRIER).name(e.name(), ChatFormatting.GRAY).unavailable(PanelLore.tr("edit.missing", e.name(), BotFields.plain(e.key().id())));
         var cell = PanelCell.of(PanelHeads.bot(viewer, b)).display().hideTooltipParts().name(e.name(), ChatFormatting.AQUA);
-        BotFields.summary(viewer, entries, cell, e.ref(), b);
+        BotFields.summary(viewer, entries, cell, e.key().id(), b);
         if (pick != null && pick.presetsOnly()) cell.about(PanelLore.tr("bot.copy"));
+        if (pick == null) cell.shiftLeft(PanelLore.tr("bot.spawn_one"));
         if (e.custom()) {
-            int rows = EntryStore.usage(viewer.getUUID(), EntryStore.BOTS, PresetCatalog.customNo(e.ref())).positions();
+            int rows = EntryStore.usage(viewer.getUUID(), EntryStore.BOTS, PresetCatalog.customNo(e.key().id())).positions();
             if (rows > 0) cell.about(PanelLore.tr("used.row", rows));
         }
         return cell;
@@ -126,36 +112,22 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
     }
 
     @Override protected boolean manage(PresetCatalog.Entry e, PanelClick.Click c) {
+        if (c.shift() && !c.right()) {
+            BotCommands.spawnBot(viewer.createCommandSourceStack(), e.key().id(), 1);
+            return false;
+        }
         Runnable at = here();
-        if (!c.right()) BotEditor.view(viewer, e.ref(), true, false, at);
-        else if (e.custom()) BotEditor.edit(viewer, PresetCatalog.customNo(e.ref()), at);
-        else named(viewer, e.ref(), at, at);
+        if (!c.right()) BotEditor.view(viewer, e.key().id(), true, false, at);
+        else if (e.custom()) BotEditor.edit(viewer, PresetCatalog.customNo(e.key().id()), at);
+        else named(viewer, e.key().id(), at, at);
         return true;
     }
 
     @Override protected void view(PresetCatalog.Entry e, Runnable back) {
-        BotEditor.view(viewer, e.ref(), false, pick.army(), back);
+        BotEditor.view(viewer, e.key().id(), false, pick.army(), back);
     }
 
-    @Override protected List<Component> filters() {
-        List<Component> out = new ArrayList<>(List.of(PanelLore.tr("filter.all"), PanelLore.tr("filter.leader"), PanelLore.tr("filter.troop"),
-                PanelLore.tr("filter.freak"), PanelLore.tr("filter.person"), PanelLore.tr("filter.tier"), PanelLore.tr("filter.custom")));
-        if (pick != null && pick.presetsOnly()) return out.subList(0, out.size() - 1);
-        out.add(PanelLore.tr("filter.used"));
-        return out;
-    }
-
-    @Override protected Corner corner() { return Corner.FACTION; }
-
-    @Override protected List<Component> factions() {
-        List<Component> out = new ArrayList<>(List.of(PanelLore.tr("filter.all")));
-        for (String id : factionIds()) out.add(Component.literal(FactionDefs.name(id)));
-        return out;
-    }
-
-    private static List<String> factionIds() {
-        return PresetCatalog.presets(EntryStore.BOTS).stream().flatMap(e -> e.factions().stream()).distinct().sorted().toList();
-    }
+    @Override protected List<Component> filters() { return PanelCatalog.filterNames(pick != null && pick.presetsOnly()); }
 
     @Override protected Component backTo() {
         return PanelLore.tr(pick == null ? "home.bot.name" : "nav.back");
@@ -166,6 +138,8 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
     }
 
     @Override protected PanelCell own(int slot) {
+        if (slot == TAIL) return PanelCell.of(HomeModel.Dest.SQUADS.icon).name(PanelLore.tr("home.squads.name"), ChatFormatting.AQUA)
+                .about(PanelLore.tr("home.squads.about")).left(PanelLore.tr("home.squads.open"));
         if (slot != CREATE) return null;
         return PanelCell.of(Items.ANVIL).name(PanelLore.tr("bot.new"), ChatFormatting.AQUA).about(PanelLore.tr("bot.from")).left(PanelLore.tr("bot.from"));
     }
@@ -173,31 +147,8 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
     @Override protected PanelClick.Kind ownKind(int slot) { return PanelClick.Kind.ENTRY; }
 
     @Override protected boolean onOwn(int slot, PanelClick.Click c) {
-        chooseBase(here());
-        return true;
-    }
-
-    // ---------------- 选择模式的 47 ----------------
-
-    private boolean extraShown() {
-        return pick != null && extra != null;
-    }
-
-    @Override protected void draw() {
-        super.draw();
-        if (!extraShown()) return;
-        var cell = PanelCell.of(extra.icon()).name(extra.name(), ChatFormatting.AQUA);
-        if (extra.about() != null) cell.about(extra.about());
-        inv.setItem(CREATE, cell.left(extra.name()).build());
-    }
-
-    @Override protected PanelClick.Kind kindAt(int slot) {
-        return slot == CREATE && extraShown() ? PanelClick.Kind.ACTION : super.kindAt(slot);
-    }
-
-    @Override protected boolean onClick(int slot, PanelClick.Click c) {
-        if (slot != CREATE || !extraShown()) return super.onClick(slot, c);
-        extra.run().run();
+        if (slot == TAIL) HomeCatalogPage.open(viewer, HomeModel.Dest.SQUADS, here());
+        else chooseBase(here());
         return true;
     }
 }

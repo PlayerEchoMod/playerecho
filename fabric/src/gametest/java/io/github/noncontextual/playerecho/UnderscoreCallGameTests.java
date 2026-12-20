@@ -1,5 +1,8 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -8,6 +11,8 @@ import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
 import io.github.noncontextual.playerecho.deploy.GlideCall;
@@ -16,7 +21,6 @@ import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.unit.Stance;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.move.FlightRoutes;
@@ -53,7 +57,7 @@ public class UnderscoreCallGameTests {
                 for (int x = 0; x < 80; x++) for (int z = 0; z < 80; z++)
                     world.setBlock(ctx.absolutePos(new BlockPos(x, 0, z)), Blocks.STONE.defaultBlockState(), 3);
                 ctx.assertTrue(Staging.platform(leader) == null && GtFixtures.troop(GtStaging.world(leader), GtStaging.cell(leader), 0,
-                        NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4), "stage a separate stealth soldier");
+                        TroopFixture.SOLDIER, leader.getUUID(), true, 4), "stage a separate stealth soldier");
                 ctx.assertTrue(GtFixtures.spawn(world, ctx.absoluteVec(new Vec3(65.5, 1, 40.5)),
                         0, GtFixtures.UNDERSCORE, leader.getUUID(), true, -1), "hold the existing role far from the leader");
                 phase[0] = 1; return false;
@@ -140,7 +144,7 @@ public class UnderscoreCallGameTests {
                     if (!horn) {
                         var start = ctx.absoluteVec(new Vec3(69.5, 1, 40.5));
                         var initial = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),
-                                LeaderDispatcher.Action.of("null", "order", "hold", coordinate(start.x), coordinate(start.y), coordinate(start.z)).at("0p"));
+                                LeaderDispatcher.Action.of("null", "order", "area", coordinate(start.x), coordinate(start.y), coordinate(start.z)).at("0p"));
                         ctx.assertTrue(initial.ok(), "establish a real HOLD before testing a changed FOLLOW: " + initial.text());
                     }
                     ctx.assertTrue(GtFixtures.spawn(world,ctx.absoluteVec(new Vec3(69.5,1,40.5)),
@@ -169,7 +173,7 @@ public class UnderscoreCallGameTests {
                     boolean accepted=horn||BrainProbe.of(unit).legacy("view.anchor()",io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.class)==io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER&&BrainProbe.of(unit).legacy("view.fixed()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Leader.class)==null
                             &&BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class)!=null&&BrainProbe.of(unit).legacy("command.leader()",io.github.noncontextual.playerecho.brain.core.Vec3.class)!=null&&leader.getUUID().equals(NullArmy.leader());
                     if(tick%40==0||tick>=248){
-                        var snap=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==null?null:BrainProbe.of(unit).legacy("shadow.mace.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class);
+                        var snap=BrainProbe.of(unit).legacy("shadow",Soldier.class)==null?null:BrainProbe.of(unit).legacy("shadow.mace.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class);
                         SoldierGameTests.log("AC-WORN-GROUND horn=%s t=%d accepted=%s view=%s order=%s cmdLeader=%s global=%s expected=%s squad=%d heard=%d seed=%s best=%s pos=%s ground=%s worn=%s wingAt=%d",
                                 horn,tick,accepted,BrainProbe.of(unit).legacy("view",io.github.noncontextual.playerecho.brain.core.OrderView.class),BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class),BrainProbe.of(unit).legacy("command.leader()",io.github.noncontextual.playerecho.brain.core.Vec3.class),NullArmy.leader(),leader.getUUID(),
                                 LeaderArmy.nul().squadOf(GtFixtures.UNDERSCORE.nick()),unit.heardSeq,BotUnit.testSeed,
@@ -250,6 +254,8 @@ public class UnderscoreCallGameTests {
                     }
                     leader.teleportTo(world, destination.x, destination.y, destination.z, java.util.Set.of(), 90, 0, false);
                     var origin = cross ? server.getLevel(ServerLevel.NETHER) : world;
+                    // 旁观待命只在已加载的区块上线（BotSpawner）：下界原点区块要自己载上，不靠前面的测试碰巧载过
+                    if (cross && origin != null) { origin.setChunkForced(0, 0, true); origin.getChunk(0, 0); }
                     ctx.assertTrue(origin != null && GtFixtures.spawn(origin,
                             cross ? new Vec3(.5, 200, .5) : ctx.absoluteVec(new Vec3(5.5, 1, 40.5)), -90,
                             GtFixtures.UNDERSCORE, leader.getUUID(), cross, -1), "spawn the unique role through its real person path");
@@ -259,11 +265,15 @@ public class UnderscoreCallGameTests {
                 }
                 if (leader.distanceToSqr(destination) > .0001) leader.snapTo(destination);
                 var unit = NullArmy.units().get(GtFixtures.UNDERSCORE.nick());
-                if (unit == null) return false;
+                if (unit == null) {
+                    if (tick % 100 == 0) SoldierGameTests.log("call %s: phase %d, role not online, pending %d, taken %s", cross ? "cross" : "local", phase[0],
+                            StagedBots.stagedPending(LeaderArmy.forOwner(leader.getUUID()), null), BotSpawning.nameTaken(server, GtFixtures.UNDERSCORE.nick()));
+                    return false;
+                }
                 var actor = server.getPlayerList().getPlayer(unit.id);
                 if (phase[0] == 1) {
-                    ctx.assertTrue(unit.rank == NullArmy.Rank.COMMANDER
-                            && unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID())
+                    ctx.assertTrue(TroopFixture.of(unit) == null
+                            && unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID(), false)
                             && unit.spec.actions().contains("underscoreCannon")
                             && unit.habits.profile().num("travel.preferFlight", 0) == 1,
                             "person must use its own travel habits");
@@ -344,12 +354,14 @@ public class UnderscoreCallGameTests {
                             "task must finish only after actual flight and arrival");
                     ctx.assertTrue(actor.getStats().getValue(Stats.ITEM_USED.get(Items.FIREWORK_ROCKET)) > rockets[0], "native rocket use must propel the actor");
                     for (var chunk : forced) world.setChunkForced(chunk.x, chunk.z, false);
+                    if (cross) server.getLevel(ServerLevel.NETHER).setChunkForced(0, 0, false);
                     return true;
                 }
                 ctx.assertTrue(tick - started[0] < 1200, "recall failed to arrive before its finite timeout");
                 return false;
             } catch (RuntimeException error) {
                 for (var chunk : forced) world.setChunkForced(chunk.x, chunk.z, false);
+                if (cross) ctx.getLevel().getServer().getLevel(ServerLevel.NETHER).setChunkForced(0, 0, false);
                 throw error;
             }
         });
@@ -387,7 +399,7 @@ public class UnderscoreCallGameTests {
                 ctx.assertTrue(GlideCall.start(leader, ContentRegistry.NULL).startsWith("已召来"), "same-world recall must start after explicit attack on a non-hostile cow");
                 ctx.assertTrue(BrainProbe.of(unit).legacy("command.hunt()",java.util.UUID.class) == null, "recall must immediately revoke the old attack execution");
                 ctx.assertTrue(!Stance.passive(actor, enemy[0]), "fixture target cannot be independently acquired as a hostile monster during passive recall");
-                var saved = sq.state; int seq = sq.seq; var pts = army.json().deepCopy();
+                var saved = sq.state; int seq = sq.seq; var pts = army.file.json().deepCopy();
                 var group = LeaderDispatcher.lastGroup(leader);
                 ctx.assertTrue(LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "status")).ok()
                         && GlideCall.any(), "status must preserve recall");
@@ -396,12 +408,12 @@ public class UnderscoreCallGameTests {
                         LeaderDispatcher.Action.of("null", "order", "follow").at(String.valueOf(other)));
                 ctx.assertTrue(unrelated.ok() && GlideCall.any(), "another squad must preserve recall: @" + other + " " + unrelated.text());
                 // Capture after the unrelated, successfully persisted command.
-                pts = army.json().deepCopy(); var before = pts; group = LeaderDispatcher.lastGroup(leader); var beforeGroup = group;
+                pts = army.file.json().deepCopy(); var before = pts; group = LeaderDispatcher.lastGroup(leader); var beforeGroup = group;
                 LeaderPanelGameTests.rejectWorldWrites(ctx, () -> {
-                    var failed = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "hold", "150", "1", "40").at(selector));
+                    var failed = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "area", "150", "1", "40").at(selector));
                     ctx.assertTrue(!failed.ok(), "rejected persistence must reject the order");
                 });
-                ctx.assertTrue(GlideCall.any() && sq.state == saved && sq.seq == seq && army.json().equals(before)
+                ctx.assertTrue(GlideCall.any() && sq.state == saved && sq.seq == seq && army.file.json().equals(before)
                         && LeaderDispatcher.lastGroup(leader).equals(beforeGroup), "failed save must restore full state, hearing points, selection and recall");
                 ctx.assertTrue(LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "stance", "passive").at(selector)).ok()
                         && GlideCall.any(), "stance changes must preserve recall and continue ordinary command hearing");
@@ -413,7 +425,7 @@ public class UnderscoreCallGameTests {
                     ctx.assertTrue(tick - began[0] < 600, "recall must enter real flight before replacement"); return false;
                 }
                 var goal = ctx.absoluteVec(new Vec3(150.5, 1, 40.5));
-                var order = LeaderDispatcher.Action.of("null", "order", "hold", coordinate(goal.x), coordinate(goal.y), coordinate(goal.z)).at(selector);
+                var order = LeaderDispatcher.Action.of("null", "order", "area", coordinate(goal.x), coordinate(goal.y), coordinate(goal.z)).at(selector);
                 ctx.assertTrue(LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), order).ok() && !GlideCall.any(), "new position order must cancel only after save");
                 began[0] = tick; phase[0] = 4; return false;
             }
@@ -454,7 +466,7 @@ public class UnderscoreCallGameTests {
             var actor = unit == null ? null : server.getPlayerList().getPlayer(unit.id); if (actor == null || actor.tickCount < 3) return false;
             var army = LeaderArmy.nul(); var sq = army.squads[army.squadOf(GtFixtures.UNDERSCORE.nick())];
             if (phase[0] == 1) {
-                var order = LeaderDispatcher.Action.of("null", "order", "hold", coordinate(hold.x), coordinate(hold.y), coordinate(hold.z)).at(Squad.token(LeaderArmy.ROOT_KEYED, sq.no));
+                var order = LeaderDispatcher.Action.of("null", "order", "area", coordinate(hold.x), coordinate(hold.y), coordinate(hold.z)).at(Squad.token(LeaderArmy.ROOT_KEYED, sq.no));
                 ctx.assertTrue(LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), order).ok(), "hold at its own spot");
                 began[0] = tick; phase[0] = 2; return false;
             }

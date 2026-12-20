@@ -75,7 +75,7 @@
     },
     "burst": {"jump": 2.5, "hotbar": 2.0},
     "gazeGap": {
-      "AFK": {"dist": "lognormal", "median": 120, "sigma": 0.6, "lo": 20, "hi": 600},
+      "AFK": {"dist": "lognormal", "median": 60, "sigma": 0.6, "lo": 20, "hi": 300},
       "WANDER": {"dist": "lognormal", "median": 30, "sigma": 0.6, "lo": 6, "hi": 200},
       "RESTLESS": {"dist": "lognormal", "median": 15, "sigma": 0.6, "lo": 4, "hi": 100}
     },

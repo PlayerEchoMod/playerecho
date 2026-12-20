@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.assign;
 
-import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

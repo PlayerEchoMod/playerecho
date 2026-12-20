@@ -27,7 +27,7 @@
 
 ## 装备、门阵与设定来源
 
-- 当前角色装备配置由上下文鱼与 AI 助手协作调整。项目沿用了早期装备数据文件名 `lawfight_characters.json`。LawFight 存档另用于开发测试。
+- 当前角色装备配置由上下文鱼与 AI 助手协作调整。LawFight 存档另用于开发测试。
 - 门阵布局（`common/src/main/resources/fakesoldiers/nullstrike_layouts.json`）由作者的本地提取脚本（不随仓库发布）从 iv 制作的数据包 NULL-Strike 4.2（`NULL-Strike-1.21.11-v4.2.0.zip`）提取，经 iv 同意收录（2026-11-25）。
 - NULL 军团的军衔纹饰、旗帜盾和 Totem of NULL 设定参考了 Unstable Universe wiki。参见 `NullKits`。
 
@@ -55,7 +55,7 @@
 ## Kit 与阵营内容来源（11-28 / 11-29 加入）
 
 - 感谢许许多多制作 kit 的网友。这些 kit 经多手转载才到作者手上，无法一一列出制作者；需要加入感谢名单，请在本仓库开 Issue 联系。
-- 人物时期 kit（`kit_eras.json`，111 个人物 / 377 个时期）由作者本地的 VexBot kit 文件夹经本地转换脚本（不随仓库发布）转换而来。这些 kit 文件由社区玩家制作，部分文件写有制作者（例如黑市组的 ManfredCosmos）；本 mod 只收录物品配置数据，不含 VexBot 的代码或二进制。导入时屏蔽了冒犯性物品名。
+- 人物时期 kit（`kits/person/`，111 个人物 / 377 个时期）由作者本地的 VexBot kit 文件夹经本地转换脚本（不随仓库发布）转换而来。这些 kit 文件由社区玩家制作，部分文件写有制作者（例如黑市组的 ManfredCosmos）；本 mod 只收录物品配置数据，不含 VexBot 的代码或二进制。导入时屏蔽了冒犯性物品名。
 - 黑手党（Invisible Mafia）五档兵种照作者 VexBot 文件中的 Mane 组 kit 整理，分档规则（胸甲眼睛纹饰材质）参考 Unstable Universe wiki「Invisible Mafia / Tiers」。
 - LAW、Wraith 等兵种 kit 由作者与 AI 助手参照上述 kit 文件与 Unstable Universe wiki 手工整理。
 - 人物、阵营与事件名称出自 Unstable SMP 系列视频及其社区 wiki，相关权利归各自创作者所有；本 mod 与 Unstable SMP 及其创作者无官方关联。
@@ -64,7 +64,7 @@
 
 - Law Fight 地图（Modrinth「UnstableSMP Law Fight」，作者 CarpetPvpMaps，All Rights Reserved）只在开发时本地使用；本 mod 不含该地图的任何文件，地图需玩家自行获取。
 - `LawFightPatches` 是兼容修补：玩家加载该地图时，把两处在 1.21.11 失效的命令方块（假长矛瞬移、`FallDistance` 键名）改为可用写法；为识别原文，代码里保留了这几段原命令。
-- 历史：最早的人物 kit（2026-10-24）取自该地图的命令方块，10-26 / 10-31 起按 Unstable Universe wiki 与作者裁决重写，11-28 起由 VexBot 导入取代；`lawfight_characters.json` 只剩作者定稿的 Fymada、PearitX2、Wemmbu 三套，文件名为历史沿用。
+- 历史：最早的人物 kit（2026-10-24）取自该地图的命令方块，10-26 / 10-31 起按 Unstable Universe wiki 与作者裁决重写，11-28 起由 VexBot 导入取代；手写的只剩作者定稿的 Fymada、PearitX2、Wemmbu 三套，文件名为历史沿用。
 
 
 ## 社区贡献

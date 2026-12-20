@@ -60,7 +60,67 @@
 
 一次下落的记账（失足与虚空共用：`pearlLost`、`voidReselects`、反应过没有、没救上的落点）只在 Descend 空闲且落地 / 入水时清一处；每次尝试（`beginRescue`）从头记"解丢了几 tick"、从头找解。首版只在虚空那条清 `pearlLost`：档 3 的兵一次失足里解丢过，下一次失足选了珍珠、第 0 tick 还没转过去就判"解丢了"，整次下落不扔。一次下落只反应一次（`void.react`）：做失败了重选时不再等（同虚空）。
 
+## 5 选做法：按效用，习惯只破平手（12-16）
+
+依据：作者 12-16「其实有好多个人习惯都应该改成效用函数」；习惯抽签盘点（12-16，仓库外）§3 A2 / A3。作者 10-30「很多被扫飞但是没有用珍珠自救掉进了虚空」。
+
+**原来**：失足六选一（`Descend.rescueChoice`）与虚空二选一（`Descend.voidPick`）都是"能用的里只留最高整数档、同档按权重抽"。权重 `fallRescue.w`（0.35 / 0.25 / 0.15 / 0.12 / 0.08 / 0.05，注明"AI 助手代定，待作者定"）、`voidRescue.w`（0.6 / 0.4）× 每兵对数正态倍数。能用的做法之间不比结果：只剩一颗风弹的兵照样按 0.12 抽风弹，鞘翅能飞回去时也有约四成按习惯扔珍珠掉 5 血。
+
+**现在**：真人的想法是"还有几 tick 落地 / 掉到底，哪种来得及、多大把握成、成了还掉多少血、花掉什么"。三步：
+
+1. 能不能用（硬门，不进抽签）：失足 = `FallRescue.usable`（情境层同一份）；虚空 = `voidElytraOk` / `voidPearlOk`。硬门只拦"一定来不及"（按最快的兵算：`FallRescue.elytraFastestTicks`），"可能来不及"进 p。
+   习惯权重**不**是硬门（主模型按作者 12-16 定，取代 10 月"权重 0 = 这名兵不会"的代定）：权重 0 只表示平手时不选它，唯一能用或明显最好的救命做法照选。
+   要整个关掉一种做法（场景测试钉某一种、作者配置）用 `fallRescue.disabled` / `voidRescue.disabled`（逗号分隔的做法名），与习惯分开。
+2. 每种算效用 U（生命点，同 `NeedValue`：死 = `DEATH` 40，伤 x 的损失 = x + DEATH × `NeedValue.death(x, 血 + 吸收)`）：
+   U = −[p × 损失(成了剩下的伤) + (1 − p) × 损失(没成)] − 耗材边际价（`ItemValue` / `NeedValue.cost`）。失足没成 = 照预测摔伤 `fallDamage`；虚空没成 = 整条命（血 + DEATH）。
+3. 去掉比最好的差 `fallRescue.band`（defaults.json，1 生命点，同 MaceDefence 防锤）以上的，剩下的才按原选招三步破平手（最高整数档、同档按 `fallRescue.unit.*` / `voidRescue.unit.*` 抽；留下的全是权重 0 时均分）。`RescueUtility.nearBest` / `tieWeights`。
+
+各做法的成功概率 p、剩下的伤、耗材，以及谁算：
+
+| 做法 | 来得及吗（硬门） | p | 成了剩下的伤 | 耗材 |
+|---|---|---|---|---|
+| 拐进水里 steer | 探针给的 `waterNear`（剩余下落够得着） | 1（闭环按键，未建模失手） | 0 | 无 |
+| 水桶 water | `Ballistics.waterWindow` 非空 | 执行方的出手 tick = 窗口中点 + round(N(0, `water.timingSd`))，落在窗口里的概率（`RescueUtility.timing`）；档 3 为 1 | 0 | 无（落地收回） |
+| 放块 block | 同水桶的窗口 | 同上，sd 读 `wind.timingSd`（与 `Descend.begin` 一致） | 快捷栏里每种减伤方块各算一次、取最好的那种放（`rescueBlock`）：`FallRescue.clutchDamage` = `FallModel.damage(已摔 + 离地, 落点)`，干草块落点 `Landing.HAY`（×0.2 在安全距离、护甲、取整之前，同原版），史莱姆块 / 蜘蛛网 0 | 那一块的边际价 |
+| 风弹 wind | `Ballistics.windWindow` 非空、没冷却 | 同上，`windWindow`、`wind.timingSd` | 0 | 一颗风弹的边际价 |
+| 鞘翅 elytra（失足） | 离地 ≥ 8 且最快的兵（`elytraFastestTicks` = 已穿 0 / 没穿 2 + 展开 2）开出滑翔后落地前拉得平（`Ballistics.glideLevelsOff`：先自由落体，再按原版平视滑翔逐 tick 推到 vy > −0.5，原版滑翔中 vy 高于它摔落距离才清零） | 本兵最多能等几 tick 才按空格还拉得平，`glide.openDelay` 不超过它的概率（`Descend.elytraOdds`）：穿上 = 已穿 0 / 快捷栏右键 2 / 背包 `inv.fetchTicks` + 1；展开 = 按档的 `glide.openDelay` 分布（`RescueUtility.atMost`，执行方 `Descend.begin` 抽的同一个） | 0 | 无（耐久未计） |
+| 鞘翅 elytra（虚空） | 有 `safeAt`、`glideReach`（烟花够或滑得过去）、`elytraFastestTicks` < 掉到底的 tick（`voidTicks`、`voidDeadline` 取大） | 进入滑翔早于掉到底的 tick 的概率（虚空没有地面，不算拉平）；已在滑翔 = 1 | 0 | 飞回去要烧的烟花（`Ballistics.rocketsNeeded` 发，`ItemValue.dropLoss`；滑得过去为 0） |
+| 珍珠 pearl | 探针的解（`voidPearl`：带速度的弹道、落在可站面、比身体早到）、没冷却、扔完还活着。失足的解按转头时间筛（转得过去才算）；虚空的解是提前量瞄准，不按整段转头筛 | 档 3 = 1（只在此刻视角扔得上时扔）；档 0–2 = (2Φ(`voidPearlTol` / `pearlThrow.aimSd`) − 1)²（偏航、俯仰误差都在落点窗口角半径内；不算 12 tick 慌扔那条，偏保守） | 珍珠伤（护甲后） | 一颗珍珠的边际价 |
+
+结果举例（档 3、满血）：只剩 1 颗风弹（边际价 2.6）对水桶（0）→ 水桶；风弹带满一组（边际价 < 1）→ 两者近似平手，按习惯抽。虚空里鞘翅烟花够 → 鞘翅（珍珠要掉 5 血 + 一颗珍珠）；鞘翅在背包、离掉到底 10 tick、滑翔档 0（等 6–10 tick 才按空格）→ 赶上的概率 1/5，珍珠；档 3 → 赶得上。5 血、已摔 2 格、离地 34 格、快捷栏只有干草块和蜘蛛网 → 干草块落地还掉 6 血（致死），放蜘蛛网。
+
+**让给空中恢复（锤兵的 AirRecovery，X1 2b）**：鞘翅、风弹照样进上面的比较，不再因为"空中恢复有这件物品"整个退出。效用选中鞘翅 / 风弹、宿主挂了空中恢复且它手上正是那件（`Descend.yieldsToAir`）时 Descend 不自己做，记下 `airPick`；
+空中恢复开始前问 `Descend.airCall`（宿主经 `AirRecovery.Handoff` 接上）：失足自救在选 / 在做 → 先别开始；选中了 → 只做那一种（`Recovery.begin(c, 0, only)`，不再看 `recover.minDamage`），做没做得了都回 `airAnswer`。做不了的这次下落不再选、下一 tick 重选；
+`AIR_HANDOFF`（2）tick 内没接（空中恢复被别的技能占着）Descend 自己做。原来是按固定规则让：空中恢复有物品时失足自救整个不选鞘翅、风弹，六种做法没有放在一起比。
+空中恢复比失足自救早动手的两处时序：探针要已摔 ≥ 1.3 格（离地第 6 tick）才判失足，空中恢复按离地高度预测摔伤第 1–2 tick 就能开始。所以 `airCall` 的"失足自救还没选"
+不等探针，按同一个预测摔伤（`Recovery.expectedDamage`）到没到自救线判（`Descend.rescuePending`）。空中恢复已经在做（宿主接 `AirRecovery.owned`，`Descend.airRecoveryRunning`）时：
+失足自救不另选；让位超时也不自己接手，交给它做完。
+
+**空中重选（不吊死在选过的做法上）**：
+- 已选水桶 / 放块 / 风弹、还没出手就用不上了（物品没了、冷却、窗口过了、要放的那种方块用完了）：这次记 FAILED，下一 tick 按此刻能用的重选（`Descend.rescueStale`）。出手之后不再判（水桶倒出去就是空桶）。一次下落里同一种做法最多失败 `RESCUE_RESELECT_MAX`（4）次，之后这次下落不再选那一种，还没试过的照选。
+- 珍珠解丢了 20 tick：照 §4 重选。
+- 虚空鞘翅回程推进用完、滑不回去（`exhaustedGlideGoal`，又没有够得着的更低落点）而珍珠扔得上：在同一次自救里换成珍珠（`Descend.voidSwitchToPearl`），不放手——Descend 一直 active，探针就一直按"有人接手"每 tick 解珍珠
+  （放手的话下一 tick 探针看到的是"自己在滑翔、没人接手"，走滑翔检查、把珍珠解清掉）；已反应过不再等；鞘翅是这次穿上的，送上去站稳后照鞘翅那条换回胸甲（SWAPBACK，结果记 PEARLED）。原来是继续"受控滑翔找落点"直到掉下去。
+  换上的珍珠没成（没传送就没了、解丢了 20 tick、等超时、送到了又在往下掉）而人还在滑翔：不放手，回到滑翔段（`Descend.voidBackToGlide`），下一 tick 由回程逻辑重判——
+  珍珠冷却好了又有解就再换，否则继续受控滑翔找落点。
+- 鞘翅欠着换回：自救结束时（空中放手、被别的技能接走 `forceEnd`、bail）鞘翅还是这次穿上的，记下原来那件胸甲（`swapOwed`）；空闲、站稳、不在滑翔时只做换回这一段（SWAPBACK）。
+  中途又开始新的一次自救，欠的那件记到新的一次身上。
+- "这次虚空坠落已经反应过"是单独的状态（`voidReacted`，落地 / 入水清），不再用把 `voidSeen` 拨回 1000 tick 的办法表示：服务器 tick < 1000 时那样会重新等反应、重掷 `void.missP`。
+
+没用 `AtomFailMemory`：一次下落里失败记在落点上（§4，`pearlMisses`），做法本身每 tick 按探针重判，不需要跨 tick 的重试把握。
+
+未建模（**未验证**）：拐进水里取 p = 1（闭环按键的失手没建）；水桶 / 放块只算出手时机，没算准星要先对上落点格（转头）；鞘翅只算时间，没算展开后拉平需要的高度；鞘翅耐久。
+
+待办（12-16 审计低项）：
+- `RescueUtility.atMost` 对浮点档的合成分布（两个整数均匀的混合）用固定种子抽 256 次，p ≈ 0.5 时标准误约 3%；可改成解析式。
+- 滑翔档 0 的兵：效用选中鞘翅交给空中恢复时被拒（Recovery 要 `tier.glide` ≥ 1），这次下落不再选；空中恢复忙时 Descend 自己按档 0 做。同一名兵两种结果，待统一。
+- 滑翔中换珍珠时探针按无输入的自由落体推提前量（`DescendProbe` 的 `VoidPredict.after`），档 0–2 实际命中率低于 `pearlOdds`；档 3 只按此刻视角出手不受影响。量级没有实机数据。
+- 换珍珠、珍珠失败回滑翔、欠着换回胸甲三条只有手写快照的单测，还缺经真实探针逐 tick 更新的 GameTest。
+
 ## 删掉的
+
+- `Descend.voidPick`（虚空按 0.6 / 0.4 习惯抽签）与 `rescueChoice` 的"能用的里直接按习惯抽"；`fallRescue.w` / `voidRescue.w` 降为近似平手里的破平手权重（§5）
+- 首版效用里的固定穿戴耗时 `FallRescue.elytraReadyTicks`（0 / 3 / 12 + 4）、放块的固定顺序（史莱姆 → 干草 → 蜘蛛网）与事后乘的 `HAY_FACTOR`、失足自救按"空中恢复有物品"整个不选鞘翅 / 风弹（`rescueUsable` 里的让位）、虚空鞘翅用完后放手重选（§5）
 
 - 失足珍珠的固定 88° 与按此刻俯仰的 `late`、`air ≥ airDelay + 10` 盲扔；虚空 `air ≥ 12` 不看落点的盲扔
 - PEARL_WAIT 的位移传送判据与 `lastPos`

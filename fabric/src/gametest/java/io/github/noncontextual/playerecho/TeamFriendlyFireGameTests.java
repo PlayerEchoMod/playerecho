@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.DevFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.DevTools;
@@ -7,10 +9,13 @@ import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.army.ArmyTeams;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.LeaderTokens;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.TeamFriendlyFire;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.world.WorldState;
 import com.google.gson.JsonObject;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -65,7 +70,7 @@ public class TeamFriendlyFireGameTests {
             server.getPlayerList().op(entry,java.util.Optional.of(net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER),java.util.Optional.empty());
             PlayerTeam a=team(board,"ff_old_open"),b=team(board,"ff_old_closed");
             var strike=NullStrike.settings(player);
-            int previousSoldiers=strike.count(NullArmy.Rank.SOLDIER);
+            int previousSoldiers=strike.count(TroopFixture.SOLDIER.bot);
             try {
                 TeamFriendlyFire.clear();a.setAllowFriendlyFire(true);b.setAllowFriendlyFire(false);
                 a.setColor(ChatFormatting.BLUE);a.setPlayerPrefix(Component.literal("before"));a.setPlayerSuffix(Component.literal("after"));
@@ -81,7 +86,7 @@ public class TeamFriendlyFireGameTests {
                         &&player.containerMenu.getSlot(PanelFixtures.slot(StrikePanel.View.DEV,StrikePanel.Control.FRIENDLY_FIRE)).getItem().getHoverName().getString().equals("队内伤害")
                         &&"部分开启".equals(LoreAsserts.current(player.containerMenu.getSlot(PanelFixtures.slot(StrikePanel.View.DEV,StrikePanel.Control.FRIENDLY_FIRE)).getItem())),"actual mixed flags render at the team-row switch"); // 守则 16 的 2B
                 var oldDev=WorldState.root().get("devSettings").deepCopy();
-                strike.setCount(NullArmy.Rank.SOLDIER, previousSoldiers==1?2:1);
+                strike.setCount(TroopFixture.SOLDIER.bot, previousSoldiers==1?2:1);
                 var file=server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(WorldState.FILE);
                 var diskBefore=java.nio.file.Files.readString(file);
                 long revision=WorldState.documentViewRevision();
@@ -110,7 +115,7 @@ public class TeamFriendlyFireGameTests {
                 return true;
             } catch(java.io.IOException failure){throw new java.io.UncheckedIOException(failure);}
             finally {
-                strike.setCount(NullArmy.Rank.SOLDIER, previousSoldiers);
+                strike.setCount(TroopFixture.SOLDIER.bot, previousSoldiers);
                 for(String name:new String[]{"ff_old_open","ff_old_closed","ff_new_closed","ff_new_open"}){var t=board.getPlayerTeam(name);if(t!=null)board.removePlayerTeam(t);}
                 restore(previous,before,server);server.getPlayerList().deop(entry);
             }
@@ -163,7 +168,7 @@ public class TeamFriendlyFireGameTests {
     /**
      * 作者 11-18「队内伤害默认开」的前提（TODO 4zao ② / 群 N42「一群 null 打他」）：没存过队内伤害的世界，新建的军队队伍允许友伤；
      * 开着友伤时同军两名 Bot 互相误伤——近战（PLAYER_ATTACK，横扫同一来源）与箭（arrow，射手是队友）——伤害真的落下，
-     * 之后 100 tick 谁都不把对方当目标、不进反击记录、不算敌人（共享层：BotUnit.enemyOf → Relations.friendly，NullArmy.memberHurt）
+     * 之后 100 tick 谁都不把对方当目标、不进反击记录、不算敌人（共享层：CalloutAnswer.enemyOf → Relations.friendly，LeaderTokens.memberHurt）
      */
     @GameTest(environment="fakesoldiers-gametest:ac_team_friendly_fire_infight",structure="fakesoldiers-gametest:arena",maxTicks=500)
     public void sameArmyMisfireNeverStartsInfighting(GameTestHelper ctx) {
@@ -182,8 +187,8 @@ public class TeamFriendlyFireGameTests {
                     } finally {TeamFriendlyFire.load(saved);}
                     for(int i=0;i<2;i++) {
                         ctx.assertTrue(GtFixtures.troop(w,ctx.absoluteVec(new Vec3(6.5+2*i,1,6.5)),0,
-                                NullArmy.Rank.SOLDIER,leader.getUUID(),false,Squad.POOL_SOLDIER),"soldier "+i);
-                        names.add(NullArmy.lastSpawned);
+                                TroopFixture.SOLDIER,leader.getUUID(),false,Squad.POOL_SOLDIER),"soldier "+i);
+                        names.add(BotSpawning.lastSpawned);
                     }
                     return false;
                 }
@@ -208,9 +213,9 @@ public class TeamFriendlyFireGameTests {
                 for(int k=0;k<2;k++) {
                     ServerPlayer self=us.get(k),mate=us.get(1-k);BotUnit u=NullArmy.unitOf(self);
                     ctx.assertTrue(u!=null&&u.target!=mate,self.getName().getString()+" targeted its teammate after a misfire");
-                    ctx.assertTrue(!BotUnit.enemyOf(self,mate),self.getName().getString()+" counts its teammate as an enemy");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(self,mate),self.getName().getString()+" counts its teammate as an enemy");
                     ctx.assertTrue(!LeaderArmy.ofUnit(u).counter.has(mate.getUUID(),now),"teammate entered the retaliation table of "+self.getName().getString());
-                    ctx.assertTrue(u.freshAttacker()!=mate,self.getName().getString()+" registered its teammate as a fresh attacker");
+                    ctx.assertTrue(u.combatScope.freshAttacker()!=mate,self.getName().getString()+" registered its teammate as a fresh attacker");
                 }
                 if(tick-hitAt[0]<100)return false;
                 SoldierGameTests.log("AC-TEAM-FF infight: %s hit each other (melee + arrow) with friendly fire on; 100 ticks no target / counter / enemy",names);

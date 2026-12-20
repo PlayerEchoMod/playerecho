@@ -8,7 +8,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** Explicit selections use the same name and skin availability checks as NullArmy.resolvePosition. */
+/** Explicit selections use the same name and skin availability checks as BotSpawning.resolvePosition. */
 public final class GtBot {
     private final UUID owner;
     private final Players.Player player;
@@ -64,18 +64,17 @@ public final class GtBot {
                           Function<String, UUID> actor) {
         var server = world.getServer();
         var army = LeaderArmy.nul();
-        var spec = RosterFixtures.resolve(player, Players.entries(owner), name -> NullArmy.nameTaken(server, name),
+        var spec = RosterFixtures.resolve(player, Players.entries(owner), name -> BotSpawning.nameTaken(server, name),
                 skin -> Players.inUse(server, skin));
         if (spec == null) return false;
-        var seat = Placement.of(row, player.bot(), owner, new Placement.Address(null, null, 0, row.id(), 0), solo);
-        var rank = NullArmy.Rank.execution(army.faction, seat);
-        var born = Players.born(army, rank, spec.at(seat), null);
-        if (NullArmy.personRefusal(server, born.spec(), army) != null) return false;
+        var seat = io.github.noncontextual.playerecho.army.Positions.placement(owner, row, player.bot(), new Placement.Address(null, null, 0, row.id(), 0), solo);
+        var born = Players.born(army, spec.at(seat), null);
+        if (BotSpawning.personRefusal(server, born.spec(), army) != null) return false;
         // Standalone actors have no squad. A restart can request the previous body's UUID.
-        var id = solo ? actor.apply(born.name()) : NullArmy.actor(army, born);
-        var birth = NullArmy.freeze(server, id, born);
+        var id = solo ? actor.apply(born.name()) : BotSpawning.actor(army, born);
+        var birth = BotSpawning.freeze(server, id, born);
         if (birth == null) return false;
-        int squad = solo ? -1 : SquadOps.joinSquad(army, seat, rank);
-        return NullArmy.enlist(world, at, yaw, birth, new NullArmy.Enlist(army, squad, owner, staged, null));
+        int squad = solo ? -1 : SquadOps.joinSquad(army, seat);
+        return BotSpawning.enlist(world, at, yaw, birth, new BotSpawning.Enlist(army, squad, owner, staged, null));
     }
 }

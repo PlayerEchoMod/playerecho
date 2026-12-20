@@ -25,6 +25,8 @@ public final class Ear {
     private final Map<Integer, Hearing.Heard> heard = new HashMap<>();
     private final Set<Integer> now = new HashSet<>();
     private final List<Hearing.Sound> buf = new ArrayList<>();
+    /** 一次 listen 内的敌我结果（发出者 → 是否敌人）：同一发出者一 tick 常有几条声音（脚步、挥击、受伤），谓词只查一次；谓词纯读世界，结果与逐条查相同 */
+    private final Map<Integer, Boolean> enemies = new HashMap<>();
     /** 测量（单元测试 / ScanProbe）：累计取过几次录像带、走过几条声音；最近一次 listen 走过的与过了响度粗筛的条数 */
     private long polls, walked;
     private int lastTotal, lastAudible;
@@ -42,12 +44,14 @@ public final class Ear {
             tape.since(polled, buf);
             lastTotal = buf.size();
             walked += lastTotal;
+            if (!enemies.isEmpty()) enemies.clear();
+            java.util.function.Function<Integer, Boolean> isEnemy = enemy::test;
             for (Hearing.Sound snd : buf) {
                 if (snd.emitter() == self) continue;
                 // 响度不够的 perceive 不抽随机数就返回 null：先粗筛再查发出者与敌我（P3a #4，抽数不变）
                 if (!Hearing.audible(snd, ear, p)) continue;
                 lastAudible++;
-                if (!enemy.test(snd.emitter())) continue;
+                if (!enemies.computeIfAbsent(snd.emitter(), isEnemy)) continue;
                 int r = reaction.getAsInt();
                 Hearing.Heard h = Hearing.perceive(snd, ear, yaw, r, p, rng);
                 if (h != null) queue.add(h);
@@ -63,7 +67,7 @@ public final class Ear {
             now.add(h.emitter());
             delivered++;
         }
-        heard.values().removeIf(h -> tick - h.due() > keep);
+        if (!heard.isEmpty()) heard.values().removeIf(h -> tick - h.due() > keep);
         return delivered;
     }
 

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.skill.melee.Footwork;
@@ -54,7 +56,7 @@ public class MeleeWaitGameTests {
             var board=ctx.getLevel().getServer().getScoreboard();
             if(board.getPlayerTeam("gt_law")==null) board.addPlayerTeam("gt_law");
             GtFixtures.enemyTeam("gt_law", true);
-            SoldierGameTests.spawn(ctx,new Vec3(30.5,1,40.5),-90,NullArmy.Rank.SOLDIER,null);
+            SoldierGameTests.spawn(ctx,new Vec3(30.5,1,40.5),-90,TroopFixture.SOLDIER,null);
             ctx.failIfEver(()->{
                 if(actor==null && (actor=SoldierGameTests.unit(ctx))==null) return;
                 if(!issued) {

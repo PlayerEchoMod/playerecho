@@ -17,11 +17,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Items;
 
 /**
- * pecho_ui_1214 §8 位置列表（一队）：0–35 每行一格（每页 36，L 位置详情、R 选 Bot），36 时期、37 默认入场、38 入场后、39 首领、40 原有设置，
+ * pecho_ui_1214 §8 位置列表（一队）：前三行每个位置一格（每页 21，L 位置详情、R 选 Bot），37 时期、38 默认入场、39 入场后、40 首领、40 原有设置，
  * 47 添加位置、51 移除编队（连点两次，回编队列表），底行嵌套 E0（53 回填编队列表）。预设只开放行的人选和人数。
  */
 final class FactionSquadPage extends PanelEditor<Edit> {
-    static final int PER_PAGE = 36, ERA = 36, ENTRANCE = 37, AFTER = 38, LEADER = 39, SETTINGS = 40, ADD = 47, REMOVE = 51;
+    static final int PER_PAGE = 21, ERA = 37, ENTRANCE = 38, AFTER = 39, LEADER = 40, SETTINGS = 41, ADD = 47, REMOVE = 51;
     private static final List<Mode> MODES = List.of(Mode.INSTANT, Mode.PORTAL, Mode.STEALTH, Mode.AIRDROP, Mode.WITH_LEADER);
 
     private final int squad;
@@ -59,8 +59,8 @@ final class FactionSquadPage extends PanelEditor<Edit> {
         return draft.child(Function.identity(), (parent, c) -> c, () -> open(viewer, draft, squad, at));
     }
 
-    private List<Mode> modes() {
-        return s().commander() == null ? MODES.subList(0, MODES.size() - 1) : MODES;
+    static List<Mode> modes(FactionTemplate.Squad s) {
+        return s.commander() == null ? MODES.subList(0, MODES.size() - 1) : MODES;
     }
 
     @Override protected void content() {
@@ -68,10 +68,10 @@ final class FactionSquadPage extends PanelEditor<Edit> {
         var rows = s().positions();
         for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < rows.size(); i++) {
             var cell = FactionEditor.rowCard(viewer, e(), shown, squad, rows.get(page * PER_PAGE + i)).left(PanelLore.tr("position.detail"));
-            inv.setItem(i, (draft.readOnly() ? cell : cell.right(PanelLore.tr("hint.select", PanelLore.tr("home.bot.name")))).build());
+            inv.setItem(PanelClick.cell(i), (draft.readOnly() ? cell : cell.right(PanelLore.tr("hint.select", PanelLore.tr("home.bot.name")))).build());
         }
         var s = s();
-        String era = s.era() == null ? null : FactionEditor.era(e(), squad).label();
+        String era = s.preset() == null ? null : FactionEditor.preset(e(), squad).label();
         var eraCell = PanelCell.of(Items.CLOCK).name(PanelLore.tr("position.era"), ChatFormatting.AQUA)
                 .kv(PanelLore.tr("position.era"), era == null ? PanelLore.tr("position.none") : Component.literal(era), PanelCell.Tone.VALUE);
         inv.setItem(ERA, settable(eraCell, PanelLore.tr("hint.select", PanelLore.tr("position.era")), PanelLore.tr("hint.clear", PanelLore.tr("position.era"))));
@@ -109,8 +109,9 @@ final class FactionSquadPage extends PanelEditor<Edit> {
     }
 
     @Override protected PanelClick.Kind contentKind(int slot) {
-        if (slot < PER_PAGE) {
-            if (page * PER_PAGE + slot >= s().positions().size()) return null;
+        int i = PanelClick.index(slot);
+        if (i >= 0 && i < PER_PAGE) {
+            if (page * PER_PAGE + i >= s().positions().size()) return null;
             return draft.readOnly() ? PanelClick.Kind.ENTRY : PanelClick.Kind.EDITABLE;
         }
         return switch (slot) {
@@ -129,8 +130,9 @@ final class FactionSquadPage extends PanelEditor<Edit> {
 
     @Override protected boolean onContent(int slot, PanelClick.Click c) {
         var s = s();
-        if (slot < PER_PAGE) {
-            var row = s.positions().get(page * PER_PAGE + slot);
+        int i = PanelClick.index(slot);
+        if (i >= 0 && i < PER_PAGE) {
+            var row = s.positions().get(page * PER_PAGE + i);
             if (c.right()) FactionEditor.chooseBot(viewer, draft, squad, row.id(), () -> reopen(page));
             else FactionPositionPage.open(viewer, child(), squad, row.id());
             return true;
@@ -144,7 +146,7 @@ final class FactionSquadPage extends PanelEditor<Edit> {
                 }
             }
             case ENTRANCE -> {
-                var modes = modes();
+                var modes = modes(s);
                 set(s.withEntrance(FactionTemplateLoader.entrance(modes.get(Math.floorMod(modes.indexOf(s.entrance().mode()) + c.dir(), modes.size())))));
             }
             case AFTER -> set(s.withAfter(s.after() == FactionTemplate.After.ATTACK ? FactionTemplate.After.FOLLOW : FactionTemplate.After.ATTACK));
@@ -160,7 +162,7 @@ final class FactionSquadPage extends PanelEditor<Edit> {
                 }
                 BotPanel.pick(viewer, PanelPick.admin(null, ref -> {
                     String id = FactionEditor.freeId(s());
-                    set(s().update(new Position(id, new Position.Value(null, ref, 1, false))));
+                    set(s().update(Position.bot(ref, 1).rename(id)));
                     FactionPositionPage.open(viewer, child(), squad, id);
                 }), () -> reopen(page));
                 return true;
@@ -172,9 +174,7 @@ final class FactionSquadPage extends PanelEditor<Edit> {
                 }
                 armed = false;
                 draft.set(e().removeSquad(squad));
-                Component no = draft.save();
-                if (no != null) LeaderNotify.actionBar(viewer, no);
-                return no == null;
+                return draft.saveOrTell(viewer);
             }
             default -> { }
         }
@@ -188,12 +188,11 @@ final class FactionSquadPage extends PanelEditor<Edit> {
     private List<PanelOptions.Option> eras() {
         var s = s();
         var out = new ArrayList<PanelOptions.Option>();
-        for (String id : FactionDefs.eraIds(e().template().army())) {
-            var era = FactionDefs.era(e().template().army(), id);
+        for (String id : FactionDefs.leaderIds(e().template().army())) {
+            var era = FactionDefs.leader(e().template().army(), id);
             out.add(new PanelOptions.Option(id, PanelCell.of(Items.CLOCK).name(era.label(), ChatFormatting.AQUA).about(Component.literal(id)),
-                    id.equals(s.era()), () -> {
-                var now = s();
-                set(new FactionTemplate.Squad(id, now.positions(), now.entrance(), now.entrances(), now.after()));
+                    id.equals(s.preset()), () -> {
+                set(s().withPreset(id));
                 reopen(page);
             }));
         }

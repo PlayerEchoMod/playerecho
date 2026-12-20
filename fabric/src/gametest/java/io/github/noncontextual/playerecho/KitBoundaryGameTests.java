@@ -1,18 +1,24 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import static io.github.noncontextual.playerecho.ui.GtDev.tr;
 
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.ui.KitEditor;
 import io.github.noncontextual.playerecho.ui.KitEraPage;
 import io.github.noncontextual.playerecho.ui.KitPanel;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.Kits;
-import io.github.noncontextual.playerecho.kits.KitFill;
+import io.github.noncontextual.playerecho.kits.KitIssue;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
+import io.github.noncontextual.playerecho.kits.KitPacks;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.world.WorldState;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -30,7 +36,10 @@ public class KitBoundaryGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_kit_pack", structure = "fakesoldiers-gametest:arena_open", maxTicks = 40)
     public void dataPackKitUsesRulesAndCopiesStacks(GameTestHelper ctx) {
         var server = ctx.getLevel().getServer();
-        String id = "pe_test:fruit";
+        // 作者写 pe_test:fruit；注册表里是内部 id（pack: 前缀，和同名内置 kit 分开）
+        String id = KitPacks.kitId("pe_test:fruit");
+        ctx.assertTrue("pack-group:fruit".equals(KitPacks.foldKey("pe_test:fruit_base")) && id.equals(KitPacks.foldKey(id)), "a pack kit folds by its own group only");
+        ctx.assertTrue(id.equals("pack:pe_test:fruit"), "pack ref maps to its internal id: " + id);
         ctx.assertTrue(Kits.builtinIds(server).contains(id), "kit missing from registry");
         for (String key : Kits.builtinIds(server))
             ctx.assertTrue(Kits.builtinDefault(server, key) != null, "special item catalog cannot read " + key);
@@ -39,9 +48,9 @@ public class KitBoundaryGameTests {
         ctx.assertTrue(card != null && card.items().get(0).getCount() == 3, "included lock lost");
         ctx.assertTrue(card.items().get(1).getCount() == 7 && card.items().get(1).is(Items.CARROT), "local patch lost");
         ctx.assertTrue(card.ender().get(0).getCount() == 8, "ender must stay untouched");
-        var frozen = Kits.roll(server, null, id, Kits.effective(server, id), io.github.noncontextual.playerecho.brain.core.Rng.seeded(4));
+        var frozen = KitPacks.roll(server, null, id, Kits.effective(server, id), io.github.noncontextual.playerecho.brain.core.Rng.seeded(4));
         card.items().get(0).shrink(1);
-        Kits.reloadPacks(server);
+        io.github.noncontextual.playerecho.army.PackDefs.reload(server, io.github.noncontextual.playerecho.boss.FactionTemplateLoader.reservedAliases());
         ctx.assertTrue(frozen.get(0).getCount() == 3 && frozen.get(1).getCount() == 7, "preview or reload changed frozen kit");
         ctx.assertTrue(Kits.effective(server, id).get(0).getCount() == 3, "preview changed template");
         ctx.succeed();
@@ -63,7 +72,7 @@ public class KitBoundaryGameTests {
             var player = server.getPlayerList().getPlayer(unit.id);
             if (player == null || player.tickCount < 2) return;
             try {
-                ctx.assertTrue("mace".equals(Kits.kitClass(io.github.noncontextual.playerecho.unit.SoldierEquipment.kitItems(server, KitFill.WRAITH, null, player.getUUID()))),
+                ctx.assertTrue("mace".equals(KitIssue.kitClass(io.github.noncontextual.playerecho.unit.SoldierEquipment.kitItems(server, "troop:null_wraith.spoke", null, player.getUUID()))),
                         "fixture kit null:wraith carries a hotbar mace");
                 var life = unit.incarnation;
                 var placement = unit.spec.placement();
@@ -72,12 +81,12 @@ public class KitBoundaryGameTests {
                 ctx.assertTrue("sword".equals(unit.equipment.kitClass()), "a reattached unit starts unclassified");
                 unit.equipment.resume(player);
                 ctx.assertTrue("mace".equals(unit.equipment.kitClass()), "resume restores the mace class from the worn kit, got " + unit.equipment.kitClass());
-                ctx.assertTrue(GtFixtures.defaultTroop(unit, NullArmy.Rank.SOLDIER) && placement.equals(unit.spec.placement())
-                        && life.equals(NullArmy.life(unit.spec.name())) && KitFind.slot(player.getInventory(), item -> item.is(Items.MACE)) == 0,
+                ctx.assertTrue(GtFixtures.defaultTroop(unit, TroopFixture.SOLDIER) && placement.equals(unit.spec.placement())
+                        && life.equals(StagedBots.life(unit.spec.name())) && KitFind.slot(player.getInventory(), item -> item.is(Items.MACE)) == 0,
                         "resume keeps the soldier and the actual inventory");
                 done[0] = true;
             } finally {
-                NullArmy.sendOff(server, unit.spec.name());
+                Dismissal.sendOff(server, unit.spec.name());
             }
             ctx.succeed();
         });
@@ -87,12 +96,12 @@ public class KitBoundaryGameTests {
     public void troopIconsSkipPlainShields(GameTestHelper ctx) {
         var server = ctx.getLevel().getServer();
         for (String rank : List.of("untrimmed", "copper", "iron", "gold", "diamond")) {
-            ItemStack icon = Kits.unitIcon(server, rank, FactionDefs.era("mafia", null));
+            ItemStack icon = io.github.noncontextual.playerecho.army.PresetCatalog.unitIcon(server, TroopFixture.of("mafia", rank).bot);
             var trim = icon.get(DataComponents.TRIM);
             ctx.assertTrue(icon.is(Items.NETHERITE_CHESTPLATE) && (trim == null) == rank.equals("untrimmed"),
                     rank + " uses the troop chestplate and its configured trim");
         }
-        ItemStack law = Kits.unitIcon(server, "lawman", FactionDefs.era("law", "lettuce"));
+        ItemStack law = io.github.noncontextual.playerecho.army.PresetCatalog.unitIcon(server, TroopFixture.of("law", "lawman").bot);
         ctx.assertTrue(law != null && law.is(Items.SHIELD) && law.get(DataComponents.BANNER_PATTERNS) != null, "emblem shields stay the troop icon");
         ctx.succeed();
     }
@@ -118,16 +127,18 @@ public class KitBoundaryGameTests {
                 ctx.assertTrue(listing.kits().size() == 1 && listing.corrupt().size() == 2, "only the valid row can load");
                 ctx.assertTrue(Kits.spawnKit(server, "custom:7020", player.getUUID()) == null, "the corrupt row cannot spawn equipment");
                 int good = Kits.indexOf(Kits.list(server, player.getUUID()), listing.kits().getFirst());
-                ctx.assertTrue(Kits.rename(server, player.getUUID(), good, "valid edited") && kitState(player).getAsJsonArray("kits").get(0).equals(broken)
+                ctx.assertTrue(KitIcons.rename(server, player.getUUID(), good, "valid edited") && kitState(player).getAsJsonArray("kits").get(0).equals(broken)
                         && !kitState(player).getAsJsonArray("kits").get(1).getAsBoolean(), "unrelated writes preserve both opaque rows and their positions");
 
                 KitPanel.open(player);
                 var panel = (KitPanel) player.containerMenu;
+                // 右键往回翻：最后一档「已使用」，再往回是「自建」
                 GtFixtures.click(panel, player, KitPanel.FILTER, 1);
-                // §4.1 目录损坏行：屏障「无法读取 Kit」，说明里带原编号
-                int slot = java.util.stream.IntStream.range(0, KitPanel.PER_PAGE).filter(i -> {
+                GtFixtures.click(panel, player, KitPanel.FILTER, 1);
+                // §4.1 目录损坏行：屏障「无法读取 Kit」，说明里带编号
+                int slot = java.util.stream.IntStream.range(0, PanelClick.LIST).filter(i -> {
                     ItemStack icon = panel.getSlot(i).getItem();
-                    return icon.is(Items.BARRIER) && "kits.7020".equals(LoreAsserts.kv(icon, "原编号"));
+                    return icon.is(Items.BARRIER) && "kits.7020".equals(LoreAsserts.kv(icon, "编号"));
                 }).findFirst().orElseThrow(() -> new IllegalStateException("corrupt row kits.7020 is not listed under the custom filter"));
                 var inventoryBefore = Kits.snapshotAll(player);
                 GtFixtures.click(panel, player, slot);
@@ -186,13 +197,13 @@ public class KitBoundaryGameTests {
                     int next = -1;
                     if (mode == 1) {
                         next = GtFixtures.newKit(server, player.getUUID());
-                        var contents = Kits.empty(); contents.set(0, new ItemStack(Items.DIAMOND, 2)); Kits.set(server, player.getUUID(), next, contents);
+                        var contents = Kits.empty(); contents.set(0, new ItemStack(Items.DIAMOND, 2)); KitDrafts.set(server, player.getUUID(), next, contents);
                     }
                     if (mode == 3) {
                         var ender = new java.util.ArrayList<ItemStack>();
                         for (int i = 0; i < Kits.ENDER_SIZE; i++) ender.add(ItemStack.EMPTY);
                         ender.set(2, new ItemStack(Items.GOLD_INGOT, 7));
-                        ctx.assertTrue(Kits.setEnder(server, player.getUUID(), index[0], ender), "the other section holds saved contents before the editor opens");
+                        ctx.assertTrue(KitDrafts.setEnder(server, player.getUUID(), index[0], ender), "the other section holds saved contents before the editor opens");
                     }
                     KitEditor.open(player, index[0]);
                     var editor = (KitEditor) player.containerMenu;
@@ -212,8 +223,8 @@ public class KitBoundaryGameTests {
                                 "failed close must return the original player items and components");
                     } else {
                         editor.getSlot(0).setByPlayer(new ItemStack(Items.EMERALD, 7));
-                        if (mode == 1) Kits.delete(server, player.getUUID(), index[0]);
-                        if (mode == 2) { var changed = Kits.empty(); changed.set(0, new ItemStack(Items.DIAMOND, 2)); Kits.set(server, player.getUUID(), index[0], changed); }
+                        if (mode == 1) KitDrafts.delete(server, player.getUUID(), index[0]);
+                        if (mode == 2) { var changed = Kits.empty(); changed.set(0, new ItemStack(Items.DIAMOND, 2)); KitDrafts.set(server, player.getUUID(), index[0], changed); }
                         if (mode == 3) ctx.assertTrue(WorldState.players().edit(player.getUUID(), root -> {
                             row(root, no[0]).addProperty("futureKitFlag", "keep");
                             return true;
@@ -253,18 +264,18 @@ public class KitBoundaryGameTests {
             CommandGameTests.op(player, true);
             int custom = GtFixtures.newKit(server, player.getUUID());
             var content = Kits.empty(); content.set(0, new ItemStack(Items.DIAMOND, 2));
-            int builtin = java.util.stream.IntStream.range(0, Kits.list(server, player.getUUID()).size()).filter(i -> "null:soldier".equals(Kits.list(server, player.getUUID()).get(i).builtin())).findFirst().orElseThrow();
-            ctx.assertTrue(Kits.set(server, player.getUUID(), builtin, content), "fixture must save a real builtin override");
+            int builtin = java.util.stream.IntStream.range(0, Kits.list(server, player.getUUID()).size()).filter(i -> "troop:null_soldier.spoke".equals(Kits.list(server, player.getUUID()).get(i).builtin())).findFirst().orElseThrow();
+            ctx.assertTrue(KitDrafts.set(server, player.getUUID(), builtin, content), "fixture must save a real builtin override");
             ctx.assertTrue(WorldState.players().edit(player.getUUID(), root -> {
-                root.getAsJsonObject(KitStore.KEY).getAsJsonObject("null:soldier").addProperty("futureFlag", "keep");
+                root.getAsJsonObject(KitStore.KEY).getAsJsonObject("troop:null_soldier.spoke").addProperty("futureFlag", "keep");
                 return true;
             }), "save future override metadata");
             var before = kitState(player);
             LeaderPanelGameTests.rejectPlayerWrites(player, () -> {
                 ctx.assertTrue(GtFixtures.newKit(server, player.getUUID()) == -1, "failed creation must report failure without consuming a number");
-                ctx.assertTrue(!Kits.rename(server, player.getUUID(), custom, "rejected") && !Kits.delete(server, player.getUUID(), custom), "failed rename and deletion must report failure");
-                ctx.assertTrue(!Kits.set(server, player.getUUID(), custom, content) && !Kits.setEnder(server, player.getUUID(), custom, content), "both sections must reject failed writes");
-                ctx.assertTrue(!Kits.restoreDefault(server, player.getUUID(), builtin), "failed builtin reset must report failure");
+                ctx.assertTrue(!KitIcons.rename(server, player.getUUID(), custom, "rejected") && !KitDrafts.delete(server, player.getUUID(), custom), "failed rename and deletion must report failure");
+                ctx.assertTrue(!KitDrafts.set(server, player.getUUID(), custom, content) && !KitDrafts.setEnder(server, player.getUUID(), custom, content), "both sections must reject failed writes");
+                ctx.assertTrue(!KitDrafts.restoreDefault(server, player.getUUID(), builtin), "failed builtin reset must report failure");
             });
             ctx.assertTrue(kitState(player).equals(before), "all failed mutations must restore Kit-owned fields");
             for (int index : new int[]{custom, builtin}) {
@@ -275,12 +286,341 @@ public class KitBoundaryGameTests {
             }
             KitEditor.open(player, builtin); GtFixtures.click((KitEditor) player.containerMenu, player, KitEditor.DELETE); GtFixtures.click((KitEditor) player.containerMenu, player, KitEditor.DELETE);
             var current = kitState(player);
-            ctx.assertTrue(KitStore.override(current, "null:soldier", Kits.SIZE) == null
-                    && current.getAsJsonObject(KitStore.KEY).getAsJsonObject("null:soldier").get("futureFlag").getAsString().equals("keep"), "successful reset must preserve unknown builtin metadata");
+            ctx.assertTrue(KitStore.override(current, "troop:null_soldier.spoke", Kits.SIZE) == null
+                    && current.getAsJsonObject(KitStore.KEY).getAsJsonObject("troop:null_soldier.spoke").get("futureFlag").getAsString().equals("keep"), "successful reset must preserve unknown builtin metadata");
             KitEditor.open(player, custom); GtFixtures.click((KitEditor) player.containerMenu, player, KitEditor.DELETE); GtFixtures.click((KitEditor) player.containerMenu, player, KitEditor.DELETE);
             ctx.assertTrue(Kits.list(server, player.getUUID()).size() == custom, "successful retry must actually delete the custom kit");
         });
     }
+    /** Kit 编辑页的操作用指令做，结果和面板写进同一处：图标、归档、方案、单格、删除 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_kit_cmds", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
+    public void kitEditorActionsHaveCommands(GameTestHelper ctx) {
+        isolated(ctx, "gt_kit_cmds", player -> {
+            var server = ctx.getLevel().getServer();
+            var owner = player.getUUID();
+            java.util.function.Consumer<String> run = cmd -> server.getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "playerecho kit " + cmd);
+            java.util.function.Supplier<Kits.Kit> find = () -> {
+                var kits = Kits.list(server, owner);
+                int i = Kits.resolve(kits, "指令 套").index();
+                return i < 0 ? null : kits.get(i);
+            };
+            var inv = player.getInventory();
+            inv.clearContent();
+            inv.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 7));
+            inv.setItem(4, new ItemStack(Items.IRON_SWORD));
+            run.accept("new 指令 套");
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.MACE));
+            run.accept("icon 指令 套");
+            ctx.assertTrue("minecraft:mace".equals(find.get().iconId()), "icon comes from the main hand");
+            run.accept("archive troop 指令 套");
+            run.accept("archive faction null 指令 套");
+            var archive = KitDrafts.archive(WorldState.players().read(owner), find.get().no());
+            ctx.assertTrue(archive != null && archive.category() == Kits.Category.TROOP && archive.factions().equals(List.of("null")), "archive tags saved: " + archive);
+            run.accept("plan light 指令 套");
+            String ref = Kits.spawnRef(find.get());
+            ctx.assertTrue("preset:light".equals(io.github.noncontextual.playerecho.kits.KitRandom.binding(WorldState.players().read(owner), ref)), "plan bound");
+            run.accept("cell 3 count 2-5 指令 套");
+            run.accept("cell 4 count 2 指令 套");
+            run.accept("cell 4 enchant off 指令 套");
+            var cells = io.github.noncontextual.playerecho.kits.KitRandom.cells(WorldState.players().read(owner), ref);
+            ctx.assertTrue(cells.size() == 2 && cells.getAsJsonObject("3").getAsJsonObject("count").get("hi").getAsInt() == 5
+                    && cells.getAsJsonObject("4").size() == 1 && find.get().items().get(3).getCount() == 7, "slot settings saved, a sword has no count: " + cells);
+            run.accept("cell 3 reset 指令 套");
+            ctx.assertTrue(!io.github.noncontextual.playerecho.kits.KitRandom.cells(WorldState.players().read(owner), ref).has("3"), "slot settings cleared");
+            run.accept("delete 指令 套");
+            ctx.assertTrue(find.get() == null, "kit deleted");
+        });
+    }
+
+    /** 自建 Bot 的操作用指令做：新建、复制、改名、逐项改、删除；内置的不能改，在用的 Kit 不能删 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_bot_entry_cmds", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
+    public void botEditorActionsHaveCommands(GameTestHelper ctx) {
+        isolated(ctx, "gt_bot_entry", player -> {
+            var server = ctx.getLevel().getServer();
+            var owner = player.getUUID();
+            var table = io.github.noncontextual.playerecho.army.EntryStore.BOTS;
+            java.util.function.Consumer<String> run = cmd -> server.getCommands().performPrefixedCommand(CommandGameTests.asOp(player), "playerecho " + cmd);
+            java.util.function.Function<String, io.github.noncontextual.playerecho.army.BotEntries.Bot> find = name -> io.github.noncontextual.playerecho.army.EntryStore.list(owner, table).stream()
+                    .filter(r -> r.value().name().equals(name)).map(r -> r.value()).findFirst().orElse(null);
+            run.accept("bot new 指令 兵");
+            run.accept("bot new 指令 兵");
+            run.accept("bot copy \"person:_slicee\" 复制兵");
+            ctx.assertTrue(io.github.noncontextual.playerecho.army.EntryStore.list(owner, table).size() == 2 && find.apply("指令 兵") != null, "a taken name is refused: " + io.github.noncontextual.playerecho.army.EntryStore.list(owner, table));
+            var slicee = io.github.noncontextual.playerecho.army.Players.bot(owner, "preset:person:_slicee");
+            ctx.assertTrue(find.apply("复制兵").kit().equals(slicee.kit()) && find.apply("复制兵").styleRef().equals(slicee.styleRef()), "copy keeps the content");
+            player.getInventory().setItem(3, new ItemStack(Items.GOLDEN_APPLE, 7));
+            run.accept("kit new 指令 套");
+            run.accept("bot set \"指令 兵\" kit 指令 套");
+            String kit = find.apply("指令 兵").kit().getAsString();
+            ctx.assertTrue(kit.startsWith("custom:"), "own kit by name: " + kit);
+            run.accept("kit delete 指令 套");
+            ctx.assertTrue(Kits.spawnKit(server, kit, owner) != null, "a kit still used by a Bot is kept");
+            run.accept("bot set \"指令 兵\" skin null");
+            run.accept("bot set \"指令 兵\" style " + slicee.styleRef().id());
+            run.accept("bot set \"指令 兵\" nick CmdBot");
+            var bot = find.apply("指令 兵");
+            ctx.assertTrue("preset:null".equals(bot.skin().getAsString()) && slicee.styleRef().id().equals(bot.styleRef().id()) && "CmdBot".equals(bot.nick()) && bot.namingRef() == null
+                    && kit.equals(bot.kit().getAsString()), "each field changes alone: " + bot);
+            run.accept("bot set \"指令 兵\" naming letters");
+            run.accept("bot set \"指令 兵\" proficiency neutral");
+            run.accept("bot set \"指令 兵\" kit sword=2,axe=1");
+            run.accept("bot set \"指令 兵\" kit sword=0");
+            bot = find.apply("指令 兵");
+            var kits = io.github.noncontextual.playerecho.kits.PresetDefs.candidates("kit", bot.kit());
+            ctx.assertTrue(bot.nick() == null && "preset:letters".equals(bot.namingRef().id()) && "preset:neutral".equals(bot.proficiencyRef().id()), "naming rule and proficiency: " + bot);
+            ctx.assertTrue(kits.size() == 2 && kits.getFirst().weight() == 2 && kits.getLast().weight() == 1, "weighted kits, all-zero weights refused: " + bot.kit());
+            run.accept("bot rename \"指令 兵\" 复制兵");
+            ctx.assertTrue(find.apply("指令 兵") != null, "rename to a taken name is refused");
+            run.accept("bot rename \"指令 兵\" 改名 兵");
+            run.accept("bot delete 改名 兵");
+            run.accept("bot delete person:_slicee");
+            ctx.assertTrue(find.apply("指令 兵") == null && find.apply("改名 兵") == null && find.apply("复制兵") != null, "renamed, then deleted");
+        });
+    }
+
+    /** 自建打法、熟练度的操作用指令做，结果和面板写进同一处；写错的值不改存档 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_style_cmds", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
+    public void styleAndProficiencyActionsHaveCommands(GameTestHelper ctx) {
+        isolated(ctx, "gt_style_cmds", player -> {
+            var server = ctx.getLevel().getServer();
+            var owner = player.getUUID();
+            java.util.function.Consumer<String> run = cmd -> server.getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "playerecho " + cmd);
+            java.util.function.Supplier<io.github.noncontextual.playerecho.army.Styles.Style> style = () ->
+                    io.github.noncontextual.playerecho.army.EntryStore.list(owner, io.github.noncontextual.playerecho.army.EntryStore.STYLES).getFirst().value();
+            run.accept("style copy \"preset:troop:null_soldier.spoke\" 甲 式");
+            ctx.assertTrue("甲 式".equals(style.get().name()) && "preset:troop:null_soldier.spoke".equals(style.get().base()) && style.get().habits().isEmpty(), "a copy starts as an empty change on its source: " + style.get());
+            run.accept("style set \"甲 式\" habit arrival.buffs on");
+            run.accept("style set \"甲 式\" habit firework.mace 0.25");
+            run.accept("style set \"甲 式\" habit invisibility.refreshBelow 20-60");
+            run.accept("style set \"甲 式\" habit offhand.default shield=2,totem=1");
+            run.accept("style set \"甲 式\" habit knockShare 1.5");
+            run.accept("style set \"甲 式\" habit no.such 1");
+            run.accept("style set \"甲 式\" pref engage." + io.github.noncontextual.playerecho.army.PresetCatalog.profile(style.get().base()).prefCandidates("engage").iterator().next() + " 0.5");
+            run.accept("style set \"甲 式\" pref engage.no_such 0.5");
+            var habits = style.get().habits();
+            ctx.assertTrue(habits.keySet().equals(java.util.Set.of("arrival.buffs", "firework.mace", "invisibility.refreshBelow", "offhand.default")), "valid habits saved, bad ones refused: " + habits);
+            ctx.assertTrue(habits.get("arrival.buffs").getAsInt() == 1 && habits.get("firework.mace").getAsJsonObject().getAsJsonObject("values").get("1").getAsDouble() == 0.25
+                    && habits.get("invisibility.refreshBelow").getAsJsonObject().get("hi").getAsInt() == 60
+                    && habits.get("offhand.default").getAsJsonObject().getAsJsonObject("p").get("shield").getAsInt() == 2, "habit values: " + habits);
+            ctx.assertTrue(style.get().prefs().size() == 1 && style.get().prefs().containsValue(0.5), "preference saved: " + style.get().prefs());
+            run.accept("style set \"甲 式\" habit arrival.buffs default");
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.MACE));
+            run.accept("style icon 甲 式");
+            run.accept("style rename \"甲 式\" 乙式");
+            ctx.assertTrue("乙式".equals(style.get().name()) && "minecraft:mace".equals(style.get().icon()) && style.get().habits().size() == 3 && style.get().prefs().size() == 1,
+                    "each change keeps the rest: " + style.get());
+
+            java.util.function.Supplier<io.github.noncontextual.playerecho.army.Proficiencies.Proficiency> level = () ->
+                    io.github.noncontextual.playerecho.army.EntryStore.list(owner, io.github.noncontextual.playerecho.army.EntryStore.PROFICIENCIES).getFirst().value();
+            String skill = io.github.noncontextual.playerecho.army.Proficiencies.tierKeys().getFirst();
+            run.accept("proficiency new 丙");
+            run.accept("proficiency set \"丙\" base 1=2,3=1");
+            run.accept("proficiency set \"丙\" all 1");
+            run.accept("proficiency set \"丙\" skill " + skill + " -2");
+            run.accept("proficiency set \"丙\" base 6");
+            run.accept("proficiency set \"丙\" all 9");
+            ctx.assertTrue(level.get().base().getAsJsonObject().getAsJsonObject("values").get("1").getAsInt() == 2 && level.get().all() == 1
+                    && level.get().skills().equals(java.util.Map.of(skill, -2)), "levels saved, out of range refused: " + level.get());
+            run.accept("bot new 用者");
+            run.accept("bot set \"用者\" style 乙式");
+            run.accept("style delete 乙式");
+            run.accept("proficiency delete 丙");
+            ctx.assertTrue("乙式".equals(style.get().name()), "a style in use is kept");
+            ctx.assertTrue(io.github.noncontextual.playerecho.army.EntryStore.list(owner, io.github.noncontextual.playerecho.army.EntryStore.PROFICIENCIES).isEmpty(), "proficiency deleted");
+        });
+    }
+
+    /** 名字池、随机方案的操作用指令做，结果和面板写进同一处；写错的值不改存档 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_pool_cmds", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
+    public void namePoolAndPlanActionsHaveCommands(GameTestHelper ctx) {
+        isolated(ctx, "gt_pool_cmds", player -> {
+            var server = ctx.getLevel().getServer();
+            var owner = player.getUUID();
+            java.util.function.Consumer<String> run = cmd -> server.getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "playerecho " + cmd);
+            java.util.function.Function<io.github.noncontextual.playerecho.army.EntryStore.Table<com.google.gson.JsonObject>, java.util.List<com.google.gson.JsonObject>> rows = t ->
+                    io.github.noncontextual.playerecho.army.EntryStore.list(owner, t).stream().map(r -> r.value()).toList();
+            var rules = io.github.noncontextual.playerecho.army.EntryStore.RULES;
+            var plans = io.github.noncontextual.playerecho.army.EntryStore.PLANS;
+            run.accept("names new \"海 盗\" Jack=2,Anne");
+            run.accept("names add \"海 盗\" Mary=3,Jack=5");
+            run.accept("names add \"海 盗\" 杰克");
+            run.accept("names remove \"海 盗\" Anne");
+            var p = rows.apply(rules).getFirst().getAsJsonObject("rule").getAsJsonObject("names").getAsJsonObject("p");
+            ctx.assertTrue(p.size() == 2 && p.get("Jack").getAsInt() == 5 && p.get("Mary").getAsInt() == 3, "names added, changed and removed: " + p);
+            run.accept("bot new 船员");
+            run.accept("bot set \"船员\" naming 海 盗");
+            run.accept("names delete 海 盗");
+            ctx.assertTrue(rows.apply(rules).size() == 1, "a pool in use is kept");
+            run.accept("bot delete 船员");
+            run.accept("names rename \"海 盗\" 水手");
+            run.accept("names delete 水手");
+            ctx.assertTrue(rows.apply(rules).isEmpty(), "pool renamed, then deleted");
+
+            run.accept("plan copy light 甲案");
+            run.accept("plan new 乙案");
+            run.accept("plan set \"甲案\" junk on");
+            run.accept("plan set \"甲案\" junk.pieces 2-4");
+            run.accept("plan set \"甲案\" enchant.chance 0.5");
+            run.accept("plan set \"甲案\" replace.armor iron=2,diamond=1");
+            run.accept("plan set \"甲案\" replace.blocks dirt");
+            run.accept("plan set \"甲案\" junk.count off");
+            run.accept("plan set \"甲案\" junk.pieces 99");
+            run.accept("plan set \"甲案\" replace.blocks no_such_block");
+            var row = rows.apply(plans).getFirst();
+            var changes = row.getAsJsonObject("changes");
+            ctx.assertTrue("preset:light".equals(row.get("base").getAsString()) && changes.keySet().equals(java.util.Set.of("junk.enabled", "junk.pieces", "enchant.chance", "replace.armor", "replace.blocks", "junk.count.enabled"))
+                    && changes.getAsJsonObject("junk.pieces").get("hi").getAsInt() == 4 && changes.getAsJsonObject("replace.blocks").getAsJsonObject("p").has("minecraft:dirt"), "plan saved, bad values refused: " + row);
+            run.accept("plan set \"甲案\" junk.pieces default");
+            run.accept("plan set \"甲案\" base 乙案");
+            run.accept("plan set \"乙案\" base 甲案");
+            ctx.assertTrue(!rows.apply(plans).getFirst().getAsJsonObject("changes").has("junk.pieces") && "custom:2".equals(rows.apply(plans).getFirst().get("base").getAsString())
+                    && "preset:none".equals(rows.apply(plans).getLast().get("base").getAsString()), "base changed, a loop refused: " + rows.apply(plans));
+            run.accept("plan delete 乙案");
+            ctx.assertTrue(rows.apply(plans).size() == 2, "a plan used as a base is kept");
+            run.accept("plan delete 甲案");
+            run.accept("plan delete 乙案");
+            ctx.assertTrue(rows.apply(plans).isEmpty(), "plans deleted");
+        });
+    }
+
+    /** 军队的操作用指令做：自建的改结构，内置的只写自己的补丁；写错的不改存档 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_faction_cmds", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
+    public void factionEditorActionsHaveCommands(GameTestHelper ctx) {
+        isolated(ctx, "gt_faction_cmds", player -> {
+            var server = ctx.getLevel().getServer();
+            var owner = player.getUUID();
+            java.util.function.Consumer<String> run = cmd -> server.getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "playerecho faction " + cmd);
+            java.util.function.Supplier<io.github.noncontextual.playerecho.boss.FactionTemplate> own = () -> io.github.noncontextual.playerecho.boss.CustomFactions.list(owner).getFirst();
+            var preset = io.github.noncontextual.playerecho.boss.FactionTemplateLoader.builtin("ashswagg");
+            String troop = preset.squads().stream().flatMap(q -> q.positions().stream()).map(r -> r.bot()).filter(b -> b.startsWith("preset:troop:")).findFirst().orElseThrow();
+            run.accept("new 船队");
+            run.accept("squad \"船队\" 1 add " + troop);
+            run.accept("squad \"船队\" 1 leader person:Wemmbu");
+            var rows = own.get().squads().getFirst().positions();
+            ctx.assertTrue(rows.size() == 2 && rows.stream().filter(r -> r.leads()).count() == 1, "a member and a leader were added: " + rows);
+            String member = rows.stream().filter(r -> !r.leads()).findFirst().orElseThrow().id();
+            run.accept("squad \"船队\" 1 row " + member + " count 4");
+            run.accept("squad \"船队\" 1 row " + member + " reserve on");
+            run.accept("squad \"船队\" 1 row " + member + " entrance portal");
+            run.accept("squad \"船队\" 1 entrance with_leader");
+            run.accept("squad \"船队\" 1 after follow");
+            run.accept("squad \"船队\" 1 row " + member + " count 9999");
+            run.accept("squad \"船队\" 1 row " + member + " leader on");
+            run.accept("squad \"船队\" 1 remove");
+            run.accept("squad \"船队\" add");
+            run.accept("skill \"船队\" wolfCannon on");
+            var t = own.get();
+            var s = t.squads().getFirst();
+            var row = s.positions().stream().filter(r -> r.id().equals(member)).findFirst().orElseThrow();
+            ctx.assertTrue(row.count() == 4 && row.reserve() == 4 && s.arrival(row).mode() == io.github.noncontextual.playerecho.boss.FactionTemplate.Mode.PORTAL
+                    && s.entrance().mode() == io.github.noncontextual.playerecho.boss.FactionTemplate.Mode.WITH_LEADER
+                    && s.after() == io.github.noncontextual.playerecho.boss.FactionTemplate.After.FOLLOW && t.squads().size() == 2 && t.factionSkills().contains("wolfCannon"), "squad edits saved, bad ones refused: " + t);
+            run.accept("squad \"船队\" 2 remove");
+            run.accept("squad \"船队\" 1 row " + member + " remove");
+            run.accept("rename \"船队\" 舰队");
+            ctx.assertTrue(own.get().name().equals("舰队") && own.get().squads().size() == 1 && own.get().squads().getFirst().positions().size() == 1, "squad and row removed, army renamed: " + own.get());
+
+            java.util.function.Supplier<io.github.noncontextual.playerecho.boss.CustomFactions.Edit> patched = () -> io.github.noncontextual.playerecho.boss.CustomFactions.edit(owner, "ashswagg");
+            String first = preset.squads().getFirst().positions().stream().filter(r -> !r.leads()).findFirst().orElseThrow().id();
+            run.accept("squad ashswagg 1 row " + first + " count 1");
+            run.accept("squad ashswagg 1 row " + first + " bot person:_slicee");
+            run.accept("squad ashswagg 1 row " + first + " remove");
+            var patch = patched.get().row(0, first);
+            ctx.assertTrue(patch != null && patch.get("count").getAsInt() == 1 && patch.has("bot") && patched.get().template().equals(preset), "the built-in army keeps its shape, the patch is mine: " + patch);
+            run.accept("squad ashswagg 1 row " + first + " bot default");
+            run.accept("squad ashswagg 1 row " + first + " count default");
+            ctx.assertTrue(patched.get().row(0, first) == null, "patch cleared");
+            String other = io.github.noncontextual.playerecho.boss.FactionTemplateLoader.builtins().stream().flatMap(b -> b.squads().stream()).flatMap(q -> q.positions().stream())
+                    .map(r -> r.bot()).filter(b -> b.startsWith("preset:troop:") && !b.equals(troop)).findFirst().orElseThrow();
+            run.accept("replace ashswagg \"" + troop + "\" " + other);
+            ctx.assertTrue(patched.get().factions().toString().contains("\"" + troop + "\":\"" + other + "\""), "troop replaced: " + patched.get().factions());
+            run.accept("replace ashswagg \"" + troop + "\" default");
+            ctx.assertTrue(patched.get().factions().isEmpty(), "replacement cleared: " + patched.get().factions());
+            var army = io.github.noncontextual.playerecho.army.LeaderArmy.nul();
+            var kept = new java.util.LinkedHashMap<>(army.maintain);
+            try {
+                String line = io.github.noncontextual.playerecho.boss.HumanMaintain.rows(army).getFirst().id();
+                run.accept("maintain null set " + line + " 3");
+                ctx.assertTrue(Integer.valueOf(3).equals(army.maintain.get(line)), "maintained head count saved: " + army.maintain);
+            } finally {
+                army.maintain.clear();
+                army.maintain.putAll(kept);
+            }
+            run.accept("copy ashswagg 副本");
+            ctx.assertTrue(io.github.noncontextual.playerecho.boss.CustomFactions.list(owner).size() == 2, "built-in army copied");
+            run.accept("delete 副本");
+            run.accept("delete 舰队");
+            ctx.assertTrue(io.github.noncontextual.playerecho.boss.CustomFactions.list(owner).isEmpty(), "both deleted");
+        });
+    }
+
+    /** 全服开关写成想要的值，重复写不变；回收装备把旧装备放回背包 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_leader_cmds", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
+    public void leaderPanelActionsHaveCommands(GameTestHelper ctx) {
+        isolated(ctx, "gt_leader_cmds", player -> {
+            var server = ctx.getLevel().getServer();
+            java.util.function.Consumer<String> run = cmd -> server.getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "playerecho " + cmd);
+            boolean drops = io.github.noncontextual.playerecho.weapons.ExplosionRules.drops, dig = io.github.noncontextual.playerecho.boss.BossBlockRule.DIG.enabled;
+            try {
+                for (int i = 0; i < 2; i++) {
+                    run.accept("config explosion drops " + (drops ? "off" : "on"));
+                    run.accept("config bossblocks dig " + (dig ? "off" : "on"));
+                    ctx.assertTrue(io.github.noncontextual.playerecho.weapons.ExplosionRules.drops != drops
+                            && io.github.noncontextual.playerecho.boss.BossBlockRule.DIG.enabled != dig, "switches hold the written value");
+                }
+            } finally {
+                run.accept("config explosion drops " + (drops ? "on" : "off"));
+                run.accept("config bossblocks dig " + (dig ? "on" : "off"));
+            }
+            var holder = (io.github.noncontextual.playerecho.kits.EquipmentEscrow.Holder) player;
+            var kept = holder.playerecho$getRecovery();
+            var old = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.HEART_OF_THE_SEA);
+            holder.playerecho$setRecovery(java.util.List.of(new io.github.noncontextual.playerecho.kits.EquipmentEscrow.Recovery(
+                    new io.github.noncontextual.playerecho.kits.EquipmentEscrow.Data("gt", "gt", java.util.List.of(new io.github.noncontextual.playerecho.kits.EquipmentEscrow.Entry(0, old))), player.getStringUUID())));
+            run.accept("army reclaim " + player.getName().getString());
+            boolean back = player.getInventory().contains(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.HEART_OF_THE_SEA)) && holder.playerecho$getRecovery().isEmpty();
+            holder.playerecho$setRecovery(kept);
+            ctx.assertTrue(back, "the old gear is back in the pack");
+        });
+    }
+
+    /** kit new / update / give 认名字：存下来的就是身上的，重名不覆盖，加 ender 才带末影箱 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_kit_by_name", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
+    public void wornGearIsSavedAndClaimedByName(GameTestHelper ctx) {
+        isolated(ctx, "gt_kit_by_name", player -> {
+            var server = ctx.getLevel().getServer();
+            java.util.function.ToIntFunction<String> run = cmd -> {
+                int before = Kits.list(server, player.getUUID()).size();
+                server.getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "playerecho kit " + cmd);
+                return Kits.list(server, player.getUUID()).size() - before;
+            };
+            java.util.function.Function<String, Kits.Kit> find = name -> {
+                var kits = Kits.list(server, player.getUUID());
+                int i = Kits.resolve(kits, name).index();
+                return i < 0 ? null : kits.get(i);
+            };
+            var inv = player.getInventory();
+            inv.clearContent();
+            player.getEnderChestInventory().clearContent();
+            ctx.assertTrue(run.applyAsInt("new 空手") == 0, "empty hands save nothing");
+            inv.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 7));
+            player.getEnderChestInventory().setItem(5, new ItemStack(Items.ENDER_PEARL, 4));
+            ctx.assertTrue(run.applyAsInt("new 锤 手") == 1, "one kit is added");
+            var kit = find.apply("锤 手");
+            ctx.assertTrue(kit != null && kit.items().get(3).getCount() == 7 && kit.ender() == null, "worn items saved, ender chest left out");
+            ctx.assertTrue(run.applyAsInt("new 锤 手") == 0, "a taken name is refused");
+            ctx.assertTrue(run.applyAsInt("new 兵种 1") == 0, "a name that already points at a kit is refused");
+            ctx.assertTrue(run.applyAsInt("new 全套 ender") == 1 && find.apply("全套").ender().get(5).getCount() == 4, "ender chest saved on request");
+            inv.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 2));
+            ctx.assertTrue(run.applyAsInt("update 全套") == 0 && find.apply("全套").items().get(3).getCount() == 2 && find.apply("全套").ender().get(5).getCount() == 4,
+                    "update replaces the inventory and keeps the ender chest");
+            CommandGameTests.op(player, true);
+            inv.clearContent();
+            run.applyAsInt("give 锤 手");
+            ctx.assertTrue(inv.countItem(Items.GOLDEN_APPLE) == 7, "claimed by name");
+        });
+    }
+
 
     @GameTest(environment = "fakesoldiers-gametest:ac_kit_inventory", structure = "fakesoldiers-gametest:arena_open", maxTicks = 300)
     public void failedSaveRefundsShiftDepositsWithoutErasingNewItemsOrDuplicatingDrops(GameTestHelper ctx) {
@@ -317,7 +657,7 @@ public class KitBoundaryGameTests {
             int no = Kits.list(server, player.getUUID()).get(target).no();
             KitEditor.open(player, target, true); var editor = (KitEditor) player.containerMenu;
             editor.getSlot(0).setByPlayer(new ItemStack(Items.GOLD_INGOT, 7));
-            ctx.assertTrue(Kits.delete(server, player.getUUID(), preceding), "delete preceding kit fixture");
+            ctx.assertTrue(KitDrafts.delete(server, player.getUUID(), preceding), "delete preceding kit fixture");
             save(editor, player);
             var current = Kits.list(server, player.getUUID()).get(preceding);
             ctx.assertTrue(current.no() == no && current.ender().get(0).is(Items.GOLD_INGOT) && current.ender().get(0).getCount() == 7 && current.items().get(0).isEmpty(),
@@ -326,7 +666,7 @@ public class KitBoundaryGameTests {
             KitEditor.open(player, preceding, true); editor = (KitEditor) player.containerMenu;
             editor.getSlot(0).setByPlayer(new ItemStack(Items.EMERALD, 8));
             var contents = Kits.empty(); contents.set(0, new ItemStack(Items.DIAMOND, 2));
-            ctx.assertTrue(Kits.set(server, player.getUUID(), preceding, contents) && Kits.rename(server, player.getUUID(), preceding, "renamed while editing"), "change only the other section and name");
+            ctx.assertTrue(KitDrafts.set(server, player.getUUID(), preceding, contents) && KitIcons.rename(server, player.getUUID(), preceding, "renamed while editing"), "change only the other section and name");
             save(editor, player);
             current = Kits.list(server, player.getUUID()).get(preceding);
             ctx.assertTrue(current.no() == no && current.name().equals("renamed while editing") && current.items().get(0).is(Items.DIAMOND)
@@ -335,7 +675,7 @@ public class KitBoundaryGameTests {
             KitEditor.open(player, preceding, true); editor = (KitEditor) player.containerMenu;
             editor.getSlot(0).setByPlayer(new ItemStack(Items.EMERALD, 8));
             var ender = new java.util.ArrayList<ItemStack>(current.ender()); ender.set(0, new ItemStack(Items.IRON_INGOT, 9));
-            ctx.assertTrue(Kits.setEnder(server, player.getUUID(), preceding, ender), "concurrent ender fixture");
+            ctx.assertTrue(KitDrafts.setEnder(server, player.getUUID(), preceding, ender), "concurrent ender fixture");
             save(editor, player);
             ctx.assertTrue(Kits.list(server, player.getUUID()).get(preceding).ender().get(0).is(Items.IRON_INGOT), "concurrent same-section ender edits must not be overwritten");
             KitEditor.open(player, preceding, true);
@@ -390,14 +730,14 @@ public class KitBoundaryGameTests {
                 int a = GtFixtures.newKit(server, player.getUUID()), b = GtFixtures.newKit(server, player.getUUID());
                 var first = Kits.empty(); first.set(0, new ItemStack(Items.DIAMOND, 2));
                 var second = Kits.empty(); second.set(0, new ItemStack(Items.EMERALD, 3));
-                ctx.assertTrue(Kits.set(server, player.getUUID(), a, first) && Kits.set(server, player.getUUID(), b, second), "save distinct Kit fixtures");
+                ctx.assertTrue(KitDrafts.set(server, player.getUUID(), a, first) && KitDrafts.set(server, player.getUUID(), b, second), "save distinct Kit fixtures");
                 player.getInventory().setItem(20, new ItemStack(Items.IRON_INGOT, 4));
                 var before = Kits.snapshotAll(player);
                 MessageLog.track(player.getName().getString());
                 KitPanel.open(player); int slot = listSlot(player, mode == 0 || mode == 2 ? a : b);
                 var panel = (KitPanel) player.containerMenu;
-                if (mode < 3) ctx.assertTrue(Kits.delete(server, player.getUUID(), a), "concurrent deletion fixture");
-                else { var changed = Kits.empty(); changed.set(0, new ItemStack(Items.GOLD_INGOT, 7)); ctx.assertTrue(Kits.set(server, player.getUUID(), b, changed), "concurrent content fixture"); }
+                if (mode < 3) ctx.assertTrue(KitDrafts.delete(server, player.getUUID(), a), "concurrent deletion fixture");
+                else { var changed = Kits.empty(); changed.set(0, new ItemStack(Items.GOLD_INGOT, 7)); ctx.assertTrue(KitDrafts.set(server, player.getUUID(), b, changed), "concurrent content fixture"); }
                 // R4′（作者 11-08 回到 0.8.9）：kit 格左键直接领取（领取没有参数，不进页）
                 panel.clicked(slot, mode == 2 ? 1 : 0, ClickType.PICKUP, player);
                 if (mode == 1) {
@@ -441,14 +781,14 @@ public class KitBoundaryGameTests {
                 int a = GtFixtures.newKit(server, player.getUUID()), b = GtFixtures.newKit(server, player.getUUID()); int no = Kits.list(server, player.getUUID()).get(b).no();
                 var equipment = Kits.empty(); equipment.set(0, new ItemStack(Items.EMERALD, 3));
                 var ender = new java.util.ArrayList<ItemStack>(java.util.Collections.nCopies(Kits.ENDER_SIZE, ItemStack.EMPTY)); ender.set(0, new ItemStack(Items.GOLD_INGOT, 7));
-                ctx.assertTrue(Kits.set(server, player.getUUID(), b, equipment) && Kits.setEnder(server, player.getUUID(), b, ender), "save distinct equipment and ender fixtures");
+                ctx.assertTrue(KitDrafts.set(server, player.getUUID(), b, equipment) && KitDrafts.setEnder(server, player.getUUID(), b, ender), "save distinct equipment and ender fixtures");
                 KitPanel.open(player); int slot = listSlot(player, b); var panel = (KitPanel) player.containerMenu;
-                if (mode == 0) ctx.assertTrue(Kits.delete(server, player.getUUID(), a), "shift the selected Kit's index");
+                if (mode == 0) ctx.assertTrue(KitDrafts.delete(server, player.getUUID(), a), "shift the selected Kit's index");
                 panel.clicked(slot, 1, ClickType.PICKUP, player);
                 ctx.assertTrue(player.containerMenu instanceof KitEraPage, "the stable list identity opens its era page");
                 var eras = (KitEraPage) player.containerMenu;
                 int eraSlot = GtFixtures.eraSlot(ctx, eras, "");
-                if (mode == 1) { ender.set(0, new ItemStack(Items.GOLD_INGOT, 8)); ctx.assertTrue(Kits.setEnder(server, player.getUUID(), b, ender), "change the visible Kit's ender section"); }
+                if (mode == 1) { ender.set(0, new ItemStack(Items.GOLD_INGOT, 8)); ctx.assertTrue(KitDrafts.setEnder(server, player.getUUID(), b, ender), "change the visible Kit's ender section"); }
                 if (mode == 2) server.getPlayerList().deop(entry);
                 eras.clicked(eraSlot, 1, ClickType.QUICK_MOVE, player);
                 if (mode == 1) {
@@ -483,7 +823,7 @@ public class KitBoundaryGameTests {
     private static int listSlot(net.minecraft.server.level.ServerPlayer player, int index) {
         var panel = (KitPanel) player.containerMenu;
         for (int page = 0; page < panel.pages(); page++) {
-            for (int slot = 0; slot < KitPanel.PER_PAGE; slot++) if (PanelFixtures.kitAt(panel, slot) == index) return slot;
+            for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) if (PanelFixtures.kitAt(panel, slot) == index) return slot;
             panel.clicked(KitPanel.NEXT, 0, ClickType.PICKUP, player);
         }
         throw new IllegalStateException("Kit must be visible in the list: " + index);

@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
@@ -85,8 +85,8 @@ final class OthersView {
             v.raising = f.raising;
             v.blocking = f.blocking;
             f.appearance(v);
-            v.inReach = BotInput.inReachSeen(p, e, io.github.noncontextual.playerecho.brain.core.Range.MELEE_REACH);
-            v.crosshair = v.inReach && BotInput.aimsAt(p, e);
+            v.inReach = Sight.inReachSeen(p, e, io.github.noncontextual.playerecho.brain.core.Range.MELEE_REACH);
+            v.crosshair = v.inReach && Sight.aimsAt(p, e);
             m.others.add(v);
             Snapshot.EnemyView mem = new Snapshot.EnemyView();
             mem.id = v.id;

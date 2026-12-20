@@ -6,6 +6,6 @@ public interface GtScope {
     void playerecho$radius(double blocks);
 
     static void pin(BotUnit unit, double blocks) {
-        ((GtScope) unit).playerecho$radius(blocks);
+        ((GtScope) (Object) unit.combatScope).playerecho$radius(blocks);
     }
 }

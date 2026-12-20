@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -103,9 +106,9 @@ public class DigCrowdGameTests {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < N; i++) {
             Vec3 at = new Vec3(53.5 + 1.5 * (i % 8), 10, 36.5 + 1.6 * (i / 8));
-            if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(at), 90f, NullArmy.Rank.SOLDIER, null, true))
-                throw SoldierGameTests.error(ctx, "NullArmy.spawn refused");
-            names.add(NullArmy.lastSpawned);
+            if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(at), 90f, TroopFixture.SOLDIER, null, true))
+                throw SoldierGameTests.error(ctx, "BotSpawning.spawn refused");
+            names.add(BotSpawning.lastSpawned);
         }
         Map<String, Vec3[]> hist = new HashMap<>();
         Map<String, Integer> still = new HashMap<>();
@@ -135,6 +138,7 @@ public class DigCrowdGameTests {
             }
             int t = (int) (ctx.getTick() - t0[0]);
             int arrived = 0, stuck = 0, inPocket = 0;
+            List<String> who = new ArrayList<>();
             for (String n : names) {
                 BotUnit u = NullArmy.units().get(n);
                 ServerPlayer p = u == null ? null : server.getPlayerList().getPlayer(u.id);
@@ -145,9 +149,17 @@ public class DigCrowdGameTests {
                 Vec3 old = h[t % STILL];
                 h[t % STILL] = rel;
                 if (inPocket(rel)) inPocket++;
-                if (old != null && old.distanceTo(rel) < 1 && underground(rel)) stuck++;
+                if (old != null && old.distanceTo(rel) < 1 && underground(rel)) {
+                    stuck++;
+                    var in = io.github.noncontextual.playerecho.input.BotInput.of(p);
+                    who.add(String.format(Locale.ROOT, "%s@(%.1f,%.1f,%.1f) nav[%s] move=%s:%d/%d refused=%s look=%s mining=%s", n, rel.x, rel.y, rel.z, u.nav().idleDebug(server.getTickCount()), in.moveBy, in.forward, in.strafe, in.walkRefused, in.lookBy, ((io.github.noncontextual.playerecho.mixin.ServerPlayerInteractionManagerAccessor) p.gameMode).fakesoldiers$mining()));
+                }
             }
-            if (stuck > maxStuck[0]) { maxStuck[0] = stuck; maxStuckAt[0] = t; }
+            if (stuck > maxStuck[0]) {
+                maxStuck[0] = stuck;
+                maxStuckAt[0] = t;
+                if (stuck > 3) SoldierGameTests.log("AC-RFA-DIG sealed=%s t=%d still %d: %s", sealed, t, stuck, String.join("; ", who));
+            }
             if (t % 100 == 0) {
                 SoldierGameTests.log("AC-RFA-DIG sealed=" + sealed + " t=%d arrived=%d/%d inPocket=%d stuck%d=%d maxStuck=%d@%d mined=%d", t, arrived, N, inPocket, STILL, stuck, maxStuck[0], maxStuckAt[0], stoneAtStart[0] - stone(ctx));
             }

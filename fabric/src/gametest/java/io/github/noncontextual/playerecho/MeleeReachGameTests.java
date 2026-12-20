@@ -1,7 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.dev.BenchStats;
 import io.github.noncontextual.playerecho.dev.TapeRecorder;
 import io.github.noncontextual.playerecho.brain.skill.melee.Footwork;
@@ -39,7 +41,7 @@ public class MeleeReachGameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String target = ungated ? "GtReachU" : "GtReachG";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, target, new Vec3(36.5, 1, 40.5), 90);
         ServerPlayer[] bot = {null};
         boolean[] ready = {false};
@@ -142,7 +144,7 @@ public class MeleeReachGameTests {
      * fight = 会还手（每 2 tick 看着兵、每 13 tick 空手打一下，前进 30 / 后退 20 tick 压过来；兵每 20 tick 回满血，免得转去回血）。
      * 出手距离按出手前一 tick 的几何（挨打那 tick 已带上击退）：眼→碰撞箱（原版触及口径）与中心水平距离（录像口径）。
      * 击退流的边缘口径同 inReach（design/v3_fixes_1105.md R4-10「边缘距离一律用 眼→碰撞箱（与 inReach 同口径）」）= 眼→兵的客户端画出来的碰撞箱
-     * （BotInput.seenBox，准星射线也打它）；服务端碰撞箱的距离只打日志：对手以走路速度迎面来时画出来的落后约 3 tick（0.65 格），原版准星打得到时服务端距离最多约 2.35。
+     * （Sight.seenBox，准星射线也打它）；服务端碰撞箱的距离只打日志：对手以走路速度迎面来时画出来的落后约 3 tick（0.65 格），原版准星打得到时服务端距离最多约 2.35。
      * 击退流：出手 眼→画出来的碰撞箱 p50 ∈ [edge − 0.15, 3.0]；冷却没到出手点（< 本兵 cooldownTarget）且在控距的 tick，同口径中位 ≥ edge。
      * 本组之外的打法偏好钉 0（style.knock / style.crit），走位跟打法走（S2b A35）。
      * 暴击流：出手中心水平距离 p50 ∈ AC-1b-11 出手带；起跳 ≥ 20 次时实际换边率与本兵 crit.sideSwitchP 差 ≤ 0.15。出手 ≥ 10 次
@@ -158,7 +160,7 @@ public class MeleeReachGameTests {
         boolean knock = Footwork.KNOCK.equals(style);
         String target = "GtEdge" + (knock ? "K" : "C") + tier + (fight ? "F" : "W");
         String group = (knock ? "knock" : "crit") + " t" + tier + (fight ? " fight" : " walk");
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] targetSpawned = {false};
         Footwork[] fw = {null};
@@ -222,7 +224,7 @@ public class MeleeReachGameTests {
                 if (age % 30 == 0) CritFixGameTests.command(ctx, "player " + target + " look at " + String.format(Locale.ROOT, "%.2f %.2f %.2f", p.getX(), p.getEyeY(), p.getZ()));
             }
             if (age % 20 == 0) t.setHealth(1024);
-            double eye = eyeToBox(p.getEyePosition(), BotInput.seenBox(p, t)), serverEye = eyeToBox(p.getEyePosition(), t.getBoundingBox()),
+            double eye = eyeToBox(p.getEyePosition(), Sight.seenBox(p, t)), serverEye = eyeToBox(p.getEyePosition(), t.getBoundingBox()),
                     center = Math.hypot(t.getX() - p.getX(), t.getZ() - p.getZ());
             if (t.hurtTime > lastHurt[0] && t.getLastHurtByMob() == p && style.equals(fw[0].style()) && !Double.isNaN(prev[0])) {
                 hitEye.add(prev[0]);
@@ -297,7 +299,7 @@ public class MeleeReachGameTests {
         GtFixtures.enemyTeam("gt_law", true);
         String target = edge ? "GtChaseE" : "GtChaseF", group = (edge ? "edge " : "flat ") + (io.github.noncontextual.playerecho.brain.skill.melee.ChaseUtility.enabled() ? "on" : "off");
         Vec3 botAt = new Vec3(30.5, PLAT + 1, 40.5), targetAt = new Vec3(34.5, PLAT + 1, 40.5);
-        SoldierGameTests.spawn(ctx, botAt, -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, botAt, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] targetSpawned = {false};
         long[] start = {-1};

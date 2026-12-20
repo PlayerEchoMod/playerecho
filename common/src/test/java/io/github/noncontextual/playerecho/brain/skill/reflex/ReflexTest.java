@@ -488,6 +488,72 @@ class ReflexTest {
         assertEquals(1, rng.calls);
     }
 
+    /**
+     * 常态换装被拒留下的时限不算到保命头上：t2 常态那笔被拒（时限 t8），t5 残血接管，t7 选中图腾格，t8 就按 F，
+     * 不再因继承的时限进 20 tick 冷却、图腾拿在主手不按 F
+     */
+    @Test
+    void emergencyTotemGetsItsOwnAttemptWindowAfterADeniedRoutineSwap() {
+        want(ItemIds.TOTEM);
+        rng.ints[1] = 2;
+        for (snap.tick = 0; snap.tick <= 8; snap.tick++) {
+            if (snap.tick == 5) snap.self.hp = 5;
+            List<Intent> sent = offhandTick();
+            if (snap.tick == 2) normRun.denied(only(sent));
+            if (snap.tick == 7) {
+                Intent sel = only(sent);
+                assertEquals(ItemIds.TOTEM, sel.get(Channel.HOTBAR));
+                assertTrue(sel.urgentHand);
+                snap.inv.selected = 3;
+            }
+            if (snap.tick == 8) {
+                Intent f = only(sent);
+                assertEquals(OffhandSwap.F, f.get(Channel.HOTBAR), "F right after the selection");
+                assertTrue(f.urgentHand);
+            }
+        }
+    }
+
+    /**
+     * 紧急资格只有一个：残血换图腾。满血空副手补图腾（REFLEX）不算紧急（不越过快捷栏持有、不占紧急窗口）；它被拒几 tick 后残血接管，
+     * 选中图腾格的下一 tick 就按 F
+     */
+    @Test
+    void aSecondEmergencyGetsAFullWindowAfterTheNeedPassed() {
+        var a = new EquipAttempt();
+        a.escalate();
+        a.start(0, true);
+        a.calm();
+        assertTrue(a.cooling(6), "the routine step still pays for the failed window");
+        a.escalate();
+        assertFalse(a.cooling(7), "low on health again: no leftover cooldown");
+    }
+
+    @Test
+    void refillDoesNotUseUpTheEmergencyWindow() {
+        want(ItemIds.TOTEM);
+        snap.inv.offhand = null;
+        Intent refill = null;
+        for (snap.tick = 0; snap.tick < 7; snap.tick++) {
+            for (Intent it : offhandTick()) {
+                refill = it;
+                assertEquals(Band.REFLEX, it.band());
+                assertFalse(it.urgentHand, "a full-HP refill is not urgent");
+                normRun.denied(it);
+            }
+        }
+        assertNotNull(refill, "the refill was tried and denied");
+        snap.self.hp = 5;
+        Intent sel = only(offhandTick());
+        assertEquals(ItemIds.TOTEM, sel.get(Channel.HOTBAR));
+        assertTrue(sel.urgentHand);
+        snap.inv.selected = 3;
+        snap.tick++;
+        Intent f = only(offhandTick());
+        assertEquals(OffhandSwap.F, f.get(Channel.HOTBAR), "F right after the selection");
+        assertTrue(f.urgentHand);
+    }
+
     /** R1126 H1：常态副手的换物第一次交就被更高档拒掉 → 丢掉、按反应分布重抽，不下一 tick 立刻再交 */
     @Test
     void deniedBaselineSwapRedrawsTheReaction() {

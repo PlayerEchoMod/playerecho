@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
@@ -51,7 +53,7 @@ public class CombatLoadGameTests {
         for (int i = 0; i < 50; i++) {
             double a = i * Math.PI * 2 / 50, r = 4 + (i % 3) * 1.5;
             SoldierGameTests.spawn(ctx, new Vec3(40.5 + Math.cos(a) * r, 1, 40.5 + Math.sin(a) * r), 0f,
-                    i % 5 == 0 ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, null);
+                    i % 5 == 0 ? TroopFixture.COMMANDER : TroopFixture.SOLDIER, null);
         }
         String[] law = new String[enemies];
         for (int i = 0; i < enemies; i++) {

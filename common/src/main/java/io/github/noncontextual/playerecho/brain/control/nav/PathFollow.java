@@ -412,6 +412,15 @@ public final class PathFollow {
         return d;
     }
 
+    /** 这一格还空着：放方块，按搭路的走法过去 */
+    private boolean bridgeAt(Drive d, Path.Step here, Path.Step next, int x, int y, int z) {
+        d.action = Action.BRIDGE;
+        d.sneak = true;
+        set(d, x, y, z);
+        run(d, here, next);
+        return true;
+    }
+
     /**
      * 下一步的搭路块已经放好、人还没走上去（倒退时刚点完那一 tick）：同一串里后面还有没放的块就接着按搭路动作做那一块，不切回逐步走路
      * （否则会转身朝下一个路点走，再转回来，块与块之间停顿，AC-BRIDGE-5）
@@ -426,11 +435,7 @@ public final class PathFollow {
             long e = b.edits()[0];
             int x = Moves.unpackX(e), y = Moves.unpackY(e), z = Moves.unpackZ(e);
             if (!Cell.floor(g.cell(x, y, z))) {
-                d.action = Action.BRIDGE;
-                d.sneak = true;
-                set(d, x, y, z);
-                run(d, here, next);
-                return true;
+                return bridgeAt(d, here, next, x, y, z);
             }
             a = b;
         }
@@ -506,11 +511,7 @@ public final class PathFollow {
                 long e = next.edits()[0];
                 int x = Moves.unpackX(e), y = Moves.unpackY(e), z = Moves.unpackZ(e);
                 if (!Cell.floor(g.cell(x, y, z))) {
-                    d.action = Action.BRIDGE;
-                    d.sneak = true;
-                    set(d, x, y, z);
-                    run(d, here, next);
-                    return true;
+                    return bridgeAt(d, here, next, x, y, z);
                 }
             }
             case STAIR -> {

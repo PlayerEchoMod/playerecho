@@ -34,6 +34,7 @@ dependencies {
 }
 
 sourceSets.test.java.srcDir 'src/testFixtures/java'
+sourceSets.test.resources.srcDir 'src/testFixtures/resources'
 
 test {
     workingDir rootProject.projectDir
@@ -43,10 +44,11 @@ test {
     // 架构/卫生/导出/命令守卫测试会读取仓库级文档、工具清单与 fabric GameTest，声明为输入避免 Gradle 误判 UP-TO-DATE 漏验（T6）
     inputs.files(
         rootProject.fileTree('fabric/src/gametest') { include '**/*.java', '**/*.json' },
-        rootProject.fileTree('docs') { include '**/*.md' },
+        rootProject.fileTree('docs') { include '**/*.md', 'protocols_public/**/*.json', 'protocols_public/**/*.py' },
         rootProject.fileTree('tools/gt') { include '*.txt' },
         rootProject.fileTree('tools/release') { include '**/*' },
-        rootProject.files('README.md', 'ARCHITECTURE.md', 'CONTRIBUTING.md', 'THIRD_PARTY.md', 'LICENSE').filter { it.exists() }
+        rootProject.fileTree('.github'),
+        rootProject.files('README.md', 'README.zh-CN.md', 'ARCHITECTURE.md', 'CONTRIBUTING.md', 'THIRD_PARTY.md', 'LICENSE', 'SECURITY.md').filter { it.exists() }
     ).withPropertyName('repoGuardInputs').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

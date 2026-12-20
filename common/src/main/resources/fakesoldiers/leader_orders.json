@@ -14,13 +14,13 @@
     { "id": "stand",  "label": "坚守原地", "icon": "minecraft:cobweb",
       "note": "就地站住、脚不动：只打站在原地够得着的（近战触及或远程），被推开就走回原地",
       "effects": { "anchor": "slotOrSelf",  "station": "stand",     "scan": "dynamic" } },
-    { "id": "hold",   "label": "驻扎",     "icon": "minecraft:lodestone", "params": ["pos"], 
+    { "id": "hold",   "label": "驻扎",     "icon": "minecraft:lodestone",
       "effects": { "anchor": "slotOrSelf",  "station": "formation", "scan": "dynamic" } },
     { "id": "follow", "label": "跟随我",   "icon": "minecraft:lead",
       "effects": { "anchor": "leader",      "station": "formation", "scan": "dynamic" } },
     { "id": "patrol", "label": "巡逻",     "icon": "minecraft:oak_fence",   "params": ["route"],
       "effects": { "anchor": "route",       "station": "formation", "scan": "dynamic" } },
-    { "id": "free",   "label": "自由活动", "icon": "minecraft:oak_sapling", "params": ["pos"], 
+    { "id": "free",   "label": "自由活动", "icon": "minecraft:oak_sapling",
       "effects": { "anchor": "pointOrSelf", "station": "wander",    "scan": "fixed" } }
   ]
 }

@@ -65,6 +65,7 @@ final class StrikeDevPage extends StrikePanel {
             }
             case JOIN_NOTICE -> msg = JoinNotice.toggle();
             case QUIET_JOIN -> msg = DevTools.toggleQuietJoin();
+            case QUIET_DEATH -> msg = DevTools.toggleQuietDeath();
             case LEADER -> {
                 LeaderNotify.actionBar(viewer, "只读");
                 return false;
@@ -88,9 +89,9 @@ final class StrikeDevPage extends StrikePanel {
     @Override
     void renderPage() {
         var diff = io.github.noncontextual.playerecho.brain.data.Difficulty.current();
-        put(slot(DEV_L, Control.DIFFICULTY), cell(StrikeDifficultyPage.diffIcons()[diff.ordinal()], "难度", ChatFormatting.GOLD).intro("只影响之后生成的 Bot"));
+        put(slot(DEV_L, Control.DIFFICULTY), cell(StrikeDifficultyPage.diffIcons()[diff.ordinal()], "难度", ChatFormatting.GOLD).intro(StrikeDifficultyPage.SCOPE));
         PanelCell repertoire = cell(Items.MACE, "打法", ChatFormatting.AQUA)
-                .intro("只影响之后生成的 NULL 指挥官与 _slicee").intro("独立于难度档位").intro(REPERTOIRE_WIP);
+                .intro("只影响之后生成的 NULL 指挥官与 _slicee").intro("与难度互不影响").intro(REPERTOIRE_WIP);
         repertoire.kv("点击切换到", Repertoire.next().label(), Tone.VALUE);
         for (var option : Repertoire.OPTIONS) repertoire.kv(option.label(), option.note(), Tone.VALUE);
         put(slot(DEV_L, Control.REPERTOIRE), repertoire);
@@ -114,19 +115,21 @@ final class StrikeDevPage extends StrikePanel {
         put(slot(DEV_L, Control.CREDITS), credits);
         boolean night = SpokeNight.on(), sound = DeathSound.on(), recall = DevTools.devAbility("totemRecall");
         put(slot(DEV_L, Control.SPOKE), devToggle(night ? Items.BLUE_STAINED_GLASS : Items.GRAY_STAINED_GLASS, "光效", night)
-                .kv("开", "晴朗午夜与深蓝夜空", Tone.VALUE).kv("关", "恢复原时间、天气与配色", Tone.VALUE).kv("范围", "全服", Tone.VALUE));
+                .kv("开", "固定晴朗午夜；深蓝夜空重进世界后生效", Tone.VALUE).kv("关", "恢复原时间与天气循环；配色重进世界后还原", Tone.VALUE).kv("范围", "全服", Tone.VALUE));
         put(slot(DEV_L, Control.SOUND), devToggle(Items.WITHER_SKELETON_SKULL, "死亡音效", sound).intro("玩家死亡时播凋灵生成声").kv("范围", "全服", Tone.VALUE));
         put(slot(DEV_L, Control.DEV_RECALL), devToggle(Items.TOTEM_OF_UNDYING, "Spoke 滞留图腾", recall).intro("原剧只有 JamatoP 时期有").kv("开", "Spoke 时期也有", Tone.VALUE));
         put(slot(DEV_L, Control.DEV_TOTEM), cell(Items.TOTEM_OF_UNDYING, Tokens.devName(null), ChatFormatting.AQUA)
                 .unavailable(Tokens.devProblem(viewer)).intro("领取指挥个人军队的图腾").about(PanelLore.tr("kit.single")));
-        put(slot(DEV_L, Control.EXPLOSION), cell(Items.TNT, "爆炸破坏", ChatFormatting.AQUA).intro("统一控制全服爆炸破坏地形与掉落物")
+        put(slot(DEV_L, Control.EXPLOSION), cell(Items.TNT, "爆炸破坏", ChatFormatting.AQUA).intro("本模组 TNT 矿车、TNT 轨道炮、凋零轨道炮的地形破坏与掉落物").intro("普通 TNT 与原版爆炸不受影响")
                 .kv(switchStat("TNT 矿车", ExplosionRules.tntTerrain)).kv(switchStat("TNT 轨道炮", ExplosionRules.orbitalTerrain))
                 .kv(switchStat("凋零轨道炮", ExplosionRules.cannonTerrain)).kv(switchStat("掉落物", ExplosionRules.drops)).kv("范围", "全服", Tone.VALUE));
         put(slot(DEV_L, Control.BOSS_BLOCKS), cell(Items.IRON_PICKAXE, "Boss 战 Bot 方块破坏", ChatFormatting.AQUA).intro("控制 Boss 战中 Boss 及其 Bot 的放置与挖掘权限")
                 .kv(switchStat("放置", BossBlockRule.PLACE.enabled)).kv(switchStat("挖掘", BossBlockRule.DIG.enabled)).kv("范围", "Boss 及其 Bot", Tone.VALUE));
-        put(slot(DEV_L, Control.JOIN_NOTICE), devToggle(Items.OAK_SIGN, "进入世界提示", JoinNotice.enabled).intro("每人每个版本第一次进世界时在聊天栏发一次").kv("范围", "全服", Tone.VALUE));
+        put(slot(DEV_L, Control.JOIN_NOTICE), devToggle(Items.OAK_SIGN, "进入世界提示", JoinNotice.enabled).intro("管理员每个版本第一次进世界时，聊天栏发两行入口提示").kv("范围", "管理员", Tone.VALUE));
         put(slot(DEV_L, Control.QUIET_JOIN), devToggle(Items.PLAYER_HEAD, "简化 Bot 进服提示", BotJoinLines.enabled)
-                .kv("开", "Bot 进服 / 退出不进聊天栏，召唤者动作栏显示生成进度", Tone.VALUE).kv("关", "恢复原版的加入 / 退出消息", Tone.VALUE).kv("范围", "本模组的 Bot", Tone.VALUE));
+                .kv("开", "Bot 进服、被解散退出不进聊天栏，召唤者动作栏显示生成进度", Tone.VALUE).kv("关", "恢复原版的加入 / 退出消息", Tone.VALUE).kv("范围", "本模组的 Bot", Tone.VALUE));
+        put(slot(DEV_L, Control.QUIET_DEATH), devToggle(Items.SKELETON_SKULL, "简化 Bot 阵亡退出提示", BotJoinLines.deathQuiet)
+                .kv("开", "Bot 阵亡、信物触发坠入虚空后的退出不进聊天栏", Tone.VALUE).kv("关", "恢复原版的退出消息", Tone.VALUE).kv("范围", "本模组的 Bot", Tone.VALUE));
         var team = viewer.getTeam();
         put(slot(DEV_L, Control.LEADER), cell(Items.NAME_TAG, "计分板队伍", ChatFormatting.GRAY).intro("查看你当前所在的计分板队伍")
                 .kv("队伍", team == null ? "无" : team.getName(), Tone.unset(team == null)));

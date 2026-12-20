@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho;
 
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.UnitCap;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -32,7 +32,7 @@ class UnitCapTest {
         assertEquals(222, UnitCap.get());
         UnitCap.load(JsonParser.parseString("{\"unitCap\":49}").getAsJsonObject());
         assertEquals(49, UnitCap.get());
-        assertEquals(NullArmy.MAX_UNITS, UnitCap.MAX);
+        assertEquals(BotSpawning.MAX_UNITS, UnitCap.MAX);
         UnitCap.load(new JsonObject());
     }
 }

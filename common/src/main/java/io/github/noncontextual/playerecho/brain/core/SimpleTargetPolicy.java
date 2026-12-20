@@ -43,10 +43,6 @@ public final class SimpleTargetPolicy {
         public void reset(){target=-1;}
     }
     public final AirHold airHold=new AirHold();
-    public int selectNearest(long tick,IntSupplier explicit,IntPredicate retained,Supplier<Choice> acquisition) {
-        Choice choice=chooseNearest(explicit,()->current>=0&&retained.test(current)?current:-1,acquisition);
-        return commit(tick,choice,null);
-    }
     /** A hunt lock belongs only to the last committed explicit selection. */
     public boolean hunt(int id, boolean fresh, boolean allowed, java.util.function.BooleanSupplier lost) {
         return allowed && (fresh || source == Source.EXPLICIT && id == current && !lost.getAsBoolean());

@@ -15,7 +15,7 @@ class UnderscoreHomeRadiusTest {
             var role=UnitDraw.unit(registry,"commander",Rng.seeded(seed),seed).profile();
             var ordinary=UnitDraw.unit(registry,"commander",Rng.seeded(seed),seed).profile();
             double originalHome=BotUnit.home(ordinary).radius();
-            io.github.noncontextual.playerecho.kits.Kits.cardHabits(SquadPersons.UNDERSCORE.kit()).forEach((key,value)->role.override(key,((Number) value).doubleValue()));
+            io.github.noncontextual.playerecho.army.PresetCatalog.styles().get("preset:person:underscore").habits().forEach((key,value)->role.override(key,((Number) value).doubleValue()));
             assertEquals(2.5,BotUnit.home(role).radius());
             assertEquals(originalHome,BotUnit.home(ordinary).radius(),"another commander keeps its existing draw");
             assertEquals(ordinary.num("regroup.followRadius",Double.NaN),role.num("regroup.followRadius",Double.NaN));
@@ -23,7 +23,7 @@ class UnderscoreHomeRadiusTest {
             assertEquals(ordinary.habitTree().get("tier"),role.habitTree().get("tier"));
             assertEquals(0,role.num("invisibility.renew",Double.NaN));
         }
-        assertTrue(SquadPersons.UNDERSCORE.nullSkin());
-        assertFalse(SquadPersons.UNDERSCORE.placement().standalone(),"the named army character is not the standalone fighter role");
+        assertTrue(SquadPersons.byId("underscore").spec().nullSkin());
+        assertFalse(SquadPersons.byId("underscore").spec().placement().standalone(),"the named army character is not the standalone fighter role");
     }
 }

@@ -5,6 +5,8 @@ import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.NullCrew;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
@@ -12,7 +14,7 @@ import io.github.noncontextual.playerecho.army.SquadScope;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.platform.CommandResult;
 import io.github.noncontextual.playerecho.access.Perm;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
@@ -227,15 +229,15 @@ public final class SquadPanel extends PanelMenu {
         java.util.Set<Integer> selected = u.owned ? java.util.stream.IntStream.range(0, Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()) : u.squads;
         if (TotemRecallPanel.picking(u)) return u.squads.stream().anyMatch(n -> !Squad.wraithPool(army().faction, n)) ? null : "所选编队不适用";
         if (u.pending.kind().equals("returnstage")) return stageReturnCount(u, selected) == 0 ? "所选编队没有已出兵的 Bot" : null;
-        if (u.pending.kind().equals("withdraw")) return NullArmy.selectedForWithdrawal(army(), selected).isEmpty() ? "所选编队没有可遣散的 Bot" : null;
-        if (u.pending.kind().equals("gate") || u.pending.kind().equals("stealth")) return NullArmy.stagedIn(army(), selected).isEmpty() ? "所选编队没有待命 Bot" : null;
+        if (u.pending.kind().equals("withdraw")) return Dismissal.selectedForWithdrawal(army(), selected).isEmpty() ? "所选编队没有可遣散的 Bot" : null;
+        if (u.pending.kind().equals("gate") || u.pending.kind().equals("stealth")) return StagedBots.stagedIn(army(), selected).isEmpty() ? "所选编队没有待命 Bot" : null;
         return null;
     }
 
     private int stageReturnCount(Ui u, Set<Integer> selected) {
         var server = viewer.level().getServer();
-        if (!u.owned) return NullArmy.selectedForStageReturn(server, army(), selected).size();
-        return StrikePanel.armies(viewer).stream().mapToInt(a -> NullArmy.selectedForStageReturn(server, a, selected).size()).sum();
+        if (!u.owned) return Dismissal.selectedForStageReturn(server, army(), selected).size();
+        return StrikePanel.armies(viewer).stream().mapToInt(a -> Dismissal.selectedForStageReturn(server, a, selected).size()).sum();
     }
 
     /** 自由建队页确认格做不了的原因；能建为 null */
@@ -437,7 +439,7 @@ public final class SquadPanel extends PanelMenu {
             case "withdraw" -> {
                 send(new LeaderDispatcher.Action(fs[0], "withdraw", List.of(), fs[1]));
                 // 「全部」= 身上每支军队的全部（panel_tidy_1115）
-                for (String f : StrikePanel.alsoAll(viewer, u.owned ? SquadScope.ALL : SquadScope.NONE))
+                for (String f : BlockPreferencePage.alsoAll(viewer, u.owned ? SquadScope.ALL : SquadScope.NONE))
                     LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(viewer), new LeaderDispatcher.Action(f, "withdraw", List.of(), "all"));
                 StrikePanel.openView(viewer, StrikePanel.View.MAIN);
             }
@@ -446,7 +448,7 @@ public final class SquadPanel extends PanelMenu {
             case "stealth" -> StealthPanel.prepare(viewer, u.owned ? java.util.stream.IntStream.range(0, Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()) : new java.util.HashSet<>(u.squads));
             default -> {
                 viewer.closeContainer();
-                LeaderClick.beginPick(viewer, pd.kind(), pd.order(), fs[0], fs[1], label, StrikePanel.alsoAll(viewer, u.owned ? SquadScope.ALL : SquadScope.NONE));
+                LeaderClick.beginPick(viewer, pd.kind(), pd.order(), fs[0], fs[1], label, BlockPreferencePage.alsoAll(viewer, u.owned ? SquadScope.ALL : SquadScope.NONE));
             }
         }
         return true;
@@ -545,7 +547,7 @@ public final class SquadPanel extends PanelMenu {
     }
     /** 模板位校验也用于合并，每次成功分配后重读 roster，避免同一批成员挤进最后一个空位。 */
     public static String moveReason(Squad sq, SquadTemplates.Roster r, String name) {
-        var seat = NullArmy.placement(name);
+        var seat = StagedBots.placement(name);
         return seat == null ? "成员已离场" : moveReason(sq, r, seat);
     }
     public static String moveReason(Squad sq, SquadTemplates.Roster r, io.github.noncontextual.playerecho.unit.Placement seat) {
@@ -717,21 +719,21 @@ public final class SquadPanel extends PanelMenu {
                     .left("确认并返回首领面板").build();
         }
         if (u.pending.kind().equals("withdraw")) {
-            int count = NullArmy.selectedForWithdrawal(army(), selected).size();
+            int count = Dismissal.selectedForWithdrawal(army(), selected).size();
             if (count == 0) return picked(StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, PanelFlow.withdraw(0), ChatFormatting.GRAY).unavailable(confirmProblem(u)), u).build();
             return picked(StrikePanel.cell(Items.OAK_DOOR, PanelFlow.withdraw(count), ChatFormatting.YELLOW).intro("所选 Bot 退出游戏，保留模板").left("遣散并回到首领面板"), u).build();
         }
         if (u.pending.kind().equals("gate")) {
-            var staged = NullArmy.stagedIn(army(), selected);
+            var staged = StagedBots.stagedIn(army(), selected);
             if (staged.isEmpty()) return picked(StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, PanelFlow.deploy(0), ChatFormatting.GRAY).unavailable(confirmProblem(u)), u).build();
             return picked(StrikePanel.cell(Items.NETHERITE_SWORD, PanelFlow.deploy(staged.size()), ChatFormatting.GREEN)
                     .intro("只送所选编队的待命 Bot").intro("没选的编队留在末地待命").left("出兵并回到首领面板"), u).build();
         }
         if (u.pending.kind().equals("stealth")) {
-            var staged = NullArmy.stagedIn(army(), selected);
+            var staged = StagedBots.stagedIn(army(), selected);
             if (staged.isEmpty()) return picked(StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, PanelFlow.assign(0), ChatFormatting.GRAY).unavailable(confirmProblem(u)), u).build();
             int pending = (int) staged.stream().filter(name -> !NullArmy.units().containsKey(name)).count();
-            int deployed = Math.max(0, NullArmy.selectedForWithdrawal(army(), selected).size() - staged.size());
+            int deployed = Math.max(0, Dismissal.selectedForWithdrawal(army(), selected).size() - staged.size());
             return picked(StrikePanel.cell(Items.GOAT_HORN, PanelFlow.assign(staged.size()), ChatFormatting.GREEN)
                     .kv("尚待上线", pending + " 名", PanelCell.Tone.count(pending)).kv("忽略已出兵", deployed + " 名", PanelCell.Tone.count(deployed))
                     .intro("不包含后来补入的 Bot").left("分配并回到首领面板"), u).build();
@@ -751,7 +753,7 @@ public final class SquadPanel extends PanelMenu {
             return StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, PanelFlow.BIND, ChatFormatting.DARK_GRAY).unavailable(confirmProblem(u))
                     .kv("当前", "未选编队或队员", PanelCell.Tone.PLAIN).build();
         Set<Integer> selected = u.owned ? java.util.stream.IntStream.range(0, Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()) : u.squads;
-        int staged = u.squads.isEmpty() ? 0 : NullArmy.stagedIn(army(), selected).size();
+        int staged = u.squads.isEmpty() ? 0 : StagedBots.stagedIn(army(), selected).size();
         PanelCell.Line line = pearlLine(u.squads.isEmpty() ? null : u.owned ? "旗下全部编队" : LeaderDispatcher.groupLabel(u.faction, selector(u)[1], squadsOf(u)), staged, u.crew.size());
         return StrikePanel.cell(Items.FISHING_ROD, PanelFlow.BIND, ChatFormatting.GREEN).left("绑定并回到首领面板")
                 .rows(List.of(line)).intro("发射时取所选编队当刻的待命 Bot").build();
@@ -765,7 +767,7 @@ public final class SquadPanel extends PanelMenu {
     private ItemStack crewCell(NullCrew.Entry e, boolean on) {
         if (e.online() == null)
             return StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, e.name(), ChatFormatting.DARK_GRAY).unavailable(CREW_OFFLINE).kv("分类", "队员", PanelCell.Tone.VALUE).build();
-        PanelCell cell = PanelHeads.cell(Kits.playerHead(e.online()), PanelHeads.name(e.online()), on, ChatFormatting.YELLOW)
+        PanelCell cell = PanelHeads.cell(KitIcons.playerHead(e.online()), PanelHeads.name(e.online()), on, ChatFormatting.YELLOW)
                 .left(on ? "取消选中" : "选中").kv("分类", "队员", PanelCell.Tone.VALUE);
         if (WorldScope.same(e.online(), viewer)) {
             long d = Math.round(e.online().distanceTo(viewer));
@@ -785,7 +787,7 @@ public final class SquadPanel extends PanelMenu {
             ItemStack head = e.online() == null
                     ? StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, e.name(), ChatFormatting.DARK_GRAY)
                     .kv("登记", reg, PanelCell.Tone.VALUE).kv("在线状态", "离线", PanelCell.Tone.VALUE).left(act).build()
-                    : PanelHeads.cell(Kits.playerHead(e.online()), PanelHeads.name(e.online()), false, registered ? ChatFormatting.YELLOW : ChatFormatting.WHITE)
+                    : PanelHeads.cell(KitIcons.playerHead(e.online()), PanelHeads.name(e.online()), false, registered ? ChatFormatting.YELLOW : ChatFormatting.WHITE)
                     .left(act).kv("登记", reg, PanelCell.Tone.VALUE).kv("在线状态", "在线", PanelCell.Tone.VALUE).build();
             inv.setItem(i, head);
             crewAt[i] = e.id();
@@ -810,7 +812,8 @@ public final class SquadPanel extends PanelMenu {
     }
     private static int rankOrder(String name) {
         BotUnit u = NullArmy.units().get(name);
-        return u == null || !u.spec.placement().troop() ? NullArmy.Rank.MAX : u.rank.ordinal();
+        int i = u == null || !u.spec.placement().troop() ? -1 : Squad.families(u.faction()).indexOf(Squad.family(u.spec.bot()));
+        return i < 0 ? Squad.MAX_POOLS : i;
     }
     private void renderHeads() {
         Ui u = ui(viewer);
@@ -825,17 +828,20 @@ public final class SquadPanel extends PanelMenu {
         for (Map.Entry<String, ServerPlayer> e : all) {
             String key = e.getKey(); ServerPlayer p = e.getValue(); BotUnit unit = NullArmy.units().get(key);
             boolean on = view == View.NORMAL && u.picked.contains(key);
-            PanelCell cell = PanelHeads.cell(Kits.playerHead(p), PanelHeads.name(p), on, ChatFormatting.YELLOW)
+            PanelCell cell = PanelHeads.cell(KitIcons.playerHead(p), PanelHeads.name(p), on, ChatFormatting.YELLOW)
                     .left(view == View.NORMAL ? on ? "取消选中" : "选中" : "换队");
             String kit = unit == null ? null : unit.equipment.kit(p);
             if (unit == null || !unit.spec.placement().troop()) {
                 cell.kv("分类", unit != null && unit.spec.placement().auxiliary() ? "外援" : "人物", PanelCell.Tone.VALUE);
             }
-            else cell.kv("兵种", unit.rank.label, PanelCell.Tone.VALUE);
+            else cell.kv("兵种", Squad.familyLabel(Squad.family(unit.spec.bot())), PanelCell.Tone.VALUE);
             if (unit != null && Perm.op(viewer)) {
                 cell.kv("Kit", kit, PanelCell.Tone.VALUE);
-                String tier = LeaderClick.num(unit.habits.profile().num("tier.base", 1));
-                cell.kv("技能档位", tier, PanelCell.Tone.ofValue(tier));
+                double base = unit.habits.profile().num("tier.base", 1), lv = io.github.noncontextual.playerecho.army.Proficiencies.levelOf(base);
+                // unit tier 能把内部值钉到 0–3 任意处；超出等级 1–5 的照实写内部值，不编一个等级 7 出来
+                String level = lv == 0 || lv >= io.github.noncontextual.playerecho.army.Proficiencies.MIN_LEVEL && lv <= io.github.noncontextual.playerecho.army.Proficiencies.MAX_LEVEL
+                        ? io.github.noncontextual.playerecho.army.Proficiencies.label(lv) : "内部值 " + LeaderClick.num(base) + "（超出 T" + io.github.noncontextual.playerecho.army.Proficiencies.MIN_LEVEL + "–T" + io.github.noncontextual.playerecho.army.Proficiencies.MAX_LEVEL + "，调试钉的）";
+                cell.kv("熟练度等级", level, PanelCell.Tone.ofValue(level));
             }
             cell.kv("血量", LeaderClick.num(p.getHealth()) + "/" + LeaderClick.num(p.getMaxHealth()), PanelCell.Tone.VALUE);
             int squad = army().squadOf(key);
@@ -856,9 +862,9 @@ public final class SquadPanel extends PanelMenu {
         if (view == View.MEMBERS && sq.template != null) {
             SquadTemplates.Roster r = SquadOps.roster(army());
             for (var vacancy : SquadTemplates.vacancies(sq, r)) {
-                var rank = io.github.noncontextual.playerecho.army.Positions.rank(army().faction, vacancy.row());
+                String rank = vacancy.row().aux() == null ? Squad.familyLabel(Squad.family(vacancy.row().bot())) : null;
                 if (rank != null) {
-                    stacks.add(StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, "缺 " + rank.label, ChatFormatting.GRAY).kv("补兵", "从" + rank.label + "池调入", PanelCell.Tone.VALUE)
+                    stacks.add(StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, "缺 " + rank, ChatFormatting.GRAY).kv("补兵", "从" + rank + "池调入", PanelCell.Tone.VALUE)
                             .kv("池里没有", "去生成界面补兵", PanelCell.Tone.VALUE).left("从未编队池调入").build()); names.add(null); gaps.add(true);
                     continue;
                 }
@@ -892,7 +898,7 @@ public final class SquadPanel extends PanelMenu {
                         .kv("经验费用", "无", PanelCell.Tone.PLAIN).left("打开铁砧").build());
             }
             if (sq.template != null) {
-                inv.setItem(VIEW_TPL, StrikeTemplatePage.templateKv(StrikePanel.cell(Items.FILLED_MAP, "看模板", ChatFormatting.AQUA).intro("仅查看"), army().faction, new SquadTemplates.Template(sq.template.tpl().name(), SquadTemplates.effective(sq, army().era())), 1, 1, false).build());
+                inv.setItem(VIEW_TPL, StrikeTemplatePage.templateKv(StrikePanel.cell(Items.FILLED_MAP, "看模板", ChatFormatting.AQUA).intro("仅查看"), army().faction, new SquadTemplates.Template(sq.template.tpl().name(), SquadTemplates.effective(sq)), 1, 1, false).build());
             }
         }
     }
@@ -964,7 +970,7 @@ public final class SquadPanel extends PanelMenu {
         Squad.Pool pool = Squad.pools(army.faction).get(k);
         int pl = pool.no();
         ItemStack head = namedPoolHead(army, pl);
-        ItemStack icon = off ? new ItemStack(Items.GRAY_STAINED_GLASS_PANE) : Kits.unitIcon(server, pool.rank() == null ? null : pool.rank().key, army.era());
+        ItemStack icon = off ? new ItemStack(Items.GRAY_STAINED_GLASS_PANE) : io.github.noncontextual.playerecho.army.PresetCatalog.unitIcon(server, pool.family() == null ? null : new io.github.noncontextual.playerecho.army.Roster(army.faction, army.preset(), true).bot(pool.family()));
         PanelCell c = head != null ? headCard(head, namedPoolTitle(pl), selected, off ? ChatFormatting.DARK_GRAY : ChatFormatting.WHITE)
                 : StrikePanel.cell(icon, prefix + pool.name(), selected ? ChatFormatting.GREEN : off ? ChatFormatting.DARK_GRAY : ChatFormatting.WHITE).glint(selected);
         return lore(c, army, r, army.squads[pl]);

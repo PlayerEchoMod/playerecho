@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.Brain;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
@@ -58,7 +58,7 @@ final class DecisionTape {
     }
 
     private void record(Brain b, long draws) {
-        if (!(b.host() instanceof SoldierHost.Soldier s)) return;
+        if (!(b.host() instanceof Soldier s)) return;
         BotUnit u = s.unit();
         ServerPlayer p = server.getPlayerList().getPlayer(u.id);
         if (p == null) return;

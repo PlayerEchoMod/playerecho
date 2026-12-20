@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import static io.github.noncontextual.playerecho.ui.GtDev.tr;
 
 import io.github.noncontextual.playerecho.ui.TerrainPanel;
@@ -29,6 +31,8 @@ import io.github.noncontextual.playerecho.ui.SquadOrders;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StanceFlow;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.BlockPreferencePage;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.ui.UxOps;
 import io.github.noncontextual.playerecho.ui.UxSettings;
 import io.github.noncontextual.playerecho.army.ArmyKits;
@@ -37,9 +41,11 @@ import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
@@ -55,6 +61,10 @@ import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.kits.KitFamilies;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
+import io.github.noncontextual.playerecho.kits.KitPacks;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.world.TargetKind;
 import io.github.noncontextual.playerecho.world.MsptGuard;
 import io.github.noncontextual.playerecho.world.SkinBundle;
@@ -106,7 +116,7 @@ public class PanelGameTests {
             done[0] = true;
             try {
                 p.getInventory().clearContent();
-                ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", Kits.LEADER) == null, "claim NULL and equip the leader");
+                ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", "person:SpokeIsHere.null_leader") == null, "claim NULL and equip the leader");
                 ItemStack totem = p.getOffhandItem().copy();
                 ctx.assertTrue(ArmyFixtures.isValid(totem), "the explicitly claimed NULL token goes in the off hand");
                 p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
@@ -140,13 +150,15 @@ public class PanelGameTests {
     }
 
     /**
-     * 移动命令（stance_v3 §7、§10；作者 11-08 晚单选）：主面板 → 移动命令页 → 点 order（跟随 = 跟谁页点「首领」）= 直接进选编队页；停在选编队页。
+     * 移动命令（stance_v3 §7、§10；作者 11-08 晚单选）：主面板 → 点 order（区域 = 再选半径，跟随 = 跟谁页点「首领」）= 进选编队页；停在选编队页。
      * 坚守原地 / 跟随在选编队页「应用到编队」直接下令；驻扎 / 自由活动 / 巡逻是「下一步：在世界中…」（关界面进选点）
      */
     static void movePicker(ServerPlayer p, String order) {
         onMain(p);
         p.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.MAIN, PanelFixtures.movementControl(order)), 0, ClickType.PICKUP, p);
-        if (order.equals(UnitOrders.FOLLOW) && p.containerMenu instanceof LeaderChoices who) who.clicked(0, 0, ClickType.PICKUP, p);
+        int area = PanelFixtures.areaChoice(order);
+        if (area >= 0 && p.containerMenu instanceof LeaderChoices radius) radius.clicked(radius.slot(area), 0, ClickType.PICKUP, p);
+        if (order.equals(UnitOrders.FOLLOW) && p.containerMenu instanceof LeaderChoices who) who.clicked(who.slot(0), 0, ClickType.PICKUP, p);
     }
 
     /** 移动命令给名下全部编队（movePicker + 全选 + 最后一格） */
@@ -161,7 +173,7 @@ public class PanelGameTests {
         p.containerMenu.clicked(StrikePanel.STANCE_CELL, 0, ClickType.PICKUP, p);
         int i = LeaderOrderSpec.get().stances.indexOf(LeaderOrderSpec.get().stance(stance));
         if (i < 0) throw new IllegalArgumentException("no stance " + stance);
-        p.containerMenu.clicked(i, 0, ClickType.PICKUP, p);
+        p.containerMenu.clicked(GtFixtures.choice(p, i), 0, ClickType.PICKUP, p);
     }
 
     /** 交战姿态给名下全部编队；「应用到编队」后回主面板 */
@@ -176,7 +188,7 @@ public class PanelGameTests {
         ctx.assertTrue(p.containerMenu instanceof SquadPanel, "assign screen did not open: " + p.containerMenu);
         p.containerMenu.clicked(SquadPanel.TPL_MGR, LEFT, ClickType.PICKUP, p);
         ctx.assertTrue(p.containerMenu instanceof LeaderChoices, "template list did not open");
-        p.containerMenu.clicked(0, LEFT, ClickType.PICKUP, p);
+        p.containerMenu.clicked(GtFixtures.choice(p, 0), LEFT, ClickType.PICKUP, p);
         return GtFixtures.panel(ctx, p);
     }
 
@@ -216,7 +228,7 @@ public class PanelGameTests {
         ctx.assertTrue(player.containerMenu instanceof LeaderChoices, "choice menu missing for " + control);
         LeaderChoices sub = (LeaderChoices) player.containerMenu;
         ctx.assertTrue(sub.getSlot(sub.confirmSlot()).getItem().is(net.minecraft.world.item.Items.BLACK_STAINED_GLASS_PANE), "single-choice sub-property page has no confirm cell");
-        sub.clicked(index, LEFT, ClickType.PICKUP, player);
+        sub.clicked(sub.slot(index), LEFT, ClickType.PICKUP, player);
         return GtFixtures.panel(ctx, player);
     }
 
@@ -319,7 +331,7 @@ public class PanelGameTests {
                 h.clicked(preset,RIGHT,ClickType.PICKUP,p);
                 h.clicked(countSlot,RIGHT,ClickType.PICKUP,p);
                 h.clicked(preset,LEFT,ClickType.PICKUP,p);
-                ctx.assertTrue(StrikePanel.draftSettings(p).gates==3 && s.gates==1 && NullStrike.job==null
+                ctx.assertTrue(StrikeDrafts.draftSettings(p).gates==3 && s.gates==1 && NullStrike.job==null
                         && h.getSlot(preset).getItem().getHoverName().getString().equals("✔ 预设 1"),
                         "left click loaded the overwritten preset into the draft alone");
                 ItemStack saved=h.getSlot(preset).getItem();
@@ -366,27 +378,27 @@ public class PanelGameTests {
             var h = GtFixtures.click(ctx, p, StrikePanel.Control.GATE, LEFT);
             ctx.assertTrue(h.view() == StrikePanel.View.PORTAL, "地狱门 opens its page, open " + h.view());
             h = GtFixtures.click(ctx, p, StrikePanel.Control.GATES, LEFT);
-            ctx.assertTrue(StrikePanel.draftSettings(p).gates == 21 && settings.gates == 20, "increment gate count in the draft only");
+            ctx.assertTrue(StrikeDrafts.draftSettings(p).gates == 21 && settings.gates == 20, "increment gate count in the draft only");
             ctx.assertTrue(LoreAsserts.text(at(h, StrikePanel.Control.GATES)).contains("当前：20 座 → 21 座"), "draft change shown: " + LoreAsserts.dump(at(h, StrikePanel.Control.GATES)));
             h = GtFixtures.click(ctx, p, StrikePanel.Control.GATES, RIGHT);
-            ctx.assertTrue(StrikePanel.draftSettings(p).gates == 20, "decrement gate count");
+            ctx.assertTrue(StrikeDrafts.draftSettings(p).gates == 20, "decrement gate count");
             h = GtFixtures.click(ctx, p, PanelFixtures.slot(StrikePanel.View.PORTAL, StrikePanel.Control.GATES), LEFT, true);
-            ctx.assertTrue(StrikePanel.draftSettings(p).gates == 30, "shift = ±10 on count cells (守则 2), got " + StrikePanel.draftSettings(p).gates);
+            ctx.assertTrue(StrikeDrafts.draftSettings(p).gates == 30, "shift = ±10 on count cells (守则 2), got " + StrikeDrafts.draftSettings(p).gates);
             h = choose(ctx, p, StrikePanel.Control.SHAPE, 1);
-            ctx.assertTrue(h.view() == StrikePanel.View.PORTAL && StrikePanel.draftSettings(p).shape == 1, "shape picker sets the draft and returns to the 地狱门 page");
+            ctx.assertTrue(h.view() == StrikePanel.View.PORTAL && StrikeDrafts.draftSettings(p).shape == 1, "shape picker sets the draft and returns to the 地狱门 page");
             h = choose(ctx, p, StrikePanel.Control.CENTRE, 1);
-            ctx.assertTrue(StrikePanel.draftSettings(p).kind == TargetKind.CROSSHAIR, "crosshair centre selection");
+            ctx.assertTrue(StrikeDrafts.draftSettings(p).kind == TargetKind.CROSSHAIR, "crosshair centre selection");
             h = choose(ctx, p, StrikePanel.Control.CENTRE, 0);
-            ctx.assertTrue(StrikePanel.draftSettings(p).kind == TargetKind.SELF, "self centre selection");
+            ctx.assertTrue(StrikeDrafts.draftSettings(p).kind == TargetKind.SELF, "self centre selection");
             ctx.assertTrue(settings.gates == 20 && settings.shape == shape0 && settings.kind == kind0 && NullStrike.job == null, "nothing happens before 确认");
             h = GtFixtures.click(ctx, p, StrikePanel.Control.BACK, LEFT);
             ctx.assertTrue(h.view() == StrikePanel.View.MAIN && settings.gates == 20, "back discards the draft");
             h = GtFixtures.click(ctx, p, StrikePanel.Control.STAGE, RIGHT);
-            int count = settings.count(NullArmy.Rank.SOLDIER);
+            int count = settings.count(TroopFixture.SOLDIER.bot);
             h = GtFixtures.click(ctx, p, StrikePanel.Control.SOLDIERS, LEFT);
-            ctx.assertTrue(StrikePanel.draftSettings(p).count(NullArmy.Rank.SOLDIER) == count + 1 && settings.count(NullArmy.Rank.SOLDIER) == count, "increment soldiers in the draft");
+            ctx.assertTrue(StrikeDrafts.draftSettings(p).count(TroopFixture.SOLDIER.bot) == count + 1 && settings.count(TroopFixture.SOLDIER.bot) == count, "increment soldiers in the draft");
             h = GtFixtures.click(ctx, p, StrikePanel.Control.SOLDIERS, RIGHT);
-            ctx.assertTrue(StrikePanel.draftSettings(p).count(NullArmy.Rank.SOLDIER) == count, "decrement soldiers");
+            ctx.assertTrue(StrikeDrafts.draftSettings(p).count(TroopFixture.SOLDIER.bot) == count, "decrement soldiers");
             GtFixtures.click(ctx, p, StrikePanel.Control.BACK, LEFT);
             h = GtFixtures.click(ctx, p, StrikePanel.Control.DEPLOY, RIGHT);
             ctx.assertTrue(h.view() == StrikePanel.View.DEPLOYMENT, "出兵 opens its page");
@@ -396,7 +408,7 @@ public class PanelGameTests {
                 StrikePanel.open(p);
                 p.containerMenu.clicked(StrikePanel.ENGAGE_CELL, LEFT, ClickType.PICKUP, p);
                 ctx.assertTrue(p.containerMenu instanceof LeaderChoices, "交战设置 did not open");
-                p.containerMenu.clicked(0, LEFT, ClickType.PICKUP, p);
+                p.containerMenu.clicked(GtFixtures.choice(p, 0), LEFT, ClickType.PICKUP, p);
                 int slot = -1;
                 // 守则 16
                 for (int i = 0; i < 45; i++) if (name(p.containerMenu.getSlot(i).getItem()).equals("gt_ui_red")) slot = i;
@@ -446,7 +458,7 @@ public class PanelGameTests {
         List<String> crowd = new ArrayList<>();
         long[] start = {-1};
         int[] phase = {0};
-        int per = PanelClick.LIST;
+        int per = PanelClick.GRID;
         ctx.failIfEver(() -> {
             ServerPlayer p = server.getPlayerList().getPlayerByName(lead);
             if (p == null || p.tickCount < 2) return;
@@ -455,7 +467,7 @@ public class PanelGameTests {
             try {
                 if (phase[0] == 0) {
                     p.getInventory().clearContent();
-                    ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", Kits.LEADER) == null, "claim NULL and equip the leader");
+                    ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", "person:SpokeIsHere.null_leader") == null, "claim NULL and equip the leader");
                     ItemStack totem = p.getOffhandItem().copy();
                     p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
                     p.setItemInHand(InteractionHand.MAIN_HAND, totem);
@@ -491,7 +503,7 @@ public class PanelGameTests {
                     LeaderChoices h = openPrimary(ctx, p);
                     ctx.assertTrue(n >= per && pages >= 2, "AC-UI-3: " + n + " other-team players, pages " + pages);
                     for (int i = 0; i < per; i++)
-                        ctx.assertTrue(name(h.getSlot(i).getItem()).equals(nameOf(server, order.get(i))), "AC-UI-3: page 1 head " + i + " out of order: " + name(h.getSlot(i).getItem()));
+                        ctx.assertTrue(name(h.getSlot(h.slot(i)).getItem()).equals(nameOf(server, order.get(i))), "AC-UI-3: page 1 head " + i + " out of order: " + name(h.getSlot(h.slot(i)).getItem()));
                     ctx.assertTrue(h.footerSlot(0) == 46 && name(h.getSlot(46).getItem()).endsWith("清空"), "AC-UI-3: while paging 清空 stays at 46");
                     ctx.assertTrue(name(h.getSlot(PanelClick.PAGE).getItem()).equals(PanelClick.pageLabel(0, pages).getString()), "AC-UI-3: multi-page label");
                     ctx.assertTrue(LoreAsserts.text(h.getSlot(PanelClick.NEXT).getItem()).contains(PanelClick.pageLabel(0, pages).getString()), "AC-UI-3: page label " + LoreAsserts.dump(h.getSlot(PanelClick.NEXT).getItem()));
@@ -503,7 +515,7 @@ public class PanelGameTests {
                     h.clicked(PanelClick.NEXT, LEFT, ClickType.PICKUP, p);
                     int last = cells - per * (pages - 1), shown = 0;
                     for (int i = 0; i < per; i++) {
-                        ItemStack s = h.getSlot(i).getItem();
+                        ItemStack s = h.getSlot(h.slot(i)).getItem();
                         if (!s.is(net.minecraft.world.item.Items.BLACK_STAINED_GLASS_PANE)) shown++;
                         if (i < last) ctx.assertTrue(name(s).equals(nameOf(server, order.get(per * (pages - 1) + i))), "AC-UI-3: last page head " + i + " out of order: " + name(s));
                     }
@@ -514,16 +526,16 @@ public class PanelGameTests {
                     GtEvents.logging = true;
                     GtEvents.LOG.clear();
                     // 头像多选只打勾（留在本页、当场画「✔」），「下一步：选编队」进选编队页；应用到编队才发命令
-                    h.clicked(last - 1, LEFT, ClickType.PICKUP, p);
-                    ctx.assertTrue(p.containerMenu == h && name(h.getSlot(last - 1).getItem()).equals("✔ " + pickName) && GtEvents.LOG.isEmpty(),
-                            "AC-UI-3: a head click only ticks: " + name(h.getSlot(last - 1).getItem()));
+                    h.clicked(h.slot(last - 1), LEFT, ClickType.PICKUP, p);
+                    ctx.assertTrue(p.containerMenu == h && name(h.getSlot(h.slot(last - 1)).getItem()).equals("✔ " + pickName) && GtEvents.LOG.isEmpty(),
+                            "AC-UI-3: a head click only ticks: " + name(h.getSlot(h.slot(last - 1)).getItem()));
                     ctx.assertTrue(name(h.getSlot(h.confirmSlot()).getItem()).equals(PanelFlow.NEXT_SQUADS), "AC-UI-3: the heads page confirm is 下一步：选编队");
                     h.clicked(h.confirmSlot(), LEFT, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu instanceof SquadPanel && StrikeOrderPage.flow(p).draft().primary.containsKey(pick) && GtEvents.LOG.isEmpty(),
                             "AC-UI-3: 下一步 opens the squad picker with the head in the draft: " + p.containerMenu);
                     through(p);
                     ctx.assertTrue(GtEvents.LOG.equals(List.of("null target set " + pick + " @all")), "AC-UI-3: only the changed 首要目标 is sent: " + GtEvents.LOG);
-                    ctx.assertTrue(java.util.Arrays.stream(army.squads).anyMatch(sq -> army.primary(sq.no).contains(pick)), "AC-UI-3: picking a page-" + pages + " head did not set it as 首要目标");
+                    ctx.assertTrue(java.util.Arrays.stream(army.squads).anyMatch(sq -> army.primaryPick.primary(sq.no).contains(pick)), "AC-UI-3: picking a page-" + pages + " head did not set it as 首要目标");
                     ctx.assertTrue(GtFixtures.panel(ctx, p).view() == StrikePanel.View.MAIN, "AC-UI-3: after 应用到编队 the main panel is open (§10)");
                     LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(p), new LeaderDispatcher.Action("null", "target", List.of("clear"), "all"));
                     GtEvents.logging = false;
@@ -552,8 +564,8 @@ public class PanelGameTests {
     public void ac_ui_4_controls_once(GameTestHelper ctx) {
         withLeader(ctx, "gt_ui_lead4", p -> {
             StrikePanel.Control[] existing = {
-                    StrikePanel.Control.STANCE, StrikePanel.Control.MOVE_STAND, StrikePanel.Control.MOVE_HOLD, StrikePanel.Control.MOVE_FOLLOW,
-                    StrikePanel.Control.MOVE_PATROL, StrikePanel.Control.MOVE_FREE, StrikePanel.Control.POSTURE, StrikePanel.Control.PRESET, StrikePanel.Control.INSTANT,
+                    StrikePanel.Control.STANCE, StrikePanel.Control.MOVE_AREA, StrikePanel.Control.MOVE_FOLLOW,
+                    StrikePanel.Control.MOVE_PATROL, StrikePanel.Control.POSTURE, StrikePanel.Control.PRESET, StrikePanel.Control.INSTANT,
                     StrikePanel.Control.ST_PRIMARY, StrikePanel.Control.CENTRE,
                     StrikePanel.Control.SHAPE, StrikePanel.Control.GATES, StrikePanel.Control.LAYERS, StrikePanel.Control.INTERVAL, StrikePanel.Control.PLACEMENT,
                     StrikePanel.Control.SOLDIERS, StrikePanel.Control.GENERALS, StrikePanel.Control.COMMANDERS, StrikePanel.Control.POSITION,
@@ -569,7 +581,7 @@ public class PanelGameTests {
                 StrikePanel.Control prev = null;
                 for (StrikePanel.Control c : l) {
                     // 组（选项、队伍行）按组计：一段连续格子算一处
-                    boolean group = c == StrikePanel.Control.POSITION || c == StrikePanel.Control.ST_OPTION || c == StrikePanel.Control.MV_OPTION || c == StrikePanel.Control.TEAM;
+                    boolean group = c == StrikePanel.Control.POSITION || c == StrikePanel.Control.ST_OPTION || c == StrikePanel.Control.TEAM;
                     if (c != null && !(group && c == prev)) {
                         places.merge(c, 1, Integer::sum);
                         where.put(c, v);
@@ -584,7 +596,7 @@ public class PanelGameTests {
             StrikePanel h = GtFixtures.panel(ctx, p);
             List<String> seen = new ArrayList<>();
             for (StrikePanel.View v : new StrikePanel.View[]{StrikePanel.View.MAIN, StrikePanel.View.PORTAL, StrikePanel.View.ARMY, StrikePanel.View.DEPLOYMENT, StrikePanel.View.STANCE,
-                    StrikePanel.View.MOVE, StrikePanel.View.POSTURE, StrikePanel.View.TEMPLATES}) {
+                    StrikePanel.View.POSTURE, StrikePanel.View.TEMPLATES}) {
                 // 大动作左键进各自的页（panel_rules 守则 3；右键什么都不做，守则 2）
                 if (v == StrikePanel.View.PORTAL) h = GtFixtures.click(ctx, p, StrikePanel.Control.GATE, LEFT);
                 if (v == StrikePanel.View.ARMY) {
@@ -598,8 +610,7 @@ public class PanelGameTests {
                 // 编队的属性页（stance_v3 §7）：主面板第 3 行的格进各自的页，返回 = 回主面板
                 if (v.top() != null) {
                     h = GtFixtures.click(ctx, p, StrikePanel.Control.BACK, LEFT);
-                    if (v == StrikePanel.View.MOVE) { StrikeOrderPage.openTop(p, StanceFlow.Top.MOVE); h = GtFixtures.panel(ctx, p); }
-                    else h = GtFixtures.click(ctx, p, v == StrikePanel.View.STANCE ? StrikePanel.Control.STANCE : StrikePanel.Control.POSTURE, LEFT);
+                    h = GtFixtures.click(ctx, p, v == StrikePanel.View.STANCE ? StrikePanel.Control.STANCE : StrikePanel.Control.POSTURE, LEFT);
                 }
                 if (v == StrikePanel.View.TEMPLATES) h = openTemplates(ctx, p);
                 ctx.assertTrue(h.view() == v, "AC-UI-4: expected " + v + ", open " + h.view());
@@ -611,7 +622,7 @@ public class PanelGameTests {
                     // Spoke 时期没有滞留图腾格（开发者面板没开，作者 11-15）
                     if (v == StrikePanel.View.MAIN && h instanceof StrikePanel sp && PanelFixtures.cells(sp)[i] == null) continue;
                     if (v == StrikePanel.View.DEPLOYMENT) {
-                        var settings = StrikePanel.draftSettings(p);
+                        var settings = StrikeDrafts.draftSettings(p);
                         boolean stealth = settings.transport == StrikeSettings.Transport.STEALTH;
                         if (!stealth && (l[i] == StrikePanel.Control.STEALTH_TARGET || l[i] == StrikePanel.Control.STEALTH_CANCEL
                                 || l[i] == StrikePanel.Control.STEALTH_COUNT)) continue;
@@ -647,11 +658,11 @@ public class PanelGameTests {
             if (p == null || f == null || p.tickCount < 2 || f.tickCount < 2) return;
             done[0] = true;
             LeaderArmy army = LeaderArmy.nul();
-            String saved = army.json().toString();
+            String saved = army.file.json().toString();
             TargetKind kind0 = null;
             try {
                 p.getInventory().clearContent();
-                ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", Kits.LEADER) == null, "claim NULL and equip the leader");
+                ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", "person:SpokeIsHere.null_leader") == null, "claim NULL and equip the leader");
                 ItemStack totem = p.getOffhandItem().copy();
                 p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
                 p.setItemInHand(InteractionHand.MAIN_HAND, totem);
@@ -688,10 +699,10 @@ public class PanelGameTests {
                         "AC-UI-5 ②: row 3 is free for skills; squads and info end row 1 " + row.apply(2));
                 // ⑤ 子面板只有一层：不再含主面板的入口格
                 for (StrikePanel.View v : new StrikePanel.View[]{StrikePanel.View.PORTAL, StrikePanel.View.ARMY, StrikePanel.View.DEPLOYMENT, StrikePanel.View.STANCE,
-                        StrikePanel.View.MOVE, StrikePanel.View.POSTURE, StrikePanel.View.PRESET, StrikePanel.View.INSTANT})
+                        StrikePanel.View.POSTURE, StrikePanel.View.PRESET, StrikePanel.View.INSTANT})
                     for (StrikePanel.Control c : PanelFixtures.layout(v))
                         ctx.assertTrue(c == null || !java.util.List.of(StrikePanel.Control.GATE, StrikePanel.Control.STAGE, StrikePanel.Control.DEPLOY, StrikePanel.Control.STANCE,
-                                StrikePanel.Control.MOVE, StrikePanel.Control.POSTURE).contains(c), "AC-UI-5 ⑤: " + v + " holds " + c);
+                                StrikePanel.Control.POSTURE).contains(c), "AC-UI-5 ⑤: " + v + " holds " + c);
 
                 GtEvents.logging = true;
                 GtEvents.notifyLogging = true;
@@ -703,7 +714,7 @@ public class PanelGameTests {
                 ctx.assertTrue(fi >= 0, "AC-UI-5 ③: target head not shown: " + fi);
                 int bar0 = GtEvents.notifications.size();
                 heads.clicked(fi, LEFT, ClickType.PICKUP, p);
-                ctx.assertTrue(GtEvents.LOG.isEmpty() && army.primary(Squad.POOL_SOLDIER).isEmpty() && p.containerMenu == heads
+                ctx.assertTrue(GtEvents.LOG.isEmpty() && army.primaryPick.primary(Squad.POOL_SOLDIER).isEmpty() && p.containerMenu == heads
                         && name(heads.getSlot(fi).getItem()).equals("✔ " + foe), "AC-UI-5 ③: ticking a head must not order yet " + GtEvents.LOG);
                 heads.clicked(heads.confirmSlot(), LEFT, ClickType.PICKUP, p);
                 StrikePanel h;
@@ -712,8 +723,8 @@ public class PanelGameTests {
                 through(p);
                 ctx.assertTrue(GtEvents.LOG.equals(List.of("null target set " + f.getStringUUID() + " @all")), "AC-UI-5 ③: apply log " + GtEvents.LOG);
                 h = GtFixtures.panel(ctx, p);
-                ctx.assertTrue(army.primary(Squad.POOL_SOLDIER).contains(f.getUUID()) && h.view() == StrikePanel.View.MAIN && GtEvents.notifications.size() > bar0,
-                        "AC-UI-5 ③: primary " + army.primary(Squad.POOL_SOLDIER) + " view " + h.view() + " bar " + GtEvents.notifications.subList(bar0, GtEvents.notifications.size()));
+                ctx.assertTrue(army.primaryPick.primary(Squad.POOL_SOLDIER).contains(f.getUUID()) && h.view() == StrikePanel.View.MAIN && GtEvents.notifications.size() > bar0,
+                        "AC-UI-5 ③: primary " + army.primaryPick.primary(Squad.POOL_SOLDIER) + " view " + h.view() + " bar " + GtEvents.notifications.subList(bar0, GtEvents.notifications.size()));
                 heads = openPrimary(ctx, p);
                 ctx.assertTrue(name(heads.getSlot(headCell(heads, foe)).getItem()).equals("✔ " + foe), "AC-UI-5 ③: the page reopens with the real 首要目标 ticked");
                 // 返回一律回上一级、不记：头像页 → 交战姿态页 → 主面板
@@ -726,10 +737,10 @@ public class PanelGameTests {
                 h = GtFixtures.click(ctx, p, StrikePanel.Control.GATE, LEFT);
                 GtEvents.LOG.clear();
                 h = choose(ctx, p, StrikePanel.Control.CENTRE, 1);
-                ctx.assertTrue(StrikePanel.draftSettings(p).kind == TargetKind.CROSSHAIR && GtEvents.LOG.isEmpty() && h.view() == StrikePanel.View.PORTAL,
-                        "AC-UI-5 ④: crosshair " + StrikePanel.draftSettings(p).kind + " " + GtEvents.LOG);
+                ctx.assertTrue(StrikeDrafts.draftSettings(p).kind == TargetKind.CROSSHAIR && GtEvents.LOG.isEmpty() && h.view() == StrikePanel.View.PORTAL,
+                        "AC-UI-5 ④: crosshair " + StrikeDrafts.draftSettings(p).kind + " " + GtEvents.LOG);
                 h = choose(ctx, p, StrikePanel.Control.CENTRE, 0);
-                ctx.assertTrue(StrikePanel.draftSettings(p).kind == TargetKind.SELF && GtEvents.LOG.isEmpty(), "AC-UI-5 ④: self " + StrikePanel.draftSettings(p).kind + " " + GtEvents.LOG);
+                ctx.assertTrue(StrikeDrafts.draftSettings(p).kind == TargetKind.SELF && GtEvents.LOG.isEmpty(), "AC-UI-5 ④: self " + StrikeDrafts.draftSettings(p).kind + " " + GtEvents.LOG);
                 ctx.assertTrue(NullStrike.settings(p).kind == kind0, "AC-UI-5 ④: real centre changed before 开门");
                 h = GtFixtures.click(ctx, p, StrikePanel.Control.BACK, LEFT);
                 ctx.assertTrue(h.view() == StrikePanel.View.MAIN, "AC-UI-5 ④: back went to " + h.view());
@@ -747,7 +758,7 @@ public class PanelGameTests {
 
                 // AC-UI-6 交战姿态格（没有兵：按全部编队算）：名字写全军交战姿态、图标随之换
                 // @all 那组编队 = 本阵营实有的编队（2fd400c7 起不含退役槽位与别的阵营的人物队），面板「没有兵按全部编队」用同一组
-                List<Squad> all = LeaderDispatcher.squadSet(army.faction, LeaderDispatcher.ALL_SQUADS).stream().map(n -> army.squads[n]).toList();
+                List<Squad> all = SquadSelectors.squadSet(army.faction, SquadSelectors.ALL_SQUADS).stream().map(n -> army.squads[n]).toList();
                 for (Squad sq : all) army.stance(java.util.List.of(sq), "active");
                 StrikePanel.open(p);
                 h = GtFixtures.panel(ctx, p);
@@ -781,7 +792,7 @@ public class PanelGameTests {
             } finally {
                 GtEvents.logging = false;
                 GtEvents.notifyLogging = false;
-                army.read(com.google.gson.JsonParser.parseString(saved).getAsJsonObject());
+                army.file.read(com.google.gson.JsonParser.parseString(saved).getAsJsonObject());
                 if (kind0 != null) NullStrike.settings(p).kind = kind0;
                 p.getInventory().clearContent();
                 p.getEnderChestInventory().clearContent();
@@ -801,7 +812,7 @@ public class PanelGameTests {
 
     /** 逐格检查的页（panel_rules 守则 10：6 行，编队的属性页按内容定行数，stance_v3 §7；「设置存档」页已删） */
     private static final StrikePanel.View[] VIEWS = {StrikePanel.View.MAIN, StrikePanel.View.PORTAL, StrikePanel.View.ARMY, StrikePanel.View.DEPLOYMENT,
-            StrikePanel.View.TEMPLATES, StrikePanel.View.DEV, StrikePanel.View.DIFFICULTY, StrikePanel.View.EXPLOSION, StrikePanel.View.STANCE, StrikePanel.View.MOVE, StrikePanel.View.POSTURE,
+            StrikePanel.View.TEMPLATES, StrikePanel.View.DEV, StrikePanel.View.DIFFICULTY, StrikePanel.View.EXPLOSION, StrikePanel.View.STANCE, StrikePanel.View.POSTURE,
             StrikePanel.View.CANNON, StrikePanel.View.BOSS_BLOCKS};
     // 预设 / 即时指令只有一个选项时不出选项页（R4′，作者 11-08）：主面板格直接进选编队页，不在逐格检查里
 
@@ -820,7 +831,6 @@ public class PanelGameTests {
             case EXPLOSION -> GtFixtures.click(ctx, p, StrikePanel.Control.EXPLOSION, LEFT);
             case BOSS_BLOCKS -> GtFixtures.click(ctx, p, StrikePanel.Control.BOSS_BLOCKS, LEFT);
             case STANCE -> GtFixtures.click(ctx, p, StrikePanel.Control.STANCE, LEFT);
-            case MOVE -> { StrikeOrderPage.openTop(p, StanceFlow.Top.MOVE); yield GtFixtures.panel(ctx, p); }
             case POSTURE -> GtFixtures.click(ctx, p, StrikePanel.Control.POSTURE, LEFT);
             default -> h;
         };
@@ -907,12 +917,12 @@ public class PanelGameTests {
                     StrikePanel.open(p);
                     h = c == StrikePanel.Control.GATES ? GtFixtures.click(ctx, p, StrikePanel.Control.GATE, LEFT) : GtFixtures.click(ctx, p, StrikePanel.Control.STAGE, RIGHT);
                     h = GtFixtures.click(ctx, p, c, LEFT);
-                    java.util.function.ToIntFunction<StrikeSettings> field = c == StrikePanel.Control.GATES ? s -> s.gates : s -> s.count(NullArmy.Rank.SOLDIER);
-                    int after = field.applyAsInt(StrikePanel.draftSettings(p));
+                    java.util.function.ToIntFunction<StrikeSettings> field = c == StrikePanel.Control.GATES ? s -> s.gates : s -> s.count(TroopFixture.SOLDIER.bot);
+                    int after = field.applyAsInt(StrikeDrafts.draftSettings(p));
                     String command = "pecho config " + (c == StrikePanel.Control.GATES ? "gates " : "soldiers ") + after;
                     ctx.assertTrue(command != null && after != field.applyAsInt(NullStrike.settings(p)), "AC-UX-2.3: " + c + " no command / draft not changed: " + command);
                     h = GtFixtures.click(ctx, p, c, RIGHT);
-                    ctx.assertTrue(field.applyAsInt(StrikePanel.draftSettings(p)) != after, "AC-UX-2.3: " + c + " reverse click did not change the draft");
+                    ctx.assertTrue(field.applyAsInt(StrikeDrafts.draftSettings(p)) != after, "AC-UX-2.3: " + c + " reverse click did not change the draft");
                     cmd(p, command);
                     ctx.assertTrue(field.applyAsInt(NullStrike.settings(p)) == after, "AC-UX-2.3: " + c + " command '" + command + "' gives " + field.applyAsInt(NullStrike.settings(p)) + " vs click " + after);
                 }
@@ -1045,7 +1055,7 @@ public class PanelGameTests {
             if (p == null || p.tickCount < 2) return;
             switch (phase[0]) {
                 case 0 -> {
-                    NullArmy.dismissAll(server);
+                    Dismissal.dismissAll(server);
                     MsptGuard.probe = () -> probe[0];
                     MsptGuard.STATE.reset();
                     MsptGuard.STATE.enabled = true;
@@ -1093,7 +1103,7 @@ public class PanelGameTests {
                         SoldierGameTests.log("AC-UX-3.1 gate: after recovery generation allowed=%s", advanced[0]);
                         MsptGuard.probe = null;
                         DeploymentFixtures.abort();
-                        NullArmy.dismissAll(server);
+                        Dismissal.dismissAll(server);
                         cmd(p, "playerecho demo restore");
                         UnitCap.set(cap0[0]);
                         CritFixGameTests.kill(ctx, name);
@@ -1130,7 +1140,7 @@ public class PanelGameTests {
             if (p == null || p.tickCount < 2) return;
             switch (phase[0]) {
                 case 0 -> {
-                    NullArmy.dismissAll(server);
+                    Dismissal.dismissAll(server);
                     LeaderArmy.nul().squadDig.put(1,false); LeaderArmy.nul().squadPlace.put(1,true);
                     before[0] = state(p);
                     UnitCap.set(5);
@@ -1155,7 +1165,7 @@ public class PanelGameTests {
                         ctx.assertTrue(!LeaderArmy.nul().terrain, "AC-UX-5.1: terrain still on");
                         ctx.assertTrue(LeaderArmy.nul().squadDig.isEmpty() && LeaderArmy.nul().squadPlace.isEmpty(), "demo must disable independent placement overrides too");
                         DeploymentFixtures.abort();
-                        NullArmy.dismissAll(server);
+                        Dismissal.dismissAll(server);
                         cmd(p, "playerecho demo restore");
                         ctx.assertTrue(state(p).equals(before[0]), "AC-UX-5.2: restore gives " + state(p) + " vs " + before[0]);
                         ctx.assertTrue(!LeaderArmy.nul().digAllowed(1) && LeaderArmy.nul().placeAllowed(1), "restore both independent permission tables from the demo backup");
@@ -1239,7 +1249,7 @@ public class PanelGameTests {
     public void ac_ux_2_4_tooltips(GameTestHelper ctx) {
         withLeader(ctx, "gt_ux_tips", p -> {
             ctx.assertTrue(tooltipProblems(List.of("移动命令：驻扎", "左键：选编队，再在世界中选点")).isEmpty(), "movement titles are operation names");
-            ctx.assertTrue(!tooltipProblems(List.of("驻扎", "命令：/pecho leader null order hold")).isEmpty(), "command disclosure in lore must still be rejected");
+            ctx.assertTrue(!tooltipProblems(List.of("驻扎", "命令：/pecho leader null order area")).isEmpty(), "command disclosure in lore must still be rejected");
             MinecraftServer server = p.level().getServer();
             var opEntry = new net.minecraft.server.players.NameAndId(p.getGameProfile());
             StringBuilder dump = new StringBuilder();
@@ -1303,12 +1313,12 @@ public class PanelGameTests {
             try {
                 server.getPlayerList().op(opEntry, java.util.Optional.of(net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER), java.util.Optional.empty());
                 squad.name = null;
-                squad.template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("快照模板", java.util.List.of(Position.troop("soldier", 2), Position.troop("general", 1))));
+                squad.template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("快照模板", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2), Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "general").bot, 1))));
                 for (StrikePanel.View v : VIEWS) snapshot(dump, "VIEW " + v, p, () -> reach(ctx, p, v), false);
                 Map<String, Runnable> pages = new java.util.LinkedHashMap<>();
                 pages.put("hostility", () -> io.github.noncontextual.playerecho.ui.ActiveTargets.openHostility(p, io.github.noncontextual.playerecho.army.Hostility.Kind.TEAM));
                 pages.put("terrain", () -> TerrainPanel.open(p));
-                pages.put("blockPreference", () -> StrikePanel.openBlockPreference(p));
+                pages.put("blockPreference", () -> BlockPreferencePage.openBlockPreference(p));
                 pages.put("stealthCancel", () -> StrikeDeploymentPage.openStealthCancel(p));
                 pages.put("templateList", () -> StrikeTemplatePage.openTemplateList(p));
                 pages.put("kitList", () -> KitPanel.open(p));
@@ -1480,9 +1490,8 @@ public class PanelGameTests {
     static void checkDisplayedValue(GameTestHelper ctx, ServerPlayer p, StrikePanel h, StrikePanel.Control control, int slot) {
         var spec = PanelSpec.table(h.view()).get(control);
         int index = switch (control) {
-            case DIFF_INFO -> slot - 9;
             case RANK -> slot;
-            case POSITION -> slot - io.github.noncontextual.playerecho.army.Roster.of(LeaderArmy.nul(), p).ranks().size();
+            case POSITION -> slot - io.github.noncontextual.playerecho.army.Roster.of(LeaderArmy.nul(), p).kinds().size();
             default -> 0;
         };
         var c = new PanelSpec.Ctx(p, index, h);
@@ -1573,7 +1582,7 @@ public class PanelGameTests {
                 kitList(ctx, p, server);
             } finally {
                 CommandGameTests.op(p, false);
-                for (int k = 0; k < made; k++) Kits.delete(server, p.getUUID(), Kits.list(server, p.getUUID()).size() - 1);
+                for (int k = 0; k < made; k++) KitDrafts.delete(server, p.getUUID(), Kits.list(server, p.getUUID()).size() - 1);
             }
         });
     }
@@ -1587,16 +1596,16 @@ public class PanelGameTests {
             try {
                 KitPanel.open(p);
                 var panel = (KitPanel) p.containerMenu;
-                int familySlot = kitFamilySlot(p, panel, Kits.WEMMBU), familyPage = panel.page();
+                int familySlot = kitFamilySlot(p, panel, "person:Wemmbu"), familyPage = panel.page();
                 panel.clicked(familySlot, RIGHT, ClickType.PICKUP, p);
                 ctx.assertTrue(p.containerMenu instanceof KitEraPage, "right-click opens the era page");
                 var eras = (KitEraPage) p.containerMenu;
                 CommandGameTests.op(p, false);
                 eras.clicked(PanelClick.NEXT, LEFT, ClickType.PICKUP, p);
                 eras.clicked(PanelClick.PREV, LEFT, ClickType.PICKUP, p);
-                int currentSlot = GtFixtures.eraSlot(ctx, eras, Kits.WEMMBU);
+                int currentSlot = GtFixtures.eraSlot(ctx, eras, "person:Wemmbu.kingdoms");
                 var first = eras.getSlot(currentSlot).getItem();
-                ctx.assertTrue(eras.page() == 0 && currentSlot == 0 && "是".equals(LoreAsserts.kv(first, "当前")), "default era is the first cell");
+                ctx.assertTrue(eras.page() == 0 && currentSlot == PanelClick.cell(0) && "是".equals(LoreAsserts.kv(first, "当前")), "default era is the first cell");
                 ctx.assertTrue(first.is(Items.GRAY_STAINED_GLASS_PANE)
                         && LoreAsserts.lines(first).getFirst().equals(StrikePanel.unavailable(Perm.KIT_DENIED)), "permission refusal is the first lore line");
                 eras.clicked(currentSlot, RIGHT, ClickType.PICKUP, p);
@@ -1604,9 +1613,9 @@ public class PanelGameTests {
 
                 CommandGameTests.op(p, true);
                 eras.clicked(PanelClick.NEXT, LEFT, ClickType.PICKUP, p);
-                String key = KitFamilies.ordered(KitFamilies.catalog().get(Kits.WEMMBU), Kits.WEMMBU).get(PanelClick.LIST);
+                String key = KitFamilies.ordered(KitFamilies.catalog().get("person:Wemmbu"), "person:Wemmbu.kingdoms").get(PanelClick.GRID);
                 int eraSlot = GtFixtures.eraSlot(ctx, eras, key);
-                ctx.assertTrue(eras.page() == 1 && eraSlot == 0, "second page starts with the next era");
+                ctx.assertTrue(eras.page() == 1 && eraSlot == PanelClick.cell(0), "second page starts with the next era");
                 Kits.Kit expected = Kits.builtinEntry(server, key, new com.google.gson.JsonObject());
                 ctx.assertTrue(expected != null, "second-page era decodes: " + key);
                 eras.clicked(eraSlot, RIGHT, ClickType.QUICK_MOVE, p);
@@ -1620,7 +1629,7 @@ public class PanelGameTests {
                 var actual = Kits.snapshot(p);
                 for (int i = 0; i < 40; i++)
                     ctx.assertTrue(ItemStack.matches(expected.items().get(i), actual.get(i)), "claimed " + key + " inventory slot " + i);
-                ctx.assertTrue(returned.page() == 0 && GtFixtures.eraSlot(ctx, returned, key) == 0,
+                ctx.assertTrue(returned.page() == 0 && GtFixtures.eraSlot(ctx, returned, key) == PanelClick.cell(0),
                         "claiming from page two moves the chosen period to the start");
                 GtFixtures.click(p, PanelClick.BACK);
                 ctx.assertTrue(p.containerMenu instanceof KitPanel reopened && reopened.page() == familyPage, "era page goes back to the original kit list page");
@@ -1633,7 +1642,7 @@ public class PanelGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_kit_era_page", structure = "fakesoldiers-gametest:arena", maxTicks = 300)
     public void person_era_claim_sets_default(GameTestHelper ctx) {
         withLeader(ctx, "gt_era_default", p -> {
-            String family = "person:_________", alternative = family + "._________";
+            String family = "person:underscore", alternative = "person:underscore.vexbot";
             var root = WorldState.root();
             var original = root.get(KitStore.ERA_PREFERENCES);
             var snapshot = original == null ? null : original.deepCopy();
@@ -1646,7 +1655,7 @@ public class PanelGameTests {
                 int card = kitFamilySlot(p, panel, family);
                 panel.clicked(card, LEFT, ClickType.PICKUP, p);
                 var shield = p.getOffhandItem();
-                String armyEra = LeaderArmy.nullEra().id();
+                String armyEra = LeaderArmy.nullPreset().id();
                 var layers = shield.get(DataComponents.BANNER_PATTERNS);
                 ctx.assertTrue(shield.is(Items.SHIELD) && layers != null && layers.layers().size() == 11,
                         "the builtin default must give the NULL banner shield in the offhand");
@@ -1654,10 +1663,10 @@ public class PanelGameTests {
                 var eras = (KitEraPage) p.containerMenu;
                 eras.clicked(GtFixtures.eraSlot(ctx, eras, alternative), LEFT, ClickType.PICKUP, p);
                 ctx.assertTrue(p.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "the imported era gives its own loadout");
-                ctx.assertTrue(LeaderArmy.nullEra().id().equals(armyEra) && Tokens.heldArmies(p).isEmpty(),
+                ctx.assertTrue(LeaderArmy.nullPreset().id().equals(armyEra) && Tokens.heldArmies(p).isEmpty(),
                         "remembering an equipment variant cannot change army era or issue a token");
                 int current = GtFixtures.eraSlot(ctx, eras, alternative);
-                ctx.assertTrue(current == 0 && "是".equals(LoreAsserts.kv(eras.getSlot(current).getItem(), "当前")),
+                ctx.assertTrue(current == PanelClick.cell(0) && "是".equals(LoreAsserts.kv(eras.getSlot(current).getItem(), "当前")),
                         "the claimed era is now shown first as current");
 
                 var path = server.getWorldPath(LevelResource.ROOT).resolve(WorldState.FILE);
@@ -1665,7 +1674,7 @@ public class PanelGameTests {
                 ctx.assertTrue(alternative.equals(KitStore.preferredEra(saved, p.getUUID(), family)),
                         "the selected era is saved to the world for the claimant");
                 var ids = KitFamilies.catalog().get(family);
-                ctx.assertTrue(family.equals(KitFamilies.claimCurrent(family, ids, ArmyKits.armyEra(p), UUID.randomUUID())),
+                ctx.assertTrue(KitFamilies.defaultKit(family).equals(KitFamilies.claimCurrent(family, ids, ArmyKits.armyPreset(p), UUID.randomUUID())),
                         "another player still gets the builtin default");
 
                 GtFixtures.click(p, PanelClick.BACK);
@@ -1686,10 +1695,11 @@ public class PanelGameTests {
 
     private static int kitFamilySlot(ServerPlayer p, KitPanel panel, String family) {
         var kits = Kits.list(p.level().getServer(), p.getUUID());
+        String pack = KitPacks.packId(family), want = KitFamilies.family(pack != null ? pack : family);
         for (int page = 0; page < panel.pages(); page++) {
             for (int slot = 0; slot < PanelClick.LIST; slot++) {
                 int index = PanelFixtures.kitAt(panel, slot, kits);
-                if (index >= 0 && family.equals(KitFamilies.family(kits.get(index).builtin()))) return slot;
+                if (index >= 0 && want.equals(KitFamilies.family(kits.get(index).builtin()))) return slot;
             }
             panel.clicked(PanelClick.NEXT, LEFT, ClickType.PICKUP, p);
         }
@@ -1725,17 +1735,17 @@ public class PanelGameTests {
             java.util.Set<String> people = new java.util.HashSet<>();
             java.util.Map<String, ItemStack> icons = new java.util.HashMap<>();
             for (int pg = 0; pg < kp.pages(); pg++) {
-                for (int i = 0; i < KitPanel.PER_PAGE; i++) {
+                for (int i = 0; i < io.github.noncontextual.playerecho.ui.PanelClick.LIST; i++) {
                     int index = PanelFixtures.kitAt(kp, i, kits);
                     if (index < 0) continue;
                     Kits.Kit k = kits.get(index);
                     if (!k.isBuiltin()) continue;
                     ItemStack s = kp.getSlot(i).getItem();
-                    icons.put(k.builtin(), s.copy());
-                    String who = Kits.person(k.builtin());
+                    icons.put(KitFamilies.family(k.builtin()), s.copy());
+                    String who = KitIcons.person(k.builtin());
                     // pecho_ui_1214 §1：管理员领不了的格（仅发信物）是写明原因的灰玻璃，只准这一种
                     if (s.is(Items.GRAY_STAINED_GLASS_PANE)) {
-                        ctx.assertTrue(Kits.isTokenOnlyKit(k.builtin()) && LoreAsserts.lines(s).getFirst().startsWith(StrikePanel.UNAVAILABLE),
+                        ctx.assertTrue(KitIssue.isTokenOnlyKit(k.builtin()) && LoreAsserts.lines(s).getFirst().startsWith(StrikePanel.UNAVAILABLE),
                                 "AC-KIT-HEADS: only token-only kits are refused cells: " + k.builtin() + " " + LoreAsserts.lines(s));
                         continue;
                     }
@@ -1757,7 +1767,7 @@ public class PanelGameTests {
                     var profile = s.get(DataComponents.PROFILE);
                     ctx.assertTrue(s.is(Items.PLAYER_HEAD) && profile != null && KitFamilies.playerName(who).equals(profile.partialProfile().name()),
                             "AC-KIT-HEADS: " + k.builtin() + " icon " + s + " is not " + who + "'s head");
-                    var bundled = SkinBundle.get().headProfile(who);
+                    var bundled = SkinBundle.get().headProfile(who, SkinBundle.era(profile.partialProfile()));
                     if (bundled != null) ctx.assertTrue(profile.partialProfile().properties().get("textures").equals(bundled.properties().get("textures")),
                             "AC-KIT-HEADS: " + k.builtin() + " head does not carry the bundled skin of " + who);
                     var lore = LoreAsserts.raw(s);
@@ -1776,10 +1786,10 @@ public class PanelGameTests {
                 }
                 kp.clicked(KitPanel.NEXT, LEFT, ClickType.PICKUP, p);
             }
-            for (String id : List.of(Kits.LEADER, Kits.LEADER_JAMATO, "law:LettuceK", "cinder:Saparata", "nether:ClownPierce", "person:Boosfer", Kits.SLICEE))
-                ctx.assertTrue(icons.containsKey(id) && icons.get(id).is(Items.PLAYER_HEAD), "AC-KIT-HEADS: " + id + " missing or not a head: " + icons.get(id));
-            ctx.assertTrue(icons.get("null:soldier").is(Items.SHIELD) && icons.get("law:lawman").is(Items.SHIELD)
-                            && icons.get("null:wraith").is(Items.NETHERITE_CHESTPLATE), "AC-KIT-HEADS: shield / chestplate icon rule");
+            for (String id : List.of("person:SpokeIsHere.null_leader", "person:JamatoP.null_leader", "person:LettuceK.law_leader", "person:Saparata.cinder_leader", "person:ClownPierce.nether_leader", "person:Boosfer.kings_arc", "person:slicee.null"))
+                ctx.assertTrue(icons.containsKey(KitFamilies.family(id)) && icons.get(KitFamilies.family(id)).is(Items.PLAYER_HEAD), "AC-KIT-HEADS: " + id + " missing or not a head: " + icons.get(KitFamilies.family(id)));
+            ctx.assertTrue(icons.get(KitFamilies.family("troop:null_soldier.spoke")).is(Items.SHIELD) && icons.get(KitFamilies.family("troop:law_lawman.lettuce")).is(Items.SHIELD)
+                            && icons.get(KitFamilies.family("troop:null_wraith.spoke")).is(Items.NETHERITE_CHESTPLATE), "AC-KIT-HEADS: shield / chestplate icon rule");
             SoldierGameTests.log("AC-KIT-HEADS: %d distinct people with heads", people.size());
         }
     }
@@ -1796,16 +1806,16 @@ public class PanelGameTests {
             int want = PanelFixtures.layout(kits, ordered).size();
             ctx.assertTrue(kp.pages() == want, "AC-KIT-4: " + kp.pages() + " pages for " + kits.size() + " kits, expected " + want);
             List<Integer> seen = new ArrayList<>();
-            var categories = new java.util.EnumMap<Kits.Category, Integer>(Kits.Category.class);
-            var shownCategories = new java.util.HashMap<Integer, Kits.Category>();
+            var categories = new java.util.HashMap<String, Integer>();
+            var shownCategories = new java.util.HashMap<Integer, String>();
             for (int pg = 0; pg < kp.pages(); pg++) {
-                for (int i = 0; i < KitPanel.PER_PAGE; i++) {
+                for (int i = 0; i < io.github.noncontextual.playerecho.ui.PanelClick.LIST; i++) {
                     int index = PanelFixtures.kitAt(kp, i, kits);
                     if (index < 0) continue;
                     seen.add(index);
-                    var category = PanelFixtures.categoryAt(kp, i);
+                    var category = PanelFixtures.groupAt(kp, i);
                     shownCategories.put(index, category);
-                    // 名字按类别上色：领袖 深紫、兵种 青、怪胎 金、PvP 蓝（11-05 新类别）、自建 白（作者 10-31）
+                    // 名字按分组上色（ontology §2.1）：person 金、troop 青、mctiers 蓝、数据包与自建 白（作者 10-31）
                     Kits.Kit k = kits.get(index);
                     var nm = kp.getSlot(i).getItem().get(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
                     // 只有自建 kit 带编号（作者 11-01「kit 列表不用显示编号（除了自定义的可以）」）
@@ -1823,7 +1833,7 @@ public class PanelGameTests {
                     ctx.assertTrue((note == null || lines.get(periodAt).equals(note))
                                     && !LoreAsserts.intro(card).isEmpty()
                                     && (!k.isBuiltin() || (k.isPack()
-                                        ? k.builtin().equals(LoreAsserts.kv(card, "来源"))
+                                        ? k.builtin().substring(KitPacks.PACK.length()).equals(LoreAsserts.kv(card, "来源"))
                                         : Kits.label(k).faction().equals(LoreAsserts.kv(card, "阵营"))))
                                     && (!refused || card.is(Items.GRAY_STAINED_GLASS_PANE))
                                     && (Perm.kitClaim(p) && !refused) == lines.contains(claimHint),
@@ -1834,14 +1844,13 @@ public class PanelGameTests {
                                 "AC-KIT-13: period must be aqua and non-italic: " + k.name());
                     }
                     net.minecraft.ChatFormatting wantColor = switch (category) {
-                        case LEADER -> net.minecraft.ChatFormatting.DARK_PURPLE;
-                        case TROOP -> net.minecraft.ChatFormatting.AQUA;
-                        case FREAK, PERSON -> net.minecraft.ChatFormatting.GOLD;
-                        case TIER -> net.minecraft.ChatFormatting.BLUE;
-                        case CUSTOM -> net.minecraft.ChatFormatting.WHITE;
+                        case "person" -> net.minecraft.ChatFormatting.GOLD;
+                        case "troop" -> net.minecraft.ChatFormatting.AQUA;
+                        case "mctiers" -> net.minecraft.ChatFormatting.BLUE;
+                        default -> net.minecraft.ChatFormatting.WHITE;
                     };
                     ctx.assertTrue(nm != null && net.minecraft.network.chat.TextColor.fromLegacyFormat(wantColor).equals(nm.getStyle().getColor()),
-                            "AC-KIT-4: " + k.name() + " (" + Kits.label(k).category() + ") colored " + (nm == null ? null : nm.getStyle().getColor()) + ", expected " + wantColor);
+                            "AC-KIT-4: " + k.name() + " (" + category + ") colored " + (nm == null ? null : nm.getStyle().getColor()) + ", expected " + wantColor);
                     categories.merge(category, 1, Integer::sum);
                 }
                 kp.clicked(KitPanel.NEXT, LEFT, ClickType.PICKUP, p);
@@ -1853,38 +1862,40 @@ public class PanelGameTests {
             missing.removeAll(families);
             ctx.assertTrue(missing.isEmpty() && families.size() == ordered.size() && new java.util.HashSet<>(families).size() == families.size(),
                     "AC-KIT-4: missing " + missing + ", saw " + families.size() + " cards for " + ordered.size() + " families");
+            var groups = io.github.noncontextual.playerecho.army.PresetCatalog.Entry.GROUPS;
             for (int i = 1; i < seen.size(); i++) {
-                int a = shownCategories.get(seen.get(i - 1)).ordinal(), b = shownCategories.get(seen.get(i)).ordinal();
+                int a = groups.indexOf(shownCategories.get(seen.get(i - 1))), b = groups.indexOf(shownCategories.get(seen.get(i)));
                 ctx.assertTrue(a <= b, "AC-KIT-4: order breaks at " + kits.get(seen.get(i - 1)).name() + " -> " + kits.get(seen.get(i)).name());
             }
-            ctx.assertTrue(Kits.label(kits.get(seen.get(0))).category() == Kits.Category.LEADER, "AC-KIT-4: first entry is " + kits.get(seen.get(0)).name());
-            // AC-KIT-13④：同类内按显示名（不分大小写）再按注；按钮名以「类别 #编号」开头，编号 = Kits.number
+            ctx.assertTrue("person".equals(shownCategories.get(seen.get(0))), "AC-KIT-4: first entry is " + kits.get(seen.get(0)).name());
+            // AC-KIT-13④：同组内按归格的键（内置 XXX、数据包 group；不分大小写）再按显示名
             for (int i = 1; i < seen.size(); i++) {
                 Kits.Kit a = kits.get(seen.get(i - 1)), b = kits.get(seen.get(i));
-                if (shownCategories.get(seen.get(i - 1)) != shownCategories.get(seen.get(i))) continue;
-                String an = a.isBuiltin() ? Kits.builtinName(KitFamilies.family(a.builtin())) : a.name();
-                String bn = b.isBuiltin() ? Kits.builtinName(KitFamilies.family(b.builtin())) : b.name();
-                int factionOrder = String.CASE_INSENSITIVE_ORDER.compare(Kits.label(a).faction(), Kits.label(b).faction());
-                ctx.assertTrue(factionOrder < 0 || factionOrder == 0 && String.CASE_INSENSITIVE_ORDER.compare(an, bn) <= 0,
-                        "AC-KIT-13: in-category order breaks at " + an + " -> " + bn);
+                if (!java.util.Objects.equals(shownCategories.get(seen.get(i - 1)), shownCategories.get(seen.get(i)))) continue;
+                String an = a.isBuiltin() ? KitPacks.foldKey(a.builtin()) : "", bn = b.isBuiltin() ? KitPacks.foldKey(b.builtin()) : "";
+                int familyOrder = String.CASE_INSENSITIVE_ORDER.compare(an, bn);
+                ctx.assertTrue(familyOrder < 0 || familyOrder == 0 && String.CASE_INSENSITIVE_ORDER.compare(a.name(), b.name()) <= 0,
+                        "AC-KIT-13: in-group order breaks at " + an + " -> " + bn);
             }
-            // 筛选：左键依次 领袖 / 兵种 / 怪胎 / PvP / 自建，再回到全部
-            for (int f = 1; f <= KitPanel.FILTERS.length; f++) {
+            // 筛选：左键依次 person / troop / mctiers / 数据包 / 自建 / 在用中，再回到全部
+            int filters = PanelFixtures.filterCount();
+            for (int f = 1; f <= filters; f++) {
                 kp.clicked(KitPanel.FILTER, LEFT, ClickType.PICKUP, p);
-                Kits.Category only = KitPanel.FILTERS[f % KitPanel.FILTERS.length];
+                int at = f % filters;
+                if (at > groups.size()) continue;
+                String only = at == 0 ? null : groups.get(at - 1);
                 int n = 0;
-                for (int i = 0; i < KitPanel.PER_PAGE; i++) {
+                for (int i = 0; i < io.github.noncontextual.playerecho.ui.PanelClick.LIST; i++) {
                     int index = PanelFixtures.kitAt(kp, i, kits);
                     if (index < 0) continue;
                     n++;
                     var shown = shownCategories.get(index);
-                    if (only != null) ctx.assertTrue(shown == only || only == Kits.Category.PERSON && shown == Kits.Category.FREAK, "AC-KIT-4: filter " + only + " shows " + kits.get(index).name());
+                    if (only != null) ctx.assertTrue(only.equals(shown), "AC-KIT-4: filter " + only + " shows " + kits.get(index).name());
                 }
                 int matching = only == null ? seen.size() : categories.getOrDefault(only, 0);
-                if (only == Kits.Category.PERSON) matching += categories.getOrDefault(Kits.Category.FREAK, 0);
-                // pecho_ui_1214 §4.1：「全部」「领袖」第一页头部插入 Totem of Dev 行，再分页
-                boolean dev = only == null || only == Kits.Category.LEADER;
-                ItemStack head = kp.getItems().getFirst();
+                // pecho_ui_1214 §4.1：「全部」第一页头部插入 Totem of Dev 行，再分页
+                boolean dev = only == null;
+                ItemStack head = kp.getSlot(PanelClick.cell(0)).getItem();
                 ctx.assertTrue(dev == (head.is(Items.TOTEM_OF_UNDYING) && head.getHoverName().getString().equals(tr("kit.dev"))),
                         "AC-KIT-4: filter " + only + " Dev row at the head: " + head);
                 long expect = Math.min(KitPanel.PER_PAGE - (dev ? 1 : 0), matching);
@@ -1894,9 +1905,9 @@ public class PanelGameTests {
             kp.clicked(KitPanel.FILTER, LEFT, ClickType.PICKUP, p);
             kp.clicked(KitPanel.FILTER, LEFT, ClickType.PICKUP, p);
             int slot = -1;
-            for (int i = 0; i < KitPanel.PER_PAGE; i++) {
+            for (int i = 0; i < io.github.noncontextual.playerecho.ui.PanelClick.LIST; i++) {
                 int index = PanelFixtures.kitAt(kp, i, kits);
-                if (index >= 0 && "law:lawman".equals(kits.get(index).builtin())) slot = i;
+                if (index >= 0 && "troop:law_lawman.lettuce".equals(kits.get(index).builtin())) slot = i;
             }
             ctx.assertTrue(slot >= 0, "AC-KIT-4: LAW 法警 not on the troop page");
             // pecho_ui_1214 §1：军队模式以外的目录只给管理员，非管理员点格只提示
@@ -1909,7 +1920,7 @@ public class PanelGameTests {
             ctx.assertTrue(p.containerMenu instanceof KitEraPage, "AC-KIT-4: right-click opens the era page");
             var eras = (KitEraPage) p.containerMenu;
             CommandGameTests.op(p, false);
-            eras.clicked(GtFixtures.eraSlot(ctx, eras, "law:lawman"), RIGHT, ClickType.PICKUP, p);
+            eras.clicked(GtFixtures.eraSlot(ctx, eras, "troop:law_lawman.lettuce"), RIGHT, ClickType.PICKUP, p);
             ctx.assertTrue(p.containerMenu == eras, "AC-KIT-4: a non-operator cannot edit an era");
             CommandGameTests.op(p, true);
             eras.clicked(PanelClick.BACK, LEFT, ClickType.PICKUP, p);
@@ -1921,7 +1932,7 @@ public class PanelGameTests {
                     "AC-KIT-4: claiming LAW 法警 gave " + p.getInventory().getItem(0) + " / " + p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD));
             // 管理员看的列表才有左键领取行（Perm.kitClaim，作者 11-06 夜）
             KitPanel list = (KitPanel) p.containerMenu;
-            ItemStack opCard = list.getSlot(kitFamilySlot(p, list, "law:lawman")).getItem();
+            ItemStack opCard = list.getSlot(kitFamilySlot(p, list, "troop:law_lawman.lettuce")).getItem();
             ctx.assertTrue(opCard != null && LoreAsserts.lines(opCard).contains(claimHint), "AC-KIT-13: operator hover lines for LAW 法警 " + (opCard == null ? null : LoreAsserts.dump(opCard)));
             KitPanel.open(p);
             KitPanel packs = (KitPanel) p.containerMenu;
@@ -1931,7 +1942,7 @@ public class PanelGameTests {
             packs.clicked(fruit, RIGHT, ClickType.PICKUP, p);
             ctx.assertTrue(p.containerMenu instanceof KitEraPage, "AC-KIT-4: pack details unavailable");
             var details = (KitEraPage) p.containerMenu;
-            int item = GtFixtures.eraSlot(ctx, details, id);
+            int item = GtFixtures.eraSlot(ctx, details, KitPacks.packId(id));
             details.clicked(item, RIGHT, ClickType.PICKUP, p);
             details.clicked(item, RIGHT, ClickType.QUICK_MOVE, p);
             ctx.assertTrue(p.containerMenu == details, "AC-KIT-4: pack items and ender must stay read-only even for OP");

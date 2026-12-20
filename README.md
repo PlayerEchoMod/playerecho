@@ -10,6 +10,8 @@
 
 **Current release**: `0.9.9+mc1.21.11-fabric` · [GitHub Releases](https://github.com/PlayerEchoMod/playerecho/releases) · [Commands](docs/COMMANDS.md) · [Kit Protocol](https://github.com/PlayerEchoMod/protocol) · [Architecture](ARCHITECTURE.md) · [Docs Index](docs/README.md)
 
+If you enjoy PlayerEcho, a star on this repository helps other players find it.
+
 ---
 
 ## For Players & Users
@@ -34,7 +36,7 @@ All commands live under `/playerecho` (short alias `/pecho`, requires OP level 2
 /pecho bot Echo attack @s
 ```
 
-Or launch a structured 1v1 PvP spar (auto-equips matching kits, resets health/hunger, prints a post-fight breakdown):
+Or launch a structured 1v1 PvP spar (auto-equips matching kits, resets health/hunger, prints a post-fight breakdown). Survival / Adventure only; starting the fight replaces your inventory and armor (and your ender chest if the kit has one), and nothing is restored afterwards:
 
 ```text
 /pecho dev spar player preset:null:commander kit sword tier 1
@@ -60,8 +62,8 @@ See [`docs/COMMANDS.md`](docs/COMMANDS.md) for the complete command reference.
 
 ### Core Features
 
-- **Human-like Combat Brain**: One shared brain across all units, differentiated by kits, skill tiers (`1` strongest to `5` weakest), and per-bot habits. Covers melee (crit timing, sprint reset, shield break, hit-select, strafing), aerial mace & firework spear combat (wind charge lifts, pearl-wind, elytra dives & re-climbs, density/breach swaps, chestplate swaps), shield/blast defense, healing, and pearl/wind escapes.
-- **Squads & Army Control**: Up to 27 squads with independent engagement stance (`active` / `passive` / `ceasefire` + primary targets), movement orders (`stand` / `hold` / `follow` / `patrol` / `free`), and ceremony postures; cross-dimension portal following; template squads and reinforcement pools.
+- **Human-like Combat Brain**: One shared brain across all units, differentiated by kits, proficiency levels (`1` strongest to `5` weakest), and per-bot habits. Covers melee (crit timing, sprint reset, shield break, hit-select, strafing), aerial mace & firework spear combat (wind charge lifts, pearl-wind, elytra dives & re-climbs, density/breach swaps, chestplate swaps), shield/blast defense, healing, and pearl/wind escapes.
+- **Squads & Army Control**: Up to 27 squads with independent engagement stance (`active` / `passive` / `ceasefire` + primary targets), movement orders (`area` / `follow` / `patrol`; area and follow take a radius), and ceremony postures; cross-dimension portal following; template squads and reinforcement pools.
 - **Siege & Special Weapons**: NULL Strike gate sieges, Wither Orbital Cannons, TNT Minecart barrages, Pearl Crew transport, Orbital/Wolf Cannon rods, and faction-era kits (NULL, JamatoP, LAW, Cindercrest, Mafia, Wraith, and custom kits).
 - **Terrain & Movement**: Pathfinding with bridging, pillaring, digging, ledge protection, safe descent (water/pearl/wind/elytra), and End island combat.
 - **Custom Kits via Datapacks**: Define custom kits and randomized kit rules with data packs—see [PlayerEchoMod/protocol](https://github.com/PlayerEchoMod/protocol) (MIT) for the Kit v1 specification, JSON schemas, examples, and validator.

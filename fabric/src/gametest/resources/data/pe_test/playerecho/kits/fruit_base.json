@@ -1,5 +1,5 @@
 {
-  "format": 1, "name": "Fruit base",
+  "format": 1, "name": "Fruit base", "group": "fruit",
   "items": { "0": { "id": "minecraft:apple", "count": 3 } },
   "ender": { "0": { "id": "minecraft:apple", "count": 8 } }
 }

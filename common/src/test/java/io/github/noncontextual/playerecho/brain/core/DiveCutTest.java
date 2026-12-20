@@ -38,7 +38,7 @@ class DiveCutTest {
     void fallToMatchesZoneLanding() {
         Vec3 pos = new Vec3(0, 65.2, 0), vel = new Vec3(0.5, -0.2, 0), goal = new Vec3(0, 64, 0);
         double[] f = DiveCut.fallTo(pos, vel, goal.y(), 0);
-        Vec3 z = DiveCut.zoneLanding(pos, vel, goal, 20, 3);
+        Vec3 z = DiveCut.zoneDrop(pos, vel, goal, 20, 3, false).land();
         assertEquals(z.x(), f[0], 1e-9);
         assertEquals(4, (int) f[2]);
     }
@@ -62,11 +62,11 @@ class DiveCutTest {
     /** 落脚区的落点不加 DIVE_LEAD（假人换甲当 tick 就不滑翔）：高 1.2、速度 (0.5, −0.2) 先移动再衰减，第 4 tick 落地，水平 0.5 + 0.455 + 0.414 + 0.377 */
     @Test
     void zoneLandingIsAPlainFreeFall() {
-        Vec3 l = DiveCut.zoneLanding(new Vec3(0, 65.2, 0), new Vec3(0.5, -0.2, 0), new Vec3(0, 64, 0), 20, 3);
+        Vec3 l = DiveCut.zoneDrop(new Vec3(0, 65.2, 0), new Vec3(0.5, -0.2, 0), new Vec3(0, 64, 0), 20, 3, false).land();
         assertNotNull(l);
         assertEquals(1.746, l.x(), 0.002);
         assertEquals(64, l.y(), 1e-9);
-        assertNull(DiveCut.zoneLanding(new Vec3(0, 65.2, 0), new Vec3(1.4, 0.3, 0), new Vec3(0, 64, 0), 20, 3), "rising: no landing");
+        assertNull(DiveCut.zoneDrop(new Vec3(0, 65.2, 0), new Vec3(1.4, 0.3, 0), new Vec3(0, 64, 0), 20, 3, false), "rising: no landing");
     }
 
     @Test

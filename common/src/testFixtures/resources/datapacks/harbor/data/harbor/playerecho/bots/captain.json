@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "name": "港务队长",
+  "nick": "HarborCaptain",
+  "kit": "preset:troop:null_general.spoke",
+  "skin": "preset:vanilla",
+  "playerecho:": {"style": "harbor:patrol", "proficiency": "harbor:trained"}
+}

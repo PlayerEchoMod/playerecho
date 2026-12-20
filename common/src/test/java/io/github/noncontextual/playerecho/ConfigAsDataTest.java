@@ -31,7 +31,7 @@ class ConfigAsDataTest {
     static final Pattern FORBIDDEN_KEY = Pattern.compile("(?i)expr|expression|formula|script|eval|lambda|cond|condition|conditions|predicate|unless|onlyIf|code");
     /** 带符号的算式：a+b、x >= 3、p && q、0.5+kitReach；两个字面数之比（证据计数「5/140」）是值 */
     static final Pattern EXPRESSION = Pattern.compile("[A-Za-z_][\\w.]*\\s*(\\+|\\*|/|<=?|>=?|==|!=|&&|\\|\\|)\\s*[\\w.(]|[\\d.]+\\s*(\\+|\\*|/|<=?|>=?|==|!=|&&|\\|\\|)\\s*[A-Za-z_(]");
-    /** 说明文字：键以这些结尾或以 _ 开头；faction_kits.builtinVersions 的 v* 是版本说明 */
+    /** 说明文字：键以这些结尾或以 _ 开头 */
     static final Pattern PROSE = Pattern.compile("[\u4e00-\u9fff]");
     static final Pattern DOC_KEY = Pattern.compile("(?i)^_.*|.*(status|note|evidence|doc|source|why|reason|lore|desc|description|text|title|name|label|value|signature)$");
 
@@ -67,9 +67,7 @@ class ConfigAsDataTest {
                         if (!r.isJsonPrimitive() || !tags.contains(r.getAsString())) bad.add(file + p + "：" + r + " 不是情境标签 id");
                     continue;
                 }
-                if (file.equals("faction_kits.json") && path.equals(".builtinVersions") && k.startsWith("v")) continue;
-                // 导入的成书内容是原版物品数据（点击事件里的 /function 是书页文字，照 VexBot 原样，kit_eras.md §2.3），不是我方配置
-                if (file.equals("kit_eras.json") && k.endsWith("book_content")) continue;
+                if (k.endsWith("book_content")) continue;   // 书页是原版物品数据
                 walk(x.getValue(), file, p, k, tags, bad);
             }
         } else if (e.isJsonArray()) {
@@ -79,6 +77,8 @@ class ConfigAsDataTest {
             String s = e.getAsString();
             // 物品串的组件段（minecraft:x[…]）不是算式，去掉后照查；带中文的是说明文字
             String bare = s.matches("^[a-z0-9_.-]+:[a-z0-9_./-]+\\[.*]$") ? s.substring(0, s.indexOf('[')) : s;
+            // 编制引用 preset:<军队>/<名字>（protocols_1217）的斜杠是路径，不是除号
+            if (s.matches("^preset:[a-z0-9_]+/[A-Za-z0-9_]+$")) return;
             if (!PROSE.matcher(s).find() && EXPRESSION.matcher(bare).find()) bad.add(file + path + "：像算式 / 条件的字符串 \"" + s + "\"");
         }
     }

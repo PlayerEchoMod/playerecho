@@ -54,7 +54,7 @@ public final class NetRecoveryFlightProbe {
             if(pack.slot.recoveryForNet()){
                 trace.beforeSource=BrainProbe.legacyOf(pack.slot,"run",Object.class);trace.beforeRecoveryClock=recoveryClock(pack);trace.beforeAirClock=((Number)BrainProbe.legacyOf(pack.air,"started",Object.class)).longValue();trace.sourceHeads++;
             }
-        }catch(RuntimeException ex){trace.failure=ex.toString();}
+        }catch(RuntimeException ex){trace.failure=ex.toString();SoldierGameTests.log("AC-NET-PROBE-FAILURE %s",trace.failure);}
     }
     public static void afterHead(ServerPlayer actor,Object rawInput){
         var trace=LIVE.get(actor.getUUID());if(trace==null||trace.failure!=null)return;
@@ -92,12 +92,14 @@ public final class NetRecoveryFlightProbe {
             if(trace.receiver!=null&&BrainProbe.legacyOf(pack.slot,"run",Object.class)==trace.receiver){
                 trace.receiverHeads++;
                 long grantAge=now-trace.grantAt;
-                if(trace.lookOwner!=trace.receiver||trace.moveOwner!=trace.receiver||grantAge<0||grantAge>1
-                        ||input.netActive||!input.look||actor.getYRot()!=input.yaw||actor.getXRot()!=input.pitch||input.guard.plan==null||!input.guard.plan.flight()
-                        ||InventoryInput.inventoryBusy(actor)||input.slotLock>0||!actor.connection.hasClientLoaded()||actor.level()!=BrainProbe.legacyOf(input,"headWorld",Object.class))
-                    throw new IllegalStateException("accepted receiver lost real native body LOOK+MOVE on HEAD "+trace.receiverHeads);
+                String lost=trace.lookOwner!=trace.receiver?"lookOwner":trace.moveOwner!=trace.receiver?"moveOwner":grantAge<0||grantAge>1?"grantAge "+grantAge
+                        :input.netActive?"netActive":!input.look?"look":actor.getYRot()!=input.yaw||actor.getXRot()!=input.pitch?"rotation":input.guard.plan==null||!input.guard.plan.flight()?"guardPlan "+input.guard.plan
+                        :InventoryInput.inventoryBusy(actor)?"inventoryBusy":input.slotLock>0?"slotLock "+input.slotLock:!actor.connection.hasClientLoaded()?"clientLoaded"
+                        :actor.level()!=BrainProbe.legacyOf(input,"headWorld",Object.class)?"headWorld":null;
+                if(lost!=null)
+                    throw new IllegalStateException("accepted receiver lost real native body LOOK+MOVE on HEAD "+trace.receiverHeads+" ("+lost+")");
                 SoldierGameTests.log("AC-NET-RECOVERY-RECEIVER nativeHead=%d source=%d receiver=%d now=%d grantAt=%d lookOwner=%d moveOwner=%d actualYaw=%.3f actualPitch=%.3f actualForward=%.3f actualSide=%.3f",trace.receiverHeads,System.identityHashCode(trace.source),System.identityHashCode(trace.receiver),now,trace.grantAt,System.identityHashCode(trace.lookOwner),System.identityHashCode(trace.moveOwner),actor.getYRot(),actor.getXRot(),actor.zza,actor.xxa);
             }
-        }catch(RuntimeException ex){trace.failure=ex.toString();}
+        }catch(RuntimeException ex){trace.failure=ex.toString();SoldierGameTests.log("AC-NET-PROBE-FAILURE %s",trace.failure);}
     }
 }

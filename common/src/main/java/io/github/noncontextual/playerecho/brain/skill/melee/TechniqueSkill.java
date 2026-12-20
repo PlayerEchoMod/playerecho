@@ -87,4 +87,14 @@ abstract class TechniqueSkill extends MeleeSkill {
     protected static void release(SkillRun r, IntentSink out) {
         out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.RELEASE));
     }
+
+    /** 这一 tick 就要出手：准星跟上目标；右键还按着（举盾 / 吃东西）就先松开，这一 tick 不出手，返回 false */
+    protected final boolean readyToStrike(SkillRun r, SkillContext c, String weapon, IntentSink out) {
+        r.plannedAttack = c.snap.tick;
+        trackTarget(r, c, out);
+        if (!c.self().usingItem) return true;
+        hold(r, weapon, out);
+        release(r, out);
+        return false;
+    }
 }

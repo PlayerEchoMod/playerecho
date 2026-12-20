@@ -13,17 +13,11 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * 连续倒退搭路（RUN 块，AC-BRIDGE-5；arch_split_0806 §2.4 第 2 步）：原 Navigator.bridgeRun 与它的每兵状态。Navigator 持一份并委托；
- * 放块原子与放块失败回写仍在 Navigator（经 Placing 接口），开关 BRIDGE_RUN 仍是 Navigator 的 static
+ * 放块原子与放块失败回写在 StepFailures，开关 BRIDGE_RUN 仍是 Navigator 的 static
  */
 final class BridgeRun {
     /** 放块的一侧（Navigator.placeAtom / placeEnded）：每块取同一个放块原子、判放块是否已失败交给重找 */
-    interface Placing {
-        io.github.noncontextual.playerecho.brain.core.PlaceAtom atom(BlockPos at, ServerPlayer p);
-
-        boolean ended(ServerPlayer p, BlockPos at, io.github.noncontextual.playerecho.brain.core.PlaceAtom a, int now);
-    }
-
-    private final Placing place;
+    private final StepFailures place;
     /**
      * 每兵的倒退搭路参数（0.8.0 part 9 档位阶梯，brain/control/nav/BridgeLadder）：技巧、档位（点击节奏 / 抖动 / 潜行时机）、偏好俯仰与偏航；
      * 停在边上没点上时视觉修正的反应时间（本兵 r_judge）；每块抖动的随机流
@@ -45,7 +39,7 @@ final class BridgeRun {
      */
     final java.util.List<Integer> runReleaseTicks = new java.util.ArrayList<>();
 
-    BridgeRun(Placing place) {
+    BridgeRun(StepFailures place) {
         this.place = place;
     }
 
@@ -147,17 +141,17 @@ final class BridgeRun {
         in.aimTol = 0;
         boolean aligned = Math.abs(Mth.wrapDegrees(p.getYRot() - yaw)) <= 30;
         Survival.holdBlocks(p);
-        var placing = place.atom(at, p);
+        var placing = place.placing(at, p);
         if (P.clickEvery() == 0) {
             if (aligned) {
                 // 按住右键档：右键一直按着靠原版 4 tick 重复（松开再按会重新起拍），原子只观察效果 / 计耐心，不拦按键
                 boolean aimedNow = Survival.holdPlace(p, at);
-                placing.tick(Navigator.placeView(p, at), now, () -> aimedNow);
+                placing.tick(StepFailures.placeView(p, at), now, () -> aimedNow);
                 if (aimedNow) runPressTicks.add(now);
             }
             if (!in.useHeld) runReleaseTicks.add(now);
         } else if (io.github.noncontextual.playerecho.brain.control.nav.BridgeLadder.beat(P, now, runBeat)) {
-            if (placing.tick(Navigator.placeView(p, at), now, () -> Survival.placeIfAimed(p, at))) {
+            if (placing.tick(StepFailures.placeView(p, at), now, () -> Survival.placeIfAimed(p, at))) {
                 runPlaced++;
                 runPressTicks.add(now);
             } else {
@@ -178,7 +172,7 @@ final class BridgeRun {
                 p.isCrouching(), p.onGround(), String.format(java.util.Locale.ROOT, "%.0f", p.getYRot()), String.format(java.util.Locale.ROOT, "%.0f", yaw),
                 String.format(java.util.Locale.ROOT, "%.1f", p.getXRot()), runPlaced);
         // 放块失败 / 刚失败过：已交给重找，这一 tick 不再倒退（潜行照按）
-        if (place.ended(p, at, placing, now)) return;
+        if (place.placeEnded(p, at, placing, now)) return;
         if (!aligned) return;
         // 沿前进方向倒退，横向往这一列的中线收；斜向技巧离中线 ≤ 0.12 格不修（S + 侧移两个键一起按才是斜向的 0.416 输入，
         // 一修就丢一个键、掉到 0.294；仿真 bridge_sim.run 的 lat_tol 同值）

@@ -28,6 +28,9 @@ public final class BotSelection {
     /** 生成选项（顺序随意，各至多一次） */
     public static final List<String> OPTIONS = List.of(AT, PLAYER, KIT, STYLE, PROFICIENCY, SKIN, TIER, TAG, TEAM, FFA);
 
+    /** tier 的写法提示（熟练度等级，1 最强），范围取 Proficiencies */
+    public static final String TIER_HINT = "tier " + Proficiencies.MIN_LEVEL + "–" + Proficiencies.MAX_LEVEL + "（" + Proficiencies.label(Proficiencies.MIN_LEVEL) + " 最强，0 = " + Proficiencies.label(0) + "）";
+
     public record Parsed(SoloBots.Options options, String error) {}
 
     public static Parsed parse(CommandSourceStack src, String text) {
@@ -65,18 +68,17 @@ public final class BotSelection {
                 case TAG -> tag = one(v);
                 case TEAM -> team = one(v);
                 case TIER -> {
-                    Integer t = v.size() == 1 ? intOf(v.get(0)) : null;
-                    if (t == null || t < SoloBots.MIN_TIER || t > SoloBots.MAX_TIER) return new Parsed(null, "tier 写 1–5（1 最强）");
-                    tier = t;
+                    Integer t = v.size() == 1 ? intOf(v.get(0).replaceFirst("^[tT](?=\\d)", "")) : null;
+                    if (t == null || t < 0 || t > SoloBots.MAX_TIER) return new Parsed(null, "写法：" + TIER_HINT);
+                    tier = Proficiencies.pinOf(t);
                 }
                 default -> {
                     if (v.size() == 1 && v.get(0).equalsIgnoreCase(SoloBots.DEFAULT)) break;
                     boolean entry = !key.equals(KIT);
                     String id;
-                    if (entry && v.size() == 1 && (v.getFirst().startsWith(PresetCatalog.PRESET)
-                            || v.getFirst().startsWith(PresetCatalog.CUSTOM))) id = v.getFirst();
+                    if (entry && v.size() == 1 && PresetCatalog.isRef(v.getFirst())) id = v.getFirst();
                     else {
-                        if (entry) return new Parsed(null, key + " 需要 preset:<id> 或 custom:<编号>");
+                        if (entry) return new Parsed(null, key + " 需要 preset:<id>、custom:<编号> 或数据包 <命名空间>:<路径>");
                         var ref = KitRefs.resolve(src, v);
                         if (ref.error() != null) return new Parsed(null, ref.error());
                         id = ref.id();
@@ -138,12 +140,12 @@ public final class BotSelection {
             valueOnly = w.size() <= end(w, last);
             switch (key) {
                 case SKIN -> { if (vals.size() <= 1) next.addAll(SoloBots.skins()); }
-                case TIER -> { if (vals.size() <= 1) for (int t = SoloBots.MIN_TIER; t <= SoloBots.MAX_TIER; t++) next.add(String.valueOf(t)); }
+                case TIER -> { if (vals.size() <= 1) for (int t = SoloBots.TEST_TIER; t <= SoloBots.MAX_TIER; t++) next.add(String.valueOf(t)); }
                 case AT -> { if (vals.size() <= 3) next.add("~"); }
                 case KIT -> next.addAll(KitRefs.suggest(vals.isEmpty() ? List.of("") : vals));
-                case PLAYER -> { if (vals.size() <= 1) { next.addAll(PresetCatalog.bots().keySet()); next.addAll(custom.apply(EntryStore.BOTS)); } }
-                case STYLE -> { if (vals.size() <= 1) { next.addAll(PresetCatalog.styles().keySet()); next.addAll(custom.apply(EntryStore.STYLES)); } }
-                case PROFICIENCY -> { if (vals.size() <= 1) { next.addAll(PresetCatalog.proficiencies().keySet()); next.addAll(custom.apply(EntryStore.PROFICIENCIES)); } }
+                case PLAYER -> { if (vals.size() <= 1) { next.addAll(PresetCatalog.bots().keySet()); next.addAll(PackDefs.names(EntryStore.BOTS).keySet()); next.addAll(custom.apply(EntryStore.BOTS)); } }
+                case STYLE -> { if (vals.size() <= 1) { next.addAll(PresetCatalog.styles().keySet()); next.addAll(PackDefs.names(EntryStore.STYLES).keySet()); next.addAll(custom.apply(EntryStore.STYLES)); } }
+                case PROFICIENCY -> { if (vals.size() <= 1) { next.addAll(PresetCatalog.proficiencies().keySet()); next.addAll(PackDefs.names(EntryStore.PROFICIENCIES).keySet()); next.addAll(custom.apply(EntryStore.PROFICIENCIES)); } }
                 default -> {}
             }
         }

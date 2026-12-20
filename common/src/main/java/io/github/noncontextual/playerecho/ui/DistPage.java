@@ -15,11 +15,11 @@ import net.minecraft.world.item.Items;
 
 /**
  * pecho_ui_1214 §10 函数叶页：编辑一个 DistJson 值，53 只回填父草稿（{@link PanelDraft#child}），父页保存才写盘。
- * 0–7 形状、8 在其他形状里轮换（R 反向）；9–35 参数每页 27 个，L/R 一步、Shift ±10 步，点中即为选中项；
- * 36 取整、37 铁砧输入选中参数的单值、38 预览；46 恢复进入时的值、47 添加参数、51 删除选中的可选参数。
+ * 内容区前 8 项是形状、第 9 项在其他形状里轮换（R 反向），随后 12 项是参数，L/R 一步、Shift ±10 步，点中即为选中项；
+ * 39 取整、40 铁砧输入选中参数的单值、41 预览；46 恢复进入时的值、47 添加参数、51 删除选中的可选参数。
  */
 final class DistPage extends PanelEditor<JsonElement> {
-    static final int PARAMS = 9, PER_PAGE = 27, INTEGER = 36, EXACT = 37, PREVIEW = 38, INHERIT = 46, ADD = 47, REMOVE = 51;
+    static final int FIRST = 9, PER_PAGE = 12, INTEGER = 39, EXACT = 40, PREVIEW = 41, INHERIT = 46, ADD = 47, REMOVE = 51;
 
     private final Component label;
     private final DistForm form;
@@ -64,19 +64,19 @@ final class DistPage extends PanelEditor<JsonElement> {
         Shape now = form.shape();
         for (Shape s : Shape.values()) {
             if (s.slot() == Shape.OTHER) continue;
-            inv.setItem(s.slot(), shapeCell(s, s == now).build());
+            inv.setItem(PanelClick.cell(s.slot()), shapeCell(s, s == now).build());
         }
         List<Shape> others = form.others();
         Shape other = now.slot() == Shape.OTHER ? now : others.isEmpty() ? Shape.EXGAUSS : others.getFirst();
         PanelCell cycle = shapeCell(other, other == now).name(PanelLore.tr("dist.other"), ChatFormatting.AQUA).about(shapeName(other));
         if (!others.isEmpty() && !draft.readOnly()) cycle.right(PanelLore.tr("hint.prev"));
-        inv.setItem(Shape.OTHER, cycle.build());
+        inv.setItem(PanelClick.cell(Shape.OTHER), cycle.build());
 
         List<Param> params = form.params();
         Param selected = form.selected();
         for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < params.size(); i++) {
             Param p = params.get(page * PER_PAGE + i);
-            inv.setItem(PARAMS + i, paramCell(p, p.equals(selected)).build());
+            inv.setItem(PanelClick.cell(FIRST + i), paramCell(p, p.equals(selected)).build());
         }
 
         PanelCell integer = PanelCell.of(Items.LEVER).name(PanelLore.tr("dist.integer"), ChatFormatting.AQUA)
@@ -146,13 +146,14 @@ final class DistPage extends PanelEditor<JsonElement> {
     @Override
     protected PanelClick.Kind contentKind(int slot) {
         if (draft.readOnly()) return null;
-        if (slot < Shape.OTHER) {
-            Shape s = Shape.values()[slot];
+        int at = PanelClick.index(slot);
+        if (at >= 0 && at < Shape.OTHER) {
+            Shape s = Shape.values()[at];
             return form.field.allows(s) && s != form.shape() ? PanelClick.Kind.ACTION : null;
         }
-        if (slot == Shape.OTHER) return form.others().isEmpty() ? null : PanelClick.Kind.STATE;
-        if (slot >= PARAMS && slot < PARAMS + PER_PAGE) {
-            Param p = paramAt(slot);
+        if (at == Shape.OTHER) return form.others().isEmpty() ? null : PanelClick.Kind.STATE;
+        if (at >= FIRST && at < FIRST + PER_PAGE) {
+            Param p = paramAt(at);
             return p == null ? null : p.kind() == DistForm.Kind.LABEL ? PanelClick.Kind.STATE : PanelClick.Kind.COUNT;
         }
         return switch (slot) {
@@ -165,18 +166,19 @@ final class DistPage extends PanelEditor<JsonElement> {
         };
     }
 
-    private Param paramAt(int slot) {
-        int i = page * PER_PAGE + slot - PARAMS;
+    private Param paramAt(int at) {
+        int i = page * PER_PAGE + at - FIRST;
         List<Param> params = form.params();
         return i < params.size() ? params.get(i) : null;
     }
 
     @Override
     protected boolean onContent(int slot, PanelClick.Click c) {
-        if (slot < Shape.OTHER) form.shape(Shape.values()[slot]);
-        else if (slot == Shape.OTHER) form.cycleOther(c.dir());
-        else if (slot >= PARAMS && slot < PARAMS + PER_PAGE) {
-            Param p = paramAt(slot);
+        int at = PanelClick.index(slot);
+        if (at >= 0 && at < Shape.OTHER) form.shape(Shape.values()[at]);
+        else if (at == Shape.OTHER) form.cycleOther(c.dir());
+        else if (at >= FIRST && at < FIRST + PER_PAGE) {
+            Param p = paramAt(at);
             form.step(p, p.kind() == DistForm.Kind.LABEL ? c.dir() : c.step());
         } else switch (slot) {
             case INTEGER -> form.toggleInteger();

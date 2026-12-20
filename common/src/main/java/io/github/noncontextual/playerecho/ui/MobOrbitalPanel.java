@@ -7,7 +7,6 @@ import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.ToolTag;
 import io.github.noncontextual.playerecho.deploy.PearlRodStorage;
 import io.github.noncontextual.playerecho.kits.ArmyToolItem;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.weapons.MobOrbital;
 import io.github.noncontextual.playerecho.weapons.MobOrbitalConfig;
 
@@ -108,7 +107,7 @@ public final class MobOrbitalPanel {
         Editing at = EDITING.get(player.getUUID());
         ItemStack stack = at == null ? ItemStack.EMPTY : PearlRodStorage.inventory(player, at.ender()).getItem(at.slot());
         LeaderArmy army = MobOrbital.isRod(stack) ? ToolTag.led(player, stack) : null;
-        if (army != null && !ArmyWeapons.refuse(player, army, FactionDefs.Feature.MOB_ORBITAL)) return stack;
+        if (army != null && !ArmyWeapons.refuse(player, army, io.github.noncontextual.playerecho.kits.Abilities.MOB_ORBITAL)) return stack;
         EDITING.remove(player.getUUID());
         DRAFT.remove(player.getUUID());
         player.closeContainer();
@@ -154,8 +153,8 @@ public final class MobOrbitalPanel {
         if (at.panel()) StrikePanel.openView(player, StrikePanel.View.MAIN); else player.closeContainer();
     }
 
-    /** 设置页格位：内容从第一行起（design/mob_orbital.md）：物种与数量 0、喷溅药水 1、已选药水从 9 起；清空是整页操作，在最后一行（R15，LeaderChoices 底行第 1 格 = 46） */
-    public static final int SLOT_SPECIES = 0, SLOT_POTIONS = 1, SLOT_FIRST_POTION = 9, SLOT_CLEAR = PanelClick.BACK + 1;
+    /** 设置页格位：内容从第一行起（design/mob_orbital.md）：物种与数量、喷溅药水在第一行，已选药水从第二行起；清空是整页操作，在最后一行（R15，LeaderChoices 底行第 1 格 = 46） */
+    public static final int SLOT_SPECIES = PanelClick.cell(0), SLOT_POTIONS = PanelClick.cell(1), FIRST_POTION = PanelClick.COLS, SLOT_FIRST_POTION = PanelClick.cell(FIRST_POTION), SLOT_CLEAR = PanelClick.BACK + 1;
 
     public static void openMain(ServerPlayer player) {
         ItemStack stack = editing(player);
@@ -171,13 +170,13 @@ public final class MobOrbitalPanel {
         PanelCell write = StrikePanel.cell(Items.EMERALD, PanelFlow.WRITE, ChatFormatting.GREEN).kv("装载",
                 changed ? now.total() + " 只 → " + c.total() + " 只" : c.total() + " 只", changed ? PanelCell.Tone.VALUE : PanelCell.Tone.count(c.total()));
         c.payload().forEach((id, n) -> write.intro(MobOrbital.speciesName(id) + " ×" + n));
-        if (c.empty()) write.intro("未设置：投放前先选物种与数量");
+        if (c.empty()) write.intro("还没有设置。投放前，请先选择生物和数量");
         write.left(at != null && at.panel() ? "写入并回到首领面板" : "写入并关闭");
         choices.add(new LeaderChoices.Choice(StrikePanel.cell(egg == null ? Items.EGG : egg, "物种与数量", ChatFormatting.AQUA).count(Math.max(1, Math.min(c.total(), 99)))
                 .kv("当前", c.total() + " 只", PanelCell.Tone.count(c.total())).left("选物种并设数量（合计 ≤ " + MobOrbitalConfig.MAX_TOTAL + "）").build(), () -> { push(player); openSpecies(player, 0); }));
-        choices.add(new LeaderChoices.Choice(StrikePanel.cell(Items.BREWING_STAND, "喷溅药水", ChatFormatting.YELLOW).intro("生成时每只生物如被直接命中")
+        choices.add(new LeaderChoices.Choice(StrikePanel.cell(Items.BREWING_STAND, "喷溅药水", ChatFormatting.YELLOW).intro("每只生物生成时，都会获得这些药水的效果")
                 .kv("当前", c.potions().size() + " / " + MobOrbitalConfig.MAX_POTIONS + " 瓶", PanelCell.Tone.count(c.potions().size())).left("选原版喷溅药水").build(), () -> { push(player); openPotions(player, 0); }));
-        while (choices.size() < SLOT_FIRST_POTION) choices.add(LeaderChoices.Choice.info(StrikePanel.filler()));
+        while (choices.size() < FIRST_POTION) choices.add(LeaderChoices.Choice.info(StrikePanel.filler()));
         for (String id : c.potions())
             choices.add(new LeaderChoices.Choice(potionButton(id, MobOrbital.potionName(id), "移出"), () -> {
                 if (edit(player, c2 -> c2.removePotion(id))) { LeaderNotify.actionBar(player, MobOrbital.potionName(id) + "：已移出" + PanelClick.UNCONFIRMED); openMain(player); }
@@ -204,7 +203,7 @@ public final class MobOrbitalPanel {
                 if (edit(player, c2 -> {
                     if (c2.adjust(id, delta) == 0 && delta > 0) LeaderNotify.actionBar(player, "合计已到 " + MobOrbitalConfig.MAX_TOTAL + " 只");
                     else LeaderNotify.actionBar(player, type.getDescription().getString() + "：" + c2.count(id) + PanelClick.UNCONFIRMED);
-                })) openSpecies(player, cell / 45);
+                })) openSpecies(player, cell / PanelClick.GRID);
             }));
         }
         LeaderChoices.open(player, PanelTitle.MOB_SPECIES, choices,
@@ -225,7 +224,7 @@ public final class MobOrbitalPanel {
                     if (c2.has(id)) { c2.removePotion(id); LeaderNotify.actionBar(player, name + "：已移出" + PanelClick.UNCONFIRMED); }
                     else if (c2.addPotion(id, MobOrbital.catalog())) LeaderNotify.actionBar(player, name + "：已加入" + PanelClick.UNCONFIRMED);
                     else LeaderNotify.actionBar(player, "最多 " + MobOrbitalConfig.MAX_POTIONS + " 瓶喷溅药水");
-                })) openPotions(player, cell / 45);
+                })) openPotions(player, cell / PanelClick.GRID);
             }));
         }
         LeaderChoices.open(player, PanelTitle.MOB_EFFECTS, choices, () -> { discard(player); openMain(player); },

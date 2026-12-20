@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.brain.core.AtomFailMemory;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.move.Survival;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -55,7 +58,7 @@ public class AtomPlaceDigGameTests {
             ctx.assertTrue(BotInput.of(actor).frame().select() == block, "a reachable face still requests the preferred block");
         });
         ctx.runAtTickTime(12, () -> {
-            var aim = BotInput.rotationTo(actor, Vec3.atBottomCenterOf(supported));
+            var aim = Sight.rotationTo(actor, Vec3.atBottomCenterOf(supported));
             actor.setYRot(aim[0]);
             actor.setXRot(aim[1]);
             BotInput.selectSlot(actor, block);
@@ -99,7 +102,7 @@ public class AtomPlaceDigGameTests {
         int[] startedAt = {-1}, failedAt = {-1};
         ctx.failIfEver(() -> {
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(3.5, 1, 10.5), -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, new Vec3(3.5, 1, 10.5), -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }

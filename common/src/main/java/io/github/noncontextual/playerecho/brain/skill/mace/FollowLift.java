@@ -21,7 +21,6 @@ import io.github.noncontextual.playerecho.brain.core.PearlLanding;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -32,7 +31,6 @@ import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.escape.AirEscape;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * 跟随赶路的飞行执行（docs/MACE.md §4.11b）：飞不飞、用哪种做法由选路 M0（TravelIntent）定，宿主写进 Snapshot.lift（wanted / route / windJump / windGlide / crossing），本技能只执行——
@@ -139,7 +137,7 @@ public final class FollowLift implements Skill {
     static final double ELYTRA_LOW = 0.1;
     private static final Range NONE = new Range(0, 0);
 
-    private final Listener listener;
+    final Listener listener;
     private final WindLift wind;
     private TravelPearl pearl;
     private PearlLanding attemptedCrossing;
@@ -174,22 +172,22 @@ public final class FollowLift implements Skill {
     private java.util.ArrayList<io.github.noncontextual.playerecho.brain.core.Intent> windFrame;
     private Phase phase = Phase.IDLE;
     private Method method;
-    private Vec3 goal, failLeader;
-    private long started, phaseAt, rocketAt = Long.MIN_VALUE / 2, cooldownUntil = Long.MIN_VALUE / 2;
+    Vec3 goal, failLeader;
+    long started, phaseAt, rocketAt = Long.MIN_VALUE / 2, cooldownUntil = Long.MIN_VALUE / 2;
     private int failures, presses;
     private int returnRetry;
     private Object retryTask;
-    private double climbAbove;
+    double climbAbove;
     /** B3-2b：上一发烟花的 flight_duration */
     private int rocketFlight = 1;
     /** B3-2b：放平绕圈的半径（格） */
     static final double ORBIT = 8;
     private Boolean landChest;
-    private boolean jumpHeld, ok;
-    private long jumpRequestAt = Long.MIN_VALUE / 2;
-    private double climbTop;
-    private long climbRiseAt;
-    private java.util.List<Vec3> route = java.util.List.of();
+    boolean jumpHeld, ok;
+    long jumpRequestAt = Long.MIN_VALUE / 2;
+    double climbTop;
+    long climbRiseAt;
+    java.util.List<Vec3> route = java.util.List.of();
     private int waypoint;
     /** W3 I7：正在飞的航线的计划（route 不是这份计划的航线时为 null：续飞、召来入场） */
     private io.github.noncontextual.playerecho.brain.core.FlightPlan flown;
@@ -198,29 +196,29 @@ public final class FollowLift implements Skill {
     public io.github.noncontextual.playerecho.brain.core.FlightPlan flownPlan() { return flown; }
     private int stuck;
     private Vec3 stuckAt;
-    private boolean windLaunch, routeFailed, landingBraked, timedOut;
+    boolean windLaunch, routeFailed, landingBraked, timedOut;
     private long groundedAt = -1;
     private boolean revoked, revocationStarted, escaping, delegated;
-    private FireworkRequest fireworkRequest = new FireworkRequest();
+    FireworkRequest fireworkRequest = new FireworkRequest();
     private FlightContinuation continuation;
     public FollowLift continuation(FlightContinuation value) { continuation = value; return this; }
     private final TravelGlide travel = new TravelGlide();
-    private boolean hop, hopReach, hopOk, hopGlide, hopSprint, cutSafe;
+    boolean hop, hopReach, hopOk, hopGlide, hopSprint, cutSafe;
     /** W5R-G1 */
-    private boolean hopRising, hopFlared;
-    private long hopJumpAt = Long.MIN_VALUE / 2;
-    private Vec3 hopFrom;
-    private double hopReachPitch = Double.NaN;
-    private double hopStartY;
-    private long hopReachAt = Long.MIN_VALUE / 2;
-    private io.github.noncontextual.playerecho.brain.core.GlideHop.Clear glideClear = (a, b, m) -> false;
+    boolean hopRising, hopFlared;
+    long hopJumpAt = Long.MIN_VALUE / 2;
+    Vec3 hopFrom;
+    double hopReachPitch = Double.NaN;
+    double hopStartY;
+    long hopReachAt = Long.MIN_VALUE / 2;
+    io.github.noncontextual.playerecho.brain.core.GlideHop.Clear glideClear = (a, b, m) -> false;
 
     /** 宿主的滑翔体碰撞（FlightRoutes.glideClear）：短程跳的前推用 */
     public FollowLift glideClear(io.github.noncontextual.playerecho.brain.core.GlideHop.Clear clear) { glideClear = clear; return this; }
     private java.util.function.Function<Vec3, DiveCut.Footing> footing = at -> DiveCut.Footing.UNKNOWN;
-    private java.util.function.Function<Vec3, DiveCut.Support> knownSupport = at -> DiveCut.Support.UNKNOWN;
+    java.util.function.Function<Vec3, DiveCut.Support> knownSupport = at -> DiveCut.Support.UNKNOWN;
     private record CheckedDrop(long tick, Object context, Object life, Vec3 pos, Vec3 vel, Vec3 land, boolean hopRule) {}
-    private CheckedDrop checkedDrop;
+    CheckedDrop checkedDrop;
     private DiveCut.Support cutSupport = DiveCut.Support.UNKNOWN;
 
     /** 宿主的落脚安全（FlightRoutes.footSafe）：脚站在这一点，脚下那块和身体两格都不是危险方块（岩浆、岩浆块、火……）。只在落脚区判断时问 */
@@ -357,28 +355,8 @@ public final class FollowLift implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
-    }
-
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
     }
 
     @Override
@@ -654,7 +632,7 @@ public final class FollowLift implements Skill {
         switch (phase) {
             case WALKOUT -> walkOut(r, s, out);
             case EQUIP -> equip(r, c, out);
-            case JUMP -> jump(r, s, out);
+            case JUMP -> hopTakeoff.jump(r, s, out);
             case CLIMB -> climb(r, s, out);
             case ROUTE -> route(r, s, out);
             case BRAKE -> brake(r, s, out);
@@ -714,7 +692,7 @@ public final class FollowLift implements Skill {
         return Status.RUNNING;
     }
 
-    private void enter(Phase ph, Snapshot s) {
+    void enter(Phase ph, Snapshot s) {
         phase = ph;
         phaseAt = s.tick;
         presses = 0; stuck = 0;
@@ -730,7 +708,7 @@ public final class FollowLift implements Skill {
         return now.sub(last).length() < STUCK_MOVE ? count + 1 : 0;
     }
 
-    private double yawToGoal(Snapshot s) {
+    double yawToGoal(Snapshot s) {
         // 短程跳朝落点本身（出沿点在起飞点前 3–4 格，跑过它以后朝它就是往回转：11-17 downhill 实测走到沿口时转身 −159°）
         Vec3 at = !route.isEmpty() && !hop && (phase == Phase.EQUIP || phase == Phase.JUMP || phase == Phase.ROUTE) ? route.get(waypoint) : goal;
         double gx = at.x() - s.self.pos.x(), gz = at.z() - s.self.pos.z();
@@ -738,20 +716,20 @@ public final class FollowLift implements Skill {
     }
 
     /** 移动键一捆，带飞行计划（§2.0：推演模型管不到鞘翅 / 风弹，输入层不按悬崖去掉键） */
-    private static void keys(SkillRun r, IntentSink out, int forward, boolean jump) {
+    static void keys(SkillRun r, IntentSink out, int forward, boolean jump) {
         keys(r, out, forward, jump, false);
     }
 
-    private static void keys(SkillRun r, IntentSink out, int forward, boolean jump, boolean sneak) {
+    static void keys(SkillRun r, IntentSink out, int forward, boolean jump, boolean sneak) {
         out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(forward, 0)).put(Channel.JUMP, jump).put(Channel.SPRINT, false)
                 .put(Channel.SNEAK, sneak).plan(MoveGuard.Plan.flight("followLift")));
     }
 
-    private static void look(SkillRun r, IntentSink out, Snapshot s, double yaw, double pitch) {
+    static void look(SkillRun r, IntentSink out, Snapshot s, double yaw, double pitch) {
         out.submit(Intent.of(r).put(Channel.LOOK, new Aim(MaceKit.along(s, yaw, pitch))));
     }
 
-    private static void travelLook(SkillRun r, IntentSink out, Snapshot s, double yaw, double pitch) {
+    static void travelLook(SkillRun r, IntentSink out, Snapshot s, double yaw, double pitch) {
         out.submit(Intent.of(r).put(Channel.LOOK, Aim.steady(MaceKit.along(s, yaw, pitch))));
     }
 
@@ -798,71 +776,15 @@ public final class FollowLift implements Skill {
         return !s.lift.airEntry && WindLift.available(s) && Double.isFinite(gap) && gap>=-.1 && gap<=.6;
     }
 
-    /** 起飞：T 按空格、T+1 松、T+2 起空中再按（边沿 → 展开），没展开每 3 tick 再按（同 ElytraFlight 的地面起飞） */
-    private void jump(SkillRun r, Snapshot s, IntentSink out) {
-        long k = s.tick - phaseAt;
-        boolean walkOff = hop && s.self.onGround && k < HOP_WALK;
-        if (route.isEmpty()) look(r, out, s, yawToGoal(s), -80);
-        // 短程跳起飞前后都把俯仰摆好（普通视角）：往上的跳（出沿点高过起飞点）略抬头，截断推力的跳按推力俯仰，开翼当 tick 就能放；纯滑翔的平视
-        else if (hop) { if (!s.self.gliding) look(r, out, s, yawToGoal(s), windLaunch ? io.github.noncontextual.playerecho.brain.core.GlideHop.WIND_RISE_PITCH : route.get(0).y() > hopStartY + 0.5 ? -15 : hopGlide ? 0 : io.github.noncontextual.playerecho.brain.core.GlideHop.PUSH_PITCH); }
-        else if (!walkOff) travelLook(r, out, s, yawToGoal(s), -30);
-        if (s.self.gliding) {
-            enter(route.isEmpty() ? Phase.CLIMB : Phase.ROUTE, s);
-            climbTop = s.self.pos.y();
-            climbRiseAt = s.tick;
-            if (route.isEmpty()) climb(r, s, out); else route(r, s, out);
-            return;
-        }
-        if (k > 20 + (hop ? HOP_WALK : 0)) {
-            end(false, s);
-            return;
-        }
-        // 短程跳：先朝落点走下坑沿（身体整个离开沿口才掉下去，开翼时下面是空的、带着走路的速度），在空中再按跳开翼；
-        // HOP_WALK tick 还在地上（栏杆挡着走不出去）就原地起跳开翼，靠烟花从栏杆上方拔过去（Case A）。起跳前鞘翅已穿好（EQUIP 在前）
-        if (walkOff) {
-            double yaw = yawToGoal(s);
-            // 疾跑朝落点跑，沿口在 1 格内就起跳（录像起跳点离沿口 0.4–1.4，中位 1.0）；栏杆挡着时前方有碰撞面、不起跳，照旧走 HOP_WALK tick 后原地起跳
-            boolean lip = hopSprint && lipAhead(s, yaw);
-            if (lip) hopJumpAt = s.tick;
-            if (k % 3 == 0 || lip) listener.event(String.format(Locale.ROOT, "hop %s k=%d at %.2f,%.2f,%.2f hv=%.2f yaw=%.0f sprint=%s busy=%s using=%s wall=%s", lip ? "sprint-jump" : "run-up", k,
-                    s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.vel.horizontalLength(), s.self.yaw, s.self.sprinting, s.mace.inventoryBusy, s.self.usingItem, s.self.wallAhead), s);
-            out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.JUMP, lip).put(Channel.SPRINT, hopSprint)
-                    .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(HOP_WALK_OFF)));
-            MaceKit.select(r, out, hopRocketSlot(s));
-            return;
-        }
-        // 疾跑起跳后还在往上：松开跳、按住前进与疾跑，到跳顶（竖直 ≤ HOP_OPEN_VY）再按跳开翼
-        if (hop && hopSprint && !s.self.onGround && s.tick - hopJumpAt <= 12 && s.self.vel.y() > HOP_OPEN_VY) {
-            out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.JUMP, false).put(Channel.SPRINT, true)
-                    .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(HOP_WALK_OFF)));
-            MaceKit.select(r, out, hopRocketSlot(s));
-            return;
-        }
-        // Native input resets JUMP after each movement frame. Only consecutive native ticks need an explicit release.
-        boolean press = s.tick - jumpRequestAt >= 2;
-        if (press) jumpRequestAt = s.tick;
-        jumpHeld = press;
-        keys(r, out, route.isEmpty() ? 0 : 1, press);
-        MaceKit.select(r, out, hop ? hopRocketSlot(s) : s.mace.firework);
-        if (hop && press) listener.event(String.format(Locale.ROOT, "hop open at %.2f,%.2f,%.2f hv=%.2f vy=%.2f jump+%d", s.self.pos.x(), s.self.pos.y(), s.self.pos.z(),
-                s.self.vel.horizontalLength(), s.self.vel.y(), s.tick - hopJumpAt), s);
-    }
-
-    /** 朝 yaw 前方 HOP_LIP_PROBE 格的 0.6 见方盒子从脚面到脚下 0.4 格不碰东西：沿口在 1 格内（碰撞查询借宿主 glideClear，未加载 / 危险也算不通） */
-    private boolean lipAhead(Snapshot s, double yaw) {
-        Vec3 dir = Ballistics.direction(yaw, 0), at = s.self.pos.add(new Vec3(dir.x() * HOP_LIP_PROBE, 0, dir.z() * HOP_LIP_PROBE));
-        return glideClear.clear(at.add(new Vec3(0, 0.05, 0)), at.add(new Vec3(0, -0.4, 0)), 0);
-    }
-
     /** 短程跳用的烟花格：快捷栏里飞行时长最短的那组（录像场景 1 用一级，只推几 tick 就换甲）；没有照旧 */
-    private static int hopRocketSlot(Snapshot s) { return s.mace.fireworkLow >= 0 ? s.mace.fireworkLow : s.mace.firework; }
+    static int hopRocketSlot(Snapshot s) { return s.mace.fireworkLow >= 0 ? s.mace.fireworkLow : s.mace.firework; }
 
-    private static int hopRocketFlight(Snapshot s) { return s.mace.fireworkLow >= 0 ? s.mace.fireworkLowFlight : s.mace.fireworkFlight; }
+    static int hopRocketFlight(Snapshot s) { return s.mace.fireworkLow >= 0 ? s.mace.fireworkLowFlight : s.mace.fireworkFlight; }
 
     /** Navigator supplied the corridor; flight input follows it without replacing platform-underhang avoidance. */
-    private void route(SkillRun r, Snapshot s, IntentSink out) {
+    void route(SkillRun r, Snapshot s, IntentSink out) {
         if (!s.self.gliding) { airborne(r, s, out); return; }
-        if (hop) { hopFly(r, s, out); return; }
+        if (hop) { hopTakeoff.hopFly(r, s, out); return; }
         if (!s.lift.routeClear) {
             routeFailed = true;
             if (s.lift.safety != null) goal = s.lift.safety;
@@ -923,86 +845,8 @@ public final class FollowLift implements Skill {
                 || s.mace.firework < 0 && s.mace.rocketStock == 0 && s.self.fireworkBoostLeft <= 0;
     }
 
-    /**
-     * 短程跳（作者 2026-11-17「很近的距离鞘翅都不用，滑过来明明很简单」，design/role_travel.md「2026-11-17 短程滑翔」）：每 tick 用 GlideHop 把身体往前推演
-     * 20 tick、在正对落点 ±25° 的俯仰里挑一条不撞的（带推力时另试往上拔的几档，贴着栏杆起飞用）。烟花只在纯滑翔够不着落点、水平速度 &lt; 1.2 时放，往下滑得到的一发不放；
-     * 推演顶点超过 max(起飞点, 落点) + HOP_APEX 的加罚分，同层短坑因此贴着坑口飞过去、不先竖直冲上去。碰到落点那一层地面滑翔自然断，着地由 air() 判
-     */
-    private void hopFly(SkillRun r, Snapshot s, IntentSink out) {
-        double gx = goal.x() - s.self.pos.x(), gz = goal.z() - s.self.pos.z();
-        boolean boosted = s.self.fireworkBoostLeft > 0 || fireworkRequest.pending();
-        // 不带推力飞过了落点：朝向不变、落在前面再走回来（作者 11-17 录像场景 1、2：0/9 次空中掉头，场景 2 着地过对岸沿口 10.6–11.7）
-        double yaw = !boosted && pastGoal(s) ? Ballistics.yawTo(goal.x() - hopFrom.x(), goal.z() - hopFrom.z())
-                : Math.hypot(gx, gz) > 0.3 ? Ballistics.yawTo(gx, gz) : s.self.yaw;
-        int slot = hopRocketSlot(s), life = Ballistics.fireworkLifeMin(hopRocketFlight(s));
-        int boostLeft = boosted ? (int) Math.max(1, rocketAt + life - s.tick) : 0;
-        // O11-KO-2
-        double hopH = hopHeight(s), hopHv = s.self.vel.horizontalLength();
-        // W5R-G1
-        if (hopRising && windLaunch && hopGlide && !boosted && s.self.vel.y() > 0)
-            hopRising = io.github.noncontextual.playerecho.brain.core.GlideHop.riseShort(hopH, hopHv, s.self.vel.y(), s.self.fallDistance, s.self.pitch, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal));
-        if (hopRising && windLaunch && hopGlide && !boosted && s.self.vel.y() > 0) {
-            look(r, out, s, yaw, io.github.noncontextual.playerecho.brain.core.GlideHop.WIND_RISE_PITCH); keys(r, out, 0, false);
-            MaceKit.select(r, out, slot);
-            if ((s.tick - phaseAt) % 5 == 0) listener.event(String.format(Locale.ROOT, "hop rise above=%.1f vy=%.2f pitch=%.0f", s.self.pos.y() - goal.y(), s.self.vel.y(), s.self.pitch), s);
-            return;
-        }
-        // 没有烟花（或规划成纯滑翔）、掉到落点那一层下面 1.5 格以上（撞在对岸沿口下、没够着）：这次算落空，平着滑下去落地，交还地面赶路 / 下次起飞。
-        // 有烟花的照常按推演放一发拔出来（同层短跳走下沿口、开翼放烟花之前本来就会低过沿口 1–2 格）
-        // O11-KO-3
-        boolean shortfall = s.self.pos.y() - goal.y() < -1.5 && !boosted;
-        if (shortfall && (slot < 0 || hopGlide && !overVoid(s))) {
-            if (!routeFailed) listener.event(String.format(Locale.ROOT, "hop fell short above %.1f dist %.1f; glide down", s.self.pos.y() - goal.y(), io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal)), s);
-            routeFailed = true; hopOk = false;
-            look(r, out, s, yaw, 20); keys(r, out, 0, false);
-            MaceKit.select(r, out, slot);
-            return;
-        }
-        if (zoneCut(s)) {
-            cutAt = s.tick; cutSafe = true; cutDiag(s);
-            keys(r, out, 0, false, false);
-            use(r, out, s.mace.chestHotbar);
-            listener.event(String.format(Locale.ROOT, "hop zone cut above %.1f dist %.1f vy %.2f hv %.2f", s.self.pos.y() - goal.y(), io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal),
-                    s.self.vel.y(), s.self.vel.horizontalLength()), s);
-            enter(Phase.AIR, s);
-            return;
-        }
-        if (!boosted && s.tick - hopReachAt >= HOP_REACH_EVERY) {
-            hopReachPitch = io.github.noncontextual.playerecho.brain.core.GlideHop.reachPitch(s.self.pos, s.self.vel, yaw, goal, glideClear);
-            hopReach = !Double.isNaN(hopReachPitch);
-            hopReachAt = s.tick;
-        }
-        boolean yawAligned = Math.abs(Angles.signedDiff(s.self.yaw, yaw)) < 20;
-        double apexCap = Math.max(hopStartY, goal.y()) + HOP_APEX;
-        // 截断推力（作者 11-17 录像场景 1）：同层（落差 ≤ 1）、快捷栏有胸甲、还没飞过落点 → 推力期间近平视，落脚区每 tick 判换甲（zoneCut）。
-        // 往下好几格的跳照旧挑俯仰（ac_flight_bridge_2_railing 低 6 格：按 −6 推、实际视角抬到 −15…−23，爬到落点上方 16 格，超出换甲高度上限）
-        boolean cutPush = !hopGlide && s.mace.chestHotbar >= 0 && Math.abs(goal.y() - hopStartY) <= 1 && !pastGoal(s);
-        // 往下的跳（落点低于起飞点 1 格以上）不放烟花时按俯仰曲线（录像场景 2）
-        double span = hopStartY - goal.y() >= 1 && hopFrom != null ? Math.max(1, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(hopFrom, goal)) : Double.NaN;
-        var d = io.github.noncontextual.playerecho.brain.core.GlideHop.decide(s.self.pos, s.self.vel, yaw, s.self.pitch, yawAligned, boostLeft, slot >= 0 && (!hopGlide || shortfall), life,
-                hopReach ? hopReachPitch : Double.NaN, hopReach, goal, apexCap, span, cutPush, glideClear);
-        hopOk = d.sim() != null && !d.sim().low();
-        // 普通视角（不是赶路的平稳视角）：1.5 格 / tick 的推力下转头慢几 tick 就冲过落点（ac_flight_bridge_1 实测平稳视角俯仰落后 5–9 tick，冲到首领后面 16 格才掉头）
-        // O11-KO-1（短程跳带推力、没胸甲可换：同一俯冲触地）
-        double hopDist = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal), hopAbove = s.self.pos.y() - goal.y();
-        boolean contact = boosted && s.mace.chestHotbar < 0 && !pastGoal(s) && hopAbove > -0.5 && hopDist <= Math.max(0, hopAbove) + 1 + hopHv * BOOST_DIVE_LAG;
-        double pitch = contact ? Math.clamp(Ballistics.pitchTo(goal.x() - s.self.pos.x(), goal.y() - 1 - s.self.pos.y(), goal.z() - s.self.pos.z()), 10, 60) : d.pitch();
-        // W5R-G1
-        if (hopGlide && !boosted && !d.fire() && !hopFlared)
-            hopFlared = io.github.noncontextual.playerecho.brain.core.GlideHop.pullUpDue(hopH, hopHv, s.self.vel.y(), s.self.fallDistance, s.self.pitch, pitch);
-        if (hopFlared && !boosted) pitch = Ballistics.flarePitch(s.self.vel.y());
-        look(r, out, s, yaw, pitch); keys(r, out, 0, false, contact);
-        rocket(r, s, out, d.fire(), slot, hopRocketFlight(s));
-        if ((s.tick - phaseAt) % 5 == 0 || d.fire() || boosted) listener.event(String.format(Locale.ROOT, "hop dist=%.1f above=%.1f hv=%.2f vy=%.2f pitch=%.0f/%.0f boost=%d reach=%s push=%s fire=%s flared=%s sim=%s",
-                io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal), s.self.pos.y() - goal.y(), s.self.vel.horizontalLength(), s.self.vel.y(), s.self.pitch, pitch, boostLeft, hopReach, cutPush, d.fire(), hopFlared,
-                d.sim() == null ? "blocked" + blockedWhy(s, yaw) : d.sim().arrived() ? "arrive" : d.sim().low() ? "low" : "open"), s);
-    }
-
-    /** W5R-G1：离落点那一层多高，脚下地面更高时按脚下 */
-    private double hopHeight(Snapshot s) {
-        double above = s.self.pos.y() - goal.y(), ground = s.mace.height(s.self.pos.y());
-        return Double.isFinite(ground) ? Math.min(above, ground) : above;
-    }
+    /** 沿口短程跳：起跳、开翼、落地 */
+    final HopTakeoff hopTakeoff = new HopTakeoff(this);
 
     /** 诊断：航点相对 from 的 (dx, dy, dz) */
     private String routeText(Vec3 from) {
@@ -1041,19 +885,19 @@ public final class FollowLift implements Skill {
     }
 
     /** O11-KO-3 */
-    private boolean overVoid(Snapshot s) {
+    boolean overVoid(Snapshot s) {
         return Double.isNaN(s.mace.groundY) || goal.y() - s.mace.groundY > SAFE_DROP;
     }
 
     /** 沿起飞点 → 落点的方向已经飞过落点 */
-    private boolean pastGoal(Snapshot s) {
+    boolean pastGoal(Snapshot s) {
         if (hopFrom == null) return false;
         double ux = goal.x() - hopFrom.x(), uz = goal.z() - hopFrom.z();
         return (goal.x() - s.self.pos.x()) * ux + (goal.z() - s.self.pos.z()) * uz < 0;
     }
 
     /** 诊断：全撞时正对落点那一条在第几 tick、撞在哪 */
-    private String blockedWhy(Snapshot s, double yaw) {
+    String blockedWhy(Snapshot s, double yaw) {
         double aim = Ballistics.pitchTo(goal.x() - s.self.pos.x(), goal.y() - s.self.pos.y(), goal.z() - s.self.pos.z());
         var sim = io.github.noncontextual.playerecho.brain.core.GlideHop.simulate(s.self.pos, s.self.vel, yaw, s.self.pitch, aim, 0, goal, io.github.noncontextual.playerecho.brain.core.GlideHop.HORIZON, glideClear);
         return String.format(Locale.ROOT, "(aim %.0f t=%d end %.1f,%.1f,%.1f goal %.1f,%.1f,%.1f start-clear=%s)", aim, sim.ticks(), sim.end().x(), sim.end().y(), sim.end().z(),
@@ -1098,7 +942,7 @@ public final class FollowLift implements Skill {
      * 爬升：竖直放烟花爬到落点上方 climbAbove 格（只凭现有上升速度升得到就不放新的一发，Primitives.climbFires），烟花推力用完再放下一发；
      * 到了那一高度转下降。连续 CLIMB_STALL tick 没再升高（撞到头顶的东西）算这一次落空
      */
-    private void climb(SkillRun r, Snapshot s, IntentSink out) {
+    void climb(SkillRun r, Snapshot s, IntentSink out) {
         if (!s.self.gliding) {
             airborne(r, s, out);
             return;
@@ -1125,11 +969,11 @@ public final class FollowLift implements Skill {
     }
 
     /** 烟花：手上没有正在推的那发、离上一发 ≥ 6 tick 才放（cond 由调用方给：朝向到位等） */
-    private void rocket(SkillRun r, Snapshot s, IntentSink out, boolean cond) {
+    void rocket(SkillRun r, Snapshot s, IntentSink out, boolean cond) {
         rocket(r, s, out, cond, s.mace.firework, s.mace.fireworkFlight);
     }
 
-    private void rocket(SkillRun r, Snapshot s, IntentSink out, boolean cond, int slot, int flight) {
+    void rocket(SkillRun r, Snapshot s, IntentSink out, boolean cond, int slot, int flight) {
         boolean go = cond && !fireworkRequest.pending() && s.self.fireworkBoostLeft <= 0 && s.tick - rocketAt >= 6 && slot >= 0 && !s.self.glideStalled;
         if (go) {
             use(r, out, slot);
@@ -1157,14 +1001,14 @@ public final class FollowLift implements Skill {
         if (!route.isEmpty()) { routeLanding(r, s, out); return; }
         double dist = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal), above = s.self.pos.y() - goal.y(), hv = Math.hypot(s.self.vel.x(), s.self.vel.z());
         // Input is applied on the following movement frame; waiting for onGround can miss the first ledge contact.
-        keys(r, out, 0, false, landingContact(s));
+        keys(r, out, 0, false, liftDrop.landingContact(s));
         if ((s.tick - phaseAt) % 5 == 0)
             listener.event(String.format(Locale.ROOT, "descend above %.1f dist %.1f vy %.2f hv %.2f pitch %.0f", above, dist, s.self.vel.y(), hv, s.self.pitch), s);
         // O11-KO-1
         boolean closing = (goal.x() - s.self.pos.x()) * s.self.vel.x() + (goal.z() - s.self.pos.z()) * s.self.vel.z() > 0;
-        if (s.self.fireworkBoostLeft > 0 && above > 0 && (closing || dist > hv * BOOST_DIVE_LAG + BOOST_DIVE_LAG) && boostToGoal(s)) {
-            if (zoneCut(s)) {
-                cutAt = s.tick; cutSafe = true; cutDiag(s);
+        if (s.self.fireworkBoostLeft > 0 && above > 0 && (closing || dist > hv * BOOST_DIVE_LAG + BOOST_DIVE_LAG) && liftDrop.boostToGoal(s)) {
+            if (liftDrop.zoneCut(s)) {
+                liftDrop.cutAt = s.tick; cutSafe = true; cutDiag(s);
                 keys(r, out, 0, false, false);
                 use(r, out, s.mace.chestHotbar);
                 listener.event(String.format(Locale.ROOT, "boost zone cut above %.1f dist %.1f vy %.2f hv %.2f", above, dist, s.self.vel.y(), hv), s);
@@ -1196,9 +1040,9 @@ public final class FollowLift implements Skill {
             enter(Phase.BRAKE, s); brake(r, s, out);
             return;
         }
-        if (diveCut(s) || zoneCut(s)) {
+        if (diveCut(s) || liftDrop.zoneCut(s)) {
             use(r, out, s.mace.chestHotbar);
-            cutAt = s.tick; cutSafe = true; cutDiag(s);
+            liftDrop.cutAt = s.tick; cutSafe = true; cutDiag(s);
             listener.event(String.format(Locale.ROOT, "dive cut above %.1f dist %.1f vy %.2f hv %.2f", above, dist, s.self.vel.y(), hv), s);
             enter(Phase.AIR, s);
             return;
@@ -1218,41 +1062,20 @@ public final class FollowLift implements Skill {
             return;
         }
         MaceKit.select(r, out, s.mace.firework);
-        landingLook(r, s, out);
-    }
-
-    /** O11-KO-1 */
-    private long boostChecked = Long.MIN_VALUE;
-    private boolean boostClear;
-
-    private boolean boostToGoal(Snapshot s) {
-        if (boostChecked < started) {
-            boostChecked = s.tick;
-            boostClear = pathClear(s.self.pos, new Vec3(goal.x(), goal.y() + climbAbove, goal.z()));
-        }
-        return boostClear;
-    }
-
-    /** OR1126 #10 */
-    private boolean pathClear(Vec3 from, Vec3 to) {
-        int n = Math.max(1, (int) Math.ceil(to.sub(from).length() / 2));
-        if (n > 64) return false;
-        for (int i = 1; i <= n; i++)
-            if (!glideClear.clear(from.add(to.sub(from).scale((i - 1.0) / n)), from.add(to.sub(from).scale((double) i / n)), 0)) return false;
-        return true;
+        liftDrop.landingLook(r, s, out);
     }
 
     /** Once approaching a checked route's landing area, keep steering but do not restart a powered climb. */
     private void routeLanding(SkillRun r, Snapshot s, IntentSink out) {
         travel.observe(route, s);
-        if ((chestCut(s) || diveCut(s) || zoneCut(s)) && !fireworkRequest.pending()) {
-            cutAt = s.tick; cutSafe = true; cutDiag(s);
+        if ((liftDrop.chestCut(s) || diveCut(s) || liftDrop.zoneCut(s)) && !fireworkRequest.pending()) {
+            liftDrop.cutAt = s.tick; cutSafe = true; cutDiag(s);
             keys(r, out, 0, false, false);
             use(r, out, s.mace.chestHotbar);
             return;
         }
         TravelGlide.Choice aim = travel.steer(s, goal);
-        keys(r, out, 0, false, landingContact(s));
+        keys(r, out, 0, false, liftDrop.landingContact(s));
         travelLook(r, out, s, aim.yaw(), aim.pitch());
         MaceKit.select(r, out, s.mace.firework);
         // Arrival and equipment cleanup still require actual contact in airborne()/swapBack().
@@ -1274,10 +1097,9 @@ public final class FollowLift implements Skill {
      * 俯冲中收翅直落（作者 11-14 录像教的落法，判断写在 brain/core/DiveCut，掉落救援 ElytraNet 用同一处）：落点离目标 DIVE_XZ 格内、高度不超过上限就换。
      */
     static final int CUT_SETTLE = 5;
-    private long cutAt = Long.MIN_VALUE / 2;
 
     private boolean diveCut(Snapshot s) {
-        if (!s.mace.wearingElytra || s.mace.chestHotbar < 0 || fireworkRequest.pending() || s.self.fireworkBoostLeft > 0 || s.tick - cutAt <= 20) return false;
+        if (!s.mace.wearingElytra || s.mace.chestHotbar < 0 || fireworkRequest.pending() || s.self.fireworkBoostLeft > 0 || s.tick - liftDrop.cutAt <= 20) return false;
         return DiveCut.cutWindow(s.self.pos, s.self.vel, goal, s.self.hp, SAFE_DROP)
                 && DiveCut.cut(s.self.pos, s.self.vel, goal, s.self.hp, SAFE_DROP, knownSupport.apply(goal));
     }
@@ -1286,31 +1108,12 @@ public final class FollowLift implements Skill {
      * 落脚区（作者 11-17「把落脚点设为目的地周围 x 范围内的 y 高度内都脱甲降落」）：现在换回胸甲，按原版抛物线掉下去的落点在落点 ZONE_XZ 格内、
      * 那里在落点那一层有地、头上空着、掉下去这一路不撞，高度不超过 DiveCut 的上限（血够 DIVE_MAX，否则 SAFE_DROP 不掉血）——就换。
      * 原来的 diveCut / chestLanding 要落点对准到 0.9 / 1.5 格，滑过头就掉头再来（同层短跳冲过首领约 16 格）。
-     * 烟花还在推也照样换：烟花只在滑翔时推，换甲那一 tick 滑翔标志就清掉（DiveCut.zoneLanding 注释），推力随之断；这一 tick 正要放的烟花（fireworkRequest）仍挡。
+     * 烟花还在推也照样换：烟花只在滑翔时推，换甲那一 tick 滑翔标志就清掉（DiveCut.zoneDrop 注释），推力随之断；这一 tick 正要放的烟花（fireworkRequest）仍挡。
      * 落点前后三处都要宿主说脚下与身体不是危险方块：判「有地」用的 glideClear 碰到岩浆也是不通，岩浆湖边的首领会把兵引进岩浆
      */
     static final double ZONE_XZ = 4, ZONE_FOOTING = 0.6;
 
-    private boolean zoneCut(Snapshot s) {
-        if (!s.mace.wearingElytra || s.mace.chestHotbar < 0 || fireworkRequest.pending() || s.tick - cutAt <= 20) return false;
-        // 纯滑翔、落差不到 SAFE_DROP 的沿口短程跳穿着鞘翅贴地滑到底（作者 11-17 录像场景 2：低 3 格，不放烟花、不换甲，着地竖直 −0.15、掉血 0）；
-        // 风弹起跳（windLaunch）会把身体弹高十余格，不再走此豁免，过顶时由 zoneCut 正常换甲落入目标区，避免滑飞数十格
-        if (hop && hopGlide && !windLaunch && hopStartY - goal.y() <= SAFE_DROP) return false;
-        return dropZone(s, hop, hop ? HOP_ZONE_XZ : ZONE_XZ) != null;
-    }
-
-    /**
-     * 现在换回胸甲的落点（null = 不在区里 / 不安全）。hopRule = 短程跳（作者 11-17 录像场景 1）：上升中也算（高度按最高点），落点离对岸沿口至少 HOP_LIP 格——
-     * 沿飞行方向往回 HOP_LIP 格、往前 ZONE_FOOTING 格都有地且安全；否则落点前后各 ZONE_FOOTING 格。xz = 落点离 goal 至多几格。
-     * 碰撞查询：落点头上空、现在 → 最高点 → 落点这一路不撞
-     */
-    private Vec3 dropZone(Snapshot s, boolean hopRule, double xz) {
-        var drop = io.github.noncontextual.playerecho.brain.core.DiveCut.zoneDrop(s.self.pos, s.self.vel, goal, s.self.hp, SAFE_DROP, hopRule);
-        if (drop == null) return null;
-        return checkedDrop(s, drop, hopRule, xz);
-    }
-
-    private Vec3 checkedDrop(Snapshot s, DiveCut.Drop drop, boolean hopRule, double xz) {
+    Vec3 checkedDrop(Snapshot s, DiveCut.Drop drop, boolean hopRule, double xz) {
         Vec3 land = drop.land(), top = drop.top();
         if (io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(land, goal) > xz) return null;
         var key = new CheckedDrop(s.tick, s.lift.contextKey, s.lift.lifeKey, s.self.pos, s.self.vel, land, hopRule);
@@ -1319,7 +1122,7 @@ public final class FollowLift implements Skill {
         cutSupport = DiveCut.Support.UNKNOWN;
         Vec3 floor = new Vec3(land.x(), land.y() + 0.05, land.z()), down = new Vec3(land.x(), land.y() + 0.1, land.z());
         if (!glideClear.clear(floor, new Vec3(land.x(), land.y() + 1.2, land.z()), 0)
-                || !(top == s.self.pos ? pathClear(s.self.pos, down) : pathClear(s.self.pos, top) && pathClear(top, down))) return null;
+                || !(top == s.self.pos ? liftDrop.pathClear(s.self.pos, down) : liftDrop.pathClear(s.self.pos, top) && liftDrop.pathClear(top, down))) return null;
         // 地面要沿飞行方向前后都有：只看落点那一个 0.6 盒子，压着台边 0.05 格也算有地，
         // 11-17 ac_flight_bridge_2_ledge / _no_rockets 实测落在台边外、掉进下面 13–14 格
         double hv = s.self.vel.horizontalLength();
@@ -1344,15 +1147,11 @@ public final class FollowLift implements Skill {
         return chestLanding(s, goal, DiveCut.Support.UNKNOWN);
     }
 
-    private boolean chestCut(Snapshot s) {
-        return chestWindow(s, goal) && chestLanding(s, goal, knownSupport.apply(goal));
-    }
-
     static boolean chestLanding(Snapshot s, Vec3 goal, DiveCut.Support support) {
         return chestWindow(s, goal) && DiveCut.supported(DiveCut.contact(s.self.pos, s.self.vel, s.mace.groundY, 0, 60), support, s.mace.groundY);
     }
 
-    private static boolean chestWindow(Snapshot s, Vec3 goal) {
+    static boolean chestWindow(Snapshot s, Vec3 goal) {
         double floor=s.mace.groundY, height=s.self.pos.y()-floor, hv=s.self.vel.horizontalLength();
         if (!(s.mace.wearingElytra && s.mace.chestHotbar>=0 && s.lift.routeClear
                 && Double.isFinite(floor) && Math.abs(floor-goal.y())<=LAND_DY
@@ -1360,24 +1159,6 @@ public final class FollowLift implements Skill {
         double drift = dropDrift(hv, s.self.vel.y(), height), k = hv > 1e-6 ? drift / hv : 0;
         Vec3 land = new Vec3(s.self.pos.x() + s.self.vel.x() * k, s.self.pos.y(), s.self.pos.z() + s.self.vel.z() * k);
         return io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(land, goal) <= DROP_XZ;
-    }
-
-    private boolean landingContact(Snapshot s) {
-        double above = s.self.pos.y() - goal.y();
-        return s.self.vel.y() < 0 && above >= -LAND_DY && above <= Math.max(1.5, -s.self.vel.y() * 2)
-                && io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal) <= LAND_XZ;
-    }
-
-    /** Landing guidance alone: no rockets, phase changes or extension of the cleanup deadline. */
-    private void landingLook(SkillRun r, Snapshot s, IntentSink out) {
-        double dist = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal), above = s.self.pos.y() - goal.y();
-        double hv = Math.hypot(s.self.vel.x(), s.self.vel.z()), yaw = yawToGoal(s);
-        boolean approach = dist <= hv * 5 + 1;
-        Vec3 aim = dist <= 1.5 && s.lift.leader != null ? s.lift.leader : goal;
-        double ax = aim.x() - s.self.pos.x(), az = aim.z() - s.self.pos.z();
-        if (Math.hypot(ax, az) > 0.3) yaw = Ballistics.yawTo(ax, az);
-        double pitch = approach && above > 0.5 ? 89 : Math.max(10, Math.min(60, Ballistics.pitchTo(ax, goal.y() + 0.8 - s.self.eye.y(), az)));
-        look(r, out, s, yaw, pitch);
     }
 
     /** 滑翔断了 / 换回了胸甲：在空中朝落点按 W，着地再判 */
@@ -1393,21 +1174,21 @@ public final class FollowLift implements Skill {
             return;
         }
         // 刚换回胸甲的头几 tick 滑翔标志还没落下：不当成「又在飞」退回下降段（退回去会再按一次胸甲格，把鞘翅换回身上）
-        if (s.self.gliding && method == Method.ELYTRA && s.tick - cutAt > CUT_SETTLE) {
+        if (s.self.gliding && method == Method.ELYTRA && s.tick - liftDrop.cutAt > CUT_SETTLE) {
             enter(route.isEmpty() ? Phase.DESCEND : Phase.ROUTE, s);
             return;
         }
         // 换甲后的下落：落点还在有地、安全的落脚处才占着空中段（cutFalling）；离那一层不到 0.6 格时推演不出落点，保持上一 tick 的判断，掉到那一层以下就放
-        if (cutSafe && s.tick > cutAt) {
+        if (cutSafe && s.tick > liftDrop.cutAt) {
             double above = s.self.pos.y() - goal.y();
             if (DiveCut.missed(s.self.onGround, s.self.pos, goal)) cutSafe = false;
-            else if (above >= 0.6) cutSafe = dropZone(s, true, Double.POSITIVE_INFINITY) != null || dropZone(s, false, Double.POSITIVE_INFINITY) != null;
+            else if (above >= 0.6) cutSafe = liftDrop.dropZone(s, true, Double.POSITIVE_INFINITY) != null || liftDrop.dropZone(s, false, Double.POSITIVE_INFINITY) != null;
         }
         double dist = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal);
-        // 换甲后头 3 tick 逐 tick 记：滑翔标志何时落下、推力是否还在（DiveCut.zoneLanding 按「下一 tick 起自由落体」推演，这里对账）
-        if ((s.tick - phaseAt) % 10 == 0 || s.tick - cutAt <= 3)
+        // 换甲后头 3 tick 逐 tick 记：滑翔标志何时落下、推力是否还在（DiveCut.zoneDrop 按「下一 tick 起自由落体」推演，这里对账）
+        if ((s.tick - phaseAt) % 10 == 0 || s.tick - liftDrop.cutAt <= 3)
             listener.event(String.format(Locale.ROOT, "air y %.1f above %.1f dist %.1f vy %.2f hv %.2f cut+%d gliding=%s boost=%d", s.self.pos.y(), s.self.pos.y() - goal.y(), dist, s.self.vel.y(),
-                    Math.hypot(s.self.vel.x(), s.self.vel.z()), s.tick - cutAt, s.self.gliding, s.self.fireworkBoostLeft) + " safe=" + cutSafe, s);
+                    Math.hypot(s.self.vel.x(), s.self.vel.z()), s.tick - liftDrop.cutAt, s.self.gliding, s.self.fireworkBoostLeft) + " safe=" + cutSafe, s);
         look(r, out, s, yawToGoal(s), 30);
         keys(r, out, dist > 0.4 ? 1 : 0, false);
     }
@@ -1418,7 +1199,7 @@ public final class FollowLift implements Skill {
         WindLift.Out w = wind.tick(r, c, windFrame::add);
         if (w == WindLift.Out.FAILED) {
             if(method==Method.ELYTRA && !c.snap.self.onGround && c.snap.mace.wearingElytra && c.snap.mace.elytraUsable){
-                windLaunch=false;enter(Phase.JUMP,c.snap);jump(r,c.snap,out);
+                windLaunch=false;enter(Phase.JUMP,c.snap);hopTakeoff.jump(r,c.snap,out);
             }else end(false, c.snap);
         } else {
             for(var intent:windFrame)out.submit(intent);
@@ -1427,15 +1208,14 @@ public final class FollowLift implements Skill {
         windFrame.clear();
     }
 
-    /** 诊断（11-17 DIVE_LEAD 对账）：换甲那一 tick 的推演落点（LEAD 0 / LEAD 2 / DiveCut.cut 自己的） */
-    private double[] cutP0, cutP2, cutPc;
-    private Vec3 cutGoal;
+    /** 收翼落下：能不能收、落在哪 */
+    final LiftDrop liftDrop = new LiftDrop(this);
 
-    private void cutDiag(Snapshot s) {
-        cutGoal = goal;
-        cutP0 = io.github.noncontextual.playerecho.brain.core.DiveCut.fallTo(s.self.pos, s.self.vel, goal.y(), 0);
-        cutP2 = io.github.noncontextual.playerecho.brain.core.DiveCut.fallTo(s.self.pos, s.self.vel, goal.y(), 2);
-        cutPc = io.github.noncontextual.playerecho.brain.core.DiveCut.cutPoint(s.self.pos, s.self.vel, goal);
+    void cutDiag(Snapshot s) {
+        liftDrop.cutGoal = goal;
+        liftDrop.cutP0 = io.github.noncontextual.playerecho.brain.core.DiveCut.fallTo(s.self.pos, s.self.vel, goal.y(), 0);
+        liftDrop.cutP2 = io.github.noncontextual.playerecho.brain.core.DiveCut.fallTo(s.self.pos, s.self.vel, goal.y(), 2);
+        liftDrop.cutPc = io.github.noncontextual.playerecho.brain.core.DiveCut.cutPoint(s.self.pos, s.self.vel, goal);
         listener.event(String.format(Locale.ROOT, "[divelead] lift cut lead=%.0f hop=%s pos %.2f %.2f %.2f vel %.3f %.3f %.3f goal %.2f %.2f %.2f gliding=%s",
                 io.github.noncontextual.playerecho.brain.core.DiveCut.DIVE_LEAD, hop, s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.vel.x(), s.self.vel.y(), s.self.vel.z(),
                 goal.x(), goal.y(), goal.z(), s.self.gliding), s);
@@ -1443,10 +1223,10 @@ public final class FollowLift implements Skill {
 
     private void landed(Snapshot s) {
         boolean on = landedOnGoal(s);
-        if (cutGoal != null) {
-            listener.event(String.format(Locale.ROOT, "[divelead] lift land at %.2f %.2f %.2f dy %.2f dGoal %.2f ", s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.pos.y() - cutGoal.y(),
-                    io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, cutGoal)) + io.github.noncontextual.playerecho.brain.core.DiveCut.audit(cutP0, cutP2, cutPc, s.self.pos.x(), s.self.pos.z(), s.tick - cutAt), s);
-            cutGoal = null;
+        if (liftDrop.cutGoal != null) {
+            listener.event(String.format(Locale.ROOT, "[divelead] lift land at %.2f %.2f %.2f dy %.2f dGoal %.2f ", s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.pos.y() - liftDrop.cutGoal.y(),
+                    io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, liftDrop.cutGoal)) + io.github.noncontextual.playerecho.brain.core.DiveCut.audit(liftDrop.cutP0, liftDrop.cutP2, liftDrop.cutPc, s.self.pos.x(), s.self.pos.z(), s.tick - liftDrop.cutAt), s);
+            liftDrop.cutGoal = null;
         }
         listener.event(String.format(Locale.ROOT, "landed %s at %.1f,%.1f,%.1f goal dy %.1f dxz %.1f", on ? "on" : "off", s.self.pos.x(), s.self.pos.y(), s.self.pos.z(),
                 s.self.pos.y() - goal.y(), io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, goal)), s);
@@ -1462,13 +1242,13 @@ public final class FollowLift implements Skill {
     }
 
     /** 收尾：穿着鞘翅（原来是胸甲）先在地上换回来，再结束 */
-    private void end(boolean landedOn, Snapshot s) {
+    void end(boolean landedOn, Snapshot s) {
         ok = landedOn;
         // Equipment availability and attempt limits never stand in for an actual landing.
         enter(Phase.SWAPBACK, s);
     }
 
-    private void use(SkillRun r, IntentSink out, int slot) {
+    void use(SkillRun r, IntentSink out, int slot) {
         if(!fireworkRequest.pending())MaceKit.use(r,out,slot);
     }
 
@@ -1476,7 +1256,7 @@ public final class FollowLift implements Skill {
         boolean landing = s.self.gliding;
         if (revoked && s.lift.safety != null) goal = s.lift.safety;
         out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(0, 0)).put(Channel.JUMP, false).put(Channel.SPRINT, false)
-                .put(Channel.SNEAK, s.self.onGround || landing && landingContact(s)).plan(MoveGuard.Plan.flight("followLift")));
+                .put(Channel.SNEAK, s.self.onGround || landing && liftDrop.landingContact(s)).plan(MoveGuard.Plan.flight("followLift")));
         boolean down = s.self.onGround || s.self.inWater;
         if (!down) groundedAt = -1;
         else if (groundedAt < 0) groundedAt = s.tick;
@@ -1484,7 +1264,7 @@ public final class FollowLift implements Skill {
             out.submit(Intent.of(r).put(Channel.MOUSE_R, io.github.noncontextual.playerecho.brain.core.Button.RELEASE));
         if (!down) {
             // No successor has accepted this flight. Keep unpowered landing control even after the equipment budget expires.
-            landingLook(r, s, out);
+            liftDrop.landingLook(r, s, out);
             return;
         }
         if(fireworkRequest.pending())return;

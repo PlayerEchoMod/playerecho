@@ -39,6 +39,7 @@ import io.github.noncontextual.playerecho.dev.ItemSourceTrace;
 import io.github.noncontextual.playerecho.ui.JoinNotice;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
+import io.github.noncontextual.playerecho.army.LeaderArmyFile;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
@@ -48,12 +49,15 @@ import io.github.noncontextual.playerecho.world.MapSupplies;
 import io.github.noncontextual.playerecho.weapons.MobOrbital;
 import io.github.noncontextual.playerecho.unit.MtSense;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.army.NullCrew;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.ui.StrikeInteractions;
 import io.github.noncontextual.playerecho.boss.AutoSkills;
 import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.GateSkillRunner;
 import io.github.noncontextual.playerecho.boss.JamatoBoss;
 import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
 import io.github.noncontextual.playerecho.deploy.PearlDeployment;
@@ -113,7 +117,7 @@ public class PlayerEcho {
         io.github.noncontextual.playerecho.brain.skill.sustain.BuffSplash.debug = on ? m -> ModLog.LOG.info("[splash] {} {}", io.github.noncontextual.playerecho.brain.Brain.tickingName(), m) : null;
         io.github.noncontextual.playerecho.brain.skill.escape.SprintKnockbackGap.debug = on ? m -> ModLog.LOG.info("[knock] {} {}", io.github.noncontextual.playerecho.brain.Brain.tickingName(), m) : null;
         io.github.noncontextual.playerecho.brain.Brain.slotSitLog = on ? SoldierHost::slotSitDiag : null;
-        io.github.noncontextual.playerecho.brain.Brain.fetchLog = on ? (h, m) -> ModLog.LOG.info("[fetch] {} {}", h.name(), m) : null;
+        io.github.noncontextual.playerecho.brain.BrainFetch.fetchLog = on ? (h, m) -> ModLog.LOG.info("[fetch] {} {}", h.name(), m) : null;
         io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.shieldDebug = on ? m -> ModLog.LOG.info("[shield] {}", m) : null;
     }
 
@@ -124,6 +128,7 @@ public class PlayerEcho {
         io.github.noncontextual.playerecho.platform.CommonEvents.install();
         CarpetFall.controlledBy(p -> BotInput.active(p) != null);
         Hooks.observation = new RuntimeDiagnostics();
+        io.github.noncontextual.playerecho.army.TokenItems.wireDeaths(io.github.noncontextual.playerecho.boss.GateSkillRunner::died);
         InputBindings.installMovementReflexes();
         BotUnit.wireDeploymentFacts(StealthDeployment::following, io.github.noncontextual.playerecho.deploy.GateBatches::isGateBlock);
         Dbg.wire(InputSession::debugEnabled, () -> TickProf.count(TickProf.DBG_QUIET));
@@ -132,12 +137,12 @@ public class PlayerEcho {
         Navigator.wireTrace(NavTrace.observer());
         BotUnit.wireGlide(GlideCall.unitTasks());
         BotUnit.wireDirectory(NullArmy.unitDirectory());
-        SupplyJobs.wireIdentity(NullArmy.Rank::validSupplyIdentity);
+        SupplyJobs.wireIdentity(squad -> squad < io.github.noncontextual.playerecho.army.Squad.COUNT);
         BotUnit.wireRelations(Relations.unitPolicy());
         ArmyBossFacts.install(new ArmyBossFacts(BossSummons::leads, BossSummons::isBoss, BossSummons::isBossArmy,
                 JamatoBoss::hasHostileArmies, JamatoBoss::hostileArmy, BossSummons::hostilePlayer, BossBlockRule::editAllowed,
                 BossSummons::locks, BossSummons::tokenCarrier, BossSummons::targetGone, BossSummons::refill, JamatoBoss::popped,
-                SummonStaging::cancelArmy, BossSummons::soloSummon));
+                SummonStaging::cancelArmy, GateSkillRunner::voided));
         io.github.noncontextual.playerecho.army.GenerationDraft.wireDevTemplates(io.github.noncontextual.playerecho.ui.StrikeCards::deployDevTemplate);
         BotUnit.wireBossFacts(new UnitBossFacts(JamatoBoss::lockFor,
                 BossSummons::isBoss));
@@ -157,7 +162,8 @@ public class PlayerEcho {
         ItemSourceTrace.register();
         NullArmy.wireSpawnPreparation(DevTools::prepareSpawn);
         NullArmy.wireSpawnObserver(HumanStats.spawnObserver());
-        NullArmy.register();
+        io.github.noncontextual.playerecho.world.BotSaves.register();
+        BotSpawning.register();
         ItemCaps.validToken = s -> Tokens.validArmy(s) != null;
         ItemCaps.token = Tokens::isToken;
         ItemCaps.markedItem = s -> Tokens.isToken(s) || DevTools.isTool(s);
@@ -221,6 +227,9 @@ public class PlayerEcho {
         // AC-END-9 末地测量（dev endtrial）：排在兵决策之后，读的是本 tick 决策完的状态
         EndTrial.register();
         SwimControl.register();
+        io.github.noncontextual.playerecho.world.Migration.install(new io.github.noncontextual.playerecho.migrate.Migrations());
+        // 玩家分区在本人进服时迁移（离线玩家下次上线；ontology §7）
+        Hooks.JOIN.register(p -> { if (WorldState.players() != null) WorldState.players().read(p.getUUID()); });
         WorldState.register(SAVE_PARTICIPANTS);
         GateJournal.register();
         Hooks.TICK_END.register(server -> {
@@ -228,7 +237,7 @@ public class PlayerEcho {
             WorldState.tick(server);
         });
         Kits.register(new KitBindings());
-        DeploymentReservations.wireRoster(NullArmy::life, Squad.COUNT);
+        DeploymentReservations.wireRoster(StagedBots::life, Squad.COUNT);
         Staging.register(NullArmy.stagingRoster());
         PearlDeployment.register(ArmyPearls.roster(), Squad.COUNT);
         WitherCannon.register();
@@ -240,6 +249,8 @@ public class PlayerEcho {
         // 防爆的共享爆炸物索引（design/blast_defence.md §7）：实体载入 / 卸载事件记候选
         Hooks.ENTITY_LOAD.register(io.github.noncontextual.playerecho.brain.perception.ExplosiveIndex::loaded);
         Hooks.ENTITY_UNLOAD.register(io.github.noncontextual.playerecho.brain.perception.ExplosiveIndex::unloaded);
+        Hooks.ENTITY_LOAD.register(io.github.noncontextual.playerecho.brain.perception.Pickables::loaded);
+        Hooks.ENTITY_UNLOAD.register(io.github.noncontextual.playerecho.brain.perception.Pickables::unloaded);
         MobOrbital.register();
         OrbitalCannon.register();
         NullCrew.register();
@@ -254,6 +265,7 @@ public class PlayerEcho {
             RuntimeState.started(server);
             NullArmy.resetDatapackSoldiers();
             TeamVisibility.applyDefaults(server.getScoreboard());
+            io.github.noncontextual.playerecho.world.SkinLibrary.ensure(io.github.noncontextual.playerecho.world.SkinLibrary.dir());
         });
         CritFixCompat.register();
         Hooks.CHUNK_UNLOAD.register((world, chunk) -> McBlockGrid.chunkUnloaded(world, chunk.getPos().x, chunk.getPos().z));
@@ -295,9 +307,14 @@ public class PlayerEcho {
             UnitCap.load(document);
             UxSettings.load(document);
             if (preserveOrders) LeaderArmy.reconfigure(document);
-            else LeaderArmy.load(document);
+            else LeaderArmyFile.load(document);
             SquadTemplates.load(document);
             DevTools.load(document);
+        }
+
+        @Override
+        public int upgradeLegacyGeneration(JsonObject settings) {
+            return io.github.noncontextual.playerecho.migrate.LegacyGeneration.upgrade(settings);
         }
 
         @Override
@@ -326,6 +343,7 @@ public class PlayerEcho {
 
         @Override
         public void recover(MinecraftServer server) {
+            io.github.noncontextual.playerecho.unit.SupplyJobs.compact();
             GateJournal.recover(server);
             io.github.noncontextual.playerecho.deploy.GateSave.recover(server);
             GenerationCommit.recover();

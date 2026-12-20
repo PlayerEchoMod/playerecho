@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.Positions;
 
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -16,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class GenerationCommitTest {
     private static StrikeSettings freeAdd() {
         StrikeSettings s = new StrikeSettings();
-        s.setCount(NullArmy.Rank.SOLDIER, 4); s.setCount(NullArmy.Rank.GENERAL, 2); s.setCount(NullArmy.Rank.COMMANDER, 1); s.setCount(NullArmy.Rank.WRAITH, 3);
+        s.setCount(TroopFixture.SOLDIER.bot, 4); s.setCount(TroopFixture.GENERAL.bot, 2); s.setCount(TroopFixture.COMMANDER.bot, 1); s.setCount(TroopFixture.WRAITH.bot, 3);
         s.toggle(Positions.named("slicee"), true); s.toggle(Positions.named("underscore"), true);
         return s;
     }
@@ -38,7 +40,7 @@ class GenerationCommitTest {
 
     @Test void partialFreeAddAlsoKeepsTheSetup() {
         StrikeSettings after = settled(freeAdd(), new GenerationCommit.Outcome(1, 0, "short"));
-        assertEquals(4, after.count(NullArmy.Rank.SOLDIER));
+        assertEquals(4, after.count(TroopFixture.SOLDIER.bot));
         assertTrue((after.quantity("slicee") > 0) && (after.quantity("underscore") > 0));
     }
 
@@ -46,12 +48,12 @@ class GenerationCommitTest {
         StrikeSettings draft = new StrikeSettings();
         draft.fillScope = 2;
         draft.fillTargets.put(2, "id:tpl");
-        draft.setCount(NullArmy.Rank.SOLDIER, 3);
+        draft.setCount(TroopFixture.SOLDIER.bot, 3);
         draft.toggle(Positions.named("underscore"), true);
         StrikeSettings after = settled(draft, new GenerationCommit.Outcome(0, 1, "transfer only"));
         assertEquals(-1, after.fillScope);
         assertTrue(after.fillTargets.isEmpty());
-        assertEquals(0, GenerationDraft.requested(after, LeaderArmy.nullEra()));
+        assertEquals(0, GenerationDraft.requested(after));
     }
 
     @Test void zeroEffectRestoresEitherInput() {
@@ -60,10 +62,10 @@ class GenerationCommitTest {
         StrikeSettings fill = new StrikeSettings();
         fill.fillScope = 0;
         fill.fillTargets.put(1, "id:tpl");
-        fill.setCount(NullArmy.Rank.SOLDIER, 2);
+        fill.setCount(TroopFixture.SOLDIER.bot, 2);
         StrikeSettings after = settled(fill, new GenerationCommit.Outcome(0, 0, "none"));
         assertEquals(0, after.fillScope);
         assertEquals("id:tpl", after.fillTargets.get(1));
-        assertEquals(2, after.count(NullArmy.Rank.SOLDIER));
+        assertEquals(2, after.count(TroopFixture.SOLDIER.bot));
     }
 }

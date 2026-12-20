@@ -56,7 +56,7 @@ public class AllSpecialItemsGameTests {
                 // A customized user Kit must not become the source of supposedly default special gear.
                 var fake=new ArrayList<JsonElement>();for(int i=0;i<Kits.SIZE;i++)fake.add(JsonNull.INSTANCE);
                 fake.set(0,ItemStack.CODEC.encodeStart(Kits.ops(server),new ItemStack(Items.WOODEN_HOE)).getOrThrow());
-                KitStore.putOverride(root,Kits.LEADER,fake);
+                KitStore.putOverride(root,"person:SpokeIsHere.null_leader",fake);
                 JsonElement overrides=root.get(KitStore.KEY).deepCopy();
                 var entries=SpecialItemsCatalog.build(server);
                 // 功能项 12 个：NULL 的六个 + 两支轨道炮与狼炮（11-24）+ LAW 的信物与沉思号角（design/army_model.md S5.4）+ 下界王国的信物（S6.4；它没有号角）
@@ -80,7 +80,7 @@ public class AllSpecialItemsGameTests {
                 for(int index=functional;index<entries.size();index++) {
                     int page=index/SpecialItemsPanel.PER_PAGE;
                     while(panel.page()<page)panel.clicked(SpecialItemsPanel.NEXT,0,ClickType.PICKUP,player);
-                    int slot=index%SpecialItemsPanel.PER_PAGE;
+                    int slot=io.github.noncontextual.playerecho.ui.PanelClick.cell(index%SpecialItemsPanel.PER_PAGE);
                     var expected=entries.get(index).icon().copy();
                     int at=SpecialItemsGameTests.target(player);
                     panel.clicked(slot,0,index%2==0?ClickType.QUICK_MOVE:ClickType.PICKUP,player);
@@ -140,7 +140,7 @@ public class AllSpecialItemsGameTests {
                 var before=snapshot(player.getInventory());var ender=snapshot(player.getEnderChestInventory());String id=tokenId();
                 var panel=open(ctx,player);
                 for(int page=0;page<panel.pages();page++) {
-                    for(int slot=0;slot<SpecialItemsPanel.PER_PAGE;slot++) {
+                    for(int slot=0;slot<io.github.noncontextual.playerecho.ui.PanelClick.LIST;slot++) {
                         panel.clicked(slot,0,ClickType.PICKUP,player);
                         panel.clicked(slot,0,ClickType.QUICK_MOVE,player);
                         panel.clicked(slot,1,ClickType.PICKUP,player);
@@ -157,8 +157,8 @@ public class AllSpecialItemsGameTests {
                 // 副手空出来：背包仍满，领一件（第一页第一格）落进副手
                 player.getInventory().setItem(40,ItemStack.EMPTY);
                 var again=open(ctx,player);
-                again.clicked(0,0,ClickType.PICKUP,player);
-                ctx.assertTrue(!player.getOffhandItem().isEmpty(),"pack full, offhand empty: the claimed item goes to the offhand");
+                again.clicked(SpecialItemsPanel.TOTEM,0,ClickType.PICKUP,player);
+                ctx.assertTrue(ArmyFixtures.isValid(player.getMainHandItem()),"the new token replaces the void one in the main hand");
                 player.closeContainer();
                 });
                 return true;

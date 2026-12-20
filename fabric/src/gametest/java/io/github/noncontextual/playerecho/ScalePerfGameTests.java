@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.PerfNoTrack;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.control.nav.NavBudget;
@@ -205,9 +208,9 @@ public class ScalePerfGameTests {
             var pos = ctx.absoluteVec(new Vec3(x, floor((int) z) + 1, z));
             var leader = leaders[side];
             boolean ok = GtFixtures.troop(ctx.getLevel(), pos,
-                    march || side == 0 ? 0 : 180, NullArmy.Rank.SOLDIER, leader == null ? null : leader.getUUID(),
+                    march || side == 0 ? 0 : 180, TroopFixture.SOLDIER, leader == null ? null : leader.getUUID(),
                     true, FIRST_SQUAD + i % 5, armies[side]);
-            if (ok) names.add(NullArmy.lastSpawned);
+            if (ok) names.add(BotSpawning.lastSpawned);
             else {
                 ctx.assertTrue(NullArmy.count() >= UnitCap.get(), "spawn failed before UnitCap at " + (next + 1));
                 blockedAt = next + 1;

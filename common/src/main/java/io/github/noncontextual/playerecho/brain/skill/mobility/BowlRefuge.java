@@ -8,14 +8,11 @@ import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 
 /**
  * 龙来时站返回门基岩碗内侧（design/end_campaign.md §2.4）：探针给出碗内要站的格（DescendView.bowlSpot）时，看到后等 REACT tick 起
@@ -46,38 +43,13 @@ public final class BowlRefuge implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return c.snap.descend.bowlSpot != null;
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         throw new UnsupportedOperationException("BowlRefuge is mounted, not started");
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     @Override

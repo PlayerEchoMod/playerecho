@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.move.Navigator;
+import io.github.noncontextual.playerecho.move.DescendWish;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.dev.DescendLog;
 
@@ -44,7 +48,7 @@ public class FallRescueGameTests {
             ctx.setBlock(new BlockPos(x, 14, z), Blocks.STONE);
         // Push along the row centres and keep the projected landing away from the water-cell boundary.
         Vec3 start = new Vec3(12.58, 15, 12.5);
-        SoldierGameTests.spawn(ctx, start, -90, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawn(ctx, start, -90, TroopFixture.COMMANDER, null);
         ServerPlayer[] actor = {null};
         long[] pushAt = {-1};
         double[] predicted = {0}, hp = {0};
@@ -79,7 +83,7 @@ public class FallRescueGameTests {
                 p.teleportTo(ctx.getLevel(), at.x, at.y, at.z, Set.of(), -90f, 0f, false);
                 SoldierGameTests.dummy(ctx, new Vec3(18.5, 1, 12.5));
                 hp[0] = p.getHealth();
-                predicted[0] = Navigator.fallModel(p).damage(14);
+                predicted[0] = DescendWish.fallModel(p).damage(14);
                 var push = ctx.absoluteVec(start.add(0.55, 0, 0)).subtract(at);
                 p.setDeltaMovement(push.x, 0.08, push.z);
                 p.needsSync = true;
@@ -102,7 +106,7 @@ public class FallRescueGameTests {
         SoldierGameTests.reset(ctx, 12192);
         SoldierGameTests.arena(ctx, 24);
         SoldierGameTests.dummy(ctx, new Vec3(24.5, 1, 40.5));
-        SoldierGameTests.spawn(ctx, new Vec3(20.5, 1, 40.5), -90, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(20.5, 1, 40.5), -90, TroopFixture.COMMANDER, null);
         boolean[] configured = {false}, falling = {false};
         ctx.failIfEver(() -> {
             ServerPlayer p = SoldierGameTests.unit(ctx);
@@ -219,8 +223,8 @@ public class FallRescueGameTests {
                         ctx.setBlock(new BlockPos(x, y, z), Blocks.WATER);
                     for (int i = 0; i < mates; i++) {
                         ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(edge(i)), 0,
-                                NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4), "staged spawn " + i);
-                        bots.add(new Bot(NullArmy.lastSpawned));
+                                TroopFixture.SOLDIER, leader.getUUID(), true, 4), "staged spawn " + i);
+                        bots.add(new Bot(BotSpawning.lastSpawned));
                     }
                     phase[0] = 1;
                     return false;
@@ -233,7 +237,7 @@ public class FallRescueGameTests {
                     for (int i = 0; i < bots.size(); i++) {
                         String name = bots.get(i).name;
                         ServerPlayer p = server.getPlayerList().getPlayerByName(name);
-                        ctx.assertTrue(NullArmy.release(server, name, world, ctx.absoluteVec(edge(i)), 0, null), "release");
+                        ctx.assertTrue(BotSpawning.release(server, name, world, ctx.absoluteVec(edge(i)), 0, null), "release");
                         SoldierGameTests.dropSavedPearls(p);
                         var h = NullArmy.unitOf(p).habits.profile();
                         h.override("offhand.default", "shield");
@@ -431,7 +435,7 @@ public class FallRescueGameTests {
 
     private static io.github.noncontextual.playerecho.brain.core.DescendView descendView(ServerPlayer p) {
         BotUnit u = NullArmy.unitOf(p);
-        return u == null || BrainProbe.of(u).legacy("shadow", SoldierHost.Soldier.class) == null ? null
+        return u == null || BrainProbe.of(u).legacy("shadow", Soldier.class) == null ? null
                 : BrainProbe.of(u).legacy("shadow.snap.descend", io.github.noncontextual.playerecho.brain.core.DescendView.class);
     }
 

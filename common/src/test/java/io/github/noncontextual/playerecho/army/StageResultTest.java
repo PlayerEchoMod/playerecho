@@ -10,7 +10,7 @@ class StageResultTest {
     @Test
     void partialRowsKeepTheirOwnCountsAndOriginalLimits() {
         var rows = new StageResult.Rows();
-        var soldiers = Position.troop("soldier", 5);
+        var soldiers = Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 5);
         var second = new Position("rear", soldiers.value());
         var full = StageResult.regular(10, 10);
         assertNull(StageResult.regular(9, 10));
@@ -24,13 +24,13 @@ class StageResultTest {
         var cap = StageResult.personal("slicee", 0);
         assertNull(StageResult.personal("slicee", 1));
         assertEquals(12, cap.cap());
-        assertEquals(StageResult.Limit.FIGHTERS, cap.limit());
+        assertEquals(StageResult.Limit.PERSONAL, cap.limit(), "capLabel is gone (ontology §1.3): every person reports the person cap");
         rows.add(new Reinforcement.Step(2, person, 0, null, null), "_slicee", cap);
         assertEquals(3, rows.spawned());
-        assertEquals(3, rows.byKey.get("1/soldier").spawned);
-        assertEquals(2, rows.byKey.get("1/soldier").missing.get(full));
+        assertEquals(3, rows.byKey.get("1/" + soldiers.id()).spawned);
+        assertEquals(2, rows.byKey.get("1/" + soldiers.id()).missing.get(full));
         assertEquals(0, rows.byKey.get("2/rear").spawned);
-        assertEquals(List.of("1/soldier 缺 士兵 2（NULL 上限 10 已满）", "1/rear 缺 士兵 1（NULL 上限 10 已满）",
-                "2/rear 缺 士兵 1（NULL 上限 10 已满）", "2/slicee 缺 _slicee 1（重锤手上限 12 已满）"), rows.shortages());
+        assertEquals(List.of("1/" + soldiers.id() + " 缺 士兵 2（NULL 上限 10 已满）", "1/rear 缺 士兵 1（NULL 上限 10 已满）",
+                "2/rear 缺 士兵 1（NULL 上限 10 已满）", "2/slicee 缺 _slicee 1（人物与重锤手上限 12 已满）"), rows.shortages());
     }
 }

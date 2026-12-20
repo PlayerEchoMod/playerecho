@@ -1,0 +1,76 @@
+{
+  "_doc": "存档里的单人队编号（Squad）：编号 → person:<人物 id>（人物单人队）或 aux:<账号>（外援单人队）。存档按编号存：只许追加，不重排、不回收退役的号。77 起的外援号写在 kits/index.json labels.<kit>.auxiliarySquad",
+  "slots": {
+    "36": "person:slicee",
+    "37": "person:underscore",
+    "38": "person:Deputy_Ace",
+    "39": "person:SargeLAW",
+    "40": "person:SargeRaxby",
+    "41": "person:the_Oroboros",
+    "42": "person:TheG0DofWar",
+    "43": "person:FerreMC",
+    "44": "person:Mugm_",
+    "45": "person:4Blaze",
+    "46": "person:EmberRat",
+    "47": "person:TorrinTheTitan",
+    "49": "aux:Boosfer",
+    "50": "aux:eggchan",
+    "51": "aux:FlameFrags",
+    "52": "aux:Fymada",
+    "53": "aux:Horace_Altman",
+    "54": "aux:Jaden_MAN",
+    "55": "aux:JamatoP",
+    "56": "aux:JumperWho",
+    "57": "aux:Leow0ok",
+    "58": "aux:LettuceK",
+    "59": "aux:Lomedy",
+    "60": "aux:ManePear",
+    "61": "aux:Mapicc",
+    "62": "aux:Marlowww",
+    "63": "aux:MinuteTech",
+    "64": "aux:Morr0w",
+    "65": "aux:OrionCat",
+    "66": "aux:ParrotX2",
+    "67": "aux:PearitX2",
+    "68": "aux:PrinceZam",
+    "69": "aux:Purpled",
+    "70": "aux:TheobaldTheBird",
+    "71": "aux:Wemmbu",
+    "72": "person:Purpled",
+    "73": "person:OrionCat",
+    "74": "person:Morr0w",
+    "75": "aux:SpokeIsHere",
+    "76": "person:ShoeBilly_"
+  },
+  "_poolsDoc": "未编队池的存档编号（Squad）：pools.<阵营> 第 i 项 = 编号 28 + i 的池，收这个 XXX（兵种 Bot 键去掉 .Y）的兵。只许追加、不重排；表外的兵种 Bot 按军队编制里出现的顺序接在后面（至多 8 个）",
+  "pools": {
+    "null": [
+      "troop:null_soldier",
+      "troop:null_general",
+      "troop:null_commander",
+      "troop:null_wraith",
+      "troop:null_wraith_spear",
+      "troop:null_wraith_cart"
+    ],
+    "law": [
+      "troop:law_grunt",
+      "troop:law_lawman",
+      "troop:law_elite",
+      "troop:law_elytramacer"
+    ],
+    "nether": [
+      "troop:nether_soldier"
+    ],
+    "cinder": [
+      "troop:cinder_soldier",
+      "troop:cinder_captain"
+    ],
+    "mafia": [
+      "troop:mafia_copper",
+      "troop:mafia_iron",
+      "troop:mafia_gold",
+      "troop:mafia_diamond",
+      "troop:mafia_untrimmed"
+    ]
+  }
+}

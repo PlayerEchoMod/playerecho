@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.TierPick;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
@@ -21,7 +20,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Engage 决策点（一套大脑 S4 / S5，design/one_brain.md §3；常驻、MAIN band）：空战入口与地面近战是同一个决策点的两组候选。在决策点（没有运行中的锤技能、
@@ -58,7 +56,6 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
 
     public enum Mode { NONE, PURSUE, GROUND, SKILL, WAIT }
 
-    private static final Range NONE_RANGE = new Range(0, 0);
     /** 鞘翅起飞失败后留一秒转回目标，其他招式仍可立即参与决策。 */
     static final int FAIL_COOLDOWN = 20;
 
@@ -165,13 +162,14 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
+    }
+
+    /** 没有空战招在跑时，替长矛突进从背包取矛 */
+    @Override
+    public String moveItem(SkillContext c) {
+        return run == null && chase != null ? chase.skill().moveItem(c) : null;
     }
 
     @Override
@@ -192,21 +190,6 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     @Override
     public double selectionFactor(SkillContext c) {
         return io.github.noncontextual.playerecho.brain.skill.style.AttackUtility.engageFactor(c.snap);
-    }
-
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE_RANGE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
     }
 
     @Override
@@ -264,7 +247,7 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     /** 空战宏在跑且人不在地上：落地由宏负责（门控不得半空跳过，11-04 门控开时 Wraith 战后摔伤 → 低血挡住续药） */
     @Override
     public boolean ownsCarrier(SkillContext c) {
-        return run != null && !c.snap.self.onGround;
+        return run != null && !c.snap.self.onGround && !(chargingRiptide() && air.interruptibility() == Interruptibility.ANY);
     }
 
     public boolean busy() {
@@ -279,6 +262,70 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     /** 空战控制器的空中逃生段（地面逃生在 EscapeSlot）：出锤反射不抢视角 */
     public boolean airRunning() {
         return adoptingNet==null && run != null && cur.skill() != null && (taskRecovery || !(cur.skill() instanceof LungeChase) && !(cur.skill() instanceof WindLunge) && !(cur.skill() instanceof ElytraSpear));
+    }
+
+    /** WIND1218：锤技能在跑，但人还站在地上瞄准 */
+    public boolean preparing() {
+        return run != null && cur != null && airRunning() && air.preparing();
+    }
+
+    private java.util.function.BooleanSupplier dodging = () -> false;
+
+    public void dodging(java.util.function.BooleanSupplier b) {
+        dodging = b;
+    }
+
+    /** COUNTER1218：防锤要的拉升 / 长矛迎击，只在那一两 tick 有效 */
+    private long climbAsked = Long.MIN_VALUE / 2, spearAsked = Long.MIN_VALUE / 2;
+    private int spearFor = -1;
+    private boolean climbing, climbRocket;
+    /** 这一仗里各招（分地面、空中起手）实际砸中的比例，用来修正推演给的概率 */
+    private final io.github.noncontextual.playerecho.brain.core.Tally tally = new io.github.noncontextual.playerecho.brain.core.Tally();
+    private String runKey;
+    private boolean runHit;
+
+    private static String tallyKey(String key, Snapshot s) {
+        return s.self.onGround ? key : key + "@air";
+    }
+
+    public io.github.noncontextual.playerecho.brain.skill.MaceCounter counter() {
+        return new io.github.noncontextual.playerecho.brain.skill.MaceCounter() {
+            public boolean flying() {
+                return airSkillRunning() && !preparing();
+            }
+
+            public double climbWorth(SkillContext c, boolean rocket) {
+                Snapshot s = c.snap;
+                if (s.target() == null || !s.target().visible || !newEntries || s.combatDefendOnly || s.self.slowFalling) return 0;
+                double best = 0;
+                for (Candidate k : cands) {
+                    if (!MaceAir.isLiftKey(k.key()) || rocket != MaceAir.Lift.ELYTRA.key.equals(k.key()) || run != null && !(preparing() && k == cur)) continue;
+                    if (run == null && !k.skill().ready(c)) continue;
+                    best = Math.max(best, k.skill().suitability(c) * tally.rate(tallyKey(k.key(), s), s.tick));
+                }
+                return best * MaceAir.WORTH;
+            }
+
+            public double spearOdds(SkillContext c, int id) {
+                boolean on = cur != null && run != null && cur.skill() instanceof ElytraSpear;
+                if (!on && (!spearIntercept || taskRecovery || preparingNet() || run != null && (!airRunning() || air.continuationOwns(run) || escaping()))) return 0;
+                return ElytraSpear.odds(c.snap, c.habit, id) * tally.rate(ElytraSpear.ID + "@air", c.snap.tick);
+            }
+
+            public void climb(long now, boolean rocket) {
+                climbAsked = now;
+                climbRocket = rocket;
+            }
+
+            public void spear(long now, int id) {
+                spearAsked = now;
+                spearFor = id;
+            }
+
+            public void over() {
+                nextDecision = Long.MIN_VALUE;
+            }
+        };
     }
 
     public boolean chargingRiptide() {
@@ -300,7 +347,7 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
         if(taskRecovery)return cur.key()+":taskRecover";
         if (cur.skill() instanceof WindLunge wl) return cur.key() + ":" + wl.phase();
         if (cur.skill() instanceof ElytraSpear es) return cur.key() + ":" + es.phase();
-        return cur.key() + (cur.skill() instanceof LungeChase ? "" : ":" + air.phase());
+        return cur.key() + ":" + (cur.skill() instanceof LungeChase lc ? lc.phase() : air.phase());
     }
 
     public Map<String, Integer> picks() {
@@ -350,11 +397,25 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
             mode = Mode.SKILL;
             picks.merge("glideSmash", 1, Integer::sum);
         }
+        if (preparing() && s.self.onGround && dodging.getAsBoolean()) abort();
+        if (now - spearAsked <= 1 && !(run != null && cur.skill() instanceof ElytraSpear) && ElytraSpear.odds(s, c.habit, spearFor) > 0) {
+            if (airRunning()) air.cancel();
+            cur = find(ElytraSpear.ID);
+            ctx = context(c, r);
+            run = ((ElytraSpear) cur.skill()).beginFromGlide(ctx, spearFor);
+            mode = Mode.SKILL;
+            runKey = ElytraSpear.ID + "@air";
+            runHit = false;
+            picks.merge("spearMeet", 1, Integer::sum);
+        }
         if (run != null) {
+            runHit |= s.report.attack == Snapshot.Outcome.EXECUTED && s.report.hitEntity;
             if (ctx.snap != s) ctx = context(c, r);
             Status st = taskRecovery ? air.tick(run, ctx, flight(out, s)) : cur.skill().tick(run, ctx, flight(out, s));
             if (st != Status.RUNNING) {
                 last = cur.key() + ":" + st.name().toLowerCase();
+                if (runKey != null) tally.add(runKey, runHit, now);
+                runKey = null;
                 if (st == Status.FAILURE && MaceAir.Lift.ELYTRA.key.equals(cur.key())) elytraRetryAt = now + FAIL_COOLDOWN;
                 run = null; taskRecovery = false;
                 mode = s.combatDefendOnly && t != null && t.inReach ? Mode.GROUND : Mode.NONE;
@@ -370,6 +431,8 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
             return Status.RUNNING;
         }
         if(!newEntries){mode=Mode.NONE;return Status.RUNNING;}
+        climbing = now - climbAsked <= 1;
+        if (climbing) nextDecision = Long.MIN_VALUE;
         int tid = t == null ? -1 : t.id;
         if (tid != target) {
             if (tid >= 0) lastTargetAt = null;
@@ -427,8 +490,8 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
         mode = byDistance(t);
         // 看得见的事件当 tick 必抽：换了目标、进了突进窗口、挨了一下、上一个宏结束后 decideGap；制空装备或对手在头顶时缩短犹豫间隔
         int gap = !s.hpLow && (airSuperiorityKit(s, c) || t.pos.y() - s.self.pos.y() > 3.0) ? Math.max(4, decideGap(c) / 2) : decideGap(c);
-        if ((s.self.onGround || s.self.inWater)
-                && (now >= nextDecision || struck || c.rng.nextDouble() < 1.0 / gap)) decide(c, r);
+        if ((s.self.onGround || s.self.inWater || MaceKit.tier(c.habit, "pearlThrow") >= 3 && PearlLift.airReady(s))
+                && !dodging.getAsBoolean() && (now >= nextDecision || struck || c.rng.nextDouble() < 1.0 / gap)) decide(c, r);
         // 上一个决策点是空集（§4.4、I13）：到下一个非空的决策点之前不按距离兜底地面近战 / 追击（第 6 步审计 #1）
         if (empty) mode = Mode.NONE;
         if (run != null) return decide(r, c, out);
@@ -615,8 +678,11 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
         Double o = prefs.get(key);
         if (o != null) return o;
         var h = c.habit;
+        boolean solved = weightKey.startsWith("pearlWind") && MaceKit.tier(h, "pearlThrow") >= 3;
+        // 档 3 的珍珠风弹竖直还是斜角由去哪儿定，不按固定份额
+        if (solved) return h.required("mace.opener.pearlWind");
         double w = switch (weightKey) {
-            case "elytra" -> h.required("mace.opener.elytra") * WallRisk.keep(c.snap, h) * ElytraFlight.siteKeep(c.snap, h);
+            case "elytra" -> h.required("mace.opener.elytra") * Math.max(0.1, h.num("mace.rocketBias", 1)) * WallRisk.keep(c.snap, h) * ElytraFlight.siteKeep(c.snap, h);
             // 站定扔与跑着扔分风弹跳的份额：作者起跳的风弹里扔前一 tick 已是疾跑速度的约一半（owner_struct：同 tick 组 0.45、晚 1 tick 组 0.57）
             case "windJump" -> h.required("mace.opener.windJump") * (1 - WindLift.MOVING_SHARE);
             case "windMoving" -> h.required("mace.opener.windJump") * WindLift.MOVING_SHARE;
@@ -634,12 +700,20 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
         return w;
     }
 
+    private String lastDecision = "-";
+
+    /** 最近一次选招：每个候选能不能用、多合适、权重、选了谁（日志） */
+    public String lastDecision() {
+        return lastDecision;
+    }
+
     void decide(SkillContext c, SkillRun mount) {
         Snapshot s = c.snap;
         long now = s.tick;
         Snapshot.EnemyView t = s.target();
         Map<String, Double> prefs = profile == null ? Map.of() : profile.prefs("mace", Map.of());
         nextDecision = Long.MAX_VALUE;
+        StringBuilder seen = new StringBuilder();
         // 选招三步（param_layers §4.1）：①冷却、ready、适合度 > 0（只当门）、权重 > 0 → ②最高整数档 → ③同档按权重（被击增益是对"寻路走开"的偏好漂移，乘在第 3 步）；
         // 第 ② 步只在组内比（MACE §4.4.9，作者 11-01）：空战组（cands）与地面近战 / 追击之间按权重比，不按档
         boolean close = byDistance(t) == Mode.GROUND;
@@ -650,27 +724,33 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
         List<Double> ws = new ArrayList<>();
         List<Integer> tiers = new ArrayList<>();
         for (Candidate k : cands) {
+            if (climbing && (!MaceAir.isLiftKey(k.key()) || climbRocket != MaceAir.Lift.ELYTRA.key.equals(k.key()))) continue;
             if (now < elytraRetryAt && MaceAir.Lift.ELYTRA.key.equals(k.key())) continue;
             // 缓降中：升高再砸的几招（风弹 / 珍珠 / 鞘翅俯冲）砸不出伤害、矛的突进也不用，不选；烟花矛与地面近战照常（作者 11-15「换成别的战斗方式，比如烟花矛/地面战斗」）
             if (s.self.slowFalling && slowFallSkips(k.key())) continue;
             SkillContext kc = context(c, mount);
-            if (!k.skill().ready(kc)) continue;
+            if (!k.skill().ready(kc)) {
+                seen.append(' ').append(k.key()).append(":notReady");
+                continue;
+            }
             double suitability = k.skill().suitability(kc);
+            seen.append(String.format(java.util.Locale.ROOT, " %s:%.2f", k.key(), suitability));
             if (!(suitability > 0)) continue;
             opts.add(k);
             ctxs.add(kc);
             double fit = MaceAir.isLiftKey(k.key()) ? Math.max(0.05, suitability) : 1;
-            ws.add(weight(k.key(), k.weightKey(), c, prefs) * (prefs.containsKey(k.key()) ? 1 : groupAir * fit * OpenRisk.keep(k.key(), kc)));
+            ws.add(tally.rate(tallyKey(k.key(), s), now) * weight(k.key(), k.weightKey(), c, prefs) * (prefs.containsKey(k.key()) ? 1 : groupAir * fit * OpenRisk.keep(k.key(), kc)));
             tiers.add(Proficiency.optionTier(c.habit, k.key()));
         }
         // 地面近战（近了）/ 直接追击（远了）也是带档的选项（I10，审计 #9）；目标在高空或本兵具备完整烟花空战条件时压低地面恋战权重
         String other = close ? "groundMelee" : "pursue";
+        if (climbing && !opts.isEmpty()) close = false;
         double overheadScale = t.pos.y() - s.self.pos.y() > 3.0 ? 0.15
                 : airSuperiorityKit(s, c) && !prefs.containsKey(other) ? 0.25 : 1.0;
         opts.add(null);
         ctxs.add(null);
         ws.add((close ? weight("groundMelee", "ground", c, prefs) * (prefs.containsKey("groundMelee") ? 1 : 1 - groupAir)
-                : weight("pursue", "mace.pursueWeight", c, prefs)) * overheadScale);
+                : climbing && !opts.isEmpty() ? 0 : weight("pursue", "mace.pursueWeight", c, prefs)) * overheadScale);
         tiers.add(Proficiency.optionTier(c.habit, other));
         int n = opts.size();
         double[] w = new double[n];
@@ -683,6 +763,7 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
             grp[i] = opts.get(i) == null ? 1 : 0;
         }
         int i = TierPick.pickGrouped(w, ok, tr, grp, Proficiency.k(c.habit), c.rng);
+        lastDecision = String.format(java.util.Locale.ROOT, "t%d%s w=%s -> %s", now, seen, java.util.Arrays.toString(w), i < 0 ? "none" : opts.get(i) == null ? other : opts.get(i).key());
         empty = i < 0;
         if (empty) {
             // 空集（§4.4、I13）：这一 tick 不出手，地面近战 / 追击也不兜底，到下一个决策点重选
@@ -730,6 +811,8 @@ public final class EngageSlot implements io.github.noncontextual.playerecho.brai
     }
 
     private void begin(Candidate k, SkillContext kc) {
+        runKey = tallyKey(k.key(), kc.snap);
+        runHit = false;
         empty = false;
         cur = k;
         ctx = kc;

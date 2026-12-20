@@ -1,10 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.KitPanel;
 import io.github.noncontextual.playerecho.ui.SpecialItemsPanel;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InventoryInput;
@@ -54,14 +57,14 @@ public class UnexpectedMenuGameTests {
                 if(phase[0]==0){
                     if(tick<3)return false;
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,12.5)),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false,4),"spawn a real controlled army actor");
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),false,4),"spawn a real controlled army actor");
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
                 if(actor==null||actor.tickCount<5)return false;
                 var input=BotInput.of(actor);
                 if(phase[0]==1){
-                    if(HostFetch.of(actor).busy()||InventoryInput.inventoryOpen(actor)||BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==null)return false;
+                    if(HostFetch.of(actor).busy()||InventoryInput.inventoryOpen(actor)||BrainProbe.of(unit).legacy("shadow",Soldier.class)==null)return false;
                     // Freeze only autonomous decisions; retain the actual unit registry and native input hook.
                     // 隔离输入时一并松开服务端潜行：潜行 + 手持物品时原版跳过方块交互，菜单打不开（与本测试的"满背包关菜单"无关；11-04 门控开时因靠边潜行碰上）
                     BrainSystem.remove(actor.getUUID());input.release(actor);actor.setShiftKeyDown(false);actor.getInventory().clearContent();
@@ -179,14 +182,14 @@ public class UnexpectedMenuGameTests {
                 if(tick<3)return false;
                 SoldierGameTests.arena(ctx,6);leader.snapTo(leaderStart);
                 ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(10.5,1,12.5)),-90,
-                        NullArmy.Rank.SOLDIER,leader.getUUID(),false,4),"spawn complete brain-controlled following soldier");
-                name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                        TroopFixture.SOLDIER,leader.getUUID(),false,4),"spawn complete brain-controlled following soldier");
+                name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
             }
             var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
-            if(actor==null||BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==null||actor.tickCount<5)return false;
+            if(actor==null||BrainProbe.of(unit).legacy("shadow",Soldier.class)==null||actor.tickCount<5)return false;
             var input=BotInput.of(actor);
-            if(ready[0]<0){ready[0]=tick;before[0]=actor.position();sameUnit[0]=unit;sameBrain[0]=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);}
-            ctx.assertTrue(unit==sameUnit[0]&&BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==sameBrain[0],"menu round trip must retain the same unit and brain");
+            if(ready[0]<0){ready[0]=tick;before[0]=actor.position();sameUnit[0]=unit;sameBrain[0]=BrainProbe.of(unit).legacy("shadow",Soldier.class);}
+            ctx.assertTrue(unit==sameUnit[0]&&BrainProbe.of(unit).legacy("shadow",Soldier.class)==sameBrain[0],"menu round trip must retain the same unit and brain");
             if(phase[0]==1) {
                 ctx.assertTrue(tick-ready[0]<100,"setup: original FOLLOW must actually move before menu interference");
                 if(BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class)==null||!BrainProbe.of(unit).legacy("order().move()",Boolean.class)||actor.position().distanceTo(before[0])<.5||HostFetch.of(actor).busy()||InventoryInput.inventoryOpen(actor))return false;

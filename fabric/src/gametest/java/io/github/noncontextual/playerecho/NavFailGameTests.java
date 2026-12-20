@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -65,7 +67,7 @@ public class NavFailGameTests {
         };
         ctx.failIfEver(() -> {
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(15.5, 11, lz + 0.5), -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, new Vec3(15.5, 11, lz + 0.5), -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }
@@ -150,7 +152,7 @@ public class NavFailGameTests {
         BlockPos[] head = {null};
         ctx.failIfEver(() -> {
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(2.5, 1, 10.5), -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, new Vec3(2.5, 1, 10.5), -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }

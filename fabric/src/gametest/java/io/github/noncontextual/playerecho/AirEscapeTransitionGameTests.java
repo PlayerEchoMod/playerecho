@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -111,7 +113,7 @@ public class AirEscapeTransitionGameTests {
                     }
                     leader.teleportTo(world,destination.x,destination.y,destination.z,java.util.Set.of(),-90,0,false);
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(150.5,1,112.5)),-90,
-                            NullArmy.Rank.COMMANDER,leader.getUUID(),false),"spawn the actual task owner");
+                            TroopFixture.COMMANDER,leader.getUUID(),false),"spawn the actual task owner");
                     phase[0]=1;return false;
                 }
                 if(leader.distanceToSqr(destination)>.0001)leader.snapTo(destination);

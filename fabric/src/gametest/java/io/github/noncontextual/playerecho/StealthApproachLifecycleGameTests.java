@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -47,7 +49,7 @@ public class StealthApproachLifecycleGameTests {
 
     private static void spawn(GameTestHelper ctx, ServerPlayer owner) {
         var server = ctx.getLevel().getServer();
-        ctx.assertTrue(Staging.platform(owner) == null && GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0, NullArmy.Rank.SOLDIER, owner.getUUID(), true, 4), "real staged life");
+        ctx.assertTrue(Staging.platform(owner) == null && GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0, TroopFixture.SOLDIER, owner.getUUID(), true, 4), "real staged life");
         CritFixGameTests.spawn(ctx, TARGET, new Vec3(10.5, 1, 5.5), 0);
     }
 

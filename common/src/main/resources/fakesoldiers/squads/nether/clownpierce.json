@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "name": "ClownPierce",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:nether_soldier.clown",
+      "count": 32,
+      "field": 16
+    },
+    {
+      "id": "m2",
+      "bot": "preset:person:FerreMC.nether",
+      "count": 1
+    },
+    {
+      "id": "m3",
+      "bot": "preset:person:Mugm_.nether",
+      "count": 1
+    },
+    {
+      "id": "m4",
+      "bot": "preset:person:4Blaze.nether",
+      "count": 1
+    },
+    {
+      "id": "m5",
+      "bot": "preset:person:EmberRat.nether",
+      "count": 1
+    },
+    {
+      "id": "m6",
+      "bot": "preset:person:TorrinTheTitan.nether",
+      "count": 1
+    }
+  ],
+  "after": "attack"
+}

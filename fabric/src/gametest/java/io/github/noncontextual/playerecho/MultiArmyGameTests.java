@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -14,6 +16,10 @@ import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.LeaderTokens;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.Tokens;
@@ -21,8 +27,10 @@ import io.github.noncontextual.playerecho.deploy.GateBatches;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
+import io.github.noncontextual.playerecho.deploy.GateDeploy;
 import io.github.noncontextual.playerecho.unit.MaceKit;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.platform.CommandResult;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -45,7 +53,7 @@ public class MultiArmyGameTests {
     private static void end(GameTestHelper ctx, List<String> soldiers, String army, String... players) {
         MinecraftServer server = ctx.getLevel().getServer();
         if (NullStrike.job != null) DeploymentFixtures.abort();
-        NullArmy.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
+        Dismissal.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
         for (String p : players) {
             var q = server.getPlayerList().getPlayerByName(p);
             if (q != null) io.github.noncontextual.playerecho.army.GtArmies.releaseHolder(q.getUUID());
@@ -56,8 +64,8 @@ public class MultiArmyGameTests {
 
     private static String soldier(GameTestHelper ctx, double x, double z, ServerPlayer owner, int squad, LeaderArmy army, boolean staged) {
         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(x, 1, z)), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), staged, squad, army), "fixture: soldier for " + army.faction);
-        return NullArmy.lastSpawned;
+                TroopFixture.SOLDIER, owner.getUUID(), staged, squad, army), "fixture: soldier for " + army.faction);
+        return BotSpawning.lastSpawned;
     }
 
     private static CommandResult order(ServerPlayer by, String faction, String squad, String... args) {
@@ -71,7 +79,7 @@ public class MultiArmyGameTests {
     /** S2.1：第二支军队的编队命令、巡逻、20 tick 清理都在推进；别的军队的兵不出现在它的任何编队里。对照：NULL 军的编队同时照常推进 */
     @GameTest(environment = "fakesoldiers-gametest:ac_army_second_orders", structure = "fakesoldiers-gametest:arena", maxTicks = 900)
     public void secondArmySquadsAdvanceLikeTheFirst(GameTestHelper ctx) {
-        int[] phase = {0}, at = {0};
+        int[] phase = {0}, at = {0}, ends = {0};
         String other = "gt_ord_b", id = "gt_ord";
         List<String> names = new java.util.ArrayList<>();
         LeaderPanelGameTests.run(ctx, "gt_ord_a", (leaderA, tick) -> {
@@ -118,8 +126,8 @@ public class MultiArmyGameTests {
                     }
                     ctx.assertTrue(b.membersOf(server, 4).size() == 1 && b.membersOf(server, 5).size() == 1 && a.membersOf(server, 4).size() == 1,
                             "each soldier is listed once, in its own army's squad");
-                    var rb = order(leaderB, id, "4", "hold", LeaderClick.num(holdB.x), LeaderClick.num(holdB.y), LeaderClick.num(holdB.z));
-                    var ra = order(leaderA, "null", "4", "hold", LeaderClick.num(holdA.x), LeaderClick.num(holdA.y), LeaderClick.num(holdA.z));
+                    var rb = order(leaderB, id, "4", "area", LeaderClick.num(holdB.x), LeaderClick.num(holdB.y), LeaderClick.num(holdB.z));
+                    var ra = order(leaderA, "null", "4", "area", LeaderClick.num(holdA.x), LeaderClick.num(holdA.y), LeaderClick.num(holdA.z));
                     var rp = order(leaderB, id, "5", "patrol", "line", LeaderClick.num(w1.x), LeaderClick.num(w1.y), LeaderClick.num(w1.z),
                             LeaderClick.num(w2.x), LeaderClick.num(w2.y), LeaderClick.num(w2.z));
                     ctx.assertTrue(ra.ok() && rb.ok() && rp.ok(), "both leaders' squad orders are accepted: " + ra.text() + " / " + rb.text() + " / " + rp.text());
@@ -134,7 +142,10 @@ public class MultiArmyGameTests {
                 if (tick - at[0] == 45) ctx.assertTrue(!b.members.containsKey("gt_ord_ghost") && b.members.containsKey(names.get(1)),
                         "the second army's 20-tick sweep drops a member who is not present and keeps the one who is: " + b.members.keySet());
                 boolean heldB = pb.position().distanceTo(holdB) < 3, heldA = pa.position().distanceTo(holdA) < 3;
-                boolean patrolled = pc.position().distanceTo(w2) < 3 || pc.position().distanceTo(w1) < 3;
+                // 走到第一个路点后朝第二个走（1），走到第二个再折返（2）
+                int wp = b.squads[5].wp;
+                if (ends[0] == 0 && wp == 1 || ends[0] == 1 && wp == 0) ends[0]++;
+                boolean patrolled = ends[0] == 2;
                 if (tick - at[0] < 46 || !(heldA && heldB && patrolled)) {
                     ctx.assertTrue(tick - at[0] < 600, "squads did not carry their orders out: second army hold " + heldB + " (" + pb.position() + "), patrol " + patrolled
                             + " (" + pc.position() + "); control NULL hold " + heldA + " (" + pa.position() + ")");
@@ -189,7 +200,7 @@ public class MultiArmyGameTests {
                 ctx.assertTrue("null".equals(Tokens.validArmy(nul)) && id.equals(Tokens.validArmy(second)), "fixture: NULL token in the main hand, the other in the pack");
                 var husk = SoldierGameTests.dummy(ctx, new Vec3(10.5, 1, 16.5));
                 // 主手 = NULL 的信物：没写阵营的命令只到 NULL 军
-                var r1 = order(leader, null, "4", "stand");
+                var r1 = order(leader, null, "4", "area", "0");
                 ctx.assertTrue(r1.ok() && a.squads[4].state.order().type().equals("stand") && !b.squads[4].state.order().type().equals("stand"),
                         "with the NULL token in the main hand an order without a faction reaches only the NULL army: " + r1.text());
                 var k1 = order(leader, null, "4", "attack", husk.getStringUUID());
@@ -198,7 +209,7 @@ public class MultiArmyGameTests {
                 // 主手换成第二支的信物：同一条命令只到第二支
                 leader.setItemInHand(InteractionHand.MAIN_HAND, second);
                 inv.setItem(9, nul);
-                var r2 = order(leader, null, "4", "hold", "~", "~", "~");
+                var r2 = order(leader, null, "4", "area", "~", "~", "~");
                 ctx.assertTrue(r2.ok() && b.squads[4].state.order().type().equals("hold") && a.squads[4].state.standing().type().equals("stand"),
                         "with the second army's token in the main hand the same kind of order reaches only that army: " + r2.text());
                 var k2 = order(leader, null, "4", "attack", husk.getStringUUID());
@@ -275,7 +286,7 @@ public class MultiArmyGameTests {
                     ctx.assertTrue(a.enrolled(pb) && b.enrolled(pa) && b.enrolled(leaderA), "each army counts the other's soldiers as its own people, apart from any scoreboard team");
                     ctx.assertTrue(ArmyTeams.TEAM.equals(team(pa)) && ArmyTeams.TEAM.equals(team(pb)) && ArmyTeams.TEAM.equals(team(leaderA)),
                             "all of them are in the team of his first army: " + team(pa) + " / " + team(pb) + " / " + team(leaderA));
-                    b.declareHostile("null");
+                    b.hostility.declareHostile("null");
                     ctx.assertTrue(!MaceKit.isEnemy(pa, pb) && !MaceKit.isEnemy(pb, pa), "a hostility declaration between two armies of one holder has no effect");
                     var no = order(leaderA, "null", "4", "attack", pb.getStringUUID());
                     ctx.assertTrue(!no.ok() && a.squads[4].state.temp() == null, "he cannot order an attack on his other army's soldier: " + no.text());
@@ -303,7 +314,7 @@ public class MultiArmyGameTests {
                     ctx.assertTrue(yes.ok() && a.squads[4].state.temp() != null, "he can now order an attack on the other leader's soldier: " + yes.text());
                     order(leaderA, "null", "4", "attack", "end");
                     ctx.assertTrue(primary(leaderA, a, "4", "set", pb.getName().getString()).ok()
-                            && a.primary(4).equals(java.util.Set.of(pb.getUUID())), "a rival mod Bot can be named by its online name");
+                            && a.primaryPick.primary(4).equals(java.util.Set.of(pb.getUUID())), "a rival mod Bot can be named by its online name");
                     for (var bot : List.of(pa, pb)) {
                         bot.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1024);
                         bot.setHealth(1024);
@@ -328,7 +339,7 @@ public class MultiArmyGameTests {
                     ctx.assertTrue(row >= 0 && LoreAsserts.text(enemies.getSlot(row).getItem()).contains(b.label())
                             && LoreAsserts.text(enemies.getSlot(row).getItem()).contains("关系：" + Hostility.Level.NEUTRAL.label), "enemy register displays the online rival Bot, its army and the neutral relation");
                     enemies.clicked(row, 0, net.minecraft.world.inventory.ClickType.PICKUP, leaderA);
-                    ctx.assertTrue(a.enemyPlayers.containsKey(pb.getUUID()) && a.primary(4).isEmpty(), "enemy registration leaves the squad hunt list separate");
+                    ctx.assertTrue(a.enemyPlayers.containsKey(pb.getUUID()) && a.primaryPick.primary(4).isEmpty(), "enemy registration leaves the squad hunt list separate");
                     var heads = PanelGameTests.openPrimary(ctx, leaderA);
                     int bot = PanelGameTests.headCell(heads, pb.getName().getString());
                     ctx.assertTrue(bot >= 0 && LoreAsserts.text(heads.getSlot(bot).getItem()).contains(b.label()),
@@ -348,9 +359,9 @@ public class MultiArmyGameTests {
                         "after both leaders join one vanilla team their soldiers follow them into it and are friends again: " + team(pa) + " / " + team(pb));
                 ctx.assertTrue(leaderA.containerMenu instanceof SquadPanel, "the old picker is still open");
                 PanelGameTests.through(leaderA);
-                ctx.assertTrue(a.primary(4).isEmpty() && !primary(leaderA, a, "4", "set", pb.getStringUUID()).ok(),
+                ctx.assertTrue(a.primaryPick.primary(4).isEmpty() && !primary(leaderA, a, "4", "set", pb.getStringUUID()).ok(),
                         "panel confirmation and UUID command both recheck a target that has since become friendly");
-                ctx.assertTrue(a.enemyPlayers.containsKey(pb.getUUID()) && !BotUnit.enemyOf(pa, pb),
+                ctx.assertTrue(a.enemyPlayers.containsKey(pb.getUUID()) && !CalloutAnswer.enemyOf(pa, pb),
                         "a pre-existing enemy register entry cannot make a current teammate attackable");
                 var clearEnemy = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leaderA),
                         LeaderDispatcher.Action.of(a.faction, "faction", "enemy", "set", "player", pb.getStringUUID(), "neutral"));
@@ -413,9 +424,9 @@ public class MultiArmyGameTests {
                 long now = server.getTickCount();
                 if (phase[0] == 2) {
                     if (p.tickCount < 20 || q.tickCount < 20 || staged.tickCount < 20) return false;
-                    ctx.assertTrue(leaderA.getUUID().equals(u.masterId()) && leaderA.getUUID().equals(NullArmy.obeyed(u)), "fixture: the soldier follows the holder who carries the token");
-                    ctx.assertTrue(c.holder() == null && leaderB.getUUID().equals(uq.masterId()) && leaderB.getUUID().equals(NullArmy.obeyed(uq)) && Relations.friendly(q, leaderB),
-                            "control: in an army that never had a token the soldier still obeys its summoner: " + uq.masterId());
+                    ctx.assertTrue(leaderA.getUUID().equals(u.calloutAnswer.masterId()) && leaderA.getUUID().equals(NullArmy.obeyed(u)), "fixture: the soldier follows the holder who carries the token");
+                    ctx.assertTrue(c.holder() == null && leaderB.getUUID().equals(uq.calloutAnswer.masterId()) && leaderB.getUUID().equals(NullArmy.obeyed(uq)) && Relations.friendly(q, leaderB),
+                            "control: in an army that never had a token the soldier still obeys its summoner: " + uq.calloutAnswer.masterId());
                     // 甲把信物丢在地上
                     dropped[0] = leaderA.drop(leaderA.getMainHandItem().copy(), false);
                     leaderA.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
@@ -427,9 +438,9 @@ public class MultiArmyGameTests {
                 if (phase[0] == 3) {
                     if (tick - at[0] < 10) return false;
                     ctx.assertTrue(a.leader == null && leaderA.getUUID().equals(a.holder()), "with the token on the ground nobody leads; the holder is still the last carrier");
-                    ctx.assertTrue(u.masterId() == null, "the soldier has nobody to follow while the token lies on the ground (it does not fall back to its summoner): " + u.masterId());
+                    ctx.assertTrue(u.calloutAnswer.masterId() == null, "the soldier has nobody to follow while the token lies on the ground (it does not fall back to its summoner): " + u.calloutAnswer.masterId());
                     ctx.assertTrue(Relations.friendly(p, leaderA), "the holder is still a friend");
-                    NullArmy.memberHurt(p, world.damageSources().playerAttack(leaderA));
+                    LeaderTokens.memberHurt(p, world.damageSources().playerAttack(leaderA));
                     ctx.assertTrue(!a.counter.has(leaderA.getUUID(), now), "the holder hitting his soldier is not recorded for retaliation");
                     ctx.assertTrue(StealthDeployment.prepareBatch(leaderA, ContentRegistry.NULL, java.util.Set.of(5)).contains("没有首领权限"), "without the token he cannot assign his staged soldier");
                     // 乙捡走
@@ -442,15 +453,15 @@ public class MultiArmyGameTests {
                 }
                 if (tick - at[0] < 10) return false;
                 ctx.assertTrue(leaderB.getUUID().equals(a.leader) && leaderB.getUUID().equals(a.holder()), "whoever picks the token up leads the army");
-                ctx.assertTrue(leaderB.getUUID().equals(u.masterId()) && leaderB.getUUID().equals(NullArmy.obeyed(u)), "the soldier summoned by the first player now follows the second: " + u.masterId());
+                ctx.assertTrue(leaderB.getUUID().equals(u.calloutAnswer.masterId()) && leaderB.getUUID().equals(NullArmy.obeyed(u)), "the soldier summoned by the first player now follows the second: " + u.calloutAnswer.masterId());
                 ctx.assertTrue(!Relations.friendly(p, leaderA) && Relations.friendly(p, leaderB), "its summoner is an outsider now");
-                NullArmy.memberHurt(p, world.damageSources().playerAttack(leaderA));
+                LeaderTokens.memberHurt(p, world.damageSources().playerAttack(leaderA));
                 ctx.assertTrue(a.counter.has(leaderA.getUUID(), now), "the summoner hitting it is recorded for retaliation");
                 ctx.assertTrue(StealthDeployment.prepareBatch(leaderA, ContentRegistry.NULL, java.util.Set.of(5)).contains("没有首领权限"), "the summoner cannot assign the staged soldier he left behind");
                 String assigned = StealthDeployment.prepareBatch(leaderB, ContentRegistry.NULL, java.util.Set.of(5));
                 ctx.assertTrue(assigned.startsWith("已分配") && StealthDeployment.ready(leaderB, ContentRegistry.NULL) == 1, "the new leader can assign the staged soldier the first player summoned: " + assigned);
                 StealthDeployment.cancelPrepared(leaderB, ContentRegistry.NULL);
-                ctx.assertTrue(leaderB.getUUID().equals(uq.masterId()), "control: the soldier of the army without a token is unaffected");
+                ctx.assertTrue(leaderB.getUUID().equals(uq.calloutAnswer.masterId()), "control: the soldier of the army without a token is unaffected");
                 leaderB.getInventory().clearContent();
                 finish.run();
                 return true;
@@ -496,13 +507,13 @@ public class MultiArmyGameTests {
                     names.add(soldier(ctx, 6.5, 10.5, leaderA, 4, a, false));
                     names.add(soldier(ctx, 14.5, 8.5, leaderB, 4, b, true));
                     names.add(soldier(ctx, 14.5, 10.5, leaderB, 4, b, false));
-                    for (String name : names) lives.put(name, NullArmy.pendingLife(name));
+                    for (String name : names) lives.put(name, StagedBots.pendingLife(name));
                     ctx.assertTrue(!lives.containsValue(null) && new java.util.HashSet<>(lives.values()).size() == 4,
                             "four distinct pending lives in the two armies");
                     // 登记了、还没上线：等上线的待命兵按军队数（两支都用第 4 队这个编号）
-                    ctx.assertTrue(NullArmy.gatePending(a, java.util.Set.of(4)) == 1 && NullArmy.gatePending(b, java.util.Set.of(4)) == 1 && NullArmy.gatePending(null, java.util.Set.of(4)) == 2,
-                            "soldiers still joining are counted for their own army's squad 4, not for every army's: " + NullArmy.gatePending(a, java.util.Set.of(4)) + " / " + NullArmy.gatePending(b, java.util.Set.of(4)));
-                    ctx.assertTrue(NullArmy.stagedIn(b, java.util.Set.of(4)).equals(java.util.Set.of(names.get(2))) && NullArmy.stagedIn(a, java.util.Set.of(4)).equals(java.util.Set.of(names.get(0))),
+                    ctx.assertTrue(StagedBots.gatePending(a, java.util.Set.of(4)) == 1 && StagedBots.gatePending(b, java.util.Set.of(4)) == 1 && StagedBots.gatePending(null, java.util.Set.of(4)) == 2,
+                            "soldiers still joining are counted for their own army's squad 4, not for every army's: " + StagedBots.gatePending(a, java.util.Set.of(4)) + " / " + StagedBots.gatePending(b, java.util.Set.of(4)));
+                    ctx.assertTrue(StagedBots.stagedIn(b, java.util.Set.of(4)).equals(java.util.Set.of(names.get(2))) && StagedBots.stagedIn(a, java.util.Set.of(4)).equals(java.util.Set.of(names.get(0))),
                             "each army's staged list for squad 4 holds its own soldier only");
                     phase[0] = 3;
                     return false;
@@ -512,18 +523,18 @@ public class MultiArmyGameTests {
                     ps[i] = server.getPlayerList().getPlayerByName(names.get(i));
                     if (ps[i] == null || NullArmy.unitOf(ps[i]) == null || ps[i].tickCount < 10) return false;
                 }
-                lives.forEach((name, life) -> ctx.assertTrue(life.equals(NullArmy.life(name)), "registration survives login: " + name));
+                lives.forEach((name, life) -> ctx.assertTrue(life.equals(StagedBots.life(name)), "registration survives login: " + name));
                 // 第二支的门（全部编队）：只数、只认第二支的待命兵。对照：第一支的待命兵在这个口径里一名都没有，自己的口径里还是 1
-                ctx.assertTrue(StrikeJob.eligible(ps[2], b, null) && !StrikeJob.eligible(ps[0], b, null) && StrikeJob.eligible(ps[0], a, null) && !StrikeJob.eligible(ps[2], a, null),
+                ctx.assertTrue(GateDeploy.eligible(ps[2], b, null) && !GateDeploy.eligible(ps[0], b, null) && GateDeploy.eligible(ps[0], a, null) && !GateDeploy.eligible(ps[2], a, null),
                         "a gate of one army takes only that army's staged soldiers");
                 ctx.assertTrue(StrikeJob.deployableCount(server, b, null) == 1 && StrikeJob.deployableCount(server, a, null) == 1 && StrikeJob.deployableCount(server, null, null) == 2,
                         "deployable counts go by army: " + StrikeJob.deployableCount(server, b, null) + " / " + StrikeJob.deployableCount(server, a, null));
-                ctx.assertTrue(NullArmy.stagedCount(a) == 1 && NullArmy.stagedCount(b) == 1, "staged counts go by army");
+                ctx.assertTrue(StagedBots.stagedCount(a) == 1 && StagedBots.stagedCount(b) == 1, "staged counts go by army");
                 // 遣散第一支（首领的命令，不写阵营 = 主手那件信物的军队）
                 var r = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leaderA), LeaderDispatcher.Action.of(null, "faction", "dismiss"));
                 ctx.assertTrue(r.ok(), "dismiss accepted: " + r.text());
                 ctx.assertTrue(!NullArmy.units().containsKey(names.get(0)) && !NullArmy.units().containsKey(names.get(1)), "the first army's soldiers are dismissed");
-                ctx.assertTrue(lives.get(names.get(2)).equals(b.life(names.get(2))) && lives.get(names.get(3)).equals(b.life(names.get(3))) && NullArmy.stagedCount(b) == 1,
+                ctx.assertTrue(lives.get(names.get(2)).equals(b.life(names.get(2))) && lives.get(names.get(3)).equals(b.life(names.get(3))) && StagedBots.stagedCount(b) == 1,
                         "the second army's soldiers, staged and in the field, are still there: " + NullArmy.units().keySet());
                 end(ctx, names, id, other);
                 return true;

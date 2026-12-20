@@ -16,14 +16,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** pecho_ui_1214 §2.3 引用分桶、§1.1 目录视图，protocols_1214 §3–§4 与随机方案（§4.3）的数据约定 */
 class DataProtocolTest {
-    private static final String SOLDIER = "preset:null:soldier";
+    private static final String SOLDIER = "preset:troop:null_soldier.spoke";
+    private static final String SOLDIER_PROF = "preset:troop:null_soldier";
 
     private static JsonObject json(String text) {
         return JsonParser.parseString(text).getAsJsonObject();
     }
 
     private static BotEntries.Bot bot(String name, String kit) {
-        return new BotEntries.Bot(name, null, "preset:alnum", JsonParser.parseString(kit), new JsonPrimitive("preset:vanilla"), SOLDIER, SOLDIER);
+        return new BotEntries.Bot(name, null, "preset:alnum", JsonParser.parseString(kit), new JsonPrimitive("preset:vanilla"), SOLDIER, SOLDIER_PROF);
     }
 
     @Test void usageCountsEachSourceOnceAndPositionsByRow() {
@@ -51,7 +52,7 @@ class DataProtocolTest {
         assertEquals(1, add(root, STYLES, new Styles.Style("底", null, SOLDIER, Map.of(), Map.of(), List.of())));
         assertEquals(2, add(root, STYLES, new Styles.Style("派生", null, "custom:1", Map.of(), Map.of(), List.of())));
         assertEquals(3, add(root, STYLES, new Styles.Style("孙", null, "custom:2", Map.of(), Map.of(), List.of())));
-        assertEquals(1, add(root, BOTS, new BotEntries.Bot("b", null, "preset:alnum", new JsonPrimitive(SOLDIER), new JsonPrimitive("preset:vanilla"), "custom:3", SOLDIER)));
+        assertEquals(1, add(root, BOTS, new BotEntries.Bot("b", null, "preset:alnum", new JsonPrimitive(SOLDIER), new JsonPrimitive("preset:vanilla"), "custom:3", SOLDIER_PROF)));
         var u = usage(null, root, STYLES, 1);
         assertEquals(1, u.derived(), "only the direct child is a derived style");
         assertEquals(1, u.bots(), "the bot is reached along the reverse base chain");
@@ -61,7 +62,7 @@ class DataProtocolTest {
     @Test void styleChainIsReadWithoutDrawing() {
         var first = new Styles.Style("first", null, SOLDIER, Map.of("offhand.totemAt", JsonParser.parseString("{\"dist\":\"uniform\",\"lo\":6,\"hi\":7}")), Map.of(), List.of());
         var second = new Styles.Style("second", null, "custom:1", Map.of(), Map.of(), List.of());
-        Map<Integer, Styles.Style> saved = Map.of(1, first, 2, second);
+        Map<String, Styles.Style> saved = Map.of("custom:1", first, "custom:2", second);
         var chain = Styles.chain("custom:2", saved::get);
         assertEquals(List.of("custom:2", "custom:1", SOLDIER), chain.stream().map(Styles.Layer::ref).toList());
         assertTrue(chain.get(1).custom().habits().get("offhand.totemAt").isJsonObject(), "the preview keeps the distribution");
@@ -73,17 +74,17 @@ class DataProtocolTest {
         assertEquals(PresetCatalog.bots().size(), entries.size());
         var sorted = new java.util.ArrayList<>(entries);
         sorted.sort(PresetCatalog.Entry.ORDER);
-        var soldier = entries.stream().filter(e -> e.ref().equals(SOLDIER)).findFirst().orElseThrow();
-        assertEquals(Kits.Category.TROOP, soldier.category());
-        assertEquals(List.of("null"), soldier.factions());
-        assertTrue(soldier.matches(null, null) && soldier.matches(Kits.Category.TROOP, "null") && !soldier.matches(Kits.Category.TROOP, "law"));
+        var soldier = entries.stream().filter(e -> e.key().id().equals(SOLDIER)).findFirst().orElseThrow();
+        assertEquals("troop", soldier.group());
+        assertEquals("troop:null_soldier", soldier.family());
+        assertTrue(soldier.matches(null) && soldier.matches("troop") && !soldier.matches("person"));
         for (int i = 1; i < sorted.size(); i++) {
-            var a = sorted.get(i - 1).category();
-            var b = sorted.get(i).category();
-            if (a != null && b != null) assertTrue(a.ordinal() <= b.ordinal());
+            var a = sorted.get(i - 1).group();
+            var b = sorted.get(i).group();
+            if (a != null && b != null) assertTrue(PresetCatalog.Entry.GROUPS.indexOf(a) <= PresetCatalog.Entry.GROUPS.indexOf(b));
         }
-        assertTrue(PresetCatalog.presets(PLANS).stream().anyMatch(e -> e.ref().equals(KitRandom.NONE)));
-        assertTrue(PresetCatalog.presets(RULES).stream().anyMatch(e -> e.ref().equals("preset:alnum")));
+        assertTrue(PresetCatalog.presets(PLANS).stream().anyMatch(e -> e.key().id().equals(KitRandom.NONE)));
+        assertTrue(PresetCatalog.presets(RULES).stream().anyMatch(e -> e.key().id().equals("preset:alnum")));
     }
 
     @Test void kitPlansChainThreeCustomLayersToAPreset() {

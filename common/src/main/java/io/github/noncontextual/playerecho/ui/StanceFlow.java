@@ -2,6 +2,9 @@ package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.OrderCommands;
+import io.github.noncontextual.playerecho.army.PostureCommands;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.SquadScope;
@@ -27,7 +30,7 @@ import java.util.UUID;
  * 一个流程只做一件事。返回 = 回主面板、草稿丢掉。</li>
  * <li>仪态页是多属性的设置页：「下一步：选编队」；它的子属性页（含朝某玩家）是单选，点了就记进草稿、回仪态页（{@link #done}）。</li>
  * <li>首要目标头像页是多选：「下一步：选编队」。跟谁 / 跟随某编队 / 跟随某玩家是单选：点了直接往下走。</li>
- * <li>返回 = 退一步、不记这一步的改动。选编队页：最后一步，「应用到编队」/「执行」只发本流程改的项、回主面板；驻扎 / 自由活动 / 巡逻是「下一步：在世界中点目的地 / 画路线」，关界面进世界。</li>
+ * <li>返回 = 退一步、不记这一步的改动。选编队页：最后一步，「应用到编队」/「执行」只发本流程改的项、回主面板；区域 / 巡逻是「下一步：在世界中点目的地 / 画路线」，关界面进世界。</li>
  * </ul>
  */
 public final class StanceFlow {
@@ -56,7 +59,7 @@ public final class StanceFlow {
     }
 
     /** 页：TOP = 顶页；SQUADS = 选编队页；WORLD = 关界面进世界选点；MAIN = 回主面板（流程结束） */
-    public enum Page { MAIN, TOP, PRIMARY, FOLLOW, FOLLOW_SQUAD, FOLLOW_PLAYER, SUB, FACING_PLAYER, SQUADS, WORLD }
+    public enum Page { MAIN, TOP, PRIMARY, AREA, FOLLOW, FOLLOW_SQUAD, FOLLOW_PLAYER, FOLLOW_RADIUS, SUB, FACING_PLAYER, SQUADS, WORLD }
 
     /** 草稿里的项；仪态九项依次 = 仪态页三组（装备、朝向、动作）的格序 */
     public enum Field {
@@ -91,8 +94,8 @@ public final class StanceFlow {
 
         LeaderDispatcher.Action action(String faction, SquadScope scope) {
             return switch (this) {
-                case STEALTH -> LeaderDispatcher.Action.of(faction, "ceremony", "action", "stealth", LeaderDispatcher.squadsToken(faction, scope));
-                case READY -> LeaderDispatcher.Action.of(faction, "ceremony", LeaderDispatcher.postureArgs("posture", scope,
+                case STEALTH -> LeaderDispatcher.Action.of(faction, "ceremony", "action", "stealth", SquadSelectors.squadsToken(faction, scope));
+                case READY -> LeaderDispatcher.Action.of(faction, "ceremony", PostureCommands.postureArgs("posture", scope,
                         List.of("armor", "on", "main", "default", "off", "default")).toArray(String[]::new));
             };
         }
@@ -117,6 +120,8 @@ public final class StanceFlow {
         public final Map<UUID, String> primary = new LinkedHashMap<>();
         String move;
         Follow follow;
+        /** 区域 / 跟随的半径；0 = 没写 */
+        int radius;
         public Ceremony.Equip equip;
         public Ceremony keys;
         public Preset preset;
@@ -140,13 +145,14 @@ public final class StanceFlow {
             Draft d = new Draft(stance, primary, move, follow, equip, keys);
             d.preset = preset;
             d.instant = instant;
+            d.radius = radius;
             d.touched.addAll(touched);
             return d;
         }
 
         /** 移动命令的显示：跟随写跟谁 */
         String moveLabel() {
-            return UnitOrders.FOLLOW.equals(move) ? follow.label() : LeaderOrderSpec.get().label(move);
+            return SquadOps.orderLabel(new UnitOrders.Order(move, null, null, 0, follow.squad, follow.player, follow.name, radius));
         }
 
         String primaryLabel() {
@@ -337,10 +343,20 @@ public final class StanceFlow {
         });
     }
 
-    /** 坚守原地 / 驻扎 / 巡逻 / 自由活动 → 选编队页（跟随走 {@link #enter} FOLLOW） */
-    public Step move(String id) {
+    /** 区域页选一个半径 → 选编队页 */
+    public Step area(int radius) {
+        return move(OrderCommands.areaType(radius), radius);
+    }
+
+    /** 巡逻 → 选编队页 */
+    public Step patrol() {
+        return move("patrol", 0);
+    }
+
+    private Step move(String id, int radius) {
         return forward(Page.SQUADS, () -> {
             d.move = id;
+            d.radius = radius;
             d.follow = Follow.LEADER;
             d.touched.add(Field.MOVE);
         });
@@ -373,7 +389,10 @@ public final class StanceFlow {
     /** 进子属性页（首要目标、跟谁、仪态子属性…）：记下进来时的草稿，返回时还原 */
     public Step enter(Page p, Field f) {
         stack.push(new Frame(p, f, d.copy()));
-        if (p == Page.FOLLOW && !UnitOrders.FOLLOW.equals(d.move)) d.follow = Follow.LEADER;
+        if (p == Page.FOLLOW && !UnitOrders.FOLLOW.equals(d.move)) {
+            d.follow = Follow.LEADER;
+            d.radius = 0;
+        }
         return Step.go(p);
     }
 
@@ -468,6 +487,13 @@ public final class StanceFlow {
         });
     }
 
+    /** 跟随半径页选一项 → 回跟谁页；0 = 不限 */
+    public Step followRadius(int radius) {
+        stack.pop();
+        d.radius = radius;
+        return Step.go(page());
+    }
+
     /** 跟谁页「首领」→ 选编队页 */
     public Step followLeader() {
         return follow(Follow.LEADER);
@@ -511,15 +537,17 @@ public final class StanceFlow {
         return "应用到编队";
     }
 
-    /** 驻扎 / 自由活动 = 世界里点目的地（pos），巡逻 = 画路线（route）；其余移动命令直接下令为 null */
+    /** 区域（半径不是 0）= 世界里点目的地（pos），巡逻 = 画路线（route）；其余移动命令直接下令为 null */
     String worldPick() {
         if (top != Top.MOVE) return null;
-        LeaderOrderSpec.Option o = LeaderOrderSpec.get().order(d.move);
-        if (o == null) return null;
-        return o.takesRoute() ? "route" : o.needsPos() ? "pos" : null;
+        return switch (d.move) {
+            case "patrol" -> "route";
+            case "hold", "free" -> "pos";
+            default -> null;
+        };
     }
 
-    /** 选编队页确认：只发本流程改的项；驻扎 / 自由活动 / 巡逻进世界选点（不在这里发命令） */
+    /** 选编队页确认：只发本流程改的项；区域 / 巡逻进世界选点（不在这里发命令） */
     public Step apply(SquadScope scope) {
         if (page() != Page.SQUADS) return Step.stay(page(), "先选编队");
         if (scope.isEmpty()) return Step.stay(Page.SQUADS, "先选编队");
@@ -534,7 +562,7 @@ public final class StanceFlow {
 
     /** 本页改过的项要发的命令（同命令行，经 LeaderDispatcher） */
     List<LeaderDispatcher.Action> commands(SquadScope scope) {
-        String f = faction, sel = LeaderDispatcher.selector(f, scope);
+        String f = faction, sel = SquadSelectors.selector(f, scope);
         List<LeaderDispatcher.Action> out = new ArrayList<>();
         switch (top) {
             case STANCE -> {
@@ -551,10 +579,11 @@ public final class StanceFlow {
             }
             case MOVE -> {
                 if (!d.touched.contains(Field.MOVE)) break;
-                List<String> a = new ArrayList<>(List.of(d.move));
+                List<String> a = new ArrayList<>(UnitOrders.FOLLOW.equals(d.move) ? List.of(d.move) : List.of("area", "0"));
                 if (UnitOrders.FOLLOW.equals(d.move)) {
                     if (d.follow.player() != null) a.addAll(List.of("player", d.follow.name()));
                     else if (d.follow.squad() > 0) a.add(String.valueOf(d.follow.squad()));
+                    if (d.radius > 0) a.addAll(List.of("radius", String.valueOf(d.radius)));
                 }
                 out.add(new LeaderDispatcher.Action(f, "order", List.copyOf(a), sel));
             }
@@ -564,13 +593,13 @@ public final class StanceFlow {
                     if (x == Field.RIGHT) continue;
                     pairs.addAll(x == Field.LEFT ? d.keyPairs() : d.pairs(x));
                 }
-                if (!pairs.isEmpty()) out.add(LeaderDispatcher.Action.of(f, "ceremony", LeaderDispatcher.postureArgs("posture", scope, pairs).toArray(String[]::new)));
+                if (!pairs.isEmpty()) out.add(LeaderDispatcher.Action.of(f, "ceremony", PostureCommands.postureArgs("posture", scope, pairs).toArray(String[]::new)));
             }
             case PRESET -> {
                 if (d.preset != null) out.add(d.preset.action(faction, scope));
             }
             case INSTANT -> {
-                if (d.instant) out.add(LeaderDispatcher.Action.of(f, "ceremony", "action", "splash", LeaderDispatcher.squadsToken(f, scope)));
+                if (d.instant) out.add(LeaderDispatcher.Action.of(f, "ceremony", "action", "splash", SquadSelectors.squadsToken(f, scope)));
             }
         }
         return out;

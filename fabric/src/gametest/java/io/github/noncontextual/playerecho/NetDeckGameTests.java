@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.input.InputSession;
@@ -119,7 +121,7 @@ public class NetDeckGameTests {
                     if ((x != cx || z != cz) && !holes.contains(BlockPos.asLong(x, H, z)) && !ctx.getBlockState(new BlockPos(x, H, z)).isAir()) cells.add(new int[]{x, z});
                 cells.sort(java.util.Comparator.comparingDouble(c -> Math.hypot(c[0] - cx, c[1] - cz)));
                 for (int k = 0; k < crowd + fly && k < cells.size(); k++)
-                    spawn(ctx, new Vec3(cells.get(k)[0] + 0.5, H + 1, cells.get(k)[1] + 0.5), 0f, k < fly ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(cells.get(k)[0] + 0.5, H + 1, cells.get(k)[1] + 0.5), 0f, k < fly ? TroopFixture.COMMANDER : TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -129,7 +131,7 @@ public class NetDeckGameTests {
                 t0[0] = ctx.getTick();
                 serverT0[0] = server.getTickCount();
                 for (ServerPlayer q : us) {
-                    if (NullArmy.unitOf(q).rank != NullArmy.Rank.COMMANDER) continue;
+                    if (TroopFixture.of(NullArmy.unitOf(q)) != TroopFixture.COMMANDER) continue;
                     // 鞘翅在背包主区（录像里兜底开背包换上），烟花一组、锤（带锤才归兜底管）
                     q.getInventory().setItem(9, new ItemStack(Items.ELYTRA));
                     q.getInventory().setItem(6, new ItemStack(Items.FIREWORK_ROCKET, 64));

@@ -1,8 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GtArmies;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.PearlRodStorage;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -35,7 +40,7 @@ public class SliceeTotemSurvivalGameTests {
                     if(tick<3||!owner.getUUID().equals(NullArmy.leader()))return false;
                     ctx.assertTrue(GtFixtures.spawn(ctx.getLevel(),ctx.absoluteVec(new Vec3(5.5,1,5.5)),0,GtFixtures.SLICEE,owner.getUUID(),true,4),"spawn real named slicee");
                     ctx.assertTrue(GtFixtures.fighter(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,5.5)),names[1],owner.getUUID(),true),"spawn existing independent-fighter control");
-                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(15.5,1,5.5)),0,NullArmy.Rank.SOLDIER,owner.getUUID(),true,5),"spawn ordinary NULL control");names[2]=NullArmy.lastSpawned;
+                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(15.5,1,5.5)),0,TroopFixture.SOLDIER,owner.getUUID(),true,5),"spawn ordinary NULL control");names[2]=BotSpawning.lastSpawned;
                     ctx.assertTrue(GtFixtures.spawn(ctx.getLevel(),ctx.absoluteVec(new Vec3(15.5,1,15.5)),0,GtFixtures.UNDERSCORE,owner.getUUID(),true,5),"spawn underscore control");
                     phase[0]=1;return false;
                 }
@@ -48,17 +53,17 @@ public class SliceeTotemSurvivalGameTests {
                     }
                     for(int i=0;i<2;i++) {
                         var unit=NullArmy.units().get(names[i]);var body=server.getPlayerList().getPlayer(unit.id);
-                        originalUnit[i]=unit;originalBody[i]=body;ids[i]=body.getUUID();lives[i]=NullArmy.life(names[i]);
+                        originalUnit[i]=unit;originalBody[i]=body;ids[i]=body.getUUID();lives[i]=StagedBots.life(names[i]);
                         teams[i]=body.getTeam();health[i]=body.getHealth();inventory.add(snapshot(body));
                     }
                     ctx.assertTrue(!originalUnit[0].standalone()&&GtFixtures.SLICEE.bot().equals(originalUnit[0].spec.bot())&&LeaderArmy.nul().squadOf(names[0])==4,"named slicee must genuinely remain an ordinary commandable squad member");
                     var member=originalUnit[0].spec.placement();
                     var solo=originalUnit[1].spec.placement();
                     var control=NullArmy.units().get(names[3]).spec.placement();
-                    ctx.assertTrue(GtFixtures.SLICEE.slot().equals(member.account())&&member.survivesToken(LeaderArmy.ROOT_KEYED)
-                            &&GtFixtures.SLICEE.bot().equals(solo.bot())&&solo.standalone()&&solo.survivesToken(LeaderArmy.ROOT_KEYED)
+                    ctx.assertTrue(GtFixtures.SLICEE.slot().equals(member.account())&&!originalUnit[0].tokenBound()
+                            &&GtFixtures.SLICEE.bot().equals(solo.bot())&&solo.standalone()&&!originalUnit[1].tokenBound()
                             &&GtFixtures.UNDERSCORE.slot().equals(control.account())&&GtFixtures.UNDERSCORE.bot().equals(control.bot())
-                            &&!control.survivesToken(LeaderArmy.ROOT_KEYED),"actual account and standalone treatments determine survival");
+                            &&NullArmy.units().get(names[3]).tokenBound(),"the Bot's tokenBound and standalone determine survival (ontology §6)");
                     selected[0]=LeaderArmy.nul().squads[4].state;
                     pop(ctx,owner);popped[0]=tick;phase[0]=2;return false;
                 }
@@ -66,7 +71,7 @@ public class SliceeTotemSurvivalGameTests {
                 for(int i=0;i<2;i++) {
                     var unit=NullArmy.units().get(names[i]);var body=server.getPlayerList().getPlayer(ids[i]);
                     ctx.assertTrue(unit==originalUnit[i]&&body==originalBody[i]&&body.isAlive()&&NullArmy.unitOf(body)==unit
-                            &&ids[i].equals(body.getUUID())&&lives[i].equals(NullArmy.life(names[i])),"survivor must retain the original body, UUID, lifecycle and registration: "+names[i]);
+                            &&ids[i].equals(body.getUUID())&&lives[i].equals(StagedBots.life(names[i])),"survivor must retain the original body, UUID, lifecycle and registration: "+names[i]);
                     ctx.assertTrue(body.getHealth()==health[i]&&body.getTeam()==teams[i]&&same(body,inventory.get(i))
                             &&BrainProbe.of(unit).legacy("command.held()",Boolean.class)&&owner.getUUID().equals(unit.owner),"survivor keeps original health/inventory/owner/team and chosen hold semantics, without re-kit: "+names[i]);
                 }
@@ -80,8 +85,8 @@ public class SliceeTotemSurvivalGameTests {
                     ctx.assertTrue(server.getPlayerList().getPlayerByName(names[i])==null,"retired control must actually leave after the normal doomed countdown: "+names[i]);
                 }
                 SoldierGameTests.log("AC-SLICEE-TOTEM real token pop retained named slicee and independent fighter for %d ticks with original inventories/lives; ordinary/underscore retired",tick-popped[0]);
-                NullArmy.dismissFighters(server);return true;
-            } catch(RuntimeException failure) {NullArmy.dismissFighters(server);throw failure;}
+                Dismissal.dismissFighters(server);return true;
+            } catch(RuntimeException failure) {Dismissal.dismissFighters(server);throw failure;}
         });
     }
 
@@ -95,8 +100,8 @@ public class SliceeTotemSurvivalGameTests {
                 if(phase[0]==0) {
                     if(tick<3||!owner.getUUID().equals(NullArmy.leader()))return false;
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(15.5,1,5.5)),0,
-                            NullArmy.Rank.SOLDIER,owner.getUUID(),true,5),"spawn an already-online retirement control before holding new joins");
-                    control[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                            TroopFixture.SOLDIER,owner.getUUID(),true,5),"spawn an already-online retirement control before holding new joins");
+                    control[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 if(phase[0]==1) {
                     // Match the existing native totem-consumption fixture: let normal login protection expire.
@@ -107,7 +112,7 @@ public class SliceeTotemSurvivalGameTests {
                     GtArmies.holdJoin=true;
                     ctx.assertTrue(GtFixtures.spawn(ctx.getLevel(),ctx.absoluteVec(new Vec3(5.5,1,5.5)),0,
                             GtFixtures.SLICEE,owner.getUUID(),true,4),"create a real person pre-registration through the normal asynchronous spawn path");
-                    life[0]=NullArmy.pendingLife(name);
+                    life[0]=StagedBots.pendingLife(name);
                     ctx.assertTrue(life[0]!=null&&!NullArmy.units().containsKey(name),"the fixture must really remain PENDING rather than synthesize a record");
                     var raw=server.getPlayerList().getPlayerByName(name);if(raw!=null)id[0]=raw.getUUID();
                     pop(ctx,owner);popped[0]=tick;phase[0]=2;return false;
@@ -115,7 +120,7 @@ public class SliceeTotemSurvivalGameTests {
                 if(phase[0]==2) {
                     if(tick-popped[0]<3)return false;
                     ctx.assertTrue(!NullArmy.units().containsKey(control[0]),"stats-driven retirement must actually have run against the online ordinary control");
-                    ctx.assertTrue(life[0].equals(NullArmy.pendingLife(name))&&!NullArmy.units().containsKey(name),"the exact pending slicee lifecycle must survive real NULL token retirement");
+                    ctx.assertTrue(life[0].equals(StagedBots.pendingLife(name))&&!NullArmy.units().containsKey(name),"the exact pending slicee lifecycle must survive real NULL token retirement");
                     var raw=server.getPlayerList().getPlayerByName(name);if(raw!=null) {
                         if(id[0]==null)id[0]=raw.getUUID();else ctx.assertTrue(id[0].equals(raw.getUUID()),"the originally connected pending body must keep its native identity");
                     }
@@ -124,8 +129,8 @@ public class SliceeTotemSurvivalGameTests {
                 var unit=NullArmy.units().get(name);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
                 if(phase[0]==3) {
                     if(actor==null||actor.tickCount<4)return false;
-                    ctx.assertTrue(life[0].equals(NullArmy.life(name))&&NullArmy.pendingLife(name)==null&&GtFixtures.SLICEE.bot().equals(unit.spec.bot())
-                            &&GtFixtures.SLICEE.slot().equals(unit.spec.placement().account())&&unit.rank==NullArmy.Rank.COMMANDER
+                    ctx.assertTrue(life[0].equals(StagedBots.life(name))&&StagedBots.pendingLife(name)==null&&GtFixtures.SLICEE.bot().equals(unit.spec.bot())
+                            &&GtFixtures.SLICEE.slot().equals(unit.spec.placement().account())&&TroopFixture.of(unit)==null
                             &&!unit.standalone()&&BrainProbe.of(unit).legacy("command.held()",Boolean.class)&&owner.getUUID().equals(unit.owner)&&LeaderArmy.nul().squadOf(name)==4,
                             "the original pending reservation must promote normally once, with its original owner and squad");
                     ctx.assertTrue(id[0]==null||id[0].equals(actor.getUUID()),"join must not replace an already connected pending body's UUID");
@@ -133,7 +138,7 @@ public class SliceeTotemSurvivalGameTests {
                     id[0]=actor.getUUID();registered[0]=unit;connected[0]=actor;originalInventory.add(snapshot(actor));joined[0]=tick;phase[0]=4;
                 }
                 ctx.assertTrue(actor==connected[0]&&unit==registered[0]&&NullArmy.unitOf(actor)==unit&&id[0].equals(actor.getUUID())
-                        &&life[0].equals(NullArmy.life(name))&&same(actor,originalInventory.get(0)),"pending survivor must remain the same first-joined body/life/inventory without a second kit");
+                        &&life[0].equals(StagedBots.life(name))&&same(actor,originalInventory.get(0)),"pending survivor must remain the same first-joined body/life/inventory without a second kit");
                 if(tick-joined[0]<8||tick-popped[0]<50)return false;
                 ctx.assertTrue(server.getPlayerList().getPlayerByName(control[0])==null,"the ordinary retirement control must finish leaving normally");
                 GtArmies.holdJoin=false;

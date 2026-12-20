@@ -387,7 +387,7 @@ public final class MoveGuard {
 
     /**
      * 键 → 移动输入 {sideways, forward}：方向单位化 × 0.98 × 用物品系数 × 潜行系数，再按 applyDirectionalMovementSpeedFactors
-     * 乘 min(1, 长度 × sqrt(1 + (短/长)²))（与 BotInput.head 同一段）
+     * 乘 min(1, 长度 × sqrt(1 + (短/长)²))（与 InputTick.head 同一段）
      */
     static double[] input(int fwd, int str, boolean sneak, double inputK, double sneakK) {
         float x = str, y = fwd;

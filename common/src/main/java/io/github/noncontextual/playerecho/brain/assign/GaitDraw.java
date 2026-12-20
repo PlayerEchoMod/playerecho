@@ -31,7 +31,7 @@ public final class GaitDraw {
         double h = Spread.of(base.profile());
         long seed = rng.nextLong();
         for (String path : NODES) {
-            JsonObject node = node(tree, path);
+            JsonObject node = ChoiceDraw.node(tree, path);
             if (node == null || !node.has("draw")) continue;
             any = true;
             for (Map.Entry<String, JsonElement> e : node.getAsJsonObject("draw").entrySet()) {
@@ -52,14 +52,5 @@ public final class GaitDraw {
         if (!any) return base;
         ResolvedProfile p = base.profile().withHabits(tree);
         return new HabitDraw.Result(p, drawn, labels);
-    }
-
-    private static JsonObject node(JsonObject tree, String path) {
-        JsonElement cur = tree;
-        for (String seg : path.split("\\.")) {
-            if (cur == null || !cur.isJsonObject()) return null;
-            cur = cur.getAsJsonObject().get(seg);
-        }
-        return cur != null && cur.isJsonObject() ? cur.getAsJsonObject() : null;
     }
 }

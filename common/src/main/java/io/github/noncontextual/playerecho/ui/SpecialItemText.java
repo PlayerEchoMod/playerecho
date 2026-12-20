@@ -61,7 +61,7 @@ public final class SpecialItemText {
             // 号角的说明按它标记的那支军队写（没有标记 = NULL 军）
             // 说明按拿着它的人此刻能不能替号角标记的那支军队吹：不是那支的首领 → 缺谁的信物；是 → 那支军队有没有号角（roles_boundaries 规则 4）
             LeaderArmy army = player != null && WorldState.server() != null ? ToolTag.led(player, stack) : null;
-            String hornNo = army == null ? null : FactionDefs.hornRefusal(army.faction);
+            String hornNo = army == null ? null : army.token().refusal(io.github.noncontextual.playerecho.kits.Abilities.HORN);
             if (army == null) unavailableHorn(stack);
             else if (hornNo != null) lines(stack, hornNo);
             else horn(stack, StealthDeployment.ready(player, army.faction), HornControl.mode(player, army).equals("stealth"),

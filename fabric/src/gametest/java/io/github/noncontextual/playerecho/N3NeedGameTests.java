@@ -1,6 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.input.HostFetch;
@@ -107,7 +111,7 @@ public class N3NeedGameTests {
         Vec3 at = new Vec3(20.5, 1, 30.5);
         Husk husk = SoldierGameTests.dummy(ctx, at.add(3, 0, 0));
         husk.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, pearlAt = {-1}, eatAt = {-1}, healedAt = {-1}, swingAt = {-1};
         int[] swingsBeforePearl = {0}, swingsBeforeHealed = {0};
@@ -178,7 +182,7 @@ public class N3NeedGameTests {
         Vec3 at = new Vec3(10.5, 1, 30.5);
         Husk husk = SoldierGameTests.dummy(ctx, at.add(16, 0, 0));
         husk.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, closeAt = {-1}, pearlAt = {-1}, eatenAt = {-1};
         int[] apples = {-1};
@@ -239,14 +243,14 @@ public class N3NeedGameTests {
                 if (phase[0] == 0) {
                     SoldierGameTests.arena(ctx, 6);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(13.5, 1, 12.5)), -90,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), false, 1), "spawn following soldier");
-                    name[0] = NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER, leader.getUUID(), false, 1), "spawn following soldier");
+                    name[0] = BotSpawning.lastSpawned;
                     phase[0] = 1;
                     return false;
                 }
                 var unit = NullArmy.units().get(name[0]);
                 var actor = unit == null ? null : server.getPlayerList().getPlayer(unit.id);
-                if (actor == null || actor.tickCount < 6 || BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class) == null || HostFetch.of(actor).busy()) return false;
+                if (actor == null || actor.tickCount < 6 || BrainProbe.of(unit).legacy("shadow",Soldier.class) == null || HostFetch.of(actor).busy()) return false;
                 if (phase[0] == 1) {
                     actor.getInventory().clearContent();
                     actor.getInventory().setItem(0, new ItemStack(Items.NETHERITE_SWORD));
@@ -304,7 +308,7 @@ public class N3NeedGameTests {
         Vec3 at = new Vec3(20.5, 1, 30.5);
         Husk husk = SoldierGameTests.dummy(ctx, at.add(3, 0, 0));
         husk.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] spawned = {-1}, start = {-1}, eatAt = {-1}, idle = {0};
         Vec3[] from = {null};
@@ -367,7 +371,7 @@ public class N3NeedGameTests {
         SoldierGameTests.reset(ctx, 31004);
         SoldierGameTests.arena(ctx, 6);
         Vec3 at = new Vec3(20.5, 1, 30.5);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, healAt = {-1}, bottleAt = {-1}, repairedAt = {-1}, swingAt = {-1};
         int[] bottles = {0}, atRepair = {0};
@@ -418,7 +422,7 @@ public class N3NeedGameTests {
         Vec3 at = new Vec3(20.5, 1, 30.5);
         Husk husk = SoldierGameTests.dummy(ctx, at.add(2.5, 0, 0));
         husk.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, healedAt = {-1}, swingAt = {-1};
         int[] healTicks = {0}, healSwings = {0}, seen = {0}, atHealed = {0};
@@ -456,6 +460,81 @@ public class N3NeedGameTests {
             ctx.assertTrue(healTicks[0] >= 20, "AC-N3-5: fixture never held the HEAL need (" + healTicks[0] + " ticks)");
             ctx.assertTrue(healSwings[0] == 0, "AC-N3-5: " + healSwings[0] + " melee swings while the current need was HEAL");
             ctx.assertTrue(swingAt[0] >= 0, "AC-N3-5: no swing within 600 ticks after healing (need " + need(p) + ")");
+            husk.discard();
+            SoldierGameTests.finish(ctx);
+        });
+    }
+
+    /** F5-1218：回血 / 避险时对手绕到背后并跟着，估计位置一直跟着它（误差 < 1 格）、不换目标、视角不被「回头找人」拿走 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_overhead_behind", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
+    public void n3_7_knows_where_the_opponent_behind_is_while_healing(GameTestHelper ctx) {
+        behindWhile(ctx, 31007, false);
+    }
+
+    /** F5-1218：同上，有珍珠、不原地吃：只数它在移动（每 tick > 0.1 格）且对手在背后的 tick */
+    @GameTest(environment = "fakesoldiers-gametest:ac_overhead_behind", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
+    public void n3_8_knows_where_the_opponent_behind_is_while_running(GameTestHelper ctx) {
+        behindWhile(ctx, 31008, true);
+    }
+
+    private static void behindWhile(GameTestHelper ctx, long seed, boolean run) {
+        SoldierGameTests.reset(ctx, seed);
+        SoldierGameTests.arena(ctx, 6);
+        Vec3 at = new Vec3(20.5, 1, 30.5);
+        Husk husk = SoldierGameTests.dummy(ctx, at.add(2.5, 0, 0));
+        husk.setSilent(true);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
+        ServerPlayer[] bot = {null};
+        long[] start = {-1};
+        int[] n = {0, 0, 0, 0}; // 背后 tick、位置不知道、视角给了 ORIENT、画面里也看不见
+        double[] worst = {0};
+        Vec3[] last = {null};
+        var past = new java.util.ArrayDeque<Vec3>();
+        var census = new java.util.TreeMap<String, Integer>();
+        ctx.failIfEver(() -> {
+            if (bot[0] == null) {
+                ServerPlayer p = SoldierGameTests.unit(ctx);
+                if (p == null) return;
+                bot[0] = p;
+                start[0] = ctx.getTick();
+                kit(p, run);
+                p.setInvulnerable(true);
+                lowHp(p);
+                if (!run) eatInPlace(p);
+                return;
+            }
+            ServerPlayer p = bot[0];
+            var u = io.github.noncontextual.playerecho.army.NullArmy.unitOf(p);
+            p.removeAllEffects();
+            lowHp(p);
+            if (count(p, Items.GOLDEN_APPLE) < APPLES) p.getInventory().add(new net.minecraft.world.item.ItemStack(Items.GOLDEN_APPLE));
+            String need = need(p).replaceAll("\\[.*", "");
+            census.merge(need, 1, Integer::sum);
+            Vec3 f = p.getForward().multiply(1, 0, 1).normalize();
+            Vec3 flat = husk.position().subtract(p.position()).multiply(1, 0, 1).normalize();
+            if (run && count(p, Items.ENDER_PEARL) < PEARLS) p.getInventory().add(new net.minecraft.world.item.ItemStack(Items.ENDER_PEARL));
+            boolean moving = last[0] != null && p.position().subtract(last[0]).horizontalDistance() > 0.1;
+            last[0] = p.position();
+            if (flat.dot(f) < 0 && (!run || moving) && (need.equals("HEAL") || need.equals("AVOID"))) {
+                n[0]++;
+                if (u.memory.id() != husk.getId() || !u.memory.known()) n[1]++;
+                else {
+                    var b = u.memory.belief(ctx.getLevel().getServer().getTickCount());
+                    Vec3 g = new Vec3(b.x(), b.y(), b.z());
+                    worst[0] = Math.max(worst[0], past.stream().mapToDouble(v -> v.distanceTo(g)).min().orElse(0));
+                }
+                if ("ORIENT".equals(io.github.noncontextual.playerecho.input.BotInput.of(p).lookBy)) n[2]++;
+                if (!u.targetSeen()) n[3]++;
+            }
+            past.addLast(husk.position());
+            if (past.size() > 6) past.removeFirst();
+            Vec3 to = p.position().subtract(f.scale(3)).subtract(husk.position()).multiply(1, 0, 1);
+            Vec3 step = to.length() > 0.28 ? to.normalize().scale(0.28) : to;
+            husk.snapTo(husk.getX() + step.x, husk.getY(), husk.getZ() + step.z, 0, 0);
+            if (ctx.getTick() - start[0] < 400) return;
+            SoldierGameTests.log("F5-1218 " + (run ? "running" : "healing") + ": needs %s, behind %d (not on screen %d), unknown %d, looked back %d, worst error %.2f", census, n[0], n[3], n[1], n[2], worst[0]);
+            ctx.assertTrue(n[0] >= (run ? 1 : 20), "the opponent was behind for only " + n[0] + " ticks, needs " + census);
+            ctx.assertTrue(n[1] == 0 && n[2] == 0 && worst[0] < 1, "behind " + n[0] + ", unknown " + n[1] + ", looked back " + n[2] + ", worst error " + worst[0]);
             husk.discard();
             SoldierGameTests.finish(ctx);
         });

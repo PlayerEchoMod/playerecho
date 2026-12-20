@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -94,7 +96,7 @@ public class BF1128GameTests {
                 q.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 20000, 0));
                 Vec3 c = ctx.absoluteVec(new Vec3(cx + 0.5, 1, cz + 0.5));
                 q.teleportTo(ctx.getLevel(), c.x, c.y, c.z, Set.of(), 0, 0, false);
-                var said = LeaderOrderGameTests.say(lead, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f @all", c.x, c.y, c.z));
+                var said = LeaderOrderGameTests.say(lead, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f @all", c.x, c.y, c.z));
                 log("BF1128-2 hold order: %s", said);
                 ctx.assertTrue(said.result() > 0, "BF1128-2 fixture: hold order refused " + said);
                 t0[0] = tick;
@@ -222,7 +224,7 @@ public class BF1128GameTests {
             if (m == null) return;
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(salted("ac_bf1128_pit_reach".hashCode()))));
-                spawn(ctx, new Vec3(cx + 4.5, 4, cz + 0.5), 90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(cx + 4.5, 4, cz + 0.5), 90f, TroopFixture.SOLDIER, m.getUUID());
                 husk[0] = dummy(ctx, new Vec3(cx - 1.6, 4, cz + 0.5));
                 husk[0].setSilent(true);
                 spawned[0] = true;

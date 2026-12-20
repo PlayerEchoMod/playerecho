@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.dev.PvpBench;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -62,7 +66,7 @@ public class WebPlayGameTests {
         Vec3 at = new Vec3(30.5, 1, 30.5);
         String team = on ? "gt_web_hit_on" : "gt_web_hit_off";
         Villager v = GapTechniqueGameTests.foe(ctx, at.add(3, 0, 0), team, true);
-        spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         String tag = on ? "AC-WEB-HIT on" : "AC-WEB-HIT off";
         List<HitRound> rounds = new ArrayList<>();
@@ -185,7 +189,7 @@ public class WebPlayGameTests {
     static void retreat(GameTestHelper ctx, boolean on, long seed) {
         reset(ctx, seed);
         MinecraftServer server = ctx.getLevel().getServer();
-        KitStore.removeOverride(WorldState.root(), "null:soldier");
+        KitStore.removeOverride(WorldState.root(), "troop:null_soldier.spoke");
         NullMirrorGameTests.arena(ctx);
         PvpBenchGameTests.clearLoose(ctx);
         PvpBench.team(server, TEAM_A, ChatFormatting.RED);
@@ -197,9 +201,9 @@ public class WebPlayGameTests {
         Vec3 home = new Vec3(40.5, 1, 40.5);
         String[] names = new String[2];
         ctx.assertTrue(GtFixtures.duelist(ctx.getLevel(), ctx.absoluteVec(home), -90f, 3), "spawn A refused");
-        names[0] = NullArmy.lastSpawned;
+        names[0] = BotSpawning.lastSpawned;
         ctx.assertTrue(GtFixtures.duelist(ctx.getLevel(), ctx.absoluteVec(home.add(3, 0, 0)), 90f, 3), "spawn B refused");
-        names[1] = NullArmy.lastSpawned;
+        names[1] = BotSpawning.lastSpawned;
         ServerPlayer[] bots = new ServerPlayer[2];
         List<RetreatRound> rounds = new ArrayList<>();
         long[] roundAt = {-1}, eatAt = {-1}, joined = {-1};
@@ -327,7 +331,7 @@ public class WebPlayGameTests {
         Vec3 at = new Vec3(30.5, 1, 30.5);
         String team = "gt_web_place_off";
         Villager v = GapTechniqueGameTests.foe(ctx, at.add(3, 0, 0), team, true);
-        spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] t0 = {-1};
         int[] webs = {0}, hits = {0};
@@ -373,7 +377,7 @@ public class WebPlayGameTests {
                 p.getInventory().setSelectedSlot(6);
                 BotInput.face(p, Vec3.atCenterOf(box));
                 if (t == 202) {
-                    var xh = BotInput.crosshair(p);
+                    var xh = Sight.crosshair(p);
                     log("AC-WEB-PLACE-OFF: crosshair before the click %s on the box %s, main hand %s, off hand %s", xh.getType(),
                             xh instanceof net.minecraft.world.phys.BlockHitResult bh && bh.getBlockPos().equals(box), p.getMainHandItem(), p.getOffhandItem());
                     BotInput.openBlock(p);

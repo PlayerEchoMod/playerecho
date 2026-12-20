@@ -1,10 +1,12 @@
 package io.github.noncontextual.playerecho.ui;
 
+import io.github.noncontextual.playerecho.boss.BossBlockRule;
 import io.github.noncontextual.playerecho.boss.JamatoBoss;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderCommands;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.BotProfiles;
 import io.github.noncontextual.playerecho.army.NullCrew;
 import io.github.noncontextual.playerecho.army.SquadPersons;
@@ -12,10 +14,10 @@ import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitCap;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import static io.github.noncontextual.playerecho.platform.CommandBuilders.ROOT;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InputGuard;
+import io.github.noncontextual.playerecho.weapons.ExplosionRules;
 import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
 import io.github.noncontextual.playerecho.weapons.WolfCannon;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -85,7 +87,7 @@ public final class PlayerEchoCommands {
                 new HelpEntry("config", "/playerecho config <键>", "看一个键的写法；config [<阵营>] <键> <值…> 设置（布尔收 on / off / true / false / toggle）"),
                 new HelpEntry("config", "/playerecho config carpetfall", "Carpet 假人摔落（后加布尔设置）"),
                 new HelpEntry("config", "/playerecho config unitcap", "NULL 上限（1–" + UnitCap.MAX + "）"),
-                new HelpEntry("config", "/playerecho config difficulty", "难度预设表；后加 recruit / veteran / elite / ace / perfect（难度 1 … 难度 5）设置"),
+                new HelpEntry("config", "/playerecho config difficulty", "难度预设表；后加 recruit / veteran / elite / ace / perfect / hacker（新兵 … 完全体、黑客，由弱到强）设置。只影响按分布抽等级的熟练度，固定等级的不受影响；黑客 = 全员 T0（测试中），固定等级的也算"),
                 new HelpEntry("config", "/playerecho config mspt", "MSPT 保护状态（后加布尔开关，或 <高线> <低线> <秒>）"),
                 new HelpEntry("config", "/playerecho config repertoire", "Bot 打法范围"),
                 new HelpEntry("config", "/playerecho config slot save <1-3>", "当前打击设置存进槽（可接名字；load <n> / list 同组）"),
@@ -98,23 +100,36 @@ public final class PlayerEchoCommands {
                 new HelpEntry("summon", "/playerecho summon <名字> remove", "撤下（JamatoP：撤下他与 NULL 军的 Bot，NULL 军空出来、时期还原）"),
                 new HelpEntry("crew", "/playerecho crew leave", "退出珍珠投送队员登记（登记由首领在面板邀请、聊天栏点 [加入]）"),
                 new HelpEntry("kit", "/playerecho kit", "kit 列表"),
-                new HelpEntry("kit", "/playerecho kit give <kit>", "领 kit；<kit> 写 类别 编号（兵种 4、自建 3）或内置 id（law:lawman）"),
+                new HelpEntry("kit", "/playerecho kit give <kit>", "领 kit，后面再写一个在线玩家的名字就发给对方；<kit> 写 类别 编号（兵种 4、自建 3）、自建的名字或内置 id（troop:law_lawman.lettuce）"),
                 new HelpEntry("kit", "/playerecho kit eras list", "列出 Kit 家族（可接家族名查看各时期）"),
                 new HelpEntry("kit", "/playerecho kit eras give <家族与时期>", "领取指定时期的 Kit（家族与时期用空格分开）"),
+                new HelpEntry("kit", "/playerecho kit new <名字>", "把身上的装备存成自建 kit；后面加 ender 连末影箱一起存"),
+                new HelpEntry("kit", "/playerecho kit update <kit>", "用身上的装备覆盖一套自建 kit（末影箱不动）"),
+                new HelpEntry("kit", "/playerecho kit share <kit>", "拿到一套自建 kit 的分享码，同一个服里可以用它导入"),
+                new HelpEntry("kit", "/playerecho kit import <分享码>", "先预览，再点聊天栏的「存成我的 Kit」"),
+                new HelpEntry("kit", "/playerecho kit import vexbot", "把服务器目录 vexbot_kits 里的 kit 全部转成世界数据包"),
+                new HelpEntry("kit", "/playerecho kit export <kit>", "写成数据包用的 JSON，放在服务器目录 playerecho_export"),
+                new HelpEntry("kit", "/playerecho kit delete <kit>", "删除一套自建 kit；还有 Bot 或编制在用时不删"),
+                new HelpEntry("kit", "/playerecho kit icon <kit>", "图标换成主手拿的物品，空手恢复默认"),
+                new HelpEntry("kit", "/playerecho kit archive faction <faction> <kit>", "归到一个阵营，再输一次取消；归类别写 archive troop <kit>"),
+                new HelpEntry("kit", "/playerecho kit plan <plan> <kit>", "选随机方案：none、light、heavy、grunt 或自建方案"),
+                new HelpEntry("kit", "/playerecho kit cell <slot> chance <value> <kit>", "单独设置一格：出现概率、数量、替换、耐久"),
                 new HelpEntry("kit", "/playerecho kit edit <kit>", "编辑 kit（new / ender / rename 同组）"),
                 new HelpEntry("unit", "/playerecho unit <Bot> why", "单个 Bot 诊断：在做什么、打谁、为什么"),
-                new HelpEntry("unit", "/playerecho unit <Bot> tier <技能> <档>", "强制档位（Bot 名可写 all）"),
+                new HelpEntry("unit", "/playerecho unit <Bot> tier <技能> <内部档值>", "直接改一项技能的内部档值 0–3（3 最强，等于熟练度等级 1；同 habit tier.<技能>；Bot 名可写 all）"),
                 new HelpEntry("unit", "/playerecho unit <Bot> habit <路径> <值>", "改习惯"),
                 new HelpEntry("unit", "/playerecho unit <Bot> pref <表> <候选> <权重>", "改偏好权重"),
                 new HelpEntry("unit", "/playerecho unit list", "列出 NULL"),
                 new HelpEntry("unit", "/playerecho unit dismiss", "解散全服所有阵营的 Bot"),
                 new HelpEntry("unit", "/playerecho unit spawn <军衔>", "开发测试：在这里直接生成（可加数量）"),
+                new HelpEntry("skin", "/playerecho skin export <皮肤>", "打印这个皮肤的签名，整段存成数据包 skins/<名>.json 即可（PNG 皮肤要先等服务器签好；点击复制）"),
                 new HelpEntry("demo", "/playerecho demo", "一键演示：以你为中心开 1 座门、出 7 名新兵（restore 恢复原设置）"),
                 new HelpEntry("reload", "/playerecho reload", "重载技能 / 风格数据（config/playerecho/ 覆盖 jar）"),
                 new HelpEntry("dev", "/playerecho dev", "开发者工具面板（同 dev panel）"),
                 new HelpEntry("dev", "/playerecho dev as null army status", "不持信物代某阵营领袖下命令：dev as <阵营> 后接 army / squad / gate / cannon / tnt / config …（编队不写 = @all）"),
                 new HelpEntry("dev", "/playerecho dev stab <玩家>", "让玩家用长矛真刺击一次"),
-                new HelpEntry("dev", "/playerecho dev spawn <原型>", "快速生成 Bot；全写：<原型> <数量> <current|recruit|veteran|elite|ace> <self|crosshair> player <Bot> [kit <套装>] [style <打法>] [skin <皮肤>] [proficiency <熟练度>] [" + BotCommands.TIER_USAGE + "] [team <队伍>]"),
+                new HelpEntry("dev", "/playerecho dev spawn <原型>", "快速生成 Bot；全写：<原型> <数量 1–" + DevTools.MAX_COUNT + "> <" + String.join("|", DevTools.TIER_IDS) + "（难度，只对这一批；只影响按分布抽等级的熟练度）> <self|crosshair> [player <Bot>] [kit <套装>] [style <打法>] [skin <皮肤>] [proficiency <熟练度>] [" + BotCommands.TIER_USAGE + "] [team <队伍>]"),
+                new HelpEntry("dev", "/playerecho dev spar <选项>", "陪练 1v1（仅限生存 / 冒险；开打会换掉你的背包和装备，kit 带末影箱的连末影箱一起换，结束不恢复）：player <Bot> [kit <套装>] [" + io.github.noncontextual.playerecho.army.BotSelection.TIER_HINT + "]，例 player " + io.github.noncontextual.playerecho.army.Players.DEFAULT_BOT + " kit sword tier 1；dev spar stop 结束"),
                 new HelpEntry("dev", "/playerecho dev brain", "brain 汇总（reset / lod）"),
                 new HelpEntry("dev", "/playerecho dev human", "拟人统计写日志"),
                 new HelpEntry("dev", "/playerecho dev profile dump", "大脑分项剖析：on 清零开始 / off / dump [标签] 排序写日志与 run 目录 CSV"),
@@ -127,6 +142,9 @@ public final class PlayerEchoCommands {
                 // 帮助末尾指向进入世界提示（join_notice_1117）
                 new HelpEntry("welcome", "/playerecho welcome", "再看一遍进入世界提示")));
         for (var e : BotCommands.help()) l.add(new HelpEntry("bot", e.getKey(), e.getValue()));
+        for (var group : List.of(StyleCommands.help(), PoolCommands.help(), FactionCommands.help()))
+            for (var e : group) l.add(new HelpEntry(e.getKey().split(" ")[1], e.getKey(), e.getValue()));
+        l.add(new HelpEntry("map", "/playerecho map ally <玩家> <类型> <引用>", "地图作者：把一名 Bot、一份编制或一份生成并入这名玩家的个人军队（类型 " + String.join(" / ", MapCommands.KINDS) + "，可加 at <x> <y> <z>）"));
         // 同一名词的条目排在一起（帮助按组打印）
         List<String> order = new ArrayList<>();
         for (HelpEntry e : l) if (!order.contains(e.group())) order.add(e.group());
@@ -167,6 +185,15 @@ public final class PlayerEchoCommands {
                 .then(StrikeInteractions.kitNode("kit"))
                 .then(unitNode())
                 .then(BotCommands.node())
+                .then(StyleCommands.style())
+                .then(StyleCommands.proficiency())
+                .then(PoolCommands.names())
+                .then(PoolCommands.plan())
+                .then(FactionCommands.node())
+                .then(MapCommands.node())
+                .then(literal("skin").then(literal("export").then(argument("ref", StringArgumentType.greedyString())
+                        .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(io.github.noncontextual.playerecho.army.SoloBots.skins(), b))
+                        .executes(PlayerEchoCommands::skinExport))))
                 .then(literal("demo").executes(ctx -> say(ctx, "[PlayerEcho] " + UxOps.demo(ctx.getSource().getPlayerOrException())))
                         .then(literal("restore").executes(ctx -> say(ctx, "[PlayerEcho] " + UxOps.demoRestore(ctx.getSource().getPlayerOrException())))))
                 .then(literal("reload").executes(ctx -> reload(ctx, afterReload)))
@@ -184,7 +211,15 @@ public final class PlayerEchoCommands {
                 .then(difficulty(literal("difficulty")))
                 .then(repertoire(literal("repertoire")))
                 .then(mspt(literal("mspt")))
-                .then(slot(literal("slot")));
+                .then(slot(literal("slot")))
+                .then(literal("explosion")
+                        .then(toggle("drops", () -> ExplosionRules.drops, () -> ExplosionRules.toggleDrops(DevTools::resync)))
+                        .then(toggle("tnt", () -> ExplosionRules.tntTerrain, () -> ExplosionRules.toggleTnt(DevTools::resync)))
+                        .then(toggle("orbital", () -> ExplosionRules.orbitalTerrain, () -> ExplosionRules.toggleOrbital(DevTools::resync)))
+                        .then(toggle("cannon", () -> ExplosionRules.cannonTerrain, () -> ExplosionRules.toggleCannon(DevTools::resync))))
+                .then(literal("bossblocks")
+                        .then(toggle("place", () -> BossBlockRule.PLACE.enabled, () -> BossBlockRule.PLACE.toggle(DevTools::resync)))
+                        .then(toggle("dig", () -> BossBlockRule.DIG.enabled, () -> BossBlockRule.DIG.toggle(DevTools::resync))));
         LeaderCommands.config(b);
         return b;
     }
@@ -192,7 +227,7 @@ public final class PlayerEchoCommands {
     private static int configList(CommandContext<CommandSourceStack> ctx) {
         StringBuilder t = new StringBuilder("[PlayerEcho] /pecho config [<阵营>] <键> <值>（布尔收 on / off / true / false / toggle）：");
         for (String l : LeaderCommands.configLines()) t.append("\n  ").append(l);
-        t.append("\n服务器：carpetfall <布尔>、unitcap <1–").append(UnitCap.MAX).append(">、difficulty <预设>、mspt <布尔>|<高线> <低线> <秒>、repertoire <打法>、slot save|load|list");
+        t.append("\n服务器：carpetfall <布尔>、unitcap <1–").append(UnitCap.MAX).append(">、difficulty <预设>、mspt <布尔>|<高线> <低线> <秒>、repertoire <打法>、explosion drops|tnt|orbital|cannon <布尔>、bossblocks place|dig <布尔>、slot save|load|list");
         return say(ctx, t.toString());
     }
 
@@ -218,7 +253,7 @@ public final class PlayerEchoCommands {
         return literal("unit")
                 .then(literal("list").executes(ctx -> NullArmy.listCommand(ctx.getSource())))
                 .then(literal("dismiss").executes(ctx -> {
-                    int n = NullArmy.dismissAll(ctx.getSource().getServer());
+                    int n = Dismissal.dismissAll(ctx.getSource().getServer());
                     ctx.getSource().sendSuccess(() -> Component.literal("[PlayerEcho] 已解散 " + n + " 名"), true);
                     return n;
                 }))
@@ -227,8 +262,8 @@ public final class PlayerEchoCommands {
                         .suggests((c, b) -> {
                             // 兵种键来自各阵营的 roster（NULL 的四个在前）；兵进执行者那支军队，那支军队没有的键会被拒绝
                             java.util.Set<String> keys = new java.util.LinkedHashSet<>();
-                            for (UnitRank r : NullArmy.Rank.values()) keys.add(r.key);
-                            for (String f : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds()) for (UnitRank r : NullArmy.Rank.roster(f)) keys.add(r.key);
+                            for (String f : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds())
+                                for (var k : io.github.noncontextual.playerecho.army.Roster.all(f)) keys.add(k.key());
                             for (String k : keys) b.suggest(k);
                             for (var person : SquadPersons.ALL) b.suggest(person.id());
                             return b.buildFuture();
@@ -261,8 +296,7 @@ public final class PlayerEchoCommands {
             var cur = io.github.noncontextual.playerecho.brain.data.Difficulty.current();
             StringBuilder t = new StringBuilder("[PlayerEcho] " + cur.label + "（" + cur.id + "）");
             for (var p : io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.values())
-                t.append("\n  ").append(p == cur ? "▶ " : "  ").append(p.id).append(" ").append(p.label).append("：档 1 / 2 / 3 = ")
-                        .append(UxSettings.pct(p.p[0])).append(" / ").append(UxSettings.pct(p.p[1])).append(" / ").append(UxSettings.pct(p.p[2]));
+                t.append("\n  ").append(p == cur ? "▶ " : "  ").append(p.id).append(" ").append(p.label).append("：").append(StrikeDifficultyPage.levels(p));
             return say(ctx, t.toString());
         });
         for (var p : io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.values())
@@ -315,7 +349,7 @@ public final class PlayerEchoCommands {
             return 0;
         }
         String name = claim.token().getHoverName().getString();
-        p.addItem(claim.token());
+        Tokens.toHand(p, claim.token());
         ctx.getSource().sendSuccess(() -> Component.literal("已领取 " + name), false);
         return 1;
     }
@@ -346,6 +380,19 @@ public final class PlayerEchoCommands {
                 }));
     }
 
+    /** 面板上的一个全服开关：不带值报当前状态，值和现在一样时不动 */
+    private static LiteralArgumentBuilder<CommandSourceStack> toggle(String key, java.util.function.BooleanSupplier now, java.util.function.Supplier<String> flip) {
+        return literal(key).executes(ctx -> say(ctx, "[PlayerEcho] " + key + "：" + (now.getAsBoolean() ? "开" : "关")))
+                .then(CommandBuilders.boolArg("on").executes(ctx -> {
+                    Boolean on = CommandBuilders.bool(StringArgumentType.getString(ctx, "on"), now.getAsBoolean());
+                    if (on == null) return say(ctx, "[PlayerEcho] 要写 " + CommandBuilders.BOOL_USE);
+                    if (on == now.getAsBoolean()) return say(ctx, "[PlayerEcho] " + key + " 已经是" + (on ? "开" : "关"));
+                    String reply = flip.get();
+                    ArmyPanels.refreshAfterCommand(ctx.getSource().getServer());
+                    return say(ctx, "[PlayerEcho] " + reply, true);
+                }));
+    }
+
     private interface UnitName {
         String get(CommandContext<CommandSourceStack> ctx);
     }
@@ -367,7 +414,7 @@ public final class PlayerEchoCommands {
         return argument("unit", StringArgumentType.word()).suggests((c, b) -> {
             b.suggest("all");
             for (String n : NullArmy.unitNames()) b.suggest(n);
-            for (String n : NullArmy.fighterNames()) b.suggest(n);
+            for (String n : Dismissal.fighterNames()) b.suggest(n);
             return b.buildFuture();
         });
     }
@@ -408,6 +455,18 @@ public final class PlayerEchoCommands {
             src.sendSuccess(() -> full, false);
         }
         return shown.size();
+    }
+
+    private static int skinExport(CommandContext<CommandSourceStack> ctx) {
+        var owner = ctx.getSource().getPlayer() == null ? null : ctx.getSource().getPlayer().getUUID();
+        var out = io.github.noncontextual.playerecho.army.SoloBots.export(owner, StringArgumentType.getString(ctx, "ref"));
+        if (out.json() == null) {
+            ctx.getSource().sendFailure(Component.literal("[PlayerEcho] " + out.problem()));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(out.json()).withStyle(s -> s.withClickEvent(new ClickEvent.CopyToClipboard(out.json()))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("点击复制")))), false);
+        return 1;
     }
 
     private static int habit(CommandContext<CommandSourceStack> ctx, String unit, String path, String v) {
@@ -461,7 +520,7 @@ public final class PlayerEchoCommands {
         }
         BotUnit s = NullArmy.soldier(id);
         MacePack mace = MacePack.LIVE.get(id);
-        String kind = s == null ? "未知" : s.standalone() ? "独立重锤手（指挥官大脑）" : "NULL " + s.profile() + (!s.spec.placement().troop() ? "（人物，指挥官大脑）" : "");
+        String kind = s == null ? "未知" : s.standalone() ? "独立重锤手（指挥官大脑）" : "档案 " + s.profile() + (!s.spec.placement().troop() ? "（人物，指挥官大脑）" : "");
         List<String> out = new ArrayList<>();
         out.add("宿主 " + name + "：" + kind + "（" + BrainSystem.hostName(id) + (mace != null ? "，锤战组（背包里有锤）" : "") + "）；情境 " + w.situation());
         out.add("赢家（上一 tick 优先级最高的授予）：" + (w.winner() == null ? "无" : w.winner()));
@@ -508,7 +567,7 @@ public final class PlayerEchoCommands {
         var army = LeaderArmy.nul();
         int sq = army.squadOf(p.getName().getString());
         var state = army.squads[sq] == null ? null : army.squads[sq].state;
-        out.add("命令：编队 " + sq + (state == null ? "" : "，交战 " + state.stance() + "，移动 " + state.order().type() + "，首要目标 " + army.primary(sq).size() + " 名")
+        out.add("命令：编队 " + sq + (state == null ? "" : "，交战 " + state.stance() + "，移动 " + state.order().type() + "，首要目标 " + army.primaryPick.primary(sq).size() + " 名")
                 + "；仪态 " + String.join("、", SquadCards.postureLines(army.equip(sq), army.ceremony(sq))).replace("仪态 ", "") + "；锚点 " + s.view.anchor()
                 + (c.held() ? "；待命（hold）" : ""));
         out.add("空闲：风格 " + h.str("idle.style", "lookAround") + (mace.idle != null && mace.idle.afk() ? "，挂机中" : ""));

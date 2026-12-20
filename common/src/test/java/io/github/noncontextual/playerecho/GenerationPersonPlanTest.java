@@ -21,7 +21,7 @@ class GenerationPersonPlanTest {
 
     private static List<Reinforcement.Step> plan(int target, int source, String bot, Set<String> used) {
         var row = Positions.named(U).choose("custom:1");
-        var seat = Placement.of(row, bot, OWNER, null, false);
+        var seat = io.github.noncontextual.playerecho.army.Positions.placement(OWNER, row, bot, null, false);
         var members = Map.of("other", new NullArmy.SummonMember("life", seat, true, source));
         return Reinforcement.vacancies(target, row, "custom:1", OWNER, Squad.personPool(U), members, List.of("other"), used);
     }

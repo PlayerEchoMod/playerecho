@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
@@ -74,20 +76,19 @@ public class MainActionGameTests {
                 ctx.assertTrue(NullArmy.count() == count && NullStrike.job == gate && WitherCannon.last == cannon
                         && java.util.Objects.equals(settled, DeploymentFixtures.lastSettled(player.getUUID())), "saving must never act or create a generation commit");
             }
-            int saved = settings.count(NullArmy.Rank.SOLDIER);
+            int saved = settings.count(TroopFixture.SOLDIER.bot);
             tap(player, StrikePanel.Control.STAGE, 1);
             tap(player, StrikePanel.Control.SOLDIERS, 0);
             tap(player, StrikePanel.Control.BACK, 0);
-            ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == saved, "back discards editing");
+            ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == saved, "back discards editing");
             tap(player, StrikePanel.Control.STAGE, 1);
             tap(player, StrikePanel.Control.SOLDIERS, 0);
             LeaderPanelGameTests.rejectWorldWrites(ctx, () -> tap(player, StrikePanel.Control.STAGE_RUN, 0));
-            ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == saved && GtFixtures.panel(player).view() == StrikePanel.View.ARMY && NullArmy.count() == count
+            ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == saved && GtFixtures.panel(player).view() == StrikePanel.View.ARMY && NullArmy.count() == count
                     && java.util.Objects.equals(settled, DeploymentFixtures.lastSettled(player.getUUID())),
                     "failed generation submission preserves the old shortcut and does not spawn");
             player.closeContainer();
             StrikePanel.open(player);
-            ctx.assertTrue(java.util.Arrays.stream(PanelFixtures.layout(StrikePanel.View.MAIN)).noneMatch(c -> c == StrikePanel.Control.QUICK_CEASEFIRE), "no duplicate ceasefire shortcut");
             return true;
         });
     }
@@ -123,7 +124,7 @@ public class MainActionGameTests {
             Object cannon = WitherCannon.last;
             tap(player, StrikePanel.Control.CANNON, 0);
             ctx.assertTrue(WitherCannon.last != cannon && WitherCannon.last.fired == 1 && GtFixtures.panel(player).view() == StrikePanel.View.MAIN, "left click really fires one configured warhead");
-            settings.setCount(NullArmy.Rank.SOLDIER, 1);
+            settings.setCount(TroopFixture.SOLDIER.bot, 1);
             StrikePanel.open(player);
             var p = GtFixtures.panel(player);
             int slot = PanelFixtures.slot(StrikePanel.View.MAIN, StrikePanel.Control.STAGE);

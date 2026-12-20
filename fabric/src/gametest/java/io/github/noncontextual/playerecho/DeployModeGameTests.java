@@ -7,15 +7,18 @@ import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.PanelFlow;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.deploy.DeployPlan;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.platform.CommandResult;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -118,7 +121,7 @@ public class DeployModeGameTests {
                     ctx.assertTrue(job.opened == GATES, "AC-STRIKE-1: expected " + GATES + " gates, opened " + job.opened);
                     cur[0] = stands(ctx, 12, 0);
                     all.addAll(cur[0]);
-                    ctx.assertTrue(job.deploy(server, null) == null, "AC-STRIKE-1: deploy refused");
+                    ctx.assertTrue(job.deploying.deploy(server, null) == null, "AC-STRIKE-1: deploy refused");
                     ctx.assertTrue(job.plan.equals(new DeployPlan(StrikeSettings.Deploy.BATCH, 1, 20)), "AC-STRIKE-1: plan " + job.plan);
                     round[0] = 1;
                     return;
@@ -137,7 +140,7 @@ public class DeployModeGameTests {
                     exits.clear();
                     cur[0] = stands(ctx, 16, 1);
                     all.addAll(cur[0]);
-                    ctx.assertTrue(job.deploy(server, null) == null, "AC-STRIKE-1 ②: deploy refused");
+                    ctx.assertTrue(job.deploying.deploy(server, null) == null, "AC-STRIKE-1 ②: deploy refused");
                     ctx.assertTrue(job.plan.equals(new DeployPlan(StrikeSettings.Deploy.BATCH, 3, 10)), "AC-STRIKE-1 ②: plan " + job.plan);
                     round[0] = 2;
                     return;
@@ -153,7 +156,7 @@ public class DeployModeGameTests {
                     exits.clear();
                     cur[0] = stands(ctx, 30, 2);
                     all.addAll(cur[0]);
-                    ctx.assertTrue(job.deploy(server, null) == null, "AC-SCALE-WAVES-1: deploy refused");
+                    ctx.assertTrue(job.deploying.deploy(server, null) == null, "AC-SCALE-WAVES-1: deploy refused");
                     ctx.assertTrue(job.plan.equals(new DeployPlan(StrikeSettings.Deploy.BATCH, 1, 5, 15)), "AC-SCALE-WAVES-1: plan " + job.plan);
                     round[0] = 3;
                     return;
@@ -184,7 +187,7 @@ public class DeployModeGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_strike_2", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_strike_2_surge(GameTestHelper ctx) {
         MinecraftServer server = ctx.getLevel().getServer();
-        UnitRank[] ranks = {NullArmy.Rank.COMMANDER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER};
+        TroopFixture[] ranks = {TroopFixture.COMMANDER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER};
         int[] stage = {0};
         StrikeJob[] job = {null};
         Map<String, Integer> exitAt = new HashMap<>();
@@ -206,7 +209,7 @@ public class DeployModeGameTests {
                         // 守则 16 的 2B
                         ctx.assertTrue(before.equals("出兵节奏") && name.equals("出兵节奏"), "AC-STRIKE-2: names " + before + " / " + name);
                         // 出兵页是设置 + 确认页（panel_rules 守则 3）：点击只改草稿，确认才写进设置
-                        ctx.assertTrue(StrikePanel.draftSettings(p).deploy == StrikeSettings.Deploy.SURGE, "AC-STRIKE-2: click did not switch the draft to surge");
+                        ctx.assertTrue(StrikeDrafts.draftSettings(p).deploy == StrikeSettings.Deploy.SURGE, "AC-STRIKE-2: click did not switch the draft to surge");
                         ctx.assertTrue(NullStrike.settings(p).deploy == StrikeSettings.Deploy.BATCH, "AC-STRIKE-2: the real setting changes only on 下一步");
                         // 节奏有三个值之后这一格是「下一个 / 上一个」，不是两值的「切换」（design/army_model.md S6.2）
                         ctx.assertTrue("单波".equals(LoreAsserts.current(st)) && LoreAsserts.left(st) != null && LoreAsserts.left(st).contains("下一个"), "AC-STRIKE-2: button " + LoreAsserts.dump(st));
@@ -226,7 +229,7 @@ public class DeployModeGameTests {
                         units.addAll(LeaderOrderGameTests.units(server));
                         ctx.assertTrue(units.size() == ranks.length, "AC-STRIKE-2: units " + units.size());
                         for (ServerPlayer u : units) u.addTag(StrikeJob.DEPLOY_TAG);
-                        ctx.assertTrue(job[0].deploy(server, null) == null, "AC-STRIKE-2: deploy refused");
+                        ctx.assertTrue(job[0].deploying.deploy(server, null) == null, "AC-STRIKE-2: deploy refused");
                         ctx.assertTrue(job[0].plan.surge(), "AC-STRIKE-2: plan " + job[0].plan + " (owner's setting not used)");
                         stage[0] = 2;
                     }
@@ -388,11 +391,11 @@ public class DeployModeGameTests {
                     for (int squad = 1; squad <= 4; squad++)
                         for (int k = 0; k < 2; k++)
                             ctx.assertTrue(GtFixtures.troop(Staging.world(leader.level()), Staging.nextCell(leader), 0,
-                                    NullArmy.Rank.SOLDIER, leader.getUUID(), true, squad), "spawn a staged soldier in squad " + squad);
+                                    TroopFixture.SOLDIER, leader.getUUID(), true, squad), "spawn a staged soldier in squad " + squad);
                     phase[0] = 1;
                 }
                 case 1 -> {
-                    if (NullArmy.stagedIn(LeaderArmy.nul(), java.util.Set.of(1, 2, 3, 4)).size() != 8 || NullArmy.units().values().stream().filter(u -> leader.getUUID().equals(u.owner)).count() != 8) return false;
+                    if (StagedBots.stagedIn(LeaderArmy.nul(), java.util.Set.of(1, 2, 3, 4)).size() != 8 || NullArmy.units().values().stream().filter(u -> leader.getUUID().equals(u.owner)).count() != 8) return false;
                     io.github.noncontextual.playerecho.deploy.GtGates.current(StrikeJob.create(w, ctx.absolutePos(new BlockPos(40, 1, 44)), gateSettings(), null, null, "gametest", Rng.seeded(4311)));
                     phase[0] = 2;
                 }
@@ -432,10 +435,10 @@ public class DeployModeGameTests {
                         if (squad == 1 || squad == 3) { ctx.assertTrue(!held, e.getKey() + " (squad " + squad + ") should have left through the gate"); left++; }
                         else { ctx.assertTrue(held, e.getKey() + " (squad " + squad + ") must stay staged"); stayed++; }
                     }
-                    ctx.assertTrue(left == 4 && stayed == 4 && NullArmy.stagedIn(LeaderArmy.nul(), java.util.Set.of(2, 4)).size() == 4, "left " + left + ", stayed " + stayed);
+                    ctx.assertTrue(left == 4 && stayed == 4 && StagedBots.stagedIn(LeaderArmy.nul(), java.util.Set.of(2, 4)).size() == 4, "left " + left + ", stayed " + stayed);
                     ctx.assertTrue(DeploymentFixtures.deployableCount(server, java.util.Set.of(2, 4)) == 4, "the unpicked squads still count as deployable");
                     DeploymentFixtures.abort();
-                    NullArmy.dismissAll(server);
+                    Dismissal.dismissAll(server);
                     return true;
                 }
                 default -> { }

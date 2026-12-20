@@ -1,8 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -39,7 +41,7 @@ public class BuffSplashGameTests {
         for (int x = 7; x <= 9; x++) for (int z = 10; z <= 12; z++) for (int y = 1; y <= 15; y++)
             ctx.setBlock(x, y, z, net.minecraft.world.level.block.Blocks.WATER);
         ctx.setBlock(14, 14, 11, net.minecraft.world.level.block.Blocks.STONE);
-        spawn(ctx, new Vec3(8.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(8.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] base = {0};
@@ -133,7 +135,7 @@ public class BuffSplashGameTests {
 
     private static String why(ServerPlayer p) {
         BotUnit u = NullArmy.unitOf(p);
-        var b = u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null ? null : BrainProbe.of(u).legacy("shadow.buff",io.github.noncontextual.playerecho.brain.skill.sustain.BuffSplash.class);
+        var b = u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null ? null : BrainProbe.of(u).legacy("shadow.buff",io.github.noncontextual.playerecho.brain.skill.sustain.BuffSplash.class);
         return b == null ? "no skill" : "blocked=" + b.blockedBy() + " failures=" + b.failures() + " need=" + BrainProbe.of(u).need();
     }
 
@@ -143,7 +145,7 @@ public class BuffSplashGameTests {
         reset(ctx, 80601);
         bestBot();
         arena(ctx, 6);
-        spawn(ctx, new Vec3(8.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(8.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] base = {0};
@@ -176,7 +178,7 @@ public class BuffSplashGameTests {
         reset(ctx, 80602);
         bestBot();
         arena(ctx, 6);
-        spawn(ctx, new Vec3(10.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(10.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         ctx.failIfEver(() -> {
@@ -209,7 +211,7 @@ public class BuffSplashGameTests {
         reset(ctx, 80603);
         bestBot();
         arena(ctx, 6);
-        spawn(ctx, new Vec3(10.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(10.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] heal = {0};
@@ -253,7 +255,7 @@ public class BuffSplashGameTests {
         reset(ctx, 80611);
         bestBot();
         arena(ctx, 6);
-        spawn(ctx, new Vec3(10.5, 1, 11.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(10.5, 1, 11.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] base = {0, 0, 0};
@@ -322,7 +324,7 @@ public class BuffSplashGameTests {
             }
             m.snapTo(m0.x, m0.y, m0.z, -90, 0);
             if (!spawned[0]) {
-                spawn(ctx, post, 90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, post, 90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }

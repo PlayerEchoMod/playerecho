@@ -1,12 +1,18 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GtBot;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.SupplyJobs;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
 import io.github.noncontextual.playerecho.world.SupplyMarks;
 
 import io.github.noncontextual.playerecho.world.MapSupplies;
@@ -49,14 +55,14 @@ public class SupplyRecoveryGameTests {
                     TerrainFixture.enabled=true;LeaderArmy.nul().terrain=true;
                     ctx.assertTrue(Staging.platform(leader)==null,"prepare recovery staging");
                     ctx.assertTrue(GtFixtures.troop(Staging.world(leader.level()),Staging.nextCell(leader),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),true),"stage one recovery actor");
+                            TroopFixture.SOLDIER,leader.getUUID(),true),"stage one recovery actor");
                     stage[0]=1;return false;
                 }
                 var row=NullArmy.units().entrySet().stream().filter(e->leader.getUUID().equals(e.getValue().owner)).findFirst().orElse(null);
                 if(row==null)return false;var actor=server.getPlayerList().getPlayer(row.getValue().id);if(actor==null)return false;
                 if(stage[0]==1) {
-                    ctx.assertTrue(GtFixtures.defaultTroop(row.getValue(),NullArmy.Rank.SOLDIER),"original recovery actor");
-                    ctx.assertTrue(NullArmy.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release recovery actor");seed(actor);
+                    ctx.assertTrue(GtFixtures.defaultTroop(row.getValue(),TroopFixture.SOLDIER),"original recovery actor");
+                    ctx.assertTrue(BotSpawning.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release recovery actor");seed(actor);
                     if(System.getenv("SUPPLY_RECOVERY_TRACE")!=null) SoldierGameTests.log("AC-SUPPLY-SEED actor=%s uuid=%s seedEpoch=%d origin=%s",actor.getName().getString(),actor.getUUID(),row.getValue().seedEpoch,ctx.absolutePos(BlockPos.ZERO));
                     stage[0]=2;since[0]=tick;return false;}
                 if(!scenario.tick(leader,actor,row.getValue(),tick-since[0]))return false;
@@ -147,13 +153,13 @@ public class SupplyRecoveryGameTests {
             if(!changed[0]) {
                 var box=Kits.snapshotAll(actor).stream().filter(SupplyMarks::marked).findFirst().orElse(null);if(box==null)return false;
                 var task=active(actor,unit);ctx.assertTrue(task!=null,"identity must follow a durable job");id[0]=task.id();unit.command.hold(true);
-                int kit=GtFixtures.newKit(ctx.getLevel().getServer(), actor.getUUID());ctx.assertTrue(kit>=0&&Kits.set(ctx.getLevel().getServer(), actor.getUUID(),kit,Kits.snapshotAll(actor)),"save a real Kit through its normal sanitizer");
+                int kit=GtFixtures.newKit(ctx.getLevel().getServer(), actor.getUUID());ctx.assertTrue(kit>=0&&KitDrafts.set(ctx.getLevel().getServer(), actor.getUUID(),kit,Kits.snapshotAll(actor)),"save a real Kit through its normal sanitizer");
                 var saved=Kits.list(ctx.getLevel().getServer(), actor.getUUID()).get(kit).items().stream().filter(SupplyMarks::box).findFirst().orElseThrow();
                 ctx.assertTrue(!SupplyMarks.marked(saved)&&SupplyMarks.marked(box)&&saved.get(DataComponents.CUSTOM_DATA).copyTag().getIntOr("userFlag",-1)==7,"only the Kit copy loses the live identity; user data and the actual source remain");
-                Kits.apply(leader,Kits.snapshotAll(actor),null);
+                KitIssue.apply(leader,Kits.snapshotAll(actor),null);
                 ctx.assertTrue(Kits.snapshotAll(leader).stream().filter(SupplyMarks::box).allMatch(it->!SupplyMarks.marked(it)),"issuing an unsanitized Kit source also cannot clone task identity");
-                ctx.assertTrue(Kits.delete(ctx.getLevel().getServer(), actor.getUUID(),kit),"remove only the disposable fixture Kit");
-                Kits.apply(actor,Kits.empty(),null);changed[0]=true;at[0]=tick;return false;
+                ctx.assertTrue(KitDrafts.delete(ctx.getLevel().getServer(), actor.getUUID(),kit),"remove only the disposable fixture Kit");
+                KitIssue.apply(actor,Kits.empty(),null);changed[0]=true;at[0]=tick;return false;
             }
             var boxes=Kits.snapshotAll(actor).stream().filter(SupplyMarks::box).toList();var task=SupplyJobs.get(actor.getStringUUID(),unit.incarnation,id[0]);
             // 作者 11-13「只保留领袖物品如图腾」「null 士兵的补给盒没理由保留啊」：换 kit 时补给盒不再保留（原来放回原格、挤走 kit 物品），旧的补给任务照旧作废
@@ -191,7 +197,7 @@ public class SupplyRecoveryGameTests {
             if(dismissed[0])return false;
             var task=active(actor,unit);if(task==null||Kits.snapshotAll(actor).stream().noneMatch(SupplyMarks::marked))return false;
             unit.command.hold(true);dismissed[0]=true;
-            NullArmy.dismissWhere(ctx.getLevel().getServer(),p->p.getUUID().equals(actor.getUUID()));
+            Dismissal.dismissWhere(ctx.getLevel().getServer(),p->p.getUUID().equals(actor.getUUID()));
             var retired=SupplyJobs.get(task.actor(),task.life(),task.id());
             var boxes=Kits.snapshotAll(actor).stream().filter(it->SupplyJobs.matches(it,task)).toList();
             ctx.assertTrue(retired!=null&&!retired.active()&&SupplyJobs.bodyLife(actor).isEmpty()&&boxes.size()==1
@@ -219,14 +225,14 @@ public class SupplyRecoveryGameTests {
                 });return false;
             }
             if(oldLife[0].equals(unit.incarnation))return false;
-            ctx.assertTrue(actor.getUUID().equals(actorId[0])&&unit.standalone()&&unit.rank==NullArmy.Rank.COMMANDER
+            ctx.assertTrue(actor.getUUID().equals(actorId[0])&&unit.standalone()&&TroopFixture.of(unit)==null
                     &&GtFixtures.SLICEE.bot().equals(unit.spec.bot()),"same UUID is now the newly generated fighter, not an old-role reattachment");
             var old=SupplyJobs.get(actor.getStringUUID(),oldLife[0],id[0]);
             var boxes=Kits.snapshotAll(actor).stream().filter(it->{var marker=SupplyMarks.marker(it);return marker!=null&&marker.id().equals(id[0]);}).toList();
             // 作者 11-13：换 kit 时补给盒不保留；新的一条命不接手旧任务这一点不变
             ctx.assertTrue(old!=null&&!old.active()&&boxes.isEmpty()&&!oldLife[0].equals(SupplyJobs.bodyLife(actor)),"new Kit clears the old marked box and never adopts its retired life");
             if(at[0]<0)at[0]=tick;if(tick-at[0]<60)return false;
-            NullArmy.dismissWhere(server,p->p.getUUID().equals(actorId[0]));return true;
+            Dismissal.dismissWhere(server,p->p.getUUID().equals(actorId[0]));return true;
         });
     }
 }

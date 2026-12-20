@@ -7,8 +7,10 @@ import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.ui.LeaderChoices;
 import io.github.noncontextual.playerecho.ui.PanelFlow;
+import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
@@ -18,7 +20,7 @@ import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.SoloBots;
 import io.github.noncontextual.playerecho.world.SkinCards;
 import io.github.noncontextual.playerecho.access.Perm;
@@ -49,7 +51,7 @@ import io.github.noncontextual.playerecho.SquadTemplateGameTests.Steps;
 
 /** 菜单第 2 版：统一列表、队内换队、命令选择、两种建队，以及原有跟随链回归。 */
 public class SquadPanelGameTests {
-    private static final UnitRank S = NullArmy.Rank.SOLDIER, G = NullArmy.Rank.GENERAL;
+    private static final TroopFixture S = TroopFixture.SOLDIER, G = TroopFixture.GENERAL;
 
     // ---------------- 夹具 ----------------
 
@@ -161,14 +163,14 @@ public class SquadPanelGameTests {
     public void ac_cmd_34_assign_screen(GameTestHelper ctx) {
         String[] moving = new String[1];
         Vec3[] where = new Vec3[1];
-        run(ctx, 34034, "gt_sq34_lead", new UnitRank[]{S, S, S, G}, new Steps()
+        run(ctx, 34034, "gt_sq34_lead", new TroopFixture[]{S, S, S, G}, new Steps()
                 .idle(10)
                 .once("move one", p -> {
                     List<String> soldiers = in(Squad.POOL_SOLDIER);
                     moving[0] = key(soldiers.get(0));
                     ok(ctx, p, "squad assign " + soldiers.get(1) + " 5");
                     where[0] = player(ctx, moving[0]).position();
-                    ok(ctx, p, String.format(Locale.ROOT, "army order hold %.6f %.6f %.6f @5", where[0].x, where[0].y, where[0].z));
+                    ok(ctx, p, String.format(Locale.ROOT, "army order area %.6f %.6f %.6f @5", where[0].x, where[0].y, where[0].z));
                     SquadPanel h = main(ctx, p, StrikePanel.Control.SQUADS);
                     ctx.assertTrue(PanelFixtures.view(h) == SquadPanel.View.ASSIGN && PanelFixtures.mode(h) == SquadPanel.Mode.BROWSE && h.getRowCount() == 6, "AC-CMD-34 list");
                     h = squad(ctx, p, h, Squad.POOL_SOLDIER);
@@ -208,12 +210,12 @@ public class SquadPanelGameTests {
     /** 同一列表排序、文字选中、头像完整说明，模板兵种不符及满员拒绝零分发。 */
     @GameTest(environment = "fakesoldiers-gametest:ac_cmd_33", structure = "fakesoldiers-gametest:arena_open", maxTicks = 800)
     public void ac_cmd_33_colour_independent(GameTestHelper ctx) {
-        run(ctx, 33033, "gt_sq33_lead", new UnitRank[]{S, S, G}, new Steps().idle(10).once("screens", p -> {
+        run(ctx, 33033, "gt_sq33_lead", new TroopFixture[]{S, S, G}, new Steps().idle(10).once("screens", p -> {
             army().idlefill = false;
             List<String> ss = in(Squad.POOL_SOLDIER);
             String general = in(Squad.POOL_GENERAL).get(0);
             ok(ctx, p, "squad assign " + ss.get(1) + " 3");
-            ok(ctx, p, GtFixtures.template("测试队", Position.troop("soldier", 1)));
+            ok(ctx, p, GtFixtures.template("测试队", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1)));
             sq(7).template = new Squad.Binding(p.getUUID(), SquadTemplates.find(p.getUUID(), "null", "测试队"));
             StrikePanel.openFeature(p, StrikePanel.View.ARMY);
             StrikePanel generation = (StrikePanel) p.containerMenu;
@@ -228,7 +230,7 @@ public class SquadPanelGameTests {
             ctx.assertTrue("1 名".equals(LoreAsserts.kv(role, "生成数量")), "generation updates the count in lore: " + LoreAsserts.dump(role));
             SquadPanel h = main(ctx, p, StrikePanel.Control.SQUADS);
             int slicee = Squad.personPool("slicee"), underscore = Squad.personPool("underscore");
-            int troopPools = NullArmy.Rank.roster("null").length;
+            int troopPools = TroopFixture.roster("null").length;
             ctx.assertTrue(PanelFixtures.squadCellIndex(h, Squad.POOL_SOLDIER) == 0 && PanelFixtures.squadCellIndex(h, Squad.SPECIAL) == -1
                     && PanelFixtures.squadCellIndex(h, slicee) == troopPools && PanelFixtures.squadCellIndex(h, underscore) == troopPools + 1
                     && PanelFixtures.squadCellIndex(h, Squad.AUXILIARIES) == -1
@@ -236,7 +238,7 @@ public class SquadPanelGameTests {
             ctx.assertTrue(at(h, PanelFixtures.squadCellIndex(h, 7)).getCount() == 7 && at(h, PanelFixtures.squadCellIndex(h, 3)).getCount() == 3,
                     "AC-CMD-33 numbered squads still show their squad numbers");
             ItemStack pool = at(h, PanelFixtures.squadCellIndex(h, Squad.POOL_GENERAL));
-            ctx.assertTrue(nm(pool).equals("未编队：将军") && lo(pool).lines().filter(l -> l.startsWith("人数：")).count() == 1
+            ctx.assertTrue(nm(pool).equals("未编队：NULL 将军") && lo(pool).lines().filter(l -> l.startsWith("人数：")).count() == 1
                     && !lo(pool).contains("兵种 ") && !lo(pool).contains("将军 ×"), "AC-CMD-33 pool repeats identity or count: " + lo(pool));
             h = squad(ctx, p, h, Squad.POOL_GENERAL);
             int head = headOf(h, general);
@@ -245,8 +247,8 @@ public class SquadPanelGameTests {
             for (String field : List.of("兵种：", "血量：", "所在队伍：", "正在做：", "距离："))
                 ctx.assertTrue(lore.contains(field), "AC-CMD-33 missing " + field + " in " + lore);
             ctx.assertTrue(LoreAsserts.left(at(h, head)) != null && LoreAsserts.left(at(h, head)).startsWith("换队"), "AC-CMD-33 missing the 换队 click in " + lore);
-            // kit 与技能档位只给管理员看（panel_tidy_1115 #23–27）
-            ctx.assertTrue(Perm.op(p) == (lore.contains("Kit：") && lore.contains("技能档位：")), "AC-CMD-33 kit / tier lines follow operator rights: " + lore);
+            // kit 与熟练度等级只给管理员看（panel_tidy_1115 #23–27）
+            ctx.assertTrue(Perm.op(p) == (lore.contains("Kit：") && lore.contains("熟练度等级：")), "AC-CMD-33 kit / tier lines follow operator rights: " + lore);
             ctx.assertTrue(!lore.contains("名字 "), "member name repeated under title");
             h = tap(ctx, p, head);
             ctx.assertTrue(at(h, PanelFixtures.squadCellIndex(h, 7)).is(Items.GRAY_STAINED_GLASS_PANE), "AC-CMD-33 wrong rank not disabled");
@@ -333,16 +335,16 @@ public class SquadPanelGameTests {
     /** 目标队不是按编号最小自动选；合并模板按兵种过滤，未转入者保留来源，解散成员各回池。 */
     @GameTest(environment = "fakesoldiers-gametest:ac_cmd_39", structure = "fakesoldiers-gametest:arena_open", maxTicks = 800)
     public void ac_cmd_39_disband_merge_screen(GameTestHelper ctx) {
-        run(ctx, 39039, "gt_sq39_lead", new UnitRank[]{S, S, S, G}, new Steps().idle(10).once("merge and disband", p -> {
+        run(ctx, 39039, "gt_sq39_lead", new TroopFixture[]{S, S, S, G}, new Steps().idle(10).once("merge and disband", p -> {
             army().idlefill = false;
             List<String> ss = in(Squad.POOL_SOLDIER);
             String g = in(Squad.POOL_GENERAL).get(0);
             ok(ctx, p, "squad assign " + ss.get(0) + " 2");
             ok(ctx, p, "squad assign " + g + " 2");
             ok(ctx, p, "squad assign " + ss.get(1) + " 6");
-            ok(ctx, p, GtFixtures.template("只收士兵", Position.troop("soldier", 2)));
+            ok(ctx, p, GtFixtures.template("只收士兵", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2)));
             sq(6).template = new Squad.Binding(p.getUUID(), SquadTemplates.find(p.getUUID(), "null", "只收士兵"));
-            ok(ctx, p, "army order hold ~ ~ ~ @6");
+            ok(ctx, p, "army order area ~ ~ ~ @6");
             SquadPanel h = main(ctx, p, StrikePanel.Control.SQUADS);
             h = squad(ctx, p, h, 2);
             h = tap(ctx, p, SquadPanel.MERGE_BTN);
@@ -365,7 +367,7 @@ public class SquadPanelGameTests {
     /** 空选确认零分发，三个便捷按钮准确，第一次进不预选；驻扎选点与交战姿态仍只作用所选队；再进同一命令预选上次确认的编队（守则 5）。 */
     @GameTest(environment = "fakesoldiers-gametest:ac_cmd_45", structure = "fakesoldiers-gametest:arena_open", maxTicks = 800)
     public void ac_cmd_45_pick_squads(GameTestHelper ctx) {
-        run(ctx, 45045, "gt_sq45_lead", new UnitRank[]{S, S, S}, new Steps().idle(10)
+        run(ctx, 45045, "gt_sq45_lead", new TroopFixture[]{S, S, S}, new Steps().idle(10)
                 .once("pick", p -> {
                     List<String> s = in(Squad.POOL_SOLDIER);
                     ok(ctx, p, "squad assign " + s.get(0) + " 2");
@@ -398,7 +400,7 @@ public class SquadPanelGameTests {
                     return !GtEvents.LOG.isEmpty();
                 })
                 .once("check hold and stance", p -> {
-                    ctx.assertTrue(log().size() == 1 && log().get(0).startsWith("null order hold ") && log().get(0).endsWith(" @2,5"), "AC-CMD-45 hold dispatch " + log());
+                    ctx.assertTrue(log().size() == 1 && log().get(0).startsWith("null order area ") && log().get(0).endsWith(" @2,5"), "AC-CMD-45 hold dispatch " + log());
                     ctx.assertTrue(sq(2).state.order().type().equals("hold") && sq(5).state.order().type().equals("hold") && sq(3).state.order().type().equals("follow"), "AC-CMD-45 hold subset");
                     // panel_rules 守则 5：选编队那层记住上次的选择（取代原来的「重进不预选」，L-103）
                     SquadPanel again = move(ctx, p, "hold");
@@ -407,11 +409,13 @@ public class SquadPanelGameTests {
                     // R12 / R17（作者 11-08）：没有摘要格（列表从 0 号格起），要应用的项与「已选 N 队」写在确认格的说明里
                     String confirmLore = String.join(" | ", LoreAsserts.raw(at(again, SquadPanel.CONFIRM)).lines().stream().map(t -> t.getString()).toList());
                     ItemStack confirm = at(again, SquadPanel.CONFIRM);
-                    ctx.assertTrue(PanelFixtures.squadCellIndex(again, Squad.POOLS[0]) == 0 && "驻扎".equals(LoreAsserts.kv(confirm, "移动命令")) && "2 队".equals(LoreAsserts.kv(confirm, "已选")),
+                    ctx.assertTrue(PanelFixtures.squadCellIndex(again, Squad.POOLS[0]) == 0 && "驻扎，半径 4 格".equals(LoreAsserts.kv(confirm, "移动命令")) && "2 队".equals(LoreAsserts.kv(confirm, "已选")),
                             "AC-CMD-45 the list starts at slot 0 and the confirm cell says what + how many: " + confirmLore);
-                    // 选编队页返回 = 回主面板：五种移动命令已在主面板单独一行（界面线，作者认可），没有单独的移动命令页了
+                    // 选编队页返回 = 上一层（选半径），再返回 = 主面板
                     tap(ctx, p, SquadPanel.BACK6);
-                    ctx.assertTrue(p.containerMenu instanceof StrikePanel back && back.view() == StrikePanel.View.MAIN, "AC-CMD-45 squad picker back goes to the main panel");
+                    ctx.assertTrue(!(p.containerMenu instanceof SquadPanel), "AC-CMD-45 squad picker back leaves the picker");
+                    p.containerMenu.clicked(p.containerMenu.slots.size() - 45, 0, net.minecraft.world.inventory.ClickType.PICKUP, p);
+                    ctx.assertTrue(p.containerMenu instanceof StrikePanel back && back.view() == StrikePanel.View.MAIN, "AC-CMD-45 back twice goes to the main panel");
                     GtEvents.LOG.clear();
                     // 全军切交战姿态：交战姿态页 → 下一步 → 全选 → 应用到编队，执行完回主面板（stance_v3 §10）
                     PanelGameTests.stance(p, "passive");
@@ -435,7 +439,7 @@ public class SquadPanelGameTests {
     public void ac_cmd_40_follow_squad(GameTestHelper ctx) {
         List<String> s = new ArrayList<>();
         int[] from = {0};
-        run(ctx, 40040, "gt_sq40_lead", new UnitRank[]{S, S, S, S, S}, new Steps()
+        run(ctx, 40040, "gt_sq40_lead", new TroopFixture[]{S, S, S, S, S}, new Steps()
                 .idle(10)
                 .once("setup", p -> {
                     s.addAll(in(Squad.POOL_SOLDIER));
@@ -528,9 +532,9 @@ public class SquadPanelGameTests {
     /** 两种建队入口都从列表末尾进入；模板建队只绑定并从池里调（11-08 起不进生成页），普通队多选头像建到最小空编号。 */
     @GameTest(environment = "fakesoldiers-gametest:ac_tpl_9b", structure = "fakesoldiers-gametest:arena_open", maxTicks = 800)
     public void ac_tpl_9b_screen(GameTestHelper ctx) {
-        run(ctx, 31091, "gt_tpl9b_lead", new UnitRank[]{S, S, S}, new Steps().idle(10).once("new squads", p -> {
+        run(ctx, 31091, "gt_tpl9b_lead", new TroopFixture[]{S, S, S}, new Steps().idle(10).once("new squads", p -> {
             army().idlefill = false;
-            ok(ctx, p, GtFixtures.template("突击组", Position.troop("soldier", 1)));
+            ok(ctx, p, GtFixtures.template("突击组", Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1)));
             GtEvents.logging = true; GtEvents.LOG.clear();
             SquadPanel h = newTeam(ctx, p);
             ctx.assertTrue(PanelFixtures.view(h) == SquadPanel.View.NEW, "AC-TPL-9 new type choice");
@@ -540,7 +544,7 @@ public class SquadPanelGameTests {
             // 编队只管编队（作者 11-08）：模板建队只占号、绑定、从池里调合适的兵，不进生成页
             ctx.assertTrue(sq(1).template != null && in(1).size() == 1 && log().equals(List.of("null squad new 突击组 1")), "template squad binds and pulls from the pool " + log());
             ctx.assertTrue(p.containerMenu instanceof SquadPanel m && PanelFixtures.view(m) == SquadPanel.View.MEMBERS && SquadPanel.ui(p).squad == 1, "template squad opens its members, not generation");
-            ctx.assertTrue(NullStrike.settings(p).fillScope == -1 && StrikePanel.draftSettings(p).fillScope == -1, "no generation draft from the squad screen");
+            ctx.assertTrue(NullStrike.settings(p).fillScope == -1 && StrikeDrafts.draftSettings(p).fillScope == -1, "no generation draft from the squad screen");
             h = (SquadPanel) p.containerMenu;
             for (int slot = SquadPanel.HEADS; slot < 54; slot++)
                 ctx.assertTrue(!nm(at(h, slot)).equals("填入缺额"), "members page has no generate entry at " + slot);
@@ -557,7 +561,7 @@ public class SquadPanelGameTests {
             ctx.assertTrue(PanelFixtures.view(h) == SquadPanel.View.MEMBERS && SquadPanel.ui(p).squad == 2 && SquadPanel.ui(p).picked.isEmpty(), "AC-TPL-9 normal members");
             h = tap(ctx, p, SquadPanel.BACK6);
             ctx.assertTrue(PanelFixtures.mode(h) == SquadPanel.Mode.BROWSE && PanelFixtures.squadCellIndex(h, 2) == PanelFixtures.squadCellIndex(h, 1) + 1, "AC-TPL-9 list grouping");
-            sq(1).template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("分页", java.util.List.of(Position.troop("soldier", 50))));
+            sq(1).template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("分页", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 50))));
             h = squad(ctx, p, h, 1);
             ctx.assertTrue(h.pages() == 2 && PanelFixtures.head(h, 0) != null, "AC-TPL-9 member pagination");
             ItemStack firstHead = at(h, 0).copy();
@@ -565,11 +569,11 @@ public class SquadPanelGameTests {
             ctx.assertTrue(h.getCarried().isEmpty() && ItemStack.isSameItemSameComponents(firstHead, at(h, 0))
                     && h.quickMoveStack(p, 0).isEmpty(), "AC-TPL-9 cannot take heads");
             h = tap(ctx, p, SquadPanel.NEXT);
-            ctx.assertTrue(nm(at(h, 0)).equals("缺 士兵") && PanelFixtures.head(h, 0) == null, "AC-TPL-9 missing slots page");
+            ctx.assertTrue(nm(at(h, 0)).equals("缺 NULL 士兵") && PanelFixtures.head(h, 0) == null, "AC-TPL-9 missing slots page: " + nm(at(h, 0)));
             h = tap(ctx, p, SquadPanel.PREV);
             ctx.assertTrue(PanelFixtures.head(h, 0) != null, "AC-TPL-9 previous page");
             h = tap(ctx, p, SquadPanel.BACK6);
-            for (int n = 3; n <= Squad.NUMBERED; n++) sq(n).template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("满", java.util.List.of(Position.troop("soldier", 1))));
+            for (int n = 3; n <= Squad.NUMBERED; n++) sq(n).template = new Squad.Binding(p.getUUID(), new SquadTemplates.Template("满", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
             h.refresh();
             int newSlot = PanelFixtures.squadCellIndex(h, -2);
             ctx.assertTrue(at(h, newSlot).is(Items.GRAY_STAINED_GLASS_PANE) && lo(at(h, newSlot)).startsWith(StrikePanel.unavailable(SquadPanel.NO_NUMBER)), "AC-TPL-9 no free number");  // 守则 15（作者 11-17）：原因在第一行、与点击动作栏同一句

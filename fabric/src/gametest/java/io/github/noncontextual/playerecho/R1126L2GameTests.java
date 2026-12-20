@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.move.Navigator;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -65,7 +67,7 @@ public class R1126L2GameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (st[0] == 0) {
                 nameSeed(ctx, tag);
-                for (Vec3 a : at) spawn(ctx, a, 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (Vec3 a : at) spawn(ctx, a, 0f, TroopFixture.SOLDIER, m.getUUID());
                 st[0] = 1;
                 return;
             }
@@ -237,7 +239,7 @@ public class R1126L2GameTests {
         GtFixtures.fillQuiet(ctx, 37, 1, 32, 43, 2, 38, Blocks.STONE.defaultBlockState());
         GtFixtures.fillQuiet(ctx, 38, 1, 33, 42, 2, 37, Blocks.WATER.defaultBlockState());
         Vec3 home = new Vec3(40.5, 20, 40.5);
-        spawn(ctx, home, 0f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, home, 0f, TroopFixture.SOLDIER, null);
         BlastDefenceGameTests.listen();
         ServerPlayer[] bot = {null};
         int[] phase = {0}, age = {0}, trial = {0}, falls = {0};

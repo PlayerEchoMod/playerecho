@@ -28,11 +28,14 @@ class ElytraFireworkRequestTest {
         Rig(){
             flight.listener((what,snapshot)->events.add(what));
             f.h.override("tier.glide",1);f.h.override("tier.firework",1);
-            f.s.self.onGround=false;f.s.self.gliding=true;f.s.self.pos=new Vec3(0,5,0);f.s.self.eye=new Vec3(0,6.62,0);f.s.self.pitch=0;
-            f.s.mace.wearingElytra=true;f.s.mace.chestHotbar=-1;f.s.mace.fireworks=f.s.mace.rocketStock=64;
+            f.s.self.onGround=false;f.s.self.gliding=true;at(1,0);f.s.self.pitch=-60;
+            f.h.override("firework.afterLift",1);f.h.override("elytra.steepScale",1);f.h.override("dive.boost.use",1);
+            f.s.mace.wearingElytra=true;f.s.mace.chestHotbar=4;f.s.mace.fireworks=f.s.mace.rocketStock=64;
             var t=f.s.target();t.pos=new Vec3(50,0,0);t.eye=new Vec3(50,1.62,0);t.dist=50;
             flight.beginAirborne(c);
         }
+        void at(double y,double vy){f.s.self.pos=new Vec3(0,y,0);f.s.self.eye=new Vec3(0,y+1.62,0);f.s.self.vel=new Vec3(.5,vy,0);}
+        boolean chest(){return f.out.stream().anyMatch(i->i.get(Channel.MOUSE_R)==Button.CLICK&&new HotbarSlot(4).equals(i.get(Channel.HOTBAR)));}
         boolean click(){return f.out.stream().anyMatch(i->i.get(Channel.MOUSE_R)==Button.CLICK);}
         long tick(){long at=f.s.tick;f.out.clear();status=flight.tick(run,c,f.out::add);f.s.tick++;f.s.report.reset();return at;}
         long first(){for(int i=0;i<60;i++){long at=tick();if(click())return at;}throw new AssertionError("no first rocket request: "+events);}
@@ -46,57 +49,44 @@ class ElytraFireworkRequestTest {
     @Test void maceFireworksOffLeavesWindTakeoffButNotRocketTakeoff() {
         var f = new MaceSkillsTest();
         f.s.mace.wind = -1;
-        assertTrue(ElytraFlight.takeoffPossible(f.s, f.ctx));
+        assertTrue(ElytraFlight.takeoffStocked(f.s, f.ctx.habit));
         f.h.override("firework.mace", 0);
-        assertFalse(ElytraFlight.takeoffPossible(f.s, f.ctx));
+        assertFalse(ElytraFlight.takeoffStocked(f.s, f.ctx.habit));
         f.s.mace.wind = 6;
-        assertTrue(ElytraFlight.takeoffPossible(f.s, f.ctx));
+        assertTrue(ElytraFlight.takeoffStocked(f.s, f.ctx.habit));
         assertEquals(-1, ElytraFlight.flight(f.s, f.h));
     }
 
-    @Test void maceFireworksOffSkipsFlatDiagonalAndTwoStageClimbs() {
-        for (var variant : List.of(ElytraFlight.Variant.FLAT, ElytraFlight.Variant.DIAG, ElytraFlight.Variant.STEEP)) {
-            var r = new Rig();
-            if (variant != ElytraFlight.Variant.FLAT) {
-                r.f.h.override("tier.glide", 3); r.f.h.override("tier.firework", 3);
-                r.f.h.override("firework.afterLift", 1);
-                r.f.h.override("elytra.steepScale", variant == ElytraFlight.Variant.STEEP ? 1 : 0);
-                r.f.s.mace.chestHotbar = 4;
-                r.f.s.self.pitch = -85;
-                if (variant == ElytraFlight.Variant.STEEP) {
-                    var t = r.f.s.target();
-                    t.pos = new Vec3(6,0,0); t.eye = new Vec3(6,1.62,0); t.dist = Math.hypot(6,5);
-                }
-            }
-            r.flight.beginAirborne(r.c);
-            long firstRocket = r.first();
-            assertEquals(variant, r.flight.variant());
-            assertTrue(r.flight.fireworkRequest().pending(), r.events.toString());
-            r.f.h.override("firework.mace", 0);
-            r.flight.beginAirborne(r.c);
-            for (long i = 0; i <= firstRocket; i++) {
-                r.tick();
-                assertNoRocket(r);
-            }
-            assertEquals(ElytraFlight.Variant.NONE, r.flight.variant());
-            assertEquals("dive", r.flight.phase());
+    @Test void maceFireworksOffNeverClimbsOnRockets() {
+        var r = new Rig();
+        r.f.h.override("firework.mace", 0);
+        r.flight.beginAirborne(r.c);
+        for (int i = 0; i < 40; i++) {
+            r.tick();
+            assertNoRocket(r);
+            assertTrue(r.f.out.stream().anyMatch(x -> x.has(Channel.LOOK)));
         }
     }
 
-    @Test void maceFireworksOffKeepsRediveAndGlideGuidanceEvenDuringAnOlderBoost() {
-        var down = chained();
-        down.f.h.override("firework.mace", 0);
-        down.flight.beginRedive(down.c, down.f.s.tick); down.tick();
-        assertEquals("dive", down.flight.phase());
-        assertTrue(down.f.out.stream().anyMatch(i -> i.has(Channel.LOOK)));
-        assertNoRocket(down);
+    /** 烟花只用来赶路和起高的人：不换胸甲停住，不带着推进俯冲或换甲，够高了不再补 */
+    @Test void travelOnlyFireworksNeverStallDiveOrTopUp() {
+        var r = new Rig();
+        r.at(8, 1.4);
+        r.tick();
+        assertTrue(r.chest(), "the usual flight stops on the chestplate: " + r.events);
 
-        var glide = plannedBoost();
-        glide.f.h.override("firework.mace", 0);
-        glide.flight.beginFromGlide(glide.c); glide.tick();
-        assertEquals("dive", glide.flight.phase());
-        assertTrue(glide.f.out.stream().anyMatch(i -> i.has(Channel.LOOK)));
-        assertNoRocket(glide);
+        r = new Rig();
+        r.f.h.override("elytra.steepScale", 0); r.f.h.override("firework.afterLift", 0); r.f.h.override("dive.boost.use", 0);
+        r.flight.beginAirborne(r.c);
+        r.at(8, 1.4);
+        r.f.s.self.fireworkBoostLeft = 1;
+        for (int i = 0; i < 6; i++) { r.tick(); assertEquals("coast", r.flight.phase()); assertFalse(r.chest()); }
+        r.at(14, -.2);
+        r.tick();
+        assertEquals("coast", r.flight.phase(), "waits out the boost before diving");
+        r.f.s.self.fireworkBoostLeft = 0;
+        for (int i = 0; i < 40; i++) { r.at(14, -.2); r.tick(); assertNoRocket(r); }
+        assertEquals("dive", r.flight.phase());
     }
 
     @Test void deniedUseWithSuccessfulLookAndMoveRetriesWithoutDependingOnWholeRunDenials(){
@@ -128,68 +118,10 @@ class ElytraFireworkRequestTest {
         assertTrue(next,"normal successful sequence must eventually request the next rocket");
     }
     @Test void phaseExitAndNewBeginCannotKeepTheOldRequestOrLongMaxGate(){
-        var r=new Rig();r.first();var target=r.f.s.target();r.f.s.targets.clear();r.tick();assertEquals(ElytraFlight.Out.RECOVER,r.status);assertFalse(r.click());
+        var r=new Rig();r.first();var target=r.f.s.target();r.f.s.targets.clear();
+        r.tick();assertEquals(ElytraFlight.Out.RUNNING,r.status,"raising the head may lose him for a moment");
+        for(int i=0;i<30&&r.status==ElytraFlight.Out.RUNNING;i++)r.tick();assertEquals(ElytraFlight.Out.RECOVER,r.status);assertFalse(r.click());
         r.f.s.targets.add(target);r.flight.beginAirborne(r.c);r.first();assertTrue(r.click());
         r.flight.cancelFirework();r.flight.beginAirborne(r.c);r.first();assertTrue(r.click());
-    }
-
-    private static long boosts(Rig r){return r.events.stream().filter("boost"::equals).count();}
-    /** Find a geometry accepted by the actual planner, without forcing its private phase or verdict. */
-    private static Rig plannedBoost(){
-        for(int height:new int[]{12,20,30})for(int distance:new int[]{12,20,32})for(int pitch:new int[]{15,30,45}){
-            var r=new Rig();r.f.h.override("tier.glide",2);r.f.h.override("tier.firework",2);r.f.h.override("dive.boost.use",1);
-            r.f.s.self.pos=new Vec3(0,height,0);r.f.s.self.eye=new Vec3(0,height+1.62,0);r.f.s.self.vel=new Vec3(.8,-.2,0);
-            r.f.s.self.yaw=-90;r.f.s.self.pitch=pitch;r.f.s.self.fireworkBoostLeft=1;
-            var target=r.f.s.target();target.pos=new Vec3(distance,0,0);target.eye=new Vec3(distance,1.62,0);target.dist=Math.hypot(height,distance);
-            r.flight.beginFromGlide(r.c);r.tick();
-            if(r.click()&&boosts(r)==1&&r.flight.phase().equals("dive"))return r;
-        }
-        throw new AssertionError("no actual planned-dive geometry emitted the intentional added rocket while an older boost was active");
-    }
-    private static Rig chained(){
-        var r=new Rig();r.f.h.override("tier.glide",3);r.f.h.override("tier.firework",3);r.f.h.override("tier.armorSwap",3);r.f.h.override("dive.boost.use",0);
-        r.f.s.self.pos=new Vec3(0,12,0);r.f.s.self.eye=new Vec3(0,13.62,0);r.f.s.self.vel=new Vec3(.1,-.8,0);r.f.s.self.yaw=-90;r.f.s.self.pitch=79;
-        var target=r.f.s.target();target.pos=new Vec3(2,0,0);target.eye=new Vec3(2,1.62,0);target.dist=12;
-        r.flight.beginRedive(r.c,r.f.s.tick);r.tick();
-        assertTrue(r.events.contains("firework chain down"),"actual REDIVE must reach its tier-three steep chain request: "+r.events);
-        return r;
-    }
-    private static long chains(Rig r){return r.events.stream().filter("firework chain down"::equals).count();}
-    @Test void plannedExtraRocketKeepsItsIntentionalOldBoostPathButAPendingClickCannotSwallowGuidance(){
-        var r=plannedBoost();assertTrue(r.click());
-        r.tick();assertFalse(r.click(),"the old boost alone is not confirmation of the added pending rocket");
-        assertTrue(r.f.out.stream().anyMatch(i->i.has(Channel.LOOK)),"pending fire=false must fall through to actual planned guidance: "+r.events);
-        assertEquals("dive",r.flight.phase());
-    }
-    @Test void failedPlannedBoostReservationIsReturnedSoTheRealOneBoostBudgetCanRetry(){
-        var r=plannedBoost();long sent=r.f.s.tick-1;
-        for(int i=1;i<REPORT_WINDOW;i++){r.tick();assertEquals(1,boosts(r));}
-        assertEquals(sent+REPORT_WINDOW,r.tick());
-        assertEquals(2,boosts(r),"failed first click must not exhaust planned()'s one-boost quota: "+r.events);
-    }
-    @Test void consumedPlannedBoostKeepsItsBudgetSpentAndDoesNotEmitAnotherAddedRocket(){
-        var r=plannedBoost();r.f.s.report.consumed=ItemIds.ROCKET;r.f.s.mace.rocketStock=63;r.tick();
-        assertTrue(r.flight.firedFirework());
-        for(int i=0;i<8;i++){r.tick();assertEquals(1,boosts(r),"a confirmed added rocket must never refund its quota: "+r.events);}
-    }
-    @Test void failedChainDownReservationIsRestoredOnlyForTheCurrentSteepChain(){
-        var r=chained();long sent=r.f.s.tick-1;
-        for(int i=1;i<REPORT_WINDOW;i++){r.tick();assertEquals(1,chains(r));}
-        assertEquals(sent+REPORT_WINDOW,r.tick());assertEquals(2,chains(r),r.events.toString());
-    }
-    @Test void aCompletedChainKeepsItsReservationAndDoesNotFireAgainWhenTheBoostEnds(){
-        var r=chained();r.f.s.report.consumed=ItemIds.ROCKET;r.f.s.mace.rocketStock=63;r.f.s.self.fireworkBoostLeft=1;r.tick();
-        for(int i=0;i<5;i++){r.tick();assertEquals(1,chains(r));}
-        r.f.s.self.fireworkBoostLeft=0;for(int i=0;i<5;i++){r.tick();assertEquals(1,chains(r));}
-    }
-    @Test void chainPendingRetiresAcrossActualSwapPhaseAndANewRediveGetsAFreshRequest(){
-        var r=chained();r.f.s.mace.chestHotbar=1;
-        r.f.s.target().pos=Vec3.ZERO;r.f.s.target().eye=new Vec3(0,1.62,0);r.f.s.target().dist=4.5;
-        r.f.s.self.pos=new Vec3(0,4.5,0);r.f.s.self.eye=new Vec3(0,6.12,0);r.f.s.self.vel=new Vec3(0,-1.6,0);
-        r.tick();assertEquals("swap",r.flight.phase(),r.events.toString());
-        r.f.s.self.pos=new Vec3(0,12,0);r.f.s.self.eye=new Vec3(0,13.62,0);r.f.s.self.vel=new Vec3(.1,-.8,0);
-        r.f.s.target().pos=new Vec3(2,0,0);r.f.s.target().eye=new Vec3(2,1.62,0);r.f.s.target().dist=12;r.f.s.mace.chestHotbar=-1;
-        for(int i=0;i<10;i++){r.tick();assertEquals(1,chains(r),"expired old chain cannot revive after SWAP: "+r.events);}
-        r.flight.beginRedive(r.c,r.f.s.tick);r.tick();assertEquals(2,chains(r),"new REDIVE must clear the old MAX/pending gate: "+r.events);
     }
 }

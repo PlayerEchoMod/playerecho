@@ -1,9 +1,10 @@
 package io.github.noncontextual.playerecho.ui;
 
-import io.github.noncontextual.playerecho.army.ArmyGates;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
@@ -78,7 +79,7 @@ public final class UxOps {
 
     // ---------------- 演示 ----------------
 
-    /** 演示场景（AI 助手代定）：目标自己、圆形 1 门 1 层、士兵 6 将军 1 指挥官 0、不带重锤手、难度 1、不改地形 */
+    /** 演示场景（AI 助手代定）：目标自己、圆形 1 门 1 层、士兵 6 将军 1 指挥官 0、不带重锤手、难度新兵、不改地形 */
     public static final int DEMO_UNITS = 7;
     static void clearRuntime() { demoBy = null; demoJob = null; demoDeployBy = -1; }
 
@@ -94,9 +95,9 @@ public final class UxOps {
         s.gates = 1;
         s.layers = 1;
         s.placement = StrikeSettings.Placement.SURFACE;
-        s.setCount(NullArmy.Rank.SOLDIER, 6);
-        s.setCount(NullArmy.Rank.GENERAL, 1);
-        s.setCount(NullArmy.Rank.COMMANDER, 0);
+        s.setCount(StagedBots.troopBot(LeaderArmy.ROOT_KEYED, "soldier"), 6);
+        s.setCount(StagedBots.troopBot(LeaderArmy.ROOT_KEYED, "general"), 1);
+        s.setCount(StagedBots.troopBot(LeaderArmy.ROOT_KEYED, "commander"), 0);
         s.clamp();
         return s;
     }
@@ -104,7 +105,7 @@ public final class UxOps {
     /** 拒绝的原因；可以演示返回 null（不改任何设置） */
     static String demoBlocked() {
         if (MsptGuard.throttled()) return "服务器卡（MSPT 保护已暂停生成），先不演示";
-        if (NullArmy.regularRoom() < DEMO_UNITS) return "NULL 上限余量不足 " + DEMO_UNITS + " 名（上限 " + UnitCap.get() + "，在场 " + NullArmy.count() + "）";
+        if (BotSpawning.regularRoom() < DEMO_UNITS) return "NULL 上限余量不足 " + DEMO_UNITS + " 名（上限 " + UnitCap.get() + "，在场 " + NullArmy.count() + "）";
         if (NullStrike.job != null) return "门已开着，先关门";
         return null;
     }
@@ -134,7 +135,7 @@ public final class UxOps {
         demoDeployBy = p.level().getServer().getTickCount() + 400;
         p.displayClientMessage(Component.literal("[PlayerEcho] 演示结束后点这里恢复原设置：").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal("[恢复]").withStyle(st -> st.withColor(ChatFormatting.AQUA).withClickEvent(new ClickEvent.RunCommand(RESTORE_CMD)))), false);
-        return "演示：" + open + "；" + staged + "；生成好就出兵（难度 1、不改地形）";
+        return "演示：" + open + "；" + staged + "；生成好就出兵（难度：新兵、不改地形）";
     }
 
     static String demoRestore(ServerPlayer p) {

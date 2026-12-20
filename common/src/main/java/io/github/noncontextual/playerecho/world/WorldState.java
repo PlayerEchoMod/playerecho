@@ -47,6 +47,8 @@ public final class WorldState {
         void recover(MinecraftServer server);
         void beforeClose();
         void afterClose();
+        /** 旧形状的编制原地换成现行形状（手动迁移旧版配置用），返回跳过的项数；不是旧形状返回 -1 */
+        int upgradeLegacyGeneration(JsonObject settings);
     }
     private static MinecraftServer server;
 
@@ -54,7 +56,18 @@ public final class WorldState {
         return server;
     }
     /** 每名兵一次的高频事件只标脏，按 tick 合并写（SaveCoalescer） */
-    static final SaveCoalescer DIRTY = new SaveCoalescer(WorldState::save);
+    static final SaveCoalescer DIRTY = new SaveCoalescer(WorldState::saveBehind);
+    /** saveSoon 要求的：这一 tick 末尾就写，不等 SaveCoalescer.FLUSH_EVERY */
+    private static boolean soon;
+    /** 后台写盘。issued 按发起次序递增；写盘拿着 WRITE，比已写的旧就不写 */
+    private static final Object WRITE = new Object();
+    private static long issued, written;
+    private static volatile boolean writing, failed;
+    private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "playerecho-world-save");
+        t.setDaemon(true);
+        return t;
+    });
 
     private WorldState() {}
 
@@ -68,7 +81,16 @@ public final class WorldState {
     }
 
     public static void tick(MinecraftServer server) {
-        DIRTY.tick(server.getTickCount());
+        if (failed) {
+            failed = false;
+            DIRTY.mark();
+        }
+        if (writing) return;
+        if (!soon) DIRTY.tick(server.getTickCount());
+        else {
+            soon = false;
+            DIRTY.flush(server.getTickCount());
+        }
     }
 
     private static void load(MinecraftServer s) {
@@ -81,13 +103,16 @@ public final class WorldState {
         epoch++;
         Path dir = s.getWorldPath(LevelResource.ROOT);
         file = dir.resolve(FILE);
+        Migration.worldOpened(dir);
         try {
             root = read(dir);
+            migrate(file, root, Migration.version(root), Migration.world(root));
             epoch++;
             writable = true;
             try {
-                scope = new ConfigurationScope(Platform.I.configDir()
-                        .resolve("playerecho/config-scope.json"),root);
+                Path shared = Platform.I.configDir().resolve("playerecho/config-scope.json");
+                migrateShared(shared);
+                scope = new ConfigurationScope(shared, root);
             } catch(IOException invalidShared) {
                 ModLog.dataFailure("config-scope.json", invalidShared);
             }
@@ -108,11 +133,32 @@ public final class WorldState {
         if (Files.notExists(path)) {
             JsonObject document = new JsonObject();
             document.addProperty(SaveSchema.VERSION_KEY, SaveSchema.VERSION);
+            document.addProperty(Migration.KEY, Migration.CURRENT);
             return document;
         }
         JsonObject document = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), JsonObject.class);
         SaveSchema.requireVersion(document, SaveSchema.VERSION_KEY);
         return document;
+    }
+
+    /** 迁移改了文档：先把旧文件留成 <文件>.v<旧版本>.bak（已有不覆盖，重跑不丢最早的备份），再整份写回 */
+    static void migrate(Path path, JsonObject migrated, int from, boolean changed) throws IOException {
+        migrate(path, migrated, from, changed, GSON);
+    }
+
+    private static void migrate(Path path, JsonObject migrated, int from, boolean changed, Gson gson) throws IOException {
+        if (!changed) return;
+        if (Files.exists(path)) {
+            Path backup = path.resolveSibling(path.getFileName() + ".v" + from + ".bak");
+            if (Files.notExists(backup)) Files.copy(path, backup);
+        }
+        JsonFiles.writeAtomic(path, gson.toJson(migrated));
+    }
+
+    private static void migrateShared(Path path) throws IOException {
+        if (Files.notExists(path)) return;
+        JsonObject document = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), JsonObject.class);
+        if (document != null) migrate(path, document, Migration.version(document), Migration.shared(document), new GsonBuilder().setPrettyPrinting().serializeNulls().create());
     }
 
     /** 开发者面板手动触发：将旧版配置/存档（fakesoldiers.json、format:1 config-scope.json、旧 kit 与凋零炮参数）迁移至新版并热重载。 */
@@ -123,9 +169,12 @@ public final class WorldState {
         Path sharedPath = configDir.resolve("config-scope.json");
         Path playersDir = configDir.resolve("players");
         try {
-            var report = LegacyConfigMigration.migrateAll(worldDir, sharedPath, playersDir, players, actor);
+            var report = LegacyConfigMigration.migrateAll(worldDir, sharedPath, playersDir, players, actor,
+                    participants::upgradeLegacyGeneration);
             if (!report.changed() && writable && scope != null) return "未发现可迁移的旧版配置";
             JsonObject next = read(worldDir);
+            migrate(worldDir.resolve(FILE), next, Migration.version(next), Migration.world(next));
+            migrateShared(sharedPath);
             ConfigurationScope nextScope = new ConfigurationScope(sharedPath, next);
             root = next;
             scope = nextScope;
@@ -166,13 +215,63 @@ public final class WorldState {
         DIRTY.mark();
     }
 
+    /** 高频写盘（门的方块记录、补给记录）：改动并进这一 tick 末尾的一次后台写盘。返回 false = 存档不可写 */
+    public static boolean saveSoon() {
+        if (file == null || !writable) return false;
+        markDirty();
+        soon = true;
+        return true;
+    }
+
+    /** 服务端线程只复制文档，转文字与写盘在 WRITER；写失败下一 tick 重新标脏 */
+    private static boolean saveBehind() {
+        invalidateDocumentViews();
+        if (file == null || !writable) return false;
+        participants.store(root);
+        java.util.function.Supplier<String> text;
+        try {
+            if (scope != null) text = scope.deferred(root);
+            else {
+                JsonObject copy = root.deepCopy();
+                text = () -> GSON.toJson(copy);
+            }
+        } catch (IOException e) {
+            ModLog.LOG.error("写入共享配置失败", e);
+            return false;
+        }
+        Path target = file;
+        long order = ++issued;
+        writing = true;
+        WRITER.execute(() -> {
+            try {
+                String json = text.get();
+                synchronized (WRITE) {
+                    if (order > written) {
+                        JsonFiles.writeAtomic(target, json);
+                        written = order;
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                ModLog.LOG.error("写入 {} 失败", target, e);
+                failed = true;
+            } finally {
+                writing = false;
+            }
+        });
+        return true;
+    }
+
     public static boolean save() {
         invalidateDocumentViews();
         if (file == null || !writable) return false;
         participants.store(root);
         try {
-            if(scope!=null)scope.persist(root,file);
-            else JsonFiles.writeAtomic(file,GSON.toJson(root));
+            synchronized (WRITE) {
+                if(scope!=null)scope.persist(root,file);
+                else JsonFiles.writeAtomic(file,GSON.toJson(root));
+                written = ++issued;
+            }
+            soon = false;
             DIRTY.saved();
             return true;
         } catch (IOException e) {
@@ -210,7 +309,16 @@ public final class WorldState {
     }
 
     public static String configurationScope() {
-        return scope!=null && scope.shared() ? "存档共享" : "存档隔离";
+        return scopeLabel(scope!=null && scope.shared());
+    }
+
+    /** 没选过模式的实例用的那一种（ConfigurationScope.DEFAULT_SHARED） */
+    public static String defaultConfigurationScope() {
+        return scopeLabel(ConfigurationScope.DEFAULT_SHARED);
+    }
+
+    private static String scopeLabel(boolean shared) {
+        return shared ? "存档共享" : "存档隔离";
     }
 
     public static String toggleConfigurationScope() {
@@ -229,7 +337,8 @@ public final class WorldState {
 
     /** 停服前（STOPPING），RuntimeState 按登记顺序调（AG1128 R6 S-T1） */
     public static void runtimeStopping(net.minecraft.server.MinecraftServer s) {
-        DIRTY.flush(s.getTickCount());
+        if (DIRTY.dirty() || writing || failed) save();
+        failed = false;
     }
 
     /** 停服后（STOPPED），RuntimeState 按登记顺序调（AG1128 R6 S-T1） */

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.LeaderChoices;
@@ -41,7 +43,7 @@ public class OrbitalAppearanceGameTests {
             var server=ctx.getLevel().getServer();
             if(!staged[0]) {
                 if(tick<3)return false;
-                NullStrike.settings(player).setCount(NullArmy.Rank.SOLDIER, 1);
+                NullStrike.settings(player).setCount(TroopFixture.SOLDIER.bot, 1);
                 ctx.assertTrue(GenerationDraft.stage(player).startsWith("已生成 1 名"),"binding fixture needs one real staged soldier");
                 staged[0]=true;return false;
             }

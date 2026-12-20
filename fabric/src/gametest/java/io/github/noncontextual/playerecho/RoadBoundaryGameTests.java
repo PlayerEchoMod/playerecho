@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.move.BridgeQueue;
 import io.github.noncontextual.playerecho.move.LeaderStands;
@@ -42,7 +45,7 @@ public class RoadBoundaryGameTests {
         Vec3[] stoppedAt={null};UUID observer=new UUID(0,110308);
         ctx.failIfEver(()->{
             var master=server.getPlayerList().getPlayerByName(name);if(master==null)return;
-            if(!spawned[0]){spawn(ctx,new Vec3(22.5,9,40.5),270,NullArmy.Rank.SOLDIER,master.getUUID());spawned[0]=true;return;}
+            if(!spawned[0]){spawn(ctx,new Vec3(22.5,9,40.5),270,TroopFixture.SOLDIER,master.getUUID());spawned[0]=true;return;}
             if(actor[0]==null){
                 var us=units(ctx);if(us.isEmpty())return;var p=us.getFirst();actor[0]=p.getUUID();
                 var h=habits(p);h.override("bridge.link",0);h.override("bridge.widen",1);h.override("bridge.extra",0);
@@ -83,7 +86,7 @@ public class RoadBoundaryGameTests {
             ctx.assertTrue(p.getInventory().countItem(Items.COBBLESTONE)==64,"interrupted optional work must not consume material");
             ctx.assertTrue(ctx.getLevel().getBlockState(site[0]).isAir(),"interrupted work must not place at the old site");
             if(elapsed>=3){
-                ctx.assertTrue(nav.roadDebug().startsWith("work=null "),"interrupted road work must be canceled: "+nav.roadDebug()+" formation="+NullArmy.formation+" cell="+u.standCell+" dest="+(u.order()==null?null:u.order().dest())+" stats="+LeaderStands.stats(master.getUUID()));
+                ctx.assertTrue(nav.roadDebug().startsWith("work=null "),"interrupted road work must be canceled: "+nav.roadDebug()+" formation="+NullArmy.formation+" cell="+u.holdSpot.standCell+" dest="+(u.order()==null?null:u.order().dest())+" stats="+LeaderStands.stats(master.getUUID()));
                 // At tick three, the original ten-tick claim has not expired by itself.
                 ctx.assertTrue(!BridgeQueue.stillBlocking(oldWorld[0],claim[0],now),"cancel must release the old claim before TTL expiry");
             }
@@ -91,7 +94,7 @@ public class RoadBoundaryGameTests {
             if(change==Change.WORLD)ctx.assertTrue(p.level()!=ctx.getLevel(),"worker must remain in the destination dimension during observation");
             if(elapsed>=24){
                 log("AC-ROAD-BOUNDARY %s canceled within 3 ticks; no stale block, material consumption or claim",change);
-                NullArmy.dismissWhere(server,q->q.getUUID().equals(actor[0]));CritFixGameTests.kill(ctx,name);finish(ctx);
+                Dismissal.dismissWhere(server,q->q.getUUID().equals(actor[0]));CritFixGameTests.kill(ctx,name);finish(ctx);
             }
         });
     }

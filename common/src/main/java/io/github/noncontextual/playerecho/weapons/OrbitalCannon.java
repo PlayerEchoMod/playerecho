@@ -1,12 +1,12 @@
 package io.github.noncontextual.playerecho.weapons;
 
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
+import io.github.noncontextual.playerecho.brain.mt.MtWorld;
 
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.data.JsonReq;
 import com.google.gson.JsonObject;
 
-import io.github.noncontextual.playerecho.platform.Hooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -160,13 +160,22 @@ public final class OrbitalCannon {
 
     public static void use(ServerPlayer player, ItemStack rod, java.util.function.BiConsumer<ServerPlayer, String> notice) {
         appearance(rod);
-        if (!(player.pick(RANGE, 0, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+        BlockPos aimed = aimedBlock(player, player.getEyePosition(0), player.getViewVector(0), RANGE);
+        if (aimed == null) {
             notice.accept(player, AIM_HINT);
             return;
         }
-        Strike s = launch(player.level(), player, hit.getBlockPos(), mode(rod));
+        Strike s = launch(player.level(), player, aimed, mode(rod));
         consume(player, rod);
-        ModLog.LOG.info("[orbital-cannon] {} fired {} at {}", player.getName().getString(), s.mode, hit.getBlockPos());
+        ModLog.LOG.info("[orbital-cannon] {} fired {} at {}", player.getName().getString(), s.mode, aimed);
+    }
+
+    /** 钓竿打到的方块（同 Entity.pick 不含流体）：从 eye 沿 dir 射 range 格，没打到方块为 null。真人与 Bot（CannonRods）同一条（C21） */
+    public static BlockPos aimedBlock(net.minecraft.world.entity.Entity shooter, net.minecraft.world.phys.Vec3 eye, net.minecraft.world.phys.Vec3 dir, double range) {
+        if (dir.lengthSqr() < 1.0E-8) return null;
+        BlockHitResult hit = MtWorld.raycast(shooter.level(), new net.minecraft.world.level.ClipContext(eye, eye.add(dir.normalize().scale(range)),
+                net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, shooter));
+        return hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
     }
 
     /** §1：一次性，非创造模式成功发射后损坏（狼炮共用） */

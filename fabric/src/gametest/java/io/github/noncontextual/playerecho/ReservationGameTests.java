@@ -1,8 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.move.BridgeQueue;
-import io.github.noncontextual.playerecho.brain.control.route.ReservationShadow;
 import io.github.noncontextual.playerecho.brain.control.route.RouteScorer;
 import io.github.noncontextual.playerecho.brain.core.GlobalRng;
 import io.github.noncontextual.playerecho.brain.core.Rng;
@@ -90,7 +91,7 @@ public class ReservationGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(salted(("resv_abreast" + w).hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(23.5 + 2 * (k % 3), 21, 37.5 + 2 * (k / 3)), 270f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(23.5 + 2 * (k % 3), 21, 37.5 + 2 * (k / 3)), 270f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -178,7 +179,7 @@ public class ReservationGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(salted((pit ? "resv_crowd_pit" : "resv_crowd_gap").hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(14.5 + 2 * (k % 5), 21, 22.5 + 2 * (k / 5)), 270f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(14.5 + 2 * (k % 5), 21, 22.5 + 2 * (k / 5)), 270f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -195,7 +196,6 @@ public class ReservationGameTests {
                     }
                     kitted[0] = true;
                 }
-                ReservationShadow.reset();
                 t0[0] = ctx.getTick();
             }
             long t = ctx.getTick() - t0[0];
@@ -203,12 +203,12 @@ public class ReservationGameTests {
                 Vec3 r = ctx.relativeVec(q.position());
                 if (r.x >= 35 && q.onGround() && Math.abs(r.y - 21) < 0.6) arrivedAt.putIfAbsent(q.getUUID(), t);
             }
-            if (t % 100 == 0) log("%s t=%d arrived=%d plain[%s] waited[%s]", tag, t, arrivedAt.size(), ReservationShadow.PLAIN.summary(), ReservationShadow.WAITED.summary());
+            if (t % 100 == 0) log("%s t=%d arrived=%d", tag, t, arrivedAt.size());
             if (t < span) return;
             List<Long> at = new ArrayList<>(arrivedAt.values());
             Collections.sort(at);
-            log("%s end t=%d arrived %d/%d (p50=%d p90=%d) plain[%s] waited[%s]", tag, t, at.size(), n, at.isEmpty() ? -1 : at.get(at.size() / 2),
-                    at.size() < 36 ? -1 : at.get(35), ReservationShadow.PLAIN.summary(), ReservationShadow.WAITED.summary());
+            log("%s end t=%d arrived %d/%d (p50=%d p90=%d)", tag, t, at.size(), n, at.isEmpty() ? -1 : at.get(at.size() / 2),
+                    at.size() < 36 ? -1 : at.get(35));
             GtFixtures.killMaster(ctx, name);
             finish(ctx);
         });

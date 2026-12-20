@@ -2,7 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.input.BotInput;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -34,7 +34,7 @@ public class R1126HandGameTests {
         Husk[] foe = {null};
         Map<UUID, String> main = new HashMap<>();
         Map<UUID, Integer> totemMain = new HashMap<>(), offTotemAt = new HashMap<>();
-        UnitRank[] ranks = {NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER};
+        TroopFixture[] ranks = {TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER};
         LeaderOrderGameTests.army(ctx, 11261301, "gt_r1126_h1", ranks, (leader, tick) -> {
             var server = ctx.getLevel().getServer();
             List<BotUnit> us = NullArmy.soldiers();
@@ -85,7 +85,7 @@ public class R1126HandGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_r1126_h2_splash", structure = "fakesoldiers-gametest:arena_open", maxTicks = 800)
     public void r1126_h2_empty_hand_after_splash(GameTestHelper ctx) {
         int[] stage = {0}, mark = {0};
-        LeaderOrderGameTests.army(ctx, 11261302, "gt_r1126_h2s", new UnitRank[]{NullArmy.Rank.SOLDIER}, (leader, tick) -> {
+        LeaderOrderGameTests.army(ctx, 11261302, "gt_r1126_h2s", new TroopFixture[]{TroopFixture.SOLDIER}, (leader, tick) -> {
             var server = ctx.getLevel().getServer();
             BotUnit u = NullArmy.soldiers().get(0);
             ServerPlayer a = server.getPlayerList().getPlayer(u.id);
@@ -128,7 +128,7 @@ public class R1126HandGameTests {
         int[] stage = {0}, mark = {0}, run = {0}, worst = {0};
         String[] main = {null};
         Husk[] foe = {null};
-        LeaderOrderGameTests.army(ctx, 11261303, "gt_r1126_h2g", new UnitRank[]{NullArmy.Rank.GENERAL}, (leader, tick) -> {
+        LeaderOrderGameTests.army(ctx, 11261303, "gt_r1126_h2g", new TroopFixture[]{TroopFixture.GENERAL}, (leader, tick) -> {
             var server = ctx.getLevel().getServer();
             BotUnit u = NullArmy.soldiers().get(0);
             ServerPlayer a = server.getPlayerList().getPlayer(u.id);

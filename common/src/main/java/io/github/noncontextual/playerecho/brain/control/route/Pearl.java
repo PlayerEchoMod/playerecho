@@ -16,7 +16,7 @@ public final class Pearl implements Means {
 
     public boolean available(RouteContext c) {
         // 原版珍珠空中照扔，疾跑跳追击中不再被 onGround 挡掉（仅风弹跳需要落地）
-        return c.stock.n(Stock.Item.PEARL) > 0 && RouteParams.pearlSurvives(c.hp, damage(c));
+        return c.stock.n(Stock.Item.PEARL) > 0 && c.pearlAllowed() && RouteParams.pearlSurvives(c.hp, damage(c));
     }
 
     /** 这名兵的落地伤害（宿主按护甲算好填进 RouteContext.pearlDamage；没填按原版 5 HP） */

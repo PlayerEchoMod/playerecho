@@ -11,8 +11,8 @@ public final class GtArmies {
     public static boolean waitForBatch(net.minecraft.server.MinecraftServer server) {
         if (holdJoin) return true;
         if (!syncJoin) return false;
-        if (waiting == null) waiting = NullArmy.PENDING.entrySet().stream().anyMatch(e ->
-                BotProfiles.online(server, e.getKey()) == null && e.getValue().waited()[0] < NullArmy.SPAWN_TIMEOUT);
+        if (waiting == null) waiting = BotSpawning.PENDING.entrySet().stream().anyMatch(e ->
+                BotProfiles.online(server, e.getKey()) == null && e.getValue().waited()[0] < BotSpawning.SPAWN_TIMEOUT);
         return waiting;
     }
 

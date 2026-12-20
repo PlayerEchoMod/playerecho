@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.world.BlockPreference;
 
 import io.github.noncontextual.playerecho.world.ConfigProjection;
@@ -74,24 +76,16 @@ class BlockPreferenceTest {
      * P-83 军衔默认搬进座位（player_layer_1213 §4 第 2 条）：搬前 = faction_kits.json blockPreference.ranks {general: obsidian}，只认 NULL 阵营的兵种键；
      * 搬后每个阵营每个兵种（含人物、外援按 forPerson 落到的兵种）的座位 pathBlock 解析结果与搬前相同
      */
-    @Test void seatDefaultsMatchTheOldRankTable() {
-        java.util.function.Function<io.github.noncontextual.playerecho.unit.UnitRank, BlockPreference> before =
-                r -> "null".equals(r.faction) && "general".equals(r.key) ? BlockPreference.OBSIDIAN : null;
-        var ranks = new java.util.ArrayList<io.github.noncontextual.playerecho.unit.UnitRank>();
-        var reg = io.github.noncontextual.playerecho.brain.data.ContentRegistry.get();
-        for (String faction : reg.factionIds()) {
-            ranks.addAll(java.util.List.of(io.github.noncontextual.playerecho.army.NullArmy.Rank.roster(faction)));
-            for (var person : io.github.noncontextual.playerecho.army.SquadPersons.of(faction))
-                ranks.add(io.github.noncontextual.playerecho.army.NullArmy.Rank.execution(faction, person.spec().placement()));
-        }
-        for (var spec : io.github.noncontextual.playerecho.army.Auxiliaries.choices())
-            ranks.add(io.github.noncontextual.playerecho.army.NullArmy.Rank.execution(io.github.noncontextual.playerecho.brain.data.ContentRegistry.NULL, spec.placement()));
+    @Test void styleDefaultsMatchTheOldRankTable() {
+        // ontology §1.3：搬后 pathBlock 写在打法上；只有 NULL 将军（两位领袖的）的打法是黑曜石，其余 Bot（含人物、外援）没有默认
         int generals = 0;
-        for (var r : ranks) {
-            assertEquals(before.apply(r), BlockPreference.byId(r.pathBlock), r.faction + "/" + r.key);
-            if (r.pathBlock != null) generals++;
+        for (var e : io.github.noncontextual.playerecho.army.PresetCatalog.bots().entrySet()) {
+            boolean general = e.getKey().startsWith("preset:troop:null_general.");
+            assertEquals(general ? BlockPreference.OBSIDIAN : null,
+                    BlockPreference.byId(io.github.noncontextual.playerecho.army.PresetCatalog.pathBlock(e.getValue().styleRef().id())), e.getKey());
+            if (general) generals++;
         }
-        assertTrue(generals > 0, "the NULL general keeps obsidian");
+        assertEquals(2, generals, "the NULL general keeps obsidian under both leaders");
     }
 
     @Test void portableProjectionMovesPreferenceWithoutMovingLiveMembersOrOrders() {

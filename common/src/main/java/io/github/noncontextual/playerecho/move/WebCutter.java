@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.move;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -45,12 +46,12 @@ final class WebCutter {
         this.fails = fails;
     }
 
-    /** 被网困住三选一 WebEscape 经 Navigator.webCut 调用：本 tick 在砍网 */
+    /** 被网困住时脱网的 WebEscape 经 Navigator.webCut 调用：本 tick 在砍网 */
     boolean webCut(ServerPlayer p) {
         if (!host.digAllowed(p)) return false;
         int now = p.level().getServer().getTickCount();
         if (webCutTick == now) return true;
-        return cut(p, new McBlockGrid(p, pos -> host.protectsBlock(p.level(), pos), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)), now);
+        return cut(p, new McBlockGrid(p, pos -> host.protectsBlock(p.level(), pos), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)), now);
     }
 
     boolean cut(ServerPlayer p, McBlockGrid g, int now) {
@@ -64,10 +65,7 @@ final class WebCutter {
         }
         var f = fails.get();
         var kind = io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.WEB_CUT;
-        int half = Math.max(io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PLACE, ticks);
-        // backoff_audit_1207 §6.3 H4
-        if (f != null && f.strikes(kind, web.asLong()) > 0 && !f.worth(kind, web.asLong(), Unstick.premise(p), now, half,
-                io.github.noncontextual.playerecho.brain.core.AtomFailMemory.cost(p.getHealth() / Math.max(1f, p.getMaxHealth())))) return false;
+        if (backedOff(p, web, ticks, now)) return false;
         // 超时按单张网计：换一张网重新计时，上限 = 这张网预计破坏 tick × 2 + 10（原来整段连砍共用 webCutTicks 20，头脚两张 9 + 13 tick 就超、
         // 进入 100 tick 休息，随后头顶落网不砍，S31-WEB 11-04）
         // 同一格又落了一张新网（上一张砍掉、这一段被困是新的一段：webCutTick 不是上一 tick）也重新计时。原来只按格子比，旧计时留到下一次被困，
@@ -93,6 +91,22 @@ final class WebCutter {
         return true;
     }
 
+    /** backoff_audit_1207 §6.3 H4：这张网砍超时过、还在动态退避里 */
+    private boolean backedOff(ServerPlayer p, BlockPos web, int ticks, int now) {
+        var f = fails.get();
+        var kind = io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.WEB_CUT;
+        int half = Math.max(io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PLACE, ticks);
+        return f != null && f.strikes(kind, web.asLong()) > 0 && !f.worth(kind, web.asLong(), Unstick.premise(p), now, half,
+                io.github.noncontextual.playerecho.brain.core.AtomFailMemory.cost(p.getHealth() / Math.max(1f, p.getMaxHealth())));
+    }
+
+    /** WebEscape 的 CUT 前提（WebEscapeValue）：webCut 此刻会不会动手砍（改地形开着、不在 WEB_CUT 退避里）；ticks = 预计砍这张的 tick */
+    boolean cuttable(ServerPlayer p, int ticks) {
+        if (!host.digAllowed(p)) return false;
+        BlockPos web = WebProbe.cutCell(p, null);
+        return web != null && !backedOff(p, web, ticks, p.level().getServer().getTickCount());
+    }
+
     boolean clearAbsent(int now) {
         if (webCutTick == now) return false;
         webCutSince = Integer.MIN_VALUE;
@@ -106,7 +120,7 @@ final class WebCutter {
         boolean ready = MiningInput.selectTool(p, state, now) >= 0;
         BotInput.proposeFace(p, "webCutter", Vec3.atCenterOf(at));
         // 更快的工具（剪刀）正在从背包取上来（E1）：这一 tick 只对准
-        if (ready && !BotInput.attackLocked(p) && BotInput.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(at)) {
+        if (ready && !BotInput.attackLocked(p) && Sight.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(at)) {
             BotInput.proposeHoldAttack(p, "webCutter");
             return true;
         }

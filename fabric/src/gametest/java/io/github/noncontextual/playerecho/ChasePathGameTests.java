@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -158,7 +160,7 @@ public class ChasePathGameTests {
             if (e.position().distanceToSqr(a) > 1e-4) e.snapTo(a);
             if (!spawned[0]) {
                 tough(e);
-                spawn(ctx, new Vec3(18.5, 1, cz + 0.5), -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, new Vec3(18.5, 1, cz + 0.5), -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }
@@ -230,7 +232,7 @@ public class ChasePathGameTests {
             if (e == null) return;
             if (!spawned[0]) {
                 tough(e);
-                spawn(ctx, botAt, -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, botAt, -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }
@@ -260,7 +262,7 @@ public class ChasePathGameTests {
             if (t % 40 == 0) {
                 BotUnit u = NullArmy.unitOf(p);
                 log("AC-CHASE-PEARL-TRACE %s t%d at %s target %s seen %s path %s %s", kind, t, ctx.relativeVec(now), u.targeting.current(), u.targetSeen(),
-                        steps(u.nav()), u.nav().descendDebug(ctx.getLevel().getServer().getTickCount()));
+                        steps(u.nav()), u.nav().descendWish.descendDebug(ctx.getLevel().getServer().getTickCount()));
             }
             boolean reach = Crosshair.inReach(p, e, Range.MELEE_REACH) && p.hasLineOfSight(e);
             if (!reach && t < 800) return;
@@ -311,7 +313,7 @@ public class ChasePathGameTests {
             if (e.position().distanceToSqr(a) > 1e-4) e.snapTo(a);
             if (!spawned[0]) {
                 tough(e);
-                spawn(ctx, botAt, -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, botAt, -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }

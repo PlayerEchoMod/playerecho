@@ -9,7 +9,7 @@ import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** AC-SQUAD-UI-2：列表排序、模板入队规则与快捷选择集合。 */
 class SquadMenuTest {
     private static final UUID OWNER = UUID.fromString("00000000-0000-0000-0000-000000000123");
-    private static final UnitRank S = NullArmy.Rank.SOLDIER, G = NullArmy.Rank.GENERAL;
+    private static final TroopFixture S = TroopFixture.SOLDIER, G = TroopFixture.GENERAL;
 
     @AfterEach
     void clean() { LeaderArmy.clearAll(); OrderFixtures.reset(); }
@@ -37,16 +37,16 @@ class SquadMenuTest {
             assertEquals(place, LeaderArmy.placeAllowed("a"));
             assertEquals(dig || place, OrderFixtures.terrainAllowed("a"));
             assertTrue(LeaderArmy.digAllowed("other")); assertTrue(LeaderArmy.placeAllowed("other"));
-            var saved = army.json();
-            army.squadDig.clear(); army.squadPlace.clear(); army.read(saved);
+            var saved = army.file.json();
+            army.squadDig.clear(); army.squadPlace.clear(); army.file.read(saved);
             assertEquals(dig, army.digAllowed(3)); assertEquals(place, army.placeAllowed(3));
         }
         army.squadDig.remove(3);
         assertFalse(army.digAllowed(3), "clearing one override falls back to the legacy squad setting");
         assertTrue(army.placeAllowed(3), "clearing dig preserves the independent place override");
-        var bad = army.json();
+        var bad = army.file.json();
         bad.add(LeaderArmy.SQUAD_DIG, com.google.gson.JsonParser.parseString("{\"3\":true,\"4\":\"on\",\"" + Squad.COUNT + "\":true}"));
-        army.read(bad);
+        army.file.read(bad);
         assertEquals(java.util.Map.of(3, true), army.squadDig);
         assertEquals(java.util.Map.of(3, true), army.squadPlace);
     }
@@ -64,10 +64,10 @@ class SquadMenuTest {
     @Test
     void poolsThenTemplatesThenManualAndNoEmptyNumbers() {
         LeaderArmy a = LeaderArmy.nul();
-        a.squads[9].template = new Squad.Binding(OWNER, new SquadTemplates.Template("T9", java.util.List.of(Position.troop("soldier", 1))));
-        a.squads[2].template = new Squad.Binding(OWNER, new SquadTemplates.Template("T2", java.util.List.of(Position.troop("soldier", 1))));
+        a.squads[9].template = new Squad.Binding(OWNER, new SquadTemplates.Template("T9", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
+        a.squads[2].template = new Squad.Binding(OWNER, new SquadTemplates.Template("T2", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
         SquadTemplates.Roster r = new SquadTemplates.Roster();
-        r.add(7, S, java.util.UUID.randomUUID().toString(), seat(S)); r.add(1, G, java.util.UUID.randomUUID().toString(), seat(G));
+        r.add(7, S.bot, java.util.UUID.randomUUID().toString(), seat(S)); r.add(1, G.bot, java.util.UUID.randomUUID().toString(), seat(G));
         int auxiliary = Squad.auxiliaryPool("Wemmbu");
         a.members.put("wemmbu", auxiliary);
         assertEquals(List.of(28, 29, 30, 31, 32, 33, 36, 37, auxiliary, 2, 9, 1, 7), SquadPanel.list(a, r));
@@ -84,18 +84,18 @@ class SquadMenuTest {
         Squad slicee = a.squads[Squad.personPool("slicee")];
         assertNull(SquadPanel.moveReason(slicee, r, slicee()));
         assertEquals("不是它的未编队位置", SquadPanel.moveReason(slicee, r, seat(S)));
-        assertEquals("不是它的未编队位置", SquadPanel.moveReason(slicee, r, io.github.noncontextual.playerecho.army.SquadPersons.UNDERSCORE.placement()));
+        assertEquals("不是它的未编队位置", SquadPanel.moveReason(slicee, r, io.github.noncontextual.playerecho.army.SquadPersons.byId("underscore").spec().placement()));
     }
 
     @Test
     void templateMatchesKindsAndChecksCapacityIncludingPending() {
         LeaderArmy a = LeaderArmy.nul();
         Squad sq = a.squads[3];
-        sq.template = new Squad.Binding(OWNER, new SquadTemplates.Template("T", java.util.List.of(Position.troop("soldier", 1), Positions.named("slicee"))));
+        sq.template = new Squad.Binding(OWNER, new SquadTemplates.Template("T", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1), Positions.named("slicee"))));
         SquadTemplates.Roster r = new SquadTemplates.Roster();
         assertNull(SquadPanel.moveReason(sq, r, seat(S)));
         assertEquals("兵种不符", SquadPanel.moveReason(sq, r, seat(G)));
-        r.add(3, S, java.util.UUID.randomUUID().toString(), seat(S));
+        r.add(3, S.bot, java.util.UUID.randomUUID().toString(), seat(S));
         assertEquals("已满", SquadPanel.moveReason(sq, r, seat(S)));
         assertNull(SquadPanel.moveReason(sq, r, slicee()));
         assertEquals("人物位不符", SquadPanel.moveReason(sq, r, io.github.noncontextual.playerecho.unit.Placement.single("other")));
@@ -127,13 +127,13 @@ class SquadMenuTest {
         assertFalse(OrderFixtures.terrainAllowed("owned"));
         assertTrue(OrderFixtures.terrainAllowed("other"));
         assertTrue(OrderFixtures.terrainAllowed("map_bot"));
-        var saved = first.json();
+        var saved = first.file.json();
         first.terrain = true;
-        first.read(saved);
+        first.file.read(saved);
         assertFalse(first.terrain);
         assertFalse(OrderFixtures.terrainAllowed("owned"));
         saved.remove("terrain");
-        first.read(saved);
+        first.file.read(saved);
         assertTrue(first.terrain, "old saves keep terrain editing enabled");
     }
 
@@ -151,24 +151,24 @@ class SquadMenuTest {
         assertTrue(OrderFixtures.terrainAllowed("b"), "own setting on wins over a default of off");
         assertFalse(OrderFixtures.terrainAllowed("pooled"), "unassigned pools follow the default too");
         assertTrue(OrderFixtures.terrainAllowed("map_bot"), "a bot outside every army is unaffected");
-        var saved = army.json();
+        var saved = army.file.json();
         assertEquals(java.util.Set.of("3", "4"), saved.getAsJsonObject(LeaderArmy.SQUAD_TERRAIN).keySet(), "only squads with their own setting are written");
         army.squadTerrain.clear(); army.terrain = true;
-        army.read(saved);
+        army.file.read(saved);
         assertEquals(java.util.Map.of(3, false, 4, true), army.squadTerrain);
         assertFalse(army.terrain);
         army.squadTerrain.clear();
-        assertFalse(army.json().has(LeaderArmy.SQUAD_TERRAIN), "no own settings = no key");
+        assertFalse(army.file.json().has(LeaderArmy.SQUAD_TERRAIN), "no own settings = no key");
         army.members.clear(); army.squadTerrain.clear(); army.terrain = true;
     }
 
     /** 11-08 迁移：旧档只有全军开关 terrain = 没单独设的编队的默认，什么都不丢；坏项丢掉不连累别的项 */
     @Test void oldArmyTerrainFlagBecomesTheDefault() {
         LeaderArmy army = LeaderArmy.of("null");
-        var old = army.json();
+        var old = army.file.json();
         old.remove(LeaderArmy.SQUAD_TERRAIN);
         old.addProperty("terrain", false);
-        army.read(old);
+        army.file.read(old);
         assertFalse(army.terrain, "the old army flag is the default");
         assertTrue(army.squadTerrain.isEmpty(), "no squad has its own setting after migration");
         army.members.put("old", 7);
@@ -183,14 +183,14 @@ class SquadMenuTest {
         var army = LeaderArmy.nul();
         army.activeTargets.add("minecraft:cow");
         army.activeTargets.add("missing_mod:neutral");
-        var saved = army.json();
-        army.read(saved);
+        var saved = army.file.json();
+        army.file.read(saved);
         assertEquals(Set.of("minecraft:cow", "missing_mod:neutral"), army.activeTargets);
         saved.remove("activeTargets");
-        army.read(saved);
+        army.file.read(saved);
         assertTrue(army.activeTargets.isEmpty());
         saved.addProperty("activeTargets", "invalid");
-        army.read(saved);
+        army.file.read(saved);
         assertTrue(army.activeTargets.isEmpty());
     }
 
@@ -226,13 +226,13 @@ class SquadMenuTest {
         assertEquals("出 2 人：队员 2 名", PanelFixtures.text(SquadPanel.pearlLine(null, 0, 2)));
     }
 
-    private static io.github.noncontextual.playerecho.unit.Placement seat(io.github.noncontextual.playerecho.unit.UnitRank rank) {
-        var row = io.github.noncontextual.playerecho.unit.Position.troop(rank.key, 1);
-        var ref = io.github.noncontextual.playerecho.kits.FactionDefs.era(rank.faction, null).defaultBot(rank.key);
-        return io.github.noncontextual.playerecho.unit.Placement.of(row, ref, null, null, false);
+    private static io.github.noncontextual.playerecho.unit.Placement seat(io.github.noncontextual.playerecho.army.TroopFixture rank) {
+        var row = io.github.noncontextual.playerecho.unit.Position.bot(rank.bot, 1);
+        var ref = io.github.noncontextual.playerecho.army.TroopFixture.bot(io.github.noncontextual.playerecho.army.TroopFixture.era(rank.faction, null), rank.key);
+        return io.github.noncontextual.playerecho.army.Positions.placement(null, row, ref, null, false);
     }
 
     private static io.github.noncontextual.playerecho.unit.Placement slicee() {
-        return io.github.noncontextual.playerecho.army.SquadPersons.SLICEE.placement();
+        return io.github.noncontextual.playerecho.army.SquadPersons.byId("slicee").spec().placement();
     }
 }

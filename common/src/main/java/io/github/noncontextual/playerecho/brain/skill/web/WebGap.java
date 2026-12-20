@@ -5,12 +5,10 @@ import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.PlaceProbe;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.skill.Proficiency;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -45,7 +43,6 @@ public final class WebGap extends GapTechnique {
     static final double MOVING = 0.05;
     /** 线上找格：离我这么远（格） */
     static final double[] LINE = {2.5, 1.5};
-    private static final Range RANGE_ESCAPE = new Range(0, RANGE);
 
     private final PlaceProbe probe;
     private final TierTable tiers;
@@ -194,26 +191,6 @@ public final class WebGap extends GapTechnique {
     @Override
     public String moveItem(SkillContext c) {
         return placer.moveItem(c.snap);
-    }
-
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return RANGE_ESCAPE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     @Override

@@ -60,8 +60,8 @@ v3-cer2 动的是第一行（格 1 姿态、格 4 动作），与第五行不冲
 ## 3. 弹头
 
 - 原版 `WitherSkullEntity`，`setCharged(true)`（蓝色），首领为发射者（命中实体按「有主」）。威力、破坏抗性上限（能炸黑曜石 / 流体）、伤害、凋零效果、爆炸粒子 / 音效 / 发包、方块掉落全部原版。
-- 速度：原版蓝头颅阻力 0.73，每 tick v' = (v + a·v̂)·d。设初速 v = 0.8 格/tick、`accelerationPower` a = v(1−d)/d ≈ 0.296，速度恒定。从 +32 落地 40 tick（2 秒）；多轮最高层 +73，约 91 tick。
-- 不用 TNT 推进；每颗生在自己的点（调研 C1 / C2）。不加随机高度（R5），所以同层同时落地。
+- 速度：原版蓝头颅阻力 0.73，每 tick v' = (v + a·v̂)·d。设初速 v = 1.6 格/tick、`accelerationPower` a = v(1−d)/d ≈ 0.592，速度恒定。从 +32 落地 20 tick（1 秒），随机错开最多再加 8 tick；多轮最高层 +73，约 46–54 tick。
+- 不用 TNT 推进；每颗生在自己的点（调研 C1 / C2）。开火时随机散布（`scattered`，取代 R5）：颗数、覆盖范围同 §2 的图样，每颗的横向位置（半球是方向）重新均匀随机，再沿飞行方向往回错开 0–12 格，所以陆续落地、每次开火都不同。
 - 标有 `playerecho.cannon` 的弹头在命中时读取全服凋零炮设置。开启时沿用原版爆炸来源，关闭时使用 NONE。旧弹头的 `playerecho.cannon_keep` 标签忽略。
 - 炮弹对爆炸免疫（`Entity.isImmuneToExplosion`，mixin `CannonExplosionImmunityMixin`）：原版爆炸会给附近头颅 addVelocity，头颅又沿当前方向恒速加速，被推歪就一直平飞（11-07 验收多轮落点 157 格）。免疫只影响炮弹自己，别的实体照原版。
 - 原版：`ExplosiveProjectileEntity.damage` 恒返回 false（爆炸不偏转弹头）；发射者被移除或所在区块未加载时弹头自毁。

@@ -206,7 +206,7 @@ public final class ResolvedProfile implements HabitView {
      * 父路径不存在时抛 IllegalArgumentException
      */
     public void set(String path, double v) {
-        leafCache.clear();
+        forget();
         int dot = path.lastIndexOf('.');
         JsonElement parent = dot < 0 ? habits : habit(path.substring(0, dot));
         if (parent == null || !parent.isJsonObject()) throw new IllegalArgumentException("no habit parent: " + path);
@@ -226,13 +226,14 @@ public final class ResolvedProfile implements HabitView {
             value = new JsonPrimitive(value.getAsBoolean());
         else if (!(leaf instanceof JsonPrimitive p) || (value.isNumber() ? !p.isNumber() : !p.isString()))
             throw new IllegalArgumentException("not a " + (value.isNumber() ? "numeric" : "string") + " habit: " + path);
+        pinned.add(path);
         int dot = path.lastIndexOf('.');
         JsonElement parent = dot < 0 ? habits : habit(path.substring(0, dot));
         String last = path.substring(dot + 1);
         if (parent instanceof JsonArray array) array.set(Integer.parseInt(last), value);
         else if (parent.getAsJsonObject().get(last) instanceof JsonObject wrapper) wrapper.add("value", value);
         else parent.getAsJsonObject().add(last, value);
-        leafCache.clear();
+        forget();
         revision++;
     }
 
@@ -240,17 +241,76 @@ public final class ResolvedProfile implements HabitView {
      * habit(path) 的结果缓存（AC-PERF-2：每兵每 tick 几百次按路径查习惯，split + 逐段 JsonObject.get 占服务端线程约 1.5%）。
      * 习惯树在 withHabits 之后只经 override / set 改（它们清缓存）；habitTree() 给的是副本。
      */
-    private final Map<String, JsonElement> leafCache = new java.util.HashMap<>();
+    private JsonElement[] leaves = {};
+    /** 数值叶子解析好的值；NaN = 没解析过或不是数 */
+    private double[] nums = {};
+    /** 路径 → 编号，全部角色共用：每名兵只存数组，查一次编号就直接取数 */
+    private static final Map<String, Integer> IDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static int id(String path) {
+        Integer i = IDS.get(path);
+        return i != null ? i : IDS.computeIfAbsent(path, k -> NEXT.getAndIncrement());
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger NEXT = new java.util.concurrent.atomic.AtomicInteger();
+
+    private void forget() {
+        leaves = new JsonElement[0];
+        nums = new double[0];
+    }
+
+    /** 数值叶子；不是数为 NaN */
+    private double number(String path) {
+        int i = id(path);
+        double[] known = nums;
+        if (i < known.length && known[i] == known[i]) return known[i];
+        if (!(habit(path) instanceof JsonPrimitive p) || !p.isNumber()) return Double.NaN;
+        double v = p.getAsDouble();
+        if (i >= known.length) {
+            int from = known.length;
+            known = java.util.Arrays.copyOf(known, Math.max(i + 1, NEXT.get()) + 32);
+            java.util.Arrays.fill(known, from, known.length, Double.NaN);
+        }
+        known[i] = v;
+        nums = known;
+        return v;
+    }
+
     private static final JsonElement MISSING = new JsonPrimitive("<missing habit>");
 
     /** 点分路径取习惯叶子；数字段取数组下标；{value, …} 形态取 value */
     public JsonElement habit(String path) {
-        JsonElement e = leafCache.get(path);
-        if (e == null) leafCache.put(path, e = (e = lookup(path)) == null ? MISSING : e);
+        int i = id(path);
+        JsonElement[] known = leaves;
+        JsonElement e = i < known.length ? known[i] : null;
+        if (e == null) {
+            e = lookup(path);
+            if (e == null) e = MISSING;
+            if (i >= known.length) known = java.util.Arrays.copyOf(known, Math.max(i + 1, NEXT.get()) + 32);
+            known[i] = e;
+            leaves = known;
+        }
         return e == MISSING ? null : e;
     }
 
+    /** 调试覆盖写过的路径：完全体也照覆盖值 */
+    private final java.util.Set<String> pinned = new java.util.HashSet<>();
+
+    private boolean perfect() {
+        return number(tree("tier.perfect")) > 0 || Perfect.on(number(tree("tier.base")));
+    }
+
+    private static double number(JsonElement e) {
+        return e instanceof JsonPrimitive p && p.isNumber() ? p.getAsDouble() : 0;
+    }
+
     private JsonElement lookup(String path) {
+        Object neutral = Perfect.NEUTRAL.get(path);
+        if (neutral != null && !pinned.contains(path) && perfect() && !(Perfect.CANON.contains(path) && number(tree("mace.canon")) > 0)) return neutral instanceof Number n ? new JsonPrimitive(n) : new JsonPrimitive((String) neutral);
+        return tree(path);
+    }
+
+    private JsonElement tree(String path) {
         JsonElement cur = habits;
         for (String seg : path.split("\\.")) {
             if (cur == null) return null;
@@ -267,14 +327,14 @@ public final class ResolvedProfile implements HabitView {
 
     @Override
     public double num(String path, double fallback) {
-        JsonElement e = habit(path);
-        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsDouble() : fallback;
+        double v = number(path);
+        return v == v ? v : fallback;
     }
 
     @Override
     public double required(String path) {
-        JsonElement e = habit(path);
-        return e instanceof JsonPrimitive p && p.isNumber() ? p.getAsDouble() : HabitNumbers.builtInDefault(path);
+        double v = number(path);
+        return v == v ? v : HabitNumbers.builtInDefault(path);
     }
 
     @Override

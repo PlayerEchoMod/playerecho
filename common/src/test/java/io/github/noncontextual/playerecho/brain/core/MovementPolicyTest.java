@@ -3,8 +3,6 @@ package io.github.noncontextual.playerecho.brain.core;
 import io.github.noncontextual.playerecho.brain.core.MovementPolicy.CombatRole;
 import io.github.noncontextual.playerecho.brain.core.MovementPolicy.DisengageMode;
 import io.github.noncontextual.playerecho.brain.core.MovementPolicy.DistanceBand;
-import io.github.noncontextual.playerecho.brain.core.MovementPolicy.Layer;
-import io.github.noncontextual.playerecho.brain.core.MovementPolicy.MoveMethod;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
@@ -88,61 +86,6 @@ class MovementPolicyTest {
                 EnumSet.copyOf(java.util.Arrays.stream(DisengageMode.values()).filter(DisengageMode::clearsCrowd).toList()));
         assertEquals(EnumSet.of(DisengageMode.PEARL, DisengageMode.WIND_PEARL, DisengageMode.ELYTRA, DisengageMode.WEB),
                 EnumSet.copyOf(java.util.Arrays.stream(DisengageMode.values()).filter(DisengageMode::consumesItem).toList()));
-    }
-
-    /** 设计稿 §2.3 四层登记表逐层：改登记先改设计稿再改这里 */
-    @Test
-    void everyLayerHasItsDesignedMethods() {
-        Map<Layer, EnumSet<MoveMethod>> want = Map.of(
-                Layer.MICRO, EnumSet.of(MoveMethod.W_TAP, MoveMethod.S_TAP, MoveMethod.KEEP_RANGE, MoveMethod.STRAFE,
-                        MoveMethod.SHIELD_JUMP_CRIT, MoveMethod.BOW_KITE, MoveMethod.XBOW_HOP),
-                Layer.APPROACH, EnumSet.of(MoveMethod.SPRINT_CHASE, MoveMethod.WIND_JUMP, MoveMethod.PEARL_ENGAGE,
-                        MoveMethod.ELYTRA_DIVE, MoveMethod.RIPTIDE_ENGAGE, MoveMethod.SPEAR_LUNGE),
-                Layer.DISENGAGE, EnumSet.of(MoveMethod.WALK_RETREAT, MoveMethod.PEARL_DISENGAGE, MoveMethod.WIND_PEARL_DISENGAGE,
-                        MoveMethod.ELYTRA_DISENGAGE, MoveMethod.RIPTIDE_DISENGAGE, MoveMethod.WEB_DISENGAGE, MoveMethod.KNOCKBACK_DISENGAGE),
-                Layer.TRAVEL, EnumSet.of(MoveMethod.TRAVEL_WALK, MoveMethod.TRAVEL_PEARL, MoveMethod.TRAVEL_WIND,
-                        MoveMethod.TRAVEL_ELYTRA, MoveMethod.TRAVEL_BRIDGE, MoveMethod.TRAVEL_BUCKET));
-        assertEquals(EnumSet.allOf(Layer.class), EnumSet.copyOf(want.keySet()));
-        EnumSet<MoveMethod> seen = EnumSet.noneOf(MoveMethod.class);
-        for (var e : want.entrySet()) {
-            for (MoveMethod m : e.getValue()) assertEquals(e.getKey(), m.layer(), m.name());
-            seen.addAll(e.getValue());
-        }
-        assertEquals(EnumSet.allOf(MoveMethod.class), seen, "every method sits in exactly one layer");
-    }
-
-    /** 元数据完整：贴身 / 接近层绑距离带、拉开 / 赶路层不绑；拉开层逐项与 DisengageMode 一一对应且属性同源 */
-    @Test
-    void moveMethodMetadataIsComplete() {
-        EnumSet<DisengageMode> mapped = EnumSet.noneOf(DisengageMode.class);
-        for (MoveMethod m : MoveMethod.values()) {
-            assertNotNull(m.layer(), m.name());
-            switch (m.layer()) {
-                case MICRO, APPROACH -> {
-                    assertNotNull(m.role(), m.name());
-                    assertNull(m.disengageMode(), m.name());
-                }
-                case DISENGAGE -> {
-                    assertNull(m.role(), m.name());
-                    DisengageMode d = m.disengageMode();
-                    assertNotNull(d, m.name());
-                    assertTrue(mapped.add(d), "one method per family: " + d);
-                    assertEquals(d.clearsCrowd(), m.clearsCrowd(), m.name());
-                    assertEquals(d.consumesItem(), m.consumesItem(), m.name());
-                }
-                case TRAVEL -> {
-                    assertNull(m.role(), m.name());
-                    assertNull(m.disengageMode(), m.name());
-                }
-            }
-        }
-        assertEquals(EnumSet.allOf(DisengageMode.class), mapped);
-        assertEquals(CombatRole.MELEE, MoveMethod.SHIELD_JUMP_CRIT.role());
-        assertEquals(CombatRole.BOW, MoveMethod.BOW_KITE.role());
-        assertEquals(CombatRole.CROSSBOW, MoveMethod.XBOW_HOP.role());
-        assertFalse(MoveMethod.SHIELD_JUMP_CRIT.consumesItem() || MoveMethod.SHIELD_JUMP_CRIT.clearsCrowd());
-        assertEquals(EnumSet.of(MoveMethod.TRAVEL_PEARL, MoveMethod.TRAVEL_WIND, MoveMethod.TRAVEL_ELYTRA, MoveMethod.TRAVEL_BRIDGE),
-                EnumSet.copyOf(java.util.Arrays.stream(MoveMethod.values()).filter(m -> m.layer() == Layer.TRAVEL && m.consumesItem()).toList()));
     }
 
     @Test

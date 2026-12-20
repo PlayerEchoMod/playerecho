@@ -6,7 +6,6 @@ import io.github.noncontextual.playerecho.brain.core.Prof;
 import io.github.noncontextual.playerecho.brain.mt.ChunkView;
 import io.github.noncontextual.playerecho.brain.mt.Mt;
 import io.github.noncontextual.playerecho.brain.mt.MtAbort;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
@@ -50,7 +49,7 @@ public final class LandingProbe {
         double drift = Math.sqrt(v.x * v.x + v.z * v.z) * 10.2 + 1;
         var box = p.getBoundingBox();
         var column = new AABB(box.minX - drift, p.level().getMinY(), box.minZ - drift, box.maxX + drift, box.maxY + 1, box.maxZ + drift);
-        if (!p.level().getEntities(p, column, e -> e.canBeCollidedWith(p)).isEmpty()) return null;
+        if (!p.level().getEntityCollisions(p, column).isEmpty()) return null;
         ChunkView chunks = ChunkView.of(p.level());
         chunks.prefetchAround(p.getBlockX(), p.getBlockZ(), 1);
         return chunks;

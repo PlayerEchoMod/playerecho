@@ -13,7 +13,7 @@ import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
 /**
- * 仪式 v2 的宿主事实（ceremony_v2 实现 1、3、4）：按物品能力认手上类别（口径 = HotbarLayout.Cat / SnapshotBuilder.kind，弓 / 旗帜 / 号角 / 隐身喷溅药 另认），
+ * 仪式 v2 的宿主事实（ceremony_v2 实现 1、3、4）：按物品能力认手上类别（口径 = HotbarLayout.Cat / ItemFacts.kind，弓 / 旗帜 / 号角 / 隐身喷溅药 另认），
  * 填 Snapshot.CeremonyView（stance_v3 §4 仪态）。编队全默认、没有行动时只清空，不扫背包
  */
 public final class CeremonyItems {

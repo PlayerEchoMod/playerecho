@@ -31,7 +31,7 @@ public final class Brain implements IntentSink {
     Snapshot snap = new Snapshot();
     /** MT-0 每兵的带键缓冲区（perf_mt.md §3.2）；salt 由 BrainSystem.add 按 UUID 定 */
     final io.github.noncontextual.playerecho.brain.mt.MtBuffer mt = new io.github.noncontextual.playerecho.brain.mt.MtBuffer(0);
-    private Arbiter arbiter = new Arbiter();
+    Arbiter arbiter = new Arbiter();
     private SituationLayer situations = new SituationLayer();
     /** 需要层（brain_model §9）：门控关时只观察，结果只进快照与剖析统计 */
     private NeedLayer needs = new NeedLayer();
@@ -93,8 +93,8 @@ public final class Brain implements IntentSink {
     public static volatile java.util.function.BiConsumer<BrainHost, Brain> slotSitLog;
     /** GameTest 探针（AC-DRIFT-1）：每 tick 情境层用的回血线与习惯原值 */
     public static java.util.function.BiConsumer<Double, Double> healProbe;
-    private final List<SkillRun> runs = new ArrayList<>();
-    private final List<SkillContext> contexts = new ArrayList<>();
+    final List<SkillRun> runs = new ArrayList<>();
+    final List<SkillContext> contexts = new ArrayList<>();
     private final List<DraftMount> draftMounts = new ArrayList<>();
     private int aimMount = -1;
     /** 各技能的挂载门（null = 常开） */
@@ -117,24 +117,9 @@ public final class Brain implements IntentSink {
     /** 原子锁（brain_model §3、v2 §8）：背包事务 = 原子完成或 ≤ 2 tick；界面开着的头这么多 tick 承诺记 1 */
     static final int ATOM_LOCK = 2;
     private final List<Intent> intents = new ArrayList<>();
-    /** 统一前奏（hotbar_v2 §1 §2）：各挂载在做的取物（下标同 runs）；失败后这一 tick 之前不再取（同一挂载） */
-    private final java.util.Map<Integer, io.github.noncontextual.playerecho.brain.control.Fetch> fetches = new java.util.HashMap<>();
-    private final java.util.Map<Integer, Long> fetchRetryAt = new java.util.HashMap<>();
-    /** 同一挂载上一笔没做成的取物换到的快捷栏格：重试时先避开它（换一格放），还是只有它能放才再用它 */
-    private final java.util.Map<Integer, Integer> fetchAvoid = new java.util.HashMap<>();
-    /** 调试：各挂载在做的取物上一次打出的仲裁状态（只在状态变了时再打 [fetch]） */
-    private final java.util.Map<Integer, String> fetchSeen = new java.util.HashMap<>();
-    /** 调试（-Dplayerecho.debug）：统一前奏取物没做成时交出 (宿主, 「技能 选择器 来源->目标 结果」)，由宿主打 [fetch]；null = 关 */
-    public static volatile java.util.function.BiConsumer<BrainHost, String> fetchLog;
-    /** 同一挂载连续没做成 FETCH_FAILS 次后多久再试（tick；期间照常跑技能，技能按快捷栏没有处理）；不到这个次数下一 tick 就换格重试（hotbar_lru_1207 §2 #3） */
-    static final int FETCH_RETRY = io.github.noncontextual.playerecho.brain.control.Fetch.RETRY_TICKS, FETCH_FAILS = io.github.noncontextual.playerecho.brain.control.Fetch.RETRY_FAILS;
-    /** 同一挂载连续没做成的取物笔数 */
-    private final java.util.Map<Integer, Integer> fetchFails = new java.util.HashMap<>();
-    /** 快捷栏各格最近一次使用（hotbar_lru_1207 §3 a，取物换下哪格按它排） */
-    private final io.github.noncontextual.playerecho.brain.control.HotbarRecency recency = new io.github.noncontextual.playerecho.brain.control.HotbarRecency();
-    /** 预取（hotbar_lru_1207 §3 c）：在做的那一笔（没有为 null） */
-    private io.github.noncontextual.playerecho.brain.control.Fetch prefetch;
-    private final io.github.noncontextual.playerecho.brain.core.IntentOwner prefetchOwner = new io.github.noncontextual.playerecho.brain.core.IntentOwner() {
+    /** 提前把要用的物品换到快捷栏 */
+    public final BrainFetch fetching = new BrainFetch(this);
+    final io.github.noncontextual.playerecho.brain.core.IntentOwner prefetchOwner = new io.github.noncontextual.playerecho.brain.core.IntentOwner() {
         public io.github.noncontextual.playerecho.brain.core.Band band() {
             return io.github.noncontextual.playerecho.brain.core.Band.BASELINE;
         }
@@ -194,12 +179,12 @@ public final class Brain implements IntentSink {
         needs = new NeedLayer();
         drift = new StyleDrift();
         runs.clear();
-        fetches.clear();
-        fetchRetryAt.clear();
-        fetchFails.clear();
-        prefetch = null;
-        fetchAvoid.clear();
-        fetchSeen.clear();
+        fetching.fetches.clear();
+        fetching.fetchRetryAt.clear();
+        fetching.fetchFails.clear();
+        fetching.prefetch = null;
+        fetching.fetchAvoid.clear();
+        fetching.fetchSeen.clear();
         suspended.clear();
         screenTicks = 0;
         contexts.clear();
@@ -388,7 +373,7 @@ public final class Brain implements IntentSink {
             b.append(" m").append(i).append('=').append(roles.get(i)).append(" gate=").append(gateOpen.get(i)).append(" allowed=").append(allowed(i))
                     .append(" continues=").append(u.continues(contexts.get(i)));
         }
-        b.append(" | L");
+        b.append(" carrier=").append(carrierId()).append(" glide=").append(snap.self.gliding).append(" | L");
         java.util.List<Intent> g = arbiter.granted();
         for (Intent it : intents) if (it.has(io.github.noncontextual.playerecho.brain.core.Channel.MOUSE_L)) b.append(' ').append(lTag(it, g.contains(it)));
         for (Intent it : g) if (it.isSynthetic() && it.has(io.github.noncontextual.playerecho.brain.core.Channel.MOUSE_L)) b.append(' ').append(lTag(it, true)).append('s');
@@ -542,10 +527,10 @@ public final class Brain implements IntentSink {
             io.github.noncontextual.playerecho.brain.core.HotbarCensus.current(host.name());
             io.github.noncontextual.playerecho.brain.core.HotbarCensus.sample(host.name(), tick, snap.need == Need.FIGHT, String.valueOf(snap.need), snap.inv.mainKinds);
         }
-        io.github.noncontextual.playerecho.brain.control.HotbarRecency.activate(recency);
+        io.github.noncontextual.playerecho.brain.control.HotbarRecency.activate(fetching.recency);
         try {
             runSkills(result == null ? null : result.drafts, result != null);
-            prefetch(h);
+            fetching.prefetch(h);
         } finally {
             ticking = null;
             io.github.noncontextual.playerecho.brain.control.HotbarRecency.activate(null);
@@ -559,21 +544,25 @@ public final class Brain implements IntentSink {
         arbiter.hotbar(snap.inv.selected, host::hotbarTarget);
         arbiter.pin(snap.mainHeld(), snap.ceremony.pinMask, snap.offHeld());
         arbiter.clearing(snap.target() != null && snap.target().clearTicks > 1);
+        carryLane();
         arbiter.resolve(tick, intents, runs, snap.self.usingItem);
         if (io.github.noncontextual.playerecho.brain.core.DebugCat.INPUT.on) {
             StringBuilder rb = new StringBuilder();
             java.util.List<Intent> rg = arbiter.granted();
-            for (Intent it : intents) rb.append(' ').append(rg.contains(it) ? '+' : '-').append(it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner())).append(':').append(it.band()).append(it.channels());
+            for (Intent it : intents) {
+                rb.append(' ').append(rg.contains(it) ? '+' : '-').append(it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner())).append(':').append(it.band()).append(it.channels());
+                if (!rg.contains(it) && it.denyReason != null) rb.append('(').append(it.denyReason).append(')');
+            }
             rb.append(" L=").append(arbiter.get(io.github.noncontextual.playerecho.brain.core.Channel.MOUSE_L)).append(" H=").append(arbiter.get(io.github.noncontextual.playerecho.brain.core.Channel.HOTBAR));
-            ModLog.LOG.info("[r3l5-arb] t{} need={} primary={}{}", tick, snap.need, snap.primary, rb);
+            ModLog.LOG.info("[r3l5-arb] t{} {} need={} primary={}{}", tick, host.name(), snap.need, snap.primary, rb);
         }
         if (io.github.noncontextual.playerecho.brain.core.DebugCat.CLAIM.on)
             io.github.noncontextual.playerecho.brain.core.ClaimCensus.arb(host.name(), tick, intents, arbiter.granted(),
                     it -> it.owner() instanceof SkillRun r ? r.skill.id() : it.owner().getClass().getSimpleName());
-        recency.update(tick, snap.inv.mainKinds, pressedSlot());
+        fetching.recency.update(tick, snap.inv.mainKinds, pressedSlot());
         if (io.github.noncontextual.playerecho.brain.core.DebugCat.HOTBAR.on) io.github.noncontextual.playerecho.brain.core.HotbarCensus.granted(host.name(), arbiter.granted());
-        var fl = fetchLog;
-        if (fl != null && !fetches.isEmpty()) fetchGrants(fl);
+        var fl = BrainFetch.fetchLog;
+        if (fl != null && !fetching.fetches.isEmpty()) fetching.fetchGrants(fl);
         if (rProbe != null) rProbe.accept(host, mouseRLine(tick));
         var sit = slotSitLog;
         if (sit != null) sit.accept(host, this);
@@ -723,29 +712,29 @@ public final class Brain implements IntentSink {
     private boolean prelude(int i, SkillRun r) {
         SkillContext c = contexts.get(i);
         String sel = r.skill.underlying().moveItem(c);
-        io.github.noncontextual.playerecho.brain.control.Fetch f = fetches.get(i);
+        io.github.noncontextual.playerecho.brain.control.Fetch f = fetching.fetches.get(i);
         if (f != null && (f.finished() || sel == null || !sel.equals(f.why()))) {
             if (f.finished() && !f.done()) {
-                int n = fetchFails.merge(i, 1, Integer::sum);
-                if (n >= FETCH_FAILS) {
-                    fetchRetryAt.put(i, snap.tick + FETCH_RETRY);
-                    fetchFails.remove(i);
+                int n = fetching.fetchFails.merge(i, 1, Integer::sum);
+                if (n >= BrainFetch.FETCH_FAILS) {
+                    fetching.fetchRetryAt.put(i, snap.tick + BrainFetch.FETCH_RETRY);
+                    fetching.fetchFails.remove(i);
                 }
-                fetchAvoid.put(i, f.to());
-                var log = fetchLog;
+                fetching.fetchAvoid.put(i, f.to());
+                var log = BrainFetch.fetchLog;
                 if (log != null) log.accept(host, r.skill.id() + " " + f.why() + " " + f.from() + "->" + f.to() + " " + f.result());
             } else if (f.finished()) {
-                fetchAvoid.remove(i);
-                fetchFails.remove(i);
-                var log = fetchLog;
+                fetching.fetchAvoid.remove(i);
+                fetching.fetchFails.remove(i);
+                var log = BrainFetch.fetchLog;
                 if (log != null && f.done()) log.accept(host, r.skill.id() + " " + f.why() + " " + f.from() + "->" + f.to() + " DONE");
             }
-            fetches.remove(i);
+            fetching.fetches.remove(i);
             f = null;
         }
-        if (sel == null) fetchAvoid.remove(i);
+        if (sel == null) fetching.fetchAvoid.remove(i);
         if (sel == null || !snap.inv.where(sel).pack()) return false;
-        if (snap.tick < fetchRetryAt.getOrDefault(i, Long.MIN_VALUE)) {
+        if (snap.tick < fetching.fetchRetryAt.getOrDefault(i, Long.MIN_VALUE)) {
             if (io.github.noncontextual.playerecho.brain.core.DebugCat.HOTBAR.on) io.github.noncontextual.playerecho.brain.core.HotbarCensus.block("prelude.retry");
             return false;
         }
@@ -757,99 +746,15 @@ public final class Brain implements IntentSink {
             return false;
         }
         if (f == null) {
-            f = io.github.noncontextual.playerecho.brain.control.Fetch.toHotbar(snap, sel, c.habit, null, fetchAvoid.getOrDefault(i, -1));
+            f = io.github.noncontextual.playerecho.brain.control.Fetch.toHotbar(snap, sel, c.habit, null, fetching.fetchAvoid.getOrDefault(i, -1));
             if (f == null) return false;
-            fetches.put(i, f);
-            var log = fetchLog;
-            if (log != null) log.accept(host, r.skill.id() + " " + sel + " " + f.from() + "->" + f.to() + " issued selected=" + snap.inv.selected + " avoid=" + fetchAvoid.getOrDefault(i, -1));
+            fetching.fetches.put(i, f);
+            var log = BrainFetch.fetchLog;
+            if (log != null) log.accept(host, r.skill.id() + " " + sel + " " + f.from() + "->" + f.to() + " issued selected=" + snap.inv.selected + " avoid=" + fetching.fetchAvoid.getOrDefault(i, -1));
             if (Prof.profile) Prof.prof(Prof.key("fetch:", r.skill.id(), ":", sel), 0);
         }
         submit(f.intent(r));
         return true;
-    }
-
-    /**
-     * 调试（[fetch]）：统一前奏的取物这一 tick 仲裁有没有拿到快捷栏通道（拿不到 = 事务没交给输入层，执行器里看不到它）；没拿到时记下拿走快捷栏的那一捆。
-     * 只在状态变了时打
-     */
-    private void fetchGrants(java.util.function.BiConsumer<BrainHost, String> log) {
-        for (var e : fetches.entrySet()) {
-            var f = e.getValue();
-            if (f.finished()) continue;
-            boolean mine = false;
-            String by = "none";
-            for (Intent it : arbiter.granted()) {
-                if (!it.has(io.github.noncontextual.playerecho.brain.core.Channel.HOTBAR)) continue;
-                Object v = it.get(io.github.noncontextual.playerecho.brain.core.Channel.HOTBAR);
-                if (v == f.txn()) {
-                    mine = true;
-                    break;
-                }
-                by = (it.owner() instanceof SkillRun o ? o.skill.id() : String.valueOf(it.owner())) + "=" + v;
-            }
-            String state = mine ? "granted" : "notGranted hotbar=" + by;
-            if (!state.equals(fetchSeen.put(e.getKey(), state)))
-                log.accept(host, runs.get(e.getKey()).skill.id() + " " + f.why() + " " + f.from() + "->" + f.to() + " " + state);
-        }
-        fetchSeen.keySet().retainAll(fetches.keySet());
-    }
-
-    /**
-     * 预取（hotbar_lru_1207 §3 c）：快捷栏有空格、手空着、本 tick 没有别的背包事务时，从已挂载技能报的招式物品（Skill.moveItem，只在背包主区的，值 = 权重）
-     * 与排法计划要填空格的那一格（Skill.prefetchSlot，值 = Fetch.PLAN_FILL）里取值最大的一件进空格，
-     * 只填空格、不换下任何东西，每 tick 至多一笔。值 = 技能权重（偏好 × 档，同 CandidateSets），代价 = 站住 1 tick × 威胁（Fetch.standCost）；值 &gt; 代价才取。
-     * 申请方是最低 band 的 prefetchOwner：同一 tick 有别的捆要快捷栏或按键就整捆被拒
-     */
-    private void prefetch(HabitView h) {
-        if (prefetch != null) {
-            if (!prefetch.finished()) {
-                submit(prefetch.intent(prefetchOwner));
-                return;
-            }
-            prefetch = null;
-        }
-        for (var f : fetches.values()) if (!f.finished()) return;
-        if (snap.mace.inventoryBusy || !snap.inv.cursorEmpty || snap.descend.screenOpen || snap.self.usingItem) return;
-        int empty = -1, held = snap.heldSlot();
-        for (int k = 0; k < 9 && empty < 0; k++) if (k != held && snap.inv.mainKinds[k] == null && k != snap.inv.returnTo && k != snap.mace.backpackFlex) empty = k;
-        if (empty < 0) return;
-        double cost = io.github.noncontextual.playerecho.brain.control.Fetch.standCost(snap), best = cost;
-        String sel = null;
-        HabitView habit = null;
-        int planFrom = -1, planTo = -1;
-        for (int i = 0; i < runs.size(); i++) {
-            if (snap.tick < fetchRetryAt.getOrDefault(i, Long.MIN_VALUE)) continue;
-            SkillContext c = contexts.get(i);
-            int[] fill = runs.get(i).skill.underlying().prefetchSlot(c);
-            if (fill != null && io.github.noncontextual.playerecho.brain.control.Fetch.PLAN_FILL > best) {
-                best = io.github.noncontextual.playerecho.brain.control.Fetch.PLAN_FILL;
-                sel = null;
-                planFrom = fill[0];
-                planTo = fill[1];
-                habit = c.habit;
-            }
-            String want = runs.get(i).skill.underlying().moveItem(c);
-            if (want == null || !snap.inv.where(want).pack()) continue;
-            double w = Skill.weight(runs.get(i).skill, c.habit, snap.needTags);
-            if (w > best) {
-                best = w;
-                sel = want;
-                planFrom = -1;
-                habit = c.habit;
-            }
-        }
-        if (sel == null && planFrom < 0) return;
-        // SUITE1207 回归修复 L1
-        int from = sel != null ? snap.inv.where(sel).slot() : planFrom, to = sel != null ? empty : planTo;
-        if (from < 9 || from > 35 || to < 0 || to >= 9 || snap.inv.mainKinds[to] != null || to == snap.mace.backpackFlex) return;
-        var f = io.github.noncontextual.playerecho.brain.control.Fetch.of(from, to, io.github.noncontextual.playerecho.brain.control.Fetch.ticks(habit), sel != null ? sel : "plan", null);
-        if (sel != null) f.txn().work(io.github.noncontextual.playerecho.brain.core.InvTxn.Work.PREFETCH);
-        f.txn().expect(from, snap.inv.mainKinds[from]);
-        prefetch = f;
-        var log = fetchLog;
-        if (io.github.noncontextual.playerecho.brain.core.DebugCat.HOTBAR.on) io.github.noncontextual.playerecho.brain.core.HotbarCensus.prefetched(host.name());
-        if (log != null) log.accept(host, "prefetch " + (sel != null ? sel : "plan:" + snap.inv.mainKinds[planFrom]) + " " + f.from() + "->" + f.to() + " w=" + best);
-        submit(f.intent(prefetchOwner));
     }
 
     /** 本 tick 授予了按键（左 / 右键按下或按住）的快捷栏格：授予的换格，没换就是选中格；没按为 −1 */
@@ -982,6 +887,23 @@ public final class Brain implements IntentSink {
         return c != Continuation.NONE && !(c == Continuation.COMMITMENT && broken.contains(k));
     }
 
+    /** 人不在地上时，负责身体的挂载交的捆走载体车道（Arbiter.carry）；技能内部的子运行与挂载同 regOrder */
+    private void carryLane() {
+        boolean air = !snap.self.onGround, carries = false;
+        int last = -1;
+        for (Intent it : intents) {
+            int i = air && it.owner() instanceof SkillRun r && r.regOrder() < runs.size() ? r.regOrder() : -1;
+            if (i >= 0 && i != last) carries = carrier(last = i);
+            Arbiter.carry(it, i >= 0 && carries);
+        }
+    }
+
+    /** [slot-sit] 诊断：本 tick 续做为载体的挂载（没有为 "-"） */
+    private String carrierId() {
+        for (int i = 0; i < runs.size(); i++) if (!suspended.get(i) && carrier(i)) return runs.get(i).skill.id();
+        return "-";
+    }
+
     /** 负责身体的物理状态（换需要的去向不硬结束它）：读续做声明 */
     private boolean carrier(int i) {
         return runs.get(i).skill.underlying().continues(contexts.get(i)) == Continuation.CARRIER;
@@ -990,7 +912,7 @@ public final class Brain implements IntentSink {
     /** 换需要后仍占着手（可行性的开始门照算挡）：续做为载体或维持类（承诺会被这次切换超过，不算） */
     private boolean keepsHands(int i) {
         Continuation c = runs.get(i).skill.underlying().continues(contexts.get(i));
-        return c == Continuation.CARRIER || c == Continuation.MAINTAIN;
+        return c == Continuation.CARRIER || c == Continuation.MAINTAIN || c == Continuation.REFLEX;
     }
 
     /**

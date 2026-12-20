@@ -56,6 +56,8 @@ public final class EscapeSlot implements Skill, TechniqueHost {
     private final Map<String, Integer> picks = new LinkedHashMap<>();
     /** 防连击的「要逃」申请 tick（ComboBreak 调 comboRequest 置）；本挂载下一次 tick 在能扔珍珠的做法里按偏好 × 档抽一个开始 */
     private long comboAt = Long.MIN_VALUE;
+    /** 当前做法是防连击抽到的：开始的 tick，不是为 Long.MIN_VALUE */
+    private long comboRunAt = Long.MIN_VALUE;
 
     /** mace = 本 tick 背包里有锤（锤战用法的物品门）；low 可为 null（单测只测锤用法） */
     public EscapeSlot(SoldierPearlEscape low, BooleanSupplier mace) {
@@ -110,10 +112,10 @@ public final class EscapeSlot implements Skill, TechniqueHost {
 
     /**
      * 防连击入口（ComboBreak.Pearl）：只记「要逃」，不指定做法（作者 11-06：被连打时风弹珍珠连招与士兵珍珠高抛按偏好 × 档抽）。
-     * 能接的条件沿用士兵珍珠的（着地、有珍珠不冷却、落地扛得住、近处看得见敌人、没在用物品）；有做法在跑时不接
+     * 珍珠要在快捷栏（正被连打，来不及翻背包）；其余能接的条件沿用士兵珍珠的（着地、有珍珠不冷却、落地扛得住、近处看得见敌人、没在用物品）；有做法在跑时不接
      */
     public boolean comboRequest(Snapshot s, HabitView h) {
-        if (run != null || low == null || low.active() || !low.comboReady(s, h)) return false;
+        if (run != null || low == null || low.active() || s.inv.where(ItemIds.PEARL).pack() || !low.comboReady(s, h)) return false;
         comboAt = s.tick;
         return true;
     }
@@ -154,11 +156,6 @@ public final class EscapeSlot implements Skill, TechniqueHost {
         return "escape";
     }
 
-    @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
     /** 有做法在跑，或任一做法此刻做得了（Brain 按做法逐个问，这里只给未接候选集的调用方） */
     @Override
     public boolean ready(SkillContext c) {
@@ -191,21 +188,6 @@ public final class EscapeSlot implements Skill, TechniqueHost {
             if (at > c.snap.tick && (best < 0 || at < best)) best = at;
         }
         return best;
-    }
-
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
     }
 
     @Override
@@ -245,24 +227,34 @@ public final class EscapeSlot implements Skill, TechniqueHost {
         return picks;
     }
 
-    /** 做法在跑且人不在地上、或珍珠在途 / 防连击申请待接：落地由逃生负责，门控不得半空跳过（brain_model §10 第 2 条） */
+    /** 做法在跑且人不在地上、或士兵珍珠在载体段（SoldierPearlEscape.carrying）：落地由逃生负责，门控不得半空跳过（brain_model §10 第 2 条） */
     @Override
     public boolean ownsCarrier(SkillContext c) {
-        return run != null && !c.snap.self.onGround || low != null && (low.active() || low.comboPending());
+        return run != null && !c.snap.self.onGround || low != null && low.carrying(c.snap);
     }
 
-    /** 在跑的做法报的承诺（疾跑击退打出那一下之后） */
+    /** 在跑的做法报的承诺（疾跑击退打出那一下之后）；士兵珍珠出手后还在吃的那一口 */
     @Override
     public double commitment(SkillContext c) {
-        return run == null ? 0 : cur.commitment(ctx);
+        return run != null ? cur.commitment(ctx) : low != null ? low.commitment(c) : 0;
     }
 
-    /** 续做（v3.1 §2.6）：空中 / 珍珠在途 = 载体；做法报了承诺 = 承诺；否则不续做（换了主技能就放下） */
+    /**
+     * 续做（v3.1 §2.6）：空中 / 珍珠在途 = 载体；做法报了承诺 = 承诺；防连击的申请待接、借用的那一段在跑 = 反射借用（任何需要下都接得住）；
+     * 否则不续做（换了主技能就放下）
+     */
     @Override
     public Continuation continues(SkillContext c) {
         if (ownsCarrier(c)) return Continuation.CARRIER;
         if (commitment(c) > 0) return Continuation.COMMITMENT;
+        if (comboAt != Long.MIN_VALUE && c.snap.tick - comboAt <= 1 || comboRun(c.snap) || low != null && low.comboBorrow()) return Continuation.REFLEX;
         return Continuation.NONE;
+    }
+
+    /** 防连击抽到的宿主做法（风弹珍珠 / 风弹长矛）在跑，且还在 SoldierPearlEscape.COMBO_LIMIT 内 */
+    private boolean comboRun(Snapshot s) {
+        return run != null && comboRunAt != Long.MIN_VALUE && (s.tick - comboRunAt <= SoldierPearlEscape.COMBO_LIMIT
+                || cur == escape && escape.inner() instanceof WindPearlEscape wind && wind.launched());
     }
 
     /** 门控挂起（不再被放行）：士兵珍珠清 active / 连招，宿主的做法放下 */
@@ -310,6 +302,7 @@ public final class EscapeSlot implements Skill, TechniqueHost {
             if (pick instanceof SoldierPearl) low.comboRequest(s, c.habit);
             else if (pick != null) {
                 begin(mount, c, pick);
+                comboRunAt = s.tick;
                 Status st = cur.tick(run, ctx, out);
                 if (st != Status.RUNNING) finish(st);
                 return Status.RUNNING;
@@ -332,6 +325,7 @@ public final class EscapeSlot implements Skill, TechniqueHost {
     }
 
     private void begin(SkillRun mount, SkillContext c, GapTechnique pick) {
+        comboRunAt = Long.MIN_VALUE;
         cur = pick;
         ctx = new SkillContext(c.snap, c.prof, c.habit, Purpose.ESCAPE, c.rng, mount.regOrder(), c.fails);
         run = pick.start(ctx);
@@ -421,16 +415,6 @@ public final class EscapeSlot implements Skill, TechniqueHost {
         @Override
         public double suitability(SkillContext c) {
             return inner.suitability(c);
-        }
-
-        @Override
-        public Range effectiveRange(SkillContext c) {
-            return inner.effectiveRange(c);
-        }
-
-        @Override
-        public boolean countsForNear() {
-            return false;
         }
 
         @Override
@@ -542,16 +526,6 @@ public final class EscapeSlot implements Skill, TechniqueHost {
         }
 
         @Override
-        public Range effectiveRange(SkillContext c) {
-            return NONE;
-        }
-
-        @Override
-        public boolean countsForNear() {
-            return false;
-        }
-
-        @Override
         public SkillRun start(SkillContext c) {
             throw new UnsupportedOperationException("SoldierPearlEscape is mounted, not started");
         }
@@ -559,11 +533,6 @@ public final class EscapeSlot implements Skill, TechniqueHost {
         @Override
         public Status tick(SkillRun r, SkillContext c, IntentSink out) {
             return low.tick(r, c, out);
-        }
-
-        @Override
-        public Interruptibility interruptibility(SkillRun r) {
-            return Interruptibility.ANY;
         }
     }
 }

@@ -82,7 +82,7 @@ public final class SnapshotBuilder {
     /** 上一 tick 处理到的视图帧号（挥手按帧逐个检测，帧号跳过的中间帧补检） */
     private long viewFrame = Long.MIN_VALUE;
     private int raiseTicks;
-    private static final Map<Item, String> IDS = new IdentityHashMap<>();
+    static final Map<Item, String> IDS = new IdentityHashMap<>();
 
     private boolean dragonStrikeNeeded;
     private Object dragonStrikeLife;
@@ -181,7 +181,7 @@ public final class SnapshotBuilder {
         bt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("build:inv", bt);
         buff(s, p, facts, prepared != null);
         bt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("build:buff", bt);
-        mend(s.mend, p, facts.expUses);
+        ItemFacts.mend(s.mend, p, facts.expUses);
         bt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("build:mend", bt);
         if (prepared == null) prepareItems(s, p, target, tick);
         io.github.noncontextual.playerecho.brain.core.Prof.lap("build:items", bt);
@@ -221,7 +221,7 @@ public final class SnapshotBuilder {
                              String ate, int eatingUses, int totemUses, int splashUses, int bowUses, int expUses) {}
 
     private record EnemyFacts(WorldTape.Track frames, WorldTape.Track observer, WorldTape.Frame frame,
-                              Edge edge, boolean webFeet, boolean webHead, String name, LosCache.Observations sight) {}
+                              GroundFacts.Edge edge, boolean webFeet, boolean webHead, String name, LosCache.Observations sight) {}
 
     public static final class Prepared {
         private final SelfFacts self;
@@ -328,7 +328,7 @@ public final class SnapshotBuilder {
 
     private void prepareItems(Snapshot s, ServerPlayer p, LivingEntity target, long tick) {
         if (target != null) s.items.clear();
-        else if (offset(tick, p, ITEM_EVERY) == 0) items(s, p, true);
+        else if (offset(tick, p, ItemFacts.ITEM_EVERY) == 0) ItemFacts.items(s, p, true);
     }
 
     private int offset(long tick, ServerPlayer p, int period) {
@@ -392,13 +392,13 @@ public final class SnapshotBuilder {
         boolean wall = readGeometry && p.onGround() && wallAhead(p, wallProbe());
         boolean gaze = target == null && travelGazeSafe(p);
         boolean nether = WorldScope.is(p, net.minecraft.world.level.Level.NETHER);
-        Boolean lava = !nether ? Boolean.FALSE : offset(tick, p, LAVA_EVERY) == 0 ? Boolean.valueOf(lavaInSight(p)) : null;
+        Boolean lava = !nether ? Boolean.FALSE : offset(tick, p, GroundFacts.LAVA_EVERY) == 0 ? Boolean.valueOf(lavaInSight(p)) : null;
         return new SelfFacts(armor, toughness, protection, p.getMaxHealth(), climbing, wall, crosshair,
                 input.navHandBusy(p, now), input.clientSprinting(p), input.glideStalled(p), input.idleShieldHands(p), gaze, lava,
                 p.isFallFlying() && lavaBelow(p), io.github.noncontextual.playerecho.brain.mech.MaceProbe.fireworkBoost(p), p.getAttackStrengthScale(0.5f),
-                p.getCurrentItemAttackStrengthDelay(), p.isUsingItem() ? id(p.getUseItem()) : null,
-                id(p.getMainHandItem()), id(p.getItemBySlot(EquipmentSlot.CHEST)),
-                eating != null && used(p, eating) > eatingUsed ? id(eating) : null,
+                p.getCurrentItemAttackStrengthDelay(), p.isUsingItem() ? ItemFacts.id(p.getUseItem()) : null,
+                ItemFacts.id(p.getMainHandItem()), ItemFacts.id(p.getItemBySlot(EquipmentSlot.CHEST)),
+                eating != null && used(p, eating) > eatingUsed ? ItemFacts.id(eating) : null,
                 p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND && p.getUseItem().has(DataComponents.CONSUMABLE)
                         ? used(p, p.getUseItem().getItem()) : 0,
                 used(p, Items.TOTEM_OF_UNDYING), used(p, Items.SPLASH_POTION), used(p, Items.BOW), used(p, Items.EXPERIENCE_BOTTLE));
@@ -476,7 +476,7 @@ public final class SnapshotBuilder {
     }
 
     /** 弓能射的箭（普通箭、光灵箭、药箭） */
-    private static boolean arrow(String id) {
+    static boolean arrow(String id) {
         return "minecraft:arrow".equals(id) || "minecraft:spectral_arrow".equals(id) || "minecraft:tipped_arrow".equals(id);
     }
 
@@ -540,7 +540,7 @@ public final class SnapshotBuilder {
      * 按格记住上一 tick 的物品堆实例与由它算出的 id / 种类 / 武器类 / 长效隐身（11-04 JFR：背包扫描占快照 ~11%，每格每 tick 重算注册名与组件）。
      * 同一个实例的物品类型不变；数量照常每 tick 现读。不用背包 changeCount 当脏标记：吃东西等是直接 decrement 物品堆、不会递增它
      */
-    private static final class SlotMemo {
+    static final class SlotMemo {
         ItemStack ref;
         boolean empty;
         String id, kind, cls;
@@ -565,9 +565,9 @@ public final class SnapshotBuilder {
         if (m.ref != st || m.ref == null || m.empty != empty) {
             m.ref = st;
             m.empty = empty;
-            m.id = id(st);
-            m.kind = kind(st);
-            m.cls = itemClass(st);
+            m.id = ItemFacts.id(st);
+            m.kind = ItemFacts.kind(st);
+            m.cls = ItemFacts.itemClass(st);
             m.invis = longInvisibility(st);
             m.buff = buffPotion(st);
             m.flameBow = ItemIds.BOW.equals(m.id) && st.getEnchantments().keySet().stream()
@@ -577,9 +577,9 @@ public final class SnapshotBuilder {
             m.slowFallArrow = false;
             if (pc != null) for (var arrowEffect : pc.getAllEffects()) if (arrowEffect.getEffect().equals(net.minecraft.world.effect.MobEffects.SLOW_FALLING)) m.slowFallArrow = true;
             m.blastRocket = ItemCaps.combatFirework(st);
-            m.meleeDmg = meleeDamage(st, m.cls);
+            m.meleeDmg = ItemFacts.meleeDamage(st, m.cls);
             m.meleeCd = m.meleeDmg > 0 ? Mechanics.attackCooldownTicks(m.cls) : 0f;
-            m.bowDmg = ItemIds.BOW.equals(m.id) ? bowFullDrawDamage(st) : 0f;
+            m.bowDmg = ItemIds.BOW.equals(m.id) ? ItemFacts.bowFullDrawDamage(st) : 0f;
         }
         if (ItemIds.CROSSBOW.equals(m.id)) {
             var charge = st.get(net.minecraft.core.component.DataComponents.CHARGED_PROJECTILES);
@@ -643,7 +643,7 @@ public final class SnapshotBuilder {
             // 背包主区：同快捷栏的选择器口径记第一格（hotbar_v2 §1 inv.where），数量并进 counts（整个背包）
             if (!st.isEmpty()) {
                 cooldown(s, p, st, m.id);
-                selectors(i < 9 ? inv.slots : inv.packSlots, m, i);
+                ItemFacts.selectors(i < 9 ? inv.slots : inv.packSlots, m, i);
                 counts.merge(m.id, st.getCount(), Integer::sum);
             }
         }
@@ -659,7 +659,7 @@ public final class SnapshotBuilder {
         if (!off.isEmpty()) {
             cooldown(s, p, off, om.id);
             offSel.clear();
-            selectors(offSel, om, 40);
+            ItemFacts.selectors(offSel, om, 40);
             inv.offhandSelectors.addAll(offSel.keySet());
         }
         inv.idleShieldSafe = facts.idleShield;
@@ -679,130 +679,6 @@ public final class SnapshotBuilder {
         }
     }
 
-    /** 一格命中的选择器（物品 id、#武器类、#splashInvisibility、喷溅药）：快捷栏、背包主区、副手同一口径（where 三处查的是同一套名字） */
-    private static void selectors(Map<String, Integer> into, SlotMemo m, int slot) {
-        into.putIfAbsent(m.id, slot);
-        if (m.cls != null) into.putIfAbsent("#" + m.cls, slot);
-        if (m.invis) into.putIfAbsent(ItemIds.SPLASH_INVIS, slot);
-        if (m.buff >= 0) into.putIfAbsent(Snapshot.BuffView.SELECTORS[m.buff], slot);
-        if ("FLIGHT_FIREWORK".equals(m.kind)) into.putIfAbsent(ItemIds.FLIGHT_ROCKET, slot);
-        if ("GLIDER".equals(m.kind)) into.putIfAbsent(ItemIds.GLIDER, slot);
-        if (m.flameBow) into.putIfAbsent(ItemIds.FLAME_BOW, slot);
-        if (m.cartCrossbow) into.putIfAbsent(ItemIds.CART_CROSSBOW, slot);
-        if (m.loadedCartCrossbow) into.putIfAbsent(ItemIds.LOADED_CART_CROSSBOW, slot);
-        if (m.slowFallArrow) into.putIfAbsent(ItemIds.SLOWFALL_ARROW, slot);
-        if (m.blastRocket) into.putIfAbsent(ItemIds.BLAST_ROCKET, slot);
-        if (m.blastRocket && !ItemIds.CROSSBOW.equals(m.id)) into.putIfAbsent(ItemIds.STAR_ROCKET, slot);
-    }
-
-    /** 掉落物可见距离（格）与每 tick 最多报几个（S3-2 D6；"真人看得见"：视线 + 距离，AI 助手定） */
-    static final double ITEM_SIGHT = 16;
-    static final int ITEM_MAX = 16;
-    /** 掉落物重扫周期（tick）：真人不逐帧盘点地上的东西；50 兵 × 16 条射线逐 tick 是性能风险（S3-2 自报） */
-    static final int ITEM_EVERY = 10;
-
-    /** 看得见的掉落物（S3-2 D6）：眼睛到物品碰撞箱中心按方块碰撞形状有视线、距离 ≤ ITEM_SIGHT；有目标时不扫 */
-    private static void items(Snapshot s, ServerPlayer p, boolean look) {
-        s.items.clear();
-        if (!look || !(p.level() instanceof net.minecraft.server.level.ServerLevel w)) return;
-        net.minecraft.world.phys.Vec3 eye = p.getEyePosition();
-        var seen = new java.util.ArrayList<>(w.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(ITEM_SIGHT),
-                it -> it.isAlive() && !it.getItem().isEmpty()));
-        // SA1210 §2：地上东西多时报最近的 ITEM_MAX 个（原来按实体表顺序，远处的先占满名额）
-        if (seen.size() > ITEM_MAX) seen.sort(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(eye)));
-        for (net.minecraft.world.entity.item.ItemEntity e : seen) {
-            net.minecraft.world.phys.Vec3 at = e.getBoundingBox().getCenter();
-            if (at.distanceToSqr(eye) > ITEM_SIGHT * ITEM_SIGHT) continue;
-            var hit = MtWorld.raycast(w, new net.minecraft.world.level.ClipContext(eye, at, net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                    net.minecraft.world.level.ClipContext.Fluid.NONE, p));
-            if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) continue;
-            ItemStack st = e.getItem();
-            Snapshot.ItemView v = new Snapshot.ItemView();
-            v.id = e.getId();
-            v.pos = vec(e.position());
-            v.kind = kind(st);
-            v.item = id(st);
-            v.count = st.getCount();
-            v.room = room(p, st);
-            v.stackRoom = stackRoom(p, st);
-            v.pickupDelay = e.hasPickUpDelay();
-            if ("BOX".equals(v.kind)) v.contents = contents(st);
-            s.items.add(v);
-            if (s.items.size() >= ITEM_MAX) break;
-        }
-    }
-
-    /** SA1210 §4：潜影盒物品里装着的种类（kind 口径） */
-    static java.util.Set<String> contents(ItemStack box) {
-        var c = box.get(DataComponents.CONTAINER);
-        if (c == null) return java.util.Set.of();
-        java.util.Set<String> out = new java.util.HashSet<>();
-        c.nonEmptyStream().forEach(st -> { String k = kind(st); if (k != null) out.add(k); });
-        return java.util.Set.copyOf(out);
-    }
-
-    /** 这一组此刻能塞进背包多少个：空格（36 格）每格一整组、同物品同组件的未满格（含副手）补满（原版 PlayerInventory.insertStack 的去处） */
-    static int room(ServerPlayer p, ItemStack st) {
-        int room = 0;
-        for (int i = 0; i < 36; i++) {
-            ItemStack t = p.getInventory().getItem(i);
-            if (t.isEmpty()) room += st.getMaxStackSize();
-            else if (t.isStackable() && ItemStack.isSameItemSameComponents(t, st)) room += Math.max(0, t.getMaxStackSize() - t.getCount());
-        }
-        ItemStack off = p.getOffhandItem();
-        if (!off.isEmpty() && off.isStackable() && ItemStack.isSameItemSameComponents(off, st)) room += Math.max(0, off.getMaxStackSize() - off.getCount());
-        return room;
-    }
-
-    /** 不占新格能塞进多少个：同物品同组件的未满格（36 格 + 副手） */
-    static int stackRoom(ServerPlayer p, ItemStack st) {
-        if (!st.isStackable()) return 0;
-        int room = 0;
-        for (int i = 0; i < 36; i++) {
-            ItemStack t = p.getInventory().getItem(i);
-            if (!t.isEmpty() && ItemStack.isSameItemSameComponents(t, st)) room += Math.max(0, t.getMaxStackSize() - t.getCount());
-        }
-        ItemStack off = p.getOffhandItem();
-        if (!off.isEmpty() && ItemStack.isSameItemSameComponents(off, st)) room += Math.max(0, off.getMaxStackSize() - off.getCount());
-        return room;
-    }
-
-    /**
-     * 身上能放的方块数，即 route/ItemCounts.n(BLOCK) 给手里只有实体、没有快照的调用处（寻路的块数预算、指挥、搭路）：
-     * 背包 36 格 + 副手里种类为 BLOCKS（{@link #kind}）的总数，与快照 inv.kindCount("BLOCKS") 同一判定（11-20 AI 助手裁决：含副手）
-     */
-    public static int blockCount(ServerPlayer p) {
-        int n = blocks(p.getOffhandItem());
-        for (int i = 0; i < 36; i++) n += blocks(p.getInventory().getItem(i));
-        return n;
-    }
-
-    private static final class BlockMemo {
-        final ItemStack[] stacks = new ItemStack[16];
-        final boolean[] blocks = new boolean[stacks.length];
-
-        boolean matches(ItemStack stack) {
-            int i = BuiltInRegistries.ITEM.getId(stack.getItem()) & (stacks.length - 1);
-            if (stacks[i] == null || !ItemStack.isSameItemSameComponents(stack, stacks[i])) {
-                stacks[i] = stack.copy();
-                blocks[i] = "BLOCKS".equals(ItemCaps.kind(stack));
-            }
-            return blocks[i];
-        }
-    }
-
-    private static final ThreadLocal<BlockMemo> BLOCK_MEMO = ThreadLocal.withInitial(BlockMemo::new);
-
-    /** 这一格算几块方块：种类为 BLOCKS 的整组数量（先查 ItemCaps.block，不是方块的不走 kind 的信物查询） */
-    public static int blocks(ItemStack s) {
-        return !s.isEmpty() && ItemCaps.block(s) && !ItemCaps.token(s) && BLOCK_MEMO.get().matches(s) ? s.getCount() : 0;
-    }
-
-    /** design/item_categories.md §3.1 */
-    public static String kind(ItemStack s) {
-        return s.isEmpty() || ItemCaps.token(s) ? null : ItemCaps.kind(s);
-    }
-
     /** 背包变化检测用（inv.version）：物品按注册表数字 id，不用 Item.hashCode（身份哈希：-XX:hashCode=2 下所有物品相同，换物品同数量就漏检；determinism.md §4） */
     private static int stackHash(ItemStack st) {
         return st.isEmpty() ? 0 : net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(st.getItem()) * 67 + st.getCount();
@@ -810,68 +686,18 @@ public final class SnapshotBuilder {
 
     // ---- BuffSplash（pvp_skills_0806 §1）：自身效果、着火 / 岩浆、四种喷溅药的位置 ----
 
-    /** 下界里找岩浆的半径（格，§1 触发 2）与重扫周期（tick） */
-    static final int LAVA_RANGE = 3, LAVA_EVERY = 4;
-    /** chase_utility §5：对手身后地形的刷新间隔、只在这么近时探、探点步长与点数、落地掉血的落差（格）、量落差最多往下读几格 */
-    static final int EDGE_EVERY = 4, EDGE_STEPS = 10, EDGE_DROP = 4, EDGE_DEEP = 32;
-    static final double EDGE_NEAR = 6, EDGE_STEP = 0.5, EDGE_HALF = 0.3;
-
-    /**
-     * 沿 兵→对手 的水平方向从对手脚下往外取点（同一列只看一次），每列从对手脚那一层往下读方块：头那一层有碰撞 = 墙，停；
-     * 往下 EDGE_DROP 格内有碰撞方块 = 有地面；都没有 = 会摔，再往下最多 EDGE_DEEP 格量落差（到世界底 = 虚空），岩浆 = 致命。
-     * 第一列会摔的写进 pushEdge / pushDrop。CH1129 第一版用高度图，被测试框的屏障顶、树叶、洞顶挡住，从没报过边（§9b）
-     */
-    private record Edge(double distance, double drop) {
-        private static final Edge NONE = new Edge(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
-    }
-
-    private static Edge pushEdge(WorldTape.Frame f, ServerPlayer p) {
-        double ux = f.x - p.getX(), uz = f.z - p.getZ(), h = Math.hypot(ux, uz);
-        if (h < 1e-6) return Edge.NONE;
-        ux /= h;
-        uz /= h;
-        var w = p.level();
-        int fy = (int) Math.floor(f.y + 1e-6), lastX = Integer.MIN_VALUE, lastZ = Integer.MIN_VALUE;
-        net.minecraft.core.BlockPos.MutableBlockPos q = new net.minecraft.core.BlockPos.MutableBlockPos();
-        for (int i = 1; i <= EDGE_STEPS; i++) {
-            double d = i * EDGE_STEP;
-            int bx = (int) Math.floor(f.x + ux * d), bz = (int) Math.floor(f.z + uz * d);
-            if (bx == lastX && bz == lastZ) continue;
-            lastX = bx;
-            lastZ = bz;
-            if (solid(w, q.set(bx, fy + 1, bz))) return Edge.NONE;
-            if (solid(w, q.set(bx, fy, bz))) continue;
-            int floor = -1;
-            for (int dy = 1; dy <= EDGE_DEEP; dy++) {
-                q.set(bx, fy - dy, bz);
-                if (q.getY() < w.getMinY()) break;
-                if (w.getFluidState(q).is(net.minecraft.tags.FluidTags.LAVA)) {
-                    floor = Integer.MAX_VALUE;
-                    break;
-                }
-                if (solid(w, q)) {
-                    floor = dy;
-                    break;
-                }
-            }
-            if (floor != -1 && floor != Integer.MAX_VALUE && floor - 1 < EDGE_DROP) continue;
-            return new Edge(d - EDGE_STEP / 2 + EDGE_HALF,
-                    floor == -1 || floor == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : floor - 1);
-        }
-        return Edge.NONE;
-    }
-
-    private static boolean solid(net.minecraft.world.level.Level w, net.minecraft.core.BlockPos q) {
+    static boolean solid(net.minecraft.world.level.Level w, net.minecraft.core.BlockPos q) {
         return !w.getBlockState(q).getCollisionShape(w, q).isEmpty();
     }
 
-    private void buff(Snapshot s, ServerPlayer p, SelfFacts facts, boolean staged) {
+    void buff(Snapshot s, ServerPlayer p, SelfFacts facts, boolean staged) {
         Snapshot.BuffView b = s.buff;
         b.strengthTicks = effectTicks(p, MobEffects.STRENGTH);
         b.speedTicks = effectTicks(p, MobEffects.SPEED);
         b.fireResTicks = effectTicks(p, MobEffects.FIRE_RESISTANCE);
         b.resistanceTicks = effectTicks(p, MobEffects.RESISTANCE);
         b.onFire = p.isOnFire();
+        b.fireTicks = Math.max(0, p.getRemainingFireTicks());
         b.inLava = p.isInLava();
         b.nether = WorldScope.is(p, net.minecraft.world.level.Level.NETHER);
         if (facts.lavaNear != null) b.lavaNear = facts.lavaNear;
@@ -884,13 +710,11 @@ public final class SnapshotBuilder {
         }
     }
 
-    static final int LAVA_BELOW_SCAN = 64;
-
     private static boolean lavaBelow(ServerPlayer p) {
         var w = p.level();
         var m = new net.minecraft.core.BlockPos.MutableBlockPos();
         int x = p.getBlockX(), z = p.getBlockZ(), y0 = net.minecraft.util.Mth.floor(p.getY() - 1e-3);
-        int y = ColumnProbe.firstBelow(w, m, x, z, y0, Math.max(w.getMinY(), y0 - LAVA_BELOW_SCAN));
+        int y = ColumnProbe.firstBelow(w, m, x, z, y0, Math.max(w.getMinY(), y0 - GroundFacts.LAVA_BELOW_SCAN));
         return y != ColumnProbe.NONE && w.getFluidState(m.set(x, y, z)).is(net.minecraft.tags.FluidTags.LAVA);
     }
 
@@ -904,7 +728,7 @@ public final class SnapshotBuilder {
         var w = p.level();
         net.minecraft.world.phys.Vec3 eye = p.getEyePosition();
         net.minecraft.core.BlockPos c = p.blockPosition();
-        for (net.minecraft.core.BlockPos q : net.minecraft.core.BlockPos.betweenClosed(c.offset(-LAVA_RANGE, -LAVA_RANGE, -LAVA_RANGE), c.offset(LAVA_RANGE, LAVA_RANGE, LAVA_RANGE))) {
+        for (net.minecraft.core.BlockPos q : net.minecraft.core.BlockPos.betweenClosed(c.offset(-GroundFacts.LAVA_RANGE, -GroundFacts.LAVA_RANGE, -GroundFacts.LAVA_RANGE), c.offset(GroundFacts.LAVA_RANGE, GroundFacts.LAVA_RANGE, GroundFacts.LAVA_RANGE))) {
             if (!w.getFluidState(q).is(net.minecraft.tags.FluidTags.LAVA)) continue;
             net.minecraft.world.phys.Vec3 at = net.minecraft.world.phys.Vec3.atCenterOf(q);
             var hit = MtWorld.raycast(w, new net.minecraft.world.level.ClipContext(eye, at, net.minecraft.world.level.ClipContext.Block.COLLIDER,
@@ -958,8 +782,8 @@ public final class SnapshotBuilder {
         WorldTape.Track observer = visible && delay != null ? WorldTape.touch(p, tick) : null;
         double dx = f.x - p.getX(), dy = f.y - p.getY(), dz = f.z - p.getZ();
         double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        Edge edge = !visible || dist > EDGE_NEAR || target.getId() != targetId ? Edge.NONE
-                : offset(tick, p, EDGE_EVERY) == 0 ? pushEdge(f, p) : null;
+        GroundFacts.Edge edge = !visible || dist > GroundFacts.EDGE_NEAR || target.getId() != targetId ? GroundFacts.Edge.NONE
+                : offset(tick, p, GroundFacts.EDGE_EVERY) == 0 ? GroundFacts.pushEdge(f, p) : null;
         var w = p.level();
         boolean feet = visible && w.getBlockState(net.minecraft.core.BlockPos.containing(f.x, f.y, f.z)).is(net.minecraft.world.level.block.Blocks.COBWEB);
         boolean head = visible && w.getBlockState(net.minecraft.core.BlockPos.containing(f.x, f.y + f.eyeHeight, f.z)).is(net.minecraft.world.level.block.Blocks.COBWEB);
@@ -1031,8 +855,8 @@ public final class SnapshotBuilder {
         shieldFeedback(e, t.getId(), tick, seenF, advanced, f.hurtTime, jump, facts.name, facts.name == null ? null : debug);
         e.visible = visible;
         if (facts.edge != null) {
-            e.pushEdge = facts.edge.distance;
-            e.pushDrop = facts.edge.drop;
+            e.pushEdge = facts.edge.distance();
+            e.pushDrop = facts.edge.drop();
         }
         e.totemPopAt = visible && f.popTick != Long.MIN_VALUE && f.tick - f.popTick <= POP_VISIBLE ? f.popTick : Long.MIN_VALUE;
         e.webFeet = facts.webFeet;
@@ -1151,6 +975,18 @@ public final class SnapshotBuilder {
         watched.clear();
     }
 
+    /** WIND1218：不在视野里、但这一 tick 从 F5 看得到的人 */
+    private java.util.function.IntPredicate fromBehind = id -> false;
+
+    public void fromBehind(java.util.function.IntPredicate seen) {
+        fromBehind = seen;
+    }
+
+    /** 跳跃 0.42 以上才是被送上去的 */
+    private static final double POP_VY = 0.6;
+    /** 激流 III 是 3，更快的是瞬移 */
+    private static final double POP_MAX = 4;
+
     private TargetMemory watch(int id) {
         return watched.computeIfAbsent(id, key -> {
             TargetMemory memory = new TargetMemory(memoryParams);
@@ -1223,7 +1059,7 @@ public final class SnapshotBuilder {
         int k = threatKind(f, p.getX(), p.getY(), p.getZ(), threats.high.size(), threats.ground.size());
         if (k == 0 && !watched.containsKey(id) && !"mace".equals(f.mainClass)) return;
         sight.capture(p, target, vision);
-        if (!sight.body(id)) return;
+        if (!sight.body(id) && !fromBehind.test(id)) return;
         TargetMemory m = memoryParams == null ? null : watch(id);
         if (m != null) {
             if ("mace".equals(f.mainClass)) m.sawMace(tick);
@@ -1247,8 +1083,9 @@ public final class SnapshotBuilder {
         v.pitch = f.pitch;
         v.onGround = f.onGround;
         v.gliding = f.gliding;
-        // 只在往下掉时算（悬停 / 上升中的不算：AC-MDEF-5 悬停 60 tick 时兵提前做完决定，真落下来反而不应对）
-        v.maceRecent = m != null && m.remembersMace(tick) && !f.onGround && v.vel.y() < -0.1;
+        // 往下掉，或刚被风弹 / 风爆送上去（WIND1218：等他开始掉再算，剩下的 tick 走不出触及）；悬停不算（AC-MDEF-5）
+        if (m != null && v.vel.y() > POP_VY && v.vel.y() < POP_MAX) m.popped(tick);
+        v.maceRecent = m != null && m.remembersMace(tick) && !f.onGround && (v.vel.y() < -0.1 || m.rising(tick));
         v.visible = true;
         v.mainHandClass = f.mainClass;
         v.glint = f.mainGlint;
@@ -1274,7 +1111,7 @@ public final class SnapshotBuilder {
                 Vec3 at = belief.add(new Vec3(0, 1.62, 0));
                 if (m.id() < 0) {
                     double up = Math.max(1.62, Vec3.horizontalDistance(s.self.eye, at) * Math.tan(Math.toRadians(vision.vertical())));
-                    at = new Vec3(at.x(), Math.max(at.y(), s.self.eye.y() + up), at.z());
+                    at = new Vec3(at.x(), Math.min(Math.max(at.y(), s.self.eye.y() + up), at.y() + TargetMemory.WIND_RISE), at.z());
                 }
                 if (Notice.onScreen(s.self.eye, s.self.yaw, s.self.pitch, at, vision.horizontal(), vision.vertical())) {
                     m.clearPosition();
@@ -1312,42 +1149,7 @@ public final class SnapshotBuilder {
         e.swingSpread = r.mad;
     }
 
-    /** 看得见的手持物类别；快照里只放类别 */
-    /** 类别选择器（#sword、#axe … #block）用的类别：武器类别，否则能搭的整块方块（ItemCaps.block）= block；手上武器、对手武器仍只看 weaponClass */
-    public static String itemClass(ItemStack s) {
-        String w = ItemCaps.weaponClass(s);
-        return w != null ? w : !s.isEmpty() && ItemCaps.block(s) ? "block" : null;
-    }
-
-    /** 统一进攻效用：单次近战武器伤害（基础属性 + 锋利，只读自己物品组件，C2/C21） */
-    private static float meleeDamage(ItemStack st, String cls) {
-        if (st == null || st.isEmpty() || ItemCaps.weaponClass(st) == null) return 0f;
-        double base = 1.0;
-        var mods = st.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
-        if (mods != null) {
-            for (var e : mods.modifiers()) {
-                if (e.attribute().is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)
-                        && e.modifier().operation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) {
-                    base += e.modifier().amount();
-                }
-            }
-        }
-        int sharp = enchantLevel(st, net.minecraft.world.item.enchantment.Enchantments.SHARPNESS);
-        if (sharp > 0) base += 0.5 * sharp + 0.5;
-        return (float) Math.max(1.0, base);
-    }
-
-    /** 统一进攻效用：满弓平均箭伤（含力量附魔与原版满拉暴击期望，只读自己物品组件） */
-    private static float bowFullDrawDamage(ItemStack st) {
-        if (st == null || st.isEmpty()) return 0f;
-        int power = enchantLevel(st, net.minecraft.world.item.enchantment.Enchantments.POWER);
-        double base = 2.0 + (power > 0 ? 0.5 * power + 0.5 : 0.0);
-        double arrow = base * 3.0;
-        double critAvg = (arrow * 0.5 + 1.0) * 0.5;
-        return (float) (arrow + critAvg);
-    }
-
-    private static int enchantLevel(ItemStack st, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key) {
+    static int enchantLevel(ItemStack st, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key) {
         var ench = st.getEnchantments();
         for (var entry : ench.entrySet()) {
             if (entry.getKey().is(key)) return entry.getIntValue();
@@ -1355,59 +1157,16 @@ public final class SnapshotBuilder {
         return 0;
     }
 
-    /**
-     * 快照里的物品 id：按能力归一（0.7.2）——带死亡保护组件的都报成不死图腾、带格挡组件的都报成盾，
-     * 技能（TotemSwap、ShieldReact、Sustain）照旧按 id 认，改过的 kit 换了物品也认得
-     */
-    public static final String TOKEN = "playerecho:token";
-
-    public static String id(ItemStack s) {
-        if (s.isEmpty()) return null;
-        // 有效信物在兵背包里不是任何技能的物品（不换进副手、不当盾举、不被丢弃 / 挪格腾位，army_model_addendum_1115 B1、B2）
-        if (ItemCaps.token(s)) return TOKEN;
-        if (ItemCaps.totem(s)) return ItemIds.TOTEM;
-        if (ItemCaps.shield(s)) return ItemIds.SHIELD;
-        return id(s.getItem());
-    }
-
-    public static String id(Item item) {
-        String published = IDS.get(item);
-        if (published != null) return published;
-        MtGuard.check("SnapshotBuilder.id");
-        return IDS.computeIfAbsent(item, i -> BuiltInRegistries.ITEM.getKey(i).toString());
-    }
-
     /** MT（perf_mt.md §2.2）：按全部物品预先算好 IDS，之后 id(Item) 只读；结果与懒算相同。brainThreads ≥ 1 时开服第一 tick 调 */
     public static void precomputeIds() {
-        for (Item item : BuiltInRegistries.ITEM) id(item);
+        for (Item item : BuiltInRegistries.ITEM) ItemFacts.id(item);
     }
 
-    private static Vec3 vec(net.minecraft.world.phys.Vec3 v) {
+    static Vec3 vec(net.minecraft.world.phys.Vec3 v) {
         return new Vec3(v.x, v.y, v.z);
     }
 
     // ---- MendRepair（pvp_skills_0806 §3）：已穿 4 件护甲的耐久比例与经验修补、经验瓶数量与位置、扔瓶的 USED 统计 ----
-    private static final EquipmentSlot[] MEND_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
-    private static void mend(Snapshot.MendView m, ServerPlayer p, int uses) {
-        for (int i = 0; i < 4; i++) {
-            ItemStack st = p.getItemBySlot(MEND_SLOTS[i]);
-            boolean wear = !st.isEmpty() && st.isDamageableItem() && st.getMaxDamage() > 0;
-            m.armor[i] = wear ? 1f - (float) st.getDamageValue() / st.getMaxDamage() : 1f;
-            m.mending[i] = wear && net.minecraft.world.item.enchantment.EnchantmentHelper.has(st,
-                    net.minecraft.world.item.enchantment.EnchantmentEffectComponents.REPAIR_WITH_XP);
-        }
-        int n = 0, inv = -1;
-        for (int i = 0; i < 36; i++) {
-            ItemStack st = p.getInventory().getItem(i);
-            if (!st.is(Items.EXPERIENCE_BOTTLE)) continue;
-            n += st.getCount();
-            if (inv < 0 && i >= 9) inv = i;
-        }
-        if (p.getOffhandItem().is(Items.EXPERIENCE_BOTTLE)) n += p.getOffhandItem().getCount();
-        m.bottles = n;
-        m.bottleInv = inv;
-        m.uses = uses;
-    }
     // ---- MendRepair 结束 ----
 }

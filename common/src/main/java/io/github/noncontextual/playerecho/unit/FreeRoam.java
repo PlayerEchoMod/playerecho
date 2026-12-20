@@ -20,12 +20,34 @@ public final class FreeRoam {
 
     private UnitOrders.Pt centre, at;
     private long since, lingerUntil = -1;
-    private final java.util.Map<String, io.github.noncontextual.playerecho.brain.core.Vec3> contact = new java.util.HashMap<>();
+    private UnitOrders.Pt soloCentre;
+    private int searchedFor = -1;
+    private boolean engaged, settling;
 
-    /** 本维度最后一次亲眼看见目标的位置：独立 Bot 丢了目标围着它找 */
-    public void contact(String world, io.github.noncontextual.playerecho.brain.core.Vec3 seen) { contact.put(world, seen); }
-
-    public io.github.noncontextual.playerecho.brain.core.Vec3 contact(String world) { return contact.get(world); }
+    /**
+     * 独立 Bot 的漫步中心：在搜的人 = 它看不见时的估计位置（TargetMemory），只在搜的人换了时改；没有目标了 = 之后头一次落地时的脚下；从没交过手 = home。
+     * target = 当前目标编号（没有为 −1），searchedAt = 它此刻看不见时的估计位置（看得见或不知道为 null），standing = 站在地上时的脚下（悬空为 null）
+     */
+    public UnitOrders.Pt soloCentre(int target, UnitOrders.Pt searchedAt, Supplier<UnitOrders.Pt> standing, UnitOrders.Pt home) {
+        if (target < 0) {
+            settling |= engaged;
+            engaged = false;
+            searchedFor = -1;
+            UnitOrders.Pt at = settling ? standing.get() : null;
+            if (at != null) {
+                soloCentre = at;
+                settling = false;
+            }
+        } else {
+            engaged = true;
+            settling = false;
+            if (searchedAt != null && target != searchedFor) {
+                searchedFor = target;
+                soloCentre = searchedAt;
+            }
+        }
+        return soloCentre != null && soloCentre.world().equals(home.world()) ? soloCentre : home;
+    }
 
     /** 本 tick 的目的地；中心换了从头取。mates = 同编队、同维度的队友（只在取新目的地那一 tick 求） */
     public UnitOrders.Pt next(ServerPlayer p, double radius, UnitOrders.Pt c, long now, boolean afk, Supplier<List<ServerPlayer>> mates, SplittableRandom r) {

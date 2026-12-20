@@ -1,10 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.ui.KitPanel;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -189,8 +192,8 @@ public class KitTrashGameTests {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue(b.getUUID().equals(a.leader) && b.getUUID().equals(a.holder()), "fixture: B leads the NULL army");
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(15.5, 1, 14.5)), 0,
-                            NullArmy.Rank.SOLDIER, b.getUUID(), false, 4, a), "fixture: a soldier");
-                    names.add(NullArmy.lastSpawned);
+                            TroopFixture.SOLDIER, b.getUUID(), false, 4, a), "fixture: a soldier");
+                    names.add(BotSpawning.lastSpawned);
                     phase[0] = 3;
                     return false;
                 }

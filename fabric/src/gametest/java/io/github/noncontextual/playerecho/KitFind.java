@@ -28,28 +28,16 @@ final class KitFind {
     }
 
     static ItemStack leaderHorn(MinecraftServer server) {
-        ItemStack horn = first(Kits.builtinDefault(server, Kits.LEADER), SpokeSupplies::markedHorn);
+        ItemStack horn = first(Kits.builtinDefault(server, "person:SpokeIsHere.null_leader"), SpokeSupplies::markedHorn);
         if (horn.isEmpty()) throw new IllegalStateException("Spoke builtin kit has no marked horn");
         return horn.copy();
     }
 
-    private static java.util.Map<String, Integer> baked;
-
-    /** OR1126 H4；不是定格 kit = -1 */
-    static synchronized int bakedCount(String id) {
-        if (baked == null) {
-            try (var in = KitFind.class.getResourceAsStream("/fakesoldiers/boss_kits.json")) {
-                java.util.Map<String, Integer> out = new java.util.HashMap<>();
-                if (in != null) for (var e : com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject().entrySet()) {
-                    int n = 0;
-                    for (var item : e.getValue().getAsJsonObject().getAsJsonArray("items")) if (item.isJsonObject()) n++;
-                    out.put(e.getKey(), n);
-                }
-                baked = java.util.Map.copyOf(out);
-            } catch (java.io.IOException e) {
-                throw new IllegalStateException(e);
-            }
-        }
-        return baked.getOrDefault(id, -1);
+    /** 兵的那把镐：精准采集、效率 V、耐久 III */
+    static ItemStack pickaxe(net.minecraft.server.MinecraftServer server) {
+        return first(io.github.noncontextual.playerecho.kits.Kits.builtinDefault(server, "troop:null_commander.spoke"), s -> s.is(net.minecraft.world.item.Items.NETHERITE_PICKAXE)).copy();
     }
+
+    /** 主包 36 格里内置 kit 最多占几格（留 5 格空位） */
+    static final int MAX_USED = 36 - io.github.noncontextual.playerecho.brain.core.Snapshot.InventoryView.RESERVE;
 }

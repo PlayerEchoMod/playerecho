@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Observes the actual input gates; never changes their answer or actor physics. */
-@Mixin(targets="io.github.noncontextual.playerecho.input.BotInput",remap=false)
+@Mixin(targets="io.github.noncontextual.playerecho.input.InputTick",remap=false)
 public abstract class ContinuationHeadMixin {
     @Inject(method="head",at=@At("HEAD"),remap=false)
     private static void before(ServerPlayer p,@Coerce Object input,CallbackInfo ci){ContinuationHeadProbe.begin(p);}

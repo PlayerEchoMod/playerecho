@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.move.SwimControl;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -67,9 +69,9 @@ public class FollowMoveGameTests {
             ServerPlayer m = server.getPlayerList().getPlayerByName(name);
             if (!spawned[0]) {
                 if (m == null) return;
-                SoldierGameTests.spawn(ctx, new Vec3(30.5, 3, 10.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
-                SoldierGameTests.spawn(ctx, new Vec3(40.5, 3, 12.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
-                SoldierGameTests.spawn(ctx, new Vec3(50.5, 3, 10.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                SoldierGameTests.spawn(ctx, new Vec3(30.5, 3, 10.5), 0f, TroopFixture.SOLDIER, m.getUUID());
+                SoldierGameTests.spawn(ctx, new Vec3(40.5, 3, 12.5), 0f, TroopFixture.SOLDIER, m.getUUID());
+                SoldierGameTests.spawn(ctx, new Vec3(50.5, 3, 10.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -186,7 +188,7 @@ public class FollowMoveGameTests {
             if (m == null) return;
             long now = ctx.getTick();
             if (phase[0] == 0) {
-                if (walkL) SoldierGameTests.spawn(ctx, new Vec3(6.5, 1, 6.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                if (walkL) SoldierGameTests.spawn(ctx, new Vec3(6.5, 1, 6.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 phase[0] = walkL ? 1 : 2;
                 t0[0] = now;
                 return;
@@ -208,7 +210,7 @@ public class FollowMoveGameTests {
             }
             if (phase[0] == 2) {
                 if (!walkL) m.snapTo(ctx.absoluteVec(end));
-                SoldierGameTests.spawn(ctx, new Vec3(6.5, 1, 6.5), 45f, NullArmy.Rank.SOLDIER, m.getUUID());
+                SoldierGameTests.spawn(ctx, new Vec3(6.5, 1, 6.5), 45f, TroopFixture.SOLDIER, m.getUUID());
                 phase[0] = 3;
                 return;
             }

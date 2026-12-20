@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "name": "LettuceK",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:law_lawman.lettuce",
+      "count": 30,
+      "field": 14
+    },
+    {
+      "id": "m2",
+      "bot": "preset:troop:law_elite.lettuce",
+      "count": 1
+    },
+    {
+      "id": "m3",
+      "bot": "preset:troop:law_elytramacer.lettuce",
+      "count": 1
+    },
+    {
+      "id": "m4",
+      "bot": "preset:person:Deputy_Ace.law",
+      "count": 1
+    },
+    {
+      "id": "m5",
+      "bot": "preset:person:SargeLAW.bot",
+      "count": 1
+    },
+    {
+      "id": "m6",
+      "bot": "preset:person:SargeRaxby.law",
+      "count": 1
+    },
+    {
+      "id": "m7",
+      "bot": "preset:person:the_Oroboros.law",
+      "count": 1
+    },
+    {
+      "id": "m8",
+      "bot": "preset:person:TheG0DofWar.law",
+      "count": 1
+    },
+    {
+      "id": "m9",
+      "bot": "preset:person:Purpled.law",
+      "count": 1
+    },
+    {
+      "id": "m10",
+      "bot": "preset:person:OrionCat.law",
+      "count": 1
+    },
+    {
+      "id": "m11",
+      "bot": "preset:person:Morr0w.law",
+      "count": 1
+    },
+    {
+      "id": "m12",
+      "bot": "preset:troop:law_grunt.lettuce",
+      "count": 200,
+      "field": 50
+    }
+  ],
+  "after": "attack"
+}

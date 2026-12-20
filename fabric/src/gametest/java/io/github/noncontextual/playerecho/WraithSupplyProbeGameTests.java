@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -19,7 +22,7 @@ public class WraithSupplyProbeGameTests {
             var server=ctx.getLevel().getServer();
             if(phase[0]==0){
                 if(tick<3)return false;
-                NullStrike.settings(leader).setCount(NullArmy.Rank.WRAITH, 1);
+                NullStrike.settings(leader).setCount(TroopFixture.WRAITH.bot, 1);
                 ctx.assertTrue(GenerationDraft.stage(leader).startsWith("已生成 1 名"),"stage Wraith");
                 phase[0]=1;return false;
             }
@@ -28,7 +31,7 @@ public class WraithSupplyProbeGameTests {
             var unit=row.getValue();var player=server.getPlayerList().getPlayer(unit.id);
             if(player==null)return false;
             if(phase[0]==1){
-                ctx.assertTrue(NullArmy.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release Wraith");
+                ctx.assertTrue(BotSpawning.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release Wraith");
                 since[0]=tick;phase[0]=2;return false;
             }
             var restock=BrainProbe.of(unit).legacy("shadow.restock",ShulkerRestock.class);

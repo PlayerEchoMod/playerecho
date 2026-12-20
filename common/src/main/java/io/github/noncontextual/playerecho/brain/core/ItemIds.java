@@ -13,7 +13,7 @@ public final class ItemIds {
             EXP_BOTTLE = "minecraft:experience_bottle", TRIDENT = "minecraft:trident", CHORUS_FRUIT = "minecraft:chorus_fruit",
             RAIL = "minecraft:rail", TNT_CART = "minecraft:tnt_minecart", FLINT = "minecraft:flint_and_steel";
     /** 宿主判类写进快照的类别 */
-    public static final String SWORD = "#sword", AXE = "#axe", MACE = "#mace", HEAL = "#heal", HEAL_ENCHANTED = "#heal.enchanted", FOOD = "#food",
+    public static final String SWORD = "#sword", AXE = "#axe", SPEAR = "#spear", MACE = "#mace", HEAL = "#heal", HEAL_ENCHANTED = "#heal.enchanted", FOOD = "#food",
             BLOCK = "#block", GLIDER = "#glider", FLIGHT_ROCKET = "#flightFirework", SPLASH_INVIS = "#splashInvisibility",
             FLAME_BOW = "#flameBow", CART_CROSSBOW = "#cartCrossbow", LOADED_CART_CROSSBOW = "#loadedCartCrossbow",
             SLOWFALL_ARROW = "#slowFallArrow", BLAST_ROCKET = "#blastRocket";

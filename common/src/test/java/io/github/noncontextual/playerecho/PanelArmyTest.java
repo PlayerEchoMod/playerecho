@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.StrikeMainPage;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.kits.EquipmentFixtures;
@@ -28,7 +30,7 @@ class PanelArmyTest {
 
     @Test void theNullArmysSettingsStayWhereTheyWereAndOtherArmiesNestUnderArmies() {
         var nul = new StrikeSettings();
-        nul.setCount(NullArmy.Rank.SOLDIER, 3);
+        nul.setCount(TroopFixture.SOLDIER.bot, 3);
         var root = new JsonObject();
         assertTrue(StrikeStore.write(root, ME, ContentRegistry.NULL, nul));
         String before = root.toString();
@@ -38,33 +40,33 @@ class PanelArmyTest {
         assertEquals(before, again.toString());
 
         var other = new StrikeSettings();
-        other.setCount(NullArmy.Rank.SOLDIER, 7);
+        other.setCount(TroopFixture.SOLDIER.bot, 7);
         assertTrue(StrikeStore.write(root, ME, "law", other));
         JsonObject mine = root.getAsJsonObject(StrikeStore.KEY).getAsJsonObject(ME.toString());
         assertTrue(mine.getAsJsonObject(StrikeStore.ARMIES).has("law"));
-        assertEquals(3, StrikeStore.fromJson(mine).count(NullArmy.Rank.SOLDIER), "the NULL army's own keys are untouched");
-        assertEquals(7, StrikeStore.read(root, ME, "law").count(NullArmy.Rank.SOLDIER));
-        assertEquals(3, StrikeStore.read(root, ME, ContentRegistry.NULL).count(NullArmy.Rank.SOLDIER));
-        assertEquals(0, StrikeStore.read(root, ME, "nether").count(NullArmy.Rank.SOLDIER), "an army without saved settings reads the defaults");
+        assertEquals(3, StrikeStore.fromJson(mine).count(TroopFixture.SOLDIER.bot), "the NULL army's own keys are untouched");
+        assertEquals(7, StrikeStore.read(root, ME, "law").count(TroopFixture.SOLDIER.bot));
+        assertEquals(3, StrikeStore.read(root, ME, ContentRegistry.NULL).count(TroopFixture.SOLDIER.bot));
+        assertEquals(0, StrikeStore.read(root, ME, "nether").count(TroopFixture.SOLDIER.bot), "an army without saved settings reads the defaults");
         assertFalse(StrikeStore.write(root, ME, "law", other), "an unchanged write reports no change");
 
         // 再写 NULL 的那一份，别的军队的不丢
-        nul.setCount(NullArmy.Rank.SOLDIER, 4);
+        nul.setCount(TroopFixture.SOLDIER.bot, 4);
         assertTrue(StrikeStore.write(root, ME, ContentRegistry.NULL, nul));
-        assertEquals(7, StrikeStore.read(root, ME, "law").count(NullArmy.Rank.SOLDIER));
-        assertEquals(4, StrikeStore.read(root, ME, ContentRegistry.NULL).count(NullArmy.Rank.SOLDIER));
+        assertEquals(7, StrikeStore.read(root, ME, "law").count(TroopFixture.SOLDIER.bot));
+        assertEquals(4, StrikeStore.read(root, ME, ContentRegistry.NULL).count(TroopFixture.SOLDIER.bot));
     }
 
     @Test void abilitiesAndFeaturesComeFromTheFactionFile() {
         for (String key : new String[]{"witherCannon", "totemRecall", "spokeNight", "deathSound"})
-            assertTrue(FactionDefs.ability("null", key), key);
-        assertFalse(FactionDefs.ability("null", "netherGate"), "era features are not faction abilities");
-        for (FactionDefs.Feature f : FactionDefs.Feature.values()) assertTrue(FactionDefs.declares("null", f), f.key);
+            assertTrue(io.github.noncontextual.playerecho.kits.Abilities.factionAbilities("null").contains(key), key);
+        assertFalse(io.github.noncontextual.playerecho.kits.Abilities.factionAbilities("null").contains("netherGate"), "era features are not faction abilities");
+        for (String f : io.github.noncontextual.playerecho.kits.Abilities.PER_LEADER) assertTrue(io.github.noncontextual.playerecho.kits.Abilities.offered("null", f), f);
         assertTrue(EquipmentFixtures.declaresRank("null", "wraith") && EquipmentFixtures.declaresPerson("null", "slicee") && EquipmentFixtures.declaresPerson("null", "underscore"));
         assertFalse(EquipmentFixtures.declaresPerson("null", "nobody"));
-        assertEquals(2, FactionDefs.eraCount("null"));
+        assertEquals(2, FactionDefs.leaderIds("null").size());
         // 没有阵营文件的军队 id（只有测试会建）按 NULL 的内容取
-        assertTrue(FactionDefs.ability("no_such_faction", "witherCannon") && FactionDefs.declares("no_such_faction", FactionDefs.Feature.HORN));
+        assertTrue(io.github.noncontextual.playerecho.kits.Abilities.factionAbilities("no_such_faction").contains("witherCannon") && io.github.noncontextual.playerecho.kits.Abilities.offered("no_such_faction", io.github.noncontextual.playerecho.kits.Abilities.HORN));
         for (String id : LeaderDispatcher.ABILITY_ACTIONS) assertTrue(LeaderDispatcher.declared("null", id), id);
         for (String id : LeaderDispatcher.DEPLOY_ACTIONS) assertTrue(LeaderDispatcher.declared("null", id), id);
         assertFalse(LeaderDispatcher.declared("null", "noSuchAction"));

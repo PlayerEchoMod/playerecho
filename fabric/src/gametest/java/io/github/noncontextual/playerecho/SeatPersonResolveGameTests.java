@@ -2,8 +2,9 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.world.SkinCards;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -26,9 +27,9 @@ public class SeatPersonResolveGameTests {
             LeaderArmy nul = LeaderArmy.nul();
             if (!spawned[0]) {
                 if (tick < 3) return false;
-                ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 10.5)), 0, NullArmy.Rank.SOLDIER, leader.getUUID(), true, -1, nul),
+                ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 10.5)), 0, TroopFixture.SOLDIER, leader.getUUID(), true, -1, nul),
                         "soldier seat queued");
-                seat[0] = NullArmy.lastSpawned;
+                seat[0] = BotSpawning.lastSpawned;
                 ctx.assertTrue(GtFixtures.spawn(ctx.getLevel(), ctx.absoluteVec(new Vec3(18.5, 1, 10.5)), 0, GtFixtures.UNDERSCORE, leader.getUUID(), true, -1),
                         "queue " + GtFixtures.UNDERSCORE.bot());
                 spawned[0] = true;
@@ -39,24 +40,21 @@ public class SeatPersonResolveGameTests {
             ServerPlayer soldierBody = server.getPlayerList().getPlayer(soldier.id), personBody = server.getPlayerList().getPlayer(person.id);
             if (soldierBody == null || personBody == null || soldierBody.tickCount < 3 || personBody.tickCount < 3) return false;
 
-            ctx.assertTrue(soldier.spec.placement().troop() && nul.era().defaultBot("soldier").equals(soldier.spec.bot()), "troop keeps its selected Bot");
-            ctx.assertTrue(soldier.rank == NullArmy.Rank.SOLDIER, "seat rank: " + soldier.rank);
+            ctx.assertTrue(soldier.spec.placement().troop() && io.github.noncontextual.playerecho.army.TroopFixture.bot(nul.preset(), "soldier").equals(soldier.spec.bot()), "troop keeps its selected Bot");
+            ctx.assertTrue(TroopFixture.of(soldier) == TroopFixture.SOLDIER, "seat rank: " + TroopFixture.of(soldier));
             ctx.assertTrue(nul.birth().equals(soldier.origin), "seat origin = the army's: " + soldier.origin);
             ctx.assertTrue(wears(soldierBody, io.github.noncontextual.playerecho.army.SoloBots.skin(soldier.spec.skin())), "troop uses the selected skin");
 
             var expected = GtFixtures.UNDERSCORE;
             ctx.assertTrue(person.spec != null && expected.bot().equals(person.spec.bot()) && expected.nick().equals(person.spec.name())
                     && expected.kit().equals(person.spec.kit()) && expected.slot().equals(person.spec.placement().account()), "person spec: " + person.spec);
-            ctx.assertTrue(fields(NullArmy.Rank.execution(nul.faction, person.spec.placement())).equals(fields(person.rank)), "person rank row: " + person.rank);
+            ctx.assertTrue(TroopFixture.execution(nul.faction, person.spec.placement()) == null && TroopFixture.of(person) == null, "a person has no troop row");
             ctx.assertTrue(nul.birth().equals(person.origin), "person origin = the army's: " + person.origin);
             ctx.assertTrue(wears(personBody, io.github.noncontextual.playerecho.army.SoloBots.skin(person.spec.skin())), "Bot uses its selected skin");
             return true;
         });
     }
 
-    private static List<Object> fields(UnitRank r) {
-        return Arrays.asList(r.faction, r.ordinal(), r.key, r.label, r.naming, r.pathBlock, r.vanguard, r.survivesToken, r.wraith());
-    }
 
     private static boolean wears(ServerPlayer body, SkinCards.Look look) {
         SkinCards.Skin s = look == null || look.skin() == null ? null : SkinCards.get().skin(look.skin());

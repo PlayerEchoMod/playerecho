@@ -81,7 +81,7 @@ public final class Tokens {
 
         /** {null_totem: id, 说明行}：信物上的说明（第一行是军队现在的时期）是不是最新的，同样一次 matches 判；时期或编号变了重建 */
         CompoundTag dressed;
-        FactionDefs.Era dressedFor;
+        FactionDefs.Leader dressedFor;
 
         void id(String next) {
             id = next;
@@ -201,8 +201,33 @@ public final class Tokens {
         // 名称立即可用，持有人由下一次信物扫描登记。
         LeaderArmy army = personalArmy(player);
         ItemStack token = issue(player.level().getServer(), army);
-        if (!player.getInventory().add(token)) player.drop(token, false);
+        toHand(player, token);
         return true;
+    }
+
+    /**
+     * 领到的东西交到主手，返回值是落点：信物、号角、钓竿都只认主手右键，放副手等于领了不能用（TOKHAND1219）。
+     * 手里原有的挪进空格；没有空格才放副手，副手也满就丢在脚边
+     */
+    public static String toHand(ServerPlayer p, ItemStack item) {
+        var inv = p.getInventory();
+        ItemStack held = p.getMainHandItem();
+        int free = held.isEmpty() ? -1 : inv.getFreeSlot();
+        String where;
+        if (held.isEmpty() || free >= 0) {
+            if (free >= 0) inv.setItem(free, held);
+            p.setItemInHand(InteractionHand.MAIN_HAND, item);
+            where = "主手";
+        } else if (p.getOffhandItem().isEmpty()) {
+            p.setItemInHand(InteractionHand.OFF_HAND, item);
+            where = "副手，拿到主手才能右键";
+        } else {
+            p.drop(item, false);
+            where = "背包已满，掉在脚边";
+        }
+        inv.setChanged();
+        p.inventoryMenu.broadcastChanges();
+        return where;
     }
 
     private static boolean canCarry(ServerPlayer player, String army) {
@@ -297,7 +322,7 @@ public final class Tokens {
         return carried(army) && e.away;
     }
 
-    /** NullArmy.trackTotem 每 tick 写：归属人在线时，这支军队的信物此刻在不在他身上。变了才落盘 */
+    /** LeaderTokens.trackTotem 每 tick 写：归属人在线时，这支军队的信物此刻在不在他身上。变了才落盘 */
     public static void carried(MinecraftServer server, String army, boolean now) {
         Entry e = TABLE.get(army);
         if (e == null || e.holder == null || e.carried == now && !e.away) return;
@@ -307,7 +332,7 @@ public final class Tokens {
     }
 
     /**
-     * 每 tick 每名真人一遍（NullArmy.trackTotem 的第一步）：作废的信物清掉；有效的整理外观；同一支军队的信物他身上多出的副本只留靠前的一枚
+     * 每 tick 每名真人一遍（LeaderTokens.trackTotem 的第一步）：作废的信物清掉；有效的整理外观；同一支军队的信物他身上多出的副本只留靠前的一枚
      *（一个编号只认一枚，design/army_model.md §2.5）；他带着哪几支军队的信物记进 out。返回清掉了几件。
      * 成本：每名真人 48 格（背包 43、鼠标 1、合成格 4），空格直接跳过；带 custom_data 的物品按军队数各比一次编号
      */
@@ -397,7 +422,7 @@ public final class Tokens {
     }
 
     /**
-     * 每 tick（NullArmy.trackTotem 开头）：待归还的信物，归属人在线且活着 → 重新造一枚同编号的放进他背包，背包满了放脚下
+     * 每 tick（LeaderTokens.trackTotem 开头）：待归还的信物，归属人在线且活着 → 重新造一枚同编号的放进他背包，背包满了放脚下
      *（脚下的掉落物同样受保护）；他不在线或死了就等。成本：每支军队一次布尔判断
      */
     static void giveBack(MinecraftServer server) {
@@ -440,6 +465,20 @@ public final class Tokens {
         return null;
     }
 
+    /** Bot 首领死时信物掉不掉（军队文件 token.onLeaderDeath = drop）；army = null（作废的旧信物）不掉 */
+    public static boolean dropsOnLeaderDeath(String army) {
+        return army != null && dropsOnLeaderDeath(def(army));
+    }
+
+    static boolean dropsOnLeaderDeath(FactionDefs.TokenDef def) {
+        return "drop".equals(def.onLeaderDeath());
+    }
+
+    /** Bot 首领收场：死了且信物照 onLeaderDeath 掉在地上时信物仍有效（等真人捡起接手），否则同 released */
+    public static void leaderGone(MinecraftServer server, String army, UUID boss, boolean died) {
+        if (!(died && dropsOnLeaderDeath(army))) released(server, army, boss);
+    }
+
     /** boss 撤下（JamatoBoss.remove）：他还是归属人时这支军队不再有归属人和有效信物，谁领都是发新信物（ISSUE），不解散不接管 */
     public static void released(MinecraftServer server, String army, UUID boss) {
         Entry e = TABLE.get(army);
@@ -471,7 +510,7 @@ public final class Tokens {
     }
 
     /**
-     * 一支军队的归属人记成 holder 并落盘；前任从这支军队的盟友表里移出。只管档案——队伍、反击记录这些随之要做的事在 NullArmy.holderChanged。
+     * 一支军队的归属人记成 holder 并落盘；前任从这支军队的盟友表里移出。只管档案——队伍、反击记录这些随之要做的事在 LeaderTokens.holderChanged。
      * Called only after a valid eligible holder is observed, never on temporary absence.
      */
     static void holderConfirmed(MinecraftServer server, ServerPlayer holder, LeaderArmy army) {
@@ -573,12 +612,12 @@ public final class Tokens {
     }
 
     /**
-     * 这支军队的归属人没有队伍时放回他的队伍（NullArmy.holderTeam）。不是归属人的人不动：交出信物的前任不会被后来的首领 / 开门操作悄悄拉回来。
+     * 这支军队的归属人没有队伍时放回他的队伍（LeaderTokens.holderTeam）。不是归属人的人不动：交出信物的前任不会被后来的首领 / 开门操作悄悄拉回来。
      * 归属人一律在队里——原来「交出过信物的人要重新领首领 Kit 才回队」已取消（design/army_model.md §5.2）
      */
     public static void ensureLeaderTeam(MinecraftServer server, ServerPlayer holder, LeaderArmy army) {
         if (!holder.getUUID().equals(entry(army.faction).holder) || holder.getTeam() != null) return;
-        var team = NullArmy.holderTeam(server, holder.getUUID(), holder.getScoreboardName());
+        var team = LeaderTokens.holderTeam(server, holder.getUUID(), holder.getScoreboardName());
         if (team != null) server.getScoreboard().addPlayerToTeam(holder.getScoreboardName(), team);
     }
 
@@ -657,7 +696,7 @@ public final class Tokens {
     private static String[] lore(String army) {
         List<String> lines = new java.util.ArrayList<>();
         LeaderArmy a = LeaderArmy.byId(army);
-        if (a != null) lines.add("时期 " + a.era().label());
+        if (a != null) lines.add("领袖 " + a.preset().label());
         lines.addAll(def(army).lore());
         return lines.toArray(String[]::new);
     }
@@ -665,7 +704,7 @@ public final class Tokens {
     /** 这枚有效信物上的说明是不是最新的。每 tick 每枚信物一次：军队的时期一次查表、物品标签一次两键比较，不复制标签 */
     private static boolean dressed(ItemStack s, String army, Entry e) {
         LeaderArmy a = LeaderArmy.byId(army);
-        FactionDefs.Era era = a == null ? null : a.era();
+        FactionDefs.Leader era = a == null ? null : a.preset();
         if (e.dressed == null || e.dressedFor != era) {
             e.dressedFor = era;
             e.dressed = e.probe.copy();
@@ -704,18 +743,18 @@ public final class Tokens {
             MinecraftServer server = p.level().getServer();
             for (ServerPlayer q : server.getPlayerList().getPlayers()) {
                 if (q == p || q.getTags().contains(NullArmy.TAG) || q.getTags().contains(NullArmy.FIGHTER_TAG) || !carries(q, army.faction)) continue;
-                String no = label + " 的信物在 " + q.getName().getString() + " 身上 不能领取";
+                String no = label + " 的信物在 " + q.getName().getString() + " 身上，不能领取";
                 return new Plan(Branch.REFUSED, false, no, no);
             }
         }
-        if (e == null || e.id == null) return new Plan(Branch.ISSUE, false, "发 " + label + " 信物", "本次 发 " + label + " 信物");
+        if (e == null || e.id == null) return new Plan(Branch.ISSUE, false, "发 " + label + " 信物", "领取后得到 " + label + " 信物");
         int n = NullArmy.strength(army);
         if (!mine && TAKEOVER) {
-            if (n == 0) return new Plan(Branch.TAKEOVER, false, "发 " + label + " 信物", "本次 发 " + label + " 信物");
-            return new Plan(Branch.TAKEOVER, false, "接管 " + label + " 军 " + n + " 名：Bot 留下，命令回到跟随", "本次 接管 " + label + " 军 " + n + " 名");
+            if (n == 0) return new Plan(Branch.TAKEOVER, false, "发 " + label + " 信物", "领取后得到 " + label + " 信物");
+            return new Plan(Branch.TAKEOVER, false, "接管 " + label + " 军 " + n + " 名：Bot 留下，命令回到跟随", "领取后由你接管 " + label + " 军的 " + n + " 名 Bot");
         }
-        if (n > 0) return new Plan(Branch.DISBAND, true, "再点一次：解散 " + label + " 军 " + n + " 名并领取新信物", "点两次 解散 " + label + " 军 " + n + " 名并发新信物");
-        return new Plan(Branch.DISBAND, false, "发新的 " + label + " 信物 旧信物作废", "本次 发新信物 旧信物作废");
+        if (n > 0) return new Plan(Branch.DISBAND, true, "再点一次：解散 " + label + " 军 " + n + " 名并领取新信物", "需要点两次。领取后解散 " + label + " 军的 " + n + " 名 Bot，并发新信物");
+        return new Plan(Branch.DISBAND, false, "发新的 " + label + " 信物，旧信物作废", "领取后发新信物，旧信物作废");
     }
 
     /** done = 这次执行了；token = 新发的信物（没发为空，调用方放进他的背包）；line = 没执行时给人看的一行 */
@@ -731,11 +770,11 @@ public final class Tokens {
         else if (branch == Branch.REFUSED || plan.confirm() && !confirmed) return new Claim(branch, false, ItemStack.EMPTY, plan.line());
         if (branch == Branch.DISBAND) {
             UUID former = holder(army.faction);
-            int n = NullArmy.disband(server, army);
+            int n = Dismissal.disband(server, army);
             ServerPlayer told = former == null || former.equals(p.getUUID()) ? null : server.getPlayerList().getPlayer(former);
             if (told != null) LeaderNotify.actionBar(told, army.label() + " 军已解散（" + n + " 名）：" + p.getName().getString() + " 重新领取了信物");
         }
-        if (branch == Branch.TAKEOVER) NullArmy.takeover(server, army, p);
+        if (branch == Branch.TAKEOVER) LeaderTokens.takeover(server, army, p);
         return new Claim(branch, true, issue(server, army), null);
     }
 

@@ -131,6 +131,11 @@ class FloatSkillTest {
         s.report.lungeImpulse = 0;
     }
 
+    private void airborne() {
+        s.self.onGround = false;
+        s.self.pitch = (float) LungeChase.throttle(LungeChase.intercept(s, s.target(), s.mace.lunge).horizontalLength(), s.mace.lunge, LungeChase.JUMP_AIR);
+    }
+
     /** AC-FSK-4：换矛突进 clickEarly 0.46 / 0.23 / 0（LungeChase 同 tick 做法）；门控：x = 1.9 时没有同 tick 尝试 */
     @Test
     void clickEarlyLungeRates() {
@@ -147,6 +152,7 @@ class FloatSkillTest {
                 var c = ctx(rng);
                 assertTrue(lc.ready(c));
                 var r = lc.start(c);
+                airborne();
                 out.clear();
                 lc.tick(r, c, out::add);
                 Kind k = classify(out, 4);

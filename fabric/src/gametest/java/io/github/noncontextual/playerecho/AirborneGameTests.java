@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -108,9 +111,9 @@ public class AirborneGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         List<String> names = new ArrayList<>();
         for (int k = 0; k < MIX.length; k++) {
-            if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(4.5, 1, 4.5 + 3 * k)), -90f, NullArmy.Rank.SOLDIER, null, true))
-                throw SoldierGameTests.error(ctx, "NullArmy.spawn refused");
-            names.add(NullArmy.lastSpawned);
+            if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(4.5, 1, 4.5 + 3 * k)), -90f, TroopFixture.SOLDIER, null, true))
+                throw SoldierGameTests.error(ctx, "BotSpawning.spawn refused");
+            names.add(BotSpawning.lastSpawned);
         }
         AirTally tally = new AirTally();
         long[] t0 = {-1};

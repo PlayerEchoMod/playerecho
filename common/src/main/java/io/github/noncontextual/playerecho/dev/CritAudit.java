@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.dev;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Mouse;
 import io.github.noncontextual.playerecho.unit.MacePack;
 
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -16,7 +17,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Items;
 
 /**
- * AC-CRIT-4：兵空中锤击的暴击条件逐条审计（1.21.11 PlayerEntity.attack / isCriticalHit，javap 核实）。在 BotInput.click 发攻击包前记：
+ * AC-CRIT-4：兵空中锤击的暴击条件逐条审计（1.21.11 PlayerEntity.attack / isCriticalHit，javap 核实）。在 Mouse.click 发攻击包前记：
  * 同 tick 数字键 + 左键时服务端玩家 tick 还没跑，lastAttackedTicks 与 ATTACK_SPEED 仍是来源武器的，所以蓄力读的就是原版会用的那个值。
  */
 public final class CritAudit {

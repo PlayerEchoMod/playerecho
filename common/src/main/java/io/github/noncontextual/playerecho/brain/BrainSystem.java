@@ -117,12 +117,6 @@ public final class BrainSystem {
         return b == null ? null : b.drift();
     }
 
-    /** 这名兵的需要层失败记忆（GameTest 读，N3 AC-N3-3）：n 最近被判不可行的原因，冷却内有效；没有大脑或可行为 null */
-    public static String needInfeasible(UUID id, io.github.noncontextual.playerecho.brain.core.Need n) {
-        Brain b = BRAINS.get(id);
-        return b == null ? null : b.infeasibleReason(n);
-    }
-
     public static String hostName(UUID id) {
         Brain b = BRAINS.get(id);
         return b == null ? null : b.host.getClass().getSimpleName();
@@ -370,7 +364,7 @@ public final class BrainSystem {
         // B1a：先记下本 tick 结束时被观察实体的外观，兵读 t − d 帧（docs/SKILLS.md §3.7.1）
         WorldTape.record(tick);
         if (pf) m = lapAt("sys:worldTape", m);
-        // 4c：有兵、且听觉开着才记声音（SoundTape 在 mixin 里每个声音都会被调到；听觉 11-12 起默认关，docs/design/hearing_off.md）
+        // 4c：有兵、且听觉开着才记声音（SoundTape 在 mixin 里每个声音都会被调到；听觉开关见 HearingSwitch，12-16 起默认开，docs/design/hearing_off.md）
         SoundTape.listening = !BRAINS.isEmpty() && io.github.noncontextual.playerecho.brain.perception.HearingSwitch.on();
         io.github.noncontextual.playerecho.brain.perception.LosCache.beginTick(tick);
         if (pf) m = lapAt("sys:beginTick", m);

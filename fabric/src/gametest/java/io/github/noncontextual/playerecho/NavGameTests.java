@@ -1,5 +1,8 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import io.github.noncontextual.playerecho.boss.BossFixtures;
@@ -11,6 +14,7 @@ import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
@@ -18,13 +22,13 @@ import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.PortalFollow;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.move.BridgeQueue;
 import io.github.noncontextual.playerecho.move.ClimbSlots;
 import io.github.noncontextual.playerecho.move.ColumnClimb;
 import io.github.noncontextual.playerecho.move.LeaderDeck;
 import io.github.noncontextual.playerecho.move.LeaderStands;
+import io.github.noncontextual.playerecho.move.ClimbQueue;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.move.Walk;
 import io.github.noncontextual.playerecho.move.QueueGate;
@@ -228,7 +232,7 @@ public class NavGameTests {
             if (!spawned[0]) {
                 if (!m.onGround()) return;
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_widen_march".hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(x0 - 6.5 + k % 6, H + 1, cz - 2.5 + (k / 6) % 6), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(x0 - 6.5 + k % 6, H + 1, cz - 2.5 + (k / 6) % 6), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -265,7 +269,7 @@ public class NavGameTests {
                 var u = NullArmy.unitOf(q);
                 if (u == null) continue;
                 Vec3 rq = ctx.relativeVec(q.position());
-                cellsAt.append(String.format(java.util.Locale.ROOT, " %.0f/%s/%s", rq.x - x0, u.standCell == null ? "-" : Integer.toString(u.standCell.x() - (int) Math.floor(ctx.absoluteVec(new Vec3(x0, 0, 0)).x)), u.followBranch));
+                cellsAt.append(String.format(java.util.Locale.ROOT, " %.0f/%s/%s", rq.x - x0, u.holdSpot.standCell == null ? "-" : Integer.toString(u.holdSpot.standCell.x() - (int) Math.floor(ctx.absoluteVec(new Vec3(x0, 0, 0)).x)), u.followBranch));
             }
             log(tag + " cells t=%d %s | x/cellX/branch:%s", t, LeaderStands.stats(m.getUUID()), cellsAt);
             if (t < 1200) return;
@@ -349,7 +353,7 @@ public class NavGameTests {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_follow_ring_measure".hashCode()))));
                 // -Dplayerecho.gtRingFly=K：前 K 名出 Wraith、再 K 名出指挥官（会飞的兵种），其余步兵
                 int fly = Integer.getInteger("playerecho.gtRingFly", 0);
-                for (int k = 0; k < n; k++) spawn(ctx, at[k], 0f, k < fly ? NullArmy.Rank.WRAITH : k < 2 * fly ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, at[k], 0f, k < fly ? TroopFixture.WRAITH : k < 2 * fly ? TroopFixture.COMMANDER : TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -366,7 +370,7 @@ public class NavGameTests {
                 // 会飞的兵种给上鞘翅和烟花（测试出的兵没有套装）
                 if (Integer.getInteger("playerecho.gtRingFly", 0) > 0) for (ServerPlayer q : us) {
                     var u = NullArmy.unitOf(q);
-                    if (u.rank == NullArmy.Rank.SOLDIER) continue;
+                    if (TroopFixture.of(u) == TroopFixture.SOLDIER) continue;
                     q.getInventory().setItem(9, new net.minecraft.world.item.ItemStack(Items.ELYTRA));
                     q.getInventory().setItem(6, new net.minecraft.world.item.ItemStack(Items.FIREWORK_ROCKET, 64));
                     // 带锤才有鞘翅兜底（ElytraNet）：录像里盘旋的 Veil / Umbra 都拿着锤
@@ -387,14 +391,14 @@ public class NavGameTests {
                 int drop = Integer.getInteger("playerecho.gtRingDrop", 0), k = 0;
                 for (ServerPlayer q : us) {
                     if (k >= drop) break;
-                    if (NullArmy.unitOf(q).rank == NullArmy.Rank.SOLDIER) continue;
+                    if (TroopFixture.of(NullArmy.unitOf(q)) == TroopFixture.SOLDIER) continue;
                     double a = k++ * Math.PI * 2 / Math.max(1, drop);
                     Vec3 to = ctx.absoluteVec(new Vec3(cx + 0.5 + Math.cos(a) * 12, H + 7, cz + 0.5 + Math.sin(a) * 12));
                     q.teleportTo(ctx.getLevel(), to.x, to.y, to.z, java.util.Set.of(), q.getYRot(), 0, false);
                     dropped.add(q);
                     // 测试盒 64 格高有顶，凑不出「下面 64 格没有方块」的虚空判定；把血压低，让这一段落差按「会摔死」触发同一条兜底
                     q.setHealth(2f);
-                    log(tag + " drop %s rank %s to %.1f,%.1f,%.1f missing=%s danger=%s", q.getName().getString(), NullArmy.unitOf(q).rank, to.x, to.y, to.z, ElytraNet.missing(q), ElytraNet.danger(q));
+                    log(tag + " drop %s rank %s to %.1f,%.1f,%.1f missing=%s danger=%s", q.getName().getString(), TroopFixture.of(NullArmy.unitOf(q)), to.x, to.y, to.z, ElytraNet.missing(q), ElytraNet.danger(q));
                 }
             }
             if (!dropped.isEmpty() && t <= 400 && t % 10 == 0) for (ServerPlayer q : dropped) {
@@ -511,18 +515,18 @@ public class NavGameTests {
             int withCell = 0, onCell = 0, within1 = 0, within3 = 0, levelOff = 0;
             for (ServerPlayer q : us) {
                 var u = NullArmy.unitOf(q);
-                if (u == null || u.standCell == null) continue;
+                if (u == null || u.holdSpot.standCell == null) continue;
                 withCell++;
-                double dc = Math.hypot(q.getX() - u.standCell.x() - 0.5, q.getZ() - u.standCell.z() - 0.5);
-                boolean lv = Math.abs(q.getY() - u.standCell.y()) < 0.6;
+                double dc = Math.hypot(q.getX() - u.holdSpot.standCell.x() - 0.5, q.getZ() - u.holdSpot.standCell.z() - 0.5);
+                boolean lv = Math.abs(q.getY() - u.holdSpot.standCell.y()) < 0.6;
                 if (dc <= 0.35 && lv) onCell++;
                 else if (dc <= 1 && lv) {
                     within1++;
                     if (Boolean.getBoolean("playerecho.gtCellDebug") && t % 300 == 0 && within1 <= 10) {
                         String who = "-";
-                        for (ServerPlayer o : us) if (o != q && Math.hypot(o.getX() - u.standCell.x() - 0.5, o.getZ() - u.standCell.z() - 0.5) < 0.6 && Math.abs(o.getY() - q.getY()) < 1) who = o.getName().getString();
+                        for (ServerPlayer o : us) if (o != q && Math.hypot(o.getX() - u.holdSpot.standCell.x() - 0.5, o.getZ() - u.holdSpot.standCell.z() - 0.5) < 0.6 && Math.abs(o.getY() - q.getY()) < 1) who = o.getName().getString();
                         log(tag + " near-cell %s d=%.2f order=%s branch=%s v=%.3f ground=%b sneak=%b occupant=%s cell=%d,%d,%d pos=%.2f,%.2f,%.2f", q.getName().getString(), dc, u.order(), u.followBranch,
-                                q.getDeltaMovement().horizontalDistance(), q.onGround(), q.isShiftKeyDown(), who, u.standCell.x(), u.standCell.y(), u.standCell.z(), q.getX(), q.getY(), q.getZ());
+                                q.getDeltaMovement().horizontalDistance(), q.onGround(), q.isShiftKeyDown(), who, u.holdSpot.standCell.x(), u.holdSpot.standCell.y(), u.holdSpot.standCell.z(), q.getX(), q.getY(), q.getZ());
                     }
                 }
                 else if (dc <= 3 && lv) within3++;
@@ -542,7 +546,7 @@ public class NavGameTests {
                     if (q.getY() >= m.getY() - 2) continue;
                     var u = NullArmy.unitOf(q);
                     boolean holds = ClimbSlots.TABLE.holds(q.getUUID());
-                    int left = io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q);
+                    int left = io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q);
                     String dbg = String.valueOf(BrainProbe.of(u).legacy("command.climbDebug()", String.class));
                     boolean homing = Boolean.TRUE.equals(BrainProbe.of(u).legacy("command.homing()", Boolean.class));
                     String kind = (holds ? "slot" : "noslot") + (left == 0 ? "+noblocks" : "") + (homing ? "+homing" : "+settled") + (u.nav().following() ? "+path" : "+nopath");
@@ -622,7 +626,7 @@ public class NavGameTests {
             if (m == null) return;
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_lava_escape_measure".hashCode()))));
-                spawn(ctx, new Vec3(cx + 0.5, 1, cz + 0.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(cx + 0.5, 1, cz + 0.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -687,7 +691,7 @@ public class NavGameTests {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_bridge_4_leader_pillar".hashCode()))));
                 for (int k = 0; k < n; k++) {
                     double a = k * Math.PI * 2 / n;
-                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 7, 1, 40.5 + Math.sin(a) * 7), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 7, 1, 40.5 + Math.sin(a) * 7), 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 if(traceTail) log("AC-BRIDGE-4-TAIL setup resetSeed=7904 generationSeed=%d masterAbsolute=%s; original setup and RNG unchanged, original 1200 acceptance logged then extra400 observation",
                         SoldierGameTests.salted("ac_bridge_4_leader_pillar".hashCode()),m.position());
@@ -750,7 +754,7 @@ public class NavGameTests {
                 for(var q:us) {
                     int fy=Mth.floor(q.getY()+.01);
                     if(Math.abs(fy-ly)<=1 && q.onGround() && !(fy==ly && on(q,set,ly) && Math.hypot(q.getX()-m.getX(),q.getZ()-m.getZ())<=5)) {
-                        String name=q.getName().getString();tailNames.add(name);tailTrig.put(name,NullArmy.unitOf(q).nav().trig.clone());tailBlocks.put(name,io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q));
+                        String name=q.getName().getString();tailNames.add(name);tailTrig.put(name,NullArmy.unitOf(q).nav().trig.clone());tailBlocks.put(name,io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q));
                     }
                 }
                 bridge4TailLog(ctx,us,m,set,ly,t,tailNames,tailTrig,tailBlocks);
@@ -777,7 +781,7 @@ public class NavGameTests {
                 var at=BlockPos.containing(x,q.getY()+.01,z);cells.append(at.toShortString()).append(':').append(ctx.getLevel().getBlockState(at.below())).append('/').append(ctx.getLevel().getBlockState(at)).append(';');
             }
             log("AC-BRIDGE-4-TAIL t=%d bot=%s pos=%s ground=%s vel=%s onFixture=%s joinedProduction=%s joinedFresh=%s order=%s homing=%s cantReturn=%s retryAt=%d returnRetries=%d climb=%s path=%s remaining=%d step=%s trigSince1200=%s blocks=%d consumedSince1200=%d queued=%s queueWaits=%d queue=%s editing=%s mining=%s unreachable=%s ownerMove=%s ownerLook=%s keys=%d,%d jump=%s pillarJump=%s pathJump=%s supportCorners=%s; sparse observation, not all intervening actions",
-                    tick,name,r,q.onGround(),q.getDeltaMovement(),on(q,connected,ly),productionJoined,freshJoined,order,BrainProbe.of(u).legacy("command.homing()",Boolean.class),BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class),BrainProbe.of(u).legacy("command.retryAt()",Long.class),BrainProbe.of(u).legacy("command.returnRetries()",Integer.class),BrainProbe.of(u).legacy("command.climbDebug()",String.class),nav.pathKind(),nav.pathRemaining(),nav.stepDebug(),java.util.Arrays.toString(delta),io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q),initialBlocks.get(name)-io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q),nav.queued(ctx.getLevel().getServer().getTickCount()),nav.queueWaits(),nav.queueDebug(),nav.editing(ctx.getLevel().getServer().getTickCount(),20),nav.mining(ctx.getLevel().getServer().getTickCount(),20),nav.unreachable(ctx.getLevel().getServer().getTickCount()),in.moveBy,in.lookBy,in.forward,in.strafe,in.jump,in.pillarJump,in.leg,cells);
+                    tick,name,r,q.onGround(),q.getDeltaMovement(),on(q,connected,ly),productionJoined,freshJoined,order,BrainProbe.of(u).legacy("command.homing()",Boolean.class),BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class),BrainProbe.of(u).legacy("command.retryAt()",Long.class),BrainProbe.of(u).legacy("command.returnRetries()",Integer.class),BrainProbe.of(u).legacy("command.climbDebug()",String.class),nav.pathKind(),nav.pathRemaining(),nav.stepDebug(),java.util.Arrays.toString(delta),io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q),initialBlocks.get(name)-io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q),nav.queued(ctx.getLevel().getServer().getTickCount()),nav.queueWaits(),nav.queueDebug(),nav.editing(ctx.getLevel().getServer().getTickCount(),20),nav.mining(ctx.getLevel().getServer().getTickCount(),20),nav.unreachable(ctx.getLevel().getServer().getTickCount()),in.moveBy,in.lookBy,in.forward,in.strafe,in.jump,in.pillarJump,in.leg,cells);
         }
     }
 
@@ -833,7 +837,7 @@ public class NavGameTests {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_bridge_6_squad_pillar".hashCode()))));
                 for (int k = 0; k < n; k++) {
                     double a = k * Math.PI * 2 / n;
-                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 5, 1, 40.5 + Math.sin(a) * 5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 5, 1, 40.5 + Math.sin(a) * 5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -909,7 +913,7 @@ public class NavGameTests {
             if (!spawned[0]) {
                 for (int k = 0; k < n; k++) {
                     double a = k * Math.PI * 2 / n;
-                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 6, 1, 40.5 + Math.sin(a) * 6), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 6, 1, 40.5 + Math.sin(a) * 6), 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -980,7 +984,7 @@ public class NavGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_home_3_build_out".hashCode()))));
-                for (int k = 0; k < 12; k++) spawn(ctx, new Vec3(38.5 + (k % 5), 11, 38.5 + (k / 5) * 2), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 12; k++) spawn(ctx, new Vec3(38.5 + (k % 5), 11, 38.5 + (k / 5) * 2), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -996,7 +1000,7 @@ public class NavGameTests {
                     var inv = us.get(k).getInventory();
                     if (k < 6) {
                         builders.add(us.get(k).getUUID());
-                        if (io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(us.get(k)) < 64) inv.setItem(27, new net.minecraft.world.item.ItemStack(Items.END_STONE, 64));
+                        if (io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(us.get(k)) < 64) inv.setItem(27, new net.minecraft.world.item.ItemStack(Items.END_STONE, 64));
                     } else {
                         for (int i = 0; i < 36; i++) if (ItemCaps.block(inv.getItem(i))) inv.setItem(i, net.minecraft.world.item.ItemStack.EMPTY);
                     }
@@ -1054,8 +1058,8 @@ public class NavGameTests {
             if (tick < 3) return false;
             if (tick == 3) {
                 leader.snapTo(ctx.absoluteVec(new Vec3(37.5, 1, 40.5)));
-                spawn(ctx, new Vec3(35.5, 1, 40.5), 0, NullArmy.Rank.SOLDIER, leader.getUUID());
-                spawn(ctx, new Vec3(36.5, 1, 43.5), 0, NullArmy.Rank.SOLDIER, leader.getUUID());
+                spawn(ctx, new Vec3(35.5, 1, 40.5), 0, TroopFixture.SOLDIER, leader.getUUID());
+                spawn(ctx, new Vec3(36.5, 1, 43.5), 0, TroopFixture.SOLDIER, leader.getUUID());
                 return false;
             }
             if (ready[0] < 0) {
@@ -1067,7 +1071,7 @@ public class NavGameTests {
                 var issuer = LeaderDispatcher.Issuer.of(leader);
                 ctx.assertTrue(LeaderDispatcher.dispatch(issuer, LeaderDispatcher.Action.of(StrikePanel.FACTION, "order", "follow").at("1")).ok(), "fixture could not issue follow");
                 var at = ctx.absoluteVec(new Vec3(36.5, 1, 43.5));
-                ctx.assertTrue(LeaderDispatcher.dispatch(issuer, LeaderDispatcher.Action.of(StrikePanel.FACTION, "order", "hold",
+                ctx.assertTrue(LeaderDispatcher.dispatch(issuer, LeaderDispatcher.Action.of(StrikePanel.FACTION, "order", "area",
                         plain(at.x), plain(at.y), plain(at.z)).at("2")).ok(), "fixture could not issue stationing");
                 leader.snapTo(ctx.absoluteVec(new Vec3(38.5, 1, 42.5)));
                 ready[0] = tick;
@@ -1240,13 +1244,13 @@ public class NavGameTests {
                         var exit = PortalFollow.exit(other.getUUID());
                         if (exit == null) return;
                         ctx.assertTrue(exit.from() == nether.dimension() && exit.blocks().contains(gate.asLong()), "ordinary leader crossed the same wide Nether opening");
-                        for (int i = 0; i < 2; i++) spawn(ctx, new Vec3(34.5 + i, 1, 31.5), 0, NullArmy.Rank.SOLDIER, home.getUUID());
+                        for (int i = 0; i < 2; i++) spawn(ctx, new Vec3(34.5 + i, 1, 31.5), 0, TroopFixture.SOLDIER, home.getUUID());
                         phase = 2;
                     }
                     if (ids.size() < 2) {
                         for (var q : world.players()) {
                             var u = NullArmy.unitOf(q);
-                            if (u != null && home.getUUID().equals(u.masterId()) && u.view.anchor() == io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER)
+                            if (u != null && home.getUUID().equals(u.calloutAnswer.masterId()) && u.view.anchor() == io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER)
                                 ids.add(q.getUUID());
                         }
                         if (ids.size() != 2) return;
@@ -1346,7 +1350,7 @@ public class NavGameTests {
                         watcher.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
                         io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
                         BossFixtures.spawn(server, ctx.getLevel(), ctx.absoluteVec(new Vec3(10.5, 1, 10.5)), 0, null, null);
-                    } else spawn(ctx, new Vec3(35.5, 1, 32.5), 0, NullArmy.Rank.SOLDIER, watcher.getUUID());
+                    } else spawn(ctx, new Vec3(35.5, 1, 32.5), 0, TroopFixture.SOLDIER, watcher.getUUID());
                     started[0] = true;
                 }
                 ServerPlayer leader = bossMode ? server.getPlayerList().getPlayer(BossFixtures.bossId()) : watcher;
@@ -1361,7 +1365,7 @@ public class NavGameTests {
                         var u = NullArmy.unitOf(q);
                         if (u == null || q == leader || bossMode && LeaderArmy.ofUnit(u) != boss.army || u.command.held()) continue;
                         if (!bossMode && !watcher.getUUID().equals(u.owner)) continue;
-                        if (u.view.anchor() != io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER || !leader.getUUID().equals(u.masterId())) continue;
+                        if (u.view.anchor() != io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER || !leader.getUUID().equals(u.calloutAnswer.masterId())) continue;
                         botId[0] = q.getUUID();
                         break;
                     }
@@ -1374,7 +1378,7 @@ public class NavGameTests {
                     ctx.assertTrue(!bossMode || !watcher.getUUID().equals(leaderId[0]), "observer and actual boss are different identities");
                     var follower = NullArmy.unitOf(server.getPlayerList().getPlayer(botId[0]));
                     ctx.assertTrue(follower.view.anchor() == io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER
-                            && leaderId[0].equals(follower.masterId()), "real follower is bound to the actual leader");
+                            && leaderId[0].equals(follower.calloutAnswer.masterId()), "real follower is bound to the actual leader");
                     departedAt[0] = ctx.getTick();
                 }
                 ctx.assertTrue(leader != null && leaderId[0].equals(leader.getUUID()) && leader.level() == ctx.getLevel(), "actual leader stays in the original world");
@@ -1399,7 +1403,7 @@ public class NavGameTests {
                 ctx.assertTrue(PortalFollow.exit(leaderId[0]) == null, "leader never crossed a portal; his Exit cannot drive the return");
                 if (stanceMode) {
                     var follower = NullArmy.unitOf(bot);
-                    if (bot.level() == nether && follower.combatDefendOnly()) restrictedInNether[0] = true;
+                    if (bot.level() == nether && follower.combatScope.combatDefendOnly()) restrictedInNether[0] = true;
                     if (issuedAt[0] < 0) {
                         String state = UnitFixtures.describeReturn(bot);
                         ctx.assertTrue(bot.level() == nether && state.startsWith("receipt=true"), "stance fixture needs a native return receipt");
@@ -1419,7 +1423,7 @@ public class NavGameTests {
                             return;
                         }
                         ctx.assertTrue(bot.level() == nether && follower.view.anchor() == io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER
-                                && leaderId[0].equals(follower.masterId()), "stance took effect in Nether and preserved the actual moving task");
+                                && leaderId[0].equals(follower.calloutAnswer.masterId()), "stance took effect in Nether and preserved the actual moving task");
                         effectiveAt[0] = ctx.getTick();
                         log("AC-PORTAL-STANCE effective world=%s state=%s", bot.level().dimension(), UnitFixtures.describeReturn(bot));
                     }
@@ -1440,7 +1444,7 @@ public class NavGameTests {
                     }
                     if (issuedAt[0] < 0) {
                         String state = UnitFixtures.describeReturn(bot);
-                        if (state.startsWith("receipt=true") && follower.combatDefendOnly() && PortalFollow.canLeaveReturn(bot, follower)) {
+                        if (state.startsWith("receipt=true") && follower.combatScope.combatDefendOnly() && PortalFollow.canLeaveReturn(bot, follower)) {
                             if (!returnExitSeen[0]) log("AC-PORTAL-CANCEL saw-exit tick=%d bot=%s", ctx.getTick(), botId[0]);
                             returnExitSeen[0] = true;
                         }
@@ -1498,7 +1502,7 @@ public class NavGameTests {
                     finish(ctx);
                     return;
                 }
-                if (bot.level() == nether && NullArmy.unitOf(bot).combatDefendOnly() && !restrictedInNether[0]) {
+                if (bot.level() == nether && NullArmy.unitOf(bot).combatScope.combatDefendOnly() && !restrictedInNether[0]) {
                     restrictedInNether[0] = true;
                     log("AC-PORTAL-RETURN boss=%s cross-world follower is actually defend-only tick=%d", bossMode, ctx.getTick());
                 }
@@ -1580,7 +1584,7 @@ public class NavGameTests {
             }
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_portal_1_follow_nether".hashCode()))));
-                for (int k = 0; k < 6; k++) spawn(ctx, new Vec3(37.5 + k * 1.5, 1, 28.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 6; k++) spawn(ctx, new Vec3(37.5 + k * 1.5, 1, 28.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -1640,7 +1644,7 @@ public class NavGameTests {
                     : spread < 20 ? "AC-PORTAL-1: arrivals bunched within " + spread + " ticks " + ts : null;
             for (UUID id : ids) {
                 ServerPlayer q = server.getPlayerList().getPlayer(id);
-                if (q != null) NullArmy.dismissWhere(server, x -> x.getUUID().equals(id));
+                if (q != null) Dismissal.dismissWhere(server, x -> x.getUUID().equals(id));
             }
             if (fail != null) throw fail(ctx, failed, name, fail);
             GtFixtures.killMaster(ctx, name);
@@ -1677,9 +1681,9 @@ public class NavGameTests {
             }
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_portal_follow_only".hashCode()))));
-                for (int k = 0; k < 3; k++) spawn(ctx, new Vec3(38.5 + k * 1.5, 1, 28.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 3; k++) spawn(ctx, new Vec3(38.5 + k * 1.5, 1, 28.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 for (int k = 0; k < 2; k++) if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(33.5 + k * 1.5, 1, 26.5)), 0f,
-                        NullArmy.Rank.SOLDIER, m.getUUID(), false, 6)) throw fail(ctx, failed, name, "portal follow only setup: spawn refused");
+                        TroopFixture.SOLDIER, m.getUUID(), false, 6)) throw fail(ctx, failed, name, "portal follow only setup: spawn refused");
                 a.squads[6].set(new UnitOrders.State(a.squads[6].state.stance(), new UnitOrders.Order("stand", null, null, 0), null));
                 spawned[0] = true;
                 return;
@@ -1720,8 +1724,8 @@ public class NavGameTests {
             }
             if (t - crossed[0] < 1200 && through < 3) return;
             log("portal follow only: followers through %d/3, standing soldiers stayed", through);
-            for (UUID id : followers) NullArmy.dismissWhere(server, x -> x.getUUID().equals(id));
-            for (UUID id : standing) NullArmy.dismissWhere(server, x -> x.getUUID().equals(id));
+            for (UUID id : followers) Dismissal.dismissWhere(server, x -> x.getUUID().equals(id));
+            for (UUID id : standing) Dismissal.dismissWhere(server, x -> x.getUUID().equals(id));
             a.squads[6].set(new UnitOrders.State(a.squads[6].state.stance(), new UnitOrders.Order(LeaderOrderSpec.get().defOrder(), null, null, 0), null));
             if (through < 2) throw fail(ctx, failed, name, "portal follow only: only " + through + "/3 followers crossed");
             GtFixtures.killMaster(ctx, name);
@@ -1778,7 +1782,7 @@ public class NavGameTests {
             }
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_portal_3_stronghold".hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(32.5 + (k % 6) * 3, 1, 21.5 + (k / 6) * 2.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(32.5 + (k % 6) * 3, 1, 21.5 + (k / 6) * 2.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -1835,7 +1839,7 @@ public class NavGameTests {
             }
             log("AC-PORTAL-3: leader crossed at t%d; through %d/%d within 600 ticks, arrival ticks after the leader min / p10 / p50 / p90 / max %s; units that touched lava %d; assigned cells %s; entry cells %s; left behind%s",
                     crossed[0], arrived.size(), n, q3, lava.size(), assigned, entries, left);
-            NullArmy.dismissWhere(server, x -> ids.contains(x.getUUID()));
+            Dismissal.dismissWhere(server, x -> ids.contains(x.getUUID()));
             String fail = arrived.size() < 28 ? "AC-PORTAL-3: only " + arrived.size() + "/" + n + " soldiers reached the End within 600 ticks"
                     : !lava.isEmpty() ? "AC-PORTAL-3: " + lava.size() + " soldiers touched the lava under the portal" : null;
             if (fail != null) throw fail(ctx, failed, name, fail);
@@ -1871,7 +1875,7 @@ public class NavGameTests {
             }
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_portal_1_control".hashCode()))));
-                for (int k = 0; k < 6; k++) spawn(ctx, new Vec3(37.5 + k * 1.5, 1, 34.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 6; k++) spawn(ctx, new Vec3(37.5 + k * 1.5, 1, 34.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -1925,7 +1929,7 @@ public class NavGameTests {
             log("AC-PORTAL-1 control: portal entries while the leader stood beside it %d; after the leader crossed, entries with a target %d; soldiers without a target that followed through %d (leader crossed t%d)",
                     entered[0], entered[1], followed.size(), crossed[0]);
             if (foe[0] != null) foe[0].discard();
-            NullArmy.dismissWhere(server, x -> ids.contains(x.getUUID()));
+            Dismissal.dismissWhere(server, x -> ids.contains(x.getUUID()));
             String fail = entered[0] + entered[1] != 0 ? "AC-PORTAL-1 control: soldiers entered the portal " + entered[0] + " / " + entered[1] : null;
             if (fail != null) throw fail(ctx, failed, name, fail);
             GtFixtures.killMaster(ctx, name);
@@ -1967,7 +1971,7 @@ public class NavGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_bridge_13_build_crowd".hashCode()))));
-                for (int k = 0; k < 6; k++) spawn(ctx, new Vec3(37.5 + k * 1.2, 9, 28.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 6; k++) spawn(ctx, new Vec3(37.5 + k * 1.2, 9, 28.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -2098,7 +2102,7 @@ public class NavGameTests {
         ctx.failIfEver(() -> {
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(tag.hashCode()))));
-                for (int i = 0; i < nl; i++) spawn(ctx, new Vec3(15.5, 11, lanes[i] + 0.5), -90f, NullArmy.Rank.SOLDIER, null);
+                for (int i = 0; i < nl; i++) spawn(ctx, new Vec3(15.5, 11, lanes[i] + 0.5), -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }
@@ -2306,7 +2310,7 @@ public class NavGameTests {
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_edge_1_platform".hashCode()))));
                 double[][] at = {{39.5, 39.5}, {41.5, 39.5}, {39.5, 41.5}, {41.5, 41.5}, {40.5, 39.5}, {40.5, 41.5}};
-                for (double[] a : at) spawn(ctx, new Vec3(a[0], 11, a[1]), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (double[] a : at) spawn(ctx, new Vec3(a[0], 11, a[1]), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -2374,7 +2378,7 @@ public class NavGameTests {
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_idle_19_platform_combos".hashCode()))));
                 double[][] at = {{38.5, 38.5}, {42.5, 38.5}, {38.5, 42.5}, {42.5, 42.5}, {40.5, 37.5}, {40.5, 43.5}};
-                for (double[] a : at) spawn(ctx, new Vec3(a[0], 11, a[1]), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (double[] a : at) spawn(ctx, new Vec3(a[0], 11, a[1]), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -2391,7 +2395,7 @@ public class NavGameTests {
                 BotInput in = BotInput.of(q);
                 float[] pv = prev.get(q.getUUID());
                 int slot = q.getInventory().getSelectedSlot();
-                if (t > 100 && pv != null && u != null && BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) != null && BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) != null && BrainProbe.of(u).legacy("shadow.snap.idle.on",Boolean.class)) {
+                if (t > 100 && pv != null && u != null && BrainProbe.of(u).legacy("shadow",Soldier.class) != null && BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) != null && BrainProbe.of(u).legacy("shadow.snap.idle.on",Boolean.class)) {
                     boolean moving = in.forward != 0 || in.strafe != 0;
                     c[0]++;
                     // 跳在下一 tick 开头才执行，看上一 tick 是否着地
@@ -2465,7 +2469,7 @@ public class NavGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(corner)) > 1e-4) m.snapTo(ctx.absoluteVec(corner));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_edge_2_edge_sneak".hashCode()))));
-                for (int k = 0; k < 20; k++) spawn(ctx, new Vec3(37.5 + (k % 5) * 1.3, 7, 37.5 + (k / 5) * 1.3), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 20; k++) spawn(ctx, new Vec3(37.5 + (k % 5) * 1.3, 7, 37.5 + (k / 5) * 1.3), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -2569,7 +2573,7 @@ public class NavGameTests {
         reset(ctx, 7908);
         arena(ctx, 6);
         GtFixtures.fillUpdate(ctx, 10, 1, 10, 10, 3, 10, Blocks.STONE);
-        spawn(ctx, new Vec3(5.5, 1, 5.5), 0f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 5.5), 0f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] placedAt = {-1};
         int[] hits = {0};
@@ -2600,7 +2604,7 @@ public class NavGameTests {
     public void ac_stuck_2_dig_out(GameTestHelper ctx) {
         reset(ctx, 7909);
         arena(ctx, 6);
-        spawn(ctx, new Vec3(5.5, 1, 5.5), 0f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(5.5, 1, 5.5), 0f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] boxedAt = {-1};
         int[] before = {0};
@@ -2666,7 +2670,7 @@ public class NavGameTests {
             }
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(16.5, 1, 12.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(16.5, 1, 12.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -2713,7 +2717,7 @@ public class NavGameTests {
         var forced = new HashMap<net.minecraft.server.level.ServerLevel,Set<net.minecraft.world.level.ChunkPos>>();
         Vec3 destination = new Vec3(6440.5,80,6460.5);
         Runnable cleanup = () -> {
-            NullArmy.dismissWhere(server,p->{var unit=NullArmy.unitOf(p);return unit!=null && java.util.Arrays.asList(owners).contains(unit.owner);});
+            Dismissal.dismissWhere(server,p->{var unit=NullArmy.unitOf(p);return unit!=null && java.util.Arrays.asList(owners).contains(unit.owner);});
             for (String name : names) GtFixtures.killMaster(ctx, name);
             forced.forEach((world,chunks)->chunks.forEach(chunk->world.setChunkForced(chunk.x,chunk.z,false)));
             forced.clear();
@@ -2748,7 +2752,7 @@ public class NavGameTests {
                     if (owners[i]==null) {
                         owners[i]=owner.getUUID();forgetCachedIds(server);
                         ctx.assertTrue(GtFixtures.troop(worlds.get(i),new Vec3(6440.5,80,6434.5),0,
-                                NullArmy.Rank.SOLDIER,owner.getUUID(),false),"spawn an ordinary builder in each dimension");
+                                TroopFixture.SOLDIER,owner.getUUID(),false),"spawn an ordinary builder in each dimension");
                         crossed=false;continue;
                     }
                     if (owner.distanceToSqr(destination)>1e-4) owner.snapTo(destination);
@@ -2816,7 +2820,7 @@ public class NavGameTests {
             var leader=server.getPlayerList().getPlayerByName("gt_return_retry");
             if(leader==null)return;
             if(leader.distanceToSqr(ctx.absoluteVec(top))>1e-4)leader.snapTo(ctx.absoluteVec(top));
-            if(!spawned[0]) {spawn(ctx,new Vec3(40.5,1,34.5),0,NullArmy.Rank.SOLDIER,leader.getUUID());spawned[0]=true;return;}
+            if(!spawned[0]) {spawn(ctx,new Vec3(40.5,1,34.5),0,TroopFixture.SOLDIER,leader.getUUID());spawned[0]=true;return;}
             var us=sorted(ctx);
             if(us.isEmpty())return;
             var actor=us.getFirst();var u=NullArmy.unitOf(actor);
@@ -2828,7 +2832,7 @@ public class NavGameTests {
             falls.tick(ctx,us);
             ctx.assertTrue(falls.falls==0,"retry must not cause an unplanned fall"+falls.log);
             if(ctx.getTick()%200==0)log("AC-RETURN-RETRY t=%d pos=%s home=%s stuck=%s cant=%s retry=%d count=%d nav=%s",ctx.getTick(),
-                    ctx.relativeVec(actor.position()),BrainProbe.of(u).legacy("command.homing()",Boolean.class),BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class),BrainProbe.of(u).legacy("command.retryAt()",Long.class),BrainProbe.of(u).legacy("command.returnRetries()",Integer.class),u.nav().pathKind());
+                    ctx.relativeVec(actor.position()),BrainProbe.of(u).legacy("command.homing()",Boolean.class),BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class),BrainProbe.of(u).legacy("command.retryAt()",Long.class),BrainProbe.of(u).legacy("command.returnRetries()",Integer.class),u.nav().pathKind());
             if(!failed[0] && (BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class)!=null || BrainProbe.of(u).legacy("command.retryAt()",Long.class)>=0) && !BrainProbe.of(u).legacy("command.homing()",Boolean.class)) {
                 failed[0]=true;failedAt[0]=ctx.getTick();
                 ctx.assertTrue(ctx.relativeVec(actor.position()).y<10,"must really fail before reaching the high platform");
@@ -2894,7 +2898,7 @@ public class NavGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(("ac_bridge_14" + terrain).hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(k < 5 ? 32.5 : 34.5, 1, 37.5 + 2 * (k % 5)), 270f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(k < 5 ? 32.5 : 34.5, 1, 37.5 + 2 * (k % 5)), 270f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -2931,7 +2935,7 @@ public class NavGameTests {
                 }
                 if (lastUp.containsKey(id) && t - lastUp.get(id) <= 40) up++;
                 else if (upAt.containsKey(id)) left++;
-                else if (BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class)) cant++;
+                else if (BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class)) cant++;
                 else if (BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class) != null) settled++;
             }
             if (t % 100 == 0) log("%s t=%d up=%d cant=%d settled=%d units=%d", tag, t, up, cant, settled, us.size());
@@ -2940,7 +2944,7 @@ public class NavGameTests {
                 var u = NullArmy.unitOf(q);
                 int nowT = server.getTickCount();
                 log("B14 t=%d %s %s g=%s homing=%s stuck=%s cant=%s follow=%s left=%d step=%s %s", t, q.getName().getString(), ctx.relativeVec(q.position()), q.onGround(),
-                        BrainProbe.of(u).legacy("command.homing()",Boolean.class), BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class) != null, BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class), u.nav().following(), u.nav().pathRemaining(), u.nav().stepDebug(), u.nav().pillarDebug(nowT) + " trig=" + u.nav().trigDebug() + " pw=" + BotInput.of(q).pillarWait + " cg=" + BotInput.of(q).crowdGuard + " by=" + BotInput.of(q).moveBy + " j=" + BotInput.of(q).jump);
+                        BrainProbe.of(u).legacy("command.homing()",Boolean.class), BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class) != null, BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class), u.nav().following(), u.nav().pathRemaining(), u.nav().stepDebug(), u.nav().pillarDebug(nowT) + " trig=" + u.nav().trigDebug() + " pw=" + BotInput.of(q).pillarWait + " cg=" + BotInput.of(q).crowdGuard + " by=" + BotInput.of(q).moveBy + " j=" + BotInput.of(q).jump);
             }
             if (t < 600 && up + cant < n) return;
             int loopers = 0, maxStreak = 0;
@@ -2952,7 +2956,7 @@ public class NavGameTests {
             for (ServerPlayer q : us) {
                 var u = NullArmy.unitOf(q);
                 sb.append(String.format(Locale.ROOT, " [%s %s up@%s cant=%s stuck=%s jumps=%d queued=%d trig=%s]", q.getName().getString(), ctx.relativeVec(q.position()), upAt.get(q.getUUID()),
-                        BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class), BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class) != null, worst.getOrDefault(q.getUUID(), 0), queuedTicks.getOrDefault(q.getUUID(), 0), u.nav().trigDebug()));
+                        BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class), BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class) != null, worst.getOrDefault(q.getUUID(), 0), queuedTicks.getOrDefault(q.getUUID(), 0), u.nav().trigDebug()));
             }
             log("%s end t=%d: up %d/%d (left the level again %d), reported can't-reach %d, settled elsewhere %d, units %d, in-place jump streak >= 10: %d soldiers (max %d)%s",
                     tag, t, up, n, left, cant, settled, us.size(), loopers, maxStreak, sb);
@@ -2961,7 +2965,7 @@ public class NavGameTests {
             StringBuilder why = new StringBuilder();
             for (ServerPlayer q : us) {
                 UUID id = q.getUUID();
-                if (lastUp.containsKey(id) && t - lastUp.get(id) <= 40 || BrainProbe.of(NullArmy.unitOf(q)).legacy("command.cantReturn()",Boolean.class)) continue;
+                if (lastUp.containsKey(id) && t - lastUp.get(id) <= 40 || BrainProbe.of(NullArmy.unitOf(q)).legacy("command.returnTries.cantReturn()",Boolean.class)) continue;
                 var h = hist14.getOrDefault(id, new ArrayDeque<>());
                 double y0 = h.isEmpty() ? q.getY() : ((Vec3) h.peekFirst()[1]).y, y1 = ctx.relativeVec(q.position()).y;
                 long partial = h.stream().filter(e -> String.valueOf(e[2]).startsWith("partial") || "walk".equals(e[2]) || "searching".equals(e[2]) || "-".equals(e[2])).count();
@@ -2985,7 +2989,7 @@ public class NavGameTests {
     }
 
     /**
-     * O11 M1b（11-20 AI 助手）：方块只在副手。寻路的块数含副手（SnapshotBuilder.blockCount），执行放块时先按 F 把副手方块换进快捷栏（Survival.offhandBlocks），
+     * O11 M1b（11-20 AI 助手）：方块只在副手。寻路的块数含副手（ItemFacts.blockCount），执行放块时先按 F 把副手方块换进快捷栏（Survival.offhandBlocks），
      * 规划与执行一致。bridge：起点台与首领台（离地 20 格）之间 3 格宽的深沟，兵搭桥过去；pillar：首领站在 3 格高的平台上（墙无台阶、兵没镐），兵垫上去。兵身上不留图腾（有图腾时 loadout 会把图腾换回副手、方块挤进背包，测不到副手）。
      * 判：700 tick 内兵站到首领那一层、离首领 ≤ 8 格（搭路那场过了沟），且方块少了（真放了）。改前（快捷栏、背包都没方块时不规划搭 / 垫）兵到不了
      */
@@ -3032,7 +3036,7 @@ public class NavGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(tag.hashCode()))));
-                spawn(ctx, start, -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, start, -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -3051,7 +3055,7 @@ public class NavGameTests {
                     q.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new net.minecraft.world.item.ItemStack(Items.NETHERITE_CHESTPLATE));
                 q.getEnderChestInventory().clearContent();
                 q.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new net.minecraft.world.item.ItemStack(Items.COBBLESTONE, given[0]));
-                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q) == given[0], tag + ": the only blocks are the offhand stack");
+                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q) == given[0], tag + ": the only blocks are the offhand stack");
                 prepped[0] = true;
                 t0[0] = ctx.getTick();
                 return;
@@ -3131,7 +3135,7 @@ public class NavGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted((tag + name).hashCode()))));
-                for (Vec3 st : starts) spawn(ctx, st, 0f, NullArmy.Rank.COMMANDER, m.getUUID());
+                for (Vec3 st : starts) spawn(ctx, st, 0f, TroopFixture.COMMANDER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -3162,7 +3166,7 @@ public class NavGameTests {
                 }
                 if (on && t - onSince.get(id) >= LIFT_STAY) upAt.putIfAbsent(id, onSince.get(id));
                 if (upAt.containsKey(id)) up++;
-                else if (BrainProbe.of(NullArmy.unitOf(q)).legacy("command.cantReturn()",Boolean.class)) cant++;
+                else if (BrainProbe.of(NullArmy.unitOf(q)).legacy("command.returnTries.cantReturn()",Boolean.class)) cant++;
                 flick += BotInput.of(q).hotbar.flickers;
             }
             if (t % 100 == 0) log("%s t=%d up=%d cant=%d flickers=%d units=%d", tag, t, up, cant, flick, us.size());
@@ -3174,7 +3178,7 @@ public class NavGameTests {
                 Long a = liftAt.get(id), u = upAt.get(id);
                 sb.append(String.format(Locale.ROOT, " [%s %s method=%s lift@%s up@%s took=%s misses=%d cant=%s %s]", q.getName().getString(), ctx.relativeVec(q.position()),
                         how.getOrDefault(id, "-"), a, u, a != null && u != null ? String.valueOf(u - a) : "-", pack == null ? -1 : pack.lift.failures(),
-                        BrainProbe.of(NullArmy.unitOf(q)).legacy("command.cantReturn()",Boolean.class), BotInput.of(q).hotbar.summary()));
+                        BrainProbe.of(NullArmy.unitOf(q)).legacy("command.returnTries.cantReturn()",Boolean.class), BotInput.of(q).hotbar.summary()));
             }
             log("%s end t=%d: up %d/%d, reported can't-reach %d, flickers %d;%s", tag, t, up, n, cant, flick, sb);
             String fail = !strict ? null : flick != 0 ? tag + ": " + flick + " hotbar flickers among " + n + " mace commanders flying up to the leader"
@@ -3227,7 +3231,7 @@ public class NavGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_bridge_15_single_file".hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(23.5 + 2 * (k % 4), 21, 37.5 + 2 * (k / 4)), 270f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(23.5 + 2 * (k % 4), 21, 37.5 + 2 * (k / 4)), 270f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -3288,7 +3292,7 @@ public class NavGameTests {
                     arrivedAt.size(), n, at, fw.falls, lost, fw.pearlsThrown, fw.log);
             if (BR15_TRACE || arrivedAt.size() < n) for (var q : us) {
                 var u = NullArmy.unitOf(q);
-                log("BR15 final name=%s arrived=%s at=%s homing=%s cant=%s stuck=%s path=%s", q.getName().getString(), arrivedAt.containsKey(q.getUUID()), ctx.relativeVec(q.position()), BrainProbe.of(u).legacy("command.homing()",Boolean.class), BrainProbe.of(u).legacy("command.cantReturn()",Boolean.class), BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class), u.nav().stepDebug());
+                log("BR15 final name=%s arrived=%s at=%s homing=%s cant=%s stuck=%s path=%s", q.getName().getString(), arrivedAt.containsKey(q.getUUID()), ctx.relativeVec(q.position()), BrainProbe.of(u).legacy("command.homing()",Boolean.class), BrainProbe.of(u).legacy("command.returnTries.cantReturn()",Boolean.class), BrainProbe.of(u).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class), u.nav().stepDebug());
             }
             String fail = fw.falls != 0 || lost != 0 ? "AC-BRIDGE-15: " + fw.falls + " falls, " + lost + " soldiers lost" + fw.log
                     : close > 0.10 ? "AC-BRIDGE-15: share of on-bridge soldier-ticks with a mate < 0.7 blocks away " + String.format(Locale.ROOT, "%.3f", close)
@@ -3333,8 +3337,8 @@ public class NavGameTests {
             }
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_a7_still_mate_in_narrow_corridor".hashCode()))));
-                spawn(ctx, new Vec3(38.5, 21, 40.5), 270f, NullArmy.Rank.SOLDIER, m.getUUID());
-                spawn(ctx, new Vec3(26.5, 21, 40.5), 270f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(38.5, 21, 40.5), 270f, TroopFixture.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(26.5, 21, 40.5), 270f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -3439,7 +3443,7 @@ public class NavGameTests {
                 GlobalRng.set(Rng.of(new Random(tag.hashCode() + 31L * RET_SEED)));
                 for (int k = 0; k < n; k++) {
                     Vec3 at = detour ? new Vec3(54.5, 1, 38.5 + 3 * k) : new Vec3(9.5, 1, 4.5 + 3 * k);
-                    spawn(ctx, at, detour ? -90f : -45f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, at, detour ? -90f : -45f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -3572,8 +3576,8 @@ public class NavGameTests {
             var slow = server.getPlayerList().getPlayerByName("gt_cadence_slow");
             if (fast == null || slow == null) return;
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(17.5, 1, 20.5), 0, NullArmy.Rank.SOLDIER, fast.getUUID());
-                spawn(ctx, new Vec3(47.5, 1, 20.5), 0, NullArmy.Rank.SOLDIER, slow.getUUID());
+                spawn(ctx, new Vec3(17.5, 1, 20.5), 0, TroopFixture.SOLDIER, fast.getUUID());
+                spawn(ctx, new Vec3(47.5, 1, 20.5), 0, TroopFixture.SOLDIER, slow.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -3625,7 +3629,7 @@ public class NavGameTests {
             ServerPlayer m = ctx.getLevel().getServer().getPlayerList().getPlayerByName(name);
             if (m == null) return;
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(17.5, 1, 20.5), -90, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(17.5, 1, 20.5), -90, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -3675,7 +3679,7 @@ public class NavGameTests {
             ServerPlayer m = ctx.getLevel().getServer().getPlayerList().getPlayerByName(name);
             if (m == null) return;
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(44.5, 1, 30.5), -90, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(44.5, 1, 30.5), -90, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -3719,7 +3723,7 @@ public class NavGameTests {
             if (failed[0] != null) throw error(ctx, "%s", failed[0]);
             var m = ctx.getLevel().getServer().getPlayerList().getPlayerByName(name);
             if (m == null) return;
-            if (!spawned[0]) { spawn(ctx, new Vec3(31.1826638811, 21, 39.5599986799), -54.5f, NullArmy.Rank.SOLDIER, m.getUUID()); spawned[0] = true; return; }
+            if (!spawned[0]) { spawn(ctx, new Vec3(31.1826638811, 21, 39.5599986799), -54.5f, TroopFixture.SOLDIER, m.getUUID()); spawned[0] = true; return; }
             var us = sorted(ctx);
             if (us.isEmpty()) return;
             var p = us.get(0);
@@ -3789,7 +3793,7 @@ public class NavGameTests {
             if (failed[0] != null) throw error(ctx, "%s", failed[0]);
             var m = ctx.getLevel().getServer().getPlayerList().getPlayerByName(name);
             if (m == null) return;
-            if (!spawned[0]) { spawn(ctx, new Vec3(12.5, 1, 20.5), -90, NullArmy.Rank.SOLDIER, m.getUUID()); spawned[0] = true; return; }
+            if (!spawned[0]) { spawn(ctx, new Vec3(12.5, 1, 20.5), -90, TroopFixture.SOLDIER, m.getUUID()); spawned[0] = true; return; }
             var us = sorted(ctx);
             if (us.isEmpty()) return;
             var p = us.get(0);
@@ -3850,7 +3854,7 @@ public class NavGameTests {
             ServerPlayer m = ctx.getLevel().getServer().getPlayerList().getPlayerByName(name);
             if (m == null) return;
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(14.5, 1.5, 20.5), -90, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(14.5, 1.5, 20.5), -90, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -4030,7 +4034,7 @@ public class NavGameTests {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(tag.hashCode()))));
                 for (int k = 0; k < n; k++) {
                     double a = k * Math.PI * 2 / n;
-                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 9, 1, 40.5 + Math.sin(a) * 9), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 9, 1, 40.5 + Math.sin(a) * 9), 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -4043,17 +4047,17 @@ public class NavGameTests {
                     var inv = us.getFirst().getInventory();
                     for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).getItem() instanceof net.minecraft.world.item.BlockItem) inv.setItem(i, net.minecraft.world.item.ItemStack.EMPTY);
                 }
-                for (ServerPlayer q : us) blocks0.put(q.getUUID(), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q));
+                for (ServerPlayer q : us) blocks0.put(q.getUUID(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q));
             }
             long t = ctx.getTick() - t0[0];
             int now = server.getTickCount();
             Vec3 c = ctx.absoluteVec(new Vec3(40.5, 1, 40.5));
             for (ServerPlayer q : us) {
-                if (CLIMB_SLOTS_CHECK && NullArmy.unitOf(q).nav().climbSlotHeld()) everHeld.add(q.getUUID());
+                if (CLIMB_SLOTS_CHECK && NullArmy.unitOf(q).nav().climb.held()) everHeld.add(q.getUUID());
                 // 「等名额」不含 N5 让出后的冷却（nav_backoff §8：没人等时连着两次往上搭没到终点也让出、转等，冷却期内不再起整条搜索；
                 // 柱脚挤的时候两次撞节点上限的持有者照规则让，red_ledger §7 AI 助手代定：≤ climbSlots 的一组只要求名额当场都给）
-                if (CLIMB_SLOTS_CHECK && n <= io.github.noncontextual.playerecho.brain.data.NullTuning.get().climbSlots && !(stripOne && q == us.getFirst()) && NullArmy.unitOf(q).nav().climbWaitingNow()
-                        && NullArmy.unitOf(q).nav().climbYields == 0)
+                if (CLIMB_SLOTS_CHECK && n <= io.github.noncontextual.playerecho.brain.data.NullTuning.get().climbSlots && !(stripOne && q == us.getFirst()) && NullArmy.unitOf(q).nav().climb.withoutSlot()
+                        && NullArmy.unitOf(q).nav().climb.yields == 0)
                     throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-2: " + q.getName().getString() + " waits for a slot in a group of " + n + " at t=" + t);
             }
             if (t % 10 == 0) {
@@ -4063,7 +4067,7 @@ public class NavGameTests {
                     // 带垫高 / 阶梯步、目的地高出 climbSlotMinRise 以上的路（要名额的那种）
                     if (nav.pathId() instanceof io.github.noncontextual.playerecho.brain.control.nav.Path fp && fp.last().y() - q.getY() > 3
                             && fp.steps().stream().anyMatch(st -> st.kind() == Moves.Kind.PILLAR || st.kind() == Moves.Kind.STAIR)) edit++;
-                    if (CLIMB_SLOTS_CHECK && nav.climbSlotHeld()) held++;
+                    if (CLIMB_SLOTS_CHECK && nav.climb.held()) held++;
                     if (!CLIMB_SLOTS_CHECK || everHeld.contains(q.getUUID())) continue;
                     double h = Math.hypot(q.getX() - c.x, q.getZ() - c.z);
                     // 判据同 AC-CLIMB-LANE-1（nav_batch3.md §4 Q1，晚于本测试）：等的兵被人堆挤进 5 格内允许，连着超过 20 tick 才算站在柱子跟前；
@@ -4073,7 +4077,7 @@ public class NavGameTests {
                     if (t >= 100 && in > 20)
                         throw fail(ctx, failed, lead, String.format(Locale.ROOT, "AC-CLIMB-SLOTS-1: %s without a slot stands %.1f from the column for %d+ ticks at t=%d (%s)", q.getName().getString(), h, in, t,
                                 NullArmy.unitOf(q).nav().climbDebug()));
-                    if (io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q) < blocks0.getOrDefault(q.getUUID(), 0))
+                    if (io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q) < blocks0.getOrDefault(q.getUUID(), 0))
                         throw fail(ctx, failed, lead, String.format(Locale.ROOT, "AC-CLIMB-SLOTS-1: %s placed a block without ever holding a slot (t=%d)", q.getName().getString(), t));
                 }
                 maxEdit[0] = Math.max(maxEdit[0], edit);
@@ -4096,18 +4100,18 @@ public class NavGameTests {
                 if (q.position().distanceTo(m.position()) <= 8) near++;
                 Vec3 r = ctx.relativeVec(q.position());
                 if (r.y >= 10 && Math.abs(r.x - 40.5) <= 4.5 && Math.abs(r.z - 40.5) <= 4.5) onTop++;
-                used += Math.max(0, blocks0.getOrDefault(q.getUUID(), 0) - io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q));
+                used += Math.max(0, blocks0.getOrDefault(q.getUUID(), 0) - io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q));
             }
             log("AC-CLIMB-SLOTS-1 end: near8=%d onTopOrWithin3Below=%d blocksUsed=%d maxEditPaths=%d maxHeld=%d everHeld=%d check=%s", near, onTop, used, maxEdit[0], maxHeld[0], everHeld.size(), CLIMB_SLOTS_CHECK);
             if (stripOne) {
                 var nav = NullArmy.unitOf(us.getFirst()).nav();
-                log("AC-CLIMB-SLOTS-3 unreachable %s: blocks=%d wideFallbacks=%d climbYields=%d searches=%d", us.getFirst().getName().getString(), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(us.getFirst()),
-                        nav.wideFallbacks, nav.climbYields, nav.searches);
-                if (CLIMB_SLOTS_CHECK && (nav.wideFallbacks > 1 || nav.climbYields == 0))
-                    throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-3: the soldier without blocks ran " + nav.wideFallbacks + " wide fallbacks, yielded " + nav.climbYields + " times");
+                log("AC-CLIMB-SLOTS-3 unreachable %s: blocks=%d wideFallbacks=%d climbYields=%d searches=%d", us.getFirst().getName().getString(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(us.getFirst()),
+                        nav.climb.wideFallbacks, nav.climb.yields, nav.searches);
+                if (CLIMB_SLOTS_CHECK && (nav.climb.wideFallbacks > 1 || nav.climb.yields == 0))
+                    throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-3: the soldier without blocks ran " + nav.climb.wideFallbacks + " wide fallbacks, yielded " + nav.climb.yields + " times");
                 // 爬回去：没块的那名一次判做不到（不跑回退链），除非借别人的柱子走上去了
-                if (ColumnClimb.ON && (nav.wideFallbacks > 1 || nav.columnClimb().infeasible == 0 && us.getFirst().position().distanceTo(m.position()) > 8))
-                    throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-3 (columns): the soldier without blocks ran " + nav.wideFallbacks + " wide fallbacks, infeasible " + nav.columnClimb().infeasible
+                if (ColumnClimb.ON && (nav.climb.wideFallbacks > 1 || nav.columnClimb().infeasible == 0 && us.getFirst().position().distanceTo(m.position()) > 8))
+                    throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-3 (columns): the soldier without blocks ran " + nav.climb.wideFallbacks + " wide fallbacks, infeasible " + nav.columnClimb().infeasible
                             + ", " + nav.columnDebug());
             }
             if (Math.max(near, onTop) < baseNear)
@@ -4160,7 +4164,7 @@ public class NavGameTests {
             if (!spawned[0]) {
                 for (int k = 0; k < n; k++) {
                     double a = k * Math.PI * 2 / n;
-                    spawn(ctx, new Vec3(25.5 + Math.cos(a) * 5, 1, 40.5 + Math.sin(a) * 5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(25.5 + Math.cos(a) * 5, 1, 40.5 + Math.sin(a) * 5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
             }
@@ -4227,5 +4231,5 @@ public class NavGameTests {
 
     /** 分支起点上测基线、或 -PnavClimbSlots=false 时为 false：只出数 */
     /** N4 名额的判据只在跟随往上走 N4 时判（爬回去 ColumnClimb 开着时跟随的攀爬不进 N4，判列与身体不挨着） */
-    static final boolean CLIMB_SLOTS_CHECK = Navigator.NAV_CLIMB_SLOTS && !ColumnClimb.ON;
+    static final boolean CLIMB_SLOTS_CHECK = ClimbQueue.ON && !ColumnClimb.ON;
 }

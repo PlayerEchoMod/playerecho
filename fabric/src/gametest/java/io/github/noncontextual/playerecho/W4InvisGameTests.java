@@ -75,7 +75,7 @@ public class W4InvisGameTests {
                     actor.removeEffect(MobEffects.INVISIBILITY);
                     unit.habits.profile().override("invisibility.renew", 1);
                     unit.habits.profile().override("idle.style", "stand");
-                    var hold = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "hold",
+                    var hold = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "area",
                             java.math.BigDecimal.valueOf(source.x).toPlainString(), java.math.BigDecimal.valueOf(source.y).toPlainString(), java.math.BigDecimal.valueOf(source.z).toPlainString()).at("all"));
                     ctx.assertTrue(hold.ok(), "calm HOLD");
                     began[0] = tick;

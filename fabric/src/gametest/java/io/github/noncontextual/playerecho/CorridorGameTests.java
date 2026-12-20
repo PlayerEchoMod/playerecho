@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.move.FlightRoutes;
@@ -65,7 +67,7 @@ public class CorridorGameTests {
                     if (Boolean.getBoolean("playerecho.debug")) InputSession.debug = true;
                     leader.teleportTo(world, destination.x, destination.y, destination.z, java.util.Set.of(), 90, 0, false);
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(5.5, 1 + H, 40.5)), -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn real following unit");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn real following unit");
                     phase[0] = 1; return false;
                 }
                 if (leader.position().distanceToSqr(destination) > .0001) leader.snapTo(destination);

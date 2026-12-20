@@ -2,7 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.PostureCommands;
 import io.github.noncontextual.playerecho.brain.core.Ceremony;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -19,12 +19,12 @@ class CeremonyDefaultSitesTest {
         var army = LeaderArmy.nul();
         Ceremony remembered = Ceremony.DEFAULT.withFaceBlock(new Ceremony.Block(1, 2, 3));
         java.util.Arrays.fill(army.ceremonies, remembered);
-        assertEquals("各编队都是默认", LeaderDispatcher.ceremonyShow(army));
-        var saved = army.json();
+        assertEquals("各编队都是默认", PostureCommands.ceremonyShow(army));
+        var saved = army.file.json();
         java.util.Arrays.fill(army.ceremonies, Ceremony.DEFAULT);
-        army.read(saved);
+        army.file.read(saved);
         assertEquals(remembered, army.ceremony(0), "switching facing back to BLOCK must still find the block");
         java.util.Arrays.fill(army.ceremonies, remembered.withFacing(Ceremony.Facing.BLOCK));
-        assertNotEquals("各编队都是默认", LeaderDispatcher.ceremonyShow(army));
+        assertNotEquals("各编队都是默认", PostureCommands.ceremonyShow(army));
     }
 }

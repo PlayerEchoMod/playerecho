@@ -4,7 +4,6 @@ import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.control.route.Reservations;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -119,7 +118,7 @@ public final class LeaderDeck {
      */
     public static BlockPos job(ServerPlayer p, Player leader, int rings, int crowd, io.github.noncontextual.playerecho.brain.core.AtomFailMemory fails, long now) {
         asked++;
-        if (!site(p, leader, rings) || !io.github.noncontextual.playerecho.brain.mech.McBlockGrid.placeAllowed.test(p) || io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p) <= RESERVE) return null;
+        if (!site(p, leader, rings) || !io.github.noncontextual.playerecho.brain.mech.McBlockGrid.placeAllowed.test(p) || io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p) <= RESERVE) return null;
         passed++;
         ServerLevel w = p.level();
         int lx = leader.getBlockX(), lz = leader.getBlockZ(), ly = Mth.floor(leader.getY() + 0.01);

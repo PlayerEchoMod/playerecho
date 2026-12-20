@@ -8,7 +8,7 @@ import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.mech.StandShape;
 import io.github.noncontextual.playerecho.brain.mt.MtWorld;
 import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.move.FlightPlanAdmission;
 import net.minecraft.core.BlockPos;
@@ -276,7 +276,7 @@ final class CartProbe implements TntCart.Port {
                 cart = java.util.Collections.min(found, java.util.Comparator.comparingDouble(e -> e.distanceToSqr(centre)));
                 return new TntCart.Click(at, false, true);
             }
-            var hit = BotInput.crosshair(p);
+            var hit = Sight.crosshair(p);
             boolean aligned = hit instanceof BlockHitResult result && hit.getType() == HitResult.Type.BLOCK && result.getBlockPos().equals(block);
             return new TntCart.Click(plan.cartAim(), aligned, false);
         }

@@ -24,7 +24,7 @@ class SkillClaimsTest {
     @Test
     void tableCoversEveryRegistryEntryOnce() {
         Set<String> entries = SkillLayoutTest.registry().entries().stream().map(SkillRegistry.Entry::id).collect(Collectors.toSet());
-        assertEquals(50, entries.size());
+        assertEquals(51, entries.size());
         assertTrue(entries.contains("tridentThrow"));
         assertTrue(entries.add("escape#flight"));
         assertTrue(entries.add("escape#mace"));
@@ -131,21 +131,21 @@ class SkillClaimsTest {
         // 锤列 Engage 两个挂载是同一个技能实例：互不挡
         Decl esc = SkillClaims.of("engageSlotEscape");
         assertEquals(esc.skill(), SkillClaims.of("engageSlot").skill());
-        assertFalse(SkillClaims.blockers(esc).contains(Fact.SLOT));
+        assertFalse(blockers(esc).contains(Fact.SLOT));
         // 宿主事实：背包事务占 INVENTORY
-        assertTrue(SkillClaims.blockers(SkillClaims.of("restock")).contains(Fact.BACKPACK));
-        assertFalse(SkillClaims.blockers(SkillClaims.of("fight")).contains(Fact.BACKPACK));
+        assertTrue(blockers(SkillClaims.of("restock")).contains(Fact.BACKPACK));
+        assertFalse(blockers(SkillClaims.of("fight")).contains(Fact.BACKPACK));
     }
 
     @Test
     void whenIsTheNonResourcePartExceptDisjunctiveOrRuledOnes() {
         List<String> others = new ArrayList<>();
-        for (Decl d : SkillClaims.decls()) if (!SkillClaims.whenHolds(d, false).isEmpty()) others.add(d + " " + SkillClaims.whenHolds(d, false));
+        for (Decl d : SkillClaims.decls()) if (!whenHolds(d, false).isEmpty()) others.add(d + " " + whenHolds(d, false));
         assertEquals(Set.of("maceDefence [SLOT]", "recovery [DESCEND, ESCAPE, PEARL, SLOT]", "descend [SLOT]", "bowl [SLOT]", "escape [SLOT]",
                 "portalExit [SLOT]", "jumpReset [SLOT]", "shieldReact [SLOT]", "comboBreak [SLOT]", "engage [SLOT]",
                 "sprintTail [SLOT]", "keepRange [SLOT]", "strafe [SLOT]", "shieldUse [SLOT]", "aimTrack [SLOT]"), Set.copyOf(others));
         List<String> own = new ArrayList<>();
-        for (Decl d : SkillClaims.decls()) if (!SkillClaims.whenHolds(d, true).isEmpty()) own.add(d.toString());
+        for (Decl d : SkillClaims.decls()) if (!whenHolds(d, true).isEmpty()) own.add(d.toString());
         assertEquals(Set.of("sustain", "descend"), Set.copyOf(own));
     }
 
@@ -212,5 +212,17 @@ class SkillClaimsTest {
         assertTrue(SkillClaims.plan(lift).free(f -> f == Fact.SLOT || f == Fact.CHASE_CARRY));
         Decl slot = SkillClaims.of("engageSlot");
         assertTrue(SkillClaims.plan(slot).rows().stream().anyMatch(r -> r.preempting().equals("lift")), "lift starting suspends the mace slot");
+    }
+
+    /** 持有 x 所 claims 资源的别人的占用事实（不含打断表里 x 抢占的） */
+    private static Set<Fact> blockers(Decl x) {
+        return SkillClaims.HOLDS.stream().filter(h -> !h.skill().equals(x.skill()) && !java.util.Collections.disjoint(h.resources(), x.claims())
+                && !SkillClaims.preempts(x, h.skill())).map(SkillClaims.Holds::fact).collect(Collectors.toCollection(() -> EnumSet.noneOf(Fact.class)));
+    }
+
+    /** when 里出现的占用事实：自身的与别人的 */
+    private static Set<Fact> whenHolds(Decl x, boolean own) {
+        return x.when().facts().stream().filter(f -> SkillClaims.HOLDS.stream().anyMatch(h -> h.fact() == f && h.skill().equals(x.skill()) == own))
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(Fact.class)));
     }
 }

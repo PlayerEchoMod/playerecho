@@ -39,7 +39,6 @@ public final class AirStrike {
 
     public enum Result { RUNNING, LANDED, GIVE_UP, ESCAPE }
 
-
     static final int LAND_TICKS = 3, AIR_LIMIT = 160;
 
     private final TierTable tiers;
@@ -90,6 +89,7 @@ public final class AirStrike {
     }
 
     public void begin(SkillContext c,long holdUntil,boolean holdMace,boolean firedFirework) {
+        lunge.reset();
         riptide = false;
         HabitView h = c.habit;
         var rng = c.rng;
@@ -116,6 +116,9 @@ public final class AirStrike {
         // 这次下落做不做斧破盾接锤：唯一判断处 StunSlam（0.9.4 F8，档表 skills/stunSlam.json + 每兵 stunSlam.use；没长矛按档打折）
         double stunP = StunSlam.decide(h, c.snap.mace.spear >= 0);
         stunUse = (!holdMace || elytraChain) && rng.nextDouble() < stunP;
+        // 会破盾的档 3 不抽：他朝我举着盾，锤砸上去没有伤害（出不出斧看 stun 里的那几条）；完全体换完甲也破
+        boolean perfect = io.github.noncontextual.playerecho.brain.data.Perfect.on(h);
+        if (stunP > 0 && Math.min(swapTier, axeTier) >= 3 && (!holdMace || elytraChain || perfect)) stunUse = true;
         MaceView m = c.snap.mace;
         // 可行 = 破甲锤在身上（hotbar_v2 §1）：只在背包主区的用时再取（R6-7）
         densityHighFall = h.required("densityHighFall.use") > 0;
@@ -125,7 +128,7 @@ public final class AirStrike {
         attrFetchTried = false;
         // 快捷栏有长矛就默认走长矛射程切斧破盾（作者 10-27：平地斧破盾人也难，有矛时这条是主路；平斧破盾留作低权重的另一条）
         reachSwap = m.spear >= 0 && m.axe >= 0 && m.mace >= 0 && swapTier >= 2 && axeTier >= 2
-                && rng.nextDouble() < reachSwapUse(h);
+                && (rng.nextDouble() < reachSwapUse(h) || perfect || reachSwapUse(h) > 0 && Math.min(swapTier, axeTier) >= 3);
         // 出斧时由 StunSlam.gap 重定；这里照旧抽一次只为保持本段随机流的消耗（后面各项的抽值不变）
         stunGap = Math.max(1, MaceKit.drawInt(axeP, "axeBreak.g", rng, 3));
         stunJudge = Math.max(0, MaceKit.drawInt(axeP, "axeBreak.judge", rng, 5));
@@ -220,12 +223,6 @@ public final class AirStrike {
             if (u < acc) return i;
         }
         return last;
-    }
-
-    /** 只有长矛和锤两项时的旧接口（AC-SF-1 单元） */
-    public static boolean chooseSpearFall(MaceView m, int swapTier, boolean holdMace, HabitView h, io.github.noncontextual.playerecho.brain.core.Rng rng) {
-        int s = chooseFallHold(m, swapTier, holdMace, h, rng);
-        return s >= 0 && s == m.spear;
     }
 
     /**
@@ -366,6 +363,34 @@ public final class AirStrike {
         return any;
     }
 
+    /**
+     * WIND1218：档 3 照现在的轨迹落下去，落到 e 身高附近时空中 WASD 够不够补上水平差。只看下落段：上升时人就在脚边不算落得到
+     */
+    static boolean dropsOnto(Snapshot s, Snapshot.EnemyView e) {
+        return dropMiss(s, e) <= DROP_MISS;
+    }
+
+    /** 就这样落下去砸得到人：目标，或落点上的别的敌人 */
+    static boolean dropsOntoAny(Snapshot s) {
+        return s.target() != null && dropsOnto(s, s.target()) || s.mace.others.stream().anyMatch(e -> e.located() && dropsOnto(s, e));
+    }
+
+    /** 落到 e 身高附近时，空中 WASD 用满以后水平还差多少 */
+    static double dropMiss(Snapshot s, Snapshot.EnemyView e) {
+        Vec3 p = s.self.pos, v = s.self.vel;
+        for (int k = 0; k <= 45; k++) {
+            Vec3 at = MaceKit.ahead(s, e, MaceKit.horizon(s, k + Math.max(0, e.viewDelay)));
+            if (v.y() < 0 && p.y() <= at.y() + DROP_REACH)
+                return Vec3.horizontalDistance(p, at) - Ballistics.airSteer(k, true) - AirLunge.reach(s, k);
+            p = p.add(v);
+            v = new Vec3(v.x() * 0.91, Ballistics.nextFallVy(v.y()), v.z() * 0.91);
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /** 落到高出对手脚底这么多时够得着他；水平还差这么多也够得着（触及 3 格，留余量） */
+    private static final double DROP_REACH = 3, DROP_MISS = 1.5;
+
     /** 这一 tick 砸的是谁（GameTest / 日志）；没选过为 −1 */
     public int chosen() {
         return chosenId;
@@ -400,6 +425,16 @@ public final class AirStrike {
         return best;
     }
 
+    /** 这一刻每个人落不落得到：惯性下落差多少 / 加上突进差多少、他的速度（日志） */
+    public String fallTrace(Snapshot s) {
+        StringBuilder b = new StringBuilder("chosen " + chosenId);
+        java.util.List<Snapshot.EnemyView> all = new java.util.ArrayList<>(s.mace.others);
+        if (s.target() != null) all.add(0, s.target());
+        for (Snapshot.EnemyView e : all)
+            b.append(String.format(java.util.Locale.ROOT, " [%d seen=%b known=%b contact=%.1f lunge=%.1f v=%.2f]", e.id, e.visible, e.located(), contactMiss(s, e), dropMiss(s, e), e.lead().horizontalLength()));
+        return b.toString();
+    }
+
     /** 按惯性下落到落地，眼睛到 e 碰撞箱的最近距离超出触及多少（减去空中 WASD 能补的水平位移，档 ≥ 2 全量、档 1 一半） */
     private double contactMiss(Snapshot s, Snapshot.EnemyView e) {
         Vec3 p = s.self.pos, v = s.self.vel;
@@ -421,10 +456,35 @@ public final class AirStrike {
         return Math.max(0, best);
     }
 
+    private final AirLunge lunge = new AirLunge();
+
+    /** 这次下落里戳了几下（日志 / GameTest） */
+    int lunges() {
+        return lunge.count();
+    }
+
+    String lungeTrace() {
+        return lunge.takeTrace();
+    }
+
+    private boolean lungeAcross(SkillRun r, SkillContext c, IntentSink out, Snapshot.EnemyView t) {
+        if (t == null) return false;
+        Snapshot s = c.snap;
+        double above = s.self.pos.y() - t.pos.y();
+        if (smashTier < 3 || afterGlide || hitSeg || stunPhase != 0 || t.inReach || above < DROP_REACH) return false;
+        // 突过去也落不到他、脚下却有别人砸得到：不突
+        if (!dropsOnto(s, t) && s.mace.others.stream().anyMatch(e -> e.id != t.id && e.located() && contactMiss(s, e) <= 0)) return false;
+        int k = Math.min(45, Ballistics.ticksToLand(above - DROP_REACH, s.self.vel.y()));
+        Vec3 at = MaceKit.ahead(s, t, Math.max(0, t.viewDelay - Snapshot.EnemyView.CLIENT_LAG) + k);
+        double drift = Ballistics.airDrift(k);
+        return lunge.tick(r, c, out, at.x() - s.self.pos.x() - s.self.vel.x() * drift, at.z() - s.self.pos.z() - s.self.vel.z() * drift, k);
+    }
+
     private Result run(SkillRun r, SkillContext c, IntentSink out, Snapshot.EnemyView t) {
         Snapshot s = c.snap;
         Snapshot.SelfView me = s.self;
         MaceView m = s.mace;
+        if (lungeAcross(r, c, out, t)) return Result.RUNNING;
         long now = s.tick;
         confirm(r, s, t, now);
         if (me.onGround || me.inWater) {
@@ -542,11 +602,12 @@ public final class AirStrike {
             if (!Double.isNaN(h) && h <= 0) break;
         }
         double steer = smashTier >= 2 ? Ballistics.airSteer(k, true) : smashTier == 1 ? 0.5 * Ballistics.airSteer(k, false) : 0;
-        return best > 3 + steer + 1.5;
+        return best > 3 + steer + 1.5 + AirLunge.reach(s, k);
     }
 
     /** 上一 tick 的左键（不论谁发的：AirSmash 反射或斧破盾）打中看得见的敌人 → 记打中；自己发的斧击被拒 → 这段还能再来 */
     private void confirm(SkillRun r, Snapshot s, Snapshot.EnemyView t, long now) {
+        if (lunge.justStabbed(now)) return;
         if (pendingClickAt != now - 1) {
             if (s.report.attack == Snapshot.Outcome.EXECUTED && s.report.hitEntity && enemy(s, s.report.hitId) && !s.self.onGround) {
                 clicks++;
@@ -685,6 +746,13 @@ public final class AirStrike {
     /**
      * 斧破盾接锤（§4.4）；返回 true = 这一 tick 的按键已由破盾段交出。阶段：0 未开始 → 1 斧击已出、等切锤与出锤 → 2 锤已出 → 3 斧打空（本段结束）
      */
+    private String stunTrace = "-";
+
+    /** 出斧的条件此刻各是什么（日志） */
+    public String stunTrace() {
+        return stunTrace;
+    }
+
     private boolean stun(SkillRun r, SkillContext c, IntentSink out, boolean falling, Snapshot.EnemyView t) {
         Snapshot s = c.snap;
         MaceView m = s.mace;
@@ -712,9 +780,11 @@ public final class AirStrike {
         boolean can = stunUse && t.raising && t.raiseTicks >= stunJudge && m.axe >= 0 && m.mace >= 0 && front;
         // 斧破盾打算出手：AirSmash 这时别先用锤砸在盾上（mace063 回退：AC-P2-7 2/6 → 0/6，锤先砸盾、这段就"打中了"不再出斧）
         stunArmed = can;
+        stunTrace = String.format(java.util.Locale.ROOT, "use=%s raise=%s/%d>=%d axe=%d front=%s d=%.1f cross=%s/%s spearHeld=%s fall=%.1f", stunUse, t.raising, t.raiseTicks, stunJudge, m.axe, front, t.dist,
+                t.crosshair, m.spearCrosshair, MaceKit.holding(s, m.spear), s.self.fallDistance);
         if (!can) return false;
         // 长矛射程切斧：斧击前一 tick 先拿长矛，斧击那一 tick 的准星按长矛射程（这一 tick 开头手上那件，MACE.md §4.10）
-        if (reachSwap && !preSpear && !MaceKit.holding(s, m.spear) && t.dist > 2.8 && t.dist <= m.spearReach + 2) {
+        if (reachSwap && !preSpear && !MaceKit.holding(s, m.spear) && t.dist > 2.8 && t.dist <= m.spearReach + 2 + Math.max(0, -s.self.vel.y())) {
             MaceKit.select(r, out, m.spear);
             preSpear = true;
             return true;
@@ -728,6 +798,11 @@ public final class AirStrike {
         // 第 gap tick 还在空中、摔落 > 1.5、眼睛到它的碰撞箱 ≤ 3 才出斧——两下都落不进去就不做，这段照普通锤击（AirSmash）
         int gap = StunSlam.gap(c.habit, MaceKit.params(tiers, c.habit, "axeBreak"), c.rng);
         if (MaceKit.contact(s, t, gap, gap, io.github.noncontextual.playerecho.brain.core.DiveForecast.REACH, e -> e.id == t.id) == null) {
+            // 还早：矛尖已经对上，锤要再落一两 tick 才够得着
+            if (axeTier >= 3 && MaceKit.contact(s, t, gap, gap + 6, io.github.noncontextual.playerecho.brain.core.DiveForecast.REACH, e -> e.id == t.id) != null) {
+                MaceKit.select(r, out, MaceKit.holding(s, m.spear) ? m.spear : m.axe);
+                return true;
+            }
             stunUse = false;
             stunArmed = false;
             return false;

@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
+import io.github.noncontextual.playerecho.kits.Ref;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -110,31 +111,31 @@ final class BotEditor extends PanelEditor<BotEditor.Draft> {
     // ---------------- 单项替换 ----------------
 
     static BotEntries.Bot named(BotEntries.Bot b, String name) {
-        return new BotEntries.Bot(name, b.nick(), b.naming(), b.kit(), b.skin(), b.style(), b.proficiency());
+        return new BotEntries.Bot(name, b.nick(), b.namingRef(), b.kit(), b.skin(), b.styleRef(), b.proficiencyRef(), b.traits());
     }
 
     static BotEntries.Bot nick(BotEntries.Bot b, String nick) {
-        return new BotEntries.Bot(b.name(), nick, null, b.kit(), b.skin(), b.style(), b.proficiency());
+        return new BotEntries.Bot(b.name(), nick, null, b.kit(), b.skin(), b.styleRef(), b.proficiencyRef(), b.traits());
     }
 
     static BotEntries.Bot naming(BotEntries.Bot b, String rule) {
-        return new BotEntries.Bot(b.name(), null, rule, b.kit(), b.skin(), b.style(), b.proficiency());
+        return new BotEntries.Bot(b.name(), null, new Ref(rule), b.kit(), b.skin(), b.styleRef(), b.proficiencyRef(), b.traits());
     }
 
     static BotEntries.Bot kit(BotEntries.Bot b, JsonElement kit) {
-        return new BotEntries.Bot(b.name(), b.nick(), b.naming(), kit, b.skin(), b.style(), b.proficiency());
+        return new BotEntries.Bot(b.name(), b.nick(), b.namingRef(), kit, b.skin(), b.styleRef(), b.proficiencyRef(), b.traits());
     }
 
     static BotEntries.Bot skin(BotEntries.Bot b, JsonElement skin) {
-        return new BotEntries.Bot(b.name(), b.nick(), b.naming(), b.kit(), skin, b.style(), b.proficiency());
+        return new BotEntries.Bot(b.name(), b.nick(), b.namingRef(), b.kit(), skin, b.styleRef(), b.proficiencyRef(), b.traits());
     }
 
     static BotEntries.Bot style(BotEntries.Bot b, String style) {
-        return new BotEntries.Bot(b.name(), b.nick(), b.naming(), b.kit(), b.skin(), style, b.proficiency());
+        return new BotEntries.Bot(b.name(), b.nick(), b.namingRef(), b.kit(), b.skin(), new Ref(style), b.proficiencyRef(), b.traits());
     }
 
     static BotEntries.Bot proficiency(BotEntries.Bot b, String proficiency) {
-        return new BotEntries.Bot(b.name(), b.nick(), b.naming(), b.kit(), b.skin(), b.style(), proficiency);
+        return new BotEntries.Bot(b.name(), b.nick(), b.namingRef(), b.kit(), b.skin(), b.styleRef(), new Ref(proficiency), b.traits());
     }
 
     /** 11 R、规则页 47：铁砧填固定昵称（清掉规则） */
@@ -180,7 +181,9 @@ final class BotEditor extends PanelEditor<BotEditor.Draft> {
         Component identity = PanelLore.tr("bot.identity");
         var naming = cell("naming", new ItemStack(Items.NAME_TAG), identity);
         if (b.nick() != null) naming.kv(PanelLore.tr("bot.nick"), Component.literal(b.nick()), PanelCell.Tone.VALUE).about(PanelLore.tr("bot.unique"));
-        else naming.kv(identity, BotFields.ruleName(owner, b.naming()), PanelCell.Tone.VALUE).kv(PanelLore.tr("bot.ref"), Component.literal(b.naming()), PanelCell.Tone.PLAIN);
+        else naming.kv(identity, BotFields.ruleName(owner, Ref.id(b.namingRef())), PanelCell.Tone.VALUE)
+                .kv(PanelLore.tr("bot.rule_source"), BotFields.ruleSource(Players.entries(owner), Ref.id(b.namingRef())), PanelCell.Tone.VALUE);
+        if (BotFields.accountSkin(b.skin())) naming.about(PanelLore.tr("bot.account_skin"));
         if (edit) naming.left(PanelLore.tr("hint.select", identity)).right(PanelLore.tr("bot.nick"));
         inv.setItem(NAMING, naming.build());
 
@@ -200,7 +203,7 @@ final class BotEditor extends PanelEditor<BotEditor.Draft> {
 
         Component styleLabel = PanelLore.tr("home.style.name");
         var style = cell("style", new ItemStack(Items.IRON_SWORD), styleLabel);
-        BotFields.style(entries, owner, style, b.style());
+        BotFields.style(entries, owner, style, b.styleRef().id());
         refHints(style, styleLabel);
         inv.setItem(STYLE, style.build());
 
@@ -210,7 +213,7 @@ final class BotEditor extends PanelEditor<BotEditor.Draft> {
 
         Component levelLabel = PanelLore.tr("home.proficiency.name");
         var level = cell("proficiency", new ItemStack(Items.EXPERIENCE_BOTTLE), levelLabel);
-        BotFields.proficiency(entries, owner, level, b.proficiency());
+        BotFields.proficiency(entries, owner, level, b.proficiencyRef().id());
         refHints(level, levelLabel);
         inv.setItem(PROFICIENCY, level.build());
     }
@@ -231,7 +234,7 @@ final class BotEditor extends PanelEditor<BotEditor.Draft> {
         return switch (slot) {
             case NAMING -> edit ? PanelClick.Kind.EDITABLE : PanelClick.Kind.INFO;
             case KIT -> edit ? PanelClick.Kind.EDITABLE : bot().kit().isJsonObject() ? PanelClick.Kind.ACTION : PanelClick.Kind.INFO;
-            case SKIN -> edit ? PanelClick.Kind.EDITABLE : bot().skin().isJsonObject() ? PanelClick.Kind.ACTION : PanelClick.Kind.INFO;
+            case SKIN -> edit ? PanelClick.Kind.EDITABLE : !bot().skin().isJsonPrimitive() ? PanelClick.Kind.ACTION : PanelClick.Kind.INFO;
             case STYLE, PROFICIENCY -> edit ? PanelClick.Kind.EDITABLE : PanelClick.Kind.ACTION;
             case LABEL -> PanelClick.Kind.INFO;
             default -> null;
@@ -246,8 +249,8 @@ final class BotEditor extends PanelEditor<BotEditor.Draft> {
             switch (slot) {
                 case KIT -> WeightPage.view(viewer, WeightPage.bot("kit"), b.kit(), army, back);
                 case SKIN -> WeightPage.view(viewer, WeightPage.bot("skin"), b.skin(), army, back);
-                case STYLE -> BotFields.show(viewer, EntryStore.STYLES, b.style(), army, back);
-                case PROFICIENCY -> BotFields.show(viewer, EntryStore.PROFICIENCIES, b.proficiency(), army, back);
+                case STYLE -> BotFields.show(viewer, EntryStore.STYLES, b.styleRef().id(), army, back);
+                case PROFICIENCY -> BotFields.show(viewer, EntryStore.PROFICIENCIES, b.proficiencyRef().id(), army, back);
                 default -> { return false; }
             }
             return true;
@@ -269,15 +272,15 @@ final class BotEditor extends PanelEditor<BotEditor.Draft> {
                 else BotFields.skins(viewer, draft, back);
             }
             case STYLE -> {
-                if (c.right()) BotFields.show(viewer, EntryStore.STYLES, b.style(), false, back);
-                else BotFields.choose(viewer, EntryStore.STYLES, PanelPick.admin(b.style(), ref -> {
+                if (c.right()) BotFields.show(viewer, EntryStore.STYLES, b.styleRef().id(), false, back);
+                else BotFields.choose(viewer, EntryStore.STYLES, PanelPick.admin(b.styleRef().id(), ref -> {
                     draft.set(draft.value().with(style(bot(), ref)));
                     back.run();
                 }), back);
             }
             case PROFICIENCY -> {
-                if (c.right()) BotFields.show(viewer, EntryStore.PROFICIENCIES, b.proficiency(), false, back);
-                else BotFields.choose(viewer, EntryStore.PROFICIENCIES, PanelPick.admin(b.proficiency(), ref -> {
+                if (c.right()) BotFields.show(viewer, EntryStore.PROFICIENCIES, b.proficiencyRef().id(), false, back);
+                else BotFields.choose(viewer, EntryStore.PROFICIENCIES, PanelPick.admin(b.proficiencyRef().id(), ref -> {
                     draft.set(draft.value().with(proficiency(bot(), ref)));
                     back.run();
                 }), back);

@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.MinecraftServer;
@@ -23,7 +26,7 @@ public class EndReturnProbeGameTests {
         SoldierGameTests.arena(ctx, 6);
         MinecraftServer server = ctx.getLevel().getServer();
         ServerLevel end = server.getLevel(Level.END);
-        SoldierGameTests.spawn(ctx, new Vec3(8.5, 1, 8.5), 0, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(8.5, 1, 8.5), 0, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         String[] name = {null};
         Object[] before = {null};
@@ -78,7 +81,7 @@ public class EndReturnProbeGameTests {
                     SoldierGameTests.log("[END-RETURN] moved in 200 ticks: %s (from %s to %s)",
                             back[0] == null || p == null ? "-" : String.format("%.2f", p.distanceTo(back[0])), back[0], p);
                     // 夹具的兵没有首领、不在编队里，按编队遣散本来就选不到它；按名字遣散这一名
-                    String r = "dismissed " + NullArmy.dismissWhere(server, pl -> pl.getName().getString().equals(name[0]));
+                    String r = "dismissed " + Dismissal.dismissWhere(server, pl -> pl.getName().getString().equals(name[0]));
                     stage[0] = 4; at[0] = t;
                     SoldierGameTests.log("[END-RETURN] withdraw -> %s", r);
                 }

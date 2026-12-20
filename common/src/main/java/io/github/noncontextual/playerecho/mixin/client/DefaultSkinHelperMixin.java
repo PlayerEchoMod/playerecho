@@ -34,7 +34,10 @@ public abstract class DefaultSkinHelperMixin {
     @Inject(method = "get(Lcom/mojang/authlib/GameProfile;)Lnet/minecraft/world/entity/player/PlayerSkin;", at = @At("HEAD"), cancellable = true)
     private static void fakesoldiers$personSkin(GameProfile profile, CallbackInfoReturnable<PlayerSkin> cir) {
         String local = SkinCards.get().local(profile);
-        if (local == null) return;
+        if (local == null) {
+            if (profile.id() != null) fakesoldiers$SEEN.remove(profile.id());
+            return;
+        }
         if (profile.id() != null) fakesoldiers$SEEN.put(profile.id(), local);
         cir.setReturnValue(fakesoldiers$texture(local));
     }

@@ -30,7 +30,9 @@ public final class SpokeNight {
     public static final String PACK_NAME = "spoke_palette";
     public static final String PACK = io.github.noncontextual.playerecho.platform.Platform.I.builtinPackId(PACK_NAME);
 
-    static boolean active;
+    /** 没存过的世界不开（编译期常量：开发者面板读它不触发本类初始化） */
+    public static final boolean DEFAULT_ACTIVE = false;
+    static boolean active = DEFAULT_ACTIVE;
     /** 进行中的配色包重载：生效前 getEnabledIds 还是旧的；生效时按当时的开关再对齐一次 */
     static CompletableFuture<Void> pending;
     /** save：原来的 time（day*24000+daytime）与两个 gamerule 的原值 */
@@ -40,14 +42,14 @@ public final class SpokeNight {
 
     public static synchronized void clearRuntime() {
         pending = null;
-        active = false;
+        active = DEFAULT_ACTIVE;
         savedTime = target = advanceTime = advanceWeather = 0;
     }
 
     public static synchronized void load(JsonObject root) {
         pending = null;
         JsonObject o = root.getAsJsonObject(KEY);
-        if (o == null) { active = false; return; }
+        if (o == null) { active = DEFAULT_ACTIVE; return; }
         active = o.get("active").getAsBoolean();
         savedTime = o.get("time").getAsInt();
         target = o.get("target").getAsInt();

@@ -340,7 +340,7 @@ public final class CritTiming extends MeleeSkill {
      * 定下松盾时刻 = 起跳 + APEX + N(0, 本兵 crit.shieldJump.sd)；空中、上升、没到松盾时刻：继续举着（出手推到松盾之后）。
      * 到点之后交回普通流程：还在用物品就先松右键、下一 tick 才出手（原版在用物品的 tick 丢弃左键），下落段出手；起跳到出手每 tick 压住疾跑键。
      * 出手后的再举盾见 {@link #afterStrike}。
-     * 移动层登记为 {@link io.github.noncontextual.playerecho.brain.core.MovementPolicy.MoveMethod#SHIELD_JUMP_CRIT}（MICRO / MELEE 带）：
+     * 移动层是 MICRO，距离按 MELEE 带：
      * 压近走 closeIn；起跳提前量与值不值得跳仍用 Footwork.lead / pays，JUMP 由这里发
      */
     private boolean shieldJumpStep(SkillRun r, SkillContext c, IntentSink out, String weapon, int due, int rise) {

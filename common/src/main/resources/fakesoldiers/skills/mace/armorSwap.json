@@ -20,12 +20,7 @@
         "lo": 6,
         "hi": 12,
         "int": true
-      },
-      "missChest": 0.35,
-      "terminalR": 2.6,
-      "terminalVy": 0.0,
-      "terminalHeightMedian": 2.45,
-      "terminalHeightSigma": 0.45
+      }
     },
     "1": {
       "g": {
@@ -45,12 +40,7 @@
         "lo": 4,
         "hi": 8,
         "int": true
-      },
-      "missChest": 0.35,
-      "terminalR": 2.6,
-      "terminalVy": 0.0,
-      "terminalHeightMedian": 2.45,
-      "terminalHeightSigma": 0.45
+      }
     },
     "2": {
       "g": {
@@ -70,12 +60,7 @@
         "lo": 2,
         "hi": 5,
         "int": true
-      },
-      "missChest": 0.19,
-      "terminalR": 2.0,
-      "terminalVy": -1.34,
-      "terminalHeightMedian": 2.15,
-      "terminalHeightSigma": 0.315
+      }
     },
     "3": {
       "g": {
@@ -89,12 +74,7 @@
       "landDelay": {
         "dist": "fixed",
         "v": 1
-      },
-      "missChest": 0.0,
-      "terminalR": 1.5,
-      "terminalVy": -1.5,
-      "terminalHeightMedian": 2.1,
-      "terminalHeightSigma": 0.0
+      }
     }
   }
 }

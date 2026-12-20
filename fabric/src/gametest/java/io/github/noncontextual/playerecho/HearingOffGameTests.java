@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -18,7 +20,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * 听觉关掉（docs/design/hearing_off.md §6，作者 11-12「听觉全部关掉先」）。尸壳都静音（不出自己的声音），脚步声由测试按疾跑步频（每 6 tick、音量 0.15，
- * 同玩家脚步）在它脚下放。关着（默认）：墙后的脚步既不让兵取它、也不让兵听到它，SoundTape 一条不记；开着（用例里 HearingSwitch.override = true）：
+ * 同玩家脚步）在它脚下放。关着（11-12 至 12-16 的默认；12-16 起默认开，用例里显式关）：墙后的脚步既不让兵取它、也不让兵听到它，SoundTape 一条不记；开着（用例里 HearingSwitch.override = true）：
  * 与改前相同。喊话（小队呼救）不走听觉，关着时照常，见 HelpCallGameTests.ac_hearing_off_help_call
  */
 public class HearingOffGameTests {
@@ -48,7 +50,7 @@ public class HearingOffGameTests {
         for (int z = 4; z < 22; z++) for (int y = 1; y <= 3; y++) ctx.setBlock(new BlockPos(12, y, z), Blocks.STONE);
         Husk husk = SoldierGameTests.dummy(ctx, new Vec3(18.5, 1, 12.5));
         husk.setSilent(true);
-        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), 180f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), 180f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = new ServerPlayer[1];
         long[] t = {-1, -1};  // 兵上线、SoundTape 计数起点
         int[] near = {0};
@@ -107,7 +109,7 @@ public class HearingOffGameTests {
         Husk husk = SoldierGameTests.dummy(ctx, new Vec3(16.5, 1, 5.5));
         husk.setSilent(true);
         husk.setNoGravity(true);
-        SoldierGameTests.spawn(ctx, new Vec3(4.5, 1, 9.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(4.5, 1, 9.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = new ServerPlayer[1];
         double[] hz = {5.5};
         long[] t = {-1, -1, -1};  // 开始走、第一次看不见、SoundTape 计数起点

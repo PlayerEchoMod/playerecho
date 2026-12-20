@@ -46,7 +46,7 @@ final class CommandLog {
                 BotUnit.directory.formation(), u.command.slot(), u.order().dest() == null ? "-" : String.format(java.util.Locale.ROOT, "%.2f,%.2f", u.order().dest().x(), u.order().dest().z()),
                 String.format(java.util.Locale.ROOT, "%.2f", at.x), String.format(java.util.Locale.ROOT, "%.2f", at.z), String.format(java.util.Locale.ROOT, "%.1f", at.y), dl,
                 orderType(u), u.view.gate(), u.view.anchor(), anchorAt, anchorDist, idleWhy(u, now), u.returns,
-                u.target == null ? "-" : u.target.getName().getString(), u.order().move(), u.order().exact(), u.command.buildState(), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p),
+                u.target == null ? "-" : u.target.getName().getString(), u.order().move(), u.order().exact(), u.command.buildState(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p),
                 u.shadow == null || u.shadow.snap == null ? "-" : u.shadow.snap.primary, io.github.noncontextual.playerecho.brain.BrainSystem.why(u.id) + CMD_LOG.suffix());
     }
 
@@ -79,7 +79,7 @@ final class CommandLog {
         StringBuilder b = new StringBuilder();
         if (u.returns.paused(now)) b.append("pause,");
         if (u.command.highStuck()) b.append("highStuck,");
-        if (u.command.cantReturn()) b.append("cantReturn,");
+        if (u.command.returnTries.cantReturn()) b.append("cantReturn,");
         else if (u.command.stuckAt() != null) b.append("stuck,");
         if (u.command.retryAt() >= 0) b.append("retry@").append(u.command.retryAt()).append(',');
         if (!u.command.homing() && u.command.stuckAt() == null) b.append("settled,");

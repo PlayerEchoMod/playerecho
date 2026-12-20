@@ -18,53 +18,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class PerfectPart5Test {
     final TierTable tiers = t -> ContentRegistry.get().skill("mace").tier(String.valueOf(t));
 
-    /** 从目标脚上方 h0 格、vy0 竖直俯冲，档 3 决定切甲的 tick：返回 {决定时高度, 换上胸甲那一 tick 的脚高 a1, 出锤那一 tick 的脚高 a2}（输入在下一 tick 开头执行） */
-    static double[] tier3Swap(double h0, double vy0) {
-        double h = h0, vy = vy0;
-        for (int k = 0; k < 40 && h > 0; k++) {
-            if (ElytraTiming.terminalSwap(3, h, 0.5, vy, 1.5, -1.5, 2.1)) {
-                double v1 = Ballistics.nextFallVy(vy);
-                return new double[]{h, h + vy, h + vy + v1};
-            }
-            h += vy;
-            vy = Math.max(vy - 0.1, -1.76);
-        }
-        return null;
-    }
-
-    /**
-     * AC-ELY-2 ①：档 3 在头顶、vy −1.6 ~ −1.76 的竖直俯冲里：出锤那一 tick 脚高 a2 ∈ [0.5, 2.4]（下限 = 还没着地来得及出手；一步跨过 [0.5, 1.5] 时取上面那一 tick，上限 = 0.5 + 一步）；
-     * 换上胸甲那一 tick 脚高 a1 ∈ [1.35, 4.2]（作者好区间 1.35–3.6 命中 0.83、3.6 以上 6 / 9；作者切锤 tick 0.00 / 0.65 / 1.83）
-     */
-    @Test void acEly2Tier3SwapInOwnerWindow() {
-        Rng rng = Rng.seeded(7);
-        for (int i = 0; i < 500; i++) {
-            double h0 = 8 + 8 * rng.nextDouble(), vy = -1.6 - 0.16 * rng.nextDouble();
-            double[] r = tier3Swap(h0, vy);
-            assertNotNull(r, "never swapped from " + h0);
-            assertTrue(r[2] >= 0.5 && r[2] <= 2.4, "mace-click height " + r[2] + " (decided at " + r[0] + ")");
-            assertTrue(r[1] >= 1.35 && r[1] <= 4.2, "chest-on height " + r[1]);
-        }
-    }
-
-    /** AC-ELY-2 ②：不在头顶（水平 > terminalR）或下落太慢（vy > terminalVy）不切；档 2 按抽到的切甲高度 */
-    @Test void acEly2GatesAndTier2Height() {
-        assertFalse(ElytraTiming.terminalSwap(3, 2.0, 1.6, -1.7, 1.5, -1.5, 2.1), "too far horizontally");
-        assertFalse(ElytraTiming.terminalSwap(3, 2.0, 0.5, -1.2, 1.5, -1.5, 2.1), "falling too slowly");
-        assertTrue(ElytraTiming.terminalSwap(2, 2.9, 0.5, -1.7, 2.0, -1.34, 3.0), "tier 2 at its drawn height");
-        assertFalse(ElytraTiming.terminalSwap(2, 5.0, 0.5, -1.7, 2.0, -1.34, 3.0), "tier 2 above its drawn height");
-    }
-
-    /** AC-ELY-2 ③：档表 = 作者（档 2 漏切 0.19 = 六录像合并 30 / 157、窗口 vy ≤ −1.34、水平 ≤ 2.0）、档 3 漏切 0、档 1 0.35 */
-    @Test void acEly2TierTable() {
-        assertEquals(0.19, tiers.at(2).num("armorSwap.missChest", -1), 1e-9);
-        assertEquals(0.0, tiers.at(3).num("armorSwap.missChest", -1), 1e-9);
-        assertEquals(0.35, tiers.at(1).num("armorSwap.missChest", -1), 1e-9);
-        assertEquals(-1.34, tiers.at(2).num("armorSwap.terminalVy", 0), 1e-9);
-        assertEquals(1.5, tiers.at(3).num("armorSwap.terminalR", 0), 1e-9);
-        assertEquals(2.0, tiers.at(2).num("armorSwap.terminalR", 0), 1e-9);
-    }
-
     /** AC-PRED-1：档 3 对腾空目标按原版空中阻力 / 重力推（落回平地不穿地），档 2 与原写法（匀速外推）逐位相同 */
     @Test void acPred1Ahead() {
         Snapshot s = new Snapshot();

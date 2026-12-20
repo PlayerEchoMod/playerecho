@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.move;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -127,7 +128,7 @@ public final class Unstick {
     boolean trapped(ServerPlayer p) {
         if (digOut != null || digStep != null || io.github.noncontextual.playerecho.brain.mech.ClientPush.overlapping(p)) return true;
         if (!p.onGround()) return false;
-        McBlockGrid g = new McBlockGrid(p, pos -> rules.protectsBlock(p.level(), pos), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));
+        McBlockGrid g = new McBlockGrid(p, pos -> rules.protectsBlock(p.level(), pos), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));
         return boxedIn(g, p.getBlockX(), Mth.floor(p.getY() + 0.01), p.getBlockZ());
     }
 
@@ -137,7 +138,7 @@ public final class Unstick {
         boolean overlap = io.github.noncontextual.playerecho.brain.mech.ClientPush.overlapping(p);
         wallTicks = overlap ? wallTicks + 1 : 0;
         // D1（nav_batch3 §3）：队友刚垫 / 搭的块不挖（同规划的不挖名单）
-        McBlockGrid g = new McBlockGrid(p, AllyBlocks.guard(rules, p, pos -> rules.protectsBlock(p.level(), pos), now, "nav:keepAlly:unstick"), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));
+        McBlockGrid g = new McBlockGrid(p, AllyBlocks.guard(rules, p, pos -> rules.protectsBlock(p.level(), pos), now, "nav:keepAlly:unstick"), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));
         int x = p.getBlockX(), y = Mth.floor(p.getY() + 0.01), z = p.getBlockZ();
         boolean boxed = p.onGround() && !overlap && boxedIn(g, x, y, z);
         boxTicks = boxed ? boxTicks + 1 : 0;
@@ -388,7 +389,7 @@ public final class Unstick {
         BotInput.proposeFace(p, "unstick", MiningInput.aim(w, at));
         // 更快的工具正在从背包取上来（E1）：这一 tick 只对准
         if (!ready) return false;
-        boolean aimed = BotInput.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(at);
+        boolean aimed = Sight.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(at);
         boolean hold = a.tick(new io.github.noncontextual.playerecho.brain.core.DigAtom.View(false, p.isWithinBlockInteractionRange(at, 0), aimed, BotInput.attackLocked(p)), now);
         if (hold) BotInput.proposeHoldAttack(p, "unstick");
         return hold;

@@ -50,7 +50,7 @@ public class NullTotemStyleGameTests {
                 assertTotem(ctx,player,newlyIssued[0],"issued");
                 // 作者 11-15 晚「所有 null 图腾都要有消失诅咒」
                 ctx.assertTrue(EnchantmentHelper.getItemEnchantmentLevel(vanish,newlyIssued[0])==1,"a newly issued token carries Vanishing Curse I");
-                ctx.assertTrue(LoreAsserts.raw(newlyIssued[0]).lines().size()==4&&LoreAsserts.raw(newlyIssued[0]).lines().get(0).getString().startsWith("时期 "),"the token's lore is its army's era line plus the three lines from the faction file");
+                ctx.assertTrue(LoreAsserts.raw(newlyIssued[0]).lines().size()==4&&LoreAsserts.raw(newlyIssued[0]).lines().get(0).getString().startsWith("领袖 "),"the token's lore is its army's leader line plus the three lines from the faction file");
                 var ownershipBefore=new JsonObject();Tokens.store(ownershipBefore);
                 ItemStack legacy=newlyIssued[0].copy();legacy.set(DataComponents.ENCHANTMENTS,ItemEnchantments.EMPTY);
                 legacy.enchant(unbreaking,3);legacy.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE,true);

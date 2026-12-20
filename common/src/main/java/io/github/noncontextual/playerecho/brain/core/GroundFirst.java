@@ -32,12 +32,4 @@ public final class GroundFirst {
         return infantry && air && !means && !inReach;
     }
 
-    /**
-     * HIT_BY 送达时要不要换成这名攻击者：攻击者受限、兵手里正有一个不受限的目标时不换；没有目标或当前目标本身受限时照换
-     * @param hasTarget 兵此刻有当前目标
-     * @param currentRestricted 当前目标对兵受限
-     */
-    public static boolean acceptAttacker(boolean attackerRestricted, boolean hasTarget, boolean currentRestricted) {
-        return !attackerRestricted || !hasTarget || currentRestricted;
-    }
 }

@@ -1,7 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.unit.Position;
-import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.BotSelection;
 import io.github.noncontextual.playerecho.army.SoloBots;
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
@@ -9,10 +8,11 @@ import io.github.noncontextual.playerecho.army.BotJoinLines;
 import io.github.noncontextual.playerecho.army.CommanderLetters;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.TeamFriendlyFire;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.kits.Kits;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.weapons.ExplosionRules;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -45,9 +45,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 开发者工具（0.8.1，作者 10-30，design/leader_vs_devtool.md）：与哪个首领无关的通用设置 + 快速生成 bot + 分配队伍。管理员专用；
+ * 开发者工具（0.8.1，作者 10-30，design/leader_vs_devtool.md）：与哪个首领无关的通用设置。管理员专用；
  * 物品「PlayerEcho 开发者工具」主手右键或 /playerecho dev panel 打开（界面是 StrikePanel 的 DEV 视图）。
- * 生成的原型是一张表（ARCHETYPES），以后加首领就往表里加一行，面板与命令只读这张表（AC-DEV-5）。
+ * 快速生成与分配队伍已从面板去掉（StrikePanel.Control 的旧控件注释），只剩 /playerecho dev spawn；它的原型是一张表（ARCHETYPES，AC-DEV-5）。
  */
 public final class DevTools {
     static final String SAVE_KEY = "devSettings";
@@ -58,22 +58,29 @@ public final class DevTools {
 
     public record Archetype(String id, String label, java.util.function.Supplier<Item> icon, Position row) {}
 
+    /** NULL 缺省领袖编制里家族以 _&lt;key&gt; 结尾的兵种 Bot */
+    private static String nullTroop(String key) {
+        for (String bot : io.github.noncontextual.playerecho.kits.FactionDefs.leader("null", null).troops())
+            if (io.github.noncontextual.playerecho.kits.KitIds.family(bot).endsWith("_" + key)) return bot;
+        throw new IllegalStateException("no NULL troop " + key);
+    }
+
     public static final List<Archetype> ARCHETYPES = List.of(
-            new Archetype("soldier", "NULL 士兵", () -> Items.NETHERITE_SWORD, Position.troop("soldier", 1)),
-            new Archetype("general", "NULL 将军", () -> Items.CROSSBOW, Position.troop("general", 1)),
-            new Archetype("commander", "NULL 指挥官", () -> Items.ELYTRA, Position.troop("commander", 1)),
-            new Archetype("slicee", "重锤手", () -> Items.MACE, Position.bot("preset:person:_slicee", 1)));
+            new Archetype("soldier", "NULL 士兵", () -> Items.NETHERITE_SWORD, Position.bot(nullTroop("soldier"), 1)),
+            new Archetype("general", "NULL 将军", () -> Items.CROSSBOW, Position.bot(nullTroop("general"), 1)),
+            new Archetype("commander", "NULL 指挥官", () -> Items.ELYTRA, Position.bot(nullTroop("commander"), 1)),
+            new Archetype("slicee", "重锤手", () -> Items.MACE, Position.bot("preset:person:slicee.null", 1)));
 
     public static Archetype archetype(String id) {
         for (Archetype a : ARCHETYPES) if (a.id().equals(id)) return a;
         return null;
     }
 
-    /** 档位选项：0 = 按当前难度，1..5 = 难度 1 … 难度 5 */
-    public static final String[] TIER_IDS = {"current", "recruit", "veteran", "elite", "ace", "perfect"};
+    /** dev spawn 的难度选项：0 = 按当前难度，1..5 = 新兵 … 完全体（只对这一批，不改全局难度） */
+    public static final String[] TIER_IDS = {"current", "recruit", "veteran", "elite", "ace", "perfect", "hacker"};
 
     static String tierLabel(int t) {
-        return t == 0 ? "按当前难度（" + Difficulty.current().label + "）" : Difficulty.Preset.values()[t - 1].label;
+        return t == 0 ? Difficulty.current().label + "（当前）" : Difficulty.Preset.values()[t - 1].label;
     }
 
     public static Difficulty.Preset tierPreset(int t) {
@@ -107,17 +114,19 @@ public final class DevTools {
         DEV_ABILITIES.clear();
         JoinNotice.enabled = true;
         BotJoinLines.enabled = true;
+        BotJoinLines.deathQuiet = false;
         BotJoinLines.clear();
         NullArmy.formation=Formation.FREE;
-        BotInput.seenHitboxes=true;
+        Sight.seenHitboxes=true;
         var dev = root.get(SAVE_KEY) instanceof com.google.gson.JsonObject d ? d : null;
         ExplosionRules.load(dev);
         BossBlockRule.load(dev);
         if(!(root.get(SAVE_KEY) instanceof com.google.gson.JsonObject o))return;
         if(o.get("itemDescriptions") instanceof com.google.gson.JsonPrimitive p && p.isBoolean())itemDescriptions=p.getAsBoolean();
-        if(o.get("seenbox") instanceof com.google.gson.JsonPrimitive p && p.isBoolean())BotInput.seenHitboxes=p.getAsBoolean();
+        if(o.get("seenbox") instanceof com.google.gson.JsonPrimitive p && p.isBoolean())Sight.seenHitboxes=p.getAsBoolean();
         if(o.get("joinNotice") instanceof com.google.gson.JsonPrimitive p && p.isBoolean())JoinNotice.enabled=p.getAsBoolean();
         if(o.get(QUIET_JOIN) instanceof com.google.gson.JsonPrimitive p && p.isBoolean())BotJoinLines.enabled=p.getAsBoolean();
+        if(o.get(QUIET_DEATH) instanceof com.google.gson.JsonPrimitive p && p.isBoolean())BotJoinLines.deathQuiet=p.getAsBoolean();
         if(o.get("abilities") instanceof com.google.gson.JsonArray a)for(var e:a)if(e.isJsonPrimitive())DEV_ABILITIES.add(e.getAsString());
         if(o.get("players") instanceof com.google.gson.JsonObject players)for(var entry:players.entrySet())try {
             UUID id=UUID.fromString(entry.getKey());
@@ -136,11 +145,12 @@ public final class DevTools {
         TeamFriendlyFire.store(o);
         o.addProperty("formation",io.github.noncontextual.playerecho.unit.Formation.FREE.name());
         // debug / stats / lod 只在本次开服有效（S-T7）：不写
-        o.addProperty("seenbox",BotInput.seenHitboxes);
+        o.addProperty("seenbox",Sight.seenHitboxes);
         ExplosionRules.store(o);
         BossBlockRule.store(o);
         o.addProperty("joinNotice",JoinNotice.enabled);
         o.addProperty(QUIET_JOIN,BotJoinLines.enabled);
+        o.addProperty(QUIET_DEATH,BotJoinLines.deathQuiet);
         o.add("players",new com.google.gson.Gson().toJsonTree(SETTINGS));
         var abilities=new com.google.gson.JsonArray();
         for(String k:new java.util.TreeSet<>(DEV_ABILITIES))abilities.add(k);
@@ -163,17 +173,24 @@ public final class DevTools {
         itemDescriptions = true;
         JoinNotice.enabled = true;
         BotJoinLines.enabled = true;
+        BotJoinLines.deathQuiet = false;
         BotJoinLines.clear();
     }
 
     // QUIETJOIN1213
-    static final String QUIET_JOIN = "quietBotJoin";
+    static final String QUIET_JOIN = "quietBotJoin", QUIET_DEATH = "quietBotDeath";
 
     static String toggleQuietJoin() {
         boolean previous = BotJoinLines.enabled;
         if (!WorldState.saveEdit(SAVE_KEY, () -> BotJoinLines.enabled = !previous, () -> BotJoinLines.enabled = previous)) return "保存失败，简化 Bot 进服提示未切换";
         BotJoinLines.clear();
         return "简化 Bot 进服提示：" + (BotJoinLines.enabled ? "开" : "关");
+    }
+
+    static String toggleQuietDeath() {
+        boolean previous = BotJoinLines.deathQuiet;
+        if (!WorldState.saveEdit(SAVE_KEY, () -> BotJoinLines.deathQuiet = !previous, () -> BotJoinLines.deathQuiet = previous)) return "保存失败，简化 Bot 阵亡退出提示未切换";
+        return "简化 Bot 阵亡退出提示：" + (BotJoinLines.deathQuiet ? "开" : "关");
     }
 
     public static boolean devAbility(String key) {
@@ -201,7 +218,7 @@ public final class DevTools {
         return "道具说明：" + (itemDescriptions ? "开" : "关");
     }
 
-    /** 上线时接管要多做的事（按 bot 名，小写）：档位只对这一名按 preset 抽、换 kit、进队伍 */
+    /** 上线时接管要多做的事（按 bot 名，小写）：进队伍（难度预设与 kit 在 spawnAt 时已定） */
     private static final Map<String, String> TEAMS = new HashMap<>();
 
     public static NullArmy.SpawnPreparation prepareSpawn(String name) {
@@ -225,7 +242,7 @@ public final class DevTools {
         }
         if (team != null && server.getScoreboard().getPlayerTeam(team) == null) return "没有这个队伍：" + team;
         var army = io.github.noncontextual.playerecho.army.LeaderArmy.nul();
-        String ref = options.player() == null ? Positions.ref(a.row(), army.era()) : options.player();
+        String ref = options.player() == null ? a.row().bot() : options.player();
         if (ref == null) return "当前时期没有该兵种的默认 Bot";
         var player = BotSelection.select(viewer.getUUID(), options, null, ref);
         if (player.nick() != null && count > 1) return "固定名只能生成一人";
@@ -233,8 +250,8 @@ public final class DevTools {
         int side = (int) Math.ceil(Math.sqrt(count)), ok = 0, refused = 0;
         for (int i = 0; i < count; i++) {
             Vec3 pos = c.add((i % side - (side - 1) / 2.0) * 1.5, 0, (i / side - (side - 1) / 2.0) * 1.5);
-            String name = NullArmy.spawnAt(viewer, w, pos, a.row(), player, tierPreset(tier));
-            if (name == null && io.github.noncontextual.playerecho.army.Players.entries(viewer.getUUID()).letters(player) && NullArmy.commandersFull(server)) {
+            String name = BotSpawning.spawnAt(viewer, w, pos, a.row(), player, tierPreset(tier));
+            if (name == null && io.github.noncontextual.playerecho.army.Players.entries(viewer.getUUID()).letters(player) && BotSpawning.commandersFull(server)) {
                 refused = count - i;
                 break;
             }
@@ -242,8 +259,8 @@ public final class DevTools {
             if (team != null) TEAMS.put(name.toLowerCase(Locale.ROOT), team);
             ok++;
         }
-        return "生成 " + ok + " / " + count + " 名 " + a.label() + "（档位 " + tierLabel(tier) + "，kit " + (options.kit() == null ? "Bot 默认" : options.kit()) + "，队伍 "
-                + (team == null ? "跟我" : team) + "）" + (refused > 0 ? "；拒绝 " + refused + " 名：" + CommanderLetters.FULL : "");
+        return "生成 " + ok + " / " + count + " 名 " + a.label() + "（难度 " + tierLabel(tier) + "，kit " + (options.kit() == null ? "Bot 默认" : options.kit()) + "，队伍 "
+                + (team == null ? "按军队默认：首领的队伍，否则你的队伍，否则军队自己的队伍" : team) + "）" + (refused > 0 ? "；拒绝 " + refused + " 名：" + CommanderLetters.FULL : "");
     }
 
     // ---------------- 队伍 ----------------

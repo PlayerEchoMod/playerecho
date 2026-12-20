@@ -116,18 +116,13 @@ public final class DecisionTrace {
         double[] air = !Double.isNaN(eat) ? new double[]{p.num("airEscape.glide", 0.6) * eat, p.num("airEscape.pearl", 0.4) * (1 - eat)}
                 : new double[]{p.num("airEscape.glide", 0.6), p.num("airEscape.pearl", 0.4)};
         out.add(choice("airEscape", air, new int[]{tier(p, "glide"), tier(p, "pearlThrow")}, Proficiency.k(p), rng));
-        // Descend 失足 / 虚空自救（同 Descend 的权重式与选项档）
-        double[] fall = new double[RESCUE.length], voidW = new double[VOID.length];
+        // Descend 失足 / 虚空自救：只记近似平手里破平手那一步（同 Descend 的权重式与选项档）；效用筛要下落快照，在 DescendTest / VoidRescueTest 测
+        double[] fall = io.github.noncontextual.playerecho.brain.skill.mobility.Descend.rescueWeights(p),
+                voidW = io.github.noncontextual.playerecho.brain.skill.mobility.Descend.voidWeights(p);
         int[] fallT = new int[RESCUE.length], voidT = new int[VOID.length];
         String[] rescueKey = {"rescue:steer", "place", "place", "windThrow", "glide", "pearlThrow"}, voidKey = {"glide", "pearlThrow"};
-        for (int k = 0; k < RESCUE.length; k++) {
-            fall[k] = p.num("fallRescue.unit." + RESCUE[k], p.num("fallRescue.w." + RESCUE[k], 0));
-            fallT[k] = Proficiency.optionTier(p, rescueKey[k]);
-        }
-        for (int k = 0; k < VOID.length; k++) {
-            voidW[k] = p.num("voidRescue.unit." + VOID[k], p.num("voidRescue.w." + VOID[k], 1));
-            voidT[k] = Proficiency.optionTier(p, voidKey[k]);
-        }
+        for (int k = 0; k < RESCUE.length; k++) fallT[k] = Proficiency.optionTier(p, rescueKey[k]);
+        for (int k = 0; k < VOID.length; k++) voidT[k] = Proficiency.optionTier(p, voidKey[k]);
         out.add(choice("fallRescue", fall, fallT, Proficiency.k(p), rng));
         out.add(choice("voidRescue", voidW, voidT, Proficiency.k(p), rng));
         // WindLunge 起跳
@@ -167,7 +162,6 @@ public final class DecisionTrace {
         public Set<Purpose> purposes() { return Set.of(Purpose.ESCAPE); }
         public boolean ready(SkillContext c) { return ok; }
         public double suitability(SkillContext c) { return 1; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 6); }
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
         public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.SUCCESS; }

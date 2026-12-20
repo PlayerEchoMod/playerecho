@@ -1,11 +1,15 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.brain.core.SimpleTargetPolicy;
 import io.github.noncontextual.playerecho.brain.skill.mace.FlightContinuation;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -41,7 +45,7 @@ public class SimpleTargetGameTests {
     }
     private static void hold(GameTestHelper ctx,ServerPlayer leader,ServerPlayer actor) {
         var at=actor.position();var receipt=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),
-                LeaderDispatcher.Action.of("null","order","hold",java.math.BigDecimal.valueOf(at.x).toPlainString(),java.math.BigDecimal.valueOf(at.y).toPlainString(),java.math.BigDecimal.valueOf(at.z).toPlainString()).at("all"));
+                LeaderDispatcher.Action.of("null","order","area",java.math.BigDecimal.valueOf(at.x).toPlainString(),java.math.BigDecimal.valueOf(at.y).toPlainString(),java.math.BigDecimal.valueOf(at.z).toPlainString()).at("all"));
         ctx.assertTrue(receipt.ok(),"real HOLD accepted: "+receipt.text());
     }
     private static void attack(GameTestHelper ctx,ServerPlayer leader,Husk target) {
@@ -102,7 +106,7 @@ public class SimpleTargetGameTests {
                 if(u.target!=enemy){ctx.assertTrue(tick-mark[0]<100,"actual enemy player positive control was never acquired");return false;}
                 enemy.setGameMode(GameType.SPECTATOR);
                 var cow=ctx.spawn(EntityType.COW,ctx.relativeVec(actor.position().add(0,0,2)));cow.setNoAi(true);cow.setSilent(true);
-                ctx.assertTrue(!BotUnit.enemyOf(actor,cow),"default active-target config must reject the nonhostile cow");
+                ctx.assertTrue(!CalloutAnswer.enemyOf(actor,cow),"default active-target config must reject the nonhostile cow");
                 replacement[0]=dummy(ctx,actor.position().add(6,0,0));stage[0]=2;mark[0]=tick.intValue();return false;
             }
             if(stage[0]==2) {
@@ -153,8 +157,8 @@ public class SimpleTargetGameTests {
                     for(int x=1;x<=210;x++)for(int z=24;z<=60;z++){ctx.setBlock(new BlockPos(x,0,z),Blocks.STONE);for(int y=1;y<=42;y++)ctx.setBlock(new BlockPos(x,y,z),Blocks.AIR);}
                     var end=ctx.absoluteVec(new Vec3(180.5,1,40.5));leader.teleportTo(world,end.x,end.y,end.z,Set.of(),90,0,false);
                     BotUnit.testSeed=seed;var rng=io.github.noncontextual.playerecho.brain.core.GlobalRng.get();io.github.noncontextual.playerecho.brain.core.GlobalRng.set(io.github.noncontextual.playerecho.brain.core.Rng.seeded(seed));
-                    try{ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(20.5,1,40.5)),-90,NullArmy.Rank.COMMANDER,leader.getUUID(),false),"real ordinary flight actor spawn");}finally{io.github.noncontextual.playerecho.brain.core.GlobalRng.set(rng);}
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                    try{ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(20.5,1,40.5)),-90,TroopFixture.COMMANDER,leader.getUUID(),false),"real ordinary flight actor spawn");}finally{io.github.noncontextual.playerecho.brain.core.GlobalRng.set(rng);}
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var u=NullArmy.units().get(name[0]);var actor=server.getPlayerList().getPlayerByName(name[0]);
                 if(phase[0]>1)ctx.assertTrue(u!=null&&actor!=null,"actual airborne body/life disappeared");

@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.stats.Stats;
@@ -27,15 +30,15 @@ public class TotemFallGameTests {
             try {
                 if (phase[0] == 0) {
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(20.5, 1, 20.5)), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4), "staged spawn");
-                    name[0] = NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER, leader.getUUID(), true, 4), "staged spawn");
+                    name[0] = BotSpawning.lastSpawned;
                     phase[0] = 1;
                     return false;
                 }
                 var p = server.getPlayerList().getPlayerByName(name[0]);
                 if (phase[0] == 1) {
                     if (p == null || p.tickCount < 5) return false;
-                    ctx.assertTrue(NullArmy.release(server, name[0], world, ctx.absoluteVec(new Vec3(20.5, 1, 20.5)), 0, null), "release");
+                    ctx.assertTrue(BotSpawning.release(server, name[0], world, ctx.absoluteVec(new Vec3(20.5, 1, 20.5)), 0, null), "release");
                     NullArmy.unitOf(p).habits.profile().override("offhand.default", "shield");
                     phase[0] = 2;
                     at[0] = tick;
@@ -82,8 +85,8 @@ public class TotemFallGameTests {
                     if (!alive[0]) {
                         // 对照里摔死了：换一名兵跑第二轮
                         ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(20.5, 1, 20.5)), 0,
-                                NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4), "second soldier");
-                        name[0] = NullArmy.lastSpawned;
+                                TroopFixture.SOLDIER, leader.getUUID(), true, 4), "second soldier");
+                        name[0] = BotSpawning.lastSpawned;
                         round[0] = 1;
                         phase[0] = 1;
                         return false;

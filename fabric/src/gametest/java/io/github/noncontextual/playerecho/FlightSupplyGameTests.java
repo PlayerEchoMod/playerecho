@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.GlideCall;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -87,8 +90,8 @@ public class FlightSupplyGameTests {
                     var near=ctx.absoluteVec(new Vec3(mode==1?30.5:10.5,1,40.5));leader.teleportTo(world,near.x,near.y,near.z,Set.of(),90,0,false);
                     if(mode==1) {
                         var oldRandom=GlobalRng.get();GlobalRng.set(Rng.seeded(seed));
-                        try {ctx.assertTrue(GtFixtures.troop(world,source,-90,NullArmy.Rank.GENERAL,leader.getUUID(),false),"spawn actual wingless crossbow general");}
-                        finally {GlobalRng.set(oldRandom);}name[0]=NullArmy.lastSpawned;
+                        try {ctx.assertTrue(GtFixtures.troop(world,source,-90,TroopFixture.GENERAL,leader.getUUID(),false),"spawn actual wingless crossbow general");}
+                        finally {GlobalRng.set(oldRandom);}name[0]=BotSpawning.lastSpawned;
                     } else {
                         ctx.assertTrue(GtFixtures.spawn(world,source,-90,GtFixtures.UNDERSCORE,leader.getUUID(),false,-1),"spawn actual canonical wing owner");name[0]=GtFixtures.UNDERSCORE.nick();
                     }
@@ -107,7 +110,7 @@ public class FlightSupplyGameTests {
                     actor.getInventory().setItem(10,reserve);
                     for(String atom:new String[]{"glide","firework","quickSwap","armorSwap"})unit.habits.profile().override("tier."+atom,3);
                     unit.habits.profile().override("travel.windLaunch",0);unit.habits.profile().override("idle.style","stand");
-                    var hold=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","hold",java.math.BigDecimal.valueOf(source.x).toPlainString(),java.math.BigDecimal.valueOf(source.y).toPlainString(),java.math.BigDecimal.valueOf(source.z).toPlainString()).at("all"));
+                    var hold=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","area",java.math.BigDecimal.valueOf(source.x).toPlainString(),java.math.BigDecimal.valueOf(source.y).toPlainString(),java.math.BigDecimal.valueOf(source.z).toPlainString()).at("all"));
                     ctx.assertTrue(hold.ok(),"real calm HOLD accepted before resource observation");
                     id[0]=unit.id;life[0]=unit.incarnation;began[0]=tick;previous[0]=groundStart[0]=actor.position();rocketBase[0]=actor.getStats().getValue(Stats.ITEM_USED.get(Items.FIREWORK_ROCKET));
                     ctx.assertTrue(loose(actor,true)==0,"start with no loose flight fuel");

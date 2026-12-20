@@ -29,7 +29,7 @@ public final class HitCue {
         Vec3 at = null;
         for (var sound : sounds) {
             double d = self.position().distanceToSqr(sound.x(), sound.y(), sound.z());
-            if (sound.emitter() != self.getId() && d < sound.range() * sound.range() && d < nearest) {
+            if (sound.emitter() != self.getId() && d < sound.range() * sound.range() && d < nearest && !explained(self, vision, sound.emitter())) {
                 nearest = d;
                 at = new Vec3(sound.x(), sound.y(), sound.z());
             }
@@ -37,6 +37,15 @@ public final class HitCue {
         if (at == null) return null;
         double fog = Visibility.fogRange(self);
         return wind(at, nearest < fog * fog && vision.inCone(self, at) && Visibility.clear(self, self.getEyePosition(), at));
+    }
+
+    /** 放风弹的人我正看得见：这一声有了来源，不是看不见的人的线索（真人看见队友风弹起跳不会抬头去找人） */
+    static boolean explained(ServerPlayer self, Seen vision, int emitter) {
+        var e = self.level().getEntity(emitter);
+        if (e == null) return false;
+        Vec3 eye = e.getEyePosition();
+        double fog = Visibility.fogRange(self);
+        return self.distanceToSqr(eye) < fog * fog && vision.inCone(self, eye) && Visibility.clear(self, self.getEyePosition(), eye);
     }
 
     public static void flyingPearl(ServerPlayer self, ServerPlayer player, Seen vision, TargetMemory memory, int now) {

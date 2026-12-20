@@ -1,9 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -51,8 +55,8 @@ public class IdleCeremonyGameTests {
                     var at=ctx.absoluteVec(new Vec3(30.5,1,30.5));
                     leader.teleportTo(ctx.getLevel(),at.x,at.y,at.z,Set.of(),0,0,false);
                     for(int i=0;i<3;i++){
-                        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(24.5+i*4,1,25.5)),0,NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn actual army soldier");
-                        names.add(NullArmy.lastSpawned);
+                        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(24.5+i*4,1,25.5)),0,TroopFixture.SOLDIER,leader.getUUID(),false),"spawn actual army soldier");
+                        names.add(BotSpawning.lastSpawned);
                     }
                     phase[0]=1;return false;
                 }
@@ -70,7 +74,7 @@ public class IdleCeremonyGameTests {
                         p.setItemSlot(EquipmentSlot.OFFHAND,new ItemStack(Items.TOTEM_OF_UNDYING));
                         if(supplies)p.getInventory().setItem(9,new ItemStack(Items.SHIELD));
                         units.get(i).habits.profile().override("offhand.default","totem");
-                        units.get(i).habits.profile().override("idle.style","stand");
+                        units.get(i).habits.profile().override("idle.style","stand");units.get(i).habits.profile().override("idle.shieldLove",0);
                     }
                     select(ctx,leader,shield?SHIELD:STAND,shield?SHIELD_HAND:HANDS);since[0]=tick;phase[0]=2;return false;
                 }
@@ -141,7 +145,7 @@ public class IdleCeremonyGameTests {
 
     /** 真命令：全部编队一条 ceremony posture（整份仪态，同面板确认发的） */
     private static void select(GameTestHelper ctx,ServerPlayer owner,Ceremony k,Ceremony.Equip e){
-        dispatch(ctx,owner,OrderFixtures.postureArgs(LeaderDispatcher.ALL_SQUADS,e,k).toArray(String[]::new));
+        dispatch(ctx,owner,OrderFixtures.postureArgs(SquadSelectors.ALL_SQUADS,e,k).toArray(String[]::new));
         ctx.assertTrue(LeaderArmy.nul().ceremony(1).equals(k)&&LeaderArmy.nul().equip(1).equals(e),"real posture request accepted: "+LeaderArmy.nul().ceremony(1));
     }
     private static void dispatch(GameTestHelper ctx,ServerPlayer owner,String... args){

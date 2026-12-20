@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.GtGates;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.deploy.Staging;
@@ -43,7 +45,7 @@ public class StagingEndGameTests {
                     return false;
                 }
                 base[0] = Staging.world().getChunkSource().getLoadedChunksCount();
-                ctx.assertTrue(GtFixtures.troop(Staging.world(), Staging.nextCell(), 0, NullArmy.Rank.SOLDIER,
+                ctx.assertTrue(GtFixtures.troop(Staging.world(), Staging.nextCell(), 0, TroopFixture.SOLDIER,
                         player.getUUID(), true, 3), "stage");
                 at[0] = tick;
                 phase[0] = 1;

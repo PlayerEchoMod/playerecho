@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -21,7 +21,7 @@ public final class PanelHeads {
         String skinRef = bot.previewSkin();
         var look = skinRef == null ? null : io.github.noncontextual.playerecho.army.Players.skin(viewer.getUUID(), skinRef);
         if (look != null) return head(skinRef, look);
-        ItemStack gear = Kits.gearIcon(viewer.level().getServer(), viewer.getUUID(), bot.previewKit());
+        ItemStack gear = KitIcons.gearIcon(viewer.level().getServer(), viewer.getUUID(), bot.previewKit());
         return gear != null ? gear : new ItemStack(net.minecraft.world.item.Items.PLAYER_HEAD);
     }
 
@@ -50,6 +50,6 @@ public final class PanelHeads {
     }
 
     static LeaderChoices.Choice pick(ServerPlayer player, BooleanSupplier selected, Runnable pick, String action) {
-        return LeaderChoices.Choice.tick(cell(Kits.playerHead(player), name(player), false, ChatFormatting.AQUA).left(action).build(), selected, pick);
+        return LeaderChoices.Choice.tick(cell(KitIcons.playerHead(player), name(player), false, ChatFormatting.AQUA).left(action).build(), selected, pick);
     }
 }

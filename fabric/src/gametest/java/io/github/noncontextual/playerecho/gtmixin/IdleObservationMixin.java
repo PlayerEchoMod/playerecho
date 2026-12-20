@@ -1,9 +1,9 @@
 package io.github.noncontextual.playerecho.gtmixin;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import io.github.noncontextual.playerecho.GtInput;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.unit.IdleWatch;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,12 +16,12 @@ abstract class IdleObservationMixin {
     @Unique private long gtStart;
 
     @Inject(method = "tick", at = @At("HEAD"))
-    private void start(SoldierHost.Soldier soldier, boolean hold, CallbackInfo ci) {
+    private void start(Soldier soldier, boolean hold, CallbackInfo ci) {
         if (GtInput.measure && InputSession.debug) gtStart = System.nanoTime();
     }
 
     @Inject(method = "tick", at = @At("RETURN"))
-    private void end(SoldierHost.Soldier soldier, boolean hold, CallbackInfo ci) {
+    private void end(Soldier soldier, boolean hold, CallbackInfo ci) {
         if (!GtInput.measure || !InputSession.debug) return;
         GtInput.nanos += System.nanoTime() - gtStart;
         GtInput.calls++;

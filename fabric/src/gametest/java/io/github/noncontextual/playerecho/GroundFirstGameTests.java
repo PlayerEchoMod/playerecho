@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.Stance;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -71,7 +71,7 @@ public class GroundFirstGameTests {
             var a = actor(ctx, u);
             ctx.assertTrue(tick < 780, "ground-first (a) timeout stage=" + stage[0]);
             if (stage[0] == 0) {
-                ctx.assertTrue(GtFixtures.defaultTroop(u, NullArmy.Rank.SOLDIER), "fixture requires the soldier Bot, got " + u.spec.bot());
+                ctx.assertTrue(GtFixtures.defaultTroop(u, TroopFixture.SOLDIER), "fixture requires the soldier Bot, got " + u.spec.bot());
                 GtScope.pin(u, SCOPE);
                 air[0] = hover(ctx, a.position().add(6, 8, 0));
                 gnd[0] = ground(ctx, a.position().add(-12, 0, 0));
@@ -117,7 +117,7 @@ public class GroundFirstGameTests {
             var a = actor(ctx, u);
             int now = ctx.getLevel().getServer().getTickCount();
             ctx.assertTrue(tick < 780, "air grace timeout stage=" + stage[0]);
-            ctx.assertTrue(GtFixtures.defaultTroop(u, NullArmy.Rank.SOLDIER) && !Stance.ranged(a) && !a.isFallFlying(), "fixture is ordinary infantry without a ranged exemption");
+            ctx.assertTrue(GtFixtures.defaultTroop(u, TroopFixture.SOLDIER) && !Stance.ranged(a) && !a.isFallFlying(), "fixture is ordinary infantry without a ranged exemption");
             if (stage[0] == 0) {
                 GtScope.pin(u, SCOPE);
                 old[0] = ground(ctx, a.position().add(6, 0, 0));
@@ -141,13 +141,13 @@ public class GroundFirstGameTests {
             ctx.assertTrue(next[0].isAlive() && a.hasLineOfSight(old[0]) && a.hasLineOfSight(next[0]), "both living targets remain visible throughout the timing contract");
             if (restricted[0] < 0) {
                 ctx.assertTrue(u.target == old[0], "target cannot be lost before its restricted-air classification");
-                if (!u.targetAirRestricted()) { ctx.assertTrue(now - lifted[0] < 40, "lifted current is classified by the real host"); return false; }
+                if (!u.targetPick.targetAirRestricted()) { ctx.assertTrue(now - lifted[0] < 40, "lifted current is classified by the real host"); return false; }
                 restricted[0] = now;
                 SoldierGameTests.log("AC-AIR-GRACE t0=%d phase=%d target=%d next=%d actor=%s", now, u.phase, old[0].getId(), next[0].getId(), ctx.relativeVec(a.position()));
             }
             int elapsed = now - restricted[0];
             if (elapsed < 100) {
-                ctx.assertTrue(u.target == old[0] && u.targetAirRestricted(), "valid restricted current is retained through tick99, elapsed=" + elapsed);
+                ctx.assertTrue(u.target == old[0] && u.targetPick.targetAirRestricted(), "valid restricted current is retained through tick99, elapsed=" + elapsed);
                 held[0]++;
                 if (elapsed == 99) SoldierGameTests.log("AC-AIR-GRACE held99 tick=%d phase=%d hp=%.1f actor=%s", now, u.phase, old[0].getHealth(), ctx.relativeVec(a.position()));
                 return false;
@@ -156,7 +156,7 @@ public class GroundFirstGameTests {
             ctx.assertTrue(u.target != old[0], "restricted current is no longer retained at tick100, elapsed=" + elapsed);
             ctx.assertTrue(elapsed <= 104, "the next existing nearby scan acquires the fightable enemy within4ticks");
             if (u.target != next[0]) return false;
-            ctx.assertTrue(!u.targetAirRestricted(), "replacement is actually fightable");
+            ctx.assertTrue(!u.targetPick.targetAirRestricted(), "replacement is actually fightable");
             SoldierGameTests.log("AC-AIR-GRACE PASS t0=%d chosen=%d elapsed=%d phase=%d acquired=%d", restricted[0], now, elapsed, u.phase, u.targeting.lastAcquiredTick());
             old[0].discard(); next[0].discard();
             return true;
@@ -169,7 +169,7 @@ public class GroundFirstGameTests {
         int[] stage = {0}, mark = {0}, airTicks = {0}, rockets = {0};
         Husk[] air = {null}, gnd = {null};
         var seen = new java.util.HashSet<java.util.UUID>();
-        LeaderOrderGameTests.army(ctx, 11120503, "gt_gf_c", new UnitRank[]{NullArmy.Rank.GENERAL}, (leader, tick) -> {
+        LeaderOrderGameTests.army(ctx, 11120503, "gt_gf_c", new TroopFixture[]{TroopFixture.GENERAL}, (leader, tick) -> {
             var u = unit(ctx);
             var a = actor(ctx, u);
             ctx.assertTrue(tick < 1200, "ground-first (c) timeout stage=" + stage[0] + " airTicks=" + airTicks[0] + " rockets=" + rockets[0]);
@@ -248,7 +248,7 @@ public class GroundFirstGameTests {
             if (stage[0] == 3) {
                 ctx.assertTrue(u.target == air[0] && air[0].isAlive() && a.hasLineOfSight(air[0]), "the living visible current stays selected before recovery");
                 if (restricted[0] < 0) {
-                    if (!u.targetAirRestricted()) { ctx.assertTrue(t < 40, "lifted current becomes restricted"); return false; }
+                    if (!u.targetPick.targetAirRestricted()) { ctx.assertTrue(t < 40, "lifted current becomes restricted"); return false; }
                     restricted[0] = t;
                 }
                 if (t - restricted[0] < 60) return false;
@@ -265,7 +265,7 @@ public class GroundFirstGameTests {
                 ctx.assertTrue(t - dropped[0] < 120, "air target that landed within reach was not hit (target=" + (u.target == air[0]) + " air=" + u.targets.facts().air() + ")");
                 return false;
             }
-            ctx.assertTrue(u.target == air[0] && !u.targetAirRestricted(), "recovered current is retained and no longer restricted");
+            ctx.assertTrue(u.target == air[0] && !u.targetPick.targetAirRestricted(), "recovered current is retained and no longer restricted");
             SoldierGameTests.log("AC-GROUND-FIRST-1 (d) landed dummy hit %d ticks after the drop; air flag now %s", t - dropped[0], u.targets.facts().air());
             air[0].discard();
             return true;

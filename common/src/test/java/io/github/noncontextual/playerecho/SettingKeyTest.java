@@ -2,6 +2,8 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.StrikeCommands;
+import io.github.noncontextual.playerecho.army.SettingCommands;
 import io.github.noncontextual.playerecho.deploy.StrikeStore;
 import io.github.noncontextual.playerecho.weapons.TntPlan;
 import io.github.noncontextual.playerecho.weapons.WitherCannonPattern;
@@ -18,9 +20,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class SettingKeyTest {
     @Test
     void whitelistsMatchSupportedSettings() {
-        assertEquals(List.of("shape", "gates", "layers", "interval", "placement", "density", "hoverHeight", "closeOrder", "closeInterval"), LeaderDispatcher.GATE_KEYS);
+        assertEquals(List.of("shape", "gates", "layers", "interval", "placement", "density", "hoverHeight", "closeOrder", "closeInterval"), SettingCommands.GATE_KEYS);
         assertEquals(List.of("soldiers", "generals", "commanders", "wraith", "slicee", "underscore", "deploy", "deployWave", "deployGap", "formation", "idlefill", "terrain",
-                "squadterrain", "squaddig", "squadplace", "block", "squadblock", "transport", "clear", "automation", "roleskill"), LeaderDispatcher.ARMY_KEYS);
+                "squadterrain", "squaddig", "squadplace", "block", "squadblock", "transport", "clear", "automation", "roleskill"), SettingCommands.ARMY_KEYS);
     }
 
     /** 存档键是存档格式：改了旧档就读不回来 */
@@ -73,7 +75,7 @@ class SettingKeyTest {
     /** AG1128 R8.3：tnt / cannon 的 set 键进表；命令写法与存档键同改前 */
     @Test
     void tntAndCannonKeysAreTheOldNames() {
-        assertEquals(List.of("waves", "gap", "gates", "carts", "speed", "spread", "batch"), LeaderDispatcher.TNT_KEYS);
+        assertEquals(List.of("waves", "gap", "gates", "carts", "speed", "spread", "batch"), StrikeCommands.TNT_KEYS);
         assertEquals(SettingKey.TNT_GATES, SettingKey.in(SettingKey.Group.TNT, "gates"));
         assertEquals("launch", SettingKey.TNT_SPEED.save);
         assertEquals("counts", SettingKey.CANNON_COUNT.save);

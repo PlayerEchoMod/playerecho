@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -138,7 +138,7 @@ public final class PanelCell {
         return this;
     }
 
-    /** 头像 / 旗帜一类图标：藏掉原版的附加提示（Kits.panelIcon） */
+    /** 头像 / 旗帜一类图标：藏掉原版的附加提示（KitIcons.panelIcon） */
     PanelCell hideTooltipParts() {
         this.hideTooltipParts = true;
         return this;
@@ -332,12 +332,16 @@ public final class PanelCell {
             ChatFormatting c = nameColor;
             stack.set(DataComponents.CUSTOM_NAME, name.copy().withStyle(st -> st.withItalic(false).withBold(true).withColor(c)));
         }
-        stack.set(DataComponents.LORE, new ItemLore(lines()));
+        stack.set(DataComponents.LORE, lore());
         if (glintForced != null) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, glintForced);
         else if (!display) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, glint);
         else if (glint) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
-        if (hideTooltipParts) Kits.panelIcon(stack);
+        if (hideTooltipParts) KitIcons.panelIcon(stack);
         return stack;
+    }
+
+    private ItemLore lore() {
+        return new ItemLore(lines().stream().flatMap(l -> PanelLore.wrap(l).stream()).toList());
     }
 
     /** 格的物品（build / relore 之后放进箱子的就是它） */
@@ -346,7 +350,7 @@ public final class PanelCell {
     }
 
     ItemStack relore() {
-        stack.set(DataComponents.LORE, new ItemLore(lines()));
+        stack.set(DataComponents.LORE, lore());
         return stack;
     }
 }

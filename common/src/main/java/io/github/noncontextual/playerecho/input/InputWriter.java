@@ -10,7 +10,7 @@ import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Steer;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.reflex.OffhandSwap;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
@@ -124,7 +124,7 @@ public final class InputWriter {
                     }
                     case HOTBAR -> {
                         String by = it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner());
-                        in.selectBy = v instanceof Hotbar && in.holdBy != null ? by + "/" + in.holdBy : by;
+                        in.selectBy = v instanceof Hotbar && in.holdBy != null ? by + "(" + in.holdBy + ")" : by;
                         if (v instanceof Hotbar h) {
                             in.proposeHotbar(by, h.select(), h.swap(), h.slotLock());
                         } else if (ItemIds.HEAL.equals(v) || ItemIds.HEAL_ENCHANTED.equals(v) || ItemIds.FOOD.equals(v)) {
@@ -184,10 +184,9 @@ public final class InputWriter {
                         if (v instanceof Flick f) {
                             Vec3 at = new Vec3(f.at().x(), f.at().y(), f.at().z());
                             // 甩准星是两 tick 之间的一次鼠标移动：走 AimModel 的兵甩角超过 FLICK_MAX 就做不到，按当前准星点一下（B1b，审计）
-                            float[] r = BotInput.rotationTo(p, at);
+                            float[] r = Sight.rotationTo(p, at);
                             double off = Math.hypot(Mth.wrapDegrees(r[0] - p.getYRot()), r[1] - p.getXRot());
-                            if (in.aim == null || off <= FLICK_MAX) BotInput.attackFlick(p, at);
-                            else BotInput.attack(p);
+                            BotInput.attackHolding(p, in.aim == null || off <= FLICK_MAX ? at : null, wields(it));
                             continue;
                         }
                         if (c == Channel.MOUSE_L && v == Button.CLICK && it.airSwing) {
@@ -210,7 +209,7 @@ public final class InputWriter {
                         }
                         if (c == Channel.MOUSE_R && v == Button.HOLD) BotInput.proposeHoldUse(p, owner(it));
                         if (actions.containsKey(it)) continue;
-                        press(p, owner(it), c, (Button) v);
+                        press(p, owner(it), c, (Button) v, it);
                     }
                 }
             }
@@ -259,7 +258,7 @@ public final class InputWriter {
 
     /** 武器类选择器（#sword、#axe）：快捷栏第一把该类武器，照 BotInput.hold 的规矩，换副手的选格锁内不抢 */
     private static void hold(ServerPlayer p, String by, String cls) {
-        BotInput.proposeHold(p, by, BotInput.hotbar(p, s -> cls.equals(SnapshotBuilder.itemClass(s))));
+        BotInput.proposeHold(p, by, BotInput.hotbar(p, s -> cls.equals(ItemFacts.itemClass(s))));
     }
 
     /**
@@ -272,9 +271,21 @@ public final class InputWriter {
         if (in.proposeSelect(by, slot)) { in.slotLock = 2; in.slotLockBand = Integer.MAX_VALUE; in.slotLockBy = null; }
     }
 
-    private static void press(ServerPlayer p, String by, Channel c, Button b) {
+    /**
+     * 左键单击执行时主手要满足什么：捆里 HOTBAR 是近战武器类（#sword / #axe / #mace）就要拿着这一类；别的（选格、事务、没写）也不拿食物挥
+     * （吃完东西手还停在金苹果上，P1217e）
+     */
+    static WieldLog.Want wields(Intent it) {
+        if (it.get(Channel.HOTBAR) instanceof String cls && (cls.equals(ItemIds.SWORD) || cls.equals(ItemIds.AXE) || cls.equals(ItemIds.MACE))) {
+            String want = cls.substring(1);
+            return new WieldLog.Want(cls, s -> want.equals(ItemFacts.itemClass(s)));
+        }
+        return new WieldLog.Want("not food", s -> !s.has(net.minecraft.core.component.DataComponents.FOOD));
+    }
+
+    private static void press(ServerPlayer p, String by, Channel c, Button b, Intent it) {
         if (c == Channel.MOUSE_L) {
-            if (b == Button.CLICK) BotInput.attack(p);
+            if (b == Button.CLICK) BotInput.attackHolding(p, null, wields(it));
             else if (b == Button.HOLD) BotInput.proposeHoldAttack(p, by);
             else if (b != Button.RELEASE) throw new IllegalArgumentException("MOUSE_L " + b);
         } else if (b == Button.HOLD) {

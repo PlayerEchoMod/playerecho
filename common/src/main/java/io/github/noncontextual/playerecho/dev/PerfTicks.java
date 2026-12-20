@@ -4,7 +4,6 @@ import io.github.noncontextual.playerecho.brain.core.ModLog;
 
 import io.github.noncontextual.playerecho.platform.Hooks;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

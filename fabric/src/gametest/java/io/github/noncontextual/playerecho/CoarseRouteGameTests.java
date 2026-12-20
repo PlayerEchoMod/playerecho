@@ -1,6 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.control.route.coarse.CoarseLeg;
@@ -87,15 +91,15 @@ public class CoarseRouteGameTests {
         AABB site = new AABB(o.getX() - 110, o.getY() - 4, o.getZ() - 30, o.getX() + 110, o.getY() + 12, o.getZ() + goalZ + 20);
         LiveTests.claim(ctx, w, site);
         Runnable cleanup = () -> {
-            NullArmy.dismissWhere(server, q -> q.level() == w && site.contains(q.position()));
+            Dismissal.dismissWhere(server, q -> q.level() == w && site.contains(q.position()));
             for (int cx = cx0; cx <= cx1; cx++) for (int cz = cz0; cz <= cz1; cz++) w.setChunkForced(cx, cz, false);
         };
         Vec3 start = Vec3.atBottomCenterOf(o), dest = Vec3.atBottomCenterOf(o.offset(0, 0, goalZ));
-        if (!GtFixtures.troop(w, start, 0f, NullArmy.Rank.SOLDIER, null, true)) {
+        if (!GtFixtures.troop(w, start, 0f, TroopFixture.SOLDIER, null, true)) {
             cleanup.run();
-            throw SoldierGameTests.error(ctx, "%s: NullArmy.spawn refused", tag);
+            throw SoldierGameTests.error(ctx, "%s: BotSpawning.spawn refused", tag);
         }
-        String name = NullArmy.lastSpawned;
+        String name = BotSpawning.lastSpawned;
         boolean on = CoarseLeg.ON || io.github.noncontextual.playerecho.brain.control.nav.PathSearch.UNBOXED;
         String mode = CoarseLeg.ON ? "coarse" : io.github.noncontextual.playerecho.brain.control.nav.PathSearch.UNBOXED ? "unboxed" : "off";
         long[] nodes0 = {0}, maxTick = {0}, last = {0};
@@ -137,8 +141,8 @@ public class CoarseRouteGameTests {
             CoarseRoute r = CoarseRoute.of(w);
             long fine = last[0] - nodes0[0];
             SoldierGameTests.log("%s mode=%s arrived=%s ticks=%d maxAbsX=%.1f end=(%.1f,%.1f) fineNodes=%d fineNodesPerTick=%.1f fineNodesMaxTick=%d splices=%d legPlans=%d legReports=%d coarseSearches=%d coarseExpanded=%d boxes=%d coarseWork=%d",
-                    tag, mode, arrived, tick, maxAbsX[0], at.x - start.x, at.z - start.z, fine, fine / (double) Math.max(1, tick), maxTick[0], unit.nav().aheadSplices,
-                    unit.nav().coarse.plans, unit.nav().coarse.reports, r.searches(), r.expanded(), r.boxesBuilt(), r.work());
+                    tag, mode, arrived, tick, maxAbsX[0], at.x - start.x, at.z - start.z, fine, fine / (double) Math.max(1, tick), maxTick[0], unit.nav().coarseTrunk.aheadSplices,
+                    unit.nav().coarseTrunk.coarse.plans, unit.nav().coarseTrunk.coarse.reports, r.searches(), r.expanded(), r.boxesBuilt(), r.work());
             cleanup.run();
             if (on && !arrived) throw SoldierGameTests.error(ctx, "%s %s: not at the goal after %d ticks (max |dx| %.1f, at %.1f, %.1f)", tag, mode, tick, maxAbsX[0], at.x - start.x, at.z - start.z);
             if (!on && arrived) throw SoldierGameTests.error(ctx, "%s off: reached the goal at tick %d (the baseline was expected to fail)", tag, tick);

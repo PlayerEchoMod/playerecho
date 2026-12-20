@@ -56,6 +56,8 @@ public final class LeaderChoices extends PanelMenu {
     private Choice confirm;
     private List<Choice> footer;
     final int rows, list;
+    /** 外圈黑玻璃、内容放中间 7 × 4（{@link PanelClick#cell}） */
+    private final boolean framed;
     private final boolean showPages;
     private final boolean adminPage;
     private int page;
@@ -69,7 +71,8 @@ public final class LeaderChoices extends PanelMenu {
         this.confirm = confirm;
         this.footer = List.copyOf(footer);
         this.rows = rows;
-        this.list = PanelClick.back(rows);
+        this.framed = rows == PanelClick.ROWS;
+        this.list = framed ? PanelClick.GRID : PanelClick.back(rows);
         this.showPages = showPages;
         this.adminPage = adminPage;
         this.page = Math.clamp(page, 0, pages() - 1);
@@ -89,6 +92,9 @@ public final class LeaderChoices extends PanelMenu {
     public int backSlot() { return PanelClick.back(rows); }
 
     public int confirmSlot() { return PanelClick.confirm(rows); }
+
+    /** 本页第 i 个选项的格号（从 0 起） */
+    public int slot(int i) { return framed ? PanelClick.cell(i) : i; }
 
     /** 这一页第 i 个底行格的格号（测试用） */
     public int footerSlot(int i) { return footerSlot(rows, hasPages(), i); }
@@ -176,7 +182,7 @@ public final class LeaderChoices extends PanelMenu {
         if (slot == backSlot()) return PanelClick.Kind.ENTRY;
         Choice choice = choiceAt(slot);
         if (choice != null) return slot == confirmSlot() ? PanelClick.Kind.ACTION : choice.kind();
-        if (slot == list + 3 || slot == list + 5) return pages() > 1 ? PanelClick.Kind.ENTRY : null;
+        if (slot == backSlot() + 3 || slot == backSlot() + 5) return pages() > 1 ? PanelClick.Kind.ENTRY : null;
         return null;
     }
 
@@ -197,8 +203,8 @@ public final class LeaderChoices extends PanelMenu {
         if (slot == confirmSlot()) return confirm;
         int at = footerIndex(slot);
         if (at >= 0) return footer.get(at);
-        int index = page * list + slot;
-        return slot < list && index < choices.size() ? choices.get(index) : null;
+        int i = framed ? PanelClick.index(slot) : slot, index = page * list + i;
+        return i >= 0 && i < list && index < choices.size() ? choices.get(index) : null;
     }
 
     private boolean turn(int slot) {
@@ -238,11 +244,11 @@ public final class LeaderChoices extends PanelMenu {
         return list == 0 ? 1 : Math.max(1, (choices.size() + list - 1) / list);
     }
 
-    private boolean hasPages() { return rows > 1 && (showPages || pages() > 1); }
+    private boolean hasPages() { return rows > 1 && (framed || showPages || pages() > 1); }
 
     private void render() {
         for (int i = 0; i < rows * 9; i++) inventory.setItem(i, StrikePanel.filler());
-        for (int i = 0; i < list && page * list + i < choices.size(); i++) inventory.setItem(i, tickedCopy(choices.get(page * list + i)));
+        for (int i = 0; i < list && page * list + i < choices.size(); i++) inventory.setItem(slot(i), tickedCopy(choices.get(page * list + i)));
         for (int i = 0; i < footer.size(); i++) {
             int s = footerSlot(i);
             if (s >= 0) inventory.setItem(s, tickedCopy(footer.get(i)));

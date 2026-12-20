@@ -1,10 +1,10 @@
 package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.kits.EnderSupply;
-import io.github.noncontextual.playerecho.kits.KitEras;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.kits.NullKits;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
 import io.github.noncontextual.playerecho.world.MapSupplies;
@@ -39,7 +39,7 @@ public final class ShulkerProbe {
     /** 潜影盒全量扫描的补给品类（含原 0..9 + 矿车/铁轨/箭） */
     public static final int[] SHULKER_KINDS = {0, 1, 2, 3, 4, 5, 6, 7, FLIGHT_FIREWORK, XP_BOTTLE,
             EnderSupply.TNT_CART, EnderSupply.RAIL, EnderSupply.ARROW};
-    /** design/kit_eras.md §3.5；潜影盒扫描只到 RESOURCE_COUNT。 */
+    /** history/kit_eras.md §3.5；潜影盒扫描只到 RESOURCE_COUNT。 */
     public static final int ENDER_POTION = ShulkerRestock.ENDER_POTION, ENDER_GAPPLE = ShulkerRestock.ENDER_GAPPLE, ENDER_GOLDEN = ShulkerRestock.ENDER_GOLDEN, KINDS = EnderSupply.ARROW + 1;
     /** SA1210 §4：存放一趟的资源号紧接在补的类之后 */
     static { if (ShulkerRestock.STASH != KINDS) throw new IllegalStateException("STASH must be ShulkerProbe.KINDS"); }
@@ -158,8 +158,8 @@ public final class ShulkerProbe {
         if (!skill.working()) {
             clear();
             var unit=BotUnit.directory.player(p);
-            if(unit!=null) for(var task:SupplyJobs.tasks(p.getStringUUID(),unit.incarnation)) {
-                if(!task.active()||!task.world().equals(WorldScope.id(p))||!p.level().hasChunkAt(task.site())) continue;
+            if(unit!=null) for(var task:SupplyJobs.activeTasks(p.getStringUUID(),unit.incarnation)) {
+                if(!task.world().equals(WorldScope.id(p))||!p.level().hasChunkAt(task.site())) continue;
                 // 末影箱：身上剩下的那组本来就带标记，按件数回齐才算「在身上」（SupplyJobs.back）；方块还在就回去开 / 敲（脱战后挖回）
                 var there=p.level().getBlockEntity(task.site());boolean block=there!=null&&SupplyJobs.matches(there,task);
                 boolean carried=SupplyJobs.back(p,task)&&!block;
@@ -286,7 +286,7 @@ public final class ShulkerProbe {
         }
         // 选址时排除了压着自己的格，之后兵还在走、停下时正好压进放盒格：原版拒绝放置，右键空按到推进契约 100 tick 硬结束（作者 11-20 录像 M）
         v.siteBlocked=!v.ownedBox && p.getBoundingBox().intersects(new AABB(site));
-        var hit=BotInput.crosshair(p);
+        var hit=Sight.crosshair(p);
         if(hit instanceof BlockHitResult block && block.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK) {
             v.canPlace=McBlockGrid.placeAllowed.test(p) && block.getBlockPos().equals(site.below()) && block.getDirection()==Direction.UP && world.isEmptyBlock(site) && !v.siteBlocked;
             v.canTouch=v.ownedBox && block.getBlockPos().equals(site);
@@ -420,7 +420,7 @@ public final class ShulkerProbe {
         v.mapSite=at; v.mapDistance=v.boxDistance=p.position().distanceTo(center);
         v.near=p.position().distanceToSqr(center)<=Math.pow(p.blockInteractionRange(),2);
         v.boxAim=new Vec3(center.x,center.y,center.z);
-        var hit=BotInput.crosshair(p);
+        var hit=Sight.crosshair(p);
         v.canTouch=hit instanceof BlockHitResult block && block.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK && block.getBlockPos().equals(pos);
         if(menuOn(p,be)) {v.menuOwned=true;v.menuId=p.containerMenu.containerId;}
         v.otherMenu=p.containerMenu!=p.inventoryMenu && !v.menuOwned;
@@ -487,7 +487,7 @@ public final class ShulkerProbe {
             for(int i=0;i<items.size();i++) if((i<36||i==40) && matches(kind,items.get(i))) counts[kind]+=items.get(i).getCount();
             for(var st:ender) if(matches(kind,st)) counts[kind]+=st.getCount();
         }
-        if (KitEras.has(id)) {
+        if (Kits.imported(id)) {
             var importedEnder = Kits.builtinEnder(server, id);
             if (importedEnder != null) for (var stack : importedEnder)
                 if (matches(EnderSupply.RESERVE_BOX, stack)) counts[EnderSupply.RESERVE_BOX] += stack.getCount();
@@ -613,7 +613,7 @@ public final class ShulkerProbe {
 
     private static final net.minecraft.world.entity.EquipmentSlot[] ARMOR={net.minecraft.world.entity.EquipmentSlot.HEAD,net.minecraft.world.entity.EquipmentSlot.CHEST,net.minecraft.world.entity.EquipmentSlot.LEGS,net.minecraft.world.entity.EquipmentSlot.FEET};
 
-    /** 修甲有活干：穿着的某件带经验修补的护甲耐久比例 ≤ mendRepair.stopAbove（与 MendRepair 修到哪停同一个数；口径同 SnapshotBuilder.mend） */
+    /** 修甲有活干：穿着的某件带经验修补的护甲耐久比例 ≤ mendRepair.stopAbove（与 MendRepair 修到哪停同一个数；口径同 ItemFacts.mend） */
     public static boolean mendingWanted(ServerPlayer p) {
         double stop=io.github.noncontextual.playerecho.brain.skill.sustain.MendRepair.Params.of(
                 io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().skill("mendRepair").json).stopAbove();

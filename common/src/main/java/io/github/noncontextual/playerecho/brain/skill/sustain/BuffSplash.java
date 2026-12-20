@@ -97,8 +97,6 @@ public final class BuffSplash implements Skill {
     }
 
     public String id() { return healOnly ? "buffSplash:heal" : "buffSplash"; }
-    public Set<Purpose> purposes() { return Set.of(); }
-
     @Override
     public Need serves() { return healOnly ? Need.HEAL : null; }
 
@@ -201,11 +199,7 @@ public final class BuffSplash implements Skill {
     static boolean reachable(Kind k, Snapshot s) {
         return s.buff.has(s.inv, k.ordinal()) && !SplashAim.handLocked(s, s.inv.slotOf(k.selector()));
     }
-    public double suitability(SkillContext c) { return 1; }
-    public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
-    public boolean countsForNear() { return false; }
     public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
-    public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
     /** 取药 / 低头扔的 tick（近战段与命令段不跑，别的补给类技能让开） */
     public boolean active(long tick) { return phase > IDLE && phase < WAIT && tick - lastTick <= 1; }
 

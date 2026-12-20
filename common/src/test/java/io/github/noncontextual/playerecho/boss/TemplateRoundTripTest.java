@@ -20,7 +20,7 @@ class TemplateRoundTripTest {
 
     @Test void savesFactionsAndExactBotReferences() {
         var alpha = template("custom:31", 4);
-        var beta = template("preset:law:lawman", 1);
+        var beta = template("preset:troop:law_lawman.lettuce", 1);
         for (var t : List.of(alpha, beta))
             assertEquals(t, FactionTemplateLoader.parse(JsonParser.parseString(
                     FactionTemplateLoader.encode(t).toString()).getAsJsonObject()));

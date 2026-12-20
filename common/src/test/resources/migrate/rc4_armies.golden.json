@@ -1,0 +1,773 @@
+{
+  "squads/mafia/ashswagg.json": {
+    "format": 1,
+    "name": "Ashswagg",
+    "positions": [
+      {
+        "id": "m1",
+        "bot": "preset:troop:mafia_untrimmed.ashswagg",
+        "count": 4
+      },
+      {
+        "id": "m2",
+        "bot": "preset:troop:mafia_copper.ashswagg",
+        "count": 4
+      },
+      {
+        "id": "m3",
+        "bot": "preset:troop:mafia_iron.ashswagg",
+        "count": 3
+      },
+      {
+        "id": "m4",
+        "bot": "preset:troop:mafia_gold.ashswagg",
+        "count": 2
+      },
+      {
+        "id": "m5",
+        "bot": "preset:troop:mafia_diamond.ashswagg",
+        "count": 1
+      }
+    ],
+    "after": "attack"
+  },
+  "squads/nether/clownpierce.json": {
+    "format": 1,
+    "name": "ClownPierce",
+    "positions": [
+      {
+        "id": "m1",
+        "bot": "preset:troop:nether_soldier.clown",
+        "count": 32,
+        "field": 16
+      },
+      {
+        "id": "m2",
+        "bot": "preset:person:FerreMC.nether",
+        "count": 1
+      },
+      {
+        "id": "m3",
+        "bot": "preset:person:Mugm_.nether",
+        "count": 1
+      },
+      {
+        "id": "m4",
+        "bot": "preset:person:4Blaze.nether",
+        "count": 1
+      },
+      {
+        "id": "m5",
+        "bot": "preset:person:EmberRat.nether",
+        "count": 1
+      },
+      {
+        "id": "m6",
+        "bot": "preset:person:TorrinTheTitan.nether",
+        "count": 1
+      }
+    ],
+    "after": "attack"
+  },
+  "squads/null/jamatop.json": {
+    "format": 1,
+    "name": "JamatoP",
+    "positions": [
+      {
+        "id": "r2",
+        "bot": "preset:troop:null_commander.jamato",
+        "count": 3,
+        "field": 1
+      },
+      {
+        "id": "m1",
+        "bot": "preset:troop:null_soldier.jamato",
+        "count": 34,
+        "field": 22
+      },
+      {
+        "id": "m2",
+        "bot": "preset:troop:null_general.jamato",
+        "count": 5
+      },
+      {
+        "id": "m3",
+        "bot": "preset:person:underscore.null",
+        "count": 1
+      }
+    ],
+    "after": "attack"
+  },
+  "squads/law/lettucek.json": {
+    "format": 1,
+    "name": "LettuceK",
+    "positions": [
+      {
+        "id": "m1",
+        "bot": "preset:troop:law_lawman.lettuce",
+        "count": 30,
+        "field": 14
+      },
+      {
+        "id": "m2",
+        "bot": "preset:troop:law_elite.lettuce",
+        "count": 1
+      },
+      {
+        "id": "m3",
+        "bot": "preset:troop:law_elytramacer.lettuce",
+        "count": 1
+      },
+      {
+        "id": "m4",
+        "bot": "preset:person:Deputy_Ace.law",
+        "count": 1
+      },
+      {
+        "id": "m5",
+        "bot": "preset:person:SargeLAW.bot",
+        "count": 1
+      },
+      {
+        "id": "m6",
+        "bot": "preset:person:SargeRaxby.law",
+        "count": 1
+      },
+      {
+        "id": "m7",
+        "bot": "preset:person:the_Oroboros.law",
+        "count": 1
+      },
+      {
+        "id": "m8",
+        "bot": "preset:person:TheG0DofWar.law",
+        "count": 1
+      },
+      {
+        "id": "m9",
+        "bot": "preset:person:Purpled.law",
+        "count": 1
+      },
+      {
+        "id": "m10",
+        "bot": "preset:person:OrionCat.law",
+        "count": 1
+      },
+      {
+        "id": "m11",
+        "bot": "preset:person:Morr0w.law",
+        "count": 1
+      }
+    ],
+    "after": "attack"
+  },
+  "squads/cinder/saparata.json": {
+    "format": 1,
+    "name": "Saparata",
+    "positions": [
+      {
+        "id": "m2",
+        "bot": "preset:troop:cinder_captain.saparata",
+        "count": 4
+      },
+      {
+        "id": "m1",
+        "bot": "preset:troop:cinder_soldier.saparata",
+        "count": 32,
+        "field": 16
+      },
+      {
+        "id": "m3",
+        "bot": "preset:person:ShoeBilly_.cinder",
+        "count": 1
+      }
+    ],
+    "after": "attack"
+  },
+  "squads/null/spokeishere.json": {
+    "format": 1,
+    "name": "SpokeIsHere",
+    "positions": [
+      {
+        "id": "m3",
+        "bot": "preset:troop:null_commander.spoke",
+        "count": 1
+      },
+      {
+        "id": "m1",
+        "bot": "preset:troop:null_soldier.spoke",
+        "count": 30,
+        "field": 14
+      },
+      {
+        "id": "m2",
+        "bot": "preset:troop:null_general.spoke",
+        "count": 2
+      },
+      {
+        "id": "m4",
+        "bot": "preset:troop:null_wraith.spoke",
+        "count": 1
+      },
+      {
+        "id": "m5",
+        "bot": "preset:troop:null_wraith_spear.spoke",
+        "count": 1
+      },
+      {
+        "id": "m6",
+        "bot": "preset:troop:null_wraith_cart.spoke",
+        "count": 1
+      },
+      {
+        "id": "m7",
+        "bot": "preset:person:slicee.null",
+        "count": 1
+      },
+      {
+        "id": "m8",
+        "bot": "preset:person:underscore.null",
+        "count": 1
+      }
+    ],
+    "after": "attack"
+  },
+  "factions/cinder.json": {
+    "format": 1,
+    "name": "Cindercrest",
+    "nameEn": "Cindercrest",
+    "token": {
+      "item": {
+        "id": "minecraft:shield",
+        "name": "",
+        "banner": {
+          "base": "black",
+          "patterns": [
+            {
+              "pattern": "minecraft:flower",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "red"
+            }
+          ]
+        },
+        "enchantments": {
+          "minecraft:unbreaking": 3,
+          "minecraft:mending": 1
+        },
+        "strip": [],
+        "glint": null,
+        "rarity": null,
+        "unbreakable": true,
+        "lore": [
+          "主手 潜行 + 右键 首领面板",
+          "主手潜行 + 右键己方 Bot 查看信息",
+          "左键 执行已选命令"
+        ]
+      },
+      "open": "sneakUse",
+      "voidOnPop": false,
+      "onLeaderDeath": "drop",
+      "_doc": "信物 = Cindercrest 火焰旗帜盾（同 cinder:Saparata 副手旗帜盾图案、耐久 III + 经验修补、不会坏）"
+    },
+    "abilities": [
+      "horn"
+    ],
+    "leaderKits": [
+      "person:Saparata.cinder_leader"
+    ],
+    "targetRadius": 96,
+    "leaders": [
+      {
+        "bot": "preset:person:Saparata.cinder_leader",
+        "squads": [
+          "preset:cinder/saparata"
+        ],
+        "entrance": {
+          "path": "instant",
+          "invisibilityTicks": 0,
+          "mode": "instant",
+          "front": 6
+        },
+        "aliases": [
+          "Saparata",
+          "Saps",
+          "Cinder",
+          "Cindercrest"
+        ]
+      }
+    ],
+    "deploy": {
+      "horn": {
+        "variant": "call",
+        "label": "呼唤号角",
+        "instrument": "minecraft:call_goat_horn",
+        "sites": {
+          "spacing": 6,
+          "rings": 3
+        },
+        "invisibilityTicks": 200,
+        "reveal": "auto",
+        "call": false,
+        "dropHeight": 32,
+        "slowFallTicks": 260,
+        "_doc": "呼唤号角（作者 11-24：「类似 law 但是高空 + 普通缓降效果，注意 shoebilly 不用缓降，有鞘翅他」）。高空 32 格投放，无鞘翅者给普通缓降（260 tick = 13 秒），有鞘翅者（ShoeBilly_ / captain）不给缓降直接切空战"
+      },
+      "troops": {
+        "path": "horn",
+        "invisibilityTicks": 200,
+        "mode": "airdrop"
+      }
+    }
+  },
+  "factions/law.json": {
+    "format": 1,
+    "name": "LAW",
+    "nameEn": "LAW",
+    "deployMode": "stealth",
+    "token": {
+      "item": {
+        "id": "minecraft:shield",
+        "name": "",
+        "banner": {
+          "base": "black",
+          "patterns": [
+            {
+              "pattern": "minecraft:flower",
+              "color": "yellow"
+            }
+          ]
+        },
+        "enchantments": {},
+        "strip": [],
+        "glint": false,
+        "rarity": null,
+        "unbreakable": true,
+        "lore": [
+          "主手 潜行 + 右键 首领面板",
+          "主手潜行 + 右键己方 Bot 查看信息",
+          "左键 执行已选命令"
+        ]
+      },
+      "open": "sneakUse",
+      "voidOnPop": false,
+      "onLeaderDeath": "drop",
+      "_doc": "信物 = LAW 徽记旗帜盾：黑底、黄色花朵（作者 11-15「law 的信物也用盾吧」）。不会坏；不是不死图腾，不会弹掉，首领死了掉在地上、兵留下。盾的名字不是从资料来的"
+    },
+    "abilities": [
+      "horn"
+    ],
+    "leaderKits": [
+      "person:LettuceK.law_leader"
+    ],
+    "targetRadius": 96,
+    "leaders": [
+      {
+        "bot": "preset:person:LettuceK.law_leader",
+        "squads": [
+          "preset:law/lettucek"
+        ],
+        "troops": [
+          "preset:troop:law_grunt.lettuce"
+        ],
+        "entrance": {
+          "path": "horn",
+          "invisibilityTicks": 200,
+          "mode": "horn",
+          "front": 6
+        },
+        "aliases": [
+          "LettuceK",
+          "Law",
+          "LAW"
+        ]
+      }
+    ],
+    "deploy": {
+      "horn": {
+        "variant": "ponder",
+        "label": "沉思号角",
+        "instrument": "minecraft:ponder_goat_horn",
+        "sites": {
+          "spacing": 6,
+          "rings": 3
+        },
+        "invisibilityTicks": 200,
+        "reveal": "auto",
+        "call": false,
+        "_doc": "沉思号角（作者 11-14 夜：「更分散的隐身士兵且自动进入无仪态」= 隐身 → 分散生成 → 到位后仍隐身、自己穿甲回编队仪态）。spacing = 落点之间至少隔几格（AI 助手代定 4）；rings = 一簇（半径 12 的圆盘，间隔 4 时 28–29 个落点）放不下时往外加几圈簇，3 圈 = 49 簇，够 700 名；reveal auto = 到位后不等首领左键；call false = 没有召来人物的用法"
+      },
+      "troops": {
+        "path": "horn",
+        "invisibilityTicks": 200,
+        "mode": "withLeader"
+      }
+    }
+  },
+  "factions/mafia.json": {
+    "format": 1,
+    "name": "黑手党",
+    "nameEn": "Invisible Mafia",
+    "deployMode": "stealth",
+    "token": {
+      "item": {
+        "id": "minecraft:fishing_rod",
+        "name": "Ashswagg's Fishing Rod",
+        "unbreakable": true,
+        "lore": [
+          "主手 潜行 + 右键 打开首领面板",
+          "钩中一名己方黑手党 Bot 时，该 Bot 坠入虚空",
+          "左键 执行已选命令"
+        ]
+      },
+      "open": "sneakUse",
+      "voidOnHook": true,
+      "tokenOnlyKit": true
+    },
+    "abilities": [
+      "horn"
+    ],
+    "leaderKits": [
+      "person:Ashswagg.mafia_leader"
+    ],
+    "targetRadius": 96,
+    "leaders": [
+      {
+        "bot": "preset:person:Ashswagg.mafia_leader",
+        "spawnLeader": false,
+        "squads": [
+          "preset:mafia/ashswagg"
+        ],
+        "aliases": [
+          "Ashswagg",
+          "Mafia"
+        ]
+      }
+    ],
+    "deploy": {
+      "horn": {
+        "variant": "mafia",
+        "sites": {
+          "spacing": 3,
+          "rings": 2
+        },
+        "invisibilityTicks": 9600,
+        "reveal": "auto"
+      },
+      "troops": {
+        "path": "horn",
+        "invisibilityTicks": 9600,
+        "mode": "stealth",
+        "front": 6
+      }
+    }
+  },
+  "factions/nether.json": {
+    "format": 1,
+    "name": "下界王国",
+    "nameEn": "Nether Kingdom",
+    "token": {
+      "item": {
+        "id": "minecraft:shield",
+        "name": "",
+        "banner": {
+          "base": "black",
+          "patterns": []
+        },
+        "enchantments": {
+          "minecraft:unbreaking": 3,
+          "minecraft:mending": 1
+        },
+        "strip": [],
+        "glint": null,
+        "rarity": null,
+        "unbreakable": true,
+        "lore": [
+          "主手 潜行 + 右键 首领面板",
+          "主手潜行 + 右键己方 Bot 查看信息",
+          "左键 执行已选命令"
+        ]
+      },
+      "open": "sneakUse",
+      "voidOnPop": false,
+      "onLeaderDeath": "drop",
+      "_doc": "信物 = ClownPierce 的盾：黑色旗帜盾、耐久 III + 经验修补（作者 11-15 截图 clownpierce_shield_owner_1115.jpg：「可能是黑色吧？紫色是经验修补和耐久三附魔」）。不会坏；不是不死图腾，不会弹掉，首领死了掉在地上、兵留下。盾的名字不是从资料来的"
+    },
+    "abilities": [
+      "netherGate",
+      "tntMinecart"
+    ],
+    "gateSkills": {
+      "use": [
+        "refill",
+        "popWave",
+        "raid",
+        "antiAir"
+      ],
+      "deploy": "pairs",
+      "gates": 12
+    },
+    "abilityParams": {
+      "tntMinecart": {
+        "cooldown": 1440
+      }
+    },
+    "leaderKits": [
+      "person:ClownPierce.nether_leader"
+    ],
+    "targetRadius": 96,
+    "leaders": [
+      {
+        "bot": "preset:person:ClownPierce.nether_leader",
+        "squads": [
+          "preset:nether/clownpierce"
+        ],
+        "entrance": {
+          "path": "gate",
+          "invisibilityTicks": 0,
+          "mode": "portal",
+          "front": 5
+        },
+        "aliases": [
+          "ClownPierce",
+          "Clown",
+          "Nether"
+        ]
+      }
+    ],
+    "deploy": {
+      "gate": {
+        "cadences": [
+          "batch",
+          "surge",
+          "pairs"
+        ],
+        "default": "pairs",
+        "pairGap": 20,
+        "pairWait": 60,
+        "pairStep": 2,
+        "_doc": "地狱门出兵三种节奏都能选，缺省成对走出（作者 11-15：「ClownPierce：仅有地狱门出兵，且为两个两个从地狱门里走出来，如果是安全地形就往前走两格」；后又「clown 也可以三种出兵」）。pairGap = 同一座门两对之间最短隔几 tick，pairWait = 上一对没走开最多等几 tick，pairStep = 前方安全时先走几格（三个数 AI 助手代定）"
+      }
+    }
+  },
+  "factions/null.json": {
+    "format": 1,
+    "name": "NULL",
+    "nameEn": "NULL",
+    "token": {
+      "item": {
+        "id": "minecraft:totem_of_undying",
+        "name": "The Totem of Null",
+        "enchantments": {
+          "minecraft:vanishing_curse": 1
+        },
+        "strip": [],
+        "glint": true,
+        "rarity": "rare",
+        "lore": [
+          "主手右键 首领面板",
+          "主手右键己方 Bot 查看信息",
+          "左键 执行已选命令"
+        ]
+      },
+      "open": "use",
+      "voidOnPop": true,
+      "onLeaderDeath": "vanish",
+      "_doc": "信物模块（design/army_model.md §4.1）。item = 发出去的物品；enchantments = 信物带的附魔，整理时补上（作者 11-15 晚「所有 null 图腾都要有消失诅咒」「带诅咒，死亡即消失」：首领死了信物照原版消失，取代同日早些时候的「掉在地上等人捡」）；strip = 整理时摘掉的附魔；glint / rarity = 不靠真附魔的光效和名字颜色；open = use 主手右键开面板 / sneakUse 主手潜行 + 右键；voidOnPop = 在带着的人手上被触发后全军坠虚空（survivesToken 的留下，NullArmy.voidAll）"
+    },
+    "abilities": [
+      "pearlOrbital",
+      "mobOrbital",
+      "tntMinecart",
+      "netherGate",
+      "horn",
+      "witherCannon",
+      "spokeNight",
+      "deathSound"
+    ],
+    "events": [
+      "totemRecall"
+    ],
+    "gateSkills": {
+      "use": [
+        "refill",
+        "popWave",
+        "raid",
+        "antiAir"
+      ],
+      "deploy": "surge",
+      "gates": 16
+    },
+    "abilityParams": {
+      "tntMinecart": {
+        "cooldown": 1600
+      }
+    },
+    "leaderKits": [
+      "person:SpokeIsHere.null_leader",
+      "person:JamatoP.null_leader"
+    ],
+    "targetRadius": 96,
+    "leaders": [
+      {
+        "bot": "preset:person:SpokeIsHere.null_leader",
+        "squads": [
+          "preset:null/spokeishere"
+        ],
+        "entrance": {
+          "path": "gate",
+          "invisibilityTicks": 0,
+          "mode": "portal",
+          "front": 5
+        },
+        "aliases": [
+          "SpokeIsHere",
+          "Spoke"
+        ],
+        "devAbilities": [
+          "totemRecall"
+        ]
+      },
+      {
+        "bot": "preset:person:JamatoP.null_leader",
+        "squads": [
+          "preset:null/jamatop"
+        ],
+        "entrance": {
+          "path": "gate",
+          "invisibilityTicks": 0,
+          "mode": "portal",
+          "front": 5,
+          "walkOut": 3
+        },
+        "aliases": [
+          "JamatoP"
+        ],
+        "abilities": [
+          "netherGate",
+          "witherCannon",
+          "spokeNight",
+          "deathSound"
+        ]
+      }
+    ],
+    "deploy": {
+      "gate": {
+        "cadences": [
+          "batch",
+          "surge",
+          "pairs"
+        ],
+        "default": "batch",
+        "pairGap": 20,
+        "pairWait": 60,
+        "pairStep": 2
+      },
+      "_doc": "地狱门出兵的节拍（design/army_model.md S6.1）：分批 / 单波 / 成对（作者 11-15：成对「给 null 的地狱门出兵也加上，放在单波爆多波那边」）。pairGap = 成对时同一座门两对之间最短隔几 tick，pairWait = 上一对没走开最多等几 tick，pairStep = 前方安全时先走几格（三个数 AI 助手代定）。号角不写 = 想象号角"
+    }
+  },
+  "_soloBots": {
+    "flamefrags": "preset:person:FlameFrags.law_war",
+    "flame": "preset:person:FlameFrags.law_war",
+    "wemmbu": "preset:person:Wemmbu.kingdoms"
+  },
+  "_dropped": [
+    "factions/null.json leaders[JamatoP] settings.effects：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.desire：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.every：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.rest：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.waveGap：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.gateDy：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.cannonQuiet：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.raidFirst：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] settings.scaling：Bot 首领运行参数归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[JamatoP] skills.witherCannon：配方参数归 abilityParams / boss_defaults.json botLeaders",
+    "factions/law.json leaders[LettuceK] addItems：Bot 首领领 kit 补的物品归 boss_defaults.json botLeaders",
+    "factions/null.json leaders[SpokeIsHere] skills.witherCannon：配方参数归 abilityParams / boss_defaults.json botLeaders",
+    "factions/cinder.json status：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/cinder.json pyramid：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/cinder.json floor：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/cinder.json skills：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/cinder.json habits：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/cinder.json prefs：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/cinder.json ranks.captain.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/cinder.json ranks.captain.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/cinder.json ranks.captain.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/cinder.json ranks.captain.prefs：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/cinder.json persons：人物改为 Bot，写进编制位置行",
+    "factions/law.json status：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/law.json pyramid：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/law.json floor：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/law.json skills：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/law.json habits：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/law.json prefs：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/law.json ranks.grunt.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.lawman.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.lawman.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.elite.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.commander.personProfile：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.elytramacer.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.elytramacer.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.elytramacer.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json ranks.elytramacer.prefs：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/law.json persons：人物改为 Bot，写进编制位置行",
+    "factions/mafia.json status：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/mafia.json habits：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/mafia.json ranks.gold.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/mafia.json ranks.diamond.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/mafia.json ranks.diamond.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/mafia.json ranks.diamond.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/nether.json status：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/nether.json pyramid：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/nether.json floor：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/nether.json skills：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/nether.json habits：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/nether.json prefs：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/nether.json ranks.soldier.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/nether.json persons：人物改为 Bot，写进编制位置行",
+    "factions/null.json status：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/null.json pyramid：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/null.json floor：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/null.json skills：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/null.json habits：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/null.json prefs：行为参数归打法与熟练度，阵营文件不再收",
+    "factions/null.json ranks.soldier.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.general.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.general.pathBlock：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.commander.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.commander.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.commander.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.commander.prefs：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.slicee.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.slicee.prefs：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.slicee.kit：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.slicee.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith.tierAll：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith.tier：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith.prefs：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith_spear.profile：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith_spear.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith_cart.profile：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json ranks.wraith_cart.habits：兵种表删除，写进对应 Bot 的打法 / 熟练度",
+    "factions/null.json persons：人物改为 Bot，写进编制位置行"
+  ]
+}

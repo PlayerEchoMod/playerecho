@@ -5,12 +5,13 @@ import static io.github.noncontextual.playerecho.ui.GtDev.tr;
 import com.google.gson.JsonPrimitive;
 import io.github.noncontextual.playerecho.army.EntryStore;
 import io.github.noncontextual.playerecho.army.PresetCatalog;
-import io.github.noncontextual.playerecho.army.Roster;
 import io.github.noncontextual.playerecho.army.Styles;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
+import io.github.noncontextual.playerecho.ui.HomeModel;
 import io.github.noncontextual.playerecho.ui.EntryPanel;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.PanelEditor;
+import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.PanelList;
 import io.github.noncontextual.playerecho.ui.ProficiencyPanel;
 import io.github.noncontextual.playerecho.ui.StylePanel;
@@ -43,13 +44,30 @@ public class PechoStyleGameTests {
 
     /** 目录里说明含 ref 的格；不在当前页就往后翻（自建排在预设后，可能不在首页） */
     static int entry(GameTestHelper ctx, ServerPlayer p, String ref) {
-        int pages = p.containerMenu instanceof PanelList<?> list ? list.pages() : 1;
-        for (int page = 0; page < pages; page++) {
-            for (int slot = 0; slot < PanelList.PER_PAGE; slot++)
-                if (LoreAsserts.lines(p.containerMenu.getSlot(slot).getItem()).contains(ref)) return slot;
-            GtFixtures.click(p, PanelClick.NEXT);
+        int found = scan(p, ref::equals, false);
+        if (found >= 0) return found;
+        // 同族预设在总览里折成一格（代表格是族里的一条）：点开那一组再找
+        String family = ref.substring(0, ref.lastIndexOf('.') + 1);
+        int fold = scan(p, shown -> shown.startsWith(family), true);
+        if (fold >= 0) {
+            GtFixtures.click(p, fold);
+            found = scan(p, ref::equals, false);
+            if (found >= 0) return found;
         }
-        throw new AssertionError("no catalog card for " + ref);
+        ctx.fail("no catalog card for " + ref);
+        return -1;
+    }
+
+    /** 从当前页起往后翻，找引用满足 match 的条目格（folded = 只找折叠格，否则只找单条）；找到停在那一页 */
+    private static int scan(ServerPlayer p, java.util.function.Predicate<String> match, boolean folded) {
+        if (!(p.containerMenu instanceof PanelList<?> list)) return -1;
+        int pages = list.pages();
+        for (int page = 0; page < pages; page++) {
+            for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++)
+                if (PanelFixtures.shownRef(list, slot) instanceof String ref && PanelFixtures.folded(list, slot) == folded && match.test(ref)) return slot;
+            if (page + 1 < pages) GtFixtures.click(p, PanelClick.NEXT);
+        }
+        return -1;
     }
 
     private static void clear(ServerPlayer p) {
@@ -83,11 +101,11 @@ public class PechoStyleGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_name_2", structure = "fakesoldiers-gametest:arena", maxTicks = 100)
     public void stylePresetAndHabitOverride(GameTestHelper ctx) {
         asOp(ctx, "GtStyleNew", p -> {
-            GtFixtures.click(p, EntryPanel.STYLE);
-            ctx.assertTrue(p.containerMenu instanceof StylePanel, "13 opens the style list");
+            GtFixtures.click(p, HomeModel.Dest.PREFERENCE.slot);
+            ctx.assertTrue(p.containerMenu instanceof StylePanel, "16 opens the preference (style) list");
             GtFixtures.click(p, PanelList.CREATE);
             ctx.assertTrue(p.containerMenu instanceof StylePanel, "47 opens the preset picker");
-            GtFixtures.click(p, entry(ctx, p, "preset:null:soldier"));
+            GtFixtures.click(p, entry(ctx, p, "preset:troop:null_soldier.spoke"));
             ctx.assertTrue(p.containerMenu instanceof AnvilMenu, "choosing a preset asks for a name");
             var anvil = (AnvilMenu) p.containerMenu;
             anvil.setItemName("续隐身款");
@@ -103,7 +121,7 @@ public class PechoStyleGameTests {
             var rows = EntryStore.list(p.getUUID(), EntryStore.STYLES);
             ctx.assertTrue(rows.size() == 1, "exactly one custom style is written: " + rows.size());
             var s = rows.getFirst().value();
-            ctx.assertTrue(s.name().equals("续隐身款") && s.base().equals("preset:null:soldier") && s.prefs().isEmpty() && s.actions().isEmpty()
+            ctx.assertTrue(s.name().equals("续隐身款") && s.base().equals("preset:troop:null_soldier.spoke") && s.prefs().isEmpty() && s.actions().isEmpty()
                     && s.habits().equals(Map.of("invisibility.renew", new JsonPrimitive(1))), "only renew is overridden: " + s);
         });
     }
@@ -112,8 +130,8 @@ public class PechoStyleGameTests {
     public void preferencePreviewDoesNotDraw(GameTestHelper ctx) {
         asOp(ctx, "GtStylePref", p -> {
             String before = WorldState.players().read(p.getUUID()).toString();
-            GtFixtures.click(p, EntryPanel.STYLE);
-            GtFixtures.click(p, entry(ctx, p, "preset:null:soldier"));
+            GtFixtures.click(p, HomeModel.Dest.PREFERENCE.slot);
+            GtFixtures.click(p, entry(ctx, p, "preset:troop:null_soldier.spoke"));
             GtFixtures.click(p, named(ctx, p, "style.prefs"));
             int context = named(ctx, p, "pref.context");
             GtFixtures.click(p, context);
@@ -138,9 +156,9 @@ public class PechoStyleGameTests {
 
     /** 13→47→预设 soldier→铁砧命名，停在新打法详情 */
     private static void newStyle(GameTestHelper ctx, ServerPlayer p, String name) {
-        GtFixtures.click(p, EntryPanel.STYLE);
+        GtFixtures.click(p, HomeModel.Dest.PREFERENCE.slot);
         GtFixtures.click(p, PanelList.CREATE);
-        GtFixtures.click(p, entry(ctx, p, "preset:null:soldier"));
+        GtFixtures.click(p, entry(ctx, p, "preset:troop:null_soldier.spoke"));
         ((AnvilMenu) p.containerMenu).setItemName(name);
         GtFixtures.click(p, AnvilMenu.RESULT_SLOT);
     }
@@ -218,7 +236,7 @@ public class PechoStyleGameTests {
             var k = ResolvedProfile.PrefKey.parse(key);
             ctx.assertTrue(k.group().equals("engage") && k.table() != null && k.table().startsWith("when[") && k.candidate().equals(cand)
                     && s.prefs().get(key) == 1.25, "the key targets one when table: " + key);
-            var root = Roster.resolved(PresetCatalog.styles().get("preset:null:soldier").profile());
+            var root = PresetCatalog.profile("preset:troop:null_soldier.spoke");
             var plain = root.prefTables("engage");
             var edited = root.withMul(s.prefs()).prefTables("engage");
             ctx.assertTrue(plain.size() == edited.size() && plain.size() > 1, "the group has several tables");
@@ -228,7 +246,7 @@ public class PechoStyleGameTests {
                 ctx.assertTrue(target ? Math.abs(after - before * 1.25) < 1e-9 : after == before,
                         "only the target table changes: " + plain.get(i).hit() + " " + before + " -> " + after);
             }
-            var stale = new Styles.Style("失效条件", null, "preset:null:soldier", Map.of(), Map.of("engage.when[{\"noSuchCondition\":true}]." + cand, 2.0), List.of());
+            var stale = new Styles.Style("失效条件", null, "preset:troop:null_soldier.spoke", Map.of(), Map.of("engage.when[{\"noSuchCondition\":true}]." + cand, 2.0), List.of());
             ctx.assertTrue(EntryStore.create(p.getUUID(), EntryStore.STYLES, stale) == 0, "a key for a table that is not on the chain is refused");
         });
     }
@@ -236,21 +254,21 @@ public class PechoStyleGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_name_2", structure = "fakesoldiers-gametest:arena", maxTicks = 100)
     public void proficiencyThreeViewsRespectCaps(GameTestHelper ctx) {
         asOp(ctx, "GtProf", p -> {
-            GtFixtures.click(p, EntryPanel.PROFICIENCY);
-            ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "15 opens the proficiency list");
+            GtFixtures.click(p, HomeModel.Dest.PROFICIENCY.slot);
+            ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "14 opens the proficiency list");
 
             GtFixtures.click(p, entry(ctx, p, "preset:person:LettuceK"));
             GtFixtures.click(p, named(ctx, p, "level.base"));
-            var fixed = p.containerMenu.getSlot(named(ctx, p, "level.fixed", 3)).getItem();
+            var fixed = p.containerMenu.getSlot(named(ctx, p, "level.fixed", io.github.noncontextual.playerecho.army.Proficiencies.label(3))).getItem();
             ctx.assertTrue(LoreAsserts.lines(fixed).contains(tr("edit.selected")), "fixed level 3 is marked");
             GtFixtures.click(p, PanelEditor.BACK);
             GtFixtures.click(p, named(ctx, p, "level.preview"));
-            for (int slot = 0; slot < PanelList.PER_PAGE; slot++) {
+            for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) {
                 var stack = p.containerMenu.getSlot(slot).getItem();
                 if (field(stack, tr("level.skill")) == null) continue;
                 double total = 0;
                 for (int level = 1; level <= 7; level++) {
-                    String head = tr("level.probability", level, "%").replace("%%", "");
+                    String head = tr("level.probability", io.github.noncontextual.playerecho.army.Proficiencies.label(level), "%").replace("%%", "");
                     for (String line : LoreAsserts.lines(stack))
                         if (line.startsWith(head)) total += Double.parseDouble(line.substring(head.length()).replace("%", ""));
                 }

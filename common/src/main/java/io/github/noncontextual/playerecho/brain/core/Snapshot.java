@@ -196,7 +196,7 @@ public final class Snapshot {
         public int crosshairEnemyId = -1;
 
         /**
-         * 准星前可先清除的方块：本目标在触及内、准星不在它身上，而停在挡在它前面的一格可先清除的方块上（BotInput.clearBefore）——清掉它要几 tick，没有为 0。
+         * 准星前可先清除的方块：本目标在触及内、准星不在它身上，而停在挡在它前面的一格可先清除的方块上（Sight.clearBefore）——清掉它要几 tick，没有为 0。
          * 草 / 花 1 tick（作者 11-19「士兵在高草丛 / 花丛不劈开杂草后攻击」）；持剑时的蛛网约 9 tick（作者 11-19「敌人躲在两格的蜘蛛网里，要会用剑剪掉其中一格，然后砍」）。
          * 原版左键先打到这一格、把它清掉，出手门与攻击原子把它当作对上了（AttackAtom.aimed），多 tick 的按住左键（AttackAtom.click）；只在 inReach 时算
          */
@@ -1145,6 +1145,8 @@ public final class Snapshot {
         public static final String[] SELECTORS = {HEALING, FIRE_RES, STRENGTH, SWIFTNESS, TURTLE};
         /** 效果剩余 tick（没有为 0，无限为 Integer.MAX_VALUE） */
         public int strengthTicks, speedTicks, fireResTicks, resistanceTicks;
+        /** 身上的火还要烧多少 tick */
+        public int fireTicks;
         public boolean onFire, inLava, nether;
         /** 下界中、身边 LAVA_RANGE 格内有看得见的岩浆格（宿主隔几 tick 扫一次） */
         public boolean lavaNear;

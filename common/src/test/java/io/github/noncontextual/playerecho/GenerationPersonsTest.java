@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -19,26 +21,26 @@ class GenerationPersonsTest {
     @Test void templatesCountMembersEvenWithoutLooseRows() {
         var draft = new StrikeSettings();
         draft.selectTemplate("group", true);
-        assertEquals(41, GenerationDraft.requested(draft, LeaderArmy.nullEra(), id -> 41));
-        draft.setCount(NullArmy.Rank.SOLDIER, 2);
-        assertEquals(43, GenerationDraft.requested(draft, LeaderArmy.nullEra(), id -> 41));
+        assertEquals(41, GenerationDraft.requested(draft, id -> 41));
+        draft.setCount(TroopFixture.SOLDIER.bot, 2);
+        assertEquals(43, GenerationDraft.requested(draft, id -> 41));
     }
 
     @Test void underscoreHasItsOwnRequestedSlotAndSurvivesDiskRoundtrip() {
         StrikeSettings draft = new StrikeSettings();
-        draft.setCount(NullArmy.Rank.SOLDIER, 2);
+        draft.setCount(TroopFixture.SOLDIER.bot, 2);
         draft.toggle(Positions.named("underscore"), true);
         assertTrue((draft.quantity("underscore") > 0));
         assertFalse((draft.quantity("slicee") > 0));
-        assertEquals(3, GenerationDraft.requested(draft, LeaderArmy.nullEra()));
+        assertEquals(3, GenerationDraft.requested(draft));
         JsonObject root = new JsonObject();
         StrikeStore.write(root, PLAYER, ContentRegistry.NULL, draft);
         StrikeSettings loaded = StrikeStore.read(root, PLAYER, ContentRegistry.NULL);
         assertTrue((loaded.quantity("underscore") > 0));
         assertFalse((loaded.quantity("slicee") > 0));
-        assertEquals(3, GenerationDraft.requested(loaded, LeaderArmy.nullEra()));
+        assertEquals(3, GenerationDraft.requested(loaded));
         loaded.toggle(Positions.named("slicee"), true);
-        assertEquals(4, GenerationDraft.requested(loaded, LeaderArmy.nullEra()));
+        assertEquals(4, GenerationDraft.requested(loaded));
     }
 
     @Test void eachPersonConsumesOnlyItsOwnIndependentTemplateBudget() {
@@ -58,16 +60,16 @@ class GenerationPersonsTest {
     @Test void generationConsumptionClearsBothPeopleAndCanRestoreBothOnNoEffect() {
         StrikeSettings selected = new StrikeSettings();
         selected.toggle(Positions.named("slicee"), true); selected.toggle(Positions.named("underscore"), true);
-        selected.setCount(NullArmy.Rank.SOLDIER, 5);
+        selected.setCount(TroopFixture.SOLDIER.bot, 5);
         StrikeSettings consumed = StrikeStore.fromJson(StrikeStore.toJson(selected));
         consumed.clearGeneration();
         assertFalse((consumed.quantity("slicee") > 0));
         assertFalse((consumed.quantity("underscore") > 0));
-        assertEquals(0, GenerationDraft.requested(consumed, LeaderArmy.nullEra()));
+        assertEquals(0, GenerationDraft.requested(consumed));
         consumed.copyGenerationFrom(selected);
         assertTrue((consumed.quantity("slicee") > 0));
         assertTrue((consumed.quantity("underscore") > 0));
-        assertEquals(7, GenerationDraft.requested(consumed, LeaderArmy.nullEra()));
+        assertEquals(7, GenerationDraft.requested(consumed));
         selected.toggle(Positions.named("slicee"), false);
         assertTrue((selected.quantity("underscore") > 0), "changing one toggle must not clear the other role");
     }
@@ -88,6 +90,6 @@ class GenerationPersonsTest {
         StrikeSettings draft = new StrikeSettings();
         assertThrows(IllegalArgumentException.class, () -> Positions.named("future_person"));
         draft.toggle(Positions.named("slicee").choose("preset:future_person"), true);
-        assertNotNull(Positions.check(draft.positions, LeaderArmy.nullEra(), null, new java.util.HashSet<>()));
+        assertNotNull(Positions.check(draft.positions, null, new java.util.HashSet<>()));
     }
 }

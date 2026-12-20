@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -60,7 +62,7 @@ public class RetreatOpenGameTests {
         //（实测打中后距离 2.64 → 2.10 照样缩），疾跑击退拉开（gap:sprintKnockback）在这里永远拉不开、RUN 段 50 tick 后离尸壳仍 3.00 格、跑满 knock.patience。
         // 按原版补上：挨打那一 tick 起水平速度 = 背离兵 ×（0.4 + 兵上一 tick 在疾跑时 0.5），按地面摩擦 0.546 每 tick 衰减，用 move 走（撞墙停）
         double groundY = ctx.absoluteVec(at).y;
-        SoldierGameTests.spawnHeld(ctx, at, 0, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, 0, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] eaten = {0}, apples = {-1}, pressed = {0}, picker = {0}, heal = {0}, out = {0};

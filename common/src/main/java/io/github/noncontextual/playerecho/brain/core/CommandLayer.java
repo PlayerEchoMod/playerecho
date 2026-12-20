@@ -91,19 +91,19 @@ public final class CommandLayer {
         for (int i = 0; i < SINE.length; i++) SINE[i] = (float) Math.sin(i / TAU_SCALE);
     }
 
-    private int slot;
-    private Home home;
-    private final Rng homeRng;
+    int slot;
+    Home home;
+    final Rng homeRng;
     /** 站位的方位（世界坐标，弧度）；站定点（首领上次站定的位置，null = 还没有）；在跟过去的路上；站定的 tick；本次站定的重新跟随门槛系数 */
-    private double homeAngle;
-    private Vec3 settled;
-    private String settledWorld;
-    private boolean homing = true;
+    double homeAngle;
+    Vec3 settled;
+    String settledWorld;
+    boolean homing = true;
     private long settledAt = Long.MIN_VALUE;
-    private double settleK;
+    double settleK;
     /** 跟过去时离站位的最近距离与那一 tick（挤不进站位时的到达判定） */
-    private double homeBest = Double.POSITIVE_INFINITY;
-    private long homeBestAt;
+    double homeBest = Double.POSITIVE_INFINITY;
+    long homeBestAt;
     private static final int STALL = 20, GIVE_UP = 100;
     /**
      * 离站位超过 FAR_K × followRadius 时不按停滞就地站定（TODO 4z5b / AC-RET-1）：远处击杀后绕路回来，离站位的直线距离先变远后变近，
@@ -112,10 +112,10 @@ public final class CommandLayer {
      */
     static final double FAR_K = 3;
     static final int FAR_GIVE_UP = 1200;
-    /** 这一段跟随在远处 FAR_GIVE_UP tick 没进展、就地驻扎了（宿主给首领发一次"回不来"提示）；重新跟随 / 重新归队时清掉 */
-    private boolean cantReturn;
-    private long retryAt = -1;
-    private int retryFailures, returnRetries;
+    /** 归队失败后的重试 */
+    public final ReturnTries returnTries = new ReturnTries(this);
+    long retryAt = -1;
+    int retryFailures, returnRetries;
     private long flightRetryAt = -1;
     private int flightFailures;
     private Object flightTask;
@@ -140,7 +140,7 @@ public final class CommandLayer {
         homeBestAt = highAt = tick;
     }
     /** 自由活动漫步中（FreeRoam 的目的地都在本兵活动半径内）：远处站定规则（FAR_K）不用，走不过去按普通停滞站定，不报"回不来" */
-    private boolean roaming;
+    boolean roaming;
 
     public void roaming(boolean on) {
         roaming = on;
@@ -161,12 +161,12 @@ public final class CommandLayer {
      * 本 tick 的站位在平台外、要搭出去站（AC-HOME-3，作者 10-30「士兵想站出去它就得搭方块」）：与 climb 一样当精确目标交给寻路，但不是首领旁的
      * 搭上去格（不排柱子列，climbK = −1）。buildBanned：这一次站定前搭不过去（CLIMB_GIVE_UP tick 没进展），照旧换方位 / 往里收；重新跟随时清掉
      */
-    private boolean buildOut, buildBanned;
-    private Vec3 climbSpot, climbFor;
+    boolean buildOut, buildBanned;
+    Vec3 climbSpot, climbFor;
     /** 这一段跟随里换过几次搭上去格（CLIMB_GIVE_UP 没进展就换外圈一格，最多 CLIMB_TRIES 次） */
-    private int climbTries;
+    int climbTries;
     /** 这一段跟随已经在搭上去（选过搭上去格）：换格、首领被挤得换了格时直接重选，不再看首领是不是站在 1 × 1 柱顶上——旁边的柱子垫起来以后首领那格就不算"四邻都会摔"了 */
-    private boolean climbEpisode;
+    boolean climbEpisode;
     /** 这一段搭上去开始时首领的脚高：首领离开这一层（下来了 / 又上了别处）超过 CLIMB_LEVEL_MOVED 就结束这一段（审计 D6：首领下到平地后还在选搭上去格） */
     private double climbEpisodeY;
     static final double CLIMB_LEVEL_MOVED = 1.5;
@@ -175,18 +175,18 @@ public final class CommandLayer {
     private boolean joinedNow = true;
     private int apart;
     /** 走不到站位、就地站定的位置（重新跟随时清掉）；null = 站在站位上 */
-    private Vec3 stuck;
+    Vec3 stuck;
     /** 首领速度的平滑系数与"在走"的门槛（走路 0.216 格 / tick，原地挪一下的平均速度远低于 0.08） */
     static final double LEADER_SMOOTH = 0.2, LEADER_MOVING = 0.08;
     private Vec3 leaderPos;
     private String leaderWorld;
     private long leaderTick;
     private double leaderSpeed;
-    private boolean hold;
+    boolean hold;
     private UUID hunt;
     private int retreat;
     /** 上一次给出的 Order 的模式（只作 mode() 与 anchor 里「上一 tick」读，不推出下一个模式） */
-    private Mode mode = Mode.FOLLOW;
+    Mode mode = Mode.FOLLOW;
     /**
      * 归队（v3_contracts §7）：需要层开的一段（宿主绑这名兵的那一份，FollowCombatScope 与快照读同一份）；regroupOf = 本层已接手的那一段的开始 tick
      * （−1 = 没接手）。停顿按服务端绝对 tick（LOD 降频不拉长）
@@ -261,14 +261,14 @@ public final class CommandLayer {
     }
 
     /** 空闲站位的安全检查（宿主每 tick 给，4o②）：站位落在危险格上 / 旁边、边缘、会摔时换个方位 */
-    private Snapshot.IdleView.Spots spots;
+    Snapshot.IdleView.Spots spots;
 
     public void spots(Snapshot.IdleView.Spots s) {
         spots = s;
     }
 
     /** 本 tick 脚着地（宿主每 tick 给）；搭上首领旁边那格时只在着地时算到站（垫高跳到最高点离首领脚高不到 0.6，不能当作上来了） */
-    private boolean grounded = true;
+    boolean grounded = true;
 
     public void grounded(boolean g) {
         grounded = g;
@@ -278,7 +278,7 @@ public final class CommandLayer {
      * 寻路器这一 tick 的两个事实（宿主每 tick 给，end_campaign §2.1 / §2.1b）：queued = 在排队等前面的兵（桥头有人在搭、窄地上前一名太近），
      * 算有进展、不按停滞就地站定；unreachable = 寻路器放弃了垫柱，按"到不了"就地驻扎并提示（leader_commands §4.10）
      */
-    private boolean navQueued, navUnreachable, navClimbing;
+    boolean navQueued, navUnreachable, navClimbing;
     /** 宿主这一 tick 会不会改地形（锤兵不垫柱不搭路，MACE.md MF #10）；不会时首领在上面够不着就报"到不了"，不站着等 CLIMB_GIVE_UP */
     private boolean edits = true;
 
@@ -298,7 +298,7 @@ public final class CommandLayer {
     private boolean levelOnly;
 
     /** 站位过落点检查，首领在平台上时还要在首领那一层 */
-    private boolean spotOk(double x, double y, double z) {
+    boolean spotOk(double x, double y, double z) {
         return spots.safe(x, y, z) && (!levelOnly || spots.level(x, y, z));
     }
 
@@ -338,7 +338,7 @@ public final class CommandLayer {
         homeBase = base;
     }
 
-    private double hr() {
+    double hr() {
         return crowd == 1 ? home.radius() : homeBase + Math.max(0, home.radius() - homeBase) * crowd;
     }
 
@@ -362,7 +362,7 @@ public final class CommandLayer {
 
     /** 正在跟过去（还没到站位）；站定后为 false。锚点是跟随站格时 = 还没走到自己的格 / 被挤开了在走回去 */
     public boolean homing() {
-        return cellMode ? cellHome : homing;
+        return cellMode ? cellHome.cellHome : homing;
     }
 
     /** 上一次 update 的锚点是跟随站格 */
@@ -457,7 +457,7 @@ public final class CommandLayer {
         regroupEnded = false;
         regroupBegan = false;
         starting = false;
-        cellStalled = false;
+        cellHome.cellStalled = false;
         // 这一 tick 没格了（分不到 / 封满 / 首领换到别处）而上一 tick 还按格走：空闲站位从头站（站定点按首领此刻的位置重取、重新走过去）。
         // 按格走的那段时间 anchor() 没跑，它记的站定点、停滞、卡住点都是格之前的（11-15 AC-ROAD 首领传走以后兵的目的地还停在旧台子边，路活不取消）
         if (cellMode && !p.inCell()) {
@@ -491,8 +491,8 @@ public final class CommandLayer {
             leaderPos = null;
         }
         Leader at = leaderId == null ? null : lastSeen.get(world);
-        retryReturn(tick, at, hasTarget);
-        if (retryAt >= 0 && at != null) return out(new Order(Mode.FOLLOW, wet ? at.pos() : new Vec3(self.x(),at.pos().y(),self.z()),false,false));
+        returnTries.retryReturn(tick, at, hasTarget);
+        if (retryAt >= 0 && at != null) return homeSpot.out(new Order(Mode.FOLLOW, wet ? at.pos() : new Vec3(self.x(),at.pos().y(),self.z()),false,false));
         // 跟随站格：去的是格心；首领照旧按真位置记（leaderSpeed、lastSeen）——原来宿主把首领换成格心传进来，格一换「首领」就瞬移，
         // 看到的首领速度跳到 2 格 / tick，步态按「首领还要走很远」定了疾跑（AC-GAIT-4 回阵位第 1 tick 疾跑）
         Vec3 anchor = at == null ? null : p.inCell() ? p.cell() : p.exactSpot() ? at.pos() : anchor(tick, f, at, world, self, hasTarget, p);
@@ -503,7 +503,7 @@ public final class CommandLayer {
             // 交战期间不算"往站位走有没有进展"：不清的话打完第一个没目标的 tick 按交战前的最近距离与 tick 判停滞，
             // 当场 stuck = self、锚点变成脚下、连归队都不进（AC-RET-1 平地：追 80 格击杀后第 2 tick 就地站定）
             homeBest = Double.POSITIVE_INFINITY;
-            return out(new Order(retreat > 0 ? Mode.RETREAT : Mode.ENGAGE, anchor, false, false));
+            return homeSpot.out(new Order(retreat > 0 ? Mode.RETREAT : Mode.ENGAGE, anchor, false, false));
         }
         // 牵引区出界的那一段回区心，其余回阵位
         Vec3 back = returnTo != null ? returnTo : anchor;
@@ -516,7 +516,7 @@ public final class CommandLayer {
                 homing = true;
                 homeBest = Double.POSITIVE_INFINITY;
                 stuck = null;
-                cantReturn = false;
+                returnTries.cantReturn = false;
             } else {
                 ret.end();
             }
@@ -526,7 +526,7 @@ public final class CommandLayer {
             if (back == null) {
                 endRegroup(-1);
             } else if (returnTo != null ? io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, back) <= p.followRadius()
-                    : homing && homeFormation(f) && !p.exactSpot() ? arrived(tick, self, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, anchor), Math.abs(self.y() - anchor.y()), p) : !away(self, anchor, p)) {
+                    : homing && homeFormation(f) && !p.exactSpot() ? arrived(tick, self, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, anchor), Math.abs(self.y() - anchor.y()), p) : !homeSpot.away(self, anchor, p)) {
                 endRegroup(tick);
                 // 回到区心不是站定在阵位上：照旧 homing，接着走回阵位 / 续巡 / 漫步
                 if (returnTo == null && homing && homeFormation(f)) {
@@ -535,207 +535,39 @@ public final class CommandLayer {
                     if (stuck != null) anchor = new Vec3(stuck.x(), anchor.y(), stuck.z());
                 }
             } else if (ret.paused(tick)) {
-                return out(new Order(Mode.REGROUP, back, false, false));
+                return homeSpot.out(new Order(Mode.REGROUP, back, false, false));
             } else {
-                return out(new Order(Mode.REGROUP, back, true, true, returnTo == null && climb));
+                return homeSpot.out(new Order(Mode.REGROUP, back, true, true, returnTo == null && climb));
             }
         }
         // 在水里不站到卡住点（卡住点就在水里）：照样朝锚点要路，走不通由 Navigator 游回岸（out() 的 wet 规则）
-        if (unreachable(tick, self, anchor)) return out(new Order(Mode.FOLLOW, wet ? anchor : new Vec3(stuck.x(), anchor.y(), stuck.z()), false, false));
+        if (unreachable(tick, self, anchor)) return homeSpot.out(new Order(Mode.FOLLOW, wet ? anchor : new Vec3(stuck.x(), anchor.y(), stuck.z()), false, false));
         // 搭出去的格：已经到了同一层、离格 CELL_BUILD_NEAR 格内才按「搭上那一格」走（Order.exact：寻路搭到格脚下）；远处照普通赶路，
         // 过窄桥照排单列（exact 时 QueueGate 不管，原来整趟 exact 时 AC-BRIDGE-15 桥上挤 0.284）
-        if (p.inCell()) climb = p.build() && anchor != null && io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, anchor) <= CELL_BUILD_NEAR && Math.abs(self.y() - anchor.y()) < VERTICAL_CLIMB;
+        if (p.inCell()) climb = p.build() && anchor != null && io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, anchor) <= CellHome.CELL_BUILD_NEAR && Math.abs(self.y() - anchor.y()) < VERTICAL_CLIMB;
         boolean go = anchor != null && (patrol ? !patrolReached(self, anchor)
-                : p.inCell() ? cellGo(tick, self, anchor, p) : homing && homeFormation(f) && !p.exactSpot() || away(self, anchor, p));
+                : p.inCell() ? cellHome.cellGo(tick, self, anchor, p) : homing && homeFormation(f) && !p.exactSpot() || homeSpot.away(self, anchor, p));
         if (startDelay != null) starting = startDelay.waiting(tick, go, startSafe && grounded && !hold, startTier);
-        if (starting) return out(new Order(Mode.FOLLOW, anchor, false, false, climb));
+        if (starting) return homeSpot.out(new Order(Mode.FOLLOW, anchor, false, false, climb));
         // 站格就在跟前时不疾跑（疾跑停下要滑出去半格多，冲进邻格）
-        return out(new Order(Mode.FOLLOW, anchor, go, go && (!p.inCell() || io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, anchor) > CELL_SPRINT), go && climb));
+        return homeSpot.out(new Order(Mode.FOLLOW, anchor, go, go && (!p.inCell() || io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, anchor) > CellHome.CELL_SPRINT), go && climb));
     }
 
     // ---------------- 跟随站格（StandCells） ----------------
 
-    /** 站格：要走过去（没到 / 被挤开了）；这一格与开始走它的 tick；离格心的最近距离与那一 tick；上一次判的 tick */
-    private boolean cellHome = true, cellStalled, cellNavArmed;
-    private Vec3 cellAt;
-    private double cellBest = Double.POSITIVE_INFINITY;
-    private long cellBestAt, cellSeen = Long.MIN_VALUE / 2;
-    /** 走向站格 CELL_GIVE_UP tick 没再走近（排队等前车算进展）就报到不了；离格心 CELL_SPRINT 格内不疾跑；中间断了 CELL_GAP tick 以上（交战、归队、换锚点）重新起算。AI 助手代定 */
-    static final int CELL_GIVE_UP = 200, CELL_GAP = 20;
-    static final double CELL_SPRINT = 4, CELL_BUILD_NEAR = 4;
-
-    /** 这一 tick 走向站格长时间没进展或寻路放弃（宿主据此对这名兵封掉这一格、分别的格） */
-    public boolean cellStalled() {
-        return cellStalled;
-    }
-
-    private boolean cellGo(long tick, Vec3 self, Vec3 cell, Params p) {
-        if (cellAt == null || io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(cellAt, cell) > 1e-6 || Math.abs(cellAt.y() - cell.y()) > 1e-6 || tick - cellSeen > CELL_GAP) {
-            if (cellAt == null || io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(cellAt, cell) > 1e-6 || Math.abs(cellAt.y() - cell.y()) > 1e-6) cellHome = true;
-            cellAt = cell;
-            cellNavArmed = false;
-            cellBest = Double.POSITIVE_INFINITY;
-            cellBestAt = tick;
-        }
-        cellSeen = tick;
-        double d = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, cell), dy = Math.abs(self.y() - cell.y());
-        if (cellHome) {
-            if (grounded && dy < VERTICAL_CLIMB && d <= p.homeArrive()) cellHome = false;
-        } else if (d > p.followRadius() || grounded && dy > EXACT_DY) {
-            cellHome = true;
-            cellBest = Double.POSITIVE_INFINITY;
-            cellBestAt = tick;
-        }
-        if (!cellHome) return false;
-        double prog = d + dy;
-        if (prog < cellBest - 0.05 || navQueued) {
-            cellBest = Math.min(cellBest, prog);
-            cellBestAt = tick;
-        }
-        // 寻路器的「走不通」只认这一格的：换格那一刻它还亮着，是上一格（上一个目的地）留下的——要先灭过一次再亮才算。
-        // 否则一次放弃会接连封掉新给的几格（邻格离上一格不到 goalMoved，寻路器不重搜，旧证据一直在），3 次就整段不给格
-        if (!navUnreachable) cellNavArmed = true;
-        cellStalled = cellNavArmed && navUnreachable || tick - cellBestAt >= CELL_GIVE_UP;
-        return true;
-    }
-
-    /** 记下这一 tick 给出的模式（下一 tick 的 anchor 读「上一 tick」用） */
-    private Order out(Order o) {
-        mode = o.mode();
-        // 在水里（浮着 / 没顶，宿主每 tick 给 wet）不站定：跟随 / 归队的「不走」（到了跟随半径、够不着站到卡住点、起步停顿、重试回程）一律改成往锚点走，
-        // 寻路走不通时 Navigator 游回岸（TODO 4zal：对岸上不去、离首领不到跟随半径，兵在水里不按键泡了 500 tick）
-        if (wet && !o.move() && o.dest() != null && (o.mode() == Mode.FOLLOW || o.mode() == Mode.REGROUP)) return new Order(o.mode(), o.dest(), true, false, o.exact());
-        return o;
-    }
-
-    /**
-     * 离锚点够远、要走过去：水平 &gt; followRadius；exactSpot 站格另算着地时的高差——站在台边、站格在正下方地面时水平只差半格，不算到了
-     *（11-01 AC-HOLD-SPREAD-1 台面 16 人）。只看着地：闲逛起跳到顶点高差约 1.25，空中也算的话命令层每跳一次接管一次，平地站格 1 格内 1.00 → 0.83
-     */
-    private boolean away(Vec3 self, Vec3 anchor, Params p) {
-        return io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, anchor) > p.followRadius() || p.exactSpot() && grounded && Math.abs(self.y() - anchor.y()) > EXACT_DY;
-    }
+    /** 站格回位：走没走到、卡住放弃 */
+    public final CellHome cellHome = new CellHome(this);
 
     /** BF1127 G3：站位检查的相连集合圈数（站位离首领至多约 1.6 × r，r ≤ 12） */
     static final int HOME_RING = 20;
 
-    private boolean spotJoined(Vec3 s, Vec3 lead) {
-        return spots.spotJoined(s.x(), s.z(), lead.x(), lead.y(), lead.z(), HOME_RING);
-    }
-
-    /** 当前站位那一列：站位格、首领格都没换就沿用 */
-    private long bjSpot = Long.MIN_VALUE, bjLead = Long.MIN_VALUE;
-    private boolean bjHit;
-
-    private boolean baseJoined(Vec3 s, Vec3 lead) {
-        long k = homeKey(new Vec3(s.x(), lead.y(), s.z())), l = homeKey(lead);
-        if (k != bjSpot || l != bjLead) {
-            bjSpot = k;
-            bjLead = l;
-            bjHit = spotJoined(s, lead);
-        }
-        return bjHit;
-    }
-
-    /** BF1127 G3：站位安全但和首领站格不相连时重选（COLLAB §10.1）；按站定点格、首领格、方位记住上一次的结果 */
-    private long reKey = Long.MIN_VALUE, reLead = Long.MIN_VALUE;
-    private double reAngle = Double.NaN;
-    private Vec3 reOut;
-
-    private Vec3 reSpot(FormationKind f, Leader at, Vec3 spot) {
-        long key = homeKey(settled), lead = homeKey(at.pos());
-        if (key == reKey && lead == reLead && homeAngle == reAngle && reOut != null) return reOut;
-        Vec3 out = spot;
-        boolean found = false;
-        for (int k = 0; k < HOME_TRIES && !found; k++) {
-            double a = homeRng.nextDouble() * Math.PI * 2;
-            Vec3 alt = followPoint(f, settled, at.yaw(), slot, a, hr());
-            if (spotOk(alt.x(), at.pos().y(), alt.z()) && spotJoined(alt, at.pos())) {
-                homeAngle = a;
-                out = alt;
-                found = true;
-            }
-        }
-        if (!found && !Double.isNaN(joinedAngle(f, at))) {
-            out = followPoint(f, settled, at.yaw(), slot, homeAngle, hr());
-            found = true;
-        }
-        for (double r = hr() - 1; !found && r > -1 && hr() - Math.max(0, r) < home.disconnect(); r -= 1) {
-            Vec3 alt = followPoint(f, settled, at.yaw(), slot, homeAngle, Math.max(0, r));
-            if (spotOk(alt.x(), at.pos().y(), alt.z()) && spotJoined(alt, at.pos())) {
-                out = alt;
-                found = true;
-            }
-        }
-        reKey = key;
-        reLead = lead;
-        reAngle = homeAngle;
-        reOut = out;
-        respotWhy = String.format(java.util.Locale.ROOT, "found=%s hr=%.2f disc=%.2f spot=%.2f,%.2f out=%.2f,%.2f lead=%.2f,%.2f", found, hr(), home.disconnect(),
-                spot.x(), spot.z(), out.x(), out.z(), at.pos().x(), at.pos().z()); // BF1129 #3
-        return out;
-    }
-
-    /** LW1207§改法 */
-    static final double DETOUR_W = 4, DETOUR_KEEP = 4;
-    private long dtSpot = Long.MIN_VALUE, dtLead = Long.MIN_VALUE, dtSelf = Long.MIN_VALUE;
-
-    /** LW1207§改法：站位绕远代价；不相连为无穷 */
-    private double detour(Vec3 s, Vec3 lead, Vec3 self, int selfSteps) {
-        int d = spots.spotSteps(s.x(), s.z(), lead.x(), lead.y(), lead.z(), HOME_RING);
-        if (d < 0) return Double.POSITIVE_INFINITY;
-        double sx = Math.floor(s.x()), sz = Math.floor(s.z());
-        double lead4 = Math.abs(sx - Math.floor(lead.x())) + Math.abs(sz - Math.floor(lead.z()));
-        double self4 = Math.abs(sx - Math.floor(self.x())) + Math.abs(sz - Math.floor(self.z()));
-        return d - lead4 + (selfSteps < 0 ? 0 : DETOUR_W * Math.max(0, Math.abs(selfSteps - d) - self4));
-    }
-
-    /** LW1207§改法：SWEEP 等分方位里取绕远代价最小的 */
-    private Vec3 nearSpot(FormationKind f, Leader at, Vec3 self, Vec3 spot) {
-        long key = homeKey(new Vec3(spot.x(), at.pos().y(), spot.z())), lead = homeKey(at.pos()), me = homeKey(self);
-        if (key == dtSpot && lead == dtLead && me == dtSelf) return spot;
-        dtSpot = key;
-        dtLead = lead;
-        dtSelf = me;
-        int selfSteps = spots.spotSteps(self.x(), self.z(), at.pos().x(), at.pos().y(), at.pos().z(), HOME_RING);
-        double cur = detour(spot, at.pos(), self, selfSteps), best = cur, bestA = homeAngle;
-        Vec3 out = spot;
-        // LW1207§改法
-        if (cur <= DETOUR_KEEP) return spot;
-        for (int k = 1; k < SWEEP; k++) {
-            double a = homeAngle + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * (Math.PI * 2 / SWEEP);
-            Vec3 alt = followPoint(f, settled, at.yaw(), slot, a, hr());
-            if (!spotOk(alt.x(), at.pos().y(), alt.z())) continue;
-            double c = DETOUR_KEEP + detour(alt, at.pos(), self, selfSteps);
-            if (c < best) {
-                best = c;
-                bestA = a;
-                out = alt;
-            }
-        }
-        if (out != spot) {
-            respotWhy = String.format(java.util.Locale.ROOT, "detour %.0f->%.0f spot=%.2f,%.2f out=%.2f,%.2f lead=%.2f,%.2f", cur, best,
-                    spot.x(), spot.z(), out.x(), out.z(), at.pos().x(), at.pos().z());
-            homeAngle = bestA;
-            dtSpot = homeKey(new Vec3(out.x(), at.pos().y(), out.z()));
-        }
-        return out;
-    }
+    /** 归队落点：绕开、换位、占用 */
+    final HomeSpot homeSpot = new HomeSpot(this);
 
     /** BF1129 #3 */
     static final int SWEEP = 32;
 
-    /** 随机方位都没找到相连的安全站位：半径不变，从当前方位往两边按 SWEEP 等分再找一圈；找到就改 homeAngle 并返回它，没有为 NaN */
-    private double joinedAngle(FormationKind f, Leader at) {
-        for (int k = 1; k < SWEEP; k++) {
-            double a = homeAngle + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * (Math.PI * 2 / SWEEP);
-            Vec3 alt = followPoint(f, settled, at.yaw(), slot, a, hr());
-            if (spotOk(alt.x(), at.pos().y(), alt.z()) && spotJoined(alt, at.pos())) return homeAngle = a;
-        }
-        return Double.NaN;
-    }
-
-    private static long homeKey(Vec3 v) {
+    static long homeKey(Vec3 v) {
         return CellKey.pack((int) Math.floor(v.x()), (int) Math.floor(v.y() + 0.01), (int) Math.floor(v.z()));
     }
 
@@ -755,7 +587,7 @@ public final class CommandLayer {
             homing = true;
             homeBest = Double.POSITIVE_INFINITY;
             stuck = null;
-            cantReturn = false;
+            returnTries.cantReturn = false;
             // 换了维度 / 首领：上一个站位"搭不过去"的禁令不带过来（buildOut 每 tick 在 update 开头清）
             buildBanned = false;
         }
@@ -776,10 +608,10 @@ public final class CommandLayer {
                 settled = at.pos();
             } else if (io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(at.pos(), settled) > hr() * settleK) {
                 if (tick - settledAt >= home.rerollAfter()) homeAngle = homeRng.nextDouble() * Math.PI * 2;
-                refollow(at);
+                returnTries.refollow(at);
             } else if (stuck == null && Math.abs(self.y() - at.pos().y()) > REFOLLOW_DY) {
                 // 站定后首领上了高处（或自己掉下去了）：重新跟，到站要高差 ≤ VERTICAL（AC-BRIDGE-4）
-                refollow(at);
+                returnTries.refollow(at);
             } else if (climbEpisode && stuck == null && grounded && Math.abs(self.y() - at.pos().y()) >= VERTICAL_CLIMB) {
                 // 搭上去以后又掉下了首领那一层（被挤、走下去）：接着搭，不按一般站位的 3.5 格线就地站着
                 homing = true;
@@ -795,7 +627,7 @@ public final class CommandLayer {
             } else if (home.relocate() > 0 && mode == Mode.FOLLOW && !climbEpisode && homeRng.nextDouble() < home.relocate()) {
                 // 搭上去的一段里不换方位（AC-BRIDGE-6 0.8.1）：1 格宽的柱顶平台上照一般站位横穿过去会挤进别人的搭上去格
                 homeAngle = homeRng.nextDouble() * Math.PI * 2;
-                refollow(at);
+                returnTries.refollow(at);
             }
         }
         Vec3 spot = followPoint(f, settled, at.yaw(), slot, homeAngle, hr()), out0;
@@ -845,7 +677,7 @@ public final class CommandLayer {
                 double a = homeRng.nextDouble() * Math.PI * 2;
                 Vec3 alt = followPoint(f, settled, at.yaw(), slot, a, hr());
                 if (spotOk(alt.x(), at.pos().y(), alt.z())) {
-                    if (spotJoined(alt, at.pos())) {
+                    if (homeSpot.spotJoined(alt, at.pos())) {
                         homeAngle = a;
                         spot = alt;
                         found = true;
@@ -855,7 +687,7 @@ public final class CommandLayer {
                     }
                 }
             }
-            if (!found && !Double.isNaN(joinedAngle(f, at))) {
+            if (!found && !Double.isNaN(homeSpot.joinedAngle(f, at))) {
                 spot = followPoint(f, settled, at.yaw(), slot, homeAngle, hr());
                 found = true;
             }
@@ -865,7 +697,7 @@ public final class CommandLayer {
                 Vec3 alt = followPoint(f, settled, at.yaw(), slot, homeAngle, Math.max(0, r));
                 if (spotOk(alt.x(), at.pos().y(), alt.z())) {
                     if (fb != null && hr() - Math.max(0, r) >= home.disconnect()) break;
-                    if (fb == null || spotJoined(alt, at.pos())) {
+                    if (fb == null || homeSpot.spotJoined(alt, at.pos())) {
                         spot = alt;
                         found = true;
                     }
@@ -888,10 +720,10 @@ public final class CommandLayer {
                     climbFor = at.pos();
                 }
             }
-        } else if (!hasTarget && spots != null && !climbEpisode && !baseJoined(spot, at.pos())) {
-            spot = reSpot(f, at, spot);
+        } else if (!hasTarget && spots != null && !climbEpisode && !homeSpot.baseJoined(spot, at.pos())) {
+            spot = homeSpot.reSpot(f, at, spot);
         } else if (!hasTarget && spots != null && !climbEpisode) {
-            spot = nearSpot(f, at, self, spot);
+            spot = homeSpot.nearSpot(tick, f, at, self, spot);
         }
         // 首次选中搭上去格发生在入口连通检查之后；到站前补查，普通跟随不增加连通扫描
         if (climb && !joinChecked && spots != null) joinedNow = spots.joined(self.x(), self.y(), self.z(), at.pos().x(), at.pos().y(), at.pos().z());
@@ -965,7 +797,7 @@ public final class CommandLayer {
                 && !spots.joined(self.x(), self.y(), self.z(), lastLeader.x(), lastLeader.y(), lastLeader.z())) level = false;
         if (navUnreachable && !(level && d <= p.followRadius())) {
             stuck = self;
-            cantReturn = true;
+            returnTries.cantReturn = true;
             return settle("navUnreachable", d, dy, 0);
         }
         if (navQueued) {
@@ -1013,7 +845,7 @@ public final class CommandLayer {
             // 远处：寻路器照着路绕（直线距离不缩短），不站定；FAR_GIVE_UP tick 都没再走近才驻扎
             if (stalled < FAR_GIVE_UP) return false;
             stuck = self;
-            cantReturn = true;
+            returnTries.cantReturn = true;
             return settle("farGiveUp", d, dy, stalled);
         }
         if (stalled >= (level ? GIVE_UP : CLIMB_GIVE_UP)) {
@@ -1038,7 +870,7 @@ public final class CommandLayer {
     }
 
     /** 诊断（BF1129 #3）：reSpot 每次重算的结果，宿主在通用 debug 下记 [respot] */
-    private String respotWhy;
+    String respotWhy;
 
     public String takeRespot() {
         String w = respotWhy;
@@ -1048,9 +880,9 @@ public final class CommandLayer {
 
     static final int FLY_STALL = 40;
     public static boolean FLY_FIRST = true;
-    private double highBest = Double.POSITIVE_INFINITY;
-    private long highAt;
-    private boolean highStuck;
+    double highBest = Double.POSITIVE_INFINITY;
+    long highAt;
+    boolean highStuck;
 
     /**
      * 不改地形的兵（锤兵）走到够不着的高处下面：锚点高出 VERTICAL 以上、STALL tick 没再走近就地驻扎并报"到不了"（AC-HOTBAR-1：锤兵指挥官停在
@@ -1065,7 +897,7 @@ public final class CommandLayer {
             if (highStuck) {
                 highStuck = false;
                 stuck = null;
-                cantReturn = false;
+                returnTries.cantReturn = false;
                 homing = true;
             }
             highBest = Double.POSITIVE_INFINITY;
@@ -1073,7 +905,7 @@ public final class CommandLayer {
         }
         if (highStuck) {
             if (stuck == null) stuck = self;
-            cantReturn = !liftable;
+            returnTries.cantReturn = !liftable;
             homing = false;
             return true;
         }
@@ -1091,7 +923,7 @@ public final class CommandLayer {
         if (!flyNow && tick - highAt < (flyFirst ? FLY_STALL : STALL)) return false;
         highStuck = true;
         stuck = self;
-        cantReturn = !liftable;
+        returnTries.cantReturn = !liftable;
         homing = false;
         settledAt = tick;
         return true;
@@ -1123,7 +955,7 @@ public final class CommandLayer {
     }
 
     private void resetTravel() {
-        stuck = null; cantReturn = false; highStuck = false;
+        stuck = null; returnTries.cantReturn = false; highStuck = false;
         retryAt = -1; retryFailures = 0;
         highBest = homeBest = Double.POSITIVE_INFINITY;
         homing = true;
@@ -1139,65 +971,7 @@ public final class CommandLayer {
         return known == null ? null : known.pos();
     }
 
-    /** 这一段跟随在远处走不回来、就地驻扎了（AC-RET-1；宿主据此给首领发一次动作栏提示） */
-    public boolean cantReturn() {
-        return cantReturn && stuck != null;
-    }
-
-    private void retryReturn(long tick, Leader at, boolean hasTarget) {
-        if (hasTarget || hold || roaming || at == null) { retryAt = -1; return; }
-        // A nearby same-level settle is still valid until navigation reports an actual blocked return.
-        if (navUnreachable && stuck != null && !homing && !wantsLift()) cantReturn = true;
-        boolean failed = cantReturn || stuck != null && !homing && !wantsLift()
-                && Math.abs(stuck.y()-at.pos().y())>EXACT_DY;
-        if (failed && settled != null && (io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(at.pos(),settled)>hr()*settleK
-                || Math.abs(at.pos().y()-settled.y())>REFOLLOW_DY || settledWorld!=null && !settledWorld.equals(at.world()))) {
-            retryAt = -1; retryFailures = 0;
-            highStuck = false; highBest = Double.POSITIVE_INFINITY;
-            refollow(at);
-            return;
-        }
-        if (!failed) {
-            retryAt = -1;
-            if (!homing && stuck == null && !highStuck) retryFailures = 0;
-            return;
-        }
-        if (retryAt < 0) {
-            // Existing per-unit phase gives staggering without advancing any combat or idle RNG.
-            int phase = (int)(homeAngle / (Math.PI*2) * 80);
-            retryAt = tick + (100 << Math.min(2,retryFailures)) + phase;
-            retryFailures = Math.min(3,retryFailures+1);
-        }
-        if (tick < retryAt || !grounded || navQueued) return;
-        retryAt = -1;
-        returnRetries++;
-        // The host clears the old route after this update; do not fail the new attempt on its old evidence.
-        navUnreachable = false;
-        stuck = null; cantReturn = false; highStuck = false;
-        homing = true;
-        homeBest = highBest = Double.POSITIVE_INFINITY;
-        homeBestAt = highAt = tick;
-        buildBanned = false;
-        climbSpot = null;
-        if (climbEpisode) climbTries = (climbTries+1) % (CLIMB_TRIES+1);
-        homeAngle = (homeAngle + 2.399963229728653) % (Math.PI*2);
-        settled = at.pos();
-    }
-
-    private void refollow(Leader at) {
-        cantReturn = false;
-        buildBanned = false;
-        climbSpot = null;
-        climbTries = 0;
-        climbEpisode = false;
-        settled = at.pos();
-        homing = true;
-        homeBest = Double.POSITIVE_INFINITY;
-        stuck = null;
-        settleK = drawSettle();
-    }
-
-    private double drawSettle() {
+    double drawSettle() {
         return home.settleLo() + homeRng.nextDouble() * (home.settleHi() - home.settleLo());
     }
 

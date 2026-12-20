@@ -8,7 +8,7 @@ import io.github.noncontextual.playerecho.brain.core.InvTxn;
 import io.github.noncontextual.playerecho.brain.core.Snapshot.Outcome;
 import io.github.noncontextual.playerecho.brain.core.Snapshot.InventoryView;
 import io.github.noncontextual.playerecho.brain.control.LoadoutPlan;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -157,7 +157,7 @@ public final class HostFetch {
         LoadoutPlan.Inv kinds = new LoadoutPlan.Inv();
         var unit = BotInput.host.unit(p);
         if (unit != null) kinds.hold(unit.heldSlot());
-        for (int i = 0; i < 36; i++) kinds.kinds[i] = SnapshotBuilder.kind(inv.getItem(i));
+        for (int i = 0; i < 36; i++) kinds.kinds[i] = ItemFacts.kind(inv.getItem(i));
         // 穿着鞘翅时快捷栏里的胸甲是落地换回用的，取物不挤（R7-1，同 Inv.of 的锤视图 chestHotbar）
         if (ItemCaps.glider(p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST)))
             for (int h = 0; h < 9; h++)

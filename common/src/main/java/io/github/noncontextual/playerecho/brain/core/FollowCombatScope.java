@@ -23,7 +23,7 @@ public final class FollowCombatScope {
     /** BF1128 #3：跟随时首领连续不在（不同世界 / 掉线）从哪个 tick 起；在为 NEVER */
     private long absentSince = NEVER;
     /** gate_network_1210 §3.1：首领一下子跳出圈（穿门、珍珠）时留下的旧圈心，到 rearUntil 为止圈外判定也认它；没有为 null */
-    private Vec3 rear;
+    Vec3 rear;
     private long rearUntil = NEVER;
     private static final long NEVER = Long.MIN_VALUE;
 
@@ -149,9 +149,6 @@ public final class FollowCombatScope {
                 && Math.abs(actualSelf.y() - currentStation.y()) <= CommandLayer.VERTICAL;
         if (inside || station) ret.release();
     }
-
-    /** 后方圈还在（gate_network_1210 §3.1） */
-    public boolean rearGrace() { return rear != null; }
 
     private boolean outside(Vec3 at) {
         if (at == null || centre == null) return true;

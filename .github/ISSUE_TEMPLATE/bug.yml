@@ -1,0 +1,68 @@
+name: 问题报告 / Bug report
+description: 兵的行为不对、报错或崩溃 / Wrong bot behaviour, errors or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        谢谢报告。版本和日志能帮我们最快复现。
+        Thanks for reporting. Versions and a log are what let us reproduce it fastest.
+  - type: input
+    id: mc
+    attributes:
+      label: Minecraft 版本 / Minecraft version
+      placeholder: "1.21.11"
+    validations:
+      required: true
+  - type: input
+    id: playerecho
+    attributes:
+      label: PlayerEcho 版本 / PlayerEcho version
+      description: jar 文件名里的版本 / The version in the jar file name
+      placeholder: "0.9.10-rc.3+mc1.21.11-fabric"
+    validations:
+      required: true
+  - type: input
+    id: loader
+    attributes:
+      label: Fabric Loader 与 Fabric API 版本 / Fabric Loader and Fabric API versions
+      placeholder: "Loader 0.20.1, Fabric API 0.141.5+1.21.11"
+    validations:
+      required: true
+  - type: dropdown
+    id: side
+    attributes:
+      label: 运行环境 / Where it happens
+      options:
+        - 单人 / Singleplayer
+        - 服务器 / Dedicated server
+        - 局域网 / LAN
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: 其他模组 / Other mods
+      description: 没有就写「无」 / Write "none" if there are none
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤、实际结果与期望 / Steps, what happened, what you expected
+      placeholder: |
+        1. /pecho ...
+        2. ...
+        实际 / Actual:
+        期望 / Expected:
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志 / Log
+      description: |
+        把 logs/latest.log 拖进来，或贴 https://mclo.gs 链接。截图、录像也可以拖进来。
+        Drag logs/latest.log here, or paste an https://mclo.gs link. Screenshots and videos can be dropped here too.
+    validations:
+      required: false

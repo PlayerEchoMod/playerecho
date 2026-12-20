@@ -377,4 +377,18 @@ public final class MaceKit {
     public static boolean holding(Snapshot s, int slot) {
         return slot >= 0 && s.inv.selected == slot;
     }
+
+    /** 往世界方向 (dx, dz) 走要按的前后 / 左右键（按此刻的朝向） */
+    public static io.github.noncontextual.playerecho.brain.core.Move toward(Snapshot s, double dx, double dz) {
+        double yaw = Math.toRadians(s.self.yaw), fx = -Math.sin(yaw), fz = Math.cos(yaw);
+        double f = dx * fx + dz * fz, st = dx * fz - dz * fx;
+        return new io.github.noncontextual.playerecho.brain.core.Move(Math.abs(f) < 0.05 ? 0 : f > 0 ? 1 : -1, Math.abs(st) < 0.05 ? 0 : st > 0 ? 1 : -1);
+    }
+
+    /** 按血量比着选、每 tick 重想，直到真的动手：最高一档和完全体；maceDef.weighOff 给 GameTest 对照组用 */
+    public static boolean weighs(HabitView h) {
+        return (io.github.noncontextual.playerecho.brain.data.Perfect.on(h) || TierLerp.x(h, "maceDefence", 2, 3) >= WEIGH_TIER) && h.num("maceDef.weighOff", 0) < 0.5;
+    }
+
+    private static final double WEIGH_TIER = 2.5;
 }

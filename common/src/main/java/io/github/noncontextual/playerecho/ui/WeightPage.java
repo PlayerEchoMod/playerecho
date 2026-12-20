@@ -31,12 +31,12 @@ import net.minecraft.world.item.Items;
 
 /**
  * pecho_ui_1214 §10 权重页：编辑一张带权候选表，53 只回填父草稿（{@link PanelDraft#child}），父页保存才写盘；父草稿只读则本页只读。
- * 0–44 候选按原序，堆数显示权重（正整数照数、小数向上取整、封顶 99），lore 列真值、占比、引用；L +1、R −1 到 0 为止、Shift ±10，点中记为最近项，0 不等于删除。
+ * 内容区候选按原序，堆数显示权重（正整数照数、小数向上取整、封顶 99），lore 列真值、占比、引用；L +1、R −1 到 0 为止、Shift ±10，点中记为最近项，0 不等于删除。
  * 46 有底时清差异跟随底、无底时恢复进入时的值；47 添加候选；51 空手移除最近项。收样本的种类在空格或 47 拿着物品点、或拖入，只抄注册 id，物品留在光标。
  * 数据形态各一个适配器：{@link #bot}（Bot 引用组合，保留重复行）、{@link #categorical}（DistJson categorical，同键合并加权）、{@link #names}（名字池）。
  */
 final class WeightPage extends PanelEditor<List<WeightPage.Row>> {
-    static final int PER_PAGE = 45, INHERIT = 46, ADD = 47, REMOVE = 51, LIMIT = 256;
+    static final int PER_PAGE = PanelClick.GRID, INHERIT = 46, ADD = 47, REMOVE = 51, LIMIT = 256;
 
     /** 一个候选：键是完整引用、类别名或名字 */
     record Row(String key, double weight) {}
@@ -100,7 +100,7 @@ final class WeightPage extends PanelEditor<List<WeightPage.Row>> {
 
     /** Bot 的 kit / skin 字段（《协议》§2.1）：固定引用读成一行，写回一律是组合，重复行照留 */
     static Shape<JsonElement> bot(String field) {
-        return new Shape<>(v -> PresetDefs.candidates(field, v).stream().map(c -> new Row(c.ref(), c.weight())).toList(),
+        return new Shape<>(v -> PresetDefs.candidates(field, v).stream().map(c -> new Row(c.key().id(), c.weight())).toList(),
                 rows -> BotEntries.combo(field, rows.stream().map(r -> new PresetDefs.Candidate(r.key(), r.weight())).toList()),
                 field.equals("kit") ? kits() : skins());
     }
@@ -134,18 +134,17 @@ final class WeightPage extends PanelEditor<List<WeightPage.Row>> {
         Component noun = PanelLore.tr("home.kit.name");
         return new Kind(noun, PanelLore.tr("weight.pick"), false, (p, ref) -> BotFields.kitIcon(p.level().getServer(), p.getUUID(), ref),
                 (p, ref) -> Component.literal(BotFields.kitName(p.level().getServer(), p.getUUID(), ref)),
-                (p, ref) -> BotFields.kit(p.level().getServer(), p.getUUID(), ref) == null ? PanelLore.tr("edit.missing", noun, ref) : null,
+                (p, ref) -> BotFields.kit(p.level().getServer(), p.getUUID(), ref) == null ? PanelLore.tr("edit.missing", noun, BotFields.plain(ref)) : null,
                 null, (p, add, back) -> KitPanel.pick(p, PanelPick.admin(null, add), back));
     }
 
     static Kind skins() {
         Component noun = PanelLore.tr("bot.skin");
         return new Kind(noun, PanelLore.tr("weight.pick"), false, (p, ref) -> PanelHeads.skin(p.getUUID(), ref), (p, ref) -> BotFields.skinName(p.getUUID(), ref),
-                (p, ref) -> Players.skin(p.getUUID(), ref) == null ? PanelLore.tr("edit.missing", noun, ref) : null, null,
+                (p, ref) -> Players.skin(p.getUUID(), ref) == null ? PanelLore.tr("edit.missing", noun, BotFields.plain(ref)) : null, null,
                 (p, add, back) -> PanelOptions.open(p, PanelLore.tr("hint.select", noun), () -> PresetCatalog.catalog(p.getUUID(), EntryStore.SKINS).stream()
-                        .map(e -> new PanelOptions.Option(e.ref(), PanelCell.of(PanelHeads.skin(p.getUUID(), e.ref())).display().hideTooltipParts()
-                                .name(BotFields.skinName(p.getUUID(), e.ref()), ChatFormatting.AQUA)
-                                .kv(PanelLore.tr("bot.ref"), Component.literal(e.ref()), PanelCell.Tone.PLAIN), false, () -> add.accept(e.ref()))).toList(),
+                        .map(e -> new PanelOptions.Option(e.key().id(), PanelCell.of(PanelHeads.skin(p.getUUID(), e.key().id())).display().hideTooltipParts()
+                                .name(BotFields.skinName(p.getUUID(), e.key().id()), ChatFormatting.AQUA), false, () -> add.accept(e.key().id()))).toList(),
                         List.of(PanelLore.tr("weight.pick")), false, back));
     }
 
@@ -185,7 +184,7 @@ final class WeightPage extends PanelEditor<List<WeightPage.Row>> {
     protected void content() {
         List<Row> rows = rows();
         double total = total(rows);
-        for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < rows.size(); i++) inv.setItem(i, card(rows.get(page * PER_PAGE + i), page * PER_PAGE + i, total).build());
+        for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < rows.size(); i++) inv.setItem(PanelClick.cell(i), card(rows.get(page * PER_PAGE + i), page * PER_PAGE + i, total).build());
         if (draft.readOnly()) return;
         PanelCell bucket = PanelCell.of(Items.WATER_BUCKET).name(PanelLore.tr(base != null ? "edit.inherit" : "choice.inherit"), ChatFormatting.AQUA);
         if (draft.value() == null) bucket.mark(PanelLore.tr("edit.inherit"));
@@ -206,8 +205,7 @@ final class WeightPage extends PanelEditor<List<WeightPage.Row>> {
                 .count(zero ? 1 : (int) Math.min(99, Math.ceil(r.weight())))
                 .kv(PanelLore.tr("weight.order"), Component.literal("#" + (at + 1)), PanelCell.Tone.PLAIN)
                 .kv(PanelLore.desc(PanelLore.tr("choice.weight", BotFields.weight(r.weight())), ChatFormatting.WHITE))
-                .kv(PanelLore.tr("weight.share"), Component.literal(total > 0 ? String.format(Locale.ROOT, "%.1f%%", 100 * r.weight() / total) : "—"), PanelCell.Tone.VALUE)
-                .kv(PanelLore.tr("bot.ref"), Component.literal(r.key()), PanelCell.Tone.PLAIN);
+                .kv(PanelLore.tr("weight.share"), Component.literal(total > 0 ? String.format(Locale.ROOT, "%.1f%%", 100 * r.weight() / total) : "—"), PanelCell.Tone.VALUE);
         if (zero) cell.about(PanelLore.tr("bot.zero"));
         if (at == last) cell.mark(PanelLore.tr("edit.selected")).glint(true);
         if (draft.readOnly()) return cell;
@@ -224,26 +222,27 @@ final class WeightPage extends PanelEditor<List<WeightPage.Row>> {
     }
 
     private boolean empty(int slot) {
-        return slot < PER_PAGE && page * PER_PAGE + slot >= rows().size();
+        int i = PanelClick.index(slot);
+        return i >= 0 && page * PER_PAGE + i >= rows().size();
     }
 
     @Override
     protected PanelClick.Kind contentKind(int slot) {
-        if (slot < PER_PAGE && !empty(slot)) return draft.readOnly() ? PanelClick.Kind.INFO : PanelClick.Kind.COUNT;
+        if (PanelClick.index(slot) >= 0 && !empty(slot)) return draft.readOnly() ? PanelClick.Kind.INFO : PanelClick.Kind.COUNT;
         if (draft.readOnly()) return null;
-        if (slot < PER_PAGE) return kind.sampler() != null ? PanelClick.Kind.ACTION : null;
+        if (PanelClick.index(slot) >= 0) return kind.sampler() != null ? PanelClick.Kind.ACTION : null;
         return slot == INHERIT || slot == ADD || slot == REMOVE ? PanelClick.Kind.ACTION : null;
     }
 
     @Override
     protected boolean onContent(int slot, PanelClick.Click c) {
         if (draft.readOnly()) return false;
-        if (slot < PER_PAGE) {
+        if (PanelClick.index(slot) >= 0) {
             if (empty(slot)) {
                 sample(getCarried());
                 return false;
             }
-            int at = page * PER_PAGE + slot;
+            int at = page * PER_PAGE + PanelClick.index(slot);
             Row r = rows().get(at);
             List<Row> next = new ArrayList<>(rows());
             next.set(at, new Row(r.key(), Math.max(0, Math.round((r.weight() + c.step()) * 1e9) / 1e9)));

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -61,9 +63,9 @@ class StrikeStoreTest {
         s.layers = 3;
         s.gates = 20;
         s.interval = 17;
-        s.setCount(NullArmy.Rank.SOLDIER, 33);
-        s.setCount(NullArmy.Rank.GENERAL, 0);
-        s.setCount(NullArmy.Rank.COMMANDER, 7);
+        s.setCount(TroopFixture.SOLDIER.bot, 33);
+        s.setCount(TroopFixture.GENERAL.bot, 0);
+        s.setCount(TroopFixture.COMMANDER.bot, 7);
         s.toggle(Positions.named("slicee"), false);
         JsonObject root = new JsonObject();
         root.addProperty("totemId", "abc");
@@ -78,9 +80,9 @@ class StrikeStoreTest {
         assertEquals(3, back.layers);
         assertEquals(20, back.gates);
         assertEquals(17, back.interval);
-        assertEquals(33, back.count(NullArmy.Rank.SOLDIER));
-        assertEquals(0, back.count(NullArmy.Rank.GENERAL));
-        assertEquals(7, back.count(NullArmy.Rank.COMMANDER));
+        assertEquals(33, back.count(TroopFixture.SOLDIER.bot));
+        assertEquals(0, back.count(TroopFixture.GENERAL.bot));
+        assertEquals(7, back.count(TroopFixture.COMMANDER.bot));
         assertFalse((back.quantity("slicee") > 0));
         assertEquals("abc", saved.get("totemId").getAsString());
         assertSame(new StrikeSettings(), StrikeStore.read(saved, TARGET, ContentRegistry.NULL));

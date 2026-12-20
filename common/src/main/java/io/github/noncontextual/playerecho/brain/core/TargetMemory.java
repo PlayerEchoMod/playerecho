@@ -39,10 +39,19 @@ public final class TargetMemory {
 
     public void sawMace(long tick) { maceAt = tick; }
 
+    private long poppedAt = Long.MIN_VALUE;
+
+    /** 看到他被弹上去 */
+    public void popped(long tick) { poppedAt = tick; }
+
+    /** 弹起的速度掉到 0.6 以后，到开始下落还有约 9 tick */
+    public boolean rising(long tick) { return poppedAt != Long.MIN_VALUE && tick - poppedAt <= 10; }
+
     public boolean remembersMace(long tick) {
         return maceAt != Long.MIN_VALUE && tick - maceAt <= 600; // 30 seconds of weapon recognition, independent of position
     }
     private boolean seen, arrived, checked;
+    private long glancedAt = Long.MIN_VALUE;
     private long lookUntil = Long.MIN_VALUE;
     private double lookOffset;
     private int lookSteps;
@@ -60,6 +69,10 @@ public final class TargetMemory {
     }
 
     public Vec3 orientation(Snapshot s, double horizontal, double vertical) {
+        if (tracked(s.tick) && s.target() != null && s.target().id == id) {
+            Vec3 now = belief(s.tick).add(new Vec3(0, EYE, 0));
+            return Notice.onScreen(s.self.eye, s.self.yaw, s.self.pitch, now, horizontal, vertical) ? null : now;
+        }
         if (orienting(s.tick)) {
             if (orientSource < 0 && orientAt != null && orientWindPos != null
                     && Notice.onScreen(s.self.eye, s.self.yaw, s.self.pitch, orientAt, horizontal, vertical)) {
@@ -99,6 +112,7 @@ public final class TargetMemory {
         orientSource = -1;
         vel = Vec3.ZERO;
         seen = arrived = checked = false;
+        glancedAt = Long.MIN_VALUE;
         lookUntil = Long.MIN_VALUE;
         lookSteps = 0;
         lastRoll = Long.MIN_VALUE;
@@ -125,6 +139,19 @@ public final class TargetMemory {
         seen = true;
         arrived = checked = false;
         lookSteps = 0;
+    }
+
+    /** F5 看到的（F5-1218）：位置和看见一样新，但人不在第一人称画面里，出手照旧要转过去 */
+    public void glanced(long tick, Vec3 pos, Vec3 vel, double floorY) {
+        saw(tick, pos, vel, floorY);
+        seen = false;
+        glancedAt = tick;
+        lookUntil = Long.MIN_VALUE;
+    }
+
+    /** 这一 tick 从 F5 看得到它：位置是真的，不用搜 */
+    public boolean tracked(long tick) {
+        return glancedAt == tick;
     }
 
     public boolean newPearl(int entityId) {
@@ -204,7 +231,7 @@ public final class TargetMemory {
      * 离我眼睛高度不超过 ARRIVE_GAP——坑底正上方 3 格的人不算到了，接着交给导航
      */
     public void arrive(long tick, Vec3 self) {
-        if (!seen) arrived = arrivedAt(tick, self);
+        if (!seen && !tracked(tick)) arrived = arrivedAt(tick, self);
     }
 
     public boolean arrivedAt(long tick, Vec3 self) {
@@ -217,6 +244,10 @@ public final class TargetMemory {
 
     /** 站立眼高、身高（原版玩家，物理量）与「到了」允许的眼到身体竖直间隙（格） */
     static final double EYE = 1.62, BODY = 1.8, ARRIVE_GAP = 1.0;
+    /** 风弹起跳的人最多在爆点上方这么高（一发风弹约 7 格，推理）：远处的风弹不往天顶看 */
+    public static final double WIND_RISE = 8;
+    /** 目标最后的位置比脚高过这么多才去扫天（缓坡、台阶高出一点的照平视找；推理：比一层楼矮的高差平视就在视野里） */
+    public static final double SKY_SEARCH_RISE = 2.5;
 
     public boolean arrived() {
         return arrived;
@@ -224,6 +255,7 @@ public final class TargetMemory {
 
     /** 仅试算失视。点名可跳过随机遗忘，不能延长搜索期限。保留目标后由 searched 记时。 */
     public boolean lost(long tick, Rng rng, boolean named, boolean atFix) {
+        if (tracked(tick)) return false;
         if (fix != null && tick >= searchUntil) return true;
         if (named && fix != null || recent(tick)) return false;
         long elapsed = lastRoll == Long.MIN_VALUE ? 1 : Math.max(1, Math.min(20, tick - lastRoll));
@@ -255,28 +287,15 @@ public final class TargetMemory {
     }
 
     /** Look above a launch point, not into the ground. A burst never moves the combat target. */
+    /**
+     * 往哪看找人，按威胁排先后，不按远近：① 打我的人在哪（受击方向）；② 我的目标看不见了，它最后在哪；
+     * ③ 来源不明的风弹（可能有人借风弹上了天），只在眼前没有看得见的目标时才去看。
+     * 只挑最近的那条线索会让远处一声风弹压过目标的最后位置：绕到背后的目标被丢下，交战中也被拉去看天
+     */
     public Vec3 orientPoint(Snapshot s, double horizontal, double vertical) {
         Vec3 eye = s.self.eye;
-        Vec3 point = null;
-        Vec3 windRaw = null;
-        for (var v : s.searchCues) {
-            if (v.windBurst() && v.pos().equals(checkedWind)) continue;
-            Vec3 at = v.pos().add(new Vec3(0, EYE, 0));
-            if (v.windBurst()) {
-                double up = Math.max(EYE, Vec3.horizontalDistance(eye, at) * Math.tan(Math.toRadians(vertical)));
-                at = new Vec3(at.x(), Math.max(at.y(), eye.y() + up), at.z());
-                if (Notice.onScreen(eye, s.self.yaw, s.self.pitch, at, horizontal, vertical)) {
-                    checkedWind = v.pos();
-                    continue;
-                }
-            }
-            if (point == null || at.sub(eye).length() < point.sub(eye).length()) {
-                point = at;
-                orientSource = v.sourceId();
-                windRaw = v.windBurst() ? v.pos() : null;
-            }
-        }
-        orientWindPos = windRaw;
+        Vec3 point = nearestCue(s, false);
+        orientWindPos = null;
         if (point == null && !seen && known() && s.target() != null && s.target().id == id) {
             Vec3 mem = belief(s.tick).add(new Vec3(0, EYE, 0));
             if (Notice.onScreen(eye, s.self.yaw, s.self.pitch, mem, horizontal, vertical)) checked = true;
@@ -285,7 +304,45 @@ public final class TargetMemory {
                 orientSource = id;
             }
         }
+        boolean engaged = s.target() != null && s.target().visible;
+        if (point == null && !engaged) point = windCue(s, horizontal, vertical);
         return point == null || Notice.onScreen(eye, s.self.yaw, s.self.pitch, point, horizontal, vertical) ? null : point;
+    }
+
+    /** 受击线索里离我最近的一条（风弹不算） */
+    private Vec3 nearestCue(Snapshot s, boolean wind) {
+        Vec3 eye = s.self.eye, point = null;
+        for (var v : s.searchCues) {
+            if (v.windBurst() != wind) continue;
+            Vec3 at = v.pos().add(new Vec3(0, EYE, 0));
+            if (point == null || at.sub(eye).length() < point.sub(eye).length()) {
+                point = at;
+                orientSource = v.sourceId();
+            }
+        }
+        return point;
+    }
+
+    /** 来源不明的风弹：看它上方（起跳的人会在那里）；已经在屏幕上的算查过 */
+    private Vec3 windCue(Snapshot s, double horizontal, double vertical) {
+        Vec3 eye = s.self.eye, point = null, raw = null;
+        for (var v : s.searchCues) {
+            if (!v.windBurst() || v.pos().equals(checkedWind)) continue;
+            Vec3 at = v.pos().add(new Vec3(0, EYE, 0));
+            double up = Math.max(EYE, Vec3.horizontalDistance(eye, at) * Math.tan(Math.toRadians(vertical)));
+            at = new Vec3(at.x(), Math.min(Math.max(at.y(), eye.y() + up), at.y() + WIND_RISE), at.z());
+            if (Notice.onScreen(eye, s.self.yaw, s.self.pitch, at, horizontal, vertical)) {
+                checkedWind = v.pos();
+                continue;
+            }
+            if (point == null || at.sub(eye).length() < point.sub(eye).length()) {
+                point = at;
+                raw = v.pos();
+                orientSource = v.sourceId();
+            }
+        }
+        orientWindPos = raw;
+        return point;
     }
 
     /** After arrival sweep the horizon (steps 1-3); if target may be overhead, interleave sky scans from step 4+. */

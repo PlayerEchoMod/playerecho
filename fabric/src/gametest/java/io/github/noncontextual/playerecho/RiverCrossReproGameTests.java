@@ -8,7 +8,7 @@ import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
 import io.github.noncontextual.playerecho.brain.control.nav.Path;
 import io.github.noncontextual.playerecho.brain.core.CommandLayer;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -135,13 +135,13 @@ public class RiverCrossReproGameTests {
                     double glideTier = habits.num("tier.glide", 0), fwTier = habits.num("tier.firework", 0);
                     SoldierGameTests.log("%s spawned: preferFlight=%.2f windLaunch=%.2f groundElytra=%.2f tier.glide=%.2f tier.firework=%.2f chest=%s offhand=%s inv=%s",
                             tag, habits.num("travel.preferFlight", 0), habits.num("travel.windLaunch", 0), habits.num("equipment.groundElytra", 0), glideTier, fwTier,
-                            SnapshotBuilder.id(actor.getItemBySlot(EquipmentSlot.CHEST)), SnapshotBuilder.id(actor.getOffhandItem()), inventory(actor));
+                            ItemFacts.id(actor.getItemBySlot(EquipmentSlot.CHEST)), ItemFacts.id(actor.getOffhandItem()), inventory(actor));
                     if (noFlight) {
                         StringBuilder removed = new StringBuilder();
                         for (int i = 0; i < actor.getInventory().getContainerSize(); i++) {
                             ItemStack s = actor.getInventory().getItem(i);
                             if (ItemCaps.glider(s) || ItemCaps.flightFirework(s) || s.is(Items.FIREWORK_ROCKET) || s.is(Items.ENDER_PEARL) || s.is(Items.WIND_CHARGE)) {
-                                removed.append(i).append(':').append(SnapshotBuilder.id(s)).append(' ');
+                                removed.append(i).append(':').append(ItemFacts.id(s)).append(' ');
                                 actor.getInventory().setItem(i, ItemStack.EMPTY);
                             }
                         }
@@ -194,12 +194,12 @@ public class RiverCrossReproGameTests {
                     } else SoldierGameTests.log("%s t=%d path none (direct or no path)", tag, elapsed);
                 }
                 var order = BrainProbe.of(unit).legacy("order()", CommandLayer.Order.class);
-                String trace = unit.shadow == null ? "-" : unit.shadow.liftTrace;
+                String trace = unit.shadow == null ? "-" : unit.shadow.flightIntake.liftTrace;
                 lastTrace[0] = trace;
                 SoldierGameTests.log("%s t=%d pos=%.2f,%.2f,%.2f vel=%.3f,%.3f,%.3f ground=%s water=%s sub=%s swimming=%s glide=%s chest=%s keys=%s intent(fwd=%d jump=%s sprint=%s) applied=%d "
                                 + "move=%s look=%s order=%s nav=%s rem=%d swims=%s blocked=%s unreachable=%s queued=%s climbing=%s lift[%s]",
                         tag, elapsed, rel.x, rel.y, rel.z, actor.getDeltaMovement().x, actor.getDeltaMovement().y, actor.getDeltaMovement().z, actor.onGround(), water,
-                        actor.isUnderWater(), actor.isSwimming(), actor.isFallFlying(), SnapshotBuilder.id(actor.getItemBySlot(EquipmentSlot.CHEST)), keys,
+                        actor.isUnderWater(), actor.isSwimming(), actor.isFallFlying(), ItemFacts.id(actor.getItemBySlot(EquipmentSlot.CHEST)), keys,
                         in.forward, in.jump, in.sprint, in.appliedForward, in.moveBy, in.lookBy, order, nav.stepDebug(), nav.pathRemaining(), nav.pathSwims(),
                         nav.returnBlocked(now), nav.unreachable(now), nav.queued(now), nav.climbing(now), trace);
                 if (wall) {
@@ -241,7 +241,7 @@ public class RiverCrossReproGameTests {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < 36; i++) {
             ItemStack s = p.getInventory().getItem(i);
-            if (!s.isEmpty()) b.append(i).append(':').append(SnapshotBuilder.id(s).replace("minecraft:", "")).append('x').append(s.getCount()).append(' ');
+            if (!s.isEmpty()) b.append(i).append(':').append(ItemFacts.id(s).replace("minecraft:", "")).append('x').append(s.getCount()).append(' ');
         }
         return b.toString().trim();
     }

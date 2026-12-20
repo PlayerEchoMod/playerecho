@@ -271,7 +271,7 @@ public final class McBlockGrid implements BlockGrid {
         // 床是半高方块，落点就在床这一格（LOW）
         if (feet.getBlock() instanceof BedBlock) return new FallModel.Landing(0.5, 1);
         BlockState floor = landingState(x, y - 1, z);
-        if (floor.is(Blocks.HAY_BLOCK) || floor.is(Blocks.HONEY_BLOCK)) return new FallModel.Landing(1, 0.2f);
+        if (floor.is(Blocks.HAY_BLOCK) || floor.is(Blocks.HONEY_BLOCK)) return FallModel.Landing.HAY;
         if (floor.is(Blocks.SLIME_BLOCK)) return FallModel.Landing.NONE;
         if (floor.getBlock() instanceof BedBlock) return new FallModel.Landing(0.5, 1);
         return FallModel.Landing.NORMAL;
@@ -908,9 +908,9 @@ public final class McBlockGrid implements BlockGrid {
         int chunkX = Integer.MIN_VALUE, chunkZ = Integer.MIN_VALUE;
         for (int x = minX; x <= maxX; x++)
             for (int z = minZ; z <= maxZ; z++) {
-                if (draftChunks == null && (chunkX != (x >> 4) || chunkZ != (z >> 4))) {
+                if (chunkX != (x >> 4) || chunkZ != (z >> 4)) {
                     chunkX = x >> 4; chunkZ = z >> 4;
-                    chunk = w.getChunkSource().getChunkNow(chunkX, chunkZ);
+                    chunk = draftChunks != null ? draftChunks.chunkAt(chunkX, chunkZ) : w.getChunkSource().getChunkNow(chunkX, chunkZ);
                     if (chunk == null) {
                         unloadedReads++;
                         return false;
@@ -919,7 +919,7 @@ public final class McBlockGrid implements BlockGrid {
                 for (int y = minY; y <= maxY; y++) {
                     if (plannedAir(x, y, z)) continue;
                     BlockPos pos = m.set(x, y, z);
-                    BlockState s = draftChunks == null ? chunk.getBlockState(pos) : draftChunks.getBlockState(pos);
+                    BlockState s = chunk.getBlockState(pos);
                     if (s.isAir()) continue;
                     if (s.getBlock() instanceof DoorBlock && DoorBlock.isWoodenDoor(s)) s = s.setValue(DoorBlock.OPEN, true);
                     else if (s.getBlock() instanceof FenceGateBlock) s = s.setValue(FenceGateBlock.OPEN, true);
@@ -1158,7 +1158,7 @@ public final class McBlockGrid implements BlockGrid {
         return placeAllowed.test(player) ? blocks : 0;
     }
 
-    /** 同 BotInput.sprintRules 的 canSprint 开始条件（不含载具 / 水：路径不在这两种情形下跳坑） */
+    /** 同 InputTick.sprintRules 的 canSprint 开始条件（不含载具 / 水：路径不在这两种情形下跳坑） */
     @Override
     public boolean canSprint() {
         return draftChunks == null ? sprinting(player) : draftSprinting;

@@ -3,13 +3,12 @@ package io.github.noncontextual.playerecho.dev;
 import io.github.noncontextual.playerecho.army.Players;
 
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
-import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InventoryInput;
-import io.github.noncontextual.playerecho.brain.assign.TierPins;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.BotProfiles;
-import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.deploy.Staging;
 
@@ -24,7 +23,7 @@ import java.util.UUID;
 
 /**
  * PvP 评测台（docs/TODO.md「PvP 评测台」，作者 11-05「生成 bot 和我打标准 kit pvp 然后逐步完善」）：兵对兵 GameTest 与陪练命令共用的
- * 出兵、配置、放开。出兵走人物路径（NullArmy.soloBirth）：熟练度在抽签之后、构造里别的东西读档之前就钉住
+ * 出兵、配置、放开。出兵走人物路径（BotSpawning.soloBirth）：熟练度在抽签之后、构造里别的东西读档之前就钉住
  * （反应、视野延迟在构造里按 tier.reaction 算好，出兵后再改档改不到它们）；独立（standalone）——不收姿态 / 指令、没有首领，
  * 敌人只认敌对队伍与锁定的对手（command.hunt）。
  * 本类的静态字段不碰注册表：命令树在单元测试里建（CommandTreeTest），PvpSpar.node() 会加载本类。
@@ -32,24 +31,29 @@ import java.util.UUID;
 public final class PvpBench {
     private PvpBench() {}
 
-    private static Players.Player selection(String name, String kitId, int tier) {
-        String style = SwitchRegistry.property("playerecho.benchProfile");
+    private static Players.Player selection(String name, String kitId, String style, int tier) {
+        if (style == null) style = SwitchRegistry.property("playerecho.benchProfile");
         var options = new io.github.noncontextual.playerecho.army.SoloBots.Options(Vec3.ZERO, null, kitId,
                 style == null || style.isBlank() ? null : style, Players.DEFAULT_BOT, null, tier, null, null);
         return io.github.noncontextual.playerecho.army.BotSelection.select(null, options, name, Players.DEFAULT_BOT);
     }
 
     /**
-     * 出一名评测 bot：staged（原地无敌待命，release 放开）、无首领。name 须是合法玩家名且不在场；先写离线名字缓存（同 NullArmy.spawn），
+     * 出一名评测 bot：staged（原地无敌待命，release 放开）、无首领。name 须是合法玩家名且不在场；先写离线名字缓存（同 BotSpawning.spawn），
      * 不去查正版档案。返回是否发出了生成命令
      */
     public static boolean spawn(CommandSourceStack feedback, ServerLevel w, Vec3 pos, float yaw, String name, String kitId, int tier) {
+        return spawn(feedback, w, pos, yaw, name, kitId, null, tier);
+    }
+
+    /** 同上，指定打法（style = null 走 playerecho.benchProfile / 默认） */
+    public static boolean spawn(CommandSourceStack feedback, ServerLevel w, Vec3 pos, float yaw, String name, String kitId, String style, int tier) {
         MinecraftServer server = w.getServer();
         if (BotProfiles.online(server, name) != null) return false;
         var owner = feedback.getPlayer() == null ? null : feedback.getPlayer().getUUID();
-        var birth = NullArmy.soloBirth(server, owner, selection(name, kitId, tier));
-        return birth != null && NullArmy.enlist(w, pos, yaw, birth,
-                new NullArmy.Enlist(io.github.noncontextual.playerecho.army.LeaderArmy.nul(), -1, owner, true, null));
+        var birth = BotSpawning.soloBirth(server, owner, selection(name, kitId, style, tier));
+        return birth != null && BotSpawning.enlist(w, pos, yaw, birth,
+                new BotSpawning.Enlist(io.github.noncontextual.playerecho.army.LeaderArmy.nul(), -1, owner, true, null));
     }
 
     /** 已上线、已接管的这名 bot；还没有返回 null */
@@ -90,7 +94,7 @@ public final class PvpBench {
     /** 遣散这名（在场才有动作） */
     public static void dismiss(MinecraftServer server, String name) {
         if (name == null) return;
-        NullArmy.dismissWhere(server, q -> q.getName().getString().equalsIgnoreCase(name));
+        Dismissal.dismissWhere(server, q -> q.getName().getString().equalsIgnoreCase(name));
     }
 
     /** 记分板队伍：没有就建（颜色只在新建时设） */

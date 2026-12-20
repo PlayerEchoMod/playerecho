@@ -1,12 +1,16 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.army.GtBot;
 
 import io.github.noncontextual.playerecho.army.BotProfiles;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.NullIds;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.world.ManagedProfile;
 import io.github.noncontextual.playerecho.world.SkinBundle;
 import com.google.common.collect.ImmutableMultimap;
@@ -33,7 +37,7 @@ public class BotNameGameTests {
     @GameTest(environment="fakesoldiers-gametest:ac_skin_era",structure="fakesoldiers-gametest:arena",maxTicks=900)
     public void lettuceKeepsItsBotSkinAcrossKitEras(GameTestHelper ctx){
         String name="LettuceK";
-        String[][] runs={{"law:LettuceK","law"},{"person:LettuceK","cinder"}};
+        String[][] runs={{"person:LettuceK.law_leader","law"},{"person:LettuceK.cinder_captain","cinder"}};
         int[] at={0};boolean[] spawned={false};
         LeaderPanelGameTests.run(ctx,"gt_skin_era",(owner,tick)->{
             var server=ctx.getLevel().getServer();
@@ -41,21 +45,21 @@ public class BotNameGameTests {
             if(at[0]==runs.length)return true;
             var body=server.getPlayerList().getPlayerByName(name);
             if(!spawned[0]){
-                if(tick<3||NullArmy.nameTaken(server,name))return false;
-                var bot=GtBot.select(owner.getUUID(),"preset:person:LettuceK",null,runs[at[0]][0],null,null,2);
+                if(tick<3||BotSpawning.nameTaken(server,name))return false;
+                var bot=GtBot.select(owner.getUUID(),"preset:person:LettuceK.law_leader",null,runs[at[0]][0],null,null,2);
                 ctx.assertTrue(bot.member(ctx.getLevel(),ctx.absoluteVec(new Vec3(18.5,1,20.5)),0,
-                        Position.bot("preset:person:LettuceK",1),true),"spawn LettuceK with "+runs[at[0]][0]);
+                        Position.bot("preset:person:LettuceK.law_leader",1),true),"spawn LettuceK with "+runs[at[0]][0]);
                 spawned[0]=true;return false;
             }
             if(body==null||body.tickCount<3)return false;
             var unit=NullArmy.unitOf(body);
             if(unit==null)return false;
-            ctx.assertTrue("preset:person:LettuceK".equals(unit.spec.bot())&&runs[at[0]][0].equals(unit.spec.kit()),
+            ctx.assertTrue("preset:person:LettuceK.law_leader".equals(unit.spec.bot())&&runs[at[0]][0].equals(unit.spec.kit()),
                     "only the selected equipment changes");
             var profile=body.getGameProfile();
             ctx.assertTrue(SkinBundle.era(profile)==null, "an equipment variant cannot select the Bot skin era");
-            ctx.assertTrue(profile.properties().get("textures").equals(Kits.headProfile(name).partialProfile().properties().get("textures")),"the signed textures vanilla clients draw stay the bundled real-account ones");
-            var icon=Kits.builtinIcon(server,runs[at[0]][0]).get(net.minecraft.core.component.DataComponents.PROFILE).partialProfile();
+            ctx.assertTrue(profile.properties().get("textures").equals(KitIcons.headProfile(name).partialProfile().properties().get("textures")),"the signed textures vanilla clients draw stay the bundled real-account ones");
+            var icon=KitIcons.builtinIcon(server,runs[at[0]][0]).get(net.minecraft.core.component.DataComponents.PROFILE).partialProfile();
             ctx.assertTrue(runs[at[0]][1].equals(SkinBundle.era(icon)),runs[at[0]][0]+" list head era "+SkinBundle.era(icon));
             ctx.assertTrue(SkinBundle.get().override(name,SkinBundle.era(icon))!=null,"an override PNG exists for "+name+"@"+SkinBundle.era(icon));
             SoldierGameTests.log("AC-SKIN-ERA: %s body era=%s override=%s",runs[at[0]][0],SkinBundle.era(profile),SkinBundle.get().override(name,SkinBundle.era(icon)).texture().substring(0,8));
@@ -74,7 +78,7 @@ public class BotNameGameTests {
             if(!spawned[0]){
                 if(tick<3)return false;
                 ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(18.5,1,20.5)),0,
-                        NullArmy.Rank.SOLDIER,owner.getUUID(),true,4),"enqueue an actual managed generic bot");generic[0]=NullArmy.lastSpawned;
+                        TroopFixture.SOLDIER,owner.getUUID(),true,4),"enqueue an actual managed generic bot");generic[0]=BotSpawning.lastSpawned;
                 ctx.assertTrue(GtFixtures.spawn(ctx.getLevel(),ctx.absoluteVec(new Vec3(22.5,1,20.5)),0,
                         GtFixtures.UNDERSCORE,owner.getUUID(),true,4),"enqueue the actual named person through its normal pending path");
                 spawned[0]=true;return false;
@@ -86,9 +90,9 @@ public class BotNameGameTests {
             ctx.assertTrue(ManagedProfile.marked(bot.getGameProfile())&&ManagedProfile.marked(person.getGameProfile()),"both real constructor paths must mark the profile before initial player-list publication");
             ctx.assertTrue(!ManagedProfile.marked(owner.getGameProfile())&&NullIds.isNull(owner.getUUID()),"an ordinary non-mod Carpet actor must remain unmarked even with the NULL UUID prefix/skin");
             for(var actor:new ServerPlayer[]{bot,person}){
-                ctx.assertTrue(NullArmy.managesProfile(actor.getGameProfile())&&actor.getUUID().equals(actor.getGameProfile().id())
+                ctx.assertTrue(StagedBots.managesProfile(actor.getGameProfile())&&actor.getUUID().equals(actor.getGameProfile().id())
                         &&actor.getScoreboardName().equals(actor.getGameProfile().name()),"marker must retain actual managed UUID and username");
-                ctx.assertTrue(!NullArmy.managesProfile(new GameProfile(UUID.randomUUID(),actor.getScoreboardName())),"an unrelated same-name profile must not inherit managed admission after pending is consumed");
+                ctx.assertTrue(!StagedBots.managesProfile(new GameProfile(UUID.randomUUID(),actor.getScoreboardName())),"an unrelated same-name profile must not inherit managed admission after pending is consumed");
             }
             // This constructor receives an old unmarked profile for the already managed incarnation, without reconnecting/re-kitting the real body.
             var skin=person.getGameProfile().properties().get("textures").iterator().next();

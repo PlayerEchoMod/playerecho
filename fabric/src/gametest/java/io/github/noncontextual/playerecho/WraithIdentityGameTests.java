@@ -1,11 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.world.WorldState;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -15,34 +16,34 @@ public class WraithIdentityGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_g2_wraith_identity", structure = "fakesoldiers-gametest:arena", maxTicks = 200)
     public void newWraithNameAndSkinDifferFromNull(GameTestHelper ctx) {
         var root = WorldState.root();
-        var oldEra = root.has(LeaderArmy.ERA_KEY) ? root.get(LeaderArmy.ERA_KEY).deepCopy() : null;
-        Runnable restore = () -> { if (oldEra == null) root.remove(LeaderArmy.ERA_KEY); else root.add(LeaderArmy.ERA_KEY, oldEra.deepCopy()); };
+        var oldEra = root.has(LeaderArmy.PRESET_KEY) ? root.get(LeaderArmy.PRESET_KEY).deepCopy() : null;
+        Runnable restore = () -> { if (oldEra == null) root.remove(LeaderArmy.PRESET_KEY); else root.add(LeaderArmy.PRESET_KEY, oldEra.deepCopy()); };
         boolean[] spawned = {false};
         LeaderPanelGameTests.run(ctx, "gt_g2_wraith", (leader, tick) -> {
             var server = ctx.getLevel().getServer();
             try {
                 if (!spawned[0]) {
                     if (tick < 3) return false;
-                    root.addProperty(LeaderArmy.ERA_KEY, "spoke");
-                    ctx.assertTrue(!Kits.wraithNames().isEmpty(), "role data carries a Wraith name pool");
+                    root.addProperty(LeaderArmy.PRESET_KEY, "spoke");
+                    ctx.assertTrue(!wraithNames().isEmpty(), "name_rules.json carries the Wraith name pool");
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), leader.position().add(2, 0, 0), 0,
-                            NullArmy.Rank.WRAITH, leader.getUUID(), true), "spawn a real Wraith");
+                            TroopFixture.WRAITH, leader.getUUID(), true), "spawn a real Wraith");
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), leader.position().add(-2, 0, 0), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), true), "spawn a real NULL soldier for comparison");
+                            TroopFixture.SOLDIER, leader.getUUID(), true), "spawn a real NULL soldier for comparison");
                     spawned[0] = true; return false;
                 }
                 BotUnit wraith = null, soldier = null;
                 for (var u : NullArmy.units().values()) {
                     if (!leader.getUUID().equals(u.owner)) continue;
-                    if (GtFixtures.defaultTroop(u, NullArmy.Rank.WRAITH)) wraith = u;
-                    else if (GtFixtures.defaultTroop(u, NullArmy.Rank.SOLDIER)) soldier = u;
+                    if (GtFixtures.defaultTroop(u, TroopFixture.WRAITH)) wraith = u;
+                    else if (GtFixtures.defaultTroop(u, TroopFixture.SOLDIER)) soldier = u;
                 }
                 if (wraith == null || soldier == null) return false;
                 var wBody = server.getPlayerList().getPlayer(wraith.id);
                 var sBody = server.getPlayerList().getPlayer(soldier.id);
                 if (wBody == null || sBody == null || wBody.tickCount < 2 || sBody.tickCount < 2) return false;
                 String name = wBody.getGameProfile().name();
-                ctx.assertTrue(Kits.wraithNames().stream().anyMatch(name::startsWith), "Wraith name comes from its own pool, not the NULL soldier rule: " + name);
+                ctx.assertTrue(wraithNames().stream().anyMatch(name::startsWith), "Wraith name comes from its own pool, not the NULL soldier rule: " + name);
                 var wProfile = wBody.getGameProfile(); var sProfile = sBody.getGameProfile();
                 ctx.assertTrue(NullIds.isWraith(wBody.getUUID()) && !NullIds.isNull(wBody.getUUID()), "Wraith identity uses its own UUID mark");
                 ctx.assertTrue(!ArmyFixtures.nullSkin(wProfile), "Wraith must not carry or fall back to the NULL black skin");
@@ -58,5 +59,10 @@ public class WraithIdentityGameTests {
                 throw failure;
             }
         });
+    }
+
+    /** Wraith 兵种 Bot 缺省起名规则 troop:null_wraith.made 的名字池 */
+    private static java.util.List<String> wraithNames() {
+        return ((io.github.noncontextual.playerecho.army.NameRules.Pool) io.github.noncontextual.playerecho.army.NameRules.rules().get("troop:null_wraith.made")).names().labels();
     }
 }

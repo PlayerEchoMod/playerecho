@@ -41,7 +41,7 @@ public final class StrikeTntPage extends StrikeOrdnancePage {
 
     @Override
     boolean editDraft(Control c, PanelClick.Click click, int slot) {
-        StrikeSettings d = draftSettings(viewer);
+        StrikeSettings d = StrikeDrafts.draftSettings(viewer);
         int step = click.step(), dir = click.dir();
         switch (c) {
             case TNT_WAVES -> d.tnt.waves += step;
@@ -88,7 +88,7 @@ public final class StrikeTntPage extends StrikeOrdnancePage {
         } else {
             block(36,"当前没有轰炸","没有进行中的任务");
         }
-        TntPlan.Settings t = draftSettings(viewer).tnt;
+        TntPlan.Settings t = StrikeDrafts.draftSettings(viewer).tnt;
         StrikeJob job = TntDeployment.selectedJob(viewer, army, t);
         int open = job == null ? 0 : job.gateCount();
         var survey = job == null ? null : TntBombard.survey(job, t, viewer.level().getServer());
@@ -115,11 +115,11 @@ public final class StrikeTntPage extends StrikeOrdnancePage {
 
     private void openTntBatches() {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
-        TntPlan.Settings draft = draftSettings(viewer).tnt;
+        TntPlan.Settings draft = StrikeDrafts.draftSettings(viewer).tnt;
         for (int n = TntPlan.BATCH_AUTO; n <= TntPlan.BATCH_MAX; n++) {
             int batch = n;
             GateBatches.Batch open = batch == TntPlan.BATCH_AUTO ? null : GateBatches.manual(viewer.getUUID(), army, batch);
-            boolean available = open != null && !open.job.finished && !open.job.closing;
+            boolean available = open != null && !open.job.finished && !open.job.closingDown.closing;
             choices.add(tick(batch == TntPlan.BATCH_AUTO ? Items.COMPASS : available ? Items.OBSIDIAN : Items.GRAY_STAINED_GLASS_PANE,
                     TntPlan.batchLabel(batch), () -> draft.batch == batch, () -> {
                         draft.batch = batch;

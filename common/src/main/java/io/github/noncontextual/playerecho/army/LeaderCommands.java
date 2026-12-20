@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.army;
 
+import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
+import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.platform.CommandBuilders;
 import io.github.noncontextual.playerecho.platform.CommandResult;
 import io.github.noncontextual.playerecho.world.SettingKey;
@@ -78,8 +80,8 @@ public final class LeaderCommands {
             new Verb("army", "stance", "stance", List.of(), List.of(Slot.of("stance", (c, f, d) -> ids(LeaderOrderSpec.get().stances))), SELECTOR,
                     () -> "<" + String.join("|", ids(LeaderOrderSpec.get().stances)) + "> [@编队]", "交战姿态：主动 / 被动 / 停火，设了一直生效"),
             v("army", "order", "order", List.of(), List.of(Slot.of("kind", LeaderCommands::orderKinds)), LeaderCommands::orderTail,
-                    "<stand|hold|follow|patrol|free|attack> [参数…] [@编队]",
-                    "移动命令：hold / free 带 x y z；follow [<编队号>|player <玩家>]；patrol loop|line x1 y1 z1 …（2–" + LeaderDispatcher.MAX_WAYPOINTS + " 个路点）；attack <玩家|UUID|end>"),
+                    "<area|follow|patrol|attack> [参数…] [@编队]",
+                    "移动命令：area [x y z] [半径]（不写坐标 = 你脚下，半径 0 = 站住不动）；follow [<编队号>|player <玩家>] [radius <半径>]；patrol loop|line x1 y1 z1 …（2–" + OrderCommands.MAX_WAYPOINTS + " 个路点）；attack <玩家|UUID|end>"),
             v("army", "target", "target", List.of(), List.of(Slot.of("op", (c, f, d) -> List.of("set", "clear"))), LeaderCommands::targetTail,
                     "<set <玩家…>|clear> [@编队]", "首要目标：其他队伍的玩家（多选），设了一直有效；clear 清空"),
             v("army", "status", "status", List.of(), List.of(), SELECTOR, "[@编队]", "状态（写编队时显示它的巡逻路线）"),
@@ -89,6 +91,9 @@ public final class LeaderCommands {
             v("army", "pause", "faction", List.of("pause"), List.of(Slot.bool("paused")), null, "<on|off|toggle>", "出兵暂停 / 继续"),
             v("army", "reinforce", "reinforce", List.of(), List.of(), SELECTOR, "[@编队]", "模板队按缺额从未编队池补兵（不生成）"),
             v("army", "returnstage", "returnstage", List.of(), List.of(), SELECTOR, "@<编队>", "把已出兵的编队撤回末地待命"),
+            v("army", "unassign", "unassign", List.of(), List.of(), null, "", "解除分配给号角的隐身投送"),
+            v("army", "reclaim", "reclaim", List.of(), List.of(Slot.of("player", (c, f, d) -> EquipmentEscrow.reclaimable(c.getSource().getPlayer()))), null,
+                    "<玩家>", "把隐身投送时收起的旧装备放回这名角色的背包"),
             v("army", "targets", "faction", List.of("targets"), List.of(Slot.of("kind", (c, f, d) -> withAll(Hostility.listedIds())), Slot.bool("on")), null,
                     "<生物种类|all> <on|off|toggle>", "主动目标：哪些被动 / 中立生物当敌人打"),
             v("army", "enemy", "faction", List.of("enemy"), List.of(Slot.of("op", (c, f, d) -> List.of("list", "add", "remove"))),
@@ -133,7 +138,7 @@ public final class LeaderCommands {
         LiteralArgumentBuilder<CommandSourceStack> b = literal(noun);
         if (noun.equals("army")) b.executes(ctx -> openPanel(ctx, openPanel, null));
         verbs(b, noun, null, false);
-        for (String f : LeaderDispatcher.FACTIONS) {
+        for (String f : LeaderDispatcher.armyFiles()) {
             LiteralArgumentBuilder<CommandSourceStack> fb = literal(f);
             if (noun.equals("army")) fb.executes(ctx -> openPanel(ctx, openPanel, f));
             verbs(fb, noun, f, false);
@@ -145,13 +150,13 @@ public final class LeaderCommands {
     /** config 的阵营键部分：[&lt;阵营&gt;] &lt;键&gt; [&lt;值…&gt;]；服务器级的键由调用方另挂 */
     public static void config(LiteralArgumentBuilder<CommandSourceStack> b) {
         b.then(configKey(null, false));
-        for (String f : LeaderDispatcher.FACTIONS) b.then(literal(f).then(configKey(f, false)));
+        for (String f : LeaderDispatcher.armyFiles()) b.then(literal(f).then(configKey(f, false)));
     }
 
     /** dev as &lt;阵营&gt; &lt;名词&gt; …：管理员不持信物代某阵营领袖（编队不写 = @all） */
     public static LiteralArgumentBuilder<CommandSourceStack> devAs() {
         LiteralArgumentBuilder<CommandSourceStack> b = literal("as");
-        for (String f : LeaderDispatcher.FACTIONS) {
+        for (String f : LeaderDispatcher.armyFiles()) {
             LiteralArgumentBuilder<CommandSourceStack> fb = literal(f);
             for (String noun : NOUNS) {
                 LiteralArgumentBuilder<CommandSourceStack> nb = literal(noun);
@@ -350,13 +355,11 @@ public final class LeaderCommands {
     }
 
     private static List<String> orderKinds(CommandContext<CommandSourceStack> c, String faction, boolean dev) {
-        List<String> l = new ArrayList<>(ids(LeaderOrderSpec.get().orders));
-        if (!l.contains("attack")) l.add("attack");
-        return l;
+        return List.of("area", UnitOrders.FOLLOW, "patrol", "attack");
     }
 
     private static List<String> orderTail(CommandContext<CommandSourceStack> c, String faction, boolean dev) {
-        List<String> l = new ArrayList<>(List.of("~ ~ ~", "loop", "line", "end", "player"));
+        List<String> l = new ArrayList<>(List.of("~ ~ ~", "radius", "loop", "line", "end", "player"));
         for (String n : c.getSource().getServer().getPlayerNames()) {
             l.add(n);
             l.add("player " + n);
@@ -374,7 +377,7 @@ public final class LeaderCommands {
         if (f != null && LeaderDispatcher.armies(issuer).contains(f)) {
             var army = LeaderArmy.of(f);
             for (var target : src.getServer().getPlayerList().getPlayers())
-                if (army.canNamePrimary(src.getServer(), player, target)) l.add(target.getName().getString());
+                if (army.primaryPick.canNamePrimary(src.getServer(), player, target)) l.add(target.getName().getString());
         }
         l.addAll(selectors(c, faction, dev));
         return l;
@@ -409,7 +412,10 @@ public final class LeaderCommands {
         for (SettingKey k : SettingKey.values()) l.add(k.config());
         for (String a : ABILITY_KEYS) l.add(a.toLowerCase(Locale.ROOT));
         String f = selected(c, faction, dev);
-        for (io.github.noncontextual.playerecho.unit.UnitRank r : NullArmy.Rank.roster(f == null ? LeaderArmy.ROOT_KEYED : f)) if (!l.contains(r.key)) l.add(r.key);
+        for (String family : Squad.families(f == null ? LeaderArmy.ROOT_KEYED : f)) {
+            String key = family.substring(family.indexOf('_') + 1);
+            if (!l.contains(key)) l.add(key);
+        }
         return l;
     }
 
@@ -422,7 +428,7 @@ public final class LeaderCommands {
         if (v.contains("on|off") || v.contains("true|false")) l.addAll(CommandBuilders.BOOLS);
         if (k.group == SettingKey.Group.SQUAD)
             for (int n = 1; n <= Squad.NUMBERED; n++) for (String b : CommandBuilders.BOOLS) l.add(n + " " + b);
-        if (k == SettingKey.ROLE_SKILL) for (var s : RoleSkills.ALL) for (String b : CommandBuilders.BOOLS) l.add(s.key() + " " + b);
+        if (k == SettingKey.ROLE_SKILL) for (String g : MemberGrants.allKeys()) for (String b : CommandBuilders.BOOLS) l.add(g + " " + b);
         if (k == SettingKey.TNT_GATES) l.add("half");
         if (k == SettingKey.TNT_SPEED || k == SettingKey.TNT_BATCH) l.add("auto");
         if (k == SettingKey.CANNON_PATTERN || k == SettingKey.CANNON_COUNT || k == SettingKey.CANNON_HEIGHT || k == SettingKey.CANNON_DIAMETER)

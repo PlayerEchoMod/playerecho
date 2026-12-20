@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitCap;
@@ -168,7 +170,7 @@ public class AirEscapeLoadGameTests {
                         int end=Math.min(issued+4,lanes.length);
                         for(;issued<end;issued++) {
                             Lane a=lanes[issued];
-                            ctx.assertTrue(GtFixtures.troop(world,a.home,0,NullArmy.Rank.SOLDIER,leader.getUUID(),false,a.squad),
+                            ctx.assertTrue(GtFixtures.troop(world,a.home,0,TroopFixture.SOLDIER,leader.getUUID(),false,a.squad),
                                     "native spawn refused at actor "+issued+" unitCap="+UnitCap.get());
                         }
                     }
@@ -184,7 +186,7 @@ public class AirEscapeLoadGameTests {
                     }
                     if(!threatsSpawned) {
                         int heard=0;
-                        for(Lane a:lanes) if(guides.get(a.squad).getUUID().equals(a.unit.masterId())
+                        for(Lane a:lanes) if(guides.get(a.squad).getUUID().equals(a.unit.calloutAnswer.masterId())
                                 && a.unit.followCombat.bounded() && !a.unit.followCombat.beyond() && a.player.onGround()) heard++;
                         if(heard!=lanes.length) {
                             groundSince=-1;
@@ -236,7 +238,7 @@ public class AirEscapeLoadGameTests {
                         int sampled=0;
                         for(Lane lane:lanes) if(lane.unit.target!=lane.enemy) {
                             SoldierGameTests.log("AC-ESCAPE-SIGHT-PAIR t=%d unit=%s own=%d expectedMaster=%s beyond=%s defendOnly=%s %s",tick,lane.player.getUUID(),lane.enemy.getId(),
-                                    guides.get(lane.squad).getUUID().equals(lane.unit.masterId()),lane.unit.followCombat.beyond(),lane.unit.followCombat.defendOnly(lane.enemy.getUUID()),LosCache.explain(lane.player,lane.enemy));
+                                    guides.get(lane.squad).getUUID().equals(lane.unit.calloutAnswer.masterId()),lane.unit.followCombat.beyond(),lane.unit.followCombat.defendOnly(lane.enemy.getUUID()),LosCache.explain(lane.player,lane.enemy));
                             if(++sampled==2) break;
                         }
                         Lane a=lanes[0]; var snap=a.unit.shadow==null?null:a.unit.shadow.snap;

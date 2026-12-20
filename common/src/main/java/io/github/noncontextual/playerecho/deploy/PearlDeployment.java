@@ -425,7 +425,7 @@ public final class PearlDeployment {
         cancelUnsent(server, army, "没有首领");
     }
 
-    /** 军队解散（NullArmy.disband）：names = 要送走的兵。它们在各绑定里的名额作废、还在飞的珍珠丢弃；NULL 军发射中的批次取消 */
+    /** 军队解散（Dismissal.disband）：names = 要送走的兵。它们在各绑定里的名额作废、还在飞的珍珠丢弃；NULL 军发射中的批次取消 */
     public static void disbanded(MinecraftServer server, String army, Set<String> names) {
         detach(server, names);
         cancelUnsent(server, army, "军队已解散");

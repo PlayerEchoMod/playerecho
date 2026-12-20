@@ -7,9 +7,11 @@ import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputObserver;
 import io.github.noncontextual.playerecho.platform.Hooks;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -62,7 +64,7 @@ public final class SelfPlayTrace {
             Entity a = source.getEntity(), direct = source.getDirectEntity();
             if (!(victim instanceof ServerPlayer v) && !(a instanceof ServerPlayer)) return;
             boolean friendly = victim instanceof ServerPlayer vp && a != null && a != victim && Relations.friendly(vp, a);
-            boolean enemy = victim instanceof ServerPlayer vp2 && a != null && a != victim && BotUnit.enemyOf(vp2, a);
+            boolean enemy = victim instanceof ServerPlayer vp2 && a != null && a != victim && CalloutAnswer.enemyOf(vp2, a);
             ev("D", srv(victim), victim.getId(), a == null ? -1 : a.getId(), source.typeHolder().unwrapKey().map(k -> k.identifier().getPath()).orElse(source.getMsgId()), fmt(taken), blocked ? 1 : 0, friendly ? 1 : 0, enemy ? 1 : 0,
                     direct == null ? "-" : BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType()).getPath());
         });
@@ -125,7 +127,7 @@ public final class SelfPlayTrace {
             if (seen.add(p.getUUID())) {
                 LeaderArmy army = u == null || u.standalone() ? null : LeaderArmy.ofUnit(u);
                 ev("U", server, p.getId(), p.getScoreboardName(), p.getStringUUID(), u == null ? "-" : u.standalone() ? "solo" : army == null ? "?" : army.faction,
-                        u == null ? "-" : u.rank.key, u == null ? "-" : u.equipment.kitClass(), u == null ? "-" : u.profile(), "-", "-");
+                        u == null ? "-" : u.spec.bot(), u == null ? "-" : u.equipment.kitClass(), u == null ? "-" : u.profile(), "-", "-");
             }
             var why = BrainSystem.why(p.getUUID());
             Integer sw = swings.remove(p.getUUID());
@@ -186,7 +188,7 @@ public final class SelfPlayTrace {
         public void afterAttack(ServerPlayer player, boolean sprintHit) { in.afterAttack(player, sprintHit); }
         public void swing(ServerPlayer player) {
             swings.merge(player.getUUID(), 1, Integer::sum);
-            var hit = BotInput.crosshair(player);
+            var hit = Sight.crosshair(player);
             int under = hit instanceof EntityHitResult eh ? eh.getEntity().getId() : -1;
             ev("S", srv(player), player.getId(), under, item(player.getMainHandItem().getItem()), hit == null ? "-" : hit.getType().name(), "-", "-", "-", "-");
             in.swing(player);

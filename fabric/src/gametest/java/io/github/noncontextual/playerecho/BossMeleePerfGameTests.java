@@ -57,7 +57,7 @@ public class BossMeleePerfGameTests {
         });
     }
 
-    @GameTest(environment = "fakesoldiers-gametest:ac_boss_melee_perf", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1800, required = false)
+    @GameTest(environment = "fakesoldiers-gametest:ac_boss_melee_perf_vanilla", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1800, required = false)
     public void ac_boss_melee_perf_vanilla_terrain(GameTestHelper ctx) {
         runVanillaTerrain(ctx, BOSSES, ARMIES, "ac_boss_melee_perf_vanilla_terrain", true, 800);
     }
@@ -106,6 +106,7 @@ public class BossMeleePerfGameTests {
         SoldierGameTests.reset(ctx, 120923);
         MinecraftServer server = ctx.getLevel().getServer();
         BossSummons.removeAll(server);
+        for (String who : participants) io.github.noncontextual.playerecho.army.SoloBots.kill(server, who);
         io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
         buildVanillaTerrain(ctx);
         boolean prevTickProf = TickProf.on;
@@ -130,6 +131,7 @@ public class BossMeleePerfGameTests {
                             var src = server.createCommandSourceStack().withLevel(ctx.getLevel()).withPosition(at).withRotation(new Vec2(0, yaw));
                             var r = CommandGameTests.run(src, String.format(Locale.ROOT, "pecho summon %s at %.1f %.1f %.1f", participants[i], at.x, at.y, at.z));
                             summoned[i] = r.result() == 1;
+                            if (summoned[i] || ctx.getTick() % 100 == 0) SoldierGameTests.log("BOSS-MELEE summon %s: %s", participants[i], r.out().strings());
                         }
                         if (summoned[i]) ok++;
                     }
@@ -231,7 +233,7 @@ public class BossMeleePerfGameTests {
 
         void sample(ServerPlayer actor, long age) {
             if (actor.swingTime == 1) swings++;
-            var hit = io.github.noncontextual.playerecho.input.BotInput.crosshair(actor);
+            var hit = io.github.noncontextual.playerecho.input.Sight.crosshair(actor);
             if (!(hit instanceof net.minecraft.world.phys.EntityHitResult eh && eh.getEntity() instanceof ServerPlayer q)) {
                 elsewhere++;
                 return;
@@ -265,6 +267,34 @@ public class BossMeleePerfGameTests {
         }
     }
 
+    /** 一名 Bot 的胸甲位：穿上鞘翅几次、其中几次没展开又换回胸甲（白换） */
+    private static final class WingWatch {
+        int on, idle;
+        private boolean worn, opened;
+        private long since;
+        private String by = "";
+
+        void sample(ServerPlayer p, long age) {
+            boolean now = p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.ELYTRA);
+            if (now && !worn) {
+                on++;
+                opened = false;
+                since = age;
+                by = who(p);
+            }
+            if (now && p.isFallFlying()) opened = true;
+            if (!now && worn && !opened && ++idle <= 12)
+                SoldierGameTests.log("BRAWL WING-IDLE %s t=%d worn=%d ground=%s on by %s off by %s", p.getScoreboardName(), since, age - since, p.onGround(), by, who(p));
+            worn = now;
+        }
+
+        private static String who(ServerPlayer p) {
+            var u = NullArmy.unitOf(p);
+            var in = io.github.noncontextual.playerecho.input.BotInput.of(p);
+            return u == null ? "-" : BrainProbe.of(u).primarySkill() + "/hotbar " + in.hotbar.lastBy() + "/move " + in.moveBy;
+        }
+    }
+
     @GameTest(environment = "fakesoldiers-gametest:ac_selfplay_brawl", structure = "fakesoldiers-gametest:arena_open", maxTicks = BRAWL_CAP + 600)
     /** 作者 11-30：混战（除 JamatoP，含 FlameFrags、Wemmbu），打到一分钟没有死亡为止 */
     public void selfPlayBrawlWithoutJamatoP(GameTestHelper ctx) {
@@ -293,6 +323,7 @@ public class BossMeleePerfGameTests {
         // 作者 12-01「举了斧头但对面没举盾然后卡住」：手拿斧、目标 3 格内没举盾，连续多少 tick
         var axeIdle = new java.util.HashMap<String, Integer>();
         var axeLogged = new java.util.HashMap<String, Integer>();
+        var wings = new HashMap<String, WingWatch>();
         Runnable cleanup = () -> {
             for (String a : BRAWL_ARMIES) {
                 LeaderArmy army = LeaderArmy.of(a);
@@ -347,6 +378,7 @@ public class BossMeleePerfGameTests {
                                     u == null ? "-" : BrainProbe.of(u).primarySkill());
                         }
                     }
+                    wings.computeIfAbsent(n, k -> new WingWatch()).sample(p, age);
                     Boolean was = blockWas.put(n, p.isBlocking());
                     if (was != null && was != p.isBlocking()) blocks.merge(n, 1, Integer::sum);
                 }
@@ -417,6 +449,9 @@ public class BossMeleePerfGameTests {
                     SoldierGameTests.log("BRAWL END t=%d alive=%d deaths=%d reason=%s", age, lastAlive[0], deaths[0], quiet ? "one quiet minute" : "cap");
                     swaps.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12)
                             .forEach(e -> SoldierGameTests.log("BRAWL OFFHAND %s swaps=%d blockToggles=%d", e.getKey(), e.getValue(), blocks.getOrDefault(e.getKey(), 0)));
+                    SoldierGameTests.log("BRAWL WINGS total put on=%d never opened=%d", wings.values().stream().mapToInt(w -> w.on).sum(), wings.values().stream().mapToInt(w -> w.idle).sum());
+                    wings.entrySet().stream().sorted((x, y) -> y.getValue().on - x.getValue().on).limit(12)
+                            .forEach(e -> SoldierGameTests.log("BRAWL WINGS %s put on=%d never opened=%d", e.getKey(), e.getValue().on, e.getValue().idle));
                     for (String b : who) SoldierGameTests.log("BRAWL OFFHAND-BOSS %s swaps=%d blockToggles=%d", b, swaps.getOrDefault(b, 0), blocks.getOrDefault(b, 0));
                     blocks.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(6)
                             .forEach(e -> SoldierGameTests.log("BRAWL BLOCKS %s toggles=%d swaps=%d", e.getKey(), e.getValue(), swaps.getOrDefault(e.getKey(), 0)));
@@ -438,6 +473,7 @@ public class BossMeleePerfGameTests {
         SoldierGameTests.reset(ctx, 11280);
         MinecraftServer server = ctx.getLevel().getServer();
         BossSummons.removeAll(server);
+        for (String who : participants) io.github.noncontextual.playerecho.army.SoloBots.kill(server, who);
         io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
         for (int x = 0; x < SIZE; x++) for (int z = 0; z < SIZE; z++) {
             ctx.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
@@ -461,7 +497,7 @@ public class BossMeleePerfGameTests {
                             var src = server.createCommandSourceStack().withLevel(ctx.getLevel()).withPosition(at).withRotation(new Vec2(0, yaw));
                             var r = CommandGameTests.run(src, String.format(Locale.ROOT, "pecho summon %s at %.1f %.1f %.1f", participants[i], at.x, at.y, at.z));
                             summoned[i] = r.result() == 1;
-                            if (summoned[i]) SoldierGameTests.log("BOSS-MELEE summon %s: %s", participants[i], r.out().strings());
+                            if (summoned[i] || ctx.getTick() % 100 == 0) SoldierGameTests.log("BOSS-MELEE summon %s: %s", participants[i], r.out().strings());
                         }
                         if (summoned[i]) ok++;
                     }

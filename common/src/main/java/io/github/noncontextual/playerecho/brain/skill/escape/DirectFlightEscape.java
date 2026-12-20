@@ -16,7 +16,6 @@ public final class DirectFlightEscape implements Skill {
         void releaseDirect();
     }
 
-    private static final Range NONE = new Range(0, 0);
     private final AirEscape flight;
     private final Recovery recovery;
     private boolean closing, failed;
@@ -44,17 +43,20 @@ public final class DirectFlightEscape implements Skill {
         // airborne: a heal need without melee pressure or void lands and eats instead of starting another flight
         return s.need != Need.HEAL || AirEscape.pressured(s) || s.descend.voidFall || s.descend.glideVoid;
     }
-    public double suitability(SkillContext c) { return 1; }
-    public Range effectiveRange(SkillContext c) { return NONE; }
-    public boolean countsForNear() { return false; }
     public Interruptibility interruptibility(SkillRun r) { return Interruptibility.NEVER; }
+    /** 胸甲已经脱下、还没飞起来：这几 tick 不换主意，停在地上等于穿着鞘翅挨打；起飞不成由 AirEscape 的时限收场 */
+    @Override
+    public double commitment(SkillContext c) { return !closing && !flown && !c.snap.self.gliding && c.snap.tick - started <= TAKEOFF ? Double.POSITIVE_INFINITY : 0; }
+    private static final int TAKEOFF = 30;
+    private boolean flown;
     public SkillRun start(SkillContext c) {
         task = c.snap.lift.taskKey; context = c.snap.lift.contextKey; life = c.snap.lift.lifeKey; started = c.snap.tick;
-        closing = !flight.beginFlight(c); failed = closing;
+        closing = !flight.beginFlight(c); failed = closing; flown = c.snap.self.gliding;
         if (closing) recovery.begin(c, c.habit.required("recover.minDamage"));
         return new SkillRun(this, Purpose.ESCAPE, Band.ESCAPE, c.regOrder, c.snap.tick, c.snap.situation);
     }
     public Status tick(SkillRun r, SkillContext c, IntentSink out) {
+        flown |= c.snap.self.gliding;
         if (continuation != null && continuation.owns(r)) return continuation.tick(r, c, out);
         if (!closing && (task != c.snap.lift.taskKey || context != c.snap.lift.contextKey || life != c.snap.lift.lifeKey)) {
             closing = failed = true; recovery.begin(c, c.habit.required("recover.minDamage"));

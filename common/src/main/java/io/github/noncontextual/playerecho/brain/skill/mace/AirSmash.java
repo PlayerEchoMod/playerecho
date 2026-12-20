@@ -11,17 +11,13 @@ import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.ToIntFunction;
 
@@ -220,19 +216,9 @@ public final class AirSmash implements Skill {
 
     public String id() {return "airSmash";}
 
-    public Set<Purpose> purposes() {return Set.of();}
-
     public boolean ready(SkillContext c) {return true;}
 
-    public double suitability(SkillContext c) {return 1;}
-
-    public Range effectiveRange(SkillContext c) {return new Range(0, 0);}
-
-    public boolean countsForNear() {return false;}
-
     public SkillRun start(SkillContext c) {throw new UnsupportedOperationException("mounted");}
-
-    public Interruptibility interruptibility(SkillRun r) {return Interruptibility.ANY;}
 
     public int swings() {return swings;}
 
@@ -277,9 +263,10 @@ public final class AirSmash implements Skill {
         }
         int slot0 = maceSlot.applyAsInt(s);
         // 持长矛下落（AC-SF-4，0.8.0 part 5 起只管长矛）：没到这一段的切锤高度就不切锤出手；提前转头照做。剑 / 斧是普通准星 3.0，
-        // 准星本身逼着贴近、压低才打得到，再加 h_ep 门会落过目标不挥（AC-SF-7）：照一直拿锤的出手条件走（准星 + mace.minFall 与其兜底）
+        // 准星本身逼着贴近、压低才打得到，再加 h_ep 门会落过目标不挥（AC-SF-7）：照一直拿锤的出手条件走（准星 + mace.minFall 与其兜底）。完全体够得着就砸，不等
         if (!me.onGround && !me.inWater && !me.gliding && me.vel.y() < 0 && s.mace.spear >= 0 && s.inv.selected == s.mace.spear && s.inv.selected != slot0
-                && !heightReached(s.mace.height(me.pos.y()), me.vel.y(), swapHeight.applyAsDouble(s)) && !leaveFallback(c, s) && !reachLeaving(c, s)) {
+                && !heightReached(s.mace.height(me.pos.y()), me.vel.y(), swapHeight.applyAsDouble(s)) && !leaveFallback(c, s) && !reachLeaving(c, s)
+                && !io.github.noncontextual.playerecho.brain.data.Perfect.on(c.habit)) {
             if (!me.usingItem && slot0 >= 0 && !busy.getAsBoolean() && !escaping.getAsBoolean()) anticipate(r, c, out, PLAIN_REACH - 0.1);
             block = Block.HEIGHT;
             return Status.RUNNING;

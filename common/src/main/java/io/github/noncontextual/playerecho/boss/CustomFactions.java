@@ -186,40 +186,22 @@ public final class CustomFactions {
                 factions(WorldState.players().read(owner)));
     }
 
-    /** 复制结果：pinned = 换军后默认会变而钉住原默认 Bot 的行数，eras = 时期键无法沿用而清空的队数 */
+    /** 复制结果：pinned = 换军后默认会变而钉住原默认 Bot 的行数（各行都写明 Bot 后恒为 0），eras = 领袖 id 在新军里没有而清空的队数 */
     public record Copy(Edit edit, int pinned, int eras) {}
 
     /**
-     * §8 复制预设定义（不烘入个人覆盖）：新 id、新 army、清别名，保留队序、行 id、命令、入场、配发与参数。相对 troop 限定为原阵营/兵种；
-     * 新军下默认人选会变的行钉住原默认 Bot；时期键在新军里没有就清空
+     * §8 复制预设定义（不烘入个人覆盖）：新 id、新 army、清别名，保留队序、行 id、命令、入场、配发与参数；领袖 id 在新军里没有就清空
      */
     public static Copy copy(UUID owner, FactionTemplate source, String name) {
         UUID id = UUID.randomUUID();
         String army = FactionDefs.customArmy(id);
-        var eras = FactionDefs.eraIds(army);
+        var presets = FactionDefs.leaderIds(army);
         var squads = new ArrayList<FactionTemplate.Squad>();
         int pinned = 0, cleared = 0;
         for (var squad : source.squads()) {
-            var from = FactionDefs.era(source.army(), squad.era());
-            String era = squad.era() != null && eras.contains(squad.era()) ? squad.era() : null;
-            if (squad.era() != null && era == null) cleared++;
-            var to = FactionDefs.era(army, era);
-            var rows = new ArrayList<Position>();
-            for (var p : squad.positions()) {
-                var row = p;
-                if (p.troop() != null) {
-                    var key = Position.Troop.parse(from.faction(), p.troop());
-                    row = new Position(p.id(), new Position.Value(Position.Treatment.troop(key.faction() + "/" + key.rank()),
-                            p.value().bot(), p.count(), p.value().reserve()));
-                    String before = Positions.ref(p, from);
-                    if (p.value().bot() == null && before != null && !before.equals(Positions.ref(row, to))) {
-                        row = row.choose(before);
-                        pinned++;
-                    }
-                }
-                rows.add(row);
-            }
-            squads.add(new FactionTemplate.Squad(era, rows, squad.entrance(), squad.entrances(), squad.after()));
+            String preset = squad.preset() != null && presets.contains(squad.preset()) ? squad.preset() : null;
+            if (squad.preset() != null && preset == null) cleared++;
+            squads.add(squad.withPreset(preset));
         }
         var template = new FactionTemplate(id.toString(), name, army, List.of(), squads, source.settings().deepCopy(), source.icon());
         return new Copy(new Edit(template, true, new JsonObject(), factions(WorldState.players().read(owner))), pinned, cleared);
@@ -235,7 +217,7 @@ public final class CustomFactions {
         if (effective.size() > FactionTemplateLoader.MAX_MEMBERS) return "覆盖后人数超过 " + FactionTemplateLoader.MAX_MEMBERS;
         var names = new HashSet<String>();
         for (var squad : effective.squads()) {
-            String no = Positions.check(squad.positions(), FactionDefs.era(effective.army(), squad.era()), owner, names);
+            String no = Positions.check(squad.positions(), owner, names);
             if (no != null) return no;
         }
         return null;

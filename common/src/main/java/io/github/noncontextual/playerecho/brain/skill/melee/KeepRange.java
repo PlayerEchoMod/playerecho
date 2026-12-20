@@ -6,14 +6,11 @@ import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -21,7 +18,6 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
 import io.github.noncontextual.playerecho.brain.skill.TierTable;
 import io.github.noncontextual.playerecho.brain.skill.Triggers;
 
-import java.util.Set;
 
 /**
  * 近战卡边距（docs/SKILLS.md §4.7 KeepRange 近战用途，techniques #5），常驻控制器。每个出手周期（自己挥一次手开始）按习惯 keepRange.use 抽一次做不做：
@@ -32,7 +28,6 @@ import java.util.Set;
  * ADVANCE 在 PARALLEL、subPriority 1（只压过 Strafe）。出手剩余按自己冷却到 0.9 推算（不读 MainSlot 的 k，§2.3）。状态在实例里（每兵一个实例）。
  */
 public final class KeepRange implements Skill {
-    private static final Range NONE = new Range(0, 0);
     /** 径向死区、进场速度估计（格 / tick） */
     static final double DEADBAND = 0.15, ADVANCE_SPEED = 0.22;
     /** 档 ≥ 2：对手冷却将满且朝向我时等待距离的下限（对手触及外） */
@@ -75,11 +70,6 @@ public final class KeepRange implements Skill {
         return "keepRange";
     }
 
-    @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
     private ProfParams params(SkillContext c) {
         int t = (int) c.habit.required("tier.keepRange");
         return t < 1 ? null : io.github.noncontextual.playerecho.brain.skill.TierLerp.at(tiers, c.habit.required("tier.keepRange"));
@@ -99,23 +89,8 @@ public final class KeepRange implements Skill {
     }
 
     @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         return new SkillRun(this, null, Band.MAIN, c.regOrder, c.snap.tick, null);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** S-hold 还剩几 tick（测试） */

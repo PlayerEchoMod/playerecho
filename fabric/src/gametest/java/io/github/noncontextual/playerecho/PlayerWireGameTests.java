@@ -31,7 +31,7 @@ public class PlayerWireGameTests {
             try {
                 if (phase[0] == 0) {
                     Map<String, JsonElement> habits = Map.of("invisibility.renew", new JsonPrimitive(1));
-                    nos[0] = EntryFixtures.add(player.getUUID(), EntryStore.STYLES, new Styles.Style("gt 隐身", null, "preset:null:soldier", habits, PREFS, java.util.List.of()));
+                    nos[0] = EntryFixtures.add(player.getUUID(), EntryStore.STYLES, new Styles.Style("gt 隐身", null, "preset:troop:null_soldier.spoke", habits, PREFS, java.util.List.of()));
                     nos[1] = EntryFixtures.add(player.getUUID(), EntryStore.PROFICIENCIES, new Proficiencies.Proficiency("gt 锤 +1", null, new JsonPrimitive(2), 0, Map.of("maceSmash", 1)));
                     ctx.assertTrue(nos[0] > 0 && nos[1] > 0, "entries saved");
                     ctx.assertTrue(run(player, "playerecho bot Gtwirebad spawn style custom:99999") == 0, "unknown custom style refused");

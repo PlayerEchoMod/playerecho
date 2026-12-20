@@ -363,6 +363,26 @@ public final class Ballistics {
     /** 滑翔中竖直速度高于它时摔落距离压到 1（LivingEntity.tickGliding → limitFallDistance） */
     public static final double GLIDE_SAFE_VY = -0.5;
 
+    /**
+     * 从脚高 h、竖直速度 vy 起自由落体移动 openTick 次后进入滑翔（平视），落地前竖直速度能不能拉到 GLIDE_SAFE_VY 以上
+     * （原版滑翔中 vy 高于它摔落距离才清零；带着更快的下沉触地照累计距离摔）
+     */
+    public static boolean glideLevelsOff(double h, double vy, int openTick) {
+        for (int t = 0; t < openTick; t++) {
+            h += vy;
+            if (h <= 0) return false;
+            vy = nextFallVy(vy);
+        }
+        double[] v = {0.3, vy, 0};
+        for (int t = 0; t < 200; t++) {
+            if (v[1] > GLIDE_SAFE_VY) return true;
+            h += v[1];
+            if (h <= 0) return false;
+            glideStep(v, 0, 0);
+        }
+        return false;
+    }
+
     /** 滑翔一 tick 的速度（LivingEntity.calcGlidingVelocity）；v = {vx, vy, vz}，原地改写 */
     public static void glideStep(double[] v, double yaw, double pitch) {
         Vec3 look = direction(yaw, pitch);
@@ -523,7 +543,6 @@ public final class Ballistics {
         return power * ARROW_SPEED;
     }
     public static final double TRIDENT_THROW_SPEED = 2.5;
-    public static final int BOW_FULL_DRAW = 20;
 
     /** 俯仰 pitch 满弓射出的箭飞到水平距离 dist 时比出手点高多少、用了几 tick（带小数，tick 内线性插值）；200 tick 内飞不到返回 null */
     public static double[] arrowAt(double pitch, double dist) {
@@ -686,8 +705,6 @@ public final class Ballistics {
 
     public static final int WIND_JUMP_DELAY = 2;
     public static final double WIND_PEAK_D0 = 6.951, WIND_PEAK_D1 = 9.092, WIND_PEAK_D2 = 12.087, WIND_PEAK_THROW_ONLY = 6.073;
-    /** 斜扔（俯仰 70–80°、朝身后）给的水平位移（格，到落回起跳高度）：AC-P2-4 标定 */
-    public static final double WIND_ANGLED_REACH = 2.39;
 
     // ---------------- 珍珠风弹（MACE.md §4.12） ----------------
 

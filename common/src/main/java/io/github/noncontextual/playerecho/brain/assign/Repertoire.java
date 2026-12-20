@@ -47,6 +47,19 @@ public final class Repertoire {
     public static ResolvedProfile apply(ResolvedProfile profile, String faction, String rank, Option option) {
         JsonObject section = DATA.getAsJsonObject("factions").getAsJsonObject(faction);
         if (section == null || section.getAsJsonArray("ranks").asList().stream().noneMatch(e -> e.getAsString().equals(rank))) return profile;
+        return overlay(profile, section, option);
+    }
+
+    /** 内置打法写明用哪一节（presets.json styles.&lt;键&gt;.repertoire）：不看兵种名单，叠当前选项的层；section = null 原样 */
+    public static ResolvedProfile apply(ResolvedProfile profile, String section) {
+        return section == null ? profile : overlay(profile, DATA.getAsJsonObject("factions").getAsJsonObject(section), current());
+    }
+
+    public static boolean has(String section) {
+        return DATA.getAsJsonObject("factions").has(section);
+    }
+
+    private static ResolvedProfile overlay(ResolvedProfile profile, JsonObject section, Option option) {
         JsonObject overlay = section.getAsJsonObject("overlays").getAsJsonObject(option.id());
         return overlay == null || !overlay.has("layer") ? profile : profile.withOverlay(overlay.getAsJsonObject("layer"));
     }

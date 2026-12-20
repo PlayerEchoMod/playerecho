@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.core.Need;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -51,7 +53,7 @@ public class GapTechniqueGameTests {
         Vec3 at = new Vec3(20.5, 1, 30.5);
         String team = "gt_m5a_knock";
         Villager v = foe(ctx, at.add(1.8, 0, 0), team, true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, hitAt = {-1}, eatAt = {-1};
         double[] d0 = {0}, best = {0}, kb = {0};
@@ -122,7 +124,7 @@ public class GapTechniqueGameTests {
         Vec3 at = new Vec3(20.5, 1, 30.5);
         String team = "gt_m5a_web";
         Villager v = foe(ctx, at.add(1.5, 0, 0), team, false);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] spawned = {-1}, start = {-1}, freeAt = {-1}, eatAt = {-1};
         BlockPos[] feet = {null}, head = {null};
@@ -213,7 +215,7 @@ public class GapTechniqueGameTests {
         Vec3 at = new Vec3(20.5, 1, 30.5);
         var husk = SoldierGameTests.dummy(ctx, at.add(3, 0, 0));
         husk.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] avoid = {0, 0}, swingsAt = {0, 0};

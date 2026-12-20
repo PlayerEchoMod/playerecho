@@ -74,3 +74,12 @@ web_play_game_tests_ac_web_retreat_off	7000	Matched web-disabled retreat and re-
 web_play_game_tests_ac_web_retreat_on	7000	Full multi-bot retreat and re-engagement observation
 boss_melee_perf_game_tests_self_play_brawl_without_jamato_p	12600	Brawl runs until one minute passes without a death (owner 11-30), capped at 10 min
 kit_gym_game_tests_kit_gym_serve	1000000000	GYM1211 resident training gym, a service loop stopped by STOP (GameTestLimits.GYM_MAX_TICKS); retires before the cap and tools/gym/serve.sh restarts it
+soldier_game_tests_pearlgrid1218_matches_the_arithmetic	12000	13 cells of 20 real throws
+soldier_game_tests_reach1218_picks_a_lift_that_lands	12000	30 free-choice lifts of up to 310 ticks
+t0mace_brawl_game_tests_t0_mace_brawl	6600	eight-kit free-for-all until one is left
+t0mace_brawl_game_tests_t0_mace_split	6600	eight-kit free-for-all until one is left
+t0mace_brawl_game_tests_t0_mace_duel1	6600	one against one until one is left
+t0mace_brawl_game_tests_t0_mace_duel2	6600	one against one until one is left
+t0mace_brawl_game_tests_t0_mace_duel3	6600	one against one until one is left
+t0mace_brawl_game_tests_t0_mace_duel4	6600	one against one until one is left
+t0mace_brawl_game_tests_t0_mace_split2	6600	eight-kit free-for-all until one is left

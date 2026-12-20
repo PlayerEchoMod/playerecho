@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DefinitionTest {
     private static final UUID A = new UUID(1, 2), B = new UUID(1, 3);
-    private static final String SOLDIER = "preset:null:soldier";
+    private static final String SOLDIER = "preset:troop:null_soldier.spoke";
+    private static final String SOLDIER_PROF = "preset:troop:null_soldier";
     private final SharePackFixture packs = new SharePackFixture(null);
     @TempDir Path dir;
 
@@ -27,7 +28,7 @@ class DefinitionTest {
 
     private static BotEntries.Bot bot(String name, String style) {
         return new BotEntries.Bot(name, null, "preset:alnum", new JsonPrimitive(SOLDIER),
-                new JsonPrimitive("preset:vanilla"), style, SOLDIER);
+                new JsonPrimitive("preset:vanilla"), style, SOLDIER_PROF);
     }
 
     @Test void worldSlotsBlockOnlyTheReferencedTypeAndOwner() {
@@ -55,7 +56,7 @@ class DefinitionTest {
         assertEquals(1, add(root, SKINS, json("{\"name\":\"A\",\"signed\":{\"value\":\"test\",\"signature\":\"sig\"}}")));
         var entries = new Players.Entries(root);
         var bot = new BotEntries.Bot("test", null, "custom:1", new JsonPrimitive(SOLDIER),
-                new JsonPrimitive("custom:1"), SOLDIER, SOLDIER);
+                new JsonPrimitive("custom:1"), SOLDIER, SOLDIER_PROF);
         var player = BotEntries.toPlayer(bot);
         assertTrue(entries.letters(player));
         assertFalse(entries.letters(player.select(SOLDIER, "Named", null, null, null, null, 0)));
@@ -77,15 +78,15 @@ class DefinitionTest {
     void sharedKitDoesNotLinkTwoBotsOrElideEqualReferences() {
         var doc = new JsonObject();
         assertEquals(1, add(doc, BOTS, bot("same", SOLDIER)));
-        assertEquals(2, add(doc, BOTS, bot("same", "preset:null:general")));
-        assertTrue(EntryStore.set(doc, BOTS, 2, bot("new", "preset:null:wraith")));
+        assertEquals(2, add(doc, BOTS, bot("same", "preset:troop:null_general.spoke")));
+        assertTrue(EntryStore.set(doc, BOTS, 2, bot("new", "preset:troop:null_wraith")));
         assertEquals(bot("same", SOLDIER), EntryFixtures.get(doc, BOTS, 1));
-        assertEquals(bot("new", "preset:null:wraith"), EntryFixtures.get(doc, BOTS, 2));
+        assertEquals(bot("new", "preset:troop:null_wraith"), EntryFixtures.get(doc, BOTS, 2));
         var row = raw(doc, BOTS, 1);
         assertEquals(6, row.size() - 1);
         assertEquals(SOLDIER, row.get("style").getAsString());
-        assertEquals(SOLDIER, row.get("proficiency").getAsString());
-        assertFalse(EntryStore.set(doc, BOTS, 1, bot("wrong", "preset:tier:mace")));
+        assertEquals(SOLDIER_PROF, row.get("proficiency").getAsString());
+        assertFalse(EntryStore.set(doc, BOTS, 1, bot("wrong", "preset:mctiers:mace.standard")));
     }
 
     private static JsonObject definitions() {
@@ -93,12 +94,12 @@ class DefinitionTest {
                 {"kits":[{"no":7,"name":"extra","items":[],"ender":[]}],"kitRandom":{"custom:7":"custom:1"},
                  "kitPlans":{"format":1,"nextNo":2,"rows":[{"no":1,"name":"random","base":"preset:none","changes":{"junk.enabled":true}}]},
                  "styles":{"format":1,"nextNo":12,"rows":[{"no":1,"name":"child","base":"custom:4"},
-                    {"no":4,"name":"base","base":"preset:law:lawman","prefs":{"engage.critTiming":1.5}}]},
+                    {"no":4,"name":"base","base":"preset:troop:law_lawman","prefs":{"engage.critTiming":1.5}}]},
                  "proficiencies":{"format":1,"nextNo":2,"rows":[{"no":1,"name":"trained","all":1,"skills":{"aim":-1},"base":2}]},
                  "bots":{"format":1,"nextNo":2,"rows":[{"no":1,"name":"unit","naming":"preset:alnum","style":"custom:1","proficiency":"custom:1",
                     "kit":{"start":"main","symbols":{"main":[
-                      {"w":2,"seq":[{"kit":"preset:law:lawman"}]}, {"w":0,"seq":[{"kit":"custom:7"}]},
-                      {"w":3,"seq":[{"kit":"preset:law:lawman"}]}]}},
+                      {"w":2,"seq":[{"kit":"preset:troop:law_lawman.lettuce"}]}, {"w":0,"seq":[{"kit":"custom:7"}]},
+                      {"w":3,"seq":[{"kit":"preset:troop:law_lawman.lettuce"}]}]}},
                     "skin":"preset:null"}]}}
                 """);
     }
@@ -118,12 +119,12 @@ class DefinitionTest {
         var unit = EntryFixtures.get(target, BOTS, 2);
         assertEquals("preset:null", unit.previewSkin());
         assertEquals(EntryFixtures.get(source, BOTS, 1).skin(), unit.skin());
-        assertEquals(List.of(new io.github.noncontextual.playerecho.kits.PresetDefs.Candidate("preset:law:lawman", 2), new io.github.noncontextual.playerecho.kits.PresetDefs.Candidate("custom:1", 0),
-                new io.github.noncontextual.playerecho.kits.PresetDefs.Candidate("preset:law:lawman", 3)), io.github.noncontextual.playerecho.kits.PresetDefs.candidates("kit", unit.kit()));
+        assertEquals(List.of(new io.github.noncontextual.playerecho.kits.PresetDefs.Candidate("preset:troop:law_lawman.lettuce", 2), new io.github.noncontextual.playerecho.kits.PresetDefs.Candidate("custom:1", 0),
+                new io.github.noncontextual.playerecho.kits.PresetDefs.Candidate("preset:troop:law_lawman.lettuce", 3)), io.github.noncontextual.playerecho.kits.PresetDefs.candidates("kit", unit.kit()));
         assertEquals(EntryFixtures.get(source, PROFICIENCIES, 1), EntryFixtures.get(target, PROFICIENCIES, 1));
-        assertEquals("custom:2", unit.style());
+        assertEquals("custom:2", unit.styleRef().id());
         assertEquals("custom:1", EntryFixtures.get(target, STYLES, 2).base());
-        assertEquals("preset:law:lawman", EntryFixtures.get(target, STYLES, 1).base());
+        assertEquals("preset:troop:law_lawman", EntryFixtures.get(target, STYLES, 1).base());
         assertEquals(1, EntryFixtures.delete(target, KITS, 1));
         assertTrue(raw(target, KITS, 1).has("ender"));
         assertTrue(target.getAsJsonObject("kitRandom").get("custom:1").isJsonPrimitive());
@@ -176,7 +177,7 @@ class DefinitionTest {
         raw(root, BOTS, 1).addProperty("style", "custom:1");
         var before = raw(root, BOTS, 1).deepCopy();
         assertEquals(2, add(root, STYLES, STYLES.decode().apply(json("""
-                {"name":"independent","base":"preset:null:soldier"}
+                {"name":"independent","base":"preset:troop:null_soldier.spoke"}
                 """))));
         assertNull(EntryFixtures.get(root, BOTS, 1));
         assertEquals(before, raw(root, BOTS, 1));

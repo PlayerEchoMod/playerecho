@@ -1,11 +1,16 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.brain.perception.PearlTeleports;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.input.Crosshair;
 import io.github.noncontextual.playerecho.input.BotInput;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -64,7 +69,7 @@ public class ChaseGameTests {
                 for (int y = 1; y <= 4; y++) ctx.setBlock(new BlockPos(x, y, z), Blocks.AIR);
             }
         spawnFake(server, ctx, FAR, new Vec3(102.5, 1, 40.5), 90f);
-        spawn(ctx, new Vec3(2.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(2.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null}, tgt = {null};
         int[] phase = {0}, unseen = {0};
         long[] since = {0};
@@ -144,7 +149,7 @@ public class ChaseGameTests {
             killFake(server, "gt_pf_e" + i);
             spawnFake(server, ctx, "gt_pf_e" + i, new Vec3(PERF_ENEMIES[i][0], 1, PERF_ENEMIES[i][1]), 180f);
         }
-        for (int i = 0; i < 30; i++) spawn(ctx, new Vec3(8.5 + 2 * (i % 6), 1, 8.5 + 2 * (i / 6)), -45f, NullArmy.Rank.SOLDIER, null);
+        for (int i = 0; i < 30; i++) spawn(ctx, new Vec3(8.5 + 2 * (i % 6), 1, 8.5 + 2 * (i / 6)), -45f, TroopFixture.SOLDIER, null);
         ServerPlayer[] enemies = new ServerPlayer[PERF_ENEMIES.length];
         List<Long> times = new ArrayList<>();
         int[] chunks = {0, 0};
@@ -201,7 +206,7 @@ public class ChaseGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         killFake(server, LEAK_FOE);
         spawnFake(server, ctx, LEAK_FOE, new Vec3(16.5, 1, 16.5), 90f);
-        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null}, foe = {null};
         long[] start = {-1};
         boolean[] cooling = {false};
@@ -252,7 +257,7 @@ public class ChaseGameTests {
             var r = BotInput.of(p).report;
             if (r.attack == io.github.noncontextual.playerecho.brain.core.Snapshot.Outcome.EXECUTED && t < 1200) {
                 var u = NullArmy.unitOf(p);
-                var tv = u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null || BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) == null ? null : BrainProbe.of(u).legacy("shadow.snap.target()",io.github.noncontextual.playerecho.brain.core.Snapshot.EnemyView.class);
+                var tv = u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null || BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) == null ? null : BrainProbe.of(u).legacy("shadow.snap.target()",io.github.noncontextual.playerecho.brain.core.Snapshot.EnemyView.class);
                 log("VEX1 t=%d att=%s hit=%s main=%s foeUse=%s foeBlock=%s foeCd=%s foeHurt=%d foeHp=%.1f leaks=%d raising=%s raiseTicks=%d dist=%.2f",
                         t, r.attack, r.hitEntity, p.getMainHandItem().getItem(), e.isUsingItem(), e.isBlocking(), cd, e.hurtTime, e.getHealth(),
                         tv == null ? -1 : tv.shieldLeaks, tv != null && tv.raising, tv == null ? -1 : tv.raiseTicks, p.distanceTo(e));
@@ -292,7 +297,7 @@ public class ChaseGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         killFake(server, AXE_FOE);
         spawnFake(server, ctx, AXE_FOE, new Vec3(16.5, 1, 16.5), 90f);
-        spawn(ctx, new Vec3(13.5, 1, 16.5), -90f, NullArmy.Rank.GENERAL, null);
+        spawn(ctx, new Vec3(13.5, 1, 16.5), -90f, TroopFixture.GENERAL, null);
         ServerPlayer[] bot = {null}, foe = {null};
         long[] start = {-1};
         ctx.failIfEver(() -> {
@@ -308,7 +313,7 @@ public class ChaseGameTests {
             if (bot[0] == null) {
                 if ((bot[0] = unit(ctx)) == null) return;
                 // 内置默认本身（不读存档覆盖）；断言斧确实只在背包
-                Kits.apply(bot[0], Kits.builtinDefault(server, io.github.noncontextual.playerecho.army.LeaderArmy.nullEra().roster().get("general")), null);
+                KitIssue.apply(bot[0], Kits.builtinDefault(server, io.github.noncontextual.playerecho.army.TroopFixture.kit(io.github.noncontextual.playerecho.army.LeaderArmy.nullPreset(), "general")), null);
                 var inv = bot[0].getInventory();
                 boolean hot = false, pack = false;
                 for (int i = 0; i < 36; i++) if (inv.getItem(i).is(net.minecraft.tags.ItemTags.AXES)) { if (i < 9) hot = true; else pack = true; }
@@ -361,7 +366,7 @@ public class ChaseGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         killFake(server, SHIELD_FOE);
         spawnFake(server, ctx, SHIELD_FOE, new Vec3(16.5, 1, 16.5), 90f);
-        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null}, foe = {null};
         long[] start = {-1};
         int[] runs = {0, 0, 0, 0, 0};  // 当前举盾连续 tick、举起次数、不到 5 tick 就放下的次数、放下连续 tick、放下 ≤ 2 tick 又举起的次数
@@ -449,7 +454,7 @@ public class ChaseGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         killFake(server, EMPTY_FOE);
         spawnFake(server, ctx, EMPTY_FOE, new Vec3(16.5, 1, 16.5), 90f);
-        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null}, foe = {null};
         long[] start = {-1};
         int[] n = {0, 0};  // 决策点、其中空集
@@ -620,7 +625,7 @@ public class ChaseGameTests {
                 long seed = seeds[st[2] / variants];
                 BotUnit.testSeed = seed;
                 io.github.noncontextual.playerecho.brain.core.GlobalRng.set(io.github.noncontextual.playerecho.brain.core.Rng.of(new java.util.Random(seed)));
-                spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, new Vec3(9.5, 1, 16.5), -90f, TroopFixture.SOLDIER, null);
                 st[3] = 0;
                 return;
             }
@@ -653,7 +658,7 @@ public class ChaseGameTests {
             if (t >= 600) {
                 // 只清自己这名兵（同批里别的测试的兵不动）
                 String mine = names[st[2]];
-                NullArmy.dismissWhere(server, q -> q.getName().getString().equals(mine));
+                Dismissal.dismissWhere(server, q -> q.getName().getString().equals(mine));
                 bot[0] = null;
                 start[0] = -1;
                 start[1] = now;
@@ -782,7 +787,7 @@ public class ChaseGameTests {
             long now = ctx.getTick();
             switch (phase[0]) {
                 case 0 -> {
-                    NullArmy.dismissWhere(server, p -> p.level() == ctx.getLevel() && box.contains(p.position()));
+                    Dismissal.dismissWhere(server, p -> p.level() == ctx.getLevel() && box.contains(p.position()));
                     if (!units(ctx).isEmpty()) return;
                     killFake(server, tname);
                     Vec3 tAt = c.kind == 'C' ? mid.add(circleR, 0, 0) : mid;
@@ -790,7 +795,7 @@ public class ChaseGameTests {
                     for (int i = 0; i < c.n; i++) {
                         double a = -Math.PI / 2 - arc + 2 * arc * i / (c.n - 1);
                         Vec3 at = mid.add(Math.cos(a) * spawnR, 0, Math.sin(a) * spawnR);
-                        spawn(ctx, at, (float) Math.toDegrees(Math.atan2(-(mid.x - at.x), mid.z - at.z)), NullArmy.Rank.SOLDIER, null);
+                        spawn(ctx, at, (float) Math.toDegrees(Math.atan2(-(mid.x - at.x), mid.z - at.z)), TroopFixture.SOLDIER, null);
                     }
                     pos[0] = ctx.absoluteVec(tAt);
                     kb[0] = Vec3.ZERO;
@@ -863,7 +868,7 @@ public class ChaseGameTests {
                     ci[0]++;
                     phase[0] = 0;
                     if (ci[0] >= FLICK_CONDS.size()) {
-                        NullArmy.dismissWhere(server, p -> p.level() == ctx.getLevel() && box.contains(p.position()));
+                        Dismissal.dismissWhere(server, p -> p.level() == ctx.getLevel() && box.contains(p.position()));
                         log("T1-FLICKER total compose=%d other=%d", flick[0], flick[1]);
                         ctx.assertTrue(flick[0] == 0, "EM1128-T1: composeDrive hotbar flickers " + flick[0]);
                         finish(ctx);
@@ -965,8 +970,8 @@ public class ChaseGameTests {
             killFake(server, ENC_FOES[i]);
             spawnFake(server, ctx, ENC_FOES[i], ENC_TARGET.add(2 * i - 2, 0, 0), 0f);
         }
-        spawn(ctx, new Vec3(38.5, 1, 20.5), 0f, NullArmy.Rank.SOLDIER, null);
-        spawn(ctx, new Vec3(42.5, 1, 20.5), 0f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(38.5, 1, 20.5), 0f, TroopFixture.SOLDIER, null);
+        spawn(ctx, new Vec3(42.5, 1, 20.5), 0f, TroopFixture.SOLDIER, null);
         ServerPlayer[] foes = new ServerPlayer[3];
         List<ServerPlayer> us = new ArrayList<>();
         long[] start = {-1};
@@ -1024,7 +1029,7 @@ public class ChaseGameTests {
         GtFixtures.fillUpdate(ctx, 23, 1, 10, 34, 10, 78, Blocks.STONE);
         GtFixtures.fillUpdate(ctx, 11, 10, 75, 22, 10, 75, Blocks.STONE);
         net.minecraft.world.entity.monster.zombie.Husk target = dummy(ctx, new Vec3(28.5, 11, 40.5));
-        spawn(ctx, new Vec3(6.5, 11, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(6.5, 11, 40.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] prepared = {false};
         long[] acquired = {-1}, bestAt = {-1};
@@ -1127,7 +1132,7 @@ public class ChaseGameTests {
         arena(ctx, 6);
         var ring = GtFixtures.pearlThreats(ctx, teamName, rings);
         Vec3 home = new Vec3(40.5, 1, 40.5);
-        spawn(ctx, home, 0f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, home, 0f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         List<PearlRound> done = new ArrayList<>();
         PearlRound[] cur = {null};
@@ -1138,7 +1143,7 @@ public class ChaseGameTests {
             if (bot[0] == null && (bot[0] = unit(ctx)) == null) return;
             ServerPlayer p = bot[0];
             BotUnit u = NullArmy.soldier(p.getUUID());
-            if (u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null || BrainProbe.of(u).legacy("shadow.pearlEscape",io.github.noncontextual.playerecho.brain.skill.escape.SoldierPearlEscape.class) == null) return;
+            if (u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null || BrainProbe.of(u).legacy("shadow.pearlEscape",io.github.noncontextual.playerecho.brain.skill.escape.SoldierPearlEscape.class) == null) return;
             long now = ctx.getTick();
             if (cur[0] == null) {
                 // 上一回合的连招 / 进食结束了才歇（不然下一回合接着吃上一口）

@@ -29,8 +29,24 @@ public final class Arbiter {
      */
     public static final int MIN_DOWN = 3;
 
-    private static final Comparator<Intent> ORDER = (a, b) ->
-            compare(a.band(), a.subPriority(), a.owner().regOrder(), b.band(), b.subPriority(), b.owner().regOrder());
+    private static final Comparator<Intent> ORDER = (a, b) -> {
+        int lane = Integer.compare(lane(b).value, lane(a).value);
+        if (lane != 0) return lane;
+        if (a.carried != b.carried) return a.carried ? -1 : 1;
+        return compare(a.band(), a.subPriority(), a.owner().regOrder(), b.band(), b.subPriority(), b.owner().regOrder());
+    };
+
+    /**
+     * 空中负责身体的载体（续做 CARRIER）按挂载档交的捆：至少按 COMMAND 争，同档先于非载体的捆，仍让 ESCAPE 以上；载体之间照原档比。
+     * 自己显式改了档的捆（让位兜底、反射）不动。只改认领顺序，快捷栏档位、ESCAPE 标记照原档。有技能跨 tick 复用同一捆，每 tick 都要重设
+     */
+    public static void carry(Intent it, boolean on) {
+        it.carried = on && it.band() == it.owner().band() && it.band().value <= Band.COMMAND.value;
+    }
+
+    private static Band lane(Intent it) {
+        return it.carried ? Band.COMMAND : it.band();
+    }
 
     private final List<Intent> work = new ArrayList<>();
     private final List<Intent> granted = new ArrayList<>();
@@ -60,6 +76,7 @@ public final class Arbiter {
     /**
      * 快捷栏持有（design/hotbar_flicker.md §3.2）：换了格（或按 F）的技能持有快捷栏 HOTBAR_HOLD tick，期间别的技能要换格得在更高的快捷栏档
      * （hotbarRank：自保 / 逃生 &gt; 战斗 &gt; 走位 / 搭路 &gt; 常拿）；持有者某 tick 不再申请 HOTBAR 即放手。
+     * 保命换手（Intent.urgentHand：选图腾格、F、防锤主手图腾）不受持有限制，否则被同档的逃生 / 出手持有挡几 tick；其余 REFLEX（补盾、恢复原格）照原规则，免得两个反射逐 tick 翻格
      * 选格同捆按住右键（进食）的持有者一直持有到松手，期间只有 REFLEX / ESCAPE 能换格（replay_2026-11-01c §3：挨打后切锤打断金苹果，循环到死）
      */
     public static final int HOTBAR_HOLD = 6;
@@ -218,15 +235,18 @@ public final class Arbiter {
         boolean young = holdingUse && shieldAt != Long.MIN_VALUE && tick - shieldAt < SHIELD_HOLD;
         boolean keepShield = young;
         for (Intent it : work) {
+            it.denyReason = null;
             if (young && it.get(Channel.MOUSE_R) == Button.RELEASE
                     && it.band().value < Band.ESCAPE.value) {
+                it.denyReason = "shield";
                 it.owner().denied(it);
                 continue;
             }
             if (young && it.get(Channel.MOUSE_R) == Button.RELEASE && it.band().value >= Band.ESCAPE.value) keepShield = false;
             if (hotOwner != null && it.owner() != hotOwner && !it.synthetic && changesHotbar(it)
-                    && (hotUse ? it.band() != Band.REFLEX && it.band() != Band.ESCAPE : !it.posture && hotbarRank(it.band()) <= hotRank)) {
+                    && !it.urgentHand && (hotUse ? it.band() != Band.REFLEX && it.band() != Band.ESCAPE : !it.posture && hotbarRank(it.band()) <= hotRank)) {
                 hotbarHeld++;
+                it.denyReason = "hotbar";
                 it.owner().denied(it);
                 continue;
             }
@@ -259,6 +279,7 @@ public final class Arbiter {
                     relAt = tick;
                 }
             } else if (!it.synthetic) {
+                it.denyReason = !disjoint(it, taken) ? "busy" : newRaise ? "guard" : afterRelease ? "refractory" : "tap";
                 it.owner().denied(it);
             }
         }

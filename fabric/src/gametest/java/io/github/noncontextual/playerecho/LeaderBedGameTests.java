@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -42,7 +44,7 @@ public class LeaderBedGameTests {
                         world.setDayTime(16000);
                         leader.snapTo(Vec3.atBottomCenterOf(origin.south()));
                         for (int z : new int[]{-2,2}) ctx.assertTrue(GtFixtures.troop(world,
-                                Vec3.atBottomCenterOf(origin.offset(5,0,z)),0,NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn follower");
+                                Vec3.atBottomCenterOf(origin.offset(5,0,z)),0,TroopFixture.SOLDIER,leader.getUUID(),false),"spawn follower");
                     }
                     ctx.assertTrue(tick < 930,"bed scenario timed out, sleep="+sleepingTicks+" wake="+woke);
                     var units = NullArmy.units().values().stream().filter(u -> leader.getUUID().equals(u.owner)).toList();

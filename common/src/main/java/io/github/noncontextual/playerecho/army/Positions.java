@@ -2,60 +2,74 @@ package io.github.noncontextual.playerecho.army;
 
 import io.github.noncontextual.playerecho.world.WorldState;
 
-import io.github.noncontextual.playerecho.kits.FactionDefs;
+import io.github.noncontextual.playerecho.kits.KitIds;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 public final class Positions {
     private Positions() {}
 
-    public static String ref(Position p, FactionDefs.Era era) {
-        if (p.value().bot() != null) return p.value().bot();
-        var key = Position.Troop.parse(era.faction(), p.troop());
-        return period(p, era).defaultBot(key.rank());
+    /**
+     * 生在这一行的兵的出生身份（Placement）：领袖行 = leader；有账号的行（Position.aux）= 人物 / 外援；内置兵种 Bot（preset:troop:…）= 兵种（troop，进兵种池）。
+     * reserve = 生在 count − field 那一段；vanguard = 编制的第一行（行序即出兵顺序）
+     */
+    public static io.github.noncontextual.playerecho.unit.Placement placement(UUID owner, Position row, String ref,
+                                                                           io.github.noncontextual.playerecho.unit.Placement.Address address,
+                                                                           boolean solo, boolean reserve, boolean vanguard) {
+        String account = row.aux();
+        boolean troop = !row.leads() && account == null && ref != null && ref.startsWith(KitIds.PRESET + KitIds.TROOP);
+        var seat = new io.github.noncontextual.playerecho.unit.Placement.Seat(row.leads(), troop, account,
+                row.leads() ? row.value().lead().addItems() : null);
+        return io.github.noncontextual.playerecho.unit.Placement.of(ref, owner, address, solo, reserve, seat, vanguard);
     }
 
-    public static FactionDefs.Era period(Position row, FactionDefs.Era era) {
-        if (row.troop() == null) return era;
-        var faction = Position.Troop.parse(era.faction(), row.troop()).faction();
-        return faction.equals(era.faction()) ? era : FactionDefs.era(faction, null);
+    public static io.github.noncontextual.playerecho.unit.Placement placement(UUID owner, Position row, String ref,
+                                                                           io.github.noncontextual.playerecho.unit.Placement.Address address, boolean solo) {
+        return placement(owner, row, ref, address, solo, row.reserveOnly(), false);
     }
 
-    public static io.github.noncontextual.playerecho.unit.UnitRank rank(String faction, Position row) {
-        if (row.troop() == null) return null;
-        var key = Position.Troop.parse(faction, row.troop());
-        return NullArmy.Rank.byKey(key.faction(), key.rank());
+    /**
+     * 这一行是不是先头（出兵、补兵排在前面）：编制的第一行是兵种行、且后面还有别的兵种家族的兵种行（A 部分的过渡规则：
+     * 转换时把 rc.4 的 vanguard 兵种行排在了最前；C 部分按 ontology §9 改为整张表按行序出兵）
+     */
+    public static boolean vanguard(List<Position> rows, Position row) {
+        Position first = null;
+        for (var p : rows) if (!p.leads()) { first = p; break; }
+        if (first == null || !first.id().equals(row.id()) || first.aux() != null) return false;
+        String family = Squad.family(first.bot());
+        return rows.stream().anyMatch(p -> !p.leads() && p.aux() == null && !family.equals(Squad.family(p.bot())));
     }
 
-    public static boolean letters(UUID owner, Position row, FactionDefs.Era era) {
+    public static boolean letters(UUID owner, Position row) {
         var entries = Players.entries(owner);
-        var bot = entries.bot(ref(row, era));
+        var bot = entries.bot(row.bot());
         return bot != null && entries.letters(BotEntries.toPlayer(bot));
     }
 
-    public static Position effectiveRow(UUID owner, FactionDefs.Era era, Position row) {
-        var rows = effective(owner, null, 0, era, List.of(row.count(Math.max(1, row.count()))));
+    public static Position effectiveRow(UUID owner, Position row) {
+        var rows = effective(owner, null, 0, List.of(row.count(Math.max(1, row.count()))));
         return rows.isEmpty() ? row.count(0) : rows.getFirst().count(row.count());
     }
 
-    public static Position overlay(Position p, String selected, Integer count, Map<String, String> replacements) {
+    public static Position overlay(Position p, String selected, Integer count, boolean removed, String replacement) {
         if (count != null) p = p.count(count);
         if (selected != null) return p.choose(selected);
-        if (p.value().bot() != null || p.troop() == null || !replacements.containsKey(p.troop())) return p;
-        String bot = replacements.get(p.troop());
-        return bot == null ? p.count(0) : p.choose(bot);
+        if (removed) return p.count(0);
+        return replacement == null ? p : p.choose(replacement);
     }
 
-    public static List<Position> effective(UUID owner, String template, int squad, FactionDefs.Era era, List<Position> rows) {
+    public static List<Position> effective(UUID owner, String template, int squad, List<Position> rows) {
         if (owner == null || WorldState.players() == null) return rows;
-        return effective(WorldState.players().read(owner), template, squad, era, rows);
+        return effective(WorldState.players().read(owner), template, squad, rows);
     }
 
-    public static List<Position> effective(com.google.gson.JsonObject root, String template, int squad,
-                                    FactionDefs.Era era, List<Position> rows) {
+    /**
+     * 玩家的覆盖（factionOverrides）：templates.&lt;模板&gt;.squads[i].positions 按行 id 改 Bot / 人数；
+     * factions.&lt;组&gt;.replace / remove 按兵种 Bot 键改所有模板里这位的兵种行（领袖行不受影响）
+     */
+    public static List<Position> effective(com.google.gson.JsonObject root, String template, int squad, List<Position> rows) {
         if (!(root.get("factionOverrides") instanceof com.google.gson.JsonObject overrides)) return rows;
         var choices = new java.util.HashMap<String, com.google.gson.JsonObject>();
         if (template != null && overrides.get("templates") instanceof com.google.gson.JsonObject templates
@@ -73,49 +87,37 @@ public final class Positions {
             var patch = choices.get(p.id());
             String selected = patch != null && patch.get("bot") instanceof com.google.gson.JsonPrimitive b ? b.getAsString() : null;
             Integer count = patch != null && patch.has("count") ? patch.get("count").getAsBigDecimal().intValueExact() : null;
-            var replacements = new java.util.HashMap<String, String>();
-            if (p.troop() != null && overrides.get("factions") instanceof com.google.gson.JsonObject factions) {
-                var key = Position.Troop.parse(era.faction(), p.troop());
-                String faction = key.faction(), troop = key.rank();
-                if (factions.get(faction) instanceof com.google.gson.JsonObject f) {
-                    if (f.get("replace") instanceof com.google.gson.JsonObject replace && replace.has(troop))
-                        replacements.put(p.troop(), replace.get(troop).getAsString());
-                    if (f.get("remove") instanceof com.google.gson.JsonArray removed && removed.contains(new com.google.gson.JsonPrimitive(troop)))
-                        replacements.put(p.troop(), null);
+            String replacement = null;
+            boolean removed = false;
+            if (!p.leads() && overrides.get("factions") instanceof com.google.gson.JsonObject factions)
+                for (var group : factions.entrySet()) {
+                    if (!(group.getValue() instanceof com.google.gson.JsonObject f)) continue;
+                    if (replacement == null && f.get("replace") instanceof com.google.gson.JsonObject replace && replace.get(p.bot()) instanceof com.google.gson.JsonPrimitive to) replacement = to.getAsString();
+                    removed |= f.get("remove") instanceof com.google.gson.JsonArray gone && gone.contains(new com.google.gson.JsonPrimitive(p.bot()));
                 }
-            }
-            Position adjusted = overlay(p, selected, count, replacements);
+            Position adjusted = overlay(p, selected, count, removed, replacement);
             if (adjusted.count() > 0) result.add(adjusted);
         }
         return List.copyOf(result);
     }
 
     public static Position auxiliary(String ref) {
-        String id = UnitSpec.AUXILIARY_PREFIX + ref;
-        return new Position(id, new Position.Value(Position.Treatment.aux(id), ref, 1, false));
+        return Position.bot(ref, 1).rename(UnitSpec.AUXILIARY_PREFIX + ref);
     }
 
     public static Position named(String key) {
         var person = SquadPersons.byId(key);
         if (person == null) throw new IllegalArgumentException("未知账号槽：" + key);
-        return new Position(key, new Position.Value(Position.Treatment.aux(key), person.spec().bot(), 1, false));
+        return Position.bot(person.spec().bot(), 1).rename(key);
     }
 
-    static String botPath(Position p) { return "positions[" + p.id() + "].value.bot"; }
+    static String botPath(Position p) { return "positions[" + p.id() + "].bot"; }
 
-    /** 兵种行在这个时期没有默认 Bot（JamatoP 没有 Wraith）：报时期缺这个兵种 */
-    private static String troopMissing(Position p, FactionDefs.Era era) {
-        var key = Position.Troop.parse(era.faction(), p.troop());
-        var rank = NullArmy.Rank.byKey(key.faction(), key.rank());
-        return period(p, era).missing(rank == null ? key.rank() : rank.label);
-    }
-
-    public static String check(List<Position> rows, FactionDefs.Era era, UUID owner, java.util.Set<String> names) {
+    public static String check(List<Position> rows, UUID owner, java.util.Set<String> names) {
         var entries = Players.entries(owner);
         for (var p : rows) {
             if (p.count() == 0) continue;
-            String ref = ref(p, era);
-            if (ref == null) return troopMissing(p, era);
+            String ref = p.bot();
             var bot = entries.bot(ref);
             String path = botPath(p);
             if (bot == null) return path + " 无效：" + ref;

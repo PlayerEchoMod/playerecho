@@ -273,6 +273,12 @@ public final class EquipmentEscrow {
         return recovery(player).stream().filter(r -> authorized(leader, player, r)).mapToInt(r -> r.gear().items().size()).sum();
     }
 
+    /** 有旧装备可由 leader 回收的在线角色名 */
+    public static List<String> reclaimable(ServerPlayer leader) {
+        if (leader == null) return List.of();
+        return leader.level().getServer().getPlayerList().getPlayers().stream().filter(p -> recoveryCount(leader, p) > 0).map(p -> p.getName().getString()).toList();
+    }
+
     /** Inventory and recovery storage change in the same player's native snapshot. */
     public static String reclaim(ServerPlayer leader, ServerPlayer player) {
         var eligible = recovery(player).stream().filter(r -> authorized(leader, player, r)).toList();

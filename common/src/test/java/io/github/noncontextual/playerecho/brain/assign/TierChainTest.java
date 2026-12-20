@@ -358,11 +358,11 @@ class TierChainTest {
     /** AC-PARAM-4⑥：假阵营下限 2 时 maxTier 1 的键恒为 1（技能上限优先）、其余 ≥ 2，加载成功并提示 */
     @Test
     void floorAboveMaxTakesMax() throws Exception {
-        ContentRegistry reg = PatchedRegistry.load("factions/null.json", o -> o.addProperty("floor", 2));
+        ContentRegistry reg = PatchedRegistry.load("layers/null.json", o -> o.addProperty("floor", 2));
         ContentRegistry withPlain = PatchedRegistry.load(ContentRegistry.DEFAULTS, o -> o.getAsJsonArray("tierKeys").add("plainHit"));
         assertTrue(withPlain.warnings.stream().noneMatch(w -> w.contains("plainHit")), "floor 1 <= max 1: no warning");
         ContentRegistry both = PatchedRegistry.load(Map.of(ContentRegistry.DEFAULTS, o -> o.getAsJsonArray("tierKeys").add("plainHit"),
-                "factions/null.json", o -> o.addProperty("floor", 2)));
+                "layers/null.json", o -> o.addProperty("floor", 2)));
         assertTrue(both.warnings.stream().anyMatch(w -> w.contains("plainHit") && w.contains("above max")), both.warnings.toString());
         for (long seed = 0; seed < 500; seed++) {
             HabitDraw.Result r = unit(both, "soldier", seed);
@@ -376,19 +376,19 @@ class TierChainTest {
     /** AC-PARAM-1⑤：某个继承组合在区间内没有概率质量（阵营 add −5）→ 加载失败、报文件与键 */
     @Test
     void noMassInIntervalFailsLoad() {
-        var ex = assertThrows(ContentRegistry.ContentException.class, () -> PatchedRegistry.load("factions/null.json", o -> {
+        var ex = assertThrows(ContentRegistry.ContentException.class, () -> PatchedRegistry.load("layers/null.json", o -> {
             JsonObject t = new JsonObject(), a = new JsonObject();
             a.addProperty("add", -5);
             t.add("hitSelect", a);
             o.add("tier", t);
         }));
-        assertTrue(ex.errors.stream().anyMatch(e -> e.contains("factions/null.json") && e.contains("hitSelect")), ex.errors.toString());
+        assertTrue(ex.errors.stream().anyMatch(e -> e.contains("layers/null.json") && e.contains("hitSelect")), ex.errors.toString());
     }
 
     /** AC-ARMY-2③（改写稿）：下限 0 的阵营不重抽（除 assignMin 1 的 aim / reaction），档 0 照常出现 */
     @Test
     void floorZeroFactionKeepsZeros() throws Exception {
-        ContentRegistry reg = PatchedRegistry.load("factions/null.json", o -> o.addProperty("floor", 0));
+        ContentRegistry reg = PatchedRegistry.load("layers/null.json", o -> o.addProperty("floor", 0));
         int zeros = 0;
         for (long seed = 0; seed < 500; seed++) {
             HabitDraw.Result r = unit(reg, "soldier", seed);

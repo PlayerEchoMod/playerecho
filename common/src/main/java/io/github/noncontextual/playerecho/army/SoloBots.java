@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.army;
 
 
+import io.github.noncontextual.playerecho.brain.mt.WorldScope;
+import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.platform.CommandResult;
@@ -8,6 +10,7 @@ import io.github.noncontextual.playerecho.platform.Hooks;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.world.SkinBundle;
 import io.github.noncontextual.playerecho.world.SkinCards;
+import io.github.noncontextual.playerecho.world.SkinLibrary;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,10 +29,12 @@ import java.util.Map;
 public final class SoloBots {
     private SoloBots() {}
 
-    public static final int MAX_BATCH = 64, MIN_NAME = 3, PRUNE_EVERY = 20, MIN_TIER = Proficiencies.MIN_LEVEL, MAX_TIER = Proficiencies.MAX_LEVEL;
-    public static final String DEFAULT_KIT = "null:soldier", DEFAULT = "default", VANILLA = "vanilla", ACCOUNT = "account";
+    public static final int MAX_BATCH = 64, MIN_NAME = 3, PRUNE_EVERY = 20, TEST_TIER = 0, MAX_WINS = 10, MIN_TIER = Proficiencies.MIN_LEVEL, MAX_TIER = Proficiencies.MAX_LEVEL;
+    public static final String DEFAULT_KIT = "troop:null_soldier.spoke", DEFAULT = "default", VANILLA = "vanilla", ACCOUNT = "account";
+    /** 不写 player 时打法、熟练度的缺省（ontology §8 第 1 步）：只叠 defaults.json 的中性打法、等级 1 无修正；装备仍取 Players.DEFAULT_BOT 的 */
+    public static final String NEUTRAL_STYLE = "preset:neutral", NEUTRAL_PROFICIENCY = "preset:neutral";
     /** 与 bot 下的固定词撞名的名字不收（Brigadier 先走字面节点） */
-    public static final List<String> RESERVED = List.of("list", "batch", "all");
+    public static final List<String> RESERVED = List.of("list", "batch", "squad", "all", "copy", "new", "rename", "delete", "set");
     private static final String SQUAD = "1";
 
     public record Options(Vec3 at, String skin, String kit, String style, String player, String proficiency, int tier, String tag, String team, boolean ffa) {
@@ -61,7 +66,11 @@ public final class SoloBots {
 
     /** 这名玩家是不是独立 Bot */
     public static boolean is(ServerPlayer p) {
-        BotUnit u = p == null ? null : NullArmy.unitOf(p);
+        return is(p == null ? null : NullArmy.unitOf(p));
+    }
+
+    /** 独立 Bot = 生成在自己的单人军队里（spawnSolo，Placement.single 不是 standalone） */
+    public static boolean is(BotUnit u) {
         return u != null && !u.standalone() && FactionDefs.soloArmy(LeaderArmy.ofUnit(u).faction);
     }
 
@@ -75,15 +84,17 @@ public final class SoloBots {
     public static String nameProblem(MinecraftServer server, String name) {
         if (name.length() < MIN_NAME || !io.github.noncontextual.playerecho.kits.PlayerNames.encodable(name)) return "名字要 3–16 个字母、数字或下划线：" + name;
         if (RESERVED.contains(name.toLowerCase(Locale.ROOT))) return "这个词是命令保留字：" + name;
-        if (server.getPlayerList().getPlayerByName(name) != null || NullArmy.nameTaken(server, name)) return name + " 已在场或待上线";
+        if (server.getPlayerList().getPlayerByName(name) != null || BotSpawning.nameTaken(server, name)) return name + " 已在场或待上线";
         return null;
     }
 
     // ---------------- 生成 ----------------
 
 
-    /** 指定的皮肤：vanilla = 原版默认皮肤（客户端按 UUID 从原版几种里挑），account = 这名兵名字对应的正版账号皮（Players.born 按名字取），null / wraith = 兵种皮肤，人物名 = 那人的皮肤；认不得返回 null */
+    /** 指定的皮肤：vanilla = 原版默认皮肤（客户端按 UUID 从原版几种里挑），account = 这名兵名字对应的正版账号皮（Players.born 按名字取），null / wraith = 兵种皮肤，人物名 = 那人的皮肤，library:<名> = 皮肤库里的 PNG；认不得返回 null */
     public static SkinCards.Look skin(String skin) {
+        String library = SkinLibrary.name(skin);
+        if (library != null) return SkinLibrary.png(SkinLibrary.dir(), library) == null ? null : new SkinCards.Look(skin, null, null);
         if (skin.equalsIgnoreCase(VANILLA) || skin.equalsIgnoreCase(ACCOUNT)) return SkinCards.Look.NONE;
         SkinCards.Skin table = SkinCards.get().skin(skin.toLowerCase(Locale.ROOT));
         if (table != null) return new SkinCards.Look(table.id(), null, null);
@@ -91,11 +102,30 @@ public final class SoloBots {
         return e == null ? null : new SkinCards.Look(null, e.name(), null);
     }
 
+    /** /pecho skin export 的结果：json = 可直接存成数据包 skins/&lt;名&gt;.json 的整份文件；拿不到签名时 json 为 null、problem 说原因 */
+    public record Export(String json, String problem) {}
+
+    public static Export export(java.util.UUID owner, String ref) {
+        SkinCards.Look look = ref == null ? null : Players.skin(owner, ref);
+        if (look == null) return new Export(null, "没有这个皮肤：" + ref);
+        var textures = SkinCards.get().textures(look);
+        if (textures != null) {
+            String name = ref.replaceFirst("^(" + PresetCatalog.PRESET + "|" + SkinLibrary.REF + ")", "");
+            return new Export(io.github.noncontextual.playerecho.world.SignedSkins.entry(name.substring(0, Math.min(50, name.length())), textures).toString(), null);
+        }
+        if (SkinLibrary.name(look.skin()) == null && io.github.noncontextual.playerecho.world.SignedSkins.ref(look.skin()) == null)
+            return new Export(null, "这个皮肤没有签名（原版默认皮，或只在装了本模组的客户端可见）");
+        return new Export(null, io.github.noncontextual.playerecho.world.SignedSkins.get().autoSign()
+                ? "这张 PNG 还没签好：已排队上传 mineskin.org（每张间隔约 7 秒），稍后再导出"
+                : "这张 PNG 没有签名：config/playerecho/signed_skins.json 的 autoSign 是 false");
+    }
+
     /** 补全用：可写的皮肤 */
     public static List<String> skins() {
         List<String> out = new ArrayList<>(List.of(DEFAULT, VANILLA));
         for (SkinCards.Skin s : SkinCards.get().skins()) out.add(s.id());
         for (SkinBundle.Entry e : SkinBundle.get().entries()) out.add(e.name());
+        for (SkinLibrary.Png p : SkinLibrary.listed(SkinLibrary.dir())) if (p.problem() == null) out.add(p.ref());
         return out;
     }
 
@@ -129,9 +159,11 @@ public final class SoloBots {
         net.minecraft.world.scores.PlayerTeam team = effective.team() == null ? null : server.getScoreboard().getPlayerTeam(effective.team());
         if (effective.team() != null && team == null) return "没有这个队伍：" + effective.team() + "（先用原版 /team add 建）";
         if (!src.getLevel().isInWorldBounds(net.minecraft.core.BlockPos.containing(effective.at()))) return "位置超出世界范围";
-        if (NullArmy.regularRoom() == 0)
+        if (BotSpawning.regularRoom() == 0)
             return "已达在场上限 " + io.github.noncontextual.playerecho.unit.UnitCap.get() + "（config unitcap）";
-        Players.Player player = BotSelection.select(owner, effective, name, ref);
+        Players.Player chosen = BotSelection.select(owner, effective, name, ref);
+        Players.Player player = o.player() != null ? chosen : chosen.select(ref, null, null, null, effective.style() == null ? NEUTRAL_STYLE : null,
+                effective.proficiency() == null ? NEUTRAL_PROFICIENCY : null, chosen.tier());
         String unknown = EntryStore.entries(src).problem(player);
         if (unknown != null) return unknown;
         if (onlineLookup != null) {
@@ -139,7 +171,7 @@ public final class SoloBots {
             if (cached == null) {
                 final String targetSkin = onlineLookup;
                 io.github.noncontextual.playerecho.world.OnlineSkins.fetchAsync(server, targetSkin).whenComplete((tex, err) -> server.execute(() -> {
-                    if (nameProblem(server, name) != null || NullArmy.regularRoom() == 0) return;
+                    if (nameProblem(server, name) != null || BotSpawning.regularRoom() == 0) return;
                     if (tex != null && tex.isPresent()) io.github.noncontextual.playerecho.world.OnlineSkins.attachPending(name, tex.get());
                     finishSpawn(src, name, effective, player, team);
                 }));
@@ -153,15 +185,17 @@ public final class SoloBots {
     private static String finishSpawn(CommandSourceStack src, String name, Options o, Players.Player player, net.minecraft.world.scores.PlayerTeam team) {
         LeaderArmy army = LeaderArmy.solo(name);
         army.ffa = o.ffa();
-        if (!NullArmy.spawnSolo(src, src.getLevel(), o.at(), src.getRotation().y, player, army)) {
+        if (!BotSpawning.spawnSolo(src, src.getLevel(), o.at(), src.getRotation().y, player, army)) {
             io.github.noncontextual.playerecho.world.OnlineSkins.takePending(name);
             LeaderArmy.dropSolo(name);
             return "";
         }
         Vec3 at = o.at();
-        CommandResult r = order(src, name, "order", "free", num(at.x), num(at.y), num(at.z));
+        MinecraftServer server = src.getServer();
+        army.order(server, List.of(army.squads[1]), new UnitOrders.Order("free",
+                new UnitOrders.Pt(WorldScope.id(src.getLevel()), at.x, at.y, at.z, src.getRotation().y), null, 0), server.getTickCount());
         WAITING.put(name.toLowerCase(Locale.ROOT), new Waiting(o.tag(), team, army));
-        return r.ok() ? null : r.text();
+        return null;
     }
 
     /** 批量：prefix1 … prefixN 围成一圈；先查完全部名字与上限，一个不行就一个都不生成 */
@@ -173,7 +207,7 @@ public final class SoloBots {
             if (bad != null) problems.add(bad);
             names.add(name);
         }
-        if (n > NullArmy.regularRoom())
+        if (n > BotSpawning.regularRoom())
             problems.add("超过在场上限 " + io.github.noncontextual.playerecho.unit.UnitCap.get() + "（config unitcap）");
         return names;
     }
@@ -189,7 +223,7 @@ public final class SoloBots {
         int now = server.getTickCount();
         WAITING.entrySet().removeIf(e -> {
             Waiting w = e.getValue();
-            if (NullArmy.armyOf(e.getKey()) != w.army()) return true;
+            if (StagedBots.armyOf(e.getKey()) != w.army()) return true;
             ServerPlayer p = BotProfiles.online(server, e.getKey());
             BotUnit u = p == null ? null : NullArmy.unitOf(p);
             if (u == null || LeaderArmy.ofUnit(u) != w.army()) return false;
@@ -202,7 +236,7 @@ public final class SoloBots {
         for (LeaderArmy a : List.copyOf(LeaderArmy.all())) {
             if (!FactionDefs.soloArmy(a.faction)) continue;
             String bot = a.faction.substring(FactionDefs.soloArmyId("").length());
-            if (!WAITING.containsKey(bot) && NullArmy.armyOf(bot) != a) LeaderArmy.dropSolo(bot);
+            if (!WAITING.containsKey(bot) && StagedBots.armyOf(bot) != a) LeaderArmy.dropSolo(bot);
         }
     }
 
@@ -217,7 +251,7 @@ public final class SoloBots {
     /** 送走一名，连同它的军队 */
     public static void kill(MinecraftServer server, String bot) {
         WAITING.remove(bot.toLowerCase(Locale.ROOT));
-        NullArmy.sendOff(server, bot);
+        Dismissal.sendOff(server, bot);
         LeaderArmy.dropSolo(bot);
     }
 
@@ -231,7 +265,7 @@ public final class SoloBots {
         return null;
     }
 
-    /** 换装：只换背包与末影箱（不发信物、不动军队） */
+    /** 换装：只换背包与末影箱（不发信物、不动军队）。kit = KitRefs.resolve 解析好的 id，不再套旧键别名（数据包 law:grunt 不能被当成内置旧键） */
     public static String kit(CommandSourceStack src, ServerPlayer bot, String kit) {
         MinecraftServer server = bot.level().getServer();
         var selected = Kits.spawnKit(server, kit, src.getPlayer() == null ? null : src.getPlayer().getUUID());
@@ -239,7 +273,4 @@ public final class SoloBots {
         return ArmyKits.claim(bot, selected);
     }
 
-    private static String num(double v) {
-        return String.format(Locale.ROOT, "%.2f", v);
-    }
 }

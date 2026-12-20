@@ -1,9 +1,8 @@
 package io.github.noncontextual.playerecho.deploy;
 
+import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.unit.UnitCap;
-import io.github.noncontextual.playerecho.unit.UnitRank;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.weapons.TntPlan;
 import io.github.noncontextual.playerecho.weapons.WitherCannonPattern;
 import io.github.noncontextual.playerecho.world.TargetKind;
@@ -188,11 +187,20 @@ public final class StrikeSettings {
         return positions.stream().filter(p -> p.id().equals(id)).mapToInt(Position::count).sum();
     }
 
-    public int count(UnitRank rank) {
-        return Position.total(positions, rank.key);
+    /** 一种兵的生成数量（面板「士兵 ×N」）：按 Bot 家族数，换过领袖时旧 Bot 的行也算这一种 */
+    public int count(String bot) {
+        String family = io.github.noncontextual.playerecho.kits.KitIds.botFamily(bot);
+        return positions.stream().filter(p -> !p.leads() && family.equals(io.github.noncontextual.playerecho.kits.KitIds.botFamily(p.bot())))
+                .mapToInt(Position::field).sum();
     }
 
-    public void setCount(UnitRank rank, int n) { adjust(Position.editRow(positions, Position.troop(rank.key, 0)), n); }
+    /** 改这一种兵的数量：已有这个家族的行就改那一行，否则按 bot 新开一行 */
+    public void setCount(String bot, int n) {
+        String family = io.github.noncontextual.playerecho.kits.KitIds.botFamily(bot);
+        var row = positions.stream().filter(p -> !p.leads() && family.equals(io.github.noncontextual.playerecho.kits.KitIds.botFamily(p.bot()))).findFirst()
+                .orElseGet(() -> Position.editRow(positions, Position.bot(bot, 0)));
+        adjust(row, n);
+    }
 
     public void adjust(Position row, int n) {
         var current = positions.stream().filter(p -> p.id().equals(row.id())).findFirst().orElse(row);
@@ -218,7 +226,8 @@ public final class StrikeSettings {
 
     public java.util.List<String> cards() {
         var out = new java.util.ArrayList<String>();
-        for (var p : positions) if (p.value().treatment() == null) out.add(p.id());
+        // Dev 段没有兵种表：从目录加进来的兵种 Bot 也是一张卡（数量为零的兵种行是兵种表留下的空行，不算）
+        for (var p : positions) if (p.aux() == null && !p.leads() && (p.count() > 0 || !p.bot().startsWith("preset:troop:"))) out.add(p.id());
         for (String id : botTemplates) out.add(TEMPLATE_PREFIX + id);
         return out;
     }
@@ -279,11 +288,12 @@ public final class StrikeSettings {
         return c;
     }
 
-    public static FactionDefs.Feature transportFeature(Transport transport) {
+    /** 这种投送用的是哪项能力（ontology §5） */
+    public static String transportAbility(Transport transport) {
         return switch (transport) {
-            case GATE -> FactionDefs.Feature.NETHER_GATE;
-            case PEARL -> FactionDefs.Feature.PEARL_ORBITAL;
-            case STEALTH -> FactionDefs.Feature.HORN;
+            case GATE -> Abilities.NETHER_GATE;
+            case PEARL -> Abilities.PEARL_ORBITAL;
+            case STEALTH -> Abilities.HORN;
         };
     }
 }

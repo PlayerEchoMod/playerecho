@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.input.InventoryInput;
@@ -132,7 +135,7 @@ public class BreachSwapGameTests {
             if (saved == null) root.remove(KitStore.KEY);
             else root.add(KitStore.KEY, saved.deepCopy());
         };
-        String kit = "null:wraith";
+        String kit = "troop:null_wraith.spoke";
         String[] name = {null};
         int[] phase = {0}, began = {0}, arm = {0}, stable = {0};
         Husk[] target = {null};
@@ -147,8 +150,8 @@ public class BreachSwapGameTests {
                     if (tick < 3) return false;
                     KitStore.removeOverride(root, kit);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(10.5, 1, 12.5)), -90,
-                            NullArmy.Rank.WRAITH, leader.getUUID(), false, 4), "spawn wraith");
-                    name[0] = NullArmy.lastSpawned;
+                            TroopFixture.WRAITH, leader.getUUID(), false, 4), "spawn wraith");
+                    name[0] = BotSpawning.lastSpawned;
                     phase[0] = 1;
                     return false;
                 }

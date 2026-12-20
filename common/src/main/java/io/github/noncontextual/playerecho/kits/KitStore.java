@@ -21,16 +21,13 @@ public final class KitStore {
     public static final String KEY = "kitOverrides";
     public static final String ERA_PREFERENCES = "kitEraPreferences";
     public static final String ITEMS = "items", ENDER = "ender";
-    /** 默认 kit 里加的末影箱个数 */
-    static final int ENDER_CHESTS = 16;
 
     private KitStore() {}
 
     public static String preferredEra(JsonObject root, UUID player, String family) {
         if (!(root.get(ERA_PREFERENCES) instanceof JsonObject all)
-                || !(all.get(player.toString()) instanceof JsonObject choices)
-                || !(choices.get(family) instanceof JsonPrimitive era) || !era.isString()) return null;
-        return era.getAsString();
+                || !(all.get(player.toString()) instanceof JsonObject choices)) return null;
+        return choices.get(family) instanceof JsonPrimitive era && era.isString() ? era.getAsString() : null;
     }
 
     public static void putPreferredEra(JsonObject root, UUID player, String family, String era) {
@@ -97,10 +94,11 @@ public final class KitStore {
         return true;
     }
 
+    /** 按现行 id 找 */
     private static JsonObject entry(JsonObject root, String id) {
         if (!root.has(KEY) || !root.get(KEY).isJsonObject()) return null;
         JsonObject all = root.getAsJsonObject(KEY);
-        return all.has(id) && all.get(id).isJsonObject() ? all.getAsJsonObject(id) : null;
+        return all.get(id) instanceof JsonObject o ? o : null;
     }
 
     /** 保留未知元数据；条目完全为空才移除，最后一个条目删掉后不留空对象。 */
@@ -110,7 +108,8 @@ public final class KitStore {
             root.add(KEY, new JsonObject());
         }
         JsonObject all = root.getAsJsonObject(KEY);
-        JsonObject o = all.has(id) && all.get(id).isJsonObject() ? all.getAsJsonObject(id) : new JsonObject();
+        JsonObject saved = entry(root, id);
+        JsonObject o = saved != null ? saved : new JsonObject();
         putSection(o, field, items);
         if (o.size() > 0) all.add(id, o);
         else all.remove(id);

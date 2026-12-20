@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
@@ -54,7 +56,7 @@ public class W4TWindUpGameTests {
                     LeaderArmy.nul().terrain = false;
                     leader.snapTo(ctx.absoluteVec(new Vec3(START.x + SPAN, START.y + dy, START.z)));
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(START), -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn commander");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn commander");
                     phase = 1;
                     return false;
                 }

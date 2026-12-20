@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.brain.core.GlobalRng;
@@ -78,7 +80,7 @@ public class FollowDownGameTests {
                 if (!m.onGround()) return;
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted("ac_follow_down".hashCode()))));
                 for (int k = 0; k < n; k++)
-                    spawn(ctx, new Vec3(cx - 2.5 + (k % 5) * 1.5, H + 1, cz - 2.5 + (k / 5) * 1.5), 90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(cx - 2.5 + (k % 5) * 1.5, H + 1, cz - 2.5 + (k / 5) * 1.5), 90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }

@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.unit.SupplyJobs;
@@ -47,13 +50,13 @@ public class SupplyRestartGameTests {
             if(stage[0]==-1) {
                 var chunk=leader.chunkPosition();
                 if(world.getChunkSource().getChunkNow(chunk.x,chunk.z)==null)return;
-                NullStrike.settings(leader).clearGeneration();NullStrike.settings(leader).setCount(NullArmy.Rank.SOLDIER, 1);LeaderArmy.nul().idlefill=false;TerrainFixture.enabled=true;LeaderArmy.nul().terrain=true;
+                NullStrike.settings(leader).clearGeneration();NullStrike.settings(leader).setCount(TroopFixture.SOLDIER.bot, 1);LeaderArmy.nul().idlefill=false;TerrainFixture.enabled=true;LeaderArmy.nul().terrain=true;
                 String result=GenerationDraft.stage(leader);
                 ctx.assertTrue(result.startsWith("已生成 1 名"),"prepare actual original soldier: "+result);stage[0]=1;return;
             }
             var row=NullArmy.units().entrySet().stream().filter(e->leader.getUUID().equals(e.getValue().owner)).findFirst().orElse(null);if(row==null)return;
             var unit=row.getValue();var actor=server.getPlayerList().getPlayer(unit.id);if(actor==null)return;
-            if(stage[0]==1) {ctx.assertTrue(NullArmy.release(server,row.getKey(),world,new Vec3(68.5,81,68.5),0,null),"actual deployment before autonomous placement");SupplyRecoveryGameTests.seed(actor);stage[0]=2;return;}
+            if(stage[0]==1) {ctx.assertTrue(BotSpawning.release(server,row.getKey(),world,new Vec3(68.5,81,68.5),0,null),"actual deployment before autonomous placement");SupplyRecoveryGameTests.seed(actor);stage[0]=2;return;}
             var task=SupplyRecoveryGameTests.active(actor,unit);
             if(task==null||BrainProbe.of(unit).legacy("shadow.restock.phase()",Integer.class)<5||!(world.getBlockEntity(task.site()) instanceof ShulkerBoxBlockEntity box)||!SupplyJobs.matches(box,task))return;
             ctx.assertTrue(actor.getInventory().countItem(Items.BLUE_SHULKER_BOX)==0&&actor.getInventory().countItem(Items.WIND_CHARGE)==0,"save while the only original box is really in the world, before transfer");
@@ -82,7 +85,7 @@ public class SupplyRestartGameTests {
                 ctx.assertTrue(unit==null,"completed task must not silently recreate a role on another join");
             } else {
                 if(unit==null)return;
-                ctx.assertTrue(unit.incarnation.equals(fixture.get("life").getAsString())&&unit.rank==NullArmy.Rank.SOLDIER,"natural rejoin restores exactly the original life and role without Pending generation");
+                ctx.assertTrue(unit.incarnation.equals(fixture.get("life").getAsString())&&TroopFixture.of(unit)==TroopFixture.SOLDIER,"natural rejoin restores exactly the original life and role without Pending generation");
                 ctx.assertTrue(unit.habits.profile().habitTree().equals(fixture.get("habits")),"original skill and habit draw must not be rerolled");sawSameLife[0]=true;
                 if(!SupplyRecoveryGameTests.finished(ctx,actor,unit,site))return;
             }

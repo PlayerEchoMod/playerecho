@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -71,9 +74,9 @@ public class RoofLaunchGameTests {
                     var oldRandom=GlobalRng.get();GlobalRng.set(Rng.seeded(birthSeed));
                     try {
                         ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new net.minecraft.world.phys.Vec3(20.5,1,40.5)),-90,
-                                NullArmy.Rank.COMMANDER,leader.getUUID(),false),"spawn real ordinary commander beneath actual roof");
+                                TroopFixture.COMMANDER,leader.getUUID(),false),"spawn real ordinary commander beneath actual roof");
                     } finally {GlobalRng.set(oldRandom);}
-                    name[0]=NullArmy.lastSpawned;
+                    name[0]=BotSpawning.lastSpawned;
                     ctx.assertTrue(predicted.equalsIgnoreCase(name[0]),"fixed replay must draw the predicted commander");
                     phase[0]=1;return false;
                 }

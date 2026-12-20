@@ -1,0 +1,15 @@
+bots 行	2
+kitOverrides	4
+kitRandom	2
+styles 行	1
+位置行	1
+兵种替换	1
+兵种移除	2
+模板覆盖	1
+自建召唤模板	1
+unresolved	kitOverrides.null:soldier：与现行键 troop:null_soldier.spoke 重复，保留现行键那份
+unresolved	factionTemplates.00000000-0000-4000-8000-000000000030.squads[0].lead.skills：antiMaceGate：门技能归军队文件 gateSkills，自建模板不再带
+unresolved	factionTemplates.00000000-0000-4000-8000-000000000030.squads[0].lead.skills：gate.raid：门技能归军队文件 gateSkills，自建模板不再带
+unresolved	factionTemplates.00000000-0000-4000-8000-000000000030.squads[0].lead.skills：gate.reinforce：门技能归军队文件 gateSkills，自建模板不再带
+unresolved	factionTemplates.00000000-0000-4000-8000-000000000030.squads[0].lead.skills：gate.popWave：门技能归军队文件 gateSkills，自建模板不再带
+unresolved	factionOverrides.templates.spokeishere.squads[0]：预备行 r1 已并入 m1，换 Bot 只能整行换：{"id":"r1","value":{"bot":"preset:troop:null_commander.spoke","count":3}}

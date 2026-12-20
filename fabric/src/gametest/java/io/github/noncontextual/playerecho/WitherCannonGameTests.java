@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.PanelFlow;
@@ -43,8 +45,8 @@ public class WitherCannonGameTests {
 
     /**
      * boss1130 凋零炮 / TNT 矿车错开（docs/waves/BOSS1130.md「自动炮击」）。11-30 起凋零炮走 AutoSkills.suppress（统一能力引擎），
-     * TNT 矿车仍走 BossSummons.fireRecipe：炮放完写 driver.lastHeavy，矿车在 HEAVY_GAP 内不准备；TNT 门批次挂着时 driver.heavyBusy 为真，炮不放。
-     * heavyBusy 按 BossSummons.tickLeaderSkills 的接法挂 tntBusy；目标「够不着」按配方 unreachable 直接写进 driver，不等墙钟
+     * TNT 矿车仍走 HandRecipes.fireRecipe：炮放完写 driver.lastHeavy，矿车在 HEAVY_GAP 内不准备；TNT 门批次挂着时 driver.heavyBusy 为真，炮不放。
+     * heavyBusy 按 LeaderSkillDriver.tickLeaderSkills 的接法挂 tntBusy；目标「够不着」按配方 unreachable 直接写进 driver，不等墙钟
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_boss1130_artillery", structure = "fakesoldiers-gametest:arena_escape", maxTicks = 540)
     public void automaticArtilleryWaitsForTheOtherRecipe(GameTestHelper ctx) {
@@ -52,8 +54,8 @@ public class WitherCannonGameTests {
         var server = world.getServer();
         var spec = BossSummons.spec("spokeishere");
         var army = LeaderArmy.nul();
-        String era = army.era().id();
-        army.changeEra(server, spec.era());
+        String era = army.preset().id();
+        army.changePreset(server, spec.preset());
         Vec3 origin = ctx.absoluteVec(new Vec3(C + 0.5, 1, C + 0.5));
         var leader = GtBots.spawn(server, "gt_boss30_cannon", origin, 0, 0, world.dimension().identifier());
         var enemy = GtBots.spawn(server, "gt_boss30_target", origin.add(32, 0, 0), 0, 0, world.dimension().identifier());
@@ -70,16 +72,16 @@ public class WitherCannonGameTests {
             ctor.setAccessible(true);
             instance = (BossSummons.Instance) ctor.newInstance(spec, army, world, leader.blockPosition(), null, null, 0f, era, enemy.getUUID(), null, null,
                     server.getTickCount() - 200);
-            fire = BossSummons.class.getDeclaredMethod("fireRecipe", MinecraftServer.class, type, ServerPlayer.class,
+            fire = Class.forName("io.github.noncontextual.playerecho.boss.HandRecipes").getDeclaredMethod("fireRecipe", MinecraftServer.class, type, ServerPlayer.class,
                     ServerPlayer.class, String.class, int.class);
             fire.setAccessible(true);
-            busy = BossSummons.class.getDeclaredMethod("tntBusy", type, ServerPlayer.class);
+            busy = Class.forName("io.github.noncontextual.playerecho.boss.HandRecipes").getDeclaredMethod("tntBusy", type, ServerPlayer.class);
             busy.setAccessible(true);
-            var rows = BossSummons.class.getDeclaredMethod("abilityRows", type);
+            var rows = Class.forName("io.github.noncontextual.playerecho.boss.LeaderSkillDriver").getDeclaredMethod("abilityRows", type);
             rows.setAccessible(true);
             for (Object row : (java.util.List<?>) rows.invoke(null, instance))
                 if (AutoSkills.SUPPRESS.equals(((JamatoBoss.Recipe) row).ability())) cannon = (JamatoBoss.Recipe) row;
-            var gap = BossSummons.class.getDeclaredField("HEAVY_GAP");
+            var gap = Class.forName("io.github.noncontextual.playerecho.boss.HandRecipes").getDeclaredField("HEAVY_GAP");
             gap.setAccessible(true);
             heavyGap = gap.getInt(null);
             var ctxType = Class.forName(AutoSkills.class.getName() + "$Ctx");
@@ -171,7 +173,7 @@ public class WitherCannonGameTests {
             ctx.assertTrue(!automaticCannon.getAsBoolean() && WitherCannon.last == volley[0],
                     "a pending TNT gate batch defers another cannon launch");
             batch.job.abort();
-            army.changeEra(server, era);
+            army.changePreset(server, era);
             GtBots.kill(server, leader.getName().getString());
             GtBots.kill(server, enemy.getName().getString());
             ctx.succeed();
@@ -339,7 +341,7 @@ public class WitherCannonGameTests {
                     plain[0] = GtBots.spawn(server, "gt_cannon_plain", ctx.absoluteVec(new Vec3(C + 0.5, TOP + 1, C + 20.5)), 0, 0, ctx.getLevel().dimension().identifier());
                     ctx.assertTrue(GtFixtures.fighter(ctx.getLevel(), ctx.absoluteVec(new Vec3(C - 20.5, TOP + 1, C + 0.5)),
                             fighter, player.getUUID(), false), "fighter queued");
-                    String ref = "preset:person:LettuceK";
+                    String ref = "preset:person:LettuceK.law_leader";
                     var selected = GtBot.select(player.getUUID(), ref, null, null, null, null, 2);
                     ctx.assertTrue(server.getPlayerList().getPlayerByName(named) == null
                             && selected.member(ctx.getLevel(), ctx.absoluteVec(new Vec3(C + 20.5, TOP + 1, C + 0.5)),
@@ -354,9 +356,9 @@ public class WitherCannonGameTests {
                     return false;
                 }
                 var member = NullArmy.unitOf(n);
-                ctx.assertTrue(member != null && !member.standalone() && "preset:person:LettuceK".equals(member.spec.bot())
-                        && member.spec.placement().treatment() == null && member.rank == NullArmy.Rank.COMMANDER,
-                        "the selected named Bot is a member without leader treatment");
+                ctx.assertTrue(member != null && !member.standalone() && "preset:person:LettuceK.law_leader".equals(member.spec.bot())
+                        && !member.spec.placement().leader() && TroopFixture.of(member) == null,
+                        "the selected named Bot is a plain member, not the leader and not a troop: " + member.spec);
                 var all = io.github.noncontextual.playerecho.ui.CannonTargets.list(server, java.util.List.of(), NullArmy.soldiers());
                 java.util.Map<String, io.github.noncontextual.playerecho.ui.CannonTargets.Group> groups = new java.util.HashMap<>();
                 for (var t : all) groups.put(t.body().getName().getString(), t.group());
@@ -470,7 +472,7 @@ public class WitherCannonGameTests {
         return LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(player), LeaderDispatcher.Action.of("null", "faction", all));
     }
 
-    /** 生成数 = 设置数；全在中心上方、出发高度 = 中心 + 32（多轮另加层高） */
+    /** 生成数 = 设置数；全在中心上方、出发高度 = 中心 + 32 再随机抬 0–12（多轮另加层高） */
     private static void checkSpawns(GameTestHelper ctx, WitherCannon.Volley v, WitherCannonPattern.Pattern pattern) {
         ctx.assertTrue(v != null && v.pattern == pattern, "volley recorded");
         ctx.assertTrue(v.spawned == pattern.defaultCount && v.spawns.size() == pattern.defaultCount, pattern + " spawned " + v.spawned + " of " + pattern.defaultCount);
@@ -478,10 +480,8 @@ public class WitherCannonGameTests {
         ctx.assertTrue(v.centre.y == centreY && v.baseY == centreY + WitherCannon.DROP_HEIGHT, "base " + v.baseY + " = centre " + centreY + " + 32");
         Set<Double> heights = new java.util.HashSet<>();
         for (Vec3 s : v.spawns) heights.add(s.y - v.baseY);
-        Set<Double> want = new java.util.HashSet<>();
-        if (pattern == WitherCannonPattern.Pattern.MULTIROUND) for (int l : WitherCannonPattern.MULTI_LAYERS) want.add((double) l);
-        else want.add(0.0);
-        ctx.assertTrue(heights.equals(want), pattern + " start heights " + heights + " (no random offset)");
+        double top = 12 + (pattern == WitherCannonPattern.Pattern.MULTIROUND ? WitherCannonPattern.MULTI_LAYERS[WitherCannonPattern.MULTI_LAYERS.length - 1] : 0);
+        ctx.assertTrue(heights.size() > 100 && heights.stream().allMatch(h -> h >= 0 && h <= top), pattern + " start heights scattered within 0-" + top);
         long distinct = v.spawns.stream().map(s -> Math.round(s.x * 100) + "," + Math.round(s.y * 100) + "," + Math.round(s.z * 100)).distinct().count();
         ctx.assertTrue(distinct == v.spawns.size(), "every warhead at its own point");
     }

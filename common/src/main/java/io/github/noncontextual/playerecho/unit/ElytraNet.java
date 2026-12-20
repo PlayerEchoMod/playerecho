@@ -3,13 +3,13 @@ package io.github.noncontextual.playerecho.unit;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.mech.StandingSite;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.NetFlightSafety;
-import io.github.noncontextual.playerecho.brain.core.NetLandingHint;
 import io.github.noncontextual.playerecho.brain.core.NetPilot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.skill.mace.DiveTransfer;
@@ -36,7 +36,7 @@ import net.minecraft.world.item.ItemStack;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
 /**
- * 带锤指挥官的鞘翅兜底反射（design/end_campaign.md §2.9，作者线：有鞘翅 + 烟花就不掉进虚空）：输入层（BotInput.head 开头）每 tick 看一次，
+ * 带锤指挥官的鞘翅兜底反射（design/end_campaign.md §2.9，作者线：有鞘翅 + 烟花就不掉进虚空）：输入层（InputTick.head 开头）每 tick 看一次，
  * 和大脑的救援决策无关（旧代码 AirRecovery 在虚空上方判"摔不疼"、锤技能空中段 busy 时不动作，§2.9）。带锤、带鞘翅（能用）和烟花的兵，人在空中（上升中也算）、
  * 不在滑翔、脚下到虚空底部（或 FATAL_DROP 格内）没有能落的方块、不在砸龙的那几 tick 时，等反应 tick 后接管这名兵的按键：
  * 鞘翅不在身上就开背包换上（点鞘翅 → 点胸甲槽 → 点回原格，一 tick 一下），空格边沿展开，展开时定一个落点（NetLandingSites：首领台面上一格空的、
@@ -54,8 +54,6 @@ public final class ElytraNet {
      * 且连续这么多 tick（按 tier.glide 档 0–3）没有烟花在推
      */
     static final int[] GLIDE_SINK = {40, 33, 27, 20};
-    /** 脚下这么多格内没有能落的方块算"落差致死" */
-    static final int FATAL_DROP = 40;
     /** 往下看多深（格，§2.9 原文 64） */
     static final int LOOK_DOWN = 64;
     /** 龙在这么近内先背龙拉开（格）；拉开到这么远或拉了这么久再绕回 */
@@ -91,7 +89,7 @@ public final class ElytraNet {
     public record Entry(String unit, int tier, long trigger, long deployed, int rockets, String target, String result, long end) {}
 
     public static final List<Entry> ENTRIES = new ArrayList<>();
-    private static final Map<UUID, Long> CHAINS = new HashMap<>();
+    static final Map<UUID, Long> CHAINS = new HashMap<>();
     /** 第 5 条开关（env ELYTRA_NET_NOCHAIN=1 关）；展开后稳住多久才考虑（tick）；烟花至少留一次自救的量；龙在水平多远内 */
     public static volatile boolean CHAIN = System.getenv("ELYTRA_NET_NOCHAIN") == null;
     static final int CHAIN_SETTLE = 10, CHAIN_ROCKETS = 4;
@@ -103,12 +101,12 @@ public final class ElytraNet {
     static final Map<UUID, ElytraNet> STATE = new HashMap<>();
 
     Step step = Step.IDLE;
-    private long trigger, deployed = -1, stepAt, lastRocket = Long.MIN_VALUE / 2, evadeFrom = -1, landedAt;
+    long trigger, deployed = -1, stepAt, lastRocket = Long.MIN_VALUE / 2, evadeFrom = -1, landedAt;
     private UUID evadeDragon;
     private String evadeWorld;
     private Vec3 evadeKnown;
     private int tier, elytraSlot = -1, rocketsAtStart, react, glideSink;
-    private boolean equipped, jumpLast, missLogged, refill, lastGliding;
+    boolean equipped, jumpLast, missLogged, refill, lastGliding;
     /**
      * 这一段已在空中提前换回胸甲（DiveCut，作者 11-15「我看他不提前换甲」）：滑翔断了是自己换的，不重展开，等落地。
      */
@@ -121,43 +119,43 @@ public final class ElytraNet {
     static final double CUT_SAFE_DROP = 3.0;
     private int lastHotbarRocket = -1, lastRockets;
     /** 定下来的落点（target 是它的脚底中心，日志 / 记录用） */
-    private NetLandingSites.Site site;
-    private net.minecraft.world.phys.Vec3 target;
-    private long siteAt = Long.MIN_VALUE / 2;
+    NetLandingSites.Site site;
+    net.minecraft.world.phys.Vec3 target;
+    long siteAt = Long.MIN_VALUE / 2;
     private int collisionSamples, blockedTicks;
     NetPilot pilot;
-    private NetPilot.Sky sky;
-    private boolean fallbackCommitted;
+    NetPilot.Sky sky;
+    boolean fallbackCommitted;
     /** 这一次兜底拉升到落点那一层上面以后重新看过一次落点（作者「好歹斜着拉升拉起来再找降落点」） */
     private boolean looked;
-    private final java.util.Set<BlockPos> failed = new java.util.HashSet<>();
+    final java.util.Set<BlockPos> failed = new java.util.HashSet<>();
     private Object landingTask;
     private String landingWorld;
-    private Vec3 landingHint;
+    Vec3 landingHint;
     /** 龙在场、看得见时的守候高度（这一次兜底定一次）；这一次兜底已经守了多少 tick（不清零） */
     private double standoffY = Double.NaN;
     private int standoffTicks;
-    private boolean landingHeightKnown;
+    boolean landingHeightKnown;
     public @FunctionalInterface
     interface PreparedOpening {
         boolean accepts(BotUnit unit, ServerPlayer player, long tick);
     }
 
     private PreparedOpening rebound;
-    private DiveTransfer pendingDive;
-    private record RecoveryYield(AirRecovery controller,Object lease,String life,String world) {}
-    private RecoveryYield recoveryYield;
-    private record EngageRecoveryYield(EngageSlot controller,Object lease,String life,String world) {}
-    private EngageRecoveryYield engageRecoveryYield;
-    private long steeredAt=Long.MIN_VALUE;
-    private String targetWhy = "-", dangerWhy = "-";
+    DiveTransfer pendingDive;
+    record RecoveryYield(AirRecovery controller,Object lease,String life,String world) {}
+    RecoveryYield recoveryYield;
+    record EngageRecoveryYield(EngageSlot controller,Object lease,String life,String world) {}
+    EngageRecoveryYield engageRecoveryYield;
+    long steeredAt=Long.MIN_VALUE;
+    String targetWhy = "-", dangerWhy = "-";
 
     private ElytraNet() {}
 
     public static void remove(UUID id){
         NetLandingSites.release(id);
         var net=STATE.remove(id);if(net==null)return;
-        net.forgetRecoveryYield();
+        net.diveHandoff.forgetRecoveryYield();
         if(net.pendingDive!=null){
             var offer=net.pendingDive;net.pendingDive=null;offer.cancel();
             var pack=MacePack.LIVE.get(id);if(pack!=null)pack.slot.rejectNet(offer);
@@ -165,7 +163,7 @@ public final class ElytraNet {
     }
 
     public static void clear() {
-        for(var net:STATE.values())net.forgetRecoveryYield();
+        for(var net:STATE.values())net.diveHandoff.forgetRecoveryYield();
         for(var entry:STATE.entrySet())if(entry.getValue().pendingDive!=null){
             var offer=entry.getValue().pendingDive;offer.cancel();var pack=MacePack.LIVE.get(entry.getKey());
             if(pack!=null)pack.slot.rejectNet(offer);
@@ -179,7 +177,7 @@ public final class ElytraNet {
     public static void rebindPrepared(ServerPlayer p,PreparedOpening opening) {
         var net=STATE.get(p.getUUID());
         if(net==null || net.step==Step.IDLE || opening==null)return;
-        net.cancelDive(p);net.forgetRecoveryYield();
+        net.diveHandoff.cancelDive(p);net.diveHandoff.forgetRecoveryYield();
         NetLandingSites.release(p.getUUID());
         net.rebound=opening;net.site=null;net.target=null;net.pilot=null;net.failed.clear();net.targetWhy="new-world preflight";
         net.glideSink=0;net.evadeFrom=-1;net.evadeDragon=null;net.evadeWorld=null;net.evadeKnown=null;
@@ -199,14 +197,14 @@ public final class ElytraNet {
         Rebind next=rebindDecision(valid,InventoryInput.inventoryBusy(p),age);
         if(next==Rebind.TRANSACTION)return false;
         if(next==Rebind.RESUME){
-            finishRecoveryYield(p,true);
+            diveHandoff.finishRecoveryYield(p,true);
             end(p,"handed to authorized new-world pilot",now);step=Step.IDLE;
             rebound=null;in.awaitFlightResume=false;in.flightResumeWrittenAt=Long.MIN_VALUE;
             return true;
         }
         if(next==Rebind.WAIT_PILOT)return true;
         rebound=null;in.awaitFlightResume=false;in.flightResumeWrittenAt=Long.MIN_VALUE;
-        commitSite(p,now,"new-world safety");
+        site0.commitSite(p,now,"new-world safety");
         return false;
     }
 
@@ -229,7 +227,7 @@ public final class ElytraNet {
                 n.pilot != null && n.pilot.fallback(), n.pilot == null ? 0 : n.pilot.home(), n.landingHint, n.dangerWhy, n.lastHotbarRocket, n.lastRockets, n.lastGliding);
     }
 
-    /** BotInput.head 开头调：返回 true = 这一 tick 的按键归反射（已写进 in） */
+    /** InputTick.head 开头调：返回 true = 这一 tick 的按键归反射（已写进 in） */
     public static boolean tick(ServerPlayer p, BotInput in) {
         // 原地待命的旁观者在高空，不能把这段位置当成出场后的坠落。
         if (p.isSpectator()) {
@@ -241,7 +239,7 @@ public final class ElytraNet {
             return n.run(p, in);
         } catch (RuntimeException e) {
             ModLog.LOG.error("[elytranet] {} failed", p.getName().getString(), e);
-            n.cancelDive(p);n.finishRecoveryYield(p,false);
+            n.diveHandoff.cancelDive(p);n.diveHandoff.finishRecoveryYield(p,false);
             n.step = Step.IDLE;
             return false;
         }
@@ -307,12 +305,12 @@ public final class ElytraNet {
     private boolean run(ServerPlayer p, BotInput in) {
         long now = now(p);
         if (!ENABLED || !p.isAlive()) {
-            cancelDive(p);finishRecoveryYield(p,false);
+            diveHandoff.cancelDive(p);diveHandoff.finishRecoveryYield(p,false);
             if (step != Step.IDLE && !p.isAlive()) end(p, "died", now);
             step = Step.IDLE;
             return false;
         }
-        if(step!=Step.IDLE && resumeDive(p,in,now))return false;
+        if(step!=Step.IDLE && diveHandoff.resumeDive(p,in,now))return false;
         if(step!=Step.IDLE && reboundPilot(p,in,now))return false;
         boolean air = !p.onGround() && !p.isInWater() && !p.isPassenger() && !p.onClimbable();
         if (!air) missLogged = false;
@@ -463,7 +461,7 @@ public final class ElytraNet {
             default -> {}
         }
         in.netActive = true;
-        transferRecoveryAfterSteer(p,in,now);
+        diveHandoff.transferRecoveryAfterSteer(p,in,now);
         return true;
     }
 
@@ -546,11 +544,11 @@ public final class ElytraNet {
         if (task != landingTask || !world.equals(landingWorld)) {
             landingTask = task; landingWorld = world;
             landingHint = null; landingHeightKnown = false; standoffY = Double.NaN;
-            if (pilot != null) { failed.clear(); commitSite(p, now, "task changed"); }
+            if (pilot != null) { failed.clear(); site0.commitSite(p, now, "task changed"); }
         }
         // 第一次定落点在展开时（人已经掉到展开的位置），之后每 20 tick 只核这一格
-        if (pilot == null) commitSite(p, now, "deploy");
-        else if (now - siteAt >= 20) checkSite(p, now);
+        if (pilot == null) site0.commitSite(p, now, "deploy");
+        else if (now - siteAt >= 20) site0.checkSite(p, now);
         if (refill) {
             // 烟花换进快捷栏 8 格：开界面（滑翔照常）→ 换 → 关
             int from = invSlotOf(p, ItemCaps::flightFirework);
@@ -605,7 +603,7 @@ public final class ElytraNet {
         if (now - deployed >= CHAIN_SETTLE && evadeFrom < 0 && chainReady(p)) {
             // 第 5 条：稳住了、龙够得着、高度够、烟花还够一次自救——让给大脑的"滑翔顺路锤砸"（MaceDive → EngageSlot → ElytraFlight 俯冲）
             if(pendingDive==null){
-                var key=diveKey(p);
+                var key=diveHandoff.diveKey(p);
                 if(key!=null){
                     pendingDive=new DiveTransfer(key,now);
                     MacePack.LIVE.get(p.getUUID()).hook.offerNet(pendingDive);
@@ -668,13 +666,13 @@ public final class ElytraNet {
             if (out.recommit()) {
                 // 复飞那一段飞完：刚放弃的落点不要了，重新挑
                 if (site != null) failed.add(site.floor());
-                commitSite(p, now, "go-around");
-            } else if (pilot.fallback() && !fallbackCommitted) commitSite(p, now, "fallback");
+                site0.commitSite(p, now, "go-around");
+            } else if (pilot.fallback() && !fallbackCommitted) site0.commitSite(p, now, "fallback");
             else if (!looked && before == NetPilot.Phase.CLIMB && out.phase() == NetPilot.Phase.CRUISE && site != null && site.tier() != 0
                     && landingHint != null && landingHeightKnown) {
                 // 从台子底下 / 台边下面拉上来了：现在看得见首领那片台面，再挑一次（之前看不见的格不能当落点）
                 looked = true;
-                commitSite(p, now, "looked after climbing");
+                site0.commitSite(p, now, "looked after climbing");
             }
             yaw = out.yaw(); pitch = out.pitch(); rocket = out.rocket();
             phase = out.phase();
@@ -718,7 +716,7 @@ public final class ElytraNet {
         float ny = cy + Mth.clamp(dy, -maxTurn, maxTurn);
         float np = cp + Mth.clamp((float) pitch - cp, -maxTurn, maxTurn);
         collisionSamples = 0;
-        // No native item action executes until this steer call returns to BotInput.head.
+        // No native item action executes until this steer call returns to InputTick.head.
         int boost = gliding ? MaceProbe.fireworkBoost(p) : 0;
         if (gliding) {
             var current = forecast(p, ny, np, boost);
@@ -776,105 +774,11 @@ public final class ElytraNet {
                 + (pilot == null ? "" : " go=" + pilot.goArounds() + " turned=" + Math.round(pilot.turned()) + " fallback=" + pilot.fallback()), now);
     }
 
-    private record DiveOrder(int pool,int seq,int heard,boolean held,UUID hunt,Object mode) {}
-
-    private DiveTransfer.Key diveKey(ServerPlayer p){
-        var unit=BotUnit.directory.player(p);
-        if(unit==null||!(unit.target instanceof EnderDragon dragon)||!dragon.isAlive())return null;
-        int pool=-1,seq=unit.view.seq();
-        if(!unit.standalone()){
-            String name = p.getName().getString().toLowerCase(Locale.ROOT);
-            if (!BotUnit.directory.nullSquadOrder(name, unit.heardSquad, seq)) return null;
-            pool = unit.heardSquad;
-        }
-        var order=new DiveOrder(pool,seq,unit.view.seq(),unit.command.held(),unit.command.hunt(),unit.command.mode());
-        return new DiveTransfer.Key(trigger,unit.incarnation,WorldScope.id(p),dragon.getUUID(),dragon.getId(),order);
-    }
-
-    static boolean sameDiveTask(ServerPlayer p,DiveTransfer offer){
-        var net=STATE.get(p.getUUID());return net!=null&&offer.key().equals(net.diveKey(p));
-    }
-
-    private boolean otherDiveOwners(ServerPlayer p,MacePack pack,long now){
-        var shadow=pack==null?null:pack.shell.shadow;
-        return pack==null||shadow==null||pack.slot.busy()&&!pack.slot.ownsNet(pendingDive)
-                ||shadow.holdsExcept(io.github.noncontextual.playerecho.brain.SkillClaims.Resource.HANDS,"slot","recovery")||p.isUsingItem();
-    }
-
-    /** This runs after native takeover/steer, immediately before returning the still-owning Net frame. */
-    private void transferRecoveryAfterSteer(ServerPlayer p,BotInput in,long now){
-        var offer=pendingDive;var pack=MacePack.LIVE.get(p.getUUID());
-        if(recoveryYield!=null||offer==null||pack==null||!pack.recovery.active()||!in.netActive||steeredAt!=now
-                ||step!=Step.FLY||!p.isFallFlying()||now-deployed<CHAIN_SETTLE||evadeFrom>=0||refill
-                ||p.hurtTime!=0||InventoryInput.inventoryBusy(p)||otherDiveOwners(p,pack,now)||!chainReady(p)
-                ||!isElytra(p.getItemBySlot(EquipmentSlot.CHEST))||!offer.matches(diveKey(p),now)
-                ||pack.snap==null||now<pack.snap.tick||now-pack.snap.tick>1||!MaceDive.netReady(pack.snap,pack.habits.profile())||pack.snap.target().id!=offer.key().targetEntity())return;
-        var unit=BotUnit.directory.player(p);var lease=new Object();
-        if(unit!=null&&pack.recovery.yieldToNet(lease,pack.snap,true)){
-            recoveryYield=new RecoveryYield(pack.recovery,lease,unit.incarnation,WorldScope.id(p));
-            log(p,"air recovery transferred to native Net",now);
-        }
-    }
-
-    private void forgetRecoveryYield(){
-        var ordinary=engageRecoveryYield;engageRecoveryYield=null;
-        if(ordinary!=null)ordinary.controller().finishRecoveryNetLease(ordinary.lease(),false);
-        var yielded=recoveryYield;recoveryYield=null;
-        if(yielded!=null)yielded.controller().finishNetLease(yielded.lease(),false);
-    }
-
-    private void finishRecoveryYield(ServerPlayer p,boolean received){
-        var ordinary=engageRecoveryYield;engageRecoveryYield=null;
-        if(ordinary!=null){
-            var unit=BotUnit.directory.player(p);
-            boolean same=unit!=null&&ordinary.life().equals(unit.incarnation)
-                    &&ordinary.world().equals(WorldScope.id(p));
-            ordinary.controller().finishRecoveryNetLease(ordinary.lease(),!received&&same&&p.isAlive()&&!p.onGround()&&!p.isInWater());
-        }
-        var yielded=recoveryYield;recoveryYield=null;if(yielded==null)return;
-        var unit=BotUnit.directory.player(p);
-        boolean same=unit!=null&&yielded.life().equals(unit.incarnation)
-                &&yielded.world().equals(WorldScope.id(p));
-        boolean resume=!received&&same&&p.isAlive()&&!p.onGround()&&!p.isInWater();
-        yielded.controller().finishNetLease(yielded.lease(),resume);
-    }
-
-    private void cancelDive(ServerPlayer p){
-        if(pendingDive==null)return;
-        var offer=pendingDive;pendingDive=null;offer.cancel();
-        var pack=MacePack.LIVE.get(p.getUUID());if(pack!=null)pack.slot.rejectNet(offer);
-    }
-
-    /** Both preparation poses require real grants; Net remains the safety owner through initialization. */
-    private boolean resumeDive(ServerPlayer p,BotInput in,long now){
-        if(pendingDive==null)return false;
-        var offer=pendingDive;var key=diveKey(p);var pack=MacePack.LIVE.get(p.getUUID());
-        boolean receiver=pack!=null&&pack.snap!=null&&now>=pack.snap.tick&&now-pack.snap.tick<=1
-                &&MaceDive.netReady(pack.snap,pack.habits.profile())
-                &&key!=null&&pack.snap.target().id==key.targetEntity();
-        var shadow=pack==null?null:pack.shell.shadow;
-        boolean unoccupied=pack!=null&&shadow!=null&&(!pack.slot.busy()||pack.slot.ownsNet(offer))
-                &&!shadow.holdsExcept(io.github.noncontextual.playerecho.brain.SkillClaims.Resource.HANDS,"slot")&&!p.isUsingItem();
-        boolean eligible=unoccupied&&step==Step.FLY&&lastGliding&&p.isFallFlying()&&evadeFrom<0&&!refill
-                &&!InventoryInput.inventoryBusy(p)&&p.hurtTime==0&&chainReady(p)
-                &&isElytra(p.getItemBySlot(EquipmentSlot.CHEST));
-        if(!eligible||!offer.matches(key,now)){
-            cancelDive(p);return false;
-        }
-        if(!receiver)return false;
-        if(!offer.adopted()){
-            pack.slot.adoptNet(offer,key,now);
-            return false;
-        }
-        if(!offer.commit(key,now))return false;
-        pendingDive=null;
-        finishRecoveryYield(p,true);
-        CHAINS.put(p.getUUID(),now);end(p,"chained to a dive after initialized input grant",now);step=Step.IDLE;
-        return true;
-    }
+    /** 坠落自救和俯冲之间的交接 */
+    final DiveHandoff diveHandoff = new DiveHandoff(this);
 
     /** 衔接俯冲的条件（§2.9 第 5 条）：在追龙、锤包在跑、锤和胸甲在快捷栏、烟花 ≥ CHAIN_ROCKETS、比龙身体底高 ≥ mace.minFall、水平 CHAIN_RANGE 内 */
-    private static boolean chainReady(ServerPlayer p) {
+    static boolean chainReady(ServerPlayer p) {
         if (!chainEquipped(p) || !(BotUnit.directory.player(p).target instanceof EnderDragon d)) return false;
         double minFall = BotUnit.directory.player(p).habits.profile().num("mace.minFall", 4);
         return p.getY() - d.getBoundingBox().minY >= minFall && Math.hypot(d.getX() - p.getX(), d.getZ() - p.getZ()) <= CHAIN_RANGE;
@@ -884,7 +788,7 @@ public final class ElytraNet {
     private static boolean chainEquipped(ServerPlayer p) {
         if (!CHAIN) return false;
         BotUnit u = BotUnit.directory.player(p);
-        if (u == null || u.combatDefendOnly() || !(u.target instanceof EnderDragon d) || !d.isAlive() || MacePack.LIVE.get(p.getUUID()) == null) return false;
+        if (u == null || u.combatScope.combatDefendOnly() || !(u.target instanceof EnderDragon d) || !d.isAlive() || MacePack.LIVE.get(p.getUUID()) == null) return false;
         if(u.habits.profile().num("tier.glide",0)<1||u.habits.profile().num("tier.maceSmash",0)<1)return false;
         if (rockets(p) < CHAIN_ROCKETS || hotbarOf(p, ItemCaps::mace) < 0) return false;
         return hotbarOf(p, s -> !s.isEmpty() && !isElytra(s) && s.has(net.minecraft.core.component.DataComponents.EQUIPPABLE)
@@ -979,7 +883,7 @@ public final class ElytraNet {
     /** 每兵的滑翔俯仰（习惯 glideStyle）；-Dplayerecho.glideStyle=false 回到所有人同一组固定值 */
     static final boolean GLIDE_STYLE = !"false".equalsIgnoreCase(SwitchRegistry.property("playerecho.glideStyle"));
 
-    private static NetPilot pilotFor(ServerPlayer p) {
+    static NetPilot pilotFor(ServerPlayer p) {
         BotUnit u = BotUnit.directory.player(p);
         if (u == null || !GLIDE_STYLE) return new NetPilot();
         var h = u.habits.profile();
@@ -987,62 +891,8 @@ public final class ElytraNet {
                 h.required("glideStyle.wander"), p.getUUID().getLeastSignificantBits());
     }
 
-    private void commitSite(ServerPlayer p, long now, String why) {
-        hint(p, now);
-        if (pilot == null) pilot = pilotFor(p);
-        boolean fb = pilot.fallback();
-        site = NetLandingSites.commit(p, landingHeightKnown ? landingHint : null, fb, failed, now);
-        target = site == null ? null : new net.minecraft.world.phys.Vec3(site.at().x(), site.at().y(), site.at().z());
-        targetWhy = site == null ? "none" : site.why();
-        fallbackCommitted = fb;
-        siteAt = now;
-        sky = NetLandingSites.sky(p);
-        log(p, "site " + why + ": " + targetWhy + " " + (target == null ? "-" : fmt(target)) + " failed=" + failed.size(), now);
-    }
-
-    /** 每 20 tick 核一次定下的那一格：拆了就换；有人站上去了，还没进场就换，进场了照落（落地范围按台面算） */
-    private void checkSite(ServerPlayer p, long now) {
-        siteAt = now;
-        if (site == null) { commitSite(p, now, "retry"); return; }
-        hint(p, now);
-        // 首领走远了（台面落点离新的提示 MOVED 格以上）、还没进场：跟着换到他现在的台面
-        if (site.tier() == 0 && landingHint != null && landingHeightKnown && pilot.phase() != NetPilot.Phase.APPROACH
-                && Math.hypot(site.at().x() - landingHint.x(), site.at().z() - landingHint.z()) > MOVED) {
-            commitSite(p, now, "leader moved");
-            return;
-        }
-        var c = NetLandingSites.check(p, site);
-        site = c.site();
-        if (c.status() == NetLandingSites.Check.GONE || c.status() == NetLandingSites.Check.OCCUPIED && pilot.phase() != NetPilot.Phase.APPROACH) {
-            failed.add(site.floor());
-            commitSite(p, now, c.status().name().toLowerCase(Locale.ROOT));
-        }
-    }
-
-    /** 落脚提示（已听到的命令 / 首领位置，不读活着的目标）与它的高度是不是独立知道的；看不到新的就留着上一次的 */
-    private void hint(ServerPlayer p, long now) {
-        var unit = BotUnit.directory.player(p);
-        if (unit == null || now - unit.view.tick() < 0 || now - unit.view.tick() > 4) return;
-        String world = WorldScope.id(p);
-        var caller = BotUnit.glide.caller(unit, p);
-        Vec3 call = caller != null && WorldScope.same(caller, p)
-                ? new Vec3(caller.getX(), caller.getY(), caller.getZ()) : null;
-        Vec3 hint = NetLandingHint.select(world, unit.view, unit.order(), unit.command.rememberedLeader(world), call);
-        Vec3 heightSource = call;
-        var heard = unit.orderHeard;
-        if (heightSource == null && heard != null && heard.temp() != null && heard.temp().known() != null
-                && world.equals(heard.temp().known().world())) heightSource = heard.temp().known().vec();
-        if (heightSource == null && heard != null && heard.order() != null && heard.order().dest() != null
-                && world.equals(heard.order().dest().world())) heightSource = heard.order().dest().vec();
-        if (heightSource == null && unit.view.fixed() != null
-                && (unit.view.anchor() == io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.POINT
-                    || unit.view.anchor() == io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.ROUTE))
-            heightSource = unit.view.fixed().pos();
-        if (heightSource == null && !Double.isFinite(unit.huntBearing())) heightSource = unit.command.rememberedLeader(world);
-        var height = NetLandingHint.height(hint, heightSource, p.getY());
-        landingHint = height == null ? null : height.point();
-        landingHeightKnown = height != null && height.known();
-    }
+    /** 滑翔落点：提交、复查、提示 */
+    final NetSite site0 = new NetSite(this);
 
     /** The target was acquired by normal senses; identity is not permission to read its live position. */
     private record DragonObservation(UUID id,Vec3 pos) {}
@@ -1144,9 +994,9 @@ public final class ElytraNet {
         stepAt = now;
     }
 
-    private void end(ServerPlayer p, String result, long now) {
+    void end(ServerPlayer p, String result, long now) {
         NetLandingSites.release(p.getUUID());
-        cancelDive(p);finishRecoveryYield(p,false);
+        diveHandoff.cancelDive(p);diveHandoff.finishRecoveryYield(p,false);
         Entry e = new Entry(p.getName().getString(), tier, trigger, deployed, rocketsAtStart - rockets(p),
                 target == null ? "none" : targetWhy + " " + fmt(target), dangerWhy + ": " + result, now);
         ENTRIES.add(e);
@@ -1155,11 +1005,11 @@ public final class ElytraNet {
                 e.trigger(), e.deployed() < 0 ? "never" : "t=" + e.deployed() + " (+" + (e.deployed() - e.trigger()) + ")", e.rockets(), e.target(), e.result(), now));
     }
 
-    private void log(ServerPlayer p, String what, long now) {
+    void log(ServerPlayer p, String what, long now) {
         if (InputSession.debug) ModLog.LOG.info("[elytranet] {} {} t={}", p.getName().getString(), what, now);
     }
 
-    private static String fmt(net.minecraft.world.phys.Vec3 v) {
+    static String fmt(net.minecraft.world.phys.Vec3 v) {
         return String.format(Locale.ROOT, "(%.1f %.1f %.1f)", v.x, v.y, v.z);
     }
 }

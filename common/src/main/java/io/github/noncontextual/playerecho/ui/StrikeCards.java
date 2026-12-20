@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.ui;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
-import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.SummonRequests;
 import io.github.noncontextual.playerecho.boss.CustomFactions;
 import io.github.noncontextual.playerecho.boss.FactionTemplate;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
@@ -41,11 +41,11 @@ public final class StrikeCards {
     public static io.github.noncontextual.playerecho.army.GenerationDraft.Submission deployDevTemplate(ServerPlayer player, LeaderArmy army, String id) {
         var template = devTemplate(player, id);
         return template == null ? new io.github.noncontextual.playerecho.army.GenerationDraft.Submission(0, "编成已不存在：" + id)
-                : BossSummons.submitDevTemplate(player, army, template);
+                : SummonRequests.submitDevTemplate(player, army, template);
     }
 
     static int requested(ServerPlayer viewer, LeaderArmy army, StrikeSettings draft) {
-        return io.github.noncontextual.playerecho.army.GenerationDraft.requested(draft, army.era(), id -> {
+        return io.github.noncontextual.playerecho.army.GenerationDraft.requested(draft, id -> {
             var template = devTemplate(viewer, id);
             return template == null ? 0 : template.effective(viewer.getUUID()).size();
         });

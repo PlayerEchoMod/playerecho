@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.move.AllyBlocks;
@@ -122,7 +124,7 @@ public class NavBatch3GameTests {
             }
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (!spawned[0]) {
-                spawn(ctx, start, -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, start, -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -210,8 +212,8 @@ public class NavBatch3GameTests {
             }
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(40.5, 1, 46.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
-                spawn(ctx, new Vec3(40.5, 1, 40.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(40.5, 1, 46.5), 0f, TroopFixture.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(40.5, 1, 40.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -251,7 +253,7 @@ public class NavBatch3GameTests {
             if (t % 100 == 0) {
                 StringBuilder b = new StringBuilder();
                 for (ServerPlayer q : us) b.append(' ').append(q.getName().getString()).append('@').append(ctx.relativeVec(q.position())).append(' ')
-                        .append(NullArmy.unitOf(q).nav().pathKind()).append(" blocks=").append(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q));
+                        .append(NullArmy.unitOf(q).nav().pathKind()).append(" blocks=").append(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q));
                 log("%s t=%d arrived=%d placed=%d table=%d ownRemoved=%d unexplained=%d%s", tag, t, arrived, placedBy.size(), AllyBlocks.TABLE.size(), ownRemoved[0], unexplained[0], b);
             }
             if (arrived == 2) {
@@ -295,7 +297,7 @@ public class NavBatch3GameTests {
             }
             if (m.position().distanceToSqr(ctx.absoluteVec(lead)) > 1e-4) m.snapTo(ctx.absoluteVec(lead));
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(15.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(15.5, 1, 40.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -388,7 +390,7 @@ public class NavBatch3GameTests {
                 io.github.noncontextual.playerecho.brain.core.GlobalRng.set(io.github.noncontextual.playerecho.brain.core.Rng.of(new java.util.Random(salted(tag.hashCode()))));
                 for (int k = 0; k < n; k++) {
                     double a = k * Math.PI * 2 / n;
-                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 9, 1, 40.5 + Math.sin(a) * 9), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 9, 1, 40.5 + Math.sin(a) * 9), 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -404,21 +406,21 @@ public class NavBatch3GameTests {
                 Navigator nav = NullArmy.unitOf(q).nav();
                 java.util.UUID id = q.getUUID();
                 double h = Math.hypot(q.getX() - c.x, q.getZ() - c.z);
-                boolean holds = nav.climbSlotHeld();
-                boolean ring = nav.climbWaitingOnRing() && !holds;
+                boolean holds = nav.climb.held();
+                boolean ring = nav.climb.waitingOnRing() && !holds;
                 int in = ring && q.onGround() && q.getY() < c.y + 2 && h < 5 ? inside.getOrDefault(id, 0) + 1 : 0;
                 inside.put(id, in);
                 maxInside[0] = Math.max(maxInside[0], in);
                 if (in > 20) throw fail(ctx, failed, lead, String.format(Locale.ROOT, "%s: %s waits %.1f from the column for %d ticks at t=%d (%s)", tag, q.getName().getString(), h, in, t,
                         nav.climbDebug()));
                 if (holds && held.add(id) && h >= 5.5) {
-                    grants.put(id, new long[]{t, io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q)});
+                    grants.put(id, new long[]{t, io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q)});
                     fromRing[0]++;
                 }
                 if (!holds) held.remove(id);
                 long[] g = grants.get(id);
                 if (g == null) continue;
-                if (io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q) < g[1]) {
+                if (io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q) < g[1]) {
                     grants.remove(id);
                     placedInTime[0]++;
                 } else if (t - g[0] > 100) {
@@ -427,8 +429,8 @@ public class NavBatch3GameTests {
                     // 改成记数，结束时按比例和到达人数判（下面）；这一行照旧打出来
                     if (holds || ring) late[0]++;
                     if (holds || ring) log("%s", String.format(Locale.ROOT, "%s: %s got a slot from the ring at t=%d and placed no block in 100 ticks (%s, holds=%s, shoves=%d, pos %.1f from the column)",
-                            tag, q.getName().getString(), g[0], nav.climbDebug(), holds, nav.holderShoves, h)
-                            + " y=" + String.format(Locale.ROOT, "%.1f", q.getY() - c.y) + " ground=" + q.onGround() + " blocks=" + io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q) + "/" + g[1]
+                            tag, q.getName().getString(), g[0], nav.climbDebug(), holds, nav.climb.holderShoves, h)
+                            + " y=" + String.format(Locale.ROOT, "%.1f", q.getY() - c.y) + " ground=" + q.onGround() + " blocks=" + io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q) + "/" + g[1]
                             + " moveBy=" + BotInput.of(q).moveBy + " why=" + io.github.noncontextual.playerecho.brain.BrainSystem.why(q.getUUID()));
                 }
             }
@@ -436,10 +438,10 @@ public class NavBatch3GameTests {
                 int asides = 0, rings = 0, shoves = 0, insideTicks = 0;
                 for (ServerPlayer q : us) {
                     Navigator nav = NullArmy.unitOf(q).nav();
-                    asides += nav.laneAsides;
-                    rings += nav.laneRings;
-                    shoves += nav.holderShoves;
-                    insideTicks += nav.waiterInside;
+                    asides += nav.climb.laneAsides;
+                    rings += nav.climb.laneRings;
+                    shoves += nav.climb.holderShoves;
+                    insideTicks += nav.climb.waiterInside;
                 }
                 log("%s t=%d fromRing=%d placedIn100=%d maxInsideRun=%d waiterInside=%d laneAsides=%d laneRings=%d holderShoves=%d", tag, t, fromRing[0], placedInTime[0], maxInside[0],
                         insideTicks, asides, rings, shoves);

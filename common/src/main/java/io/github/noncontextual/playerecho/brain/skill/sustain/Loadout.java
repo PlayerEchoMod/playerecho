@@ -8,7 +8,6 @@ import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 
-import java.util.Set;
 
 /**
  * 背包整理（v3_contracts §9 设计 3、4；收编原锤列换装 MaceLoadout）：所有兵、两个视图都挂，维持类（姿态），不随当前需要切换。
@@ -66,11 +65,7 @@ public final class Loadout implements Skill {
     public Loadout listener(Listener l){listener=l==null?Listener.NONE:l;return this;}
 
     public String id(){return "loadout";}
-    public Set<Purpose> purposes(){return Set.of();}
     public boolean ready(SkillContext c){return true;}
-    public double suitability(SkillContext c){return 1;}
-    public Range effectiveRange(SkillContext c){return new Range(0,0);}
-    public boolean countsForNear(){return false;}
     public SkillRun start(SkillContext c){throw new UnsupportedOperationException("mounted");}
     public Interruptibility interruptibility(SkillRun r){return active()?Interruptibility.NEVER:Interruptibility.ANY;}
     public boolean active(){return step>0;}

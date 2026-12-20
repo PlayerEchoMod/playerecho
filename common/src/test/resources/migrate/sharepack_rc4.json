@@ -1,0 +1,9 @@
+{
+ "_doc": "分享包（合成；rc.4 没有导入入口）：条目带 id / type / format 外壳，引用是 rc.4 旧键",
+ "format": 1,
+ "entries": [
+  {"id": "local:e1", "type": "bot", "format": 1, "name": "Shared", "naming": "preset:alnum", "kit": "local:e2", "skin": "preset:alnum", "playerecho:": {"style": "preset:law:elite", "proficiency": "preset:law:elite"}},
+  {"id": "local:e2", "type": "kit", "format": 1, "name": "Shared kit", "base": "preset:mafia:iron", "items": []},
+  {"id": "local:e3", "type": "style", "format": 1, "name": "Shared style", "playerecho:": {"base": "preset:nether:soldier", "habits": {}}}
+ ]
+}

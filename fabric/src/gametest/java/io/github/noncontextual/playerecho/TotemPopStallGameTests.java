@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.input.InventoryInput;
@@ -42,8 +45,8 @@ public class TotemPopStallGameTests {
             try {
                 if(phase[0]==0) {
                     if(tick<3)return false;
-                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,12.5)),-90,NullArmy.Rank.WRAITH,leader.getUUID(),false,4),"spawn Wraith");
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,12.5)),-90,TroopFixture.WRAITH,leader.getUUID(),false,4),"spawn Wraith");
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
                 if(actor==null||actor.tickCount<4)return false;

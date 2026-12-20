@@ -7,7 +7,6 @@ import io.github.noncontextual.playerecho.brain.SkillRegistry.Stage;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.MountRole;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
@@ -39,7 +38,6 @@ class SkillRegistryTest {
             public Set<Purpose> purposes() { return Set.of(); }
             public boolean ready(SkillContext c) { return true; }
             public double suitability(SkillContext c) { return 1; }
-            public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
             public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
             public Interruptibility interruptibility(SkillRun r) { return Interruptibility.NEVER; }
             public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }
@@ -58,7 +56,6 @@ class SkillRegistryTest {
         public Set<Purpose> purposes() { return inner.purposes(); }
         public boolean ready(SkillContext c) { return inner.ready(c); }
         public double suitability(SkillContext c) { return inner.suitability(c); }
-        public Range effectiveRange(SkillContext c) { return inner.effectiveRange(c); }
         public SkillRun start(SkillContext c) { return inner.start(c); }
         public Interruptibility interruptibility(SkillRun r) { return inner.interruptibility(r); }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return gate.getAsBoolean() ? inner.tick(r, c, out) : Status.RUNNING; }

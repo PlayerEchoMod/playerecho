@@ -1,0 +1,11 @@
+0.9.x 编制	4
+NULL 军时期	1
+kit 时期偏好	1
+位置行	4
+信物来源时期	2
+军队时期	3
+外援账号	1
+特殊角色开关	1
+补给任务	4
+进服提示 kit 版本	1
+unresolved	leaderOrders.null.roleSkills："nobody:noSuchAbility"

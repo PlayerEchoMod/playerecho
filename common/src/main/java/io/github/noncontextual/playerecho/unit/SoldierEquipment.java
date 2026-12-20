@@ -5,6 +5,8 @@ import io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
+import io.github.noncontextual.playerecho.kits.KitPacks;
 import io.github.noncontextual.playerecho.kits.NullKits;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -69,7 +71,7 @@ public final class SoldierEquipment {
         }
 
         public void give(ServerPlayer player) {
-            Kits.apply(player, items(), ender());
+            KitIssue.apply(player, items(), ender());
         }
     }
 
@@ -78,7 +80,7 @@ public final class SoldierEquipment {
         var owner = spec.placement().partition();
         var items = kitItems(server, id, spec, owner);
         if (items == null) return null;
-        items = Kits.roll(server, owner, id, items,
+        items = KitPacks.roll(server, owner, id, items,
                 io.github.noncontextual.playerecho.brain.core.GlobalRng.INSTANCE);
         var ender = Kits.effectiveEnder(server, id, io.github.noncontextual.playerecho.world.WorldState.players().read(owner));
         return new Loadout(id, items, ender);
@@ -120,7 +122,7 @@ public final class SoldierEquipment {
     }
 
     private void classify(List<ItemStack> kit) {
-        kitClass = Kits.kitClass(kit);
+        kitClass = KitIssue.kitClass(kit);
     }
 
     /** design/item_categories.md §3.3 */
@@ -130,11 +132,11 @@ public final class SoldierEquipment {
         ItemStack[] old = new ItemStack[36];
         for (int i = 0; i < 36; i++) {
             old[i] = inv.getItem(i).copy();
-            plan.kinds[i] = io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.kind(old[i]);
+            plan.kinds[i] = io.github.noncontextual.playerecho.brain.perception.ItemFacts.kind(old[i]);
         }
         int flex = BotInput.hotbar(p, ItemCaps::block);
         plan.reserved = flex >= 0 ? flex : NullKits.BLOCK_SLOT;
-        plan.offhand = io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.kind(p.getOffhandItem());
+        plan.offhand = io.github.noncontextual.playerecho.brain.perception.ItemFacts.kind(p.getOffhandItem());
         var m = new io.github.noncontextual.playerecho.brain.core.MaceView();
         new io.github.noncontextual.playerecho.brain.mech.MaceProbe().fill(m, p, p.getMainHandItem(), false);
         plan.mark(m);

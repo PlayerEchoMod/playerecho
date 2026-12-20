@@ -24,7 +24,19 @@ final class LoreAsserts {
 
     /** 说明组件本身（没有 = null）：查「有没有说明」、「用户写的说明原样留着」用 */
     static ItemLore raw(ItemStack s) {
-        return s.get(DataComponents.LORE);
+        ItemLore lore = s.get(DataComponents.LORE);
+        if (lore == null || lore.lines().stream().noneMatch(LoreAsserts::wrapped)) return lore;
+        // 自动换行的续行拼回原句（PanelLore.wrap）
+        List<Component> out = new ArrayList<>();
+        for (Component line : lore.lines()) {
+            if (wrapped(line) && !out.isEmpty()) out.add(out.removeLast().copy().append(line));
+            else out.add(line);
+        }
+        return new ItemLore(out);
+    }
+
+    private static boolean wrapped(Component line) {
+        return "playerecho:wrapped".equals(line.getStyle().getInsertion());
     }
 
     static List<Component> components(ItemStack s) {

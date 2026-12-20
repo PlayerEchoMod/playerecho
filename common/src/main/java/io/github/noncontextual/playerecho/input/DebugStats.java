@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.input;
 
-
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -38,13 +37,6 @@ public final class DebugStats {
     double hpSum;
     private int prevHurt;
 
-    void noAim(ServerPlayer p, LivingEntity target) {
-        var hit = BotInput.crosshair(p);
-        if (hit instanceof net.minecraft.world.phys.EntityHitResult) naOther++;
-        else if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) naBlock++;
-        else naMiss++;
-    }
-
     public void observe(ServerPlayer p, LivingEntity target) {
         ticks++;
         if (p.hurtTime > prevHurt) {
@@ -74,7 +66,7 @@ public final class DebugStats {
         if (ticks >= PERIOD) report(p);
     }
 
-    /** BotInput.click 里、p.attack 之前 */
+    /** Mouse.click 里、p.attack 之前 */
     void beforeAttack(ServerPlayer p, Entity e) {
         entityHit++;
         float cd = p.getAttackStrengthScale(0.5f);

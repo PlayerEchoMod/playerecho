@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import net.minecraft.core.UUIDUtil;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import net.minecraft.world.InteractionHand;
@@ -293,6 +294,77 @@ public class TokenBotGameTests {
                         if (tick - at[0] < 3) return false;
                         ctx.assertTrue(!anyToken(h), "the old token he came back with is swept");
                         ctx.assertTrue(claimer.getUUID().equals(a.holder()) && claimer.getUUID().equals(a.leader), "the claimer still leads");
+                        finish.run();
+                        return true;
+                    }
+                }
+                return false;
+            } catch (RuntimeException failed) {
+                finish.run();
+                throw failed;
+            }
+        });
+    }
+
+    /** 首领带着信物下线、服务器照常运行：已出场的 Bot 一直在场（量到中断批次的 600 tick 之后），只有待命区的被遣散 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_tokoff_fielded", structure = "fakesoldiers-gametest:arena", maxTicks = 1200)
+    public void fieldedBotsStayWhenTheLeaderLogsOut(GameTestHelper ctx) {
+        String holder = "gt_tokoff_f";
+        UUID holderId = UUIDUtil.createOfflinePlayerUUID(holder);
+        int[] phase = {0}, at = {0};
+        String[] names = new String[3];
+        LeaderPanelGameTests.run(ctx, "gt_tokoff_b", (first, tick) -> {
+            if (tick < 3) return false;
+            MinecraftServer server = ctx.getLevel().getServer();
+            LeaderArmy a = LeaderArmy.nul();
+            Runnable finish = () -> TokenStateGameTests.end(ctx, List.of(), List.of(), List.of(holderId), holder);
+            try {
+                ServerPlayer h = server.getPlayerList().getPlayerByName(holder);
+                switch (phase[0]) {
+                    case 0 -> {
+                        GtBots.spawn(server, holder, holderId, ctx.absoluteVec(new Vec3(15.5, 1, 10.5)), 0, 0, ctx.getLevel().dimension().identifier());
+                        phase[0] = 1;
+                    }
+                    case 1 -> {
+                        if (h == null || h.tickCount < 5) return false;
+                        h.getInventory().clearContent();
+                        h.getInventory().setItem(9, first.getInventory().removeItemNoUpdate(tokenSlot(first)));
+                        at[0] = tick;
+                        phase[0] = 2;
+                    }
+                    case 2 -> {
+                        if (tick - at[0] < 3) return false;
+                        ctx.assertTrue(holderId.equals(a.leader), "fixture: the other player leads");
+                        for (int i = 0; i < names.length; i++) {
+                            ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5 + i * 3, 1, 20.5)), 0,
+                                    io.github.noncontextual.playerecho.army.TroopFixture.SOLDIER, holderId, true, 4), "staged spawn");
+                            names[i] = BotSpawning.lastSpawned;
+                        }
+                        phase[0] = 3;
+                    }
+                    case 3 -> {
+                        for (String n : names) {
+                            ServerPlayer b = server.getPlayerList().getPlayerByName(n);
+                            if (b == null || b.tickCount < 5) return false;
+                        }
+                        for (int i = 0; i < 2; i++)
+                            ctx.assertTrue(BotSpawning.release(server, names[i], ctx.getLevel(), ctx.absoluteVec(new Vec3(12.5 + i * 3, 1, 14.5)), 0, null), "release");
+                        at[0] = tick;
+                        phase[0] = 4;
+                    }
+                    case 4 -> {
+                        if (tick - at[0] < 40) return false;
+                        CritFixGameTests.kill(ctx, holder);
+                        at[0] = tick;
+                        phase[0] = 5;
+                    }
+                    default -> {
+                        int since = tick - at[0];
+                        if (since < 5) return false;
+                        for (int i = 0; i < 2; i++) ctx.assertTrue(server.getPlayerList().getPlayerByName(names[i]) != null,
+                                "fielded Bot " + names[i] + " went offline " + since + " ticks after the leader logged out");
+                        ctx.assertTrue(server.getPlayerList().getPlayerByName(names[2]) == null, "the staged Bot is dismissed with the leader");
+                        if (since < 700) return false;
                         finish.run();
                         return true;
                     }

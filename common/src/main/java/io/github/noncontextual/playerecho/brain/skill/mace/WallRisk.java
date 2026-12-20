@@ -14,6 +14,8 @@ final class WallRisk {
     enum Choice { CONTINUE, OVER, ABORT }
 
     static final double TURN_AWAY = 45;
+    /** 预计撞墙伤害不到半颗心不算墙：两边一样高时砸中与落地打相等，一点零头就会取消整个俯冲 */
+    static final double SCRAPE = 1;
 
     static double cost(Snapshot s) {
         DiveLine d = s.mace.dive;
@@ -47,7 +49,7 @@ final class WallRisk {
     }
 
     static Choice pick(double hit, double wall, double aversion, double down, boolean canClimb) {
-        if (wall <= 0) return Choice.CONTINUE;
+        if (wall < SCRAPE) return Choice.CONTINUE;
         double straight = hit - aversion * wall, over = canClimb ? hit : Double.NEGATIVE_INFINITY;
         if (over > straight && over >= down) return Choice.OVER;
         return straight >= down ? Choice.CONTINUE : Choice.ABORT;

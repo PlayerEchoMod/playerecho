@@ -4,8 +4,7 @@ import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.world.WorldFixtures;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.army.SquadPersons;
-import io.github.noncontextual.playerecho.deploy.StrikeJob;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.world.SkinBundle;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.gson.JsonObject;
@@ -50,14 +49,12 @@ class SkinBundleTest {
     static List<String> headNames() throws IOException {
         List<String> names = new ArrayList<>();
         for (SquadPersons.Person p : SquadPersons.ALL) if (!p.spec().nullSkin() && p.name() != null) names.add(p.name());
-        JsonObject kits = JsonParser.parseString(Files.readString(RES.resolve("fakesoldiers/faction_kits.json"))).getAsJsonObject().getAsJsonObject("kits");
-        for (var e : kits.entrySet())
-            if (e.getValue().getAsJsonObject().has("head")) {
-                String head = e.getValue().getAsJsonObject().get("head").getAsString();
-                var person = SquadPersons.byName(head);
-                if (person == null || !person.spec().nullSkin()) names.add(head);
-            }
-        names.addAll(JsonParser.parseString(Files.readString(RES.resolve("fakesoldiers/lawfight_characters.json"))).getAsJsonObject().keySet());
+        for (String id : io.github.noncontextual.playerecho.kits.KitFiles.ids()) {
+            String head = io.github.noncontextual.playerecho.kits.KitIcons.person(id);
+            if (head == null || io.github.noncontextual.playerecho.kits.Kits.imported(id)) continue;
+            var person = SquadPersons.byName(head);
+            if (person == null || !person.spec().nullSkin()) names.add(head);
+        }
         return names;
     }
 
@@ -113,13 +110,13 @@ class SkinBundleTest {
     }
 
     @Test void sliceeBodyGetsTheBundledSkinOthersKeepTheirs() {
-        SkinBundle.Entry slicee = SkinBundle.get().byName(StrikeJob.SLICEE);
-        GameProfile body = ArmyFixtures.personProfile(bare(offline(StrikeJob.SLICEE), StrikeJob.SLICEE));
+        SkinBundle.Entry slicee = SkinBundle.get().byName("_slicee");
+        GameProfile body = ArmyFixtures.personProfile(bare(offline("_slicee"), "_slicee"));
         if (slicee == null) {
             assertNull(textures(body), "not bundled -> unchanged (no textures)");
         } else {
-            assertEquals(slicee.value(), textures(body));
-            assertEquals(offline(StrikeJob.SLICEE), body.id(), "keeps the offline id");
+            assertEquals(SkinBundle.get().textures("_slicee", null).value(), textures(body), "override signature first (12-17)");
+            assertEquals(offline("_slicee"), body.id(), "keeps the offline id");
         }
         // _________ keeps the NULL black skin
         GameProfile underscore = ArmyFixtures.personProfile(bare(offline("_________"), "_________"));
@@ -138,19 +135,18 @@ class SkinBundleTest {
 
     @Test void panelHeadIsStaticWithPropertiesAndMissingNamesStayDynamic() {
         for (SkinBundle.Entry e : SkinBundle.get().entries()) {
-            ResolvableProfile head = Kits.headProfile(e.name());
+            ResolvableProfile head = KitIcons.headProfile(e.name());
             assertInstanceOf(ResolvableProfile.Static.class, head, e.name());
             GameProfile p = head.partialProfile();
             assertEquals(e.name(), p.name());
             assertEquals(offline(e.name()), p.id());
             Property t = p.properties().get("textures").iterator().next();
-            assertEquals(e.value(), t.value());
-            assertEquals(e.signature(), t.signature());
+            assertEquals(SkinBundle.get().textures(e.name(), null), t);
         }
-        ResolvableProfile unknown = Kits.headProfile("Mace_3");
+        ResolvableProfile unknown = KitIcons.headProfile("Mace_3");
         assertFalse(unknown instanceof ResolvableProfile.Static, "not bundled -> client looks the name up as before");
         assertEquals("Mace_3", unknown.name().orElseThrow());
-        for (String m : SkinBundle.get().missing()) assertFalse(Kits.headProfile(m) instanceof ResolvableProfile.Static, m);
+        for (String m : SkinBundle.get().missing()) assertFalse(KitIcons.headProfile(m) instanceof ResolvableProfile.Static, m);
     }
 
     /** AC-SKIN-BUNDLE-2: every tools/skins/overrides/<name>.png is in the jar byte for byte, named by its sha256, with the model its arms show */
@@ -171,28 +167,24 @@ class SkinBundleTest {
                     assertArrayEquals(src, in.readAllBytes(), name + " copied unchanged");
                 }
                 var img = javax.imageio.ImageIO.read(f.toFile());
-                boolean empty = img.getHeight() == 64;
-                // the strips a wide arm draws and a slim arm leaves empty (same table as fetch_skins.py SLIM_EMPTY)
-                for (int[] r : new int[][]{{50, 16, 2, 4}, {54, 20, 2, 12}, {42, 48, 2, 4}, {46, 52, 2, 12}})
-                    for (int y = r[1]; empty && y < r[1] + r[3]; y++)
-                        for (int x = r[0]; x < r[0] + r[2]; x++) if (img.getRGB(x, y) >>> 24 != 0) empty = false;
-                assertEquals(empty, o.slim(), name + " model");
+                assertEquals(io.github.noncontextual.playerecho.world.SkinLibrary.slim(img.getWidth(), img.getHeight(), img::getRGB), o.slim(), name + " model");
             }
         }
         for (SkinBundle.LocalSkin o : WorldFixtures.overrides(SkinBundle.get()))
             assertTrue(sources.contains(o.name().toLowerCase()), o.name() + " has no source file under " + dir);
-        assertNotNull(SkinBundle.get().override(StrikeJob.SLICEE), "owner-supplied story-era _slicee skin (11-07)");
+        assertNotNull(SkinBundle.get().override("_slicee"), "owner-supplied story-era _slicee skin (11-07)");
     }
 
-    @Test void overrideLookupIgnoresCaseAndLeavesTheServerSideSigned() {
-        SkinBundle.LocalSkin o = SkinBundle.get().override(StrikeJob.SLICEE);
-        assertSame(o, SkinBundle.get().override(StrikeJob.SLICEE.toUpperCase()));
+    @Test void overrideLookupIgnoresCaseAndTheServerSendsItsSignature() {
+        SkinBundle.LocalSkin o = SkinBundle.get().override("_slicee");
+        assertSame(o, SkinBundle.get().override("_slicee".toUpperCase()));
         assertNull(SkinBundle.get().override("Mace_3"));
         assertNull(SkinBundle.get().override(null));
-        // server side unchanged: body and panel head still carry the signed real-account property, never the override
-        SkinBundle.Entry signed = SkinBundle.get().byName(StrikeJob.SLICEE);
-        assertEquals(signed.value(), textures(ArmyFixtures.personProfile(bare(offline(StrikeJob.SLICEE), StrikeJob.SLICEE))));
-        assertEquals(signed.value(), textures(Kits.headProfile(StrikeJob.SLICEE).partialProfile()));
+        // owner 12-17: body and panel head carry the override's MineSkin signature instead of the real account's
+        assertNotNull(o.signed());
+        assertEquals(o.signed().value(), textures(ArmyFixtures.personProfile(bare(offline("_slicee"), "_slicee"))));
+        assertEquals(o.signed().value(), textures(KitIcons.headProfile("_slicee").partialProfile()));
+        assertNotEquals(SkinBundle.get().byName("_slicee").value(), o.signed().value());
         assertNull(SkinBundle.get().byHash(o.texture()), "override texture is not a signed hash");
     }
 
@@ -203,7 +195,7 @@ class SkinBundleTest {
         assertEquals("678ad4ae3a47d6dc725520c313f57a403798fd1a9984efe68bca6b6f98f9e762", b.override("lettucek", "cinder").texture());
         assertNull(b.override("LettuceK", null));
         assertNull(b.override("LettuceK", "spoke"));
-        assertSame(b.override(StrikeJob.SLICEE), b.override(StrikeJob.SLICEE, "law"), "no era file: the plain override");
+        assertSame(b.override("_slicee"), b.override("_slicee", "law"), "no era file: the plain override");
         var marked = SkinBundle.withEra(bare(offline("LettuceK"), "LettuceK"), "law");
         assertEquals("law", SkinBundle.era(marked));
         assertEquals("cinder", SkinBundle.era(SkinBundle.withEra(marked, "cinder")));

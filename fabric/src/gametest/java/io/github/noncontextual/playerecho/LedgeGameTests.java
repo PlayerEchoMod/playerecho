@@ -1,11 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.input.LedgeGuard;
 import io.github.noncontextual.playerecho.world.WorldState;
 import io.github.noncontextual.playerecho.brain.core.Ceremony;
@@ -93,7 +96,7 @@ public class LedgeGameTests {
             if (!spawned[0]) {
                 if (ctx.getTick() < 5) return;
                 GlobalRng.set(Rng.of(new Random(salted("ac_ledge_roof_strip".hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(x0 + 0.5 + k / 3, H + 1, cz - 1 + k % 3 + 0.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(x0 + 0.5 + k / 3, H + 1, cz - 1 + k % 3 + 0.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -197,7 +200,7 @@ public class LedgeGameTests {
             if (!spawned[0]) {
                 if (ctx.getTick() < 5) return;
                 GlobalRng.set(Rng.of(new Random(salted("ac_ledge_pillar_walk".hashCode()))));
-                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(cx - 13.5 + k / 3, H + 1, cz - 1 + k % 3 + 0.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < n; k++) spawn(ctx, new Vec3(cx - 13.5 + k / 3, H + 1, cz - 1 + k % 3 + 0.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -339,13 +342,13 @@ public class LedgeGameTests {
             input.leap = true;
             input.leave(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.path(leapTo, "path.leap"));
         }
-        BotInput.beforeTick(p);
+        InputTick.beforeTick(p);
         var out = p.getLastClientInput();
         var b = p.getBoundingBox();
         last = String.format(Locale.ROOT, "leg=%s leap=%s gate ran=%s hit=%s held=%d box=%.2f,%.2f pos=%.2f,%.2f ground=%s",
                 input.ledge.legNow, input.leap, input.ledge.gateRan, input.ledge.gateHit, input.ledge.holds, ctx.relativeVec(new Vec3((b.minX + b.maxX) / 2, b.minY, 0)).x,
                 ctx.relativeVec(new Vec3(0, b.minY, 0)).y, ctx.relativeVec(p.position()).x, ctx.relativeVec(p.position()).y, p.onGround());
-        BotInput.afterTick(p);
+        InputTick.afterTick(p);
         return out;
     }
 

@@ -173,13 +173,6 @@ public final class PortalRing {
         return k;
     }
 
-    /** 各段宽度里最大的 */
-    public static int maxWidth(Solid solid) {
-        int k = 0;
-        for (int s = 0; s < SEGMENTS; s++) k = Math.max(k, segmentWidth(s, solid));
-        return k;
-    }
-
     /** 段 s 里还没搭上的环格数 */
     public static int missing(int s, Solid solid) {
         int n = 0;

@@ -47,6 +47,8 @@ public final class ContentRegistry {
     public static final String DEFAULTS = "defaults.json";
     /** NULL 阵营 id（factions/null.json） */
     public static final String NULL = "null";
+    /** 中性档案：只有 defaults.json 一层，不属于任何阵营（非 NULL 人物的内置打法，player_layer_1213 §4d） */
+    public static final String NEUTRAL = "neutral";
     public static final String SOLO = "bot:";
 
     /** Solo names identify live armies, never distinct classpath configurations. */
@@ -78,8 +80,8 @@ public final class ContentRegistry {
 
     public final Map<String, SkillDef> skills;
     private final JsonObject defaults;
-    /** 阵营 id → factions/<id>.json */
-    private final Map<String, JsonObject> factionFiles;
+    /** 阵营 id → layers/<id>.json（行为参数层）；军队文件 factions/<id>.json 在 armyFiles */
+    private final Map<String, JsonObject> factionFiles, armyFiles;
     private final Map<String, JsonObject> classpathFactions = new HashMap<>();
     public final JsonObject situations;
     /** situations.json 的距离线，SituationLayer.Thresholds 从这里取 */
@@ -92,12 +94,13 @@ public final class ContentRegistry {
     /** 偏好组 → 可乘的做法（情境候选、phase 槽及特殊组） */
     public final Map<String, Set<String>> prefCandidates;
 
-    private ContentRegistry(Map<String, SkillDef> skills, JsonObject defaults, Map<String, JsonObject> factionFiles,
+    private ContentRegistry(Map<String, SkillDef> skills, JsonObject defaults, Map<String, JsonObject> factionFiles, Map<String, JsonObject> armyFiles,
                             JsonObject situations, SituationLayer.Geometry geometry, List<String> warnings, Map<String, Set<String>> prefCandidates) {
         this.prefCandidates = Map.copyOf(prefCandidates);
         this.skills = Collections.unmodifiableMap(skills);
         this.defaults = defaults;
         this.factionFiles = Collections.unmodifiableMap(factionFiles);
+        this.armyFiles = Collections.unmodifiableMap(armyFiles);
         this.situations = situations;
         this.geometry = geometry;
         this.warnings = Collections.unmodifiableList(warnings);
@@ -162,21 +165,51 @@ public final class ContentRegistry {
         }
     }
 
-    /** 旧布局的档案 id；新布局为空 */
+    /** 军队 id（factions/ 下的文件名，加载顺序） */
     public Set<String> factionIds() {
-        return factionFiles.keySet();
+        return armyFiles.keySet();
     }
 
-    /** 阵营文件原文（只读；FactionDefs 读军队模型那几节）；没有为 null */
-    public JsonObject factionFile(String faction) {
+    /** 数据包军队与编制（protocols_1217 §3、§4，army/PackDefs 整轮校验后发布）：军队 id 与编制键都是数据包引用，文件与内置 factions/、squads/ 同形 */
+    private record Packs(Map<String, JsonObject> armies, Map<String, JsonObject> squads, int version) {}
+    private static volatile Packs packs = new Packs(Map.of(), Map.of(), 0);
+
+    public static synchronized void publishPacks(Map<String, JsonObject> armies, Map<String, JsonObject> squads) {
+        packs = new Packs(Collections.unmodifiableMap(new LinkedHashMap<>(armies)), Collections.unmodifiableMap(new LinkedHashMap<>(squads)), packs.version() + 1);
+    }
+
+    /** 每次发布加 1：按军队文件派生的缓存（FactionDefs、召唤计划）据此重算 */
+    public static int packVersion() {
+        return packs.version();
+    }
+
+    /** 数据包军队 id，按引用排序 */
+    public static Set<String> packArmyIds() {
+        return packs.armies().keySet();
+    }
+
+    /** 数据包编制文件；没有为 null */
+    public static JsonObject packSquad(String ref) {
+        return ref == null ? null : packs.squads().get(ref);
+    }
+
+    /** 数据包编制键，按引用排序 */
+    public static Set<String> packSquadIds() {
+        return packs.squads().keySet();
+    }
+
+    /** 行为参数层原文（layers/<id>.json，只读）；没有为 null */
+    public JsonObject layerFile(String faction) {
         return factionFiles.get(faction);
     }
 
     /** Factions outside the registry, such as GameTest fixtures, use their classpath file. */
     public synchronized JsonObject configuredFaction(String faction) {
         faction = configurationKey(faction);
-        JsonObject known = factionFile(faction);
+        JsonObject known = armyFiles.get(faction);
         if (known != null) return known;
+        JsonObject pack = faction == null ? null : packs.armies().get(faction);
+        if (pack != null) return pack;
         return classpathFactions.computeIfAbsent(faction, id -> {
             try (var in = ContentRegistry.class.getResourceAsStream("/fakesoldiers/factions/" + id + ".json")) {
                 if (in == null) return new JsonObject();
@@ -189,27 +222,13 @@ public final class ContentRegistry {
         });
     }
 
-    /** design/kit_eras.md §4.2 */
-    public static String rankAlias(String faction, String key) {
-        var aliases = get().configuredFaction(faction).get("rankAliases");
-        return aliases instanceof JsonObject map && key != null && map.has(key) ? map.get(key).getAsString() : key;
-    }
-
-    private static boolean hasRosterKit(JsonObject faction, String rank) {
-        if (!(faction.get("eras") instanceof JsonObject eras)) return false;
-        for (var era : eras.entrySet())
-            if (era.getValue() instanceof JsonObject row && row.get("roster") instanceof JsonObject roster
-                    && roster.get(rank) instanceof JsonPrimitive kit && kit.isString()) return true;
-        return false;
-    }
-
-    /** 阵营文件里的兵种 id（ranks 的键，文件顺序） */
+    /** 行为参数层里的旧兵种行 id（layers/<id>.json ranks 的键，文件顺序；只给熟练度底子与测试用，不是军队模型） */
     public Set<String> rankIds(String faction) {
         JsonObject f = factionFiles.get(faction);
         return f == null || !f.has("ranks") ? Set.of() : f.getAsJsonObject("ranks").keySet();
     }
 
-    public String rankProfile(String faction, String rank) {
+    private String rankProfile(String faction, String rank) {
         JsonObject file = factionFiles.get(faction);
         JsonObject ranks = file == null ? null : file.getAsJsonObject("ranks");
         JsonObject row = ranks == null || rank == null ? null : ranks.getAsJsonObject(rank);
@@ -226,6 +245,10 @@ public final class ContentRegistry {
 
     /** 时期由宿主在构造兵时传入；未指定时沿用原继承链，不读取世界状态。 */
     public ResolvedProfile unit(String faction, String rank, String era) {
+        if (NEUTRAL.equals(faction)) {
+            if (rank != null || era != null) throw new IllegalArgumentException("neutral has no rank or era");
+            return new ResolvedProfile("defaults", List.of("defaults"), List.of(defaults));
+        }
         JsonObject f = factionFiles.get(faction);
         if (f == null) throw new IllegalArgumentException("no faction '" + faction + "'");
         List<String> chain = new ArrayList<>();
@@ -245,10 +268,9 @@ public final class ContentRegistry {
             }
         }
         if (era != null) {
+            // layers/ 只留带 prefs 的时期节（ontology §8 第 4 步）；没有这一节 = 这一层为空
             JsonObject e = f.has("eras") ? f.getAsJsonObject("eras").getAsJsonObject(era) : null;
-            if (e == null) throw new IllegalArgumentException("faction '" + faction + "' has no era '" + era + "'");
-            // 时期目前只开放 prefs，身份、kit 等元数据不进入行为参数层。
-            if (e.has("prefs")) {
+            if (e != null && e.has("prefs")) {
                 JsonObject layer = new JsonObject();
                 layer.add("prefs", e.getAsJsonObject("prefs").deepCopy());
                 chain.add(faction + "/eras/" + era);
@@ -260,6 +282,26 @@ public final class ContentRegistry {
         chain.add("defaults");
         layers.add(defaults);
         return new ResolvedProfile(chain.get(0), chain, layers);
+    }
+
+    /**
+     * 内置打法的档案：它自带的一层（habits / prefs，ontology §8 第 1 步从旧 profile 回查展开）叠在 defaults.json 上，不经阵营文件；
+     * layer 为空 = 中性（只有 defaults.json）
+     */
+    public ResolvedProfile styleProfile(String id, JsonObject layer) {
+        return layer == null || layer.size() == 0 ? new ResolvedProfile(id, List.of("defaults"), List.of(defaults))
+                : new ResolvedProfile(id, List.of(id, "defaults"), List.of(layer, defaults));
+    }
+
+    /** 内置打法自带的那一层按阵营层同样的规则查（偏好候选、习惯须是 defaults.json 的下层）；没问题为空 */
+    public List<String> styleLayerProblems(JsonObject layer, String where) {
+        List<String> errors = new ArrayList<>();
+        Set<String> tierKeys = new HashSet<>();
+        if (defaults.has("tierKeys")) for (JsonElement k : defaults.getAsJsonArray("tierKeys")) tierKeys.add(k.getAsString());
+        for (String key : layer.keySet()) if (!key.equals("habits") && !key.equals("prefs")) errors.add(where + "." + key + ": a style layer has only habits and prefs");
+        layer(layer, where, prefCandidates, errors);
+        lower(layer, where, defaults.has("habits") ? defaults.getAsJsonObject("habits") : new JsonObject(), tierKeys, errors);
+        return errors;
     }
 
     /** defaults.json 顶层的一段非习惯参数（如 attention，engage_tiers.md §9）；没有为 null */
@@ -299,16 +341,26 @@ public final class ContentRegistry {
                 }
             }
         }
-        Map<String, JsonObject> factionFiles = new LinkedHashMap<>();
-        try {
-            for (String f : src.list("factions")) {
-                JsonObject o = read(src, "factions/" + f, errors);
-                if (o != null) factionFiles.put(f.substring(0, f.length() - ".json".length()), o);
+        Map<String, JsonObject> factionFiles = new LinkedHashMap<>(), armyFiles = new LinkedHashMap<>();
+        for (var dir : List.of(Map.entry("factions/", armyFiles), Map.entry("layers/", factionFiles))) {
+            try {
+                for (String f : src.list(dir.getKey().substring(0, dir.getKey().length() - 1))) {
+                    JsonObject o = read(src, dir.getKey() + f, errors);
+                    if (o != null) dir.getValue().put(f.substring(0, f.length() - ".json".length()), o);
+                }
+            } catch (IOException e) {
+                errors.add(dir.getKey() + ": " + e.getMessage());
             }
-        } catch (IOException e) {
-            errors.add("factions/: " + e.getMessage());
         }
-        if (!factionFiles.containsKey(NULL)) errors.add("factions/null.json: missing");
+        if (!armyFiles.containsKey(NULL)) errors.add("factions/null.json: missing");
+        if (!factionFiles.containsKey(NULL)) errors.add("layers/null.json: missing");
+        if (armyFiles.containsKey(NEUTRAL) || factionFiles.containsKey(NEUTRAL)) errors.add("factions/" + NEUTRAL + ".json: reserved for the neutral profile");
+        for (var e : armyFiles.entrySet()) {
+            String where = "factions/" + e.getKey() + ".json";
+            if (!(e.getValue().get("token") instanceof JsonObject)) errors.add(where + ": missing token");
+            if (!(e.getValue().get("leaders") instanceof JsonArray leaders) || leaders.isEmpty()) errors.add(where + ": missing leaders");
+            if (!factionFiles.containsKey(e.getKey())) errors.add("layers/" + e.getKey() + ".json: missing");
+        }
         Map<String, SkillDef> skills = loadSkills(src, errors, warnings);
         for (SkillDef s : skills.values()) {
             for (String ref : new String[]{"tier0Fallback", "ladder"}) {
@@ -345,7 +397,7 @@ public final class ContentRegistry {
             if (!tierKeys.contains(atom)) errors.add("skills/" + d.id + ".json: keyAtoms: '" + atom + "' is not in defaults.json tierKeys");
         JsonObject defaultHabits = defaults != null && defaults.has("habits") ? defaults.getAsJsonObject("habits") : new JsonObject();
         for (Map.Entry<String, JsonObject> e : factionFiles.entrySet()) {
-            String where = "factions/" + e.getKey() + ".json";
+            String where = "layers/" + e.getKey() + ".json";
             JsonObject o = e.getValue();
             schema(o, where, errors);
             pyramid(o, where, errors);
@@ -370,15 +422,12 @@ public final class ContentRegistry {
                     continue;
                 }
                 JsonObject rank = r.getValue().getAsJsonObject();
-                boolean personProfile = rank.get("personProfile") instanceof JsonPrimitive role && role.isBoolean() && role.getAsBoolean();
-                if (!personProfile && !(rank.get("kit") instanceof JsonPrimitive p && p.isString()) && !hasRosterKit(o, r.getKey()))
-                    errors.add(rw + ": missing kit");
                 layer(rank, rw, candidates, errors);
                 lower(rank, rw, defaultHabits, tierKeys, errors);
             }
         }
         if (!errors.isEmpty()) throw new ContentException(errors);
-        ContentRegistry reg = new ContentRegistry(skills, defaults, factionFiles, situations, geometry, warnings, candidates);
+        ContentRegistry reg = new ContentRegistry(skills, defaults, factionFiles, armyFiles, situations, geometry, warnings, candidates);
         try {
             JsonObject a = reg.defaultsBlock("attention");
             reg.attention = io.github.noncontextual.playerecho.brain.core.Attention.Params.read(k -> JsonReq.num(a, k));
@@ -591,7 +640,7 @@ public final class ContentRegistry {
             // 各档共用的常量段（tier_table_mapping 协调者裁决 #7）：每档缺的键从这里读，行为同 共用段原值
             if (!o.get("shared").isJsonObject()) errors.add(where + ": shared must be an object");
             else {
-                shared = new SkillDef.Params(-2, o.getAsJsonObject("shared"));
+                shared = new SkillDef.Params(-2, SkillDef.Params.parsed(o.getAsJsonObject("shared").deepCopy()));
                 // 共用段同样过分布校验（第 6 步审计 #6）：写错的分布在加载时拒绝，不等执行器第一次读
                 for (Map.Entry<String, JsonElement> pe : o.getAsJsonObject("shared").entrySet()) {
                     if (!DistJson.isDist(pe.getValue())) continue;
@@ -628,7 +677,7 @@ public final class ContentRegistry {
                     errors.add(where + ": tiers." + key + "." + pe.getKey() + ": " + ex.getMessage());
                 }
             }
-            tiers.put(key, new SkillDef.Params(tier, params, shared));
+            tiers.put(key, new SkillDef.Params(tier, SkillDef.Params.parsed(params.deepCopy()), shared));
         }
         List<String> keyAtoms = new ArrayList<>();
         if (o.has("keyAtoms")) {

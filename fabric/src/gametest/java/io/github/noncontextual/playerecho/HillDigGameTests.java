@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.core.Range;
 
@@ -103,7 +105,7 @@ public class HillDigGameTests {
     /** maxPlaced < 0：至少放 1 块（垫上去）；否则至多放这么多块 */
     private static void run(GameTestHelper ctx, Map<BlockPos, BlockState> hill, Vec3 targetAt, int top, int limit, int maxPlaced, String tag) {
         Husk t = DigGameTests.target(ctx, targetAt);
-        spawn(ctx, new Vec3(4.5, 1, 9.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(4.5, 1, 9.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         int[] start = {-1};
         ctx.failIfEver(() -> {

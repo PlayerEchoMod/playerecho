@@ -1,14 +1,17 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.CommanderLetters;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
@@ -91,47 +94,47 @@ public class Scale700GameTests {
             done[0] = true;
             try {
                 p.getInventory().clearContent();
-                ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", Kits.LEADER) == null, "claim NULL and equip the leader");
+                ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", "person:SpokeIsHere.null_leader") == null, "claim NULL and equip the leader");
                 var totem = p.getOffhandItem().copy();
                 p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, net.minecraft.world.item.ItemStack.EMPTY);
                 p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, totem);
                 ctx.assertTrue(Tokens.carries(p, LeaderArmy.ROOT_KEYED), "leader needs a valid NULL totem");
                 var s = NullStrike.settings(p);
-                s.setCount(NullArmy.Rank.SOLDIER, 0); s.setCount(NullArmy.Rank.GENERAL, 0); s.setCount(NullArmy.Rank.COMMANDER, 0); s.setCount(NullArmy.Rank.WRAITH, 0);
+                s.setCount(TroopFixture.SOLDIER.bot, 0); s.setCount(TroopFixture.GENERAL.bot, 0); s.setCount(TroopFixture.COMMANDER.bot, 0); s.setCount(TroopFixture.WRAITH.bot, 0);
                 UnitCap.set(UnitCap.MAX);
                 // panel_rules 守则 3：生成页改的是草稿（确认才写进设置），数量格的值从草稿读
                 StrikePanel.openFeature(p, StrikePanel.View.ARMY);
                 var h = (StrikePanel) p.containerMenu;
                 var real = s;
-                s = StrikePanel.draftSettings(p);
+                s = StrikeDrafts.draftSettings(p);
                 java.util.function.BiConsumer<StrikePanel.Control, Integer> key = (c, button) ->
                         p.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.ARMY, c), button, net.minecraft.world.inventory.ClickType.SWAP, p);
                 LeaderNotify.clear();
                 key.accept(StrikePanel.Control.SOLDIERS, 2);
-                ctx.assertTrue(s.count(NullArmy.Rank.SOLDIER) == 300, "key 3 sets soldiers to 300, got " + s.count(NullArmy.Rank.SOLDIER));
+                ctx.assertTrue(s.count(TroopFixture.SOLDIER.bot) == 300, "key 3 sets soldiers to 300, got " + s.count(TroopFixture.SOLDIER.bot));
                 key.accept(StrikePanel.Control.GENERALS, 0);
-                ctx.assertTrue(s.count(NullArmy.Rank.GENERAL) == 100, "key 1 sets generals to 100, got " + s.count(NullArmy.Rank.GENERAL));
+                ctx.assertTrue(s.count(TroopFixture.GENERAL.bot) == 100, "key 1 sets generals to 100, got " + s.count(TroopFixture.GENERAL.bot));
                 key.accept(StrikePanel.Control.WRAITHS, 6);
-                ctx.assertTrue(s.count(NullArmy.Rank.WRAITH) == 700, "key 7 sets wraiths to 700, got " + s.count(NullArmy.Rank.WRAITH));
+                ctx.assertTrue(s.count(TroopFixture.WRAITH.bot) == 700, "key 7 sets wraiths to 700, got " + s.count(TroopFixture.WRAITH.bot));
                 ctx.assertTrue(LeaderNotify.pending(p).stream().noneMatch(m -> m.contains("收紧")), "no clamp, no clamp note: " + LeaderNotify.pending(p));
-                ctx.assertTrue(real.count(NullArmy.Rank.SOLDIER) == 0 && real.count(NullArmy.Rank.GENERAL) == 0, "the real generation counts stay until 确认 (rule 3)");
+                ctx.assertTrue(real.count(TroopFixture.SOLDIER.bot) == 0 && real.count(TroopFixture.GENERAL.bot) == 0, "the real generation counts stay until 确认 (rule 3)");
                 h.clicked(PanelFixtures.slot(StrikePanel.View.ARMY, StrikePanel.Control.SOLDIERS), 0, net.minecraft.world.inventory.ClickType.PICKUP, p);
-                ctx.assertTrue(s.count(NullArmy.Rank.SOLDIER) == 301, "left click still +1");
+                ctx.assertTrue(s.count(TroopFixture.SOLDIER.bot) == 301, "left click still +1");
                 h.clicked(PanelFixtures.slot(StrikePanel.View.ARMY, StrikePanel.Control.SOLDIERS), 1, net.minecraft.world.inventory.ClickType.QUICK_MOVE, p);
-                ctx.assertTrue(s.count(NullArmy.Rank.SOLDIER) == 291, "shift right click still -10");
+                ctx.assertTrue(s.count(TroopFixture.SOLDIER.bot) == 291, "shift right click still -10");
                 key.accept(StrikePanel.Control.SOLDIERS, 7);
                 key.accept(StrikePanel.Control.SOLDIERS, 40);
-                ctx.assertTrue(s.count(NullArmy.Rank.SOLDIER) == 291, "keys 8 / 9 / F do nothing");
+                ctx.assertTrue(s.count(TroopFixture.SOLDIER.bot) == 291, "keys 8 / 9 / F do nothing");
                 LeaderNotify.clear();
                 UnitCap.set(450);
                 key.accept(StrikePanel.Control.SOLDIERS, 5);
-                ctx.assertTrue(s.count(NullArmy.Rank.SOLDIER) == 450 && LeaderNotify.pending(p).stream().anyMatch(m -> m.contains("NULL 上限 450") && m.contains("600")),
-                        "key 6 under cap 450 clamps to 450 and tells the leader: " + s.count(NullArmy.Rank.SOLDIER) + " " + LeaderNotify.pending(p));
+                ctx.assertTrue(s.count(TroopFixture.SOLDIER.bot) == 450 && LeaderNotify.pending(p).stream().anyMatch(m -> m.contains("NULL 上限 450") && m.contains("600")),
+                        "key 6 under cap 450 clamps to 450 and tells the leader: " + s.count(TroopFixture.SOLDIER.bot) + " " + LeaderNotify.pending(p));
                 LeaderNotify.clear();
-                int letters = NullArmy.freeCommanderLetters(server);
+                int letters = BotSpawning.freeCommanderLetters(server);
                 key.accept(StrikePanel.Control.COMMANDERS, 0);
-                ctx.assertTrue(s.count(NullArmy.Rank.COMMANDER) == Math.min(letters, 100) && LeaderNotify.pending(p).stream().anyMatch(m -> m.contains("指挥官空字母 " + letters)),
-                        "commanders clamp to the free letters " + letters + ": " + s.count(NullArmy.Rank.COMMANDER) + " " + LeaderNotify.pending(p));
+                ctx.assertTrue(s.count(TroopFixture.COMMANDER.bot) == Math.min(letters, 100) && LeaderNotify.pending(p).stream().anyMatch(m -> m.contains("指挥官空字母 " + letters)),
+                        "commanders clamp to the free letters " + letters + ": " + s.count(TroopFixture.COMMANDER.bot) + " " + LeaderNotify.pending(p));
                 var lore = LoreAsserts.lines(p.containerMenu.getSlot(PanelFixtures.slot(StrikePanel.View.ARMY, StrikePanel.Control.SOLDIERS)).getItem());
                 ctx.assertTrue("设为 100–700".equals(LoreAsserts.action(lore, "数字键 1–7")), "tooltip names the number keys (rule 2 hint lines): " + lore);
                 // 模板：分配界面 → 模板管理 → 空模板
@@ -146,11 +149,11 @@ public class Scale700GameTests {
                 LeaderNotify.clear();
                 p.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_COMMANDERS), 6, net.minecraft.world.inventory.ClickType.SWAP, p);
                 var made = SquadTemplates.of(p.getUUID(), StrikePanel.FACTION);
-                ctx.assertTrue(made.size() == 1 && made.getFirst().count(io.github.noncontextual.playerecho.army.NullArmy.Rank.COMMANDER) == CommanderLetters.MAX
+                ctx.assertTrue(made.size() == 1 && made.getFirst().count(io.github.noncontextual.playerecho.army.TroopFixture.COMMANDER.bot) == CommanderLetters.MAX
                                 && LeaderNotify.pending(p).stream().anyMatch(m -> m.contains("指挥官上限（A–Z） " + CommanderLetters.MAX)),
                         "template commanders clamp to 26: " + made + " " + LeaderNotify.pending(p));
                 p.containerMenu.clicked(PanelFixtures.slot(StrikePanel.View.TEMPLATES, StrikePanel.Control.TPL_SOLDIERS), 3, net.minecraft.world.inventory.ClickType.SWAP, p);
-                ctx.assertTrue(SquadTemplates.of(p.getUUID(), StrikePanel.FACTION).getFirst().count(io.github.noncontextual.playerecho.army.NullArmy.Rank.SOLDIER) == 400, "template soldiers key 4 = 400");
+                ctx.assertTrue(SquadTemplates.of(p.getUUID(), StrikePanel.FACTION).getFirst().count(io.github.noncontextual.playerecho.army.TroopFixture.SOLDIER.bot) == 400, "template soldiers key 4 = 400");
                 for (var t : java.util.List.copyOf(SquadTemplates.of(p.getUUID(), StrikePanel.FACTION)))
                     LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(p), LeaderDispatcher.Action.of(StrikePanel.FACTION, "template", "delete", t.name()));
                 SoldierGameTests.log("AC-SCALE-COUNT-KEYS-1: free letters %d", letters);

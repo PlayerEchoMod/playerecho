@@ -108,7 +108,7 @@ final class RiptideLift {
         return ContentRegistry.get().skill(ID).tier(Integer.toString(Math.max(1, Proficiency.optionTier(c.habit, ID))));
     }
 
-    private static double vertical(double dist, double max) {
+    static double vertical(double dist, double max) {
         double fraction = Math.min(1, dist / max);
         return Math.sqrt(1 - fraction * fraction);
     }
@@ -227,7 +227,7 @@ final class RiptideLift {
         var input = Intent.of(run).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.SPRINT, false)
                 .put(Channel.LOOK, aim).put(Channel.HOTBAR, new HotbarSlot(holdSlot))
                 .put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, release ? Button.RELEASE : Button.HOLD);
-        if (!offhandUse) input.chargedItem = ItemIds.TRIDENT;
+        input.chargedItem = ItemIds.TRIDENT;
         out.submit(input);
         if (release) releasedAt = s.tick;
         return Result.RUNNING;

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.kits.KitStore;
@@ -23,10 +25,10 @@ public class WraithFallGearGameTests {
     @GameTest(environment="fakesoldiers-gametest:ac_wraith_fall_gear",structure="fakesoldiers-gametest:arena",maxTicks=300)
     public void defaultSpokeWraithActuallyWearsFeatherFallingWithoutLosingItsGear(GameTestHelper ctx) {
         var root=WorldState.root();
-        var oldEra=root.has(LeaderArmy.ERA_KEY)?root.get(LeaderArmy.ERA_KEY).deepCopy():null;
+        var oldEra=root.has(LeaderArmy.PRESET_KEY)?root.get(LeaderArmy.PRESET_KEY).deepCopy():null;
         var oldOverrides=root.has(KitStore.KEY)?root.get(KitStore.KEY).deepCopy():null;
         Runnable restore=()->{
-            if(oldEra==null)root.remove(LeaderArmy.ERA_KEY);else root.add(LeaderArmy.ERA_KEY,oldEra.deepCopy());
+            if(oldEra==null)root.remove(LeaderArmy.PRESET_KEY);else root.add(LeaderArmy.PRESET_KEY,oldEra.deepCopy());
             if(oldOverrides==null)root.remove(KitStore.KEY);else root.add(KitStore.KEY,oldOverrides.deepCopy());
         };
         boolean[] spawned={false};
@@ -37,18 +39,18 @@ public class WraithFallGearGameTests {
                 if(!spawned[0]) {
                     if(tick<3)return false;
                     // This scenario explicitly tests a new life using default Spoke-era equipment.
-                    root.addProperty(LeaderArmy.ERA_KEY,"spoke");
-                    KitStore.removeOverride(root,"null:wraith");
-                    ctx.assertTrue(LeaderArmy.nullEra().id().equals("spoke") && NullArmy.Rank.inEra(NullArmy.Rank.WRAITH, LeaderArmy.nullEra())
-                            && KitStore.override(root,"null:wraith",Kits.SIZE)==null,"fixture must use default Spoke-era Wraith rather than a saved custom kit");
-                    defaults[0]=Kits.builtinDefault(server,"null:wraith");
+                    root.addProperty(LeaderArmy.PRESET_KEY,"spokeishere");
+                    KitStore.removeOverride(root,"troop:null_wraith.spoke");
+                    ctx.assertTrue(LeaderArmy.nullPreset().id().equals("spokeishere") && TroopFixture.inEra(TroopFixture.WRAITH, LeaderArmy.nullPreset())
+                            && KitStore.override(root,"troop:null_wraith.spoke",Kits.SIZE)==null,"fixture must use builtin troop:null_wraith.spoke of the SpokeIsHere squad rather than a saved custom kit");
+                    defaults[0]=Kits.builtinDefault(server,"troop:null_wraith.spoke");
                     checkBoots(ctx,defaults[0].get(39));
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),leader.position().add(2,0,0),0,
-                            NullArmy.Rank.WRAITH,leader.getUUID(),true,4),"spawn an actual staged Wraith through the normal army lifecycle");
+                            TroopFixture.WRAITH,leader.getUUID(),true,4),"spawn an actual staged Wraith through the normal army lifecycle");
                     spawned[0]=true;return false;
                 }
                 var row=NullArmy.units().entrySet().stream().filter(e->leader.getUUID().equals(e.getValue().owner)
-                        && GtFixtures.defaultTroop(e.getValue(), NullArmy.Rank.WRAITH)).findFirst().orElse(null);
+                        && GtFixtures.defaultTroop(e.getValue(), TroopFixture.WRAITH)).findFirst().orElse(null);
                 if(row==null)return false;
                 var unit=row.getValue();
                 var body=server.getPlayerList().getPlayer(unit.id);

@@ -6,16 +6,13 @@ import io.github.noncontextual.playerecho.brain.core.BurstThreat;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.ItemValue;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 
 /**
  * 士兵的珍珠高抛拉开（TODO 4g，docs/AC.md AC-PE-1；v3_contracts §6 M5-A 起是避险 / 回血「拉开再吃」的一个做法）：常驻在逃生挂载里，内含 WindPearlEscape 的士兵用法。
@@ -24,7 +21,6 @@ import java.util.Set;
  * 偏好 = escapePearl.use（原「每段残血掷一次」的份额，现为候选权重）× (1 − 直飞份额)。防连击的珍珠申请（反射车道借用投掷原子）照旧在这里接
  */
 public final class SoldierPearlEscape extends GapTechnique {
-    private static final Range NONE = new Range(0, 0);
 
     private final WindPearlEscape inner;
     private SkillRun run;
@@ -32,7 +28,9 @@ public final class SoldierPearlEscape extends GapTechnique {
     private boolean active, combo;
     private int starts;
     /** 防连击的珍珠申请（ComboBreak，pvp_skills_0806.md §4）：申请的 tick，没有为 Long.MIN_VALUE；接下的段数 */
-    private long comboAt = Long.MIN_VALUE;
+    private long comboAt = Long.MIN_VALUE, comboStartAt;
+    /** 防连击借用从开始到扔出的上限：要打断的是这一串连击，半秒还没扔出，这串连击已经断了或换了局面 */
+    static final int COMBO_LIMIT = 10;
     private int comboStarts;
     /**
      * 为补给扔珍珠（design/movement_and_distance_policy_1209.md §3）：补给盒口子（null = 不服务补给）；这一次是为补给（每次运行只为一个需要）；
@@ -98,11 +96,6 @@ public final class SoldierPearlEscape extends GapTechnique {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     protected io.github.noncontextual.playerecho.brain.skill.style.Displacement displacement(Snapshot s) {
         return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(12.0, 14.0, ItemIds.PEARL);
     }
@@ -132,23 +125,8 @@ public final class SoldierPearlEscape extends GapTechnique {
     }
 
     @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         throw new UnsupportedOperationException("SoldierPearlEscape is mounted, not started");
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 偏好：escapePearl.use × (1 − 直飞份额 airEscape.glide × airEat.glide)；同层的直飞可行时按这两份分 */
@@ -172,6 +150,22 @@ public final class SoldierPearlEscape extends GapTechnique {
     @Override
     public String moveItem(SkillContext c) {
         return run != null || holdSince < 0 && chosen(c) || comboPending() ? inner.moveItem(c) : null;
+    }
+
+    /** 载体（已在发生的物理过程）：人在空中、珍珠已出手未传送。地面上还没扔出的不算：需要层换走就放下，不扔 */
+    public boolean carrying(Snapshot s) {
+        return active && (!s.self.onGround || inner.pearlAway(s.tick));
+    }
+
+    /** 防连击借用（反射车道）：申请待接或借用的那一段在跑 */
+    public boolean comboBorrow() {
+        return comboPending() || active && combo;
+    }
+
+    /** 出手后边飞边吃（落地后还在吃）：进食承诺锁（Commitment.eat，同 Sustain） */
+    @Override
+    public double commitment(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
+        return active && inner.eatingApple() ? io.github.noncontextual.playerecho.brain.core.Commitment.eat(c.snap.self, c.habit) : 0;
     }
 
     /** 本 tick 逃生连招接管（近战段、命令段不跑） */
@@ -210,6 +204,18 @@ public final class SoldierPearlEscape extends GapTechnique {
 
     boolean comboReady(Snapshot s, HabitView h) {
         return !s.self.usingItem && possible(s, h);
+    }
+
+    /**
+     * 防连击借用开始后的复查，不看视锥：转身扔的时候对手会出视野（口径同 WindPearlEscape.surrounded 的记忆兜底）。
+     * 没在用物品、珍珠还能扔且落地扛得住、escapePearl.near 内有看得见或记得的敌人
+     */
+    boolean comboHolds(Snapshot s, HabitView h) {
+        if (s.self.usingItem || !inner.pearlHas(s) || !PearlPlan.survivable(s)) return false;
+        double near = h.need("escapePearl.near");
+        for (var e : s.targets) if ((e.visible || e.remembered) && e.dist <= near) return true;
+        for (var e : s.mace.others) if ((e.visible || e.remembered) && e.dist <= near) return true;
+        return false;
     }
 
     /** 被选中时这一 tick 能开始：手段成立且没在用物品（在吃的那口被承诺锁放下后，下一 tick 松开右键才开始） */
@@ -324,6 +330,13 @@ public final class SoldierPearlEscape extends GapTechnique {
         Snapshot s = c.snap;
         active = false;
         if (holdSince >= 0) return holdTick(mount, c, out);
+        // 防连击借用在地上还没扔出：扔不了、近处没人了或拖过 COMBO_LIMIT 就放下，不站着瞄
+        if (run != null && combo && s.self.onGround && !inner.pearlAway(s.tick)
+                && (s.tick - comboStartAt > COMBO_LIMIT || !comboHolds(s, c.habit))) {
+            run = null;
+            combo = false;
+            dropped();
+        }
         if (run != null) {
             Status st = inner.tick(run, ctx, out);
             if (st == Status.RUNNING) {
@@ -352,6 +365,7 @@ public final class SoldierPearlEscape extends GapTechnique {
                 ctx = new SkillContext(s, c.prof, c.habit, Purpose.ESCAPE, c.rng, mount.regOrder(), c.fails);
                 run = inner.pearlOnly(true).start(ctx);
                 combo = true;
+                comboStartAt = s.tick;
                 comboStarts++;
                 if (inner.tick(run, ctx, out) == Status.RUNNING) active = true;
                 else {

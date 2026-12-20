@@ -81,6 +81,47 @@ public class SparStartGameTests {
         });
     }
 
+    /** wins 2：赢一回合后换新对手、双方回原位、重发 Kit；再赢一回合就结束，不再生成 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_spar_rounds", structure = "fakesoldiers-gametest:arena", maxTicks = 900)
+    public void sparGoesOnUntilSomeoneHasWonEnoughRounds(GameTestHelper ctx) {
+        int[] round = {0}, ended = {0};
+        java.util.UUID[] last = {null};
+        net.minecraft.world.phys.Vec3[] home = {null};
+        LeaderPanelGameTests.run(ctx, "gt_spar_rounds", (player, tick) -> {
+            if (tick < 3) return false;
+            var server = ctx.getLevel().getServer();
+            try {
+                if (round[0] == 0) {
+                    dirty(player);
+                    home[0] = player.position();
+                    run(player, "playerecho dev spar player preset:null:soldier wins 2 kit mctiers sword tier t3");
+                    round[0] = 1;
+                    return false;
+                }
+                var bot = server.getPlayerList().getPlayers().stream()
+                        .filter(p -> NullArmy.unitOf(p) != null && NullArmy.unitOf(p).standalone() && p.isAlive()).findFirst().orElse(null);
+                if (round[0] == 3) {
+                    if (tick - ended[0] < 200) return false;
+                    ctx.assertTrue(bot == null, "two wins end the match: no third opponent");
+                    return true;
+                }
+                if (bot == null || bot.getUUID().equals(last[0]) || !player.getMainHandItem().is(Items.DIAMOND_SWORD) && !player.getMainHandItem().is(Items.NETHERITE_SWORD)) return false;
+                full(ctx, player);
+                ctx.assertTrue(player.position().distanceTo(home[0]) < 3, "the round starts where the match started: " + player.position() + " vs " + home[0]);
+                last[0] = bot.getUUID();
+                bot.hurtServer(bot.level(), bot.level().damageSources().genericKill(), Float.MAX_VALUE);
+                player.teleportTo(player.getX() - 5, player.getY(), player.getZ());
+                dirty(player);
+                ended[0] = tick;
+                round[0]++;
+                return false;
+            } catch (RuntimeException ex) {
+                run(player, "playerecho dev spar stop");
+                throw ex;
+            }
+        });
+    }
+
     @GameTest(environment = "fakesoldiers-gametest:ac_spar_buffs", structure = "fakesoldiers-gametest:arena", maxTicks = 100)
     public void acSparKitBuffContents(GameTestHelper ctx) {
         LeaderPanelGameTests.run(ctx, "gt_spar_buffs", (player, tick) -> {

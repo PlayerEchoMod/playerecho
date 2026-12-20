@@ -26,9 +26,9 @@ public class CommandScopeGameTests {
         var server = ctx.getLevel().getServer();
         var nul = LeaderArmy.nul();
         var other = LeaderArmy.of("nether");
-        var original = nul.json();
-        var originalOther = other.json();
-        var originalEra = WorldState.root().get(LeaderArmy.ERA_KEY);
+        var original = nul.file.json();
+        var originalOther = other.file.json();
+        var originalEra = WorldState.root().get(LeaderArmy.PRESET_KEY);
         boolean tnt = ExplosionRules.tntTerrain, orbital = ExplosionRules.orbitalTerrain, cannon = ExplosionRules.cannonTerrain, drops = ExplosionRules.drops;
         String bName = "gt_scope_b";
         LeaderPanelGameTests.run(ctx, "gt_scope_a", (a, tick) -> {
@@ -44,7 +44,7 @@ public class CommandScopeGameTests {
             var oldB = store == null || !store.has(b.getStringUUID()) ? null : store.get(b.getStringUUID()).deepCopy();
             try {
                 ctx.assertTrue(!Perm.op(a) && !Perm.op(b), "fixture needs two unprivileged players");
-                nul.setEra("spoke");
+                io.github.noncontextual.playerecho.army.TroopFixture.setEra(nul, "spoke");
                 b.getInventory().clearContent();
                 b.setItemInHand(InteractionHand.MAIN_HAND, Tokens.issue(server, other));
                 ctx.assertTrue(set(a, nul, "army", "set", "squaddig", "1", "off"), "A controls NULL mining");
@@ -117,10 +117,10 @@ public class CommandScopeGameTests {
                     if (oldA == null) current.remove(a.getStringUUID()); else current.add(a.getStringUUID(), oldA);
                     if (oldB == null) current.remove(b.getStringUUID()); else current.add(b.getStringUUID(), oldB);
                 }
-                nul.read(original);
-                other.read(originalOther);
-                if (originalEra == null) WorldState.root().remove(LeaderArmy.ERA_KEY);
-                else WorldState.root().add(LeaderArmy.ERA_KEY, originalEra);
+                nul.file.read(original);
+                other.file.read(originalOther);
+                if (originalEra == null) WorldState.root().remove(LeaderArmy.PRESET_KEY);
+                else WorldState.root().add(LeaderArmy.PRESET_KEY, originalEra);
                 ExplosionRules.restoreForTests(tnt, orbital, cannon, drops);
                 WorldState.save();
             }

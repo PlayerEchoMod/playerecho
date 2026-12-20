@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import io.github.noncontextual.playerecho.army.ArmyTeams;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.world.WorldState;
 import com.google.gson.JsonObject;
@@ -39,7 +43,7 @@ public class TokenStateGameTests {
     static void end(GameTestHelper ctx, List<String> soldiers, List<String> armies, List<UUID> holders, String... players) {
         MinecraftServer server = ctx.getLevel().getServer();
         MessageLog.stop();
-        NullArmy.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
+        Dismissal.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
         for (String p : players) {
             var q = server.getPlayerList().getPlayerByName(p);
             if (q != null) {
@@ -366,15 +370,15 @@ public class TokenStateGameTests {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue(b.getUUID().equals(a.leader) && b.getUUID().equals(a.holder()), "fixture: the second player leads the NULL army");
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(15.5, 1, 14.5)), 0,
-                            NullArmy.Rank.SOLDIER, b.getUUID(), false, 4, a), "fixture: a soldier");
-                    names.add(NullArmy.lastSpawned);
+                            TroopFixture.SOLDIER, b.getUUID(), false, 4, a), "fixture: a soldier");
+                    names.add(BotSpawning.lastSpawned);
                     phase[0] = 3;
                     return false;
                 }
                 var soldier = server.getPlayerList().getPlayerByName(names.get(0));
                 if (phase[0] == 3) {
                     if (soldier == null || NullArmy.unitOf(soldier) == null || soldier.tickCount < 10) return false;
-                    ctx.assertTrue(GtFixtures.defaultTroop(NullArmy.unitOf(soldier), NullArmy.Rank.SOLDIER)
+                    ctx.assertTrue(GtFixtures.defaultTroop(NullArmy.unitOf(soldier), TroopFixture.SOLDIER)
                             && LeaderArmy.ofUnit(NullArmy.unitOf(soldier)) == a, "the original soldier belongs to the holder's army");
                     husk[0] = ctx.spawn(EntityType.HUSK, huskAt);
                     husk[0].setNoAi(true);

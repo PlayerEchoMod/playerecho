@@ -36,11 +36,11 @@ public final class ArmyStealth {
 
             @Override public boolean allowsHorn(String faction) {
                 LeaderArmy army = LeaderArmy.byId(faction);
-                return army != null && FactionDefs.hornRefusal(army.faction) == null;
+                return army != null && army.token().refusal(io.github.noncontextual.playerecho.kits.Abilities.HORN) == null;
             }
 
             @Override public String refusal(String faction) {
-                return FactionDefs.hornRefusal(LeaderArmy.of(faction).faction);
+                return LeaderArmy.of(faction).token().refusal(io.github.noncontextual.playerecho.kits.Abilities.HORN);
             }
 
             @Override public boolean carries(ServerPlayer player, String faction) {
@@ -48,7 +48,7 @@ public final class ArmyStealth {
             }
 
             @Override public Set<String> staged(String faction, Set<Integer> squads) {
-                return NullArmy.stagedIn(LeaderArmy.of(faction), squads);
+                return StagedBots.stagedIn(LeaderArmy.of(faction), squads);
             }
 
             @Override public BotUnit named(String name) { return NullArmy.units().get(name); }
@@ -89,7 +89,7 @@ public final class ArmyStealth {
                 return army.members.keySet().stream().filter(name -> {
                     var unit = actor(name);
                     return unit != null && LeaderArmy.ofUnit(unit) == army
-                            && io.github.noncontextual.playerecho.unit.UnitSpec.UNDERSCORE_ID.equals(unit.spec.placement().account());
+                            && unit.spec.actions().contains(GlideCall.ACTION);
                 }).toList();
             }
 
@@ -108,7 +108,7 @@ public final class ArmyStealth {
             @Override public boolean leaderGone(String faction, int tick) { return LeaderArmy.of(faction).leaderGone(tick); }
 
             @Override public String startRefusal(ServerPlayer player, String faction) {
-                return FactionDefs.hornRefusal(LeaderArmy.of(faction).faction);
+                return LeaderArmy.of(faction).token().refusal(io.github.noncontextual.playerecho.kits.Abilities.HORN);
             }
 
             @Override public void prepareOrder(String faction, BotUnit unit, ServerPlayer player, int tick) {

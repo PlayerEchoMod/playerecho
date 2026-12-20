@@ -38,17 +38,24 @@ final class DivePlan {
 
     private DivePlan() {}
 
+    private static double flat(double x, double z) {
+        return Math.sqrt(x * x + z * z);
+    }
+
     /** Reuses only exact repeated expressions from this one synchronous prediction. */
     private static final class Context {
         final Snapshot snapshot;
         final Snapshot.EnemyView target;
         final Vec3[] positions = new Vec3[LEAD_CAP + 1];
         final double eyeHeight, top, floor;
+        /** 换甲后第 k tick 前空中 WASD 能补的水平位移 */
+        final double[] steer = new double[FALL_TICKS + 1];
         final int wanted;
         final double[] velocity = new double[3], contact = new double[2];
         Context(Snapshot s, int wanted) {
             snapshot = s; target = s.target();
             this.wanted = wanted;
+            for (int k = 1; k <= FALL_TICKS; k++) steer[k] = STEER_USE * Ballistics.airSteer(k - 1, false);
             for (int n = 0; n <= LEAD_CAP; n++) positions[n] = MaceKit.ahead(s, target, n);
             eyeHeight = Math.max(0.5, target.eye.y() - target.pos.y());
             top = eyeHeight / 0.9; floor = ground(s);
@@ -111,7 +118,7 @@ final class DivePlan {
                 if (st[1] <= data.floor) break;
                 Vec3 tp = data.at(t0 + n);
                 // 只认一次进场：已经朝目标靠近过、又在水平上越过它（离它又远了 1 格）就停，不算从头顶飞过去再绕回来的方案
-                double h = Math.hypot(tp.x() - st[0], tp.z() - st[2]);
+                double h = flat(tp.x() - st[0], tp.z() - st[2]);
                 if (h < closest) closest = h;
                 if (h > closest + 1 && closest < h0 - 0.5) break;
                 if (n < minSwap) continue;
@@ -185,7 +192,6 @@ final class DivePlan {
         double px = st[0], py = st[1], pz = st[2], vx = st[3], vy = st[4], vz = st[5], fd = st[6], yaw = st[7];
         double eyeH = data.eyeHeight, top = data.top, floor = data.floor;
         Vec3 at0 = data.at(t0);
-        double h0 = Math.hypot(px - at0.x(), pz - at0.z()), above0 = py - at0.y();
         int window = 0, first = -1;
         double dmin = Double.POSITIVE_INFINITY, turn = 0;
         for (int k = 1; k <= FALL_TICKS; k++) {
@@ -199,7 +205,7 @@ final class DivePlan {
             double dx = Math.max(0, Math.abs(ex - at.x()) - 0.3), dz = Math.max(0, Math.abs(ez - at.z()) - 0.3);
             double dy = ey < at.y() ? at.y() - ey : Math.max(0, ey - (at.y() + top));
             // 换甲后空中 WASD 能补的水平位移（Ballistics.airSteer，按七成算：八方向量化、转头后才按得准）
-            double hz = Math.max(0, Math.hypot(dx, dz) - STEER_USE * Ballistics.airSteer(k - 1, false));
+            double hz = Math.max(0, flat(dx, dz) - data.steer[k]);
             double d = Math.sqrt(hz * hz + dy * dy);
             dmin = Math.min(dmin, d);
             if (k >= g && d <= REACH && vy < 0 && fd > Ballistics.SMASH_MIN_FALL + 0.1) {
@@ -220,6 +226,7 @@ final class DivePlan {
         if (window == 0 || turn > 15 + 10 * (first - 1)) return data.contact(Double.NEGATIVE_INFINITY, miss);
         double score = Math.min(window, 4) + 0.6 * (REACH - dmin) - 0.1 * Math.abs(first - OWNER_K)
                 + (data.wanted > 1 && window >= data.wanted ? 2 : 0);
+        double h0 = flat(st[0] - at0.x(), st[2] - at0.z()), above0 = st[1] - at0.y();
         // 作者换甲点只当轻偏好（同样能砸时贴近它）
         score -= 0.05 * Math.min(6, Math.abs(h0 - OWNER_H) + Math.abs(above0 - OWNER_ABOVE));
         return data.contact(score, miss);

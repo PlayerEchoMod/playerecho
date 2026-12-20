@@ -10,7 +10,6 @@ import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.UseAtom;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -105,21 +104,6 @@ public final class Eat implements Skill {
         return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, ItemIds.HEAL, ItemIds.HEAL_ENCHANTED);
     }
 
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
     static String selector(Purpose p) {
         return p == Purpose.FEED ? ItemIds.FOOD : ItemIds.HEAL;
     }
@@ -210,15 +194,12 @@ public final class Eat implements Skill {
      * 承诺低的兵剩多少都肯丢（commit.eat 0 = 线 0），承诺 1 的兵按 k（金苹果 32 = 开吃就吃完）。Eat 的放下与 Sustain 的终锁（FINISH_LOCK）都读它，一处定义
      */
     static double line(SkillContext c, String item) {
-        return k(c, item) * io.github.noncontextual.playerecho.brain.core.Commitment.of(c.habit, "eat", null);
+        return io.github.noncontextual.playerecho.brain.core.Commitment.eatLine(c.habit, item);
     }
 
-    /** EatInterrupt 的 k（承诺 1 的兵剩余 tick ≤ k 就吃完）：按物品 id 的路径部分查 eatInterrupt.k.&lt;物品&gt;，没写的按 food */
+    /** EatInterrupt 的 k（承诺 1 的兵剩余 tick ≤ k 就吃完），定义在 Commitment.eatK */
     static int k(SkillContext c, String item) {
-        double food = c.habit.required("eatInterrupt.k.food");
-        if (item == null) return (int) food;
-        int colon = item.indexOf(':');
-        return (int) c.habit.num("eatInterrupt.k." + item.substring(colon + 1), food);
+        return io.github.noncontextual.playerecho.brain.core.Commitment.eatK(c.habit, item);
     }
 
     private Status end(Outcome o, Snapshot.SelfView self, int k, Status st) {
@@ -237,11 +218,6 @@ public final class Eat implements Skill {
             use.denied();
             r.step = PRESS;
         }
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 上一次结束的结果；运行中为 null */

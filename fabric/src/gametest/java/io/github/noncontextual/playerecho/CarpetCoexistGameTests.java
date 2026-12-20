@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import net.minecraft.core.UUIDUtil;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.world.CarpetFall;
 import io.github.noncontextual.playerecho.bot.Bots;
@@ -21,7 +24,7 @@ public class CarpetCoexistGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         String map = "gt_cc_map";
         GtBots.spawnCarpet(ctx, map, UUIDUtil.createOfflinePlayerUUID(map), new Vec3(4.5, 1, 4.5), 0);
-        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), 0, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), 0, TroopFixture.SOLDIER, null);
         int[] stage = {0};
         long[] at = {0};
         ctx.failIfEver(() -> {
@@ -34,7 +37,7 @@ public class CarpetCoexistGameTests {
                         "a /player spawn fake is a Carpet fake, not ours: " + fake.getClass().getName());
                 ctx.assertTrue(Bots.ours(unit) && !Bots.carpetFake(unit) && NullArmy.unitOf(fake) == null, "the soldier is a BotPlayer and the fake is no unit");
                 Bots.despawn(fake);
-                ctx.assertTrue(NullArmy.dismissWhere(server, q -> ctx.getBounds().inflate(4).contains(q.position())) == 1, "only the soldier is dismissed, the map fake is no unit");
+                ctx.assertTrue(Dismissal.dismissWhere(server, q -> ctx.getBounds().inflate(4).contains(q.position())) == 1, "only the soldier is dismissed, the map fake is no unit");
                 at[0] = ctx.getTick();
                 stage[0] = 1;
                 return;

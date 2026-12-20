@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.ui.PresetDetails;
@@ -56,10 +58,10 @@ class GatePresetsTest {
         var destination = new JsonObject();
         ConfigProjection.apply(ConfigProjection.extract(source),destination);
         var draft = new StrikeSettings();
-        draft.setCount(NullArmy.Rank.SOLDIER, 17);
+        draft.setCount(TroopFixture.SOLDIER.bot, 17);
         GatePresets.load(GatePresets.get(destination,player,"null",9),draft);
         assertEquals(preset,GatePresets.capture(draft));
-        assertEquals(17,draft.count(NullArmy.Rank.SOLDIER));
+        assertEquals(17,draft.count(TroopFixture.SOLDIER.bot));
         assertNull(GatePresets.get(destination,player,"law",9));
         assertNull(GatePresets.get(destination,player,"null",1));
         original.kind = TargetKind.CROSSHAIR;

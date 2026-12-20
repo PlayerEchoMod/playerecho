@@ -69,8 +69,8 @@ public final class RoadWork {
                 && supported(p) && Math.abs(p.getY()-Math.rint(p.getY()))<0.01;
         if (safety.enemies) safe = false;
         if(work!=null && (!safe || world!=w || destination.distanceToSqr(goal)>9 || now>deadline
-                || preference(work.kind())<=0 || io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)<reserve)) {drop(!safe?"unsafe":world!=w?"world":destination.distanceToSqr(goal)>9?"goalMoved":now>deadline?"deadline v="+String.format(java.util.Locale.ROOT,"%.3f",p.getDeltaMovement().horizontalDistance()):"prefOrReserve",now);next=now+80;return false;}
-        if(work==null && (!start || !safe || now<next || io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)<=reserve
+                || preference(work.kind())<=0 || io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)<reserve)) {drop(!safe?"unsafe":world!=w?"world":destination.distanceToSqr(goal)>9?"goalMoved":now>deadline?"deadline v="+String.format(java.util.Locale.ROOT,"%.3f",p.getDeltaMovement().horizontalDistance()):"prefOrReserve",now);next=now+80;return false;}
+        if(work==null && (!start || !safe || now<next || io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)<=reserve
                 || lastPlaced!=null && p.position().distanceToSqr(lastPlaced)<16))return false;
         var grid=new Surface(p, host);
         if(work==null) {
@@ -85,7 +85,7 @@ public final class RoadWork {
                 if(score>best){best=score;work=candidate;}
             }
             if(work==null)return false;
-            world=w;destination=goal;owner=p.getUUID();deadline=now+48;initialBlocks=io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p);clicked=false;anchor=p.blockPosition();jobs++;
+            world=w;destination=goal;owner=p.getUUID();deadline=now+48;initialBlocks=io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p);clicked=false;anchor=p.blockPosition();jobs++;
             if(work.kind()!=RoadPlanner.Kind.ROUGH){
                 BlockPos support=null;double near=Double.POSITIVE_INFINITY;
                 for(var direction:net.minecraft.core.Direction.Plane.HORIZONTAL){
@@ -100,12 +100,12 @@ public final class RoadWork {
         }
         var at=new BlockPos(work.x(),work.y(),work.z());
         if(!w.getBlockState(at).isAir()) {
-            if(clicked && w.getBlockState(at).isCollisionShapeFullBlock(w,at) && io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)<initialBlocks) {
+            if(clicked && w.getBlockState(at).isCollisionShapeFullBlock(w,at) && io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)<initialBlocks) {
                 completed[work.kind().ordinal()]++;changed=true;lastPlaced=p.position();
             }
             cancel();return changed;
         }
-        if(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)<=reserve){drop("reserve",now);return false;}
+        if(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)<=reserve){drop("reserve",now);return false;}
         if(!RoadPlanner.valid(grid,work,anchor.getX(),anchor.getY(),anchor.getZ())
                 || BridgeQueue.claimedByOther(WorldScope.id(p),p.getUUID(),at.getX(),at.getY(),at.getZ(),now)) {drop("invalidOrClaimed",now);return false;}
         BridgeQueue.claim(WorldScope.id(p),p.getUUID(),at.getX(),at.getY(),at.getZ(),p.getBlockX(),p.getBlockY(),p.getBlockZ(),now);
@@ -132,7 +132,7 @@ public final class RoadWork {
         private final ServerLevel w;
         private final Navigator.Host host;
         private final io.github.noncontextual.playerecho.brain.mech.McBlockGrid nav;
-        Surface(ServerPlayer p, Navigator.Host host){this.p=p;this.host=host;w=p.level();nav=new io.github.noncontextual.playerecho.brain.mech.McBlockGrid(p,pos->host.protectsBlock(w,pos),io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));}
+        Surface(ServerPlayer p, Navigator.Host host){this.p=p;this.host=host;w=p.level();nav=new io.github.noncontextual.playerecho.brain.mech.McBlockGrid(p,pos->host.protectsBlock(w,pos),io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));}
         @Override public boolean floor(int x,int y,int z){var at=new BlockPos(x,y,z);return Cell.floor(nav.cell(x,y,z)) && w.getBlockState(at).isCollisionShapeFullBlock(w,at) && w.getBlockEntity(at)==null;}
         @Override public boolean air(int x,int y,int z){var at=new BlockPos(x,y,z);return !host.protectsBlock(w,at)&&w.getBlockState(at).isAir()&&!Cell.has(nav.cell(x,y,z),Cell.UNLOADED);}
         @Override public boolean free(int x,int y,int z){

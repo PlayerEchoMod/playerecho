@@ -75,6 +75,7 @@ public class BotPlayer extends ServerPlayer {
 
     @Override
     public void kill(ServerLevel level) {
+        fell = true;
         despawn(Component.literal("Killed"));
     }
 
@@ -83,13 +84,24 @@ public class BotPlayer extends ServerPlayer {
         if (isAlive()) hurtServer(level(), damageSources().fellOutOfWorld(), Float.MAX_VALUE);
     }
 
+    /** 死了（含 /kill），或信物触发坠虚空后送走：退出行按阵亡算（BotJoinLines.quietLeft）。die 会把血量补回 20，下线时已看不出死过 */
+    public boolean fell;
+
     @Override
     public void die(DamageSource cause) {
+        fell = true;
         shakeOff();
         super.die(cause);
         setHealth(20);
         foodData = new FoodData();
         despawn(getCombatTracker().getDeathMessage());
+    }
+
+    @Override
+    public net.minecraft.world.entity.item.ItemEntity drop(net.minecraft.world.item.ItemStack stack, boolean scatter, boolean traceItem) {
+        var item = super.drop(stack, scatter, traceItem);
+        if (item instanceof BotDrop drop) drop.fakesoldiers$botDrop();
+        return item;
     }
 
     private void shakeOff() {

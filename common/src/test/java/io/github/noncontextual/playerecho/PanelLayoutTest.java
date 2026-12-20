@@ -14,7 +14,7 @@ import io.github.noncontextual.playerecho.ui.StanceFlow;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -108,7 +108,6 @@ class PanelLayoutTest {
             assertTrue(v.rows <= 6);
         }
         assertEquals(2, StrikePanel.View.STANCE.rows, "交战姿态页 2 行 (stance_v3 §8.9)");
-        assertEquals(2, StrikePanel.View.MOVE.rows);
         assertEquals(6, StrikePanel.View.POSTURE.rows, "仪态 preset gallery keeps navigation on row six");
         for (int slot = 27; slot < 36; slot++) assertEquals(StrikePanel.Control.PS_PRESET, PanelFixtures.layout(StrikePanel.View.POSTURE)[slot]);
         assertEquals(2, StrikePanel.View.PRESET.rows);
@@ -187,19 +186,18 @@ class PanelLayoutTest {
                 StrikePanel.Control.TOTEM_RECALL, null, null, null, null};
         StrikePanel.Control[] row3 = {null, null, null, null, null, null, null, null, null};
         StrikePanel.Control[] row4 = {StrikePanel.Control.STANCE, StrikePanel.Control.POSTURE, StrikePanel.Control.INSTANT, StrikePanel.Control.PRESET, null, null, null, null, null};
-        StrikePanel.Control[] row5 = {StrikePanel.Control.MOVE_STAND, StrikePanel.Control.MOVE_HOLD, StrikePanel.Control.MOVE_FOLLOW, StrikePanel.Control.MOVE_PATROL, StrikePanel.Control.MOVE_FREE, null, null, null, null};
+        StrikePanel.Control[] row5 = {StrikePanel.Control.MOVE_AREA, StrikePanel.Control.MOVE_FOLLOW, StrikePanel.Control.MOVE_PATROL, null, null, null, null, null, null};
         StrikePanel.Control[] row6 = {StrikePanel.Control.ENGAGE, StrikePanel.Control.BLOCKS, StrikePanel.Control.ARMY_TERRAIN, null, null, null, null, null, StrikePanel.Control.PATROL_PARTICLES};
         StrikePanel.Control[][] rows = {row1, row2, row3, row4, row5, row6};
         for (int r = 0; r < 6; r++) assertArrayEquals(rows[r], Arrays.copyOfRange(m, r * 9, r * 9 + 9), "main row " + (r + 1));
         assertEquals(StrikePanel.STANCE_CELL, at(m, StrikePanel.Control.STANCE));
-        assertEquals(36, at(m, StrikePanel.Control.MOVE_STAND));
+        assertEquals(36, at(m, StrikePanel.Control.MOVE_AREA));
         // 光效、死亡音效、计分板队伍搬进开发者面板（panel_tidy_1115 #10、#12）
         var dev = Arrays.asList(PanelFixtures.layout(StrikePanel.View.DEV));
         for (var c : List.of(StrikePanel.Control.SPOKE, StrikePanel.Control.SOUND, StrikePanel.Control.LEADER, StrikePanel.Control.DEV_RECALL)) {
             assertFalse(Arrays.asList(m).contains(c), c + " left the main panel");
             assertTrue(dev.contains(c), c + " is on the dev panel");
         }
-        assertFalse(Arrays.asList(m).contains(StrikePanel.Control.MOVE));
         assertEquals(StrikePanel.POSTURE_CELL, at(m, StrikePanel.Control.POSTURE));
         assertEquals(StrikePanel.PRESET_CELL, at(m, StrikePanel.Control.PRESET));
         assertEquals(StrikePanel.INSTANT_CELL, at(m, StrikePanel.Control.INSTANT));
@@ -254,7 +252,6 @@ class PanelLayoutTest {
         assertEquals(PanelClick.Kind.ENTRY, StrikePanel.kind(StrikePanel.Control.ARMY_TERRAIN), "地形破坏 is a per-squad flow since 11-08, not a state toggle");
         for (var control : List.of(StrikePanel.Control.GATE, StrikePanel.Control.STAGE, StrikePanel.Control.CANNON))
             assertEquals(PanelClick.Kind.EDITABLE, StrikePanel.kind(control), "left acts, right edits");
-        assertFalse(Arrays.asList(PanelFixtures.layout(StrikePanel.View.MAIN)).contains(StrikePanel.Control.QUICK_CEASEFIRE));
         // 作者 11-15 晚「分开，信息格切换」：信息格左键切军队、右键开关自动化（EDITABLE），Shift+左键开军队状态页
         assertEquals(PanelClick.Kind.EDITABLE, StrikePanel.kind(StrikePanel.Control.STATUS), "info cell: left switches armies, right toggles automation");
     }
@@ -268,9 +265,9 @@ class PanelLayoutTest {
         contiguous("模板管理", at(t, StrikePanel.Control.TPL_SOLDIERS), at(t, StrikePanel.Control.TPL_GENERALS), at(t, StrikePanel.Control.TPL_COMMANDERS),
                 at(t, StrikePanel.Control.TPL_WRAITHS));
 
-        List<UnitRank> ranks = Squad.POOL_LIST.stream().filter(pool -> !Squad.isAuxiliaryPool(pool.no())).map(Squad.Pool::rank).toList();
-        assertEquals(Arrays.asList(NullArmy.Rank.SOLDIER, NullArmy.Rank.GENERAL, NullArmy.Rank.COMMANDER, NullArmy.Rank.WRAITH,
-                NullArmy.Rank.byKey(LeaderArmy.ROOT_KEYED, "wraith_spear"), NullArmy.Rank.byKey(LeaderArmy.ROOT_KEYED, "wraith_cart"), null, null), ranks, "native pool display order");
+        List<String> ranks = Squad.POOL_LIST.stream().filter(pool -> !Squad.isAuxiliaryPool(pool.no())).map(Squad.Pool::family).toList();
+        assertEquals(Arrays.asList(TroopFixture.SOLDIER.family, TroopFixture.GENERAL.family, TroopFixture.COMMANDER.family, TroopFixture.WRAITH.family,
+                TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_spear").family, TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_cart").family, null, null), ranks, "native pool display order");
         assertTrue(Squad.POOL_LIST.subList(ranks.size(), Squad.POOL_LIST.size()).stream().allMatch(pool -> Squad.isAuxiliaryPool(pool.no())),
                 "auxiliary accounts follow native pools");
         var pages = SquadPanel.pickLayout(Squad.POOLS.length, 0);
@@ -278,7 +275,6 @@ class PanelLayoutTest {
         int[] poolCells = pages.stream().flatMapToInt(Arrays::stream).filter(i -> i != SquadPanel.CELL_EMPTY).toArray();
         assertEquals(Squad.POOLS.length, poolCells.length);
         contiguous("选编队池格", poolCells);
-        assertArrayEquals(new UnitRank[]{NullArmy.Rank.SOLDIER, NullArmy.Rank.GENERAL, NullArmy.Rank.COMMANDER, NullArmy.Rank.WRAITH}, StrikePanel.LORE_ORDER);
         // 选编队页没有摘要格，列表从 0 号格起（R17，作者 11-08）
         assertEquals(0, poolCells[0]);
     }
@@ -322,8 +318,8 @@ class PanelLayoutTest {
         assertEquals(46, StrikePanel.CLEAR_GENERATION_CELL);
         assertEquals(47, StrikePanel.REINFORCE_CELL, "生成页 填入缺额 is a whole-page operation (R15, 作者 11-08), not on paging");
         assertEquals(StrikePanel.View.POSTURE.back() + 1, StrikePanel.resetCell(StrikePanel.View.POSTURE));
-        assertEquals(0, MobOrbitalPanel.SLOT_SPECIES, "生物轨道炮 content starts on the first row");
-        assertEquals(1, MobOrbitalPanel.SLOT_POTIONS);
+        assertEquals(PanelClick.cell(0), MobOrbitalPanel.SLOT_SPECIES, "生物轨道炮 content starts inside the frame");
+        assertEquals(PanelClick.cell(1), MobOrbitalPanel.SLOT_POTIONS);
         assertTrue(MobOrbitalPanel.SLOT_CLEAR > PanelClick.BACK && MobOrbitalPanel.SLOT_CLEAR < PanelClick.CONFIRM, "生物轨道炮 清空 in the bottom row");
         // 补稿 1115 §8.3：生物蛋之前是敌人表的三格（地图队伍、别的军队、指定玩家）；全选 / 全不选仍在底行
         assertEquals(3, ActiveTargets.HEAD, "交战设置 全选 / 全不选 moved to the bottom row");
@@ -340,10 +336,10 @@ class PanelLayoutTest {
     void poolNumbersUnchanged() {
 
         assertEquals(0, Squad.SPECIAL);
-        assertEquals(28, Squad.pool(NullArmy.Rank.SOLDIER));
-        assertEquals(29, Squad.pool(NullArmy.Rank.GENERAL));
-        assertEquals(30, Squad.pool(NullArmy.Rank.COMMANDER));
-        assertEquals(31, Squad.pool(NullArmy.Rank.WRAITH));
+        assertEquals(28, TroopFixture.pool(TroopFixture.SOLDIER));
+        assertEquals(29, TroopFixture.pool(TroopFixture.GENERAL));
+        assertEquals(30, TroopFixture.pool(TroopFixture.COMMANDER));
+        assertEquals(31, TroopFixture.pool(TroopFixture.WRAITH));
         assertFalse(Squad.exists("null", Squad.SPECIAL));
         assertEquals(31, Squad.poolOf(LeaderArmy.ROOT_KEYED, "0w"));
         assertEquals(36, Squad.personPool("slicee"));

@@ -1,13 +1,17 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.world.MsptGuard;
@@ -144,7 +148,7 @@ public class NavigationLoadGameTests {
             if(player.onGround() && distance<=bestGroundDistance-.25) {
                 bestGroundDistance=distance;goalRecords++;goalProgress=true;
             }
-            int blocks=io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(player);
+            int blocks=io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(player);
             if(preserveMaterials)ctx.assertTrue(blocks==minimumBlocks,"far walking observation must retain each actor's original construction materials");
             if(blocks<minimumBlocks) {
                 minimumBlocks=blocks;
@@ -282,8 +286,8 @@ public class NavigationLoadGameTests {
                                 ?new Vec3(24.5+2*(i/10),1,24.5+1.8*(i%10))
                                 :new Vec3(16.5+(i%5)*1.8,1,27.5+(i/5)*1.8));
                         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),at,0,
-                                NullArmy.Rank.SOLDIER,owner.getUUID(),true,4),"generate each normal generic soldier with its usual Kit");
-                        names.add(NullArmy.lastSpawned);
+                                TroopFixture.SOLDIER,owner.getUUID(),true,4),"generate each normal generic soldier with its usual Kit");
+                        names.add(BotSpawning.lastSpawned);
                     }
                     spawned[0]=true;
                     SoldierGameTests.log("AC-NAV-LOAD %s setup seed=%d generated=%d; measuring Fabric START_SERVER_TICK to END_SERVER_TICK, not FPS or rendering",tag,seed,names.size());
@@ -309,11 +313,11 @@ public class NavigationLoadGameTests {
                     for(String actor:names) {
                         var unit=NullArmy.units().get(actor);
                         var player=server.getPlayerList().getPlayer(unit.id);
-                        ctx.assertTrue(unit.rank==NullArmy.Rank.SOLDIER && unit.spec.placement().troop() && BrainProbe.of(unit).legacy("command.held()",Boolean.class)
+                        ctx.assertTrue(TroopFixture.of(unit)==TroopFixture.SOLDIER && unit.spec.placement().troop() && BrainProbe.of(unit).legacy("command.held()",Boolean.class)
                                 && owner.getUUID().equals(unit.owner) && LeaderArmy.nul().squadOf(actor)==4,"fixture must retain real normal generic army soldiers before common release");
                         // 只在验证途中接入时让目标落在同一片区域，避免随机编队终点超过走廊的共享半径。
                         if(requireInFlight)GtFixtures.followRadius(player, 2.0);
-                        initialBlocks.put(actor,io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(player));
+                        initialBlocks.put(actor,io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(player));
                         initialSearches.put(actor,unit.nav().trig[0]);
                         initialResolves.put(actor,unit.nav().trig[18]);
                         initialPositions.put(actor,player.position());
@@ -381,7 +385,7 @@ public class NavigationLoadGameTests {
                     var unit=NullArmy.units().get(actor);
                     var player=server.getPlayerList().getPlayer(unit.id);
                     int opened=unit.nav().trig[0]-initialSearches.get(actor);
-                    int used=initialBlocks.get(actor)-io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(player);
+                    int used=initialBlocks.get(actor)-io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(player);
                     searches+=opened;blockDelta+=used;
                     int complete=unit.nav().trig[18]-initialResolves.get(actor);
                     resolves+=complete;
@@ -396,7 +400,7 @@ public class NavigationLoadGameTests {
                     String path=unit.nav().pathKind();
                     boolean queue=unit.nav().queued(server.getTickCount());
                     var order=BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class);
-                    boolean commandWait=BrainProbe.of(unit).legacy("command.starting()",Boolean.class) || BrainProbe.of(unit).legacy("command.cantReturn()",Boolean.class) || order==null || !order.move();
+                    boolean commandWait=BrainProbe.of(unit).legacy("command.starting()",Boolean.class) || BrainProbe.of(unit).legacy("command.returnTries.cantReturn()",Boolean.class) || order==null || !order.move();
                     if(outstanding) {
                         unfinished++;
                         if(path.equals("searching"))pendingSearch++;
@@ -454,7 +458,7 @@ public class NavigationLoadGameTests {
                     report(tag+"-INCOMPLETE",m,names.size(),-1,-1,arrived.size(),-1,-1,-1,combatTicks[0]);
                 }
                 finished[0]=true;
-                NullArmy.withdraw(server, LeaderArmy.nul(), Set.of(4));CritFixGameTests.kill(ctx,name);
+                Dismissal.withdraw(server, LeaderArmy.nul(), Set.of(4));CritFixGameTests.kill(ctx,name);
                 throw failure;
             }
         });
@@ -478,7 +482,7 @@ public class NavigationLoadGameTests {
                 if(player==null || arrived(ctx,player,true))continue;
                 actors.add(actor);identity.put(actor,player.getUUID());
                 originalTrig.put(actor,unit.nav().trig.clone());previousTrig.put(actor,unit.nav().trig.clone());
-                initialBlocks.put(actor,io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(player));
+                initialBlocks.put(actor,io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(player));
                 initialQueueWaits.put(actor,unit.nav().queueWaits());previousQueueWaits.put(actor,unit.nav().queueWaits());
             }
             SoldierGameTests.log("AC-NAV-TAIL v2 begin originalSamples=500 extraTicks=%d sampleEvery=%d unfinished=%s; new diagnostic fixture, not eligible for old ABBA pairing; input owner echoes are not execution confirmation; queued=false can mean queue credit exhausted and does not rule out bridgeQueue; observation completion is not navigation acceptance",TICKS,EVERY,actors);
@@ -496,7 +500,7 @@ public class NavigationLoadGameTests {
                     SoldierGameTests.log("AC-NAV-TAIL v2 t=%d bot=%s original=%s live=false; no replacement or relocation inserted",age,actor,original);
                     continue;
                 }
-                var nav=unit.nav();var input=BotInput.active(player);var shadow=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);
+                var nav=unit.nav();var input=BotInput.active(player);var shadow=BrainProbe.of(unit).legacy("shadow",Soldier.class);
                 Object path=nav.pathId();int pathId=path==null?0:paths.computeIfAbsent(path,key->paths.size()+1);
                 int index=-1;String nextState="-";
                 if(path instanceof io.github.noncontextual.playerecho.brain.control.nav.Path route&&route.size()>0) {
@@ -511,9 +515,9 @@ public class NavigationLoadGameTests {
                 int queueWaits=nav.queueWaits(),queueDelta=queueWaits-previousQueueWaits.get(actor);
                 previousQueueWaits.put(actor,queueWaits);
                 SoldierGameTests.log("AC-NAV-TAIL v2 t=%d server=%d bot=%s pos=%s vel=%s ground=%s glide=%s hp=%.2f blocks=%d materialDelta500=%d arrived=%s firstArrival=%d path=%s pathId=%d index=%d remaining=%d step=%s nextBlock=%s goal=%s trigDelta=%s trigSince500=%s pillar={%s} road={%s} editingRecent=%s miningRecent=%s climbingRecent=%s unreachableRecent=%s queueCredit={%s} queueWaitDelta=%d queueWaitSince500=%d sideAttempts=%d sidePending=%s",
-                        age,now,actor,ctx.relativeVec(player.position()),player.getDeltaMovement(),player.onGround(),player.isFallFlying(),player.getHealth(),io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(player),initialBlocks.get(actor)-io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(player),arrived(ctx,player,true),firstArrival.getOrDefault(actor,-1),nav.pathKind(),pathId,index,nav.pathRemaining(),nav.stepDebug(),nextState,nav.goalDebug(),Arrays.toString(delta),Arrays.toString(total),nav.pillarDebug(now),nav.roadDebug(),nav.editing(now,20),nav.mining(now,20),nav.climbing(now),nav.unreachable(now),nav.queueDebug(),queueDelta,queueWaits-initialQueueWaits.get(actor),nav.sideAttempts(),nav.sidePending());
+                        age,now,actor,ctx.relativeVec(player.position()),player.getDeltaMovement(),player.onGround(),player.isFallFlying(),player.getHealth(),io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(player),initialBlocks.get(actor)-io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(player),arrived(ctx,player,true),firstArrival.getOrDefault(actor,-1),nav.pathKind(),pathId,index,nav.pathRemaining(),nav.stepDebug(),nextState,nav.goalDebug(),Arrays.toString(delta),Arrays.toString(total),nav.pillarDebug(now),nav.roadDebug(),nav.editing(now,20),nav.mining(now,20),nav.climbing(now),nav.unreachable(now),nav.queueDebug(),queueDelta,queueWaits-initialQueueWaits.get(actor),nav.sideAttempts(),nav.sidePending());
                 SoldierGameTests.log("AC-NAV-TAIL-CONTROL v2 t=%d bot=%s order=%s homing=%s cant=%s stuck=%s retryAt=%d returnRetries=%d climb={%s} terrain=%s selected=%d main=%s using=%s pillarBase=%s pillarWait=%d pillarFails=%d snapshotTick=%s sustain=%s restock=%s restockPhase=%s descend=%s descendState={%s} escape=%s pearlEscape=%s lift=%s mace={%s} net={%s}",
-                        age,actor,BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class),BrainProbe.of(unit).legacy("command.homing()",Boolean.class),BrainProbe.of(unit).legacy("command.cantReturn()",Boolean.class),BrainProbe.of(unit).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(unit).legacy("command.retryAt()",Long.class),BrainProbe.of(unit).legacy("command.returnRetries()",Integer.class),BrainProbe.of(unit).legacy("command.climbDebug()",String.class),OrderFixtures.terrainAllowed(player),player.getInventory().getSelectedSlot(),player.getMainHandItem(),player.isUsingItem(),unit.st.pillarBase,unit.st.pillarWait,unit.st.pillarFails,shadow==null||shadow.snap==null?null:shadow.snap.tick,
+                        age,actor,BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class),BrainProbe.of(unit).legacy("command.homing()",Boolean.class),BrainProbe.of(unit).legacy("command.returnTries.cantReturn()",Boolean.class),BrainProbe.of(unit).legacy("command.stuckAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(unit).legacy("command.retryAt()",Long.class),BrainProbe.of(unit).legacy("command.returnRetries()",Integer.class),BrainProbe.of(unit).legacy("command.climbDebug()",String.class),OrderFixtures.terrainAllowed(player),player.getInventory().getSelectedSlot(),player.getMainHandItem(),player.isUsingItem(),unit.st.pillarBase,unit.st.pillarWait,unit.st.pillarFails,shadow==null||shadow.snap==null?null:shadow.snap.tick,
                         shadow!=null&&shadow.sustain.active(),shadow!=null&&shadow.restock.active(),shadow==null?null:shadow.restock.phase(),shadow!=null&&shadow.descend.active(),shadow==null?"-":shadow.descend.voidState(),shadow!=null&&shadow.escape.busy(),shadow!=null&&shadow.pearlEscape.active(),shadow!=null&&shadow.mace.lift.active(),shadow==null?"-":UnitFixtures.state(shadow.mace),ElytraNet.describe(player));
                 if(input!=null)SoldierGameTests.log("AC-NAV-TAIL-INPUT v2 t=%d bot=%s ownerMove=%s ownerLook=%s ownerSelect=%s keys=%d,%d jump=%s sneak=%s requestSelect=%d slotLock=%d menu=%s buildWhy=%d bridgeRun=%s pillarJump=%s pathJump=%s netTakeover=%s crowdGuard=%d guardPillarWait=%d actualUse=%s actualSelect=%s consumed=%s; sparse last-written owner/report snapshot, not all intervening grants or actions",
                         age,actor,input.moveBy,input.lookBy,input.selectBy,input.forward,input.strafe,input.jump,input.sneak,input.select,input.slotLock,player.containerMenu!=player.inventoryMenu,input.buildWhy,input.bridgeRun,input.pillarJump,input.leg,input.netActive,input.crowdGuard,input.pillarWait,input.report.use,input.report.select,input.report.consumed);

@@ -264,7 +264,7 @@ public final class WitherCannon {
 
     /** 生成一整波（同一 tick，支持独立高度抬升与圆盘直径） */
     public static Volley launch(ServerLevel world, ServerPlayer owner, BlockPos centre, WitherCannonPattern.Wave wave) {
-        List<WitherCannonPattern.Shot> shots = wave.shots();
+        List<WitherCannonPattern.Shot> shots = WitherCannonPattern.scattered(wave, java.util.concurrent.ThreadLocalRandom.current());
         double cx = centre.getX() + 0.5, cz = centre.getZ() + 0.5;
         double base = baseHeight(world, centre, shots, wave.heightOffset());
         Volley v = new Volley(owner.getUUID(), world, wave.pattern(), new Vec3(cx, centre.getY(), cz), base, shots.size());
@@ -390,19 +390,7 @@ public final class WitherCannon {
         }
     }
 
-    /** 面板上显示的打击中心 */
     public static String targetLabel(MinecraftServer server, WitherCannonPattern.Settings s) {
-        return switch (s.kind) {
-            case PLAYER -> {
-                ServerPlayer t = s.targetPlayer == null ? null : server.getPlayerList().getPlayer(s.targetPlayer);
-                yield t == null ? (s.targetName == null ? "玩家" : s.targetName) + "（离线）" : t.getName().getString();
-            }
-            case SELF -> "我的位置";
-            case CROSSHAIR -> "准星方块";
-            case ENTITY -> {
-                Entity t = EntityLookup.find(server, s.targetEntity);
-                yield t == null ? "（锁定的实体已不在）" : t.getName().getString();
-            }
-        };
+        return s.kind.label(server, s.targetPlayer, s.targetName, s.targetEntity);
     }
 }

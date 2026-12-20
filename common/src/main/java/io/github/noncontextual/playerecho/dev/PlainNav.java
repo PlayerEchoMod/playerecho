@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.dev;
 
 import io.github.noncontextual.playerecho.move.AllyBlocks;
+import io.github.noncontextual.playerecho.move.ClimbQueue;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 
@@ -43,7 +44,7 @@ public final class PlainNav {
     public static String set(boolean v) {
         if (v == plain) return status();
         if (v) {
-            saved = new boolean[]{Navigator.NAV_CLIMB_SLOTS, Navigator.NAV_REUSE, Navigator.NAV_QUEUE, Navigator.NAV_SHARED, WalkRejoin.ON, CombatNav.CHASE_REJOIN,
+            saved = new boolean[]{ClimbQueue.ON, Navigator.NAV_REUSE, Navigator.NAV_QUEUE, Navigator.NAV_SHARED, WalkRejoin.ON, CombatNav.CHASE_REJOIN,
                     CombatNav.LAZY_EDIT, Retarget.on, BotUnit.FOLLOW_SETTLED, AllyBlocks.ON, Crowd.ON, BrainSystem.lod, BrainSystem.lodFar, NavBudget.capOn};
             boolean[] off = new boolean[saved.length];
             // 「不挤」留着（作者 11-13「但是需要不挤」「不然没法搭路呀」）：桥头排队 / 单列过窄道、按人数放大的站位与柱顶平台照进直白前的值
@@ -59,7 +60,7 @@ public final class PlainNav {
     }
 
     private static void apply(boolean[] s) {
-        Navigator.NAV_CLIMB_SLOTS = s[0];
+        ClimbQueue.ON = s[0];
         Navigator.NAV_REUSE = s[1];
         Navigator.NAV_QUEUE = s[2];
         Navigator.NAV_SHARED = s[3];

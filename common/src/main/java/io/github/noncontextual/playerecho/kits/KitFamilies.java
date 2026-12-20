@@ -22,10 +22,9 @@ public final class KitFamilies {
         static final Set<String> USED_NAMES = usedNames();
 
         private static Set<String> known() {
-            var names = new HashSet<>(Kits.wraithNames());
-            KitEras.families().keySet().stream().map(Kits::personName).forEach(names::add);
+            var names = new HashSet<>(KitIds.poolNames());
             for (String kit : Kits.allBuiltinIds()) {
-                String name = Kits.person(kit);
+                String name = KitIcons.person(kit);
                 if (name != null) names.add(name);
             }
             for (String faction : ContentRegistry.get().factionIds())
@@ -55,14 +54,11 @@ public final class KitFamilies {
         return key.equals(PlayerNames.key(key)) && (PlayerNames.encodable(key) || Names.ALIASES.containsKey(key));
     }
 
+    /** 折叠用的 XXX（连同第二段，ontology §2.1）：person:SpokeIsHere.null_leader → person:SpokeIsHere */
     public static String family(String kit) {
-        String key = kit;
         // 数据包路径里的点是 id 的一部分，不是内置时期分隔符。
-        if (key == null || Kits.packIds().contains(key)) return key;
-        KitEras.Era imported = KitEras.era(key);
-        if (imported != null) return imported.family();
-        int dot = key.indexOf('.');
-        return dot < 0 ? key : key.substring(0, dot);
+        if (kit == null || KitPacks.packId(kit) != null) return kit;
+        return KitIds.family(kit);
     }
 
     public static Map<String, List<String>> catalog() {
@@ -74,9 +70,15 @@ public final class KitFamilies {
         return out;
     }
 
+    /** 家族的默认套装：导入时期的 base（同一人的默认 kit）；没有导入时期时取第一套不是首领 kit 的，都是首领 kit 取第一套 */
     public static String defaultKit(String family) {
-        KitEras.Family imported = KitEras.families().get(family);
-        return imported == null ? family : imported.defaultKey();
+        List<String> ids = catalog().get(family);
+        if (ids == null || ids.isEmpty()) return family;
+        for (String id : ids) {
+            var row = BuiltinKits.row(id);
+            if (row != null && row.base() != null) return row.base();
+        }
+        return ids.stream().filter(id -> FactionDefs.leaderKitOwner(id) == null).findFirst().orElse(ids.getFirst());
     }
 
     public static String find(Map<String, List<String>> catalog, String text) {
@@ -90,9 +92,11 @@ public final class KitFamilies {
         return ids.stream().filter(id -> id.equalsIgnoreCase(key)).findFirst().orElse(null);
     }
 
-    public static String current(String family, List<String> ids, FactionDefs.Era era) {
-        for (String kit : era.roster().values())
+    public static String current(String family, List<String> ids, FactionDefs.Leader preset) {
+        for (String bot : preset.troops()) {
+            String kit = bot.substring(KitIds.PRESET.length());
             if (ids.contains(kit) && Kits.troopId(kit)) return kit;
+        }
         String fallback = defaultKit(family);
         return ids.contains(fallback) ? fallback : ids.getFirst();
     }
@@ -101,7 +105,7 @@ public final class KitFamilies {
         return family != null && family.startsWith(KitIds.PERSON);
     }
 
-    public static String claimCurrent(String family, List<String> ids, FactionDefs.Era era, UUID player) {
+    public static String claimCurrent(String family, List<String> ids, FactionDefs.Leader era, UUID player) {
         if (personFamily(family)) {
             String preferred = Kits.preferredEra(player, family);
             if (preferred != null && ids.contains(preferred)) return preferred;
@@ -122,9 +126,8 @@ public final class KitFamilies {
     }
 
     public static String source(String key) {
-        if (key != null && Kits.packIds().contains(key)) return key;
-        if (Kits.bossKit(key)) return "手工定稿";
-        KitEras.Era imported = KitEras.era(key);
-        return imported == null ? "内置" : "VexBot " + imported.source();
+        if (KitPacks.packId(key) != null) return KitPacks.packRef(key);
+        var row = BuiltinKits.row(key);
+        return row == null || row.source() == null ? "内置" : row.source();
     }
 }

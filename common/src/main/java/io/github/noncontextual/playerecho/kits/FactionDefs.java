@@ -11,13 +11,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 阵营文件里「这类军队长什么样」的那一部分（design/army_relations.md §2.1、§2.6）：兵种的名字、用哪个大脑、哪个时期才出、信物触发后留不留；
- * 人物的同类规则；信物的名字。行为参数（habits / prefs / tier）仍由 ContentRegistry 读同一份文件。
- * 读 classpath 上的 /fakesoldiers/factions/&lt;id&gt;.json，每个阵营读一次；文件或字段缺了用调用方给的默认，不抛异常（枚举初始化时就会用到）
+ * 军队文件（/fakesoldiers/factions/&lt;id&gt;.json，protocols_1217 §3）：信物、能力菜单、领袖与他们的编制、投送参数。
+ * 行为参数（habits / prefs / tier）在 layers/&lt;id&gt;.json，由 ContentRegistry 读。每个军队读一次；文件或字段缺了用调用方给的默认
  */
 public final class FactionDefs {
     private static final String PERSONAL = "dev:";
-    static final String PERSONAL_ERA = "dev";
+    static final String PERSONAL_PRESET = "dev";
     private static final String CUSTOM_ARMY = "custom:";
 
     public static String personalArmy(java.util.UUID owner) { return PERSONAL + owner; }
@@ -44,47 +43,8 @@ public final class FactionDefs {
 
     public static boolean soloArmy(String faction) { return faction != null && faction.startsWith(SOLO); }
 
-    /** 用 Dev 时期（全部能力、名册不限）的军队：个人军与它召进来的从属军（G2.4，同改前 Dev 召出的首领所在的军队） */
-    static boolean devEra(String faction) { return personalArmy(faction) || subordinateArmy(faction); }
-
-    /**
-     * 兵种在阵营文件 ranks.&lt;key&gt; 里的身份字段（design/army_model.md §4.1、S5.1；行为参数 tier / prefs / habits 仍由 ContentRegistry 读同一行）。
-     * naming = 起名规则的 id（fakesoldiers/name_rules.json，NameRules：alnum / underscored / letters / pool / smp）；
-     * vanguard = 出兵和补兵时排在前面；pathBlock = 座位的搭路默认方块（BlockPreference 的 id，design/block_preference.md §3）。
-     * 座位不带打法字段（player_layer_1213 §5 第 1 条：打法全在 Bot 层；SEAT_STYLE_FIELDS 读到记 C20 并忽略）
-     */
-    public record RankDef(String label, boolean survivesToken, String naming, boolean vanguard, String pathBlock) {
-        public RankDef(String label, boolean survivesToken) {
-            this(label, survivesToken, "alnum", false, null);
-        }
-    }
-
-    /** 这个阵营能生成的兵种键，按阵营文件 roster 的顺序（下标 = 未编队池的序号、编成计数的下标）；文件没有 roster 为空表 */
-    public static List<String> roster(String faction) {
-        return strings(ContentRegistry.get().configuredFaction(faction), "roster");
-    }
-
-    /** 人物在阵营文件 persons.&lt;id&gt; 里的规格：固定名、习惯与熟练度解析到哪个兵种、领哪套 kit、人数满时的说法 */
-    public record PersonDef(String id, String name, String capLabel) {}
-
-    public static String troopIcon(String faction, String rank) {
-        var ranks = child(content(faction), "ranks");
-        var row = ranks == null ? null : child(ranks, rank);
-        return row == null ? null : JsonReq.stringOr(row, "iconStack", null);
-    }
-
-    /** 这个阵营文件里登记了规格的人物，文件顺序；没有 name 的行不算 */
-    public static List<PersonDef> persons(String faction) {
-        List<PersonDef> out = new java.util.ArrayList<>();
-        JsonObject persons = child(ContentRegistry.get().configuredFaction(faction), "persons");
-        if (persons != null) for (String id : persons.keySet()) {
-            JsonObject p = child(persons, id);
-            String name = JsonReq.stringOr(p, "name", null);
-            if (name == null) continue;
-            out.add(new PersonDef(id, name, JsonReq.stringOr(p, "capLabel", "人物与重锤手上限")));
-        }
-        return List.copyOf(out);
-    }
+    /** 用 Dev 信物（全部能力、名册不限）的军队：个人军与它召进来的从属军（G2.4，同改前 Dev 召出的首领所在的军队） */
+    static boolean devArmy(String faction) { return personalArmy(faction) || subordinateArmy(faction); }
 
     /**
      * 号角出兵的参数（阵营文件 deploy.horn，design/army_model.md §4.1、S5.2）。variant = 写在号角物品上的变体名，instrument = 原版号角音色；
@@ -153,139 +113,163 @@ public final class FactionDefs {
                 Math.clamp(JsonReq.integerOr(h, "invisibilityTicks", DREAM_INVISIBILITY), 0, 12000));
     }
 
-    /** 作者 11-14「时期做成阵营文件里的数据」：能力名只在这一处登记；UI 与执行入口共用。 */
-    public enum Feature {
-        PEARL_ORBITAL("pearlOrbital", "珍珠投送"), MOB_ORBITAL("mobOrbital", "生物轨道炮"),
-        TNT_MINECART("tntMinecart", "TNT 矿车轰炸"), NETHER_GATE("netherGate", "地狱门"), HORN("horn", "号角");
-        public final String key, label;
-        Feature(String key, String label) { this.key = key; this.label = label; }
-        /** 这个时期没有这项能力时给领袖看的一行；有为 null */
-        public String refusal(Era era) {
-            if (this == HORN) return hornRefusal(era.faction());
-            return era.has(this) ? null : era.missing(label);
-        }
-    }
+    /**
+     * 军队文件 leaders 的一项（protocols_1217 §3、ontology §1.1）：可选的 Bot 领袖与他带的编制。id = 第一个别名的小写（= 内置召唤名）；
+     * opens = 这位领袖发的信物开哪几项（项里 abilities 缺省 = 军队菜单全开）∪ 军队 events；devAbilities = 只在开发者开关打开时开的那几项。
+     * troops / persons = 编制里的兵种 Bot 与人物 id（Bot 键第二段 troop / person，ontology §2）
+     */
+    public record Leader(String faction, String id, String label, String bot, List<String> squads, List<String> aliases,
+                         List<String> opens, List<String> devAbilities, List<String> troops, List<String> persons, JsonObject entry,
+                         List<String> leaderKits) {
+        public boolean devGated(String ability) { return devAbilities.contains(ability); }
 
-    public record Era(String faction, String id, String label, List<String> leaderKits, Map<String, String> roster,
-               List<String> personKits, List<String> persons, List<String> features) {
-        public boolean hasRank(String rank) { return defaultBot(rank) != null; }
+        /** 只随领袖变的那几项（Abilities.PER_LEADER）里开着的 */
+        public List<String> features() { return opens.stream().filter(Abilities.PER_LEADER::contains).toList(); }
 
         public boolean hasPerson(String person) { return persons.contains(person); }
-        public boolean has(Feature feature) { return features.contains(feature.key); }
 
-        public boolean devGated(String ability) {
-            var eras = child(ContentRegistry.get().configuredFaction(faction), "eras");
-            return strings(child(eras, id), "devAbilities").contains(ability);
-        }
+        public String missing(String what) { return label + "：没有 " + what; }
 
-        public String defaultBot(String rank) {
-            JsonObject e = child(child(content(faction), "eras"), id);
-            JsonObject defs = e == null ? null : child(e, "defaults");
-            return defs == null || !defs.has(rank) ? null : defs.get(rank).getAsString();
-        }
-        public String missing(String what) { return "时期 " + label + "：没有 " + what; }
-        List<String> kitIds() { return List.copyOf(roster.values()); }
+        public JsonObject entry() { return entry.deepCopy(); }
     }
 
-    /** 这个阵营的内容从哪份文件取：自己的文件里有 eras 就用自己的，没有（没有阵营文件的军队 id，只有测试会建）按 NULL 的取，同 era */
+    /** 这个阵营的军队文件；没有军队文件、或文件里没有 leaders 的军队 id（只有测试会建）按 NULL 的取 */
     static JsonObject content(String faction) {
         JsonObject own = ContentRegistry.get().configuredFaction(faction);
-        return child(own, "eras") == null ? ContentRegistry.get().configuredFaction("null") : own;
+        return own == null || child(own, "token") == null && !own.has("leaders") ? ContentRegistry.get().configuredFaction("null") : own;
     }
 
-    /**
-     * 不分时期的阵营能力（阵营文件的 abilities，design/army_model.md §4.1「能力分两层」）：witherCannon / totemRecall / spokeNight / deathSound。
-     * 时期管的五项在 Feature 里。面板按这两层决定一格出不出现：阵营没有的不出现，阵营别的时期有、这个时期没有的灰掉写原因
-     */
-    public static boolean ability(String faction, String key) {
-        if (devEra(faction)) return ContentRegistry.get().factionIds().stream().anyMatch(id -> ability(id, key));
-        return strings(content(faction), "abilities").contains(key);
+    private static JsonObject armyFile(String faction) {
+        JsonObject own = ContentRegistry.get().configuredFaction(faction);
+        return own != null && own.has("leaders") ? own : ContentRegistry.get().configuredFaction("null");
     }
 
-    public static String hornRefusal(String faction) {
-        return declares(faction, Feature.HORN) ? null : "这支军队没有号角";
+    /** 军队可选的领袖 id（文件顺序；第一个是缺省）；Dev 信物的军队不分领袖，为空 */
+    public static synchronized List<String> leaderIds(String faction) {
+        if (devArmy(faction)) return List.of();
+        fresh();
+        return leaders(ContentRegistry.configurationKey(faction)).stream().map(Leader::id).toList();
     }
 
-    /** 这个阵营有没有哪个时期带这项能力（一个都没有 = 这个阵营没有它，面板上不出现） */
-    public static boolean declares(String faction, Feature feature) {
-        if (devEra(faction)) return true;
-        if (feature == Feature.NETHER_GATE && deployMode(faction) == DeployMode.STEALTH) return false;
-        JsonObject eras = child(content(faction), "eras");
-        if (eras != null) for (String id : eras.keySet()) if (strings(child(eras, id), "features").contains(feature.key)) return true;
-        return false;
-    }
-
-    /** 阵营可选的时期键（文件顺序，同 {@link #era} 的取法：没有自己的 eras 按 NULL 的取）；Dev 时期的军队不分时期，为空 */
-    public static List<String> eraIds(String faction) {
-        if (devEra(faction)) return List.of();
-        JsonObject eras = child(content(faction), "eras");
-        return eras == null ? List.of() : List.copyOf(eras.keySet());
-    }
-
-    /** 这个阵营有几个时期（只有一个的，面板标题不写时期） */
-    public static int eraCount(String faction) {
-        if (devEra(faction)) return 1;
-        JsonObject eras = child(content(faction), "eras");
-        return eras == null ? 0 : eras.size();
-    }
-
-    /**
-     * 阵营 faction 的时期 id。id 为 null 或文件里没有这个 id = 文件里的第一个时期（缺省时期由数据定，不写死名字）。
-     * 没有阵营文件、或文件里没有 eras 的军队 id（只有测试会用到）按 NULL 的内容取
-     */
-    public static synchronized Era era(String faction, String id) {
+    /** 军队 faction 的领袖 id；id 为 null 或没有这一项 = 军队文件里的第一位领袖（缺省由数据定，不写死名字） */
+    public static synchronized Leader leader(String faction, String id) {
         faction = ContentRegistry.configurationKey(faction);
         fresh();
-        String key = faction + ":" + (id == null ? "" : id);
-        Era cached = ERAS.get(key);
-        if (cached == null) ERAS.put(key, cached = readEra(faction, id));
+        if (devArmy(faction)) {
+            var opens = new java.util.LinkedHashSet<String>(Abilities.PER_LEADER);
+            opens.addAll(Abilities.factionAbilities(faction));
+            return new Leader(faction, PERSONAL_PRESET, "Dev", null, List.of(), List.of(), List.copyOf(opens), List.of(), List.of(), List.of(), new JsonObject(), List.of());
+        }
+        List<Leader> all = leaders(faction);
+        if (all.isEmpty()) throw new IllegalStateException("Missing leaders: " + faction);
+        for (Leader l : all) if (l.id().equals(id)) return l;
+        return all.getFirst();
+    }
+
+    private static List<Leader> leaders(String faction) {
+        var cached = LEADERS.get(faction);
+        if (cached == null) LEADERS.put(faction, cached = readLeaders(faction));
         return cached;
     }
 
-    private static Era readEra(String faction, String id) {
-        if (devEra(faction)) {
-            return new Era(faction, PERSONAL_ERA, "Dev", List.of(), Map.of(), List.of(), List.of(),
-                    java.util.Arrays.stream(Feature.values()).map(f -> f.key).toList());
+    private static List<Leader> readLeaders(String faction) {
+        JsonObject army = armyFile(faction);
+        String owner = army == ContentRegistry.get().configuredFaction(faction) ? faction : "null";
+        if (!owner.equals(faction)) return leaders(owner);
+        List<String> menu = strings(army, "abilities"), events = strings(army, "events");
+        // 数据包军队的 leaderKits 已过 PackArmies 校验，是 kit 引用（preset:<id> / <命名空间>:<路径>）；内置军队文件写内置 id
+        boolean pack = ContentRegistry.packArmyIds().contains(faction);
+        List<String> kits = strings(army, "leaderKits").stream().map(k -> pack ? KitPacks.kitId(k) : k).toList();
+        List<Leader> out = new java.util.ArrayList<>();
+        if (army.get("leaders") instanceof com.google.gson.JsonArray rows) for (JsonElement raw : rows) {
+            JsonObject e = raw.getAsJsonObject();
+            List<String> aliases = strings(e, "aliases");
+            var opens = new java.util.LinkedHashSet<String>(e.has("abilities") ? strings(e, "abilities") : menu);
+            if (deployMode(owner) == DeployMode.STEALTH) opens.remove(Abilities.NETHER_GATE);
+            opens.addAll(events);
+            List<String> squads = strings(e, "squads"), troops = new java.util.ArrayList<>(), persons = new java.util.ArrayList<>();
+            for (String ref : squads) if (squadFile(ref) instanceof JsonObject sq && sq.get("positions") instanceof com.google.gson.JsonArray positions)
+                for (JsonElement row : positions) {
+                    String bot = JsonReq.stringOr(row.getAsJsonObject(), "bot", null);
+                    if (bot == null) continue;
+                    if (bot.startsWith(KitIds.PRESET + KitIds.TROOP) && !troops.contains(bot)) troops.add(bot);
+                    String person = person(bot);
+                    if (person != null && !persons.contains(person)) persons.add(person);
+                }
+            for (String extra : e.has("troops") ? strings(e, "troops") : List.<String>of()) if (!troops.contains(extra)) troops.add(extra);
+            String bot = JsonReq.stringOr(e, "bot", null);
+            out.add(new Leader(faction, aliases.getFirst().toLowerCase(java.util.Locale.ROOT), aliases.getFirst(),
+                    bot, squads, aliases, List.copyOf(opens), strings(e, "devAbilities"),
+                    List.copyOf(troops), List.copyOf(persons), e, leaderKits(bot, kits)));
         }
-        JsonObject eras = child(ContentRegistry.get().configuredFaction(faction), "eras");
-        if (eras == null || eras.size() == 0) {
-            if ("null".equals(faction)) throw new IllegalStateException("Missing eras: " + faction);
-            return era("null", id);
-        }
-        JsonObject e = id == null ? null : child(eras, id);
-        if (e == null) { id = eras.keySet().iterator().next(); e = child(eras, id); }
-        if (e == null) throw new IllegalStateException("Missing eras: " + faction);
-        Map<String, String> roster = new java.util.LinkedHashMap<>();
-        JsonObject source = child(e, "roster");
-        if (source != null) for (var entry : source.entrySet())
-            roster.put(entry.getKey(), entry.getValue().getAsString());
-        List<String> personKits = new java.util.ArrayList<>(), persons = new java.util.ArrayList<>();
-        for (String entry : strings(e, "persons")) {
-            String key = entry;
-            String person = rosterPerson(faction, key);
-            if (person == null) throw new IllegalArgumentException("Unknown roster kit " + key);
-            personKits.add(key);
-            if (!persons.contains(person)) persons.add(person);
-        }
-        List<String> features = strings(e, "features");
-        if (deployMode(faction) == DeployMode.STEALTH) features = features.stream().filter(key -> !Feature.NETHER_GATE.key.equals(key)).toList();
-        return new Era(faction, id, JsonReq.stringOr(e, "label", id), strings(e, "leaderKits"),
-                java.util.Collections.unmodifiableMap(roster), List.copyOf(personKits), List.copyOf(persons),
-                features);
+        return List.copyOf(out);
     }
 
-    /**
-     * 名单上一项 kit 键 → 人物 id：这个阵营文件 persons 里 kit 就是它的那一行，或固定名与键里的名字（person:&lt;名字&gt;[.&lt;时期&gt;]）相同的那一行；
-     * 都不是为 null。只读阵营文件和键本身（不经 Kits，免得两边初始化互相等）
-     */
-    public static String rosterPerson(String faction, String key) {
-        JsonObject persons = child(content(faction), "persons");
-        if (persons == null || key == null) return null;
-        String name = key.startsWith(KitIds.PERSON) ? key.substring(KitIds.PERSON.length()) : null;
-        if (name != null && name.indexOf('.') >= 0) name = name.substring(0, name.indexOf('.'));
-        for (String id : persons.keySet()) if (child(persons, id) != null && key.equals(JsonReq.stringOr(child(persons, id), "kit", null))) return id;
-        if (name != null) for (String id : persons.keySet()) if (child(persons, id) != null && name.equalsIgnoreCase(JsonReq.stringOr(child(persons, id), "name", null))) return id;
-        return null;
+    /** preset:person:&lt;XXX&gt;.&lt;Y&gt; → 人物 id XXX（存档单人队编号 squad_slots.json 按它记）；不是人物 Bot 为 null */
+    public static String person(String botRef) {
+        if (botRef == null || !botRef.startsWith(KitIds.PRESET + KitIds.PERSON)) return null;
+        String family = KitIds.family(botRef.substring(KitIds.PRESET.length()));
+        return family.substring(KitIds.PERSON.length());
+    }
+
+    private static java.util.Set<String> slottedPersons;
+
+    private static synchronized java.util.Set<String> slottedPersons() {
+        if (slottedPersons != null) return slottedPersons;
+        try (var in = FactionDefs.class.getResourceAsStream("/fakesoldiers/squad_slots.json")) {
+            var slots = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("slots");
+            var out = new java.util.HashSet<String>();
+            for (var e : slots.entrySet()) if (e.getValue().getAsString().startsWith(KitIds.PERSON)) out.add(e.getValue().getAsString().substring(KitIds.PERSON.length()));
+            return slottedPersons = java.util.Set.copyOf(out);
+        } catch (Exception ex) {
+            throw new IllegalStateException("squad_slots.json", ex);
+        }
+    }
+
+    /** 人物 Bot 在存档里有单人队编号（squad_slots.json）时的人物 id：这名 Bot 占人物位；否则 null（当普通 Bot 算） */
+    public static String personSlot(String botRef) {
+        String id = person(botRef);
+        return id != null && slottedPersons().contains(id) ? id : null;
+    }
+
+    /** 编制文件 preset:&lt;军队&gt;/&lt;名字&gt; → fakesoldiers/squads/&lt;军队&gt;/&lt;名字&gt;.json，数据包引用查已发布的数据包编制；读不出为 null（记 C20） */
+    public static synchronized JsonObject squadFile(String ref) {
+        if (ref != null && !ref.startsWith(KitIds.PRESET)) return ContentRegistry.packSquad(ref);
+        if (ref == null) return null;
+        String path = "/fakesoldiers/squads/" + ref.substring(KitIds.PRESET.length()) + ".json";
+        if (SQUADS.containsKey(path)) return SQUADS.get(path);
+        JsonObject out = null;
+        try (var in = FactionDefs.class.getResourceAsStream(path)) {
+            if (in == null) throw new java.io.FileNotFoundException(path);
+            out = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (Exception ex) {
+            ModLog.dataFailure("squads " + ref, ex);
+        }
+        SQUADS.put(path, out);
+        return out;
+    }
+
+    private static final Map<String, JsonObject> SQUADS = new HashMap<>();
+
+    /** 人物 id → 他所在军队与 Bot：各军队文件里领袖编制中的人物行，军队按注册表顺序，同一人物取第一次出现 */
+    public record PersonDef(String id, String name, String bot) {}
+
+    public static List<PersonDef> persons(String faction) {
+        List<PersonDef> out = new java.util.ArrayList<>();
+        JsonObject army = ContentRegistry.get().configuredFaction(faction);
+        if (army == null || !(army.get("leaders") instanceof com.google.gson.JsonArray rows)) return List.of();
+        for (JsonElement raw : rows) for (String ref : strings(raw.getAsJsonObject(), "squads"))
+            if (squadFile(ref) instanceof JsonObject sq && sq.get("positions") instanceof com.google.gson.JsonArray positions)
+                for (JsonElement row : positions) {
+                    String bot = JsonReq.stringOr(row.getAsJsonObject(), "bot", null);
+                    String id = person(bot);
+                    if (id == null || out.stream().anyMatch(p -> p.id().equals(id))) continue;
+                    // 读 presets.json 原文（PresetCatalog 载入 Bot 时经 KitFamilies 回到这里，不能反过来问它）；nick 缺省同 PresetCatalog.derived
+                    if (!(PresetDefs.definitions().getAsJsonObject("bots").get(bot.substring(KitIds.PRESET.length())) instanceof JsonObject def)) continue;
+                    String nick = def.has("nick") ? def.get("nick").getAsString() : def.has("naming") ? null : id;
+                    if (nick != null) out.add(new PersonDef(id, nick, bot));
+                }
+        return List.copyOf(out);
     }
 
     public static List<String> strings(JsonObject o, String key) {
@@ -294,11 +278,24 @@ public final class FactionDefs {
         return List.copyOf(out);
     }
 
-    /** 这套首领 kit 属于哪个阵营的哪个时期（阵营只在 ContentRegistry 已加载的里面找，同命令树与面板的枚举）；不是首领 kit 为 null */
-    public static Era leaderKitOwner(String kit) {
-        for (String faction : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds()) {
-            JsonObject eras = child(ContentRegistry.get().configuredFaction(faction), "eras");
-            if (eras != null) for (String id : eras.keySet()) if (era(faction, id).leaderKits().contains(kit)) return era(faction, id);
+    /**
+     * 一位领袖的 kit（内部 id）：军队 leaderKits 里与领袖 Bot 同键的那一套（内置 preset:person:X 领 person:X，NULL 两位领袖各领各的）；
+     * 对不上时是整份 leaderKits（数据包领袖 Bot 与 kit 各自命名，如 Bot harbor:captain、kit preset:troop:null_general.spoke）
+     */
+    static List<String> leaderKits(String bot, List<String> armyKits) {
+        String own = bot == null ? null : KitPacks.kitId(bot);
+        return own != null && armyKits.contains(own) ? List.of(own) : List.copyOf(armyKits);
+    }
+
+    /** 这套首领 kit 是哪支军队哪位领袖的（领袖 Bot 的 kit；军队只在 ContentRegistry 已加载的里面找，同命令树与面板的枚举）；不是首领 kit 为 null */
+    public static Leader leaderKitOwner(String kit) {
+        var armies = new java.util.ArrayList<>(ContentRegistry.get().factionIds());
+        armies.addAll(ContentRegistry.packArmyIds());
+        for (String faction : armies) {
+            // 数据包军队只认领数据包 kit：它的 leaderKits 可以引用内置 kit，但不能改内置 kit 的归属（同审计 #21：数据包不遮内置）
+            boolean pack = ContentRegistry.packArmyIds().contains(faction);
+            if (pack && (kit == null || !kit.startsWith(KitPacks.PACK))) continue;
+            for (String id : leaderIds(faction)) if (leader(faction, id).leaderKits().contains(kit)) return leader(faction, id);
         }
         return null;
     }
@@ -317,47 +314,27 @@ public final class FactionDefs {
     private static final TokenDef NO_TOKEN = new TokenDef("minecraft:totem_of_undying", "Token", null, List.of(), Map.of(), List.of(),
             null, null, false, List.of(), "use", false, false, false, "drop");
 
-    private static final Map<String, Era> ERAS = new HashMap<>();
+    private static final Map<String, List<Leader>> LEADERS = new HashMap<>();
 
     private FactionDefs() {}
 
     private static io.github.noncontextual.playerecho.brain.data.ContentRegistry loadedFrom;
+    private static int loadedPacks = -1;
 
-    /** 注册表换了（/playerecho reload）就丢掉按旧文件派生的各表（AG1128 R6 S-T3） */
+    /** 注册表换了（/playerecho reload）或数据包军队重新发布（/reload）就丢掉按旧文件派生的各表（AG1128 R6 S-T3） */
     private static synchronized void fresh() {
         var r = io.github.noncontextual.playerecho.brain.data.ContentRegistry.get();
-        if (r == loadedFrom) return;
+        if (r == loadedFrom && ContentRegistry.packVersion() == loadedPacks) return;
         loadedFrom = r;
-        ERAS.clear();
+        loadedPacks = ContentRegistry.packVersion();
+        LEADERS.clear();
+        SQUADS.clear();
         HORNS.clear();
         TOKENS.clear();
     }
 
     public static JsonObject child(JsonObject o, String key) {
         return o != null && o.get(key) instanceof JsonObject c ? c : null;
-    }
-
-    /** 兵种定义；文件里没有这个兵种或缺字段时用 fallback 的对应值 */
-    public static RankDef rank(String faction, String key, RankDef fallback) {
-        JsonObject ranks = child(ContentRegistry.get().configuredFaction(faction), "ranks");
-        JsonObject r = child(ranks, key);
-        if (r == null) return fallback;
-        String profile = JsonReq.stringOr(r, "profile", key);
-        if (!profile.equals(key)) fallback = rank(child(ranks, profile), fallback);
-        return rank(r, fallback);
-    }
-
-    private static final List<String> SEAT_STYLE_FIELDS = List.of("brain", "maceGroup", "loadout");
-
-    private static RankDef rank(JsonObject r, RankDef fallback) {
-        if (r != null) for (String field : SEAT_STYLE_FIELDS) if (r.has(field))
-            ModLog.dataFailure("factions ranks." + JsonReq.stringOr(r, "label", fallback.label()) + "." + field,
-                    new IllegalArgumentException("ranks.<key>." + field + " is ignored; seats carry no play style, the hotbar follows the kit (player_layer_1213 §5)"));
-        if (r != null && r.has("block")) ModLog.dataFailure("factions ranks." + JsonReq.stringOr(r, "label", fallback.label()) + ".block",
-                new IllegalArgumentException("ranks.<key>.block is removed; the seat's default building block is pathBlock (player_layer_1213 §4)"));
-        return new RankDef(JsonReq.stringOr(r, "label", fallback.label()),
-                JsonReq.boolOr(r, "survivesToken", fallback.survivesToken()), JsonReq.stringOr(r, "naming", fallback.naming()), JsonReq.boolOr(r, "vanguard", fallback.vanguard()),
-                JsonReq.stringOr(r, "pathBlock", fallback.pathBlock()));
     }
 
     private static final Map<String, TokenDef> TOKENS = new HashMap<>();
@@ -376,7 +353,8 @@ public final class FactionDefs {
 
     private static TokenDef readToken(String faction) {
         JsonObject t = child(ContentRegistry.get().configuredFaction(faction), "token");
-        if (t == null) return "null".equals(faction) ? NO_TOKEN : token("null");
+        // 数据包军队没写 token 不借 NULL 的信物（protocols_1214 §7.1）
+        if (t == null) return "null".equals(faction) || ContentRegistry.packArmyIds().contains(faction) ? NO_TOKEN : token("null");
         JsonObject item = child(t, "item");
         JsonObject banner = child(item, "banner");
         List<BannerLayer> layers = new java.util.ArrayList<>();
@@ -395,24 +373,12 @@ public final class FactionDefs {
 
     /** 给人看的阵营名（面板标题、信物说明、拒绝提示）；文件没写为 null */
     public static String label(String faction) {
-        return JsonReq.stringOr(ContentRegistry.get().configuredFaction(faction), "label", null);
+        return JsonReq.stringOr(ContentRegistry.get().configuredFaction(faction), "name", null);
     }
 
-    /** 显示名：配了 label 用 label，否则用 id 本身 */
+    /** 显示名：配了 name 用 name，否则用 id 本身 */
     public static String name(String faction) {
         String label = label(faction);
         return label == null ? faction : label;
-    }
-
-    /**
-     * 信物被触发（全军坠虚空）后这名兵留不留：人物看 persons.&lt;person&gt;.survivesToken，通用兵看 ranks.&lt;rank&gt;.survivesToken。
-     * 按兵所属军队的阵营文件查；文件里没有 ranks 的军队 id（只有测试会用到）按 NULL 的内容取（同 era）
-     */
-    public static boolean survivesToken(String faction, String rank, String person) {
-        JsonObject f = ContentRegistry.get().configuredFaction(faction);
-        if (child(f, "ranks") == null) f = ContentRegistry.get().configuredFaction("null");
-        if (person != null) return JsonReq.boolOr(child(child(f, "persons"), person), "survivesToken", false);
-        return rank(f == ContentRegistry.get().configuredFaction("null") ? "null" : faction, rank,
-                new RankDef(rank, false)).survivesToken();
     }
 }

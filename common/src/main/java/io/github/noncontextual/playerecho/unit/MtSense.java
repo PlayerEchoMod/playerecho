@@ -42,7 +42,7 @@ public final class MtSense {
 
     // ---------------- fork ----------------
 
-    static void fork(SoldierHost.Soldier s, MtBuffer b, long tick, boolean predict) {
+    static void fork(Soldier s, MtBuffer b, long tick, boolean predict) {
         ServerPlayer p = s.p;
         if (p == null || p.isRemoved()) return;
         ChunkView view = ChunkView.of(p.level());
@@ -231,7 +231,7 @@ public final class MtSense {
     // ---------------- trace ----------------
 
     /** 决策摘要每行的宿主部分：目标、命令、输入帧（同 AC-CMD-1 决策记录的字段）、动作、位置原始位、寻路剩余格数 */
-    static String trace(SoldierHost.Soldier s) {
+    static String trace(Soldier s) {
         ServerPlayer p = s.p;
         if (p == null) return "-";
         BotUnit u = s.unit();

@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -62,11 +66,11 @@ public class FollowCombatScopeGameTests {
                 if(phase[0]==0){
                     SoldierGameTests.arena(ctx,6);server.getPlayerList().setViewDistance(2);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(13.5,1,18.5)),-90,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false,1),"spawn actual following soldier");
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),false,1),"spawn actual following soldier");
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
-                if(actor==null||actor.tickCount<6||BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==null||HostFetch.of(actor).busy())return false;
+                if(actor==null||actor.tickCount<6||BrainProbe.of(unit).legacy("shadow",Soldier.class)==null||HostFetch.of(actor).busy())return false;
                 if(phase[0]==1){
                     actor.getInventory().clearContent();actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
                     actor.getInventory().setSelectedSlot(0);actor.setItemInHand(InteractionHand.OFF_HAND,ItemStack.EMPTY);
@@ -78,7 +82,7 @@ public class FollowCombatScopeGameTests {
                         ctx.assertTrue(reply.ok(),"explicit attack accepted: "+reply.text());
                     }else{
                         var destination=ctx.absoluteVec(new Vec3(54.5,1,18.5));
-                        var reply=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","hold",
+                        var reply=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","area",
                                 SoldierGameTests.plain(destination.x),SoldierGameTests.plain(destination.y),SoldierGameTests.plain(destination.z)).at("1"));
                         ctx.assertTrue(reply.ok(),"distant hold accepted: "+reply.text());
                     }
@@ -141,11 +145,11 @@ public class FollowCombatScopeGameTests {
                     SoldierGameTests.arena(ctx,6);server.getPlayerList().setViewDistance(2);
                     var at=ctx.absoluteVec(new Vec3(40.5,1,40.5));leader.teleportTo(at.x,at.y,at.z);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(43.5,1,48.5)),-90,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false,1),"spawn actual following soldier");
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),false,1),"spawn actual following soldier");
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
-                if(actor==null||actor.tickCount<6||BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==null||HostFetch.of(actor).busy())return false;
+                if(actor==null||actor.tickCount<6||BrainProbe.of(unit).legacy("shadow",Soldier.class)==null||HostFetch.of(actor).busy())return false;
                 if(phase[0]==1){
                     actor.getInventory().clearContent();actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
                     actor.getInventory().setSelectedSlot(0);actor.setItemInHand(InteractionHand.OFF_HAND,ItemStack.EMPTY);
@@ -212,11 +216,11 @@ public class FollowCombatScopeGameTests {
                 if(phase[0]==0){
                     SoldierGameTests.arena(ctx,6);server.getPlayerList().setViewDistance(4);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(40.5,1,30.5)),-90,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false,1),"spawn actual following soldier");
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),false,1),"spawn actual following soldier");
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
-                if(actor==null||actor.tickCount<6||BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==null||HostFetch.of(actor).busy())return false;
+                if(actor==null||actor.tickCount<6||BrainProbe.of(unit).legacy("shadow",Soldier.class)==null||HostFetch.of(actor).busy())return false;
                 if(phase[0]==1){
                     actor.getInventory().clearContent();actor.getInventory().setItem(0,new ItemStack(Items.NETHERITE_SWORD));
                     actor.getInventory().setSelectedSlot(0);actor.setItemInHand(InteractionHand.OFF_HAND,ItemStack.EMPTY);
@@ -243,13 +247,13 @@ public class FollowCombatScopeGameTests {
 
     /** Read actual perception, the real slot's pending run and the previous native action report; never drives the actor. */
     private static void defenceDiagnostic(GameTestHelper ctx,ServerPlayer actor,BotUnit unit,Husk defence,int tick,int returnAt){
-        var shadow=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);var s=shadow.snap;var target=s.target();var main=shadow.engage;var run=main.current();var in=BotInput.of(actor);var report=BotInput.report(actor);
+        var shadow=BrainProbe.of(unit).legacy("shadow",Soldier.class);var s=shadow.snap;var target=s.target();var main=shadow.engage;var run=main.current();var in=BotInput.of(actor);var report=BotInput.report(actor);
         var eye=actor.getEyePosition();var enemyEye=defence.getEyePosition();
         boolean screen=io.github.noncontextual.playerecho.brain.core.Notice.onScreen(new io.github.noncontextual.playerecho.brain.core.Vec3(eye.x,eye.y,eye.z),actor.getYRot(),actor.getXRot(),
                 new io.github.noncontextual.playerecho.brain.core.Vec3(enemyEye.x,enemyEye.y,enemyEye.z),unit.noticeFov,unit.noticeFovV);
-        var cross=BotInput.crosshair(actor);int crossId=cross instanceof net.minecraft.world.phys.EntityHitResult hit?hit.getEntity().getId():-1;
+        var cross=Sight.crosshair(actor);int crossId=cross instanceof net.minecraft.world.phys.EntityHitResult hit?hit.getEntity().getId():-1;
         SoldierGameTests.log("FOLLOW-DEFENCE t=%d sinceReturn=%d server=%d snapshot=%d actualPos=%s actualVel=%s actualYaw=%.3f actualPitch=%.3f defence=%d defencePos=%s defenceHP=%.3f actualDist=%.3f actualReachSeen=%s actualLOS=%s actualDetectable=%s actualOnScreen=%s actualCrosshair=%s/%d selectedTarget=%s snapTarget=%d snapVisible=%s snapReach=%s snapCrosshair=%s snapDist=%.3f defendOnly=%s returning=%s fight=%s/%s gates=%s/%s order=%s",
-                tick,tick-returnAt,ctx.getLevel().getServer().getTickCount(),s.tick,ctx.relativeVec(actor.position()),actor.getDeltaMovement(),actor.getYRot(),actor.getXRot(),defence.getId(),ctx.relativeVec(defence.position()),defence.getHealth(),actor.distanceTo(defence),BotInput.inReachSeen(actor,defence,3),actor.hasLineOfSight(defence),Visibility.detectable(actor,defence),screen,cross.getType(),crossId,unit.target==null?null:unit.target.getId(),target==null?-1:target.id,target!=null&&target.visible,target!=null&&target.inReach,target!=null&&target.crosshair,target==null?Double.NaN:target.dist,unit.combatDefendOnly(),unit.followCombat.returning(),s.fight.style,s.fight.phase,s.fight.melee(),s.fight.engage(),BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class));
+                tick,tick-returnAt,ctx.getLevel().getServer().getTickCount(),s.tick,ctx.relativeVec(actor.position()),actor.getDeltaMovement(),actor.getYRot(),actor.getXRot(),defence.getId(),ctx.relativeVec(defence.position()),defence.getHealth(),actor.distanceTo(defence),Sight.inReachSeen(actor,defence,3),actor.hasLineOfSight(defence),Visibility.detectable(actor,defence),screen,cross.getType(),crossId,unit.target==null?null:unit.target.getId(),target==null?-1:target.id,target!=null&&target.visible,target!=null&&target.inReach,target!=null&&target.crosshair,target==null?Double.NaN:target.dist,unit.combatScope.combatDefendOnly(),unit.followCombat.returning(),s.fight.style,s.fight.phase,s.fight.melee(),s.fight.engage(),BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class));
         SoldierGameTests.log("FOLLOW-DEFENCE-ACTION t=%d run=%s started=%s planned=%s k=%s attackDenied=%s clicked=%s denials=%s picks=%s snapAttackProgress=%.4f snapAttackPerTick=%.5f sinceSwing=%d actualCooldown=%.4f slot=%d item=%s cursor=%s slotLock=%d reportAttack=%s swung=%s hitEntity=%s hitId=%d snapshotAttack=%s LOOK=%s MOVE=%s input=%s why=%s",
                 tick,run==null?null:run.skill.id(),run==null?null:run.startTick,run==null?null:run.plannedAttack,run!=null&&run.has("k")?run.param("k"):null,run==null?null:run.attackDenied,
                 BrainProbe.of(unit).legacy("shadow.engage.clicked",Boolean.class),BrainProbe.of(unit).legacy("shadow.engage.denials",Integer.class),main.picks(),s.self.attackProgress,s.self.attackPerTick,s.self.sinceSwing,actor.getAttackStrengthScale(.5f),actor.getInventory().getSelectedSlot(),actor.getMainHandItem(),actor.containerMenu.getCarried(),s.inv.slotLock,report.attack,report.swung,report.hitEntity,report.hitId,s.report.attack,in.lookBy,in.moveBy,in.frame(),io.github.noncontextual.playerecho.brain.BrainSystem.why(unit.id));

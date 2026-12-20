@@ -1,5 +1,5 @@
 {
-  "_doc": "打法表（design/army_model.md §4.1 末段、S5.3）：选项名与显示名全局一份（options）；每个阵营一节（factions.<阵营>），写哪些兵种受限、每个选项叠哪一层。阵营没有一节、兵种不在 ranks 里、或那个选项没有写 layer 的，都不叠任何东西。LAW 的 elytramacer 在 canon 下保留烟花锤（wiki：Elytramacer 有能力烟花锤，law_faction.md §3），所以 LAW 一节的 ranks 是空的",
+  "_doc": "打法表（design/army_model.md §4.1 末段、S5.3）：选项名与显示名全局一份（options）；每个阵营一节（factions.<阵营>），写哪些兵种受限、每个选项叠哪一层。阵营没有一节、兵种不在 ranks 里、或那个选项没有写 layer 的，都不叠任何东西。LAW 的 elytramacer 在 canon 下保留烟花锤（wiki：Elytramacer 有能力烟花锤，law_faction.md §3），所以 LAW 一节的 ranks 是空的。内置打法（presets.json styles）用自己的 repertoire 字段点名一节、不看 ranks；ranks 只剩兵种表直解析（测试）在读，随兵种表删除（ontology §8 第 4 步）",
   "options": {
     "canon": {"label": "原剧", "note": "只用 Unstable Universe 剧里出现过的招式"},
     "full": {"label": "全技能", "note": "本模组做好的招式都会用（例：烟花连续俯冲）"}
@@ -11,10 +11,9 @@
         "canon": {
           "layer": {
             "prefs": {"maceOpener": {"mul": {"windJump": 2.0, "pearlWind": 0.0}}},
-            "habits": {"mace": {"draw": {"habits": {
+            "habits": {"mace": {"canon": 1, "draw": {"habits": {
               "dive.boost.use": 0,
               "elytra.steepScale": 0,
-              "firework.chainDown": 0,
               "firework.afterLift": 0
             }}}}
           }

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.perception.PearlTeleports;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -38,7 +40,7 @@ public class StationTravelGameTests {
                     bank(33, 58);
                     leader.snapTo(ctx.absoluteVec(new Vec3(10.5, 10, 40.5)));
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), start, -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn station soldier");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn station soldier");
                     spawned = true;
                     return false;
                 }
@@ -53,7 +55,7 @@ public class StationTravelGameTests {
                         unit.habits.profile().override("tier." + atom, 3);
                     initialTeleports = PearlTeleports.count(unit.id);
                     initialPearls = actor.getStats().getValue(Stats.ITEM_USED.get(Items.ENDER_PEARL));
-                    LeaderOrderGameTests.say(leader, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f @all", post.x, post.y, post.z));
+                    LeaderOrderGameTests.say(leader, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f @all", post.x, post.y, post.z));
                     equipped = true;
                     at = tick;
                 }
@@ -61,7 +63,7 @@ public class StationTravelGameTests {
                 int teleports = PearlTeleports.count(unit.id) - initialTeleports;
                 var goal = io.github.noncontextual.playerecho.brain.control.route.Goals.goalOf(unit);
                 arrived |= actor.onGround() && actor.getX() > post.x - 6 && Math.abs(actor.getY() - post.y) < .25;
-                var m0 = BrainProbe.of(unit).legacy("shadow.travel.intent", io.github.noncontextual.playerecho.brain.control.route.MoveIntent.class);
+                var m0 = BrainProbe.of(unit).legacy("shadow.flightIntake.travel.intent", io.github.noncontextual.playerecho.brain.control.route.MoveIntent.class);
                 m0Pearl |= m0.ring().stream().anyMatch(e -> e.by() == null && e.chosen() != null && e.chosen().startsWith("PEARL@"));
                 if (arrived || tick == at + 560) {
                     String evidence = "goal=" + (goal == null ? null : goal.source()) + " m0Pearl=" + m0Pearl + " pearls=" + pearls + " teleports=" + teleports + " arrived=" + arrived

@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.control.nav.Cell;
@@ -202,8 +205,8 @@ public class SharedRoadGameTests {
             if(names[0]==null) {
                 if(tick<3)return false;
                 ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                        NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn real generic leading army bot");
-                names[0]=NullArmy.lastSpawned;
+                        TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn real generic leading army bot");
+                names[0]=BotSpawning.lastSpawned;
                 driver[0]=new RouteDriver(server,leader.getUUID(),names,configured,arrived,destination);
                 activeDriver=driver[0];return false;
             }
@@ -218,19 +221,19 @@ public class SharedRoadGameTests {
                 if(configured[i])ctx.assertTrue(body!=null,"configured army bot must remain registered and online");
                 if(body==null || body.tickCount<3 || !body.onGround() && !configured[i])continue;
                 if(!configured[i]) {
-                    ctx.assertTrue(unit.spec.placement().troop() && unit.rank==NullArmy.Rank.SOLDIER && BrainProbe.of(unit).legacy("command.held()",Boolean.class)
+                    ctx.assertTrue(unit.spec.placement().troop() && TroopFixture.of(unit)==TroopFixture.SOLDIER && BrainProbe.of(unit).legacy("command.held()",Boolean.class)
                             && leader.getUUID().equals(unit.owner) && LeaderArmy.nul().squadOf(names[i])==4,
                             "both actual generic bots must be held members of the same army and squad");
                     ctx.assertTrue(body.position().distanceToSqr(start)<.01,"each fresh life must request navigation from the same actual starting cell");
                     unit.nav().gait(null);
                     body.setInvulnerable(false);
-                    materials[i]=io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body);
+                    materials[i]=io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body);
                     searchBefore[i]=unit.nav().trig[0];hitsBefore[i]=unit.nav().sharedHits();
                     configured[i]=true;
                 }
                 ctx.assertTrue(body.isAlive() && body.level()==ctx.getLevel() && body.getY()>=start.y-.1,
                         "ordinary detour must not leave its dimension or fall below the supported floor");
-                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body)==materials[i],"published and borrowed walking routes must consume no building materials");
+                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body)==materials[i],"published and borrowed walking routes must consume no building materials");
                 if(!arrived[i])arrived[i]=Math.hypot(body.getX()-destination.x,body.getZ()-destination.z)<1
                         && Math.abs(body.getY()-destination.y)<.1;
             }
@@ -240,8 +243,8 @@ public class SharedRoadGameTests {
             }
             if(names[1]==null && published[0]>=0 && first.position().distanceToSqr(start)>4) {
                 ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                        NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn second real bot after the leading bot naturally clears the saved origin");
-                names[1]=NullArmy.lastSpawned;
+                        TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn second real bot after the leading bot naturally clears the saved origin");
+                names[1]=BotSpawning.lastSpawned;
             }
             var following=names[1]==null?null:NullArmy.units().get(names[1]);
             if(tick%100==0)SoldierGameTests.log("AC-SHARED-BOTS t=%d first=%s searched=%d resolved=%d hits=%d second=%s searched=%s hits=%s arrived=%s/%s",
@@ -286,8 +289,8 @@ public class SharedRoadGameTests {
                 if(names[0]==null){
                     if(tick<3)return false;
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn actual leading army bot");
-                    names[0]=NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn actual leading army bot");
+                    names[0]=BotSpawning.lastSpawned;
                     driver[0]=new RouteDriver(server,leader.getUUID(),names,configured,arrived,destination);activeDriver=driver[0];return false;
                 }
                 var leading=NullArmy.units().get(names[0]);
@@ -300,15 +303,15 @@ public class SharedRoadGameTests {
                     if(configured[i])ctx.assertTrue(body!=null,"configured bot must stay registered and online");
                     if(body==null||body.tickCount<3||!body.onGround()&&!configured[i])continue;
                     if(!configured[i]){
-                        ctx.assertTrue(unit.spec.placement().troop()&&unit.rank==NullArmy.Rank.SOLDIER&&BrainProbe.of(unit).legacy("command.held()",Boolean.class)
+                        ctx.assertTrue(unit.spec.placement().troop()&&TroopFixture.of(unit)==TroopFixture.SOLDIER&&BrainProbe.of(unit).legacy("command.held()",Boolean.class)
                                 &&leader.getUUID().equals(unit.owner)&&LeaderArmy.nul().squadOf(names[i])==4,"actual bots must belong to the same army and squad");
                         ctx.assertTrue(body.position().distanceToSqr(start)<.01&&unit.nav().pathKind().equals("-"),"fresh follower must request its first route from the exact published origin");
                         if(i==1)ctx.assertTrue(publishedAt[0]>=0&&server.getTickCount()-publishedAt[0]<180,"the old hint must still be live when the fresh follower first requests navigation");
                         unit.nav().gait(null);body.setInvulnerable(false);
-                        materials[i]=io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body);searchBefore[i]=unit.nav().trig[0];hitsBefore[i]=unit.nav().sharedHits();configured[i]=true;
+                        materials[i]=io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body);searchBefore[i]=unit.nav().trig[0];hitsBefore[i]=unit.nav().sharedHits();configured[i]=true;
                     }
                     ctx.assertTrue(body.isAlive()&&body.level()==ctx.getLevel()&&body.getY()>=start.y-.1,"the independent detour must not fall or change dimension");
-                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body)==materials[i],"neither walking route may consume construction material");
+                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body)==materials[i],"neither walking route may consume construction material");
                     Vec3 relative=ctx.relativeVec(body.position());
                     if(relative.x>=27&&relative.x<28){
                         ctx.assertTrue(relative.z<28||relative.z>=33,"the real bot must walk around the original four-high wall");
@@ -333,8 +336,8 @@ public class SharedRoadGameTests {
                     changedAt[0]=server.getTickCount();
                     ctx.assertTrue(ctx.getLevel().getBlockState(oldPass).is(Blocks.STONE)&&cell(warm,oldPass)==before,"real obstruction must exist while the ordinary same-tick classification is still stale");
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn actual later same-army bot after closing the old route");
-                    names[1]=NullArmy.lastSpawned;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn actual later same-army bot after closing the old route");
+                    names[1]=BotSpawning.lastSpawned;return false;
                 }
                 if(names[1]!=null)ctx.assertTrue(leading.nav().trig[18]==1,"arrived leading bot must not replace the invalidated original hint");
                 var following=names[1]==null?null:NullArmy.units().get(names[1]);
@@ -378,8 +381,8 @@ public class SharedRoadGameTests {
                 if(names[0]==null){
                     if(tick<3)return false;
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn actual leading generic soldier");
-                    names[0]=NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn actual leading generic soldier");
+                    names[0]=BotSpawning.lastSpawned;
                     driver[0]=new RouteDriver(server,leader.getUUID(),names,configured,arrived,destination);activeDriver=driver[0];return false;
                 }
                 var leading=NullArmy.units().get(names[0]);
@@ -390,16 +393,16 @@ public class SharedRoadGameTests {
                     if(configured[i])ctx.assertTrue(body!=null&&body.isAlive(),"both actual lives must survive and remain online");
                     if(body==null||body.tickCount<3||!configured[i]&&!body.onGround())continue;
                     if(!configured[i]){
-                        ctx.assertTrue(unit.spec.placement().troop()&&unit.rank==NullArmy.Rank.SOLDIER&&BrainProbe.of(unit).legacy("command.held()",Boolean.class)
+                        ctx.assertTrue(unit.spec.placement().troop()&&TroopFixture.of(unit)==TroopFixture.SOLDIER&&BrainProbe.of(unit).legacy("command.held()",Boolean.class)
                                 &&leader.getUUID().equals(unit.owner)&&LeaderArmy.nul().squadOf(names[i])==4,"same actual army and explicit test cohort");
                         ctx.assertTrue(body.position().distanceToSqr(start)<.01,"request from actual exact saved origin, without moving an existing bot");
                         // This is a same-profile capability test, not a claim that differing formation goals/habits can all borrow.
                         unit.nav().gait(null).build(Moves.Style.NONE,.6,1);
-                        body.setInvulnerable(false);materials[i]=io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body);
+                        body.setInvulnerable(false);materials[i]=io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body);
                         searchBefore[i]=unit.nav().trig[0];hitsBefore[i]=unit.nav().sharedHits();partialBefore[i]=unit.nav().trig[19];configured[i]=true;
                     }
                     ctx.assertTrue(body.level()==ctx.getLevel()&&body.getY()>=start.y-.1,"real segment walk must not fall below the floor or leave the world");
-                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body)==materials[i],"partial hints must not mine or consume construction material");
+                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body)==materials[i],"partial hints must not mine or consume construction material");
                     if(i==1&&!borrowedPartial[0]&&unit.nav().sharedHits()>hitsBefore[i]){
                         ctx.assertTrue(unit.nav().trig[0]==searchBefore[i]&&unit.nav().pathKind().equals("partial"),"first request must actually adopt an incomplete segment without launching its own initial A*");
                         ctx.assertTrue(body.position().distanceToSqr(destination)>40*40,"segment adoption must not pretend to have reached the far goal");
@@ -419,8 +422,8 @@ public class SharedRoadGameTests {
                 if(names[1]==null&&publishedAt[0]>=0&&first.position().distanceToSqr(start)>4){
                     ctx.assertTrue(server.getTickCount()-publishedAt[0]<180,"fresh later life must request the still-live saved segment");
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn actual later soldier after origin is naturally clear");
-                    names[1]=NullArmy.lastSpawned;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn actual later soldier after origin is naturally clear");
+                    names[1]=BotSpawning.lastSpawned;return false;
                 }
                 var following=names[1]==null?null:NullArmy.units().get(names[1]);
                 if(tick%100==0)SoldierGameTests.log("AC-SHARED-PARTIAL t=%d first=%s firstPartial=%d second=%s hits=%s ownSearches=%s partialAdopted=%s arrived=%s/%s",
@@ -463,8 +466,8 @@ public class SharedRoadGameTests {
                 if(names[0]==null){
                     if(tick<3)return false;
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn actual leading generic soldier");
-                    names[0]=NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn actual leading generic soldier");
+                    names[0]=BotSpawning.lastSpawned;
                     driver[0]=new RouteDriver(server,leader.getUUID(),names,configured,arrived,destination);driver[0].destinations=destinations;activeDriver=driver[0];return false;
                 }
                 var leading=NullArmy.units().get(names[0]);
@@ -475,16 +478,16 @@ public class SharedRoadGameTests {
                     if(configured[i])ctx.assertTrue(body!=null&&body.isAlive(),"both actual lives must survive and remain online");
                     if(body==null||body.tickCount<3||!configured[i]&&!body.onGround())continue;
                     if(!configured[i]){
-                        ctx.assertTrue(unit.spec.placement().troop()&&unit.rank==NullArmy.Rank.SOLDIER&&BrainProbe.of(unit).legacy("command.held()",Boolean.class)
+                        ctx.assertTrue(unit.spec.placement().troop()&&TroopFixture.of(unit)==TroopFixture.SOLDIER&&BrainProbe.of(unit).legacy("command.held()",Boolean.class)
                                 &&leader.getUUID().equals(unit.owner)&&LeaderArmy.nul().squadOf(names[i])==4,"same actual army and explicit test cohort");
                         ctx.assertTrue(body.position().distanceToSqr(start)<.01,"request from actual exact saved origin, without moving an existing bot");
                         // Different stable route noise and final goals must miss the strict partial-profile cache.
                         unit.nav().gait(null).build(new Moves.Style(.8+i*.2,1,1,.3,.25,123+i),.6,1);
-                        body.setInvulnerable(false);materials[i]=io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body);
+                        body.setInvulnerable(false);materials[i]=io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body);
                         searchBefore[i]=unit.nav().trig[0];hitsBefore[i]=unit.nav().sharedHits();partialBefore[i]=unit.nav().trig[19];configured[i]=true;
                     }
                     ctx.assertTrue(body.level()==ctx.getLevel()&&body.getY()>=start.y-.1,"real segment walk must not fall below the floor or leave the world");
-                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(body)==materials[i],"partial hints must not mine or consume construction material");
+                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(body)==materials[i],"partial hints must not mine or consume construction material");
                     if(i==1&&!borrowedPartial[0]&&unit.nav().corridorHits()>0){
                         ctx.assertTrue(unit.nav().trig[0]==searchBefore[i]&&unit.nav().pathKind().equals("partial"),"first request must actually adopt an incomplete segment without launching its own initial A*");
                         ctx.assertTrue(body.position().distanceToSqr(destinations[i])>40*40,"segment adoption must not pretend to have reached the far goal");
@@ -504,8 +507,8 @@ public class SharedRoadGameTests {
                 if(names[1]==null&&publishedAt[0]>=0&&first.position().distanceToSqr(start)>4){
                     ctx.assertTrue(server.getTickCount()-publishedAt[0]<180,"fresh later life must request the still-live saved segment");
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),start,0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn actual later soldier after origin is naturally clear");
-                    names[1]=NullArmy.lastSpawned;return false;
+                            TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn actual later soldier after origin is naturally clear");
+                    names[1]=BotSpawning.lastSpawned;return false;
                 }
                 var following=names[1]==null?null:NullArmy.units().get(names[1]);
                 if(tick%100==0)SoldierGameTests.log("AC-SHARED-CORRIDOR t=%d first=%s firstPartial=%d second=%s hits=%s ownSearches=%s partialAdopted=%s arrived=%s/%s",

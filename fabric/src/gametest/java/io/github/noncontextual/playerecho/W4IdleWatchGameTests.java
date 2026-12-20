@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -49,7 +51,7 @@ public class W4IdleWatchGameTests {
                 }
                 if (tick == SPAWN_AT || tick == SPAWN_AT + 1) {
                     Vec3 at = ctx.absoluteVec(tick == SPAWN_AT ? new Vec3(40.5, 1, 10.5) : new Vec3(12.5, 1, 10.5));
-                    ctx.assertTrue(GtFixtures.troop(world, at, 90, NullArmy.Rank.SOLDIER, leader.getUUID(), false), "spawn");
+                    ctx.assertTrue(GtFixtures.troop(world, at, 90, TroopFixture.SOLDIER, leader.getUUID(), false), "spawn");
                     return false;
                 }
                 if (caged[0] == null || stationed[0] == null) {
@@ -182,7 +184,7 @@ public class W4IdleWatchGameTests {
                         int i = cell[0]++, gx = i % 19, gz = i / 19;
                         if (gx == 9 && gz == 9) continue;
                         Vec3 at = ctx.absoluteVec(new Vec3(13.5 + gx * 3, 1, 13.5 + gz * 3));
-                        GtFixtures.troop(world, at, 0, NullArmy.Rank.SOLDIER, leader.getUUID(), false);
+                        GtFixtures.troop(world, at, 0, TroopFixture.SOLDIER, leader.getUUID(), false);
                         spawned[0]++;
                     }
                     return false;

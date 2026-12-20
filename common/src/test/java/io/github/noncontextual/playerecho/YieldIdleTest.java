@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class YieldIdleTest {
     @Test
     void buildAtHasOnlyTheThreeKnownWrites() throws Exception {
-        String src = Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/input/BotInput.java"));
+        String src = Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/input/BotInput.java"))
+                + Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/input/InputTick.java"));
         Matcher m = Pattern.compile("buildAt\\s*=(?!=)").matcher(src);
         int writes = 0;
         while (m.find()) {

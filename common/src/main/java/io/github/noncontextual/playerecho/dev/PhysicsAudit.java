@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.dev;
 
 import io.github.noncontextual.playerecho.input.AuditState;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.brain.core.Dbg;
 
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -19,7 +20,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -249,14 +249,14 @@ public final class PhysicsAudit {
         if (in == null) return;
         if (in.audit.usingAtMouse) log(p, "攻击时机(鼠标阶段仍在用物品)", 1, 0);
         // 距离按兵的客户端画出来的碰撞箱（插值位置，B1a）量：客户端准星判定用的就是它；服务端 handler 另按真实碰撞箱验"触及 + 3.0"
-        AABB b = BotInput.seenBox(p, target);
+        AABB b = Sight.seenBox(p, target);
         Vec3 eye = p.getEyePosition();
         Vec3 near = new Vec3(Mth.clamp(eye.x, b.minX, b.maxX), Mth.clamp(eye.y, b.minY, b.maxY),
                 Mth.clamp(eye.z, b.minZ, b.maxZ));
         double d = eye.distanceTo(near);
         if (!p.isWithinAttackRange(target.getBoundingBox(), 3.0)) log(p, "攻击距离(服务端拒绝)", d, 0);
         // 准星已含客户端范围限制；同 tick 切格不能用新物品重算、也不能套固定 3 格。
-        HitResult hit = in.audit.attackHit != null ? in.audit.attackHit : BotInput.crosshair(p);
+        HitResult hit = in.audit.attackHit != null ? in.audit.attackHit : Sight.crosshair(p);
         if (hit instanceof EntityHitResult eh) {
             if (eh.getEntity() != target) log(p, "攻击朝向(准星落在别的实体上)", d, 0);
         } else if (hit.getType() == HitResult.Type.BLOCK) {

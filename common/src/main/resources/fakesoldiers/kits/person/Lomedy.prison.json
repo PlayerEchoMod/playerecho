@@ -1,0 +1,15 @@
+{
+ "format": 1,
+ "name": "Lomedy（越狱）",
+ "era": "越狱",
+ "items": {
+  "3": {"id":"minecraft:beetroot","count":6},
+  "4": {"id":"minecraft:bread","count":3},
+  "9": {"id":"minecraft:cobblestone","count":64},
+  "36": {"id":"minecraft:copper_helmet","count":1,"components":{"minecraft:enchantments":{"minecraft:mending":1,"minecraft:vanishing_curse":1,"minecraft:unbreaking":3,"minecraft:binding_curse":1}}},
+  "37": {"id":"minecraft:copper_chestplate","count":1,"components":{"minecraft:enchantments":{"minecraft:mending":1,"minecraft:vanishing_curse":1,"minecraft:unbreaking":3,"minecraft:binding_curse":1}}},
+  "38": {"id":"minecraft:copper_leggings","count":1,"components":{"minecraft:enchantments":{"minecraft:mending":1,"minecraft:vanishing_curse":1,"minecraft:unbreaking":3,"minecraft:binding_curse":1}}},
+  "39": {"id":"minecraft:copper_boots","count":1,"components":{"minecraft:enchantments":{"minecraft:mending":1,"minecraft:vanishing_curse":1,"minecraft:unbreaking":3,"minecraft:binding_curse":1}}}
+ },
+ "ender": {}
+}

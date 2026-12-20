@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.GtFlight;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
@@ -52,7 +54,7 @@ public class NetFinalVoidGameTests {
         String leaderName = "gt_wraith_home";
         var leader = GtBots.spawn(server, leaderName, deck, 0, 0, world.dimension().identifier());
         ctx.assertTrue(leader != null, "the landing deck has a live leader");
-        spawn(ctx, ctx.relativeVec(deck.add(-1, 0, 0)), 90, NullArmy.Rank.WRAITH, leader.getUUID());
+        spawn(ctx, ctx.relativeVec(deck.add(-1, 0, 0)), 90, TroopFixture.WRAITH, leader.getUUID());
         ctx.failIfEver(new Runnable() {
             ServerPlayer actor;
             long gearAt, released = -1;
@@ -81,10 +83,11 @@ public class NetFinalVoidGameTests {
                     return;
                 }
                 ctx.assertTrue(actor.isAlive() && !actor.isRemoved(), "Wraith survives the climb back from below min Y");
-                if (ElytraNet.active(actor)) rescued = true;
                 int rockets = actor.getInventory().countItem(Items.FIREWORK_ROCKET);
+                // 自己的飞行技能先放火箭爬升也算（ElytraNet 是兜底，不必是它）：看结果，不看走的哪条路
+                if (ElytraNet.active(actor) || rockets < 48 && actor.getY() > bottom) rescued = true;
                 if (now - released >= 48) ctx.assertTrue(rescued && rockets < 48,
-                        "native rescue must fire a rocket below the build floor: " + actor.position() + " " + ElytraNet.describe(actor));
+                        "a rocket must lift the Wraith back above the build floor: " + actor.position() + " rockets " + rockets + " " + ElytraNet.describe(actor));
                 if (rescued && rockets < 48 && actor.onGround() && actor.position().distanceTo(deck) < 8) {
                     done = true;
                     log("BOSS1130 Wraith rescued below minY=%d, used %d rockets, landed at %s", bottom, 48 - rockets, actor.position());
@@ -122,7 +125,7 @@ public class NetFinalVoidGameTests {
             if (m == null) return;
             if (m.position().distanceToSqr(lead) > 1e-4) { m.snapTo(lead); m.setDeltaMovement(Vec3.ZERO); }
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(cx - 0.5, H + 1, cz + 0.5), -90f, NullArmy.Rank.COMMANDER, m.getUUID());
+                spawn(ctx, new Vec3(cx - 0.5, H + 1, cz + 0.5), -90f, TroopFixture.COMMANDER, m.getUUID());
                 spawned[0] = true;
                 return;
             }

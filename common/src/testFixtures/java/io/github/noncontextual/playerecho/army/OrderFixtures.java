@@ -24,7 +24,7 @@ public final class OrderFixtures {
 
     public static void clearHostile(LeaderArmy subject) {
         subject.hostile.clear();
-        LeaderArmy.hostileChanged();
+        ArmyHostility.hostileChanged();
     }
 
     public static int force(LeaderArmy subject, Ceremony.Forced kind, SquadScope scope, java.util.Set<String> online) {
@@ -52,20 +52,20 @@ public final class OrderFixtures {
     }
 
     public static List<String> equipArgs(SquadScope mask, Ceremony.Equip e, Ceremony keys) {
-        List<String> a = new ArrayList<>(List.of("equip", LeaderDispatcher.squadsToken(mask)));
+        List<String> a = new ArrayList<>(List.of("equip", SquadSelectors.squadsToken(mask)));
         a.addAll(e.args());
         a.addAll(keys.keyArgs());
         return a;
     }
 
     public static List<String> lookArgs(SquadScope mask, Ceremony k) {
-        List<String> a = new ArrayList<>(List.of("look", LeaderDispatcher.squadsToken(mask)));
+        List<String> a = new ArrayList<>(List.of("look", SquadSelectors.squadsToken(mask)));
         a.addAll(k.lookArgs());
         return a;
     }
 
     public static List<String> postureArgs(SquadScope mask, Ceremony.Equip e, Ceremony k) {
-        List<String> a = new ArrayList<>(List.of("posture", LeaderDispatcher.squadsToken(mask)));
+        List<String> a = new ArrayList<>(List.of("posture", SquadSelectors.squadsToken(mask)));
         a.addAll(e.args());
         a.addAll(k.keyArgs());
         a.addAll(k.lookArgs());

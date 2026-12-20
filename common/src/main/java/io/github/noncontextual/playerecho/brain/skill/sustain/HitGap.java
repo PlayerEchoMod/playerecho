@@ -12,11 +12,9 @@ import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.SituationTags;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -24,7 +22,6 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
 import io.github.noncontextual.playerecho.brain.skill.escape.GapTechnique;
 import io.github.noncontextual.playerecho.brain.skill.escape.SprintKnockbackGap;
 
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -50,7 +47,6 @@ public final class HitGap extends GapTechnique {
     static final int STRIKE_TICKS = 46;
     /** 原版受击硬直（tick）：打中后这么久还没窗口 = 这一手没打出空档 */
     static final int HURT = 10;
-    private static final Range NONE = new Range(0, 0);
     private final Supplier<BlockGrid> grid;
     private final ProfParams eat;
     private final StepAtom step = new StepAtom();
@@ -76,11 +72,6 @@ public final class HitGap extends GapTechnique {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public Need serves() {
         return Need.HEAL;
     }
@@ -102,26 +93,6 @@ public final class HitGap extends GapTechnique {
         Snapshot.EnemyView t = c.snap.target();
         // 对手脚在网里：击退被网吃掉（design/web_play.md §1.1），出一手开不出窗口
         return t != null && t.visible && t.inReach && !t.webFeet && !window(t, c);
-    }
-
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     @Override

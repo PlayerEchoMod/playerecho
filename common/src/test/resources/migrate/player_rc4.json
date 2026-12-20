@@ -1,0 +1,344 @@
+{
+ "format": "1.0.0",
+ "kitOverrides": {
+  "null:wraith_spear": {
+   "items": [
+    {
+     "id": "minecraft:netherite_spear",
+     "count": 1,
+     "components": {
+      "minecraft:enchantments": {
+       "minecraft:unbreaking": 3,
+       "minecraft:lunge": 3,
+       "minecraft:mending": 1,
+       "minecraft:sharpness": 5
+      }
+     }
+    }
+   ]
+  },
+  "tier:mace": {
+   "items": [
+    {
+     "id": "minecraft:mace",
+     "count": 1,
+     "components": {
+      "minecraft:enchantments": {
+       "minecraft:breach": 4,
+       "minecraft:unbreaking": 3
+      }
+     }
+    }
+   ]
+  },
+  "tier:axe": {
+   "items": [
+    {
+     "id": "minecraft:diamond_sword",
+     "count": 1
+    }
+   ]
+  },
+  "person:Wemmbu": {
+   "items": [
+    {
+     "id": "minecraft:netherite_spear",
+     "count": 1,
+     "components": {
+      "minecraft:enchantments": {
+       "minecraft:unbreaking": 3,
+       "minecraft:sharpness": 5,
+       "minecraft:mending": 1
+      }
+     }
+    }
+   ]
+  },
+  "troop:null_soldier.spoke": {
+   "items": []
+  },
+  "null:soldier": {
+   "items": [
+    {
+     "id": "minecraft:stick",
+     "count": 1
+    }
+   ]
+  }
+ },
+ "kitRandom": {
+  "preset:null:soldier": "custom:1",
+  "law:grunt": "preset:loot"
+ },
+ "bots": {
+  "format": 1,
+  "nextNo": 3,
+  "rows": [
+   {
+    "no": 1,
+    "name": "Old soldier",
+    "nick": "Soldier",
+    "kit": "preset:null:soldier",
+    "skin": "preset:alnum",
+    "style": "preset:null/spoke/soldier",
+    "proficiency": "preset:null:soldier"
+   },
+   {
+    "no": 2,
+    "name": "Mixed kit",
+    "naming": "preset:alnum",
+    "kit": {
+     "preset:law:grunt": 2,
+     "preset:mafia:iron": 1
+    },
+    "skin": "preset:alnum",
+    "style": "preset:troop:null_soldier",
+    "proficiency": "preset:troop:null_soldier"
+   }
+  ]
+ },
+ "styles": {
+  "format": 1,
+  "nextNo": 2,
+  "rows": [
+   {
+    "no": 1,
+    "name": "Careful",
+    "base": "preset:null:soldier",
+    "habits": {}
+   }
+  ]
+ },
+ "factionTemplates": {
+  "00000000-0000-4000-8000-000000000030": {
+   "schema": 4,
+   "id": "00000000-0000-4000-8000-000000000030",
+   "name": "Copy",
+   "army": "custom:00000000-0000-4000-8000-000000000030",
+   "squads": [
+    {
+     "entrance": {
+      "path": "gate",
+      "invisibilityTicks": 0,
+      "mode": "portal",
+      "gates": 18,
+      "batches": 3,
+      "floating": 1,
+      "minRadius": 8,
+      "maxRadius": 20,
+      "spacing": 10,
+      "interval": 3,
+      "jitter": 5,
+      "closeInterval": 6,
+      "deploy": "surge",
+      "spawnEvery": 2,
+      "linger": 20
+     },
+     "after": "attack",
+     "era": "jamato",
+     "entrances": {
+      "lead": {
+       "path": "gate",
+       "invisibilityTicks": 0,
+       "mode": "portal",
+       "front": 5,
+       "walkOut": 3
+      }
+     },
+     "positions": [
+      {
+       "id": "lead",
+       "value": {
+        "treatment": {
+         "leader": true,
+         "as": "soldier",
+         "skills": [
+          {
+           "ability": "antiMaceGate",
+           "watch": true,
+           "cooldown": 600,
+           "landing": 4,
+           "height": 6,
+           "above": 3,
+           "total": 1,
+           "positions": {
+            "r2": 1
+           }
+          },
+          {
+           "ability": "gate.raid",
+           "positions": {
+            "r1": 6
+           }
+          },
+          {
+           "ability": "gate.reinforce",
+           "positions": {
+            "r1": 6
+           }
+          },
+          {
+           "ability": "witherCannon",
+           "cooldown": 900,
+           "unreachable": 200,
+           "pattern": "hemisphere",
+           "count": 288
+          },
+          {
+           "ability": "gate.popWave",
+           "event": "pop",
+           "gates": 10,
+           "batches": 2,
+           "minRadius": 8,
+           "maxRadius": 20,
+           "spacing": 8,
+           "total": 15,
+           "positions": {
+            "r1": 12,
+            "r2": 3
+           },
+           "interval": 2,
+           "jitter": 3,
+           "closeInterval": 4
+          }
+         ]
+        },
+        "bot": "preset:person:JamatoP",
+        "count": 1,
+        "reserve": false
+       }
+      },
+      {
+       "id": "m1",
+       "value": {
+        "treatment": {
+         "troop": "soldier"
+        },
+        "bot": null,
+        "count": 22,
+        "reserve": false
+       }
+      },
+      {
+       "id": "m2",
+       "value": {
+        "treatment": {
+         "troop": "general"
+        },
+        "bot": null,
+        "count": 5,
+        "reserve": false
+       }
+      },
+      {
+       "id": "m3",
+       "value": {
+        "treatment": {
+         "aux": "underscore"
+        },
+        "bot": "preset:person:_________",
+        "count": 1,
+        "reserve": false
+       }
+      },
+      {
+       "id": "r1",
+       "value": {
+        "treatment": {
+         "troop": "soldier"
+        },
+        "bot": null,
+        "count": 12,
+        "reserve": true
+       }
+      },
+      {
+       "id": "r2",
+       "value": {
+        "treatment": {
+         "troop": "commander"
+        },
+        "bot": null,
+        "count": 3,
+        "reserve": true
+       }
+      }
+     ]
+    }
+   ],
+   "settings": {
+    "effects": [
+     {
+      "id": "minecraft:strength",
+      "amplifier": 1
+     },
+     {
+      "id": "minecraft:speed",
+      "amplifier": 1
+     },
+     {
+      "id": "minecraft:resistance",
+      "amplifier": 2
+     },
+     {
+      "id": "minecraft:slowness",
+      "amplifier": 3
+     }
+    ],
+    "desire": {
+     "dy": 6
+    },
+    "every": 20,
+    "rest": 60,
+    "targetRadius": 96,
+    "waveGap": 2400,
+    "gateDy": 6,
+    "cannonQuiet": 3000,
+    "raidFirst": 20,
+    "scaling": {
+     "count": 0,
+     "cooldown": 0.25,
+     "minCooldown": 0.5
+    },
+    "roleSkills": [
+     "underscore:witherCannon"
+    ]
+   },
+   "aliases": []
+  }
+ },
+ "factionOverrides": {
+  "factions": {
+   "null": {
+    "replace": {
+     "soldier": "preset:null:general"
+    },
+    "remove": [
+     "wraith"
+    ]
+   },
+   "law": {
+    "remove": [
+     "grunt"
+    ]
+   }
+  },
+  "templates": {
+   "spokeishere": {
+    "squads": [
+     {
+      "positions": [
+       {
+        "id": "r1",
+        "value": {
+         "bot": "preset:null:commander",
+         "count": 3
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

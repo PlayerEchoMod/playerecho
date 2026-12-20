@@ -75,6 +75,93 @@ public final class BurstThreat {
         return Math.clamp(1.0 - safe, 0.0, 1.0);
     }
 
+    /** 末影水晶旁有敌人时按「随时会炸」估的剩余 tick（AI 助手代定：敌人走到打它要几 tick） */
+    public static final int CRYSTAL_ETA = 6;
+    /** 敌人离水晶多近算够得着打它（触及 3 + 走一步） */
+    static final double CRYSTAL_REACH = 4.5;
+    /** 飞行物从身边多近穿过算撞我 */
+    static final double HIT_RADIUS = 1.2;
+    /** 不回头也听得见的点燃 TNT / 矿车（格） */
+    static final double HEAR_PRIMED = 6.0;
+
+    /** 推出来的爆心与离爆炸的剩余 tick（没有引信为 0） */
+    public record Blow(Vec3 centre, int ticks) {}
+
+    /** 一次会砸到自己的重锤：谁、剩余 tick、过甲后的伤害 */
+    public record Smash(Snapshot.ThreatView from, int ticks, double damage) {}
+
+    /** 点燃的 TNT / 矿车在 HEAR_PRIMED 格内：滋滋声不用看也知道 */
+    public static boolean heard(Snapshot s, Snapshot.BlastView.Explosive e) {
+        return (e.kind == Blast.Kind.TNT || e.kind == Blast.Kind.TNT_CART) && e.centre.sub(s.self.pos).length() <= HEAR_PRIMED;
+    }
+
+    /**
+     * 爆心与剩余 tick：飞行物从身边 HIT_RADIUS（烟花 5）内穿过 = 撞我、爆心取那时的位置，否则取宿主推的撞点；末影水晶旁没有够得着它的敌人为 null。
+     * 从看到的那一帧起算
+     */
+    public static Blow project(Snapshot s, Snapshot.BlastView.Explosive e, long now) {
+        int age = (int) Math.max(0, now - e.frame);
+        Vec3 centre = e.centre;
+        int ticks = e.ticks < 0 ? -1 : e.ticks - age;
+        switch (e.kind) {
+            case CRYSTAL -> {
+                if (!enemyNear(s, e.pos)) return null;
+                ticks = CRYSTAL_ETA;
+            }
+            case WITHER_SKULL, FIREBALL, FIREWORK -> {
+                Vec3 body = s.self.pos.add(new Vec3(0, 0.9, 0));
+                double v2 = e.vel.x() * e.vel.x() + e.vel.y() * e.vel.y() + e.vel.z() * e.vel.z();
+                if (v2 > 1e-6) {
+                    Vec3 rel = body.sub(e.pos);
+                    double t = (rel.x() * e.vel.x() + rel.y() * e.vel.y() + rel.z() * e.vel.z()) / v2;
+                    if (t > 0 && (e.ticks < 0 || t <= e.ticks + 1)) {
+                        Vec3 at = e.pos.add(e.vel.scale(t));
+                        if (at.sub(body).length() <= (e.kind == Blast.Kind.FIREWORK ? 5 : HIT_RADIUS)) {
+                            centre = at;
+                            ticks = (int) Math.ceil(t) - age;
+                        }
+                    }
+                }
+            }
+            default -> {}
+        }
+        return new Blow(centre, Math.max(0, ticks));
+    }
+
+    /** 看得见的敌人在水晶 CRYSTAL_REACH 格内（够得着打它） */
+    static boolean enemyNear(Snapshot s, Vec3 crystal) {
+        for (Snapshot.EnemyView t : s.targets) if (t.visible && t.pos.sub(crystal).length() <= CRYSTAL_REACH) return true;
+        for (Snapshot.ThreatView t : s.threats) if (t.visible && t.pos.sub(crystal).length() <= CRYSTAL_REACH) return true;
+        for (Snapshot.ThreatView t : s.groundThreats) if (t.visible && t.pos.sub(crystal).length() <= CRYSTAL_REACH) return true;
+        return false;
+    }
+
+    /** 站在 feet 挨的伤害（HP，过自己的甲）；exposure = 要不要问宿主的暴露度（否则按 1） */
+    public static double damageAt(Blast.Kind k, double power, int stars, Vec3 centre, Vec3 feet, Snapshot s, boolean exposure) {
+        Snapshot.SelfView me = s.self;
+        Snapshot.BlastView b = s.blast;
+        double d = centre.sub(feet).length();
+        if (k == Blast.Kind.FIREWORK) {
+            double raw = Blast.fireworkRaw(centre.sub(feet.add(new Vec3(0, 0.9, 0))).length(), stars);
+            return raw <= 0 ? 0 : DiveForecast.afterArmor(raw, me.armor, me.toughness, 0, b.epf, me.resistance);
+        }
+        if (d > Blast.radius(power)) return 0;
+        double open = Blast.damage(d, power, 1, b.difficulty, me.armor, me.toughness, b.epf, me.resistance);
+        if (!exposure || open <= 0) return open;
+        return Blast.damage(d, power, b.exposure(centre, feet), b.difficulty, me.armor, me.toughness, b.epf, me.resistance);
+    }
+
+    /** 这名看得见、在空中、持锤（或刚见过锤）的俯冲者按弹道推演会不会砸到站在 at、速度 vel 的自己（滑翔者取任一 tick 换甲下砸的最早接触，从看到的那一帧起算）；不会为 null */
+    public static Smash smash(Snapshot s, Snapshot.ThreatView t, Vec3 at, Vec3 vel, boolean onGround) {
+        if (!t.visible || t.onGround || !("mace".equals(t.mainHandClass) || t.maceRecent)) return null;
+        DiveForecast.Body me = new DiveForecast.Body(at.x(), at.y(), at.z(), vel.x(), 0, vel.z());
+        DiveForecast.Forecast f = DiveForecast.forecast(DiveForecast.observed(t.pos.x(), t.pos.y(), t.pos.z(), t.vel.x(), t.vel.y(), t.vel.z(), t.gliding),
+                t.gliding, t.yaw, t.pitch, 0, me, onGround, at.y(), true);
+        if (!f.threat()) return null;
+        return new Smash(t, Math.max(0, f.etaMin() - (int) (s.tick - t.frame)),
+                DiveForecast.maceDamage(f.fallAtMin(), 0, 0, s.self.armor, s.self.toughness, s.self.protEpf, s.self.resistance));
+    }
+
     private static int mergeThreat(int[] ids, double[] vals, int count, int id, double b) {
         for (int i = 0; i < count; i++) {
             if (ids[i] == id) {

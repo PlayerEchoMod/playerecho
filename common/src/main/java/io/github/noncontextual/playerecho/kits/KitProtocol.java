@@ -88,8 +88,8 @@ public final class KitProtocol {
         };
     }
 
-    public record KitDef(String name, String base, Map<Integer, JsonObject> items, Map<Integer, JsonObject> ender,
-                         List<String> include, List<JsonObject> modifiers, JsonObject icon, String group, String era, List<String> tags) {
+    public record KitDef(Header header, String base, Map<Integer, JsonObject> items, Map<Integer, JsonObject> ender,
+                         List<String> include, List<JsonObject> modifiers, JsonObject icon, List<String> tags) {
         public KitDef {
             items = Collections.unmodifiableMap(new TreeMap<>(items));
             ender = ender == null ? null : Collections.unmodifiableMap(new TreeMap<>(ender));
@@ -97,6 +97,10 @@ public final class KitProtocol {
             modifiers = List.copyOf(modifiers);
             tags = List.copyOf(new LinkedHashSet<>(tags));
         }
+
+        public String name() { return header.name(null); }
+        public String group() { return header.group(); }
+        public String era() { return header.era(); }
     }
 
     public record Rules(String name, List<JsonObject> modifiers) {}
@@ -113,16 +117,14 @@ public final class KitProtocol {
         var tags = new ArrayList<String>();
         for (JsonElement e : array(root, "tags")) tags.add(string(e, "$.tags[" + tags.size() + "]"));
         JsonObject icon = root.has("icon") ? decodeItem(root.get("icon"), "$.icon", true) : null;
-        return new KitDef(root.get("name").getAsString(), base, items, ender, include, modifiers(root), icon,
-                root.has("group") ? string(root.get("group"), "$.group") : null,
-                root.has("era") ? string(root.get("era"), "$.era") : null, tags);
+        return new KitDef(Header.kit(root), base, items, ender, include, modifiers(root), icon, tags);
     }
 
     public static Rules decodeRules(JsonObject root) {
         checkHeader(root);
         checkUnknown(root, RULE_FIELDS, "$");
         if (!root.has("modifiers")) throw new Diagnostic("FORMAT", "$.modifiers", "规则包缺少 modifiers");
-        return new Rules(root.get("name").getAsString(), modifiers(root));
+        return new Rules(Header.kit(root).name(null), modifiers(root));
     }
 
     private static List<JsonObject> modifiers(JsonObject root) {
@@ -149,35 +151,8 @@ public final class KitProtocol {
 
     private static String ref(JsonElement e, String path, boolean publicScope) {
         String value = decodeRef(e, path, publicScope);
-        if (value.equals("preset:" + Kits.DEV_LEADER)) throw new Diagnostic("SCOPE", path, "不可引用玩家专用套装");
+        if (value.equals("preset:" + KitPacks.DEV_LEADER)) throw new Diagnostic("SCOPE", path, "不可引用玩家专用套装");
         return value;
-    }
-
-    public static JsonObject encodeKit(KitDef def) {
-        JsonObject o = new JsonObject();
-        o.addProperty("format", FORMAT);
-        o.addProperty("name", def.name());
-        if (def.base() != null) o.addProperty("base", def.base());
-        o.add("items", encodeSlots(def.items()));
-        if (def.ender() != null) o.add("ender", encodeSlots(def.ender()));
-        if (def.icon() != null) o.add("icon", def.icon().deepCopy());
-        if (def.group() != null) o.addProperty("group", def.group());
-        if (def.era() != null) o.addProperty("era", def.era());
-        putStrings(o, "tags", def.tags());
-        putStrings(o, "include", def.include());
-        if (!def.modifiers().isEmpty()) {
-            JsonArray arr = new JsonArray();
-            def.modifiers().forEach(m -> arr.add(m.deepCopy()));
-            o.add("modifiers", arr);
-        }
-        return o;
-    }
-
-    private static void putStrings(JsonObject o, String key, List<String> values) {
-        if (values.isEmpty()) return;
-        var array = new JsonArray();
-        values.forEach(array::add);
-        o.add(key, array);
     }
 
     /** 先合并底稿，保留父级、引入规则包、本地的执行顺序。所有抽样都留到实例化。 */
@@ -206,8 +181,7 @@ public final class KitProtocol {
             k.modifiers().forEach(m -> steps.add(m.deepCopy()));
         }
         KitDef leaf = chain.getFirst();
-        return new KitDef(leaf.name(), null, items, ender, List.of(), steps, leaf.icon() == null ? null : leaf.icon().deepCopy(),
-                leaf.group(), leaf.era(), leaf.tags());
+        return new KitDef(leaf.header(), null, items, ender, List.of(), steps, leaf.icon() == null ? null : leaf.icon().deepCopy(), leaf.tags());
     }
 
     private static Map<Integer, JsonObject> encodeCopy(Map<Integer, JsonObject> slots) {
@@ -232,21 +206,17 @@ public final class KitProtocol {
 
     public static String checkKitRef(String ref, boolean publicScope, boolean botUse) {
         String out = decodeRef(new JsonPrimitive(ref), "$.kit", publicScope);
-        if (botUse && ("preset:" + Kits.DEV_LEADER).equals(out))
+        if (botUse && ("preset:" + KitPacks.DEV_LEADER).equals(out))
             throw new Diagnostic("SCOPE", "$.kit", "preset:dev_leader 仅供玩家领取，不可用于 Bot 或编队");
         return out;
     }
 
-    private static void checkHeader(JsonObject root) {
+    public static void checkHeader(JsonObject root) {
         if (!(root.get("format") instanceof JsonPrimitive fp) || !fp.isNumber())
             throw new Diagnostic("FORMAT", "$.format", "缺少 format 整数");
         double v = fp.getAsDouble();
         if (v != FORMAT) throw new Diagnostic("FORMAT", "$.format", "只支持 format 1，收到 " + fp);
-        if (!(root.get("name") instanceof JsonPrimitive np) || !np.isString())
-            throw new Diagnostic("FORMAT", "$.name", "name 须为字符串");
-        String name = np.getAsString();
-        if (name.isBlank() || name.codePointCount(0, name.length()) > 50 || name.indexOf('§') >= 0 || name.chars().anyMatch(Character::isISOControl))
-            throw new Diagnostic("FORMAT", "$.name", "name 须为 1–50 非空白字符且不含控制字符或 §");
+        Header.kit(root);
     }
 
     static void checkUnknown(JsonObject o, Set<String> allowed, String path) {
@@ -269,6 +239,10 @@ public final class KitProtocol {
 
     static JsonObject decodeItem(JsonElement el, String path, boolean icon) {
         if (!(el instanceof JsonObject obj)) throw new Diagnostic("FORMAT", path, "物品须为对象");
+        if (tool(obj)) {
+            checkTool(obj, path);
+            return obj.deepCopy();
+        }
         for (String k : obj.keySet())
             if (!List.of("id", "count", "components").contains(k)) throw new Diagnostic("FORMAT", path + "." + k, "物品含未知字段：" + k);
         if (!(obj.get("id") instanceof JsonPrimitive idP) || !idP.isString() || !NS_PATH.matcher(idP.getAsString()).matches())
@@ -286,6 +260,24 @@ public final class KitProtocol {
         return obj.deepCopy();
     }
 
+    /** 本模组的道具：写名字，不抄组件 */
+    private static final Set<String> TOOLS = Set.of("stab", "nuke", "wolf_cannon", "mob_orbital", "pearl_rod", "horn");
+
+    static boolean tool(JsonObject o) {
+        return o.has("tool") && !o.has("id");
+    }
+
+    static void checkTool(JsonObject o, String path) {
+        String name = string(o.get("tool"), path + ".tool");
+        if (!TOOLS.contains(name)) throw new Diagnostic("ITEM", path + ".tool", "没有这个道具：" + name + "，可写 " + new java.util.TreeSet<>(TOOLS));
+        for (String k : o.keySet())
+            if (!k.equals("tool") && !(k.equals("army") && name.equals("horn")) && !(k.equals("count") && name.equals("wolf_cannon")))
+                throw new Diagnostic("FORMAT", path + "." + k, "道具 " + name + " 没有这个字段");
+        if (o.has("army")) string(o.get("army"), path + ".army");
+        if (o.has("count") && !(o.get("count") instanceof JsonPrimitive n && n.isNumber() && n.getAsDouble() == n.getAsInt() && n.getAsInt() > 0))
+            throw new Diagnostic("ITEM", path + ".count", "count 须为正整数");
+    }
+
     private static int parseSlot(String key, String path, int limit) {
         if (!SLOT_KEY.matcher(key).matches()) throw new Diagnostic("SLOT", path + "." + key, "非法槽位键（禁止前导零）：" + key);
         int slot;
@@ -298,7 +290,14 @@ public final class KitProtocol {
         return slot;
     }
 
-    private static String decodeRef(JsonElement el, String path, boolean publicScope) {
+    /** protocols_1214 §1.2 第 3 种：数据包目录引用，保留命名空间除外 */
+    public static boolean packRef(String ref) {
+        int colon = ref == null ? -1 : ref.indexOf(':');
+        return colon > 0 && NS_PATH.matcher(ref).matches() && !SPECIAL_NS.contains(ref.substring(0, colon))
+                && java.util.Arrays.stream(ref.split("[:/]")).noneMatch(seg -> seg.equals(".") || seg.equals(".."));
+    }
+
+    public static String decodeRef(JsonElement el, String path, boolean publicScope) {
         if (!(el instanceof JsonPrimitive p) || !p.isString()) throw new Diagnostic("FORMAT", path, "引用须为字符串");
         String ref = p.getAsString();
         if (ref.startsWith("preset:")) {
@@ -312,15 +311,8 @@ public final class KitProtocol {
             if (!SLOT_KEY.matcher(num).matches() || num.equals("0")) throw new Diagnostic("FORMAT", path, "非法自建编号：" + ref);
             return ref;
         }
-        int colon = ref.indexOf(':');
-        if (colon <= 0 || !NS_PATH.matcher(ref).matches() || SPECIAL_NS.contains(ref.substring(0, colon)))
-            throw new Diagnostic("FORMAT", path, "非法资源引用：" + ref);
+        if (!packRef(ref)) throw new Diagnostic("FORMAT", path, "非法资源引用：" + ref);
         return ref;
     }
 
-    private static JsonObject encodeSlots(Map<Integer, JsonObject> slots) {
-        JsonObject o = new JsonObject();
-        slots.forEach((k, v) -> o.add(Integer.toString(k), v.deepCopy()));
-        return o;
-    }
 }

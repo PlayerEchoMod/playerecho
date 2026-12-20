@@ -116,8 +116,8 @@ public class LeashZoneGameTests {
                         // 归队前停顿 10 tick：贴身尸壳在停顿中也该被还手
                         h.override("regroup.delay", 10);
                         String order = switch (mode) {
-                            case HOLD -> "playerecho army order hold ~ ~ ~";
-                            case FREE -> "playerecho army order free ~ ~ ~";
+                            case HOLD -> "playerecho army order area ~ ~ ~";
+                            case FREE -> "playerecho army order area ~ ~ ~ 20";
                             case PATROL -> {
                                 net.minecraft.world.phys.Vec3 a = ctx.absoluteVec(new net.minecraft.world.phys.Vec3(24.5, 1, 20.5)), b = ctx.absoluteVec(new net.minecraft.world.phys.Vec3(56.5, 1, 20.5));
                                 yield String.format(Locale.ROOT, "playerecho army order patrol line %.1f %.1f %.1f %.1f %.1f %.1f", a.x, a.y, a.z, b.x, b.y, b.z);
@@ -130,9 +130,10 @@ public class LeashZoneGameTests {
                     }
                     case 1 -> {
                         // 到位、区生效、兵在接敌线内且不在只自卫
-                        if (t - mark[0] < LeaderDraws.HEAR_MAX + 5 || !band.active() || u.combatDefendOnly()) return false;
+                        if (t - mark[0] < LeaderDraws.HEAR_MAX + 5 || !band.active() || u.combatScope.combatDefendOnly()) return false;
                         Vec3 c = band.centre();
-                        ctx.assertTrue(Math.abs(band.radius() - u.holdLeash) < 1e-9, "AC-LEASH " + key + ": radius = the unit's leash: " + band.radius() + " vs " + u.holdLeash);
+                        double want = mode == Mode.FREE ? 23 : u.holdLeash;
+                        ctx.assertTrue(Math.abs(band.radius() - want) < 1e-9, "AC-LEASH " + key + ": radius " + band.radius() + ", want " + want);
                         if (Math.sqrt(q.distanceToSqr(v(c))) > band.enter() - 1) return false;
                         off[0] = Math.min(band.enter() - 2, 6);
                         target[0] = post(ctx, v(c).add(0, 0, off[0]));
@@ -145,7 +146,7 @@ public class LeashZoneGameTests {
                         // ①接敌线内 → 打：靶子跟着区心摆（巡逻的区心随兵沿路线走）
                         Vec3 c = band.centre();
                         place(target[0], v(c).add(0, 0, off[0]));
-                        if (u.target == target[0] && !u.combatDefendOnly()) {
+                        if (u.target == target[0] && !u.combatScope.combatDefendOnly()) {
                             SoldierGameTests.log("AC-LEASH %s engaged inside the pickup line after %d ticks (facts %s)", key, t - mark[0], u.targets.facts());
                             from[0] = c;
                             mark[0] = t;
@@ -158,7 +159,7 @@ public class LeashZoneGameTests {
                         // ②往外跑：出外线前一直是它，出了外线放掉
                         off[0] = Math.min(off[0] + 0.12, band.radius() + 4);
                         place(target[0], v(from[0]).add(0, 0, off[0]));
-                        boolean engaged = u.target == target[0] && !u.combatDefendOnly();
+                        boolean engaged = u.target == target[0] && !u.combatScope.combatDefendOnly();
                         if (engaged) return false;
                         // 放掉时靶子或兵自己（追出了牵引区，规则同样放手）要到线附近：只看靶子会把「兵先出线」当成过早放掉（S1 复核：兵追到 24.0、靶子 21.6）
                         double self = Math.sqrt(q.distanceToSqr(v(band.centre())));
@@ -171,7 +172,7 @@ public class LeashZoneGameTests {
                     case 4 -> {
                         off[0] = Math.min(off[0] + 0.12, band.radius() + 4);
                         place(target[0], v(from[0]).add(0, 0, off[0]));
-                        ctx.assertTrue(u.target != target[0] || u.combatDefendOnly(), "AC-LEASH " + key + ": the enemy beyond the leash was taken again");
+                        ctx.assertTrue(u.target != target[0] || u.combatScope.combatDefendOnly(), "AC-LEASH " + key + ": the enemy beyond the leash was taken again");
                         if (!ret.defending()) {
                             ctx.assertTrue(t - mark[0] <= 40, "AC-LEASH " + key + ": no defend-only return within 40 ticks of the drop; ret " + ret + " need " + N3NeedGameTests.need(q));
                             return false;

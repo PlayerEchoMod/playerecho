@@ -190,14 +190,14 @@ class FollowCombatScopeTest {
         double r = FollowCombatScope.radius(2);
         Vec3 far = new Vec3(500, 0, 0);
         scope.update(order, leader, "overworld", true, new Vec3(10, 0, 0), Vec3.ZERO, r, null, 2.5, 0, 400, 100);
-        assertFalse(scope.rearGrace());
+        assertNull(scope.rear);
         scope.update(order, leader, "overworld", true, new Vec3(10, 0, 0), far, r, null, 2.5, 1, 400, 100);
-        assertTrue(scope.rearGrace(), "a jump of more than half the circle leaves a rear circle");
+        assertNotNull(scope.rear, "a jump of more than half the circle leaves a rear circle");
         assertFalse(scope.beyond(), "still inside the rear circle: not out of bounds");
         assertTrue(scope.allowed(enemy, new Vec3(12, 0, 0), false), "keeps fighting the enemy next to it");
         assertTrue(scope.allowed(enemy, new Vec3(495, 0, 0), false), "the new circle counts too");
         scope.update(order, leader, "overworld", true, new Vec3(10, 0, 0), far, r, null, 2.5, 101, 400, 100);
-        assertFalse(scope.rearGrace(), "expired");
+        assertNull(scope.rear, "expired");
         assertTrue(scope.beyond());
         assertFalse(scope.allowed(enemy, new Vec3(12, 0, 0), false));
     }
@@ -206,15 +206,15 @@ class FollowCombatScopeTest {
         double r = FollowCombatScope.radius(2);
         scope.update(order, leader, "overworld", true, Vec3.ZERO, Vec3.ZERO, r, null, 2.5, 0, 400, 100);
         scope.update(order, leader, "overworld", true, Vec3.ZERO, new Vec3(200, 0, 0), r, null, 2.5, 1, 400, 100);
-        assertTrue(scope.rearGrace());
+        assertNotNull(scope.rear);
         scope.update(order, leader, "overworld", true, new Vec3(195, 0, 0), new Vec3(200, 0, 0), r, null, 2.5, 2, 400, 100);
-        assertFalse(scope.rearGrace(), "back inside the new circle");
+        assertNull(scope.rear, "back inside the new circle");
         FollowCombatScope plain = new FollowCombatScope(new ReturnCommitment());
         plain.update(order, leader, "overworld", true, Vec3.ZERO, Vec3.ZERO, r, null, 2.5, 0, 400);
         plain.update(order, leader, "overworld", true, Vec3.ZERO, new Vec3(200, 0, 0), r, null, 2.5, 1, 400);
-        assertFalse(plain.rearGrace());
+        assertNull(plain.rear);
         assertTrue(plain.beyond(), "jumpGrace 0 = old behaviour");
         scope.update(order, leader, "overworld", true, Vec3.ZERO, new Vec3(201, 0, 0), r, null, 2.5, 3, 400, 100);
-        assertFalse(scope.rearGrace(), "a small step is not a jump");
+        assertNull(scope.rear, "a small step is not a jump");
     }
 }

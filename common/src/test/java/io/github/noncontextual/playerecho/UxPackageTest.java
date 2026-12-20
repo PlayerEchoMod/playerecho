@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.ui.PanelSpec;
@@ -100,7 +102,7 @@ class UxPackageTest {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
         StrikeSettings s = new StrikeSettings();
         s.gates = 3;
-        s.setCount(NullArmy.Rank.SOLDIER, 12);
+        s.setCount(TroopFixture.SOLDIER.bot, 12);
         UxSettings.putSlot(root, a, 1, "测试", 123L, snap(s, "ELITE"));
         JsonObject back = new com.google.gson.Gson().fromJson(root.toString(), JsonObject.class);
         JsonObject slot = UxSettings.slot(back, a, 1);

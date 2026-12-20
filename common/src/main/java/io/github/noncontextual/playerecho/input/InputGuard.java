@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.input;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -17,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import io.github.noncontextual.playerecho.brain.mech.Lean;
 
 /**
- * 输入层的后果检查（end_campaign §2.0）接在 BotInput.head 里、这一帧的键写进 travel 之前：所有技能的移动键都过这一关。
+ * 输入层的后果检查（end_campaign §2.0）接在 InputTick.head 里、这一帧的键写进 travel 之前：所有技能的移动键都过这一关。
  * 推演本身在 {@link MoveGuard}；这里管门控（有移动键、3 格内有不安全落点）、缓存、档位失误、诊断与计数
  */
 public final class InputGuard {
@@ -48,7 +49,7 @@ public final class InputGuard {
         boolean deferredDrop;
         /** 档位失误：这名兵的跳过概率（宿主每 tick 写）；当前这段"要拦"是不是在失误跳过、上一 tick 是否要拦 */
         public double skipP;
-        /** 近战要守的脚下格高（melee_edge_1207 §2.3，宿主 SoldierHost.Soldier.write 写 WallGuard.holdY；不在 release 清）：身体扫掠的回程代价；NaN = 不守 */
+        /** 近战要守的脚下格高（melee_edge_1207 §2.3，宿主 Soldier.write 写 WallGuard.holdY；不在 release 清）：身体扫掠的回程代价；NaN = 不守 */
         public double holdY = Double.NaN;
         /** 诊断（debug 类别 ledge，宿主写）：holdY 为 NaN 的原因 */
         public String holdWhy;

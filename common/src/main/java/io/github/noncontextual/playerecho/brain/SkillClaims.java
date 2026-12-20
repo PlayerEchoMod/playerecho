@@ -41,6 +41,8 @@ public final class SkillClaims {
         EAT_WALK("sustain.active(tick) && Sustain.walkEat(travelling, snap)"),
         /** 无参版本：门关掉的 tick 停在旧值（research §2.2）；对照穷举时与 SUSTAIN 取同值 */
         SUSTAIN_RAW("sustain.active()"),
+        /** 进食在做且是回血（不是解饿、不是满血补吸收）：「回血抢占药 / 隐身…」这类需要对需要的行只在回血时生效 */
+        SUSTAIN_HEAL("sustain.healing(tick)"),
         /** 解饿在等手（R6-7 后续）：feed 门成立、身上有吃的、还没开吃。背包普通整理此时不开始，取食物的那笔背包事务不和整理抢（r6a2 整理与取食物来回换同两格） */
         EAT_PENDING("Sustain.feedPending(snap, eat)"),
         RETREAT("retreat.active(tick)"),
@@ -68,6 +70,7 @@ public final class SkillClaims {
         ESCAPE_WIND_LAUNCH("escape.windLaunching()"),
         PEARL("pearlEscape.active()"),
         SLOT("mace.slot.busy()"),
+        SLOT_PREPARING("mace.slot.preparing()"),
         MACE_WEB("maceDefence.web().busy()"),
         SLOT_GROUND("mace.slot.ground()"),
         SLOT_APPROACH("mace.slot.approach()"),
@@ -76,6 +79,7 @@ public final class SkillClaims {
         RECOVERY("mace.recovery.active()"),
         LOADOUT("mace.loadout.active()"),
         WEB("webEscape.busy()"),
+        DOUSE("douse.busy()"),
         /** 换图腾在做（打断表 event 用：图腾没有占用来源） */
         TOTEM("totem.swapping(tick)"),
         CARRIES("MacePack.physicalCarries"),
@@ -171,11 +175,13 @@ public final class SkillClaims {
                 s -> s.inv.has(ItemIds.PEARL) || s.mace.wind >= 0
                         || s.inv.has(ItemIds.WIND)
                         || s.mace.wearingElytra || s.mace.elytraHotbar >= 0 || s.mace.elytraInv >= 0),
-        WEB_TOOLS("身上有剑 / 剪刀，或水桶，或珍珠", "WebEscape 三选一的候选（WebEscape.choose；只在背包主区的选中后由统一前奏取上来，hotbar_v2 §1）",
+        WEB_TOOLS("身上有剑 / 剪刀，或水桶，或珍珠，或紫颂果", "WebEscape 的候选（WebEscapeValue.score；只在背包主区的选中后由统一前奏取上来，hotbar_v2 §1）",
                 s -> s.inv.has(ItemIds.SHEARS)
                         || s.inv.has(ItemIds.SWORD)
                         || s.inv.has(ItemIds.WATER_BUCKET)
-                        || s.inv.has(ItemIds.PEARL)),
+                        || s.inv.has(ItemIds.PEARL)
+                        || s.inv.has(ItemIds.CHORUS_FRUIT)),
+        WATER("快捷栏有水桶", "Douse.wanted", s -> s.inv.slotOf(ItemIds.WATER_BUCKET) >= 0),
         MACE("背包里有锤", "MacePack.physicalCarries", s -> s.mace.carries),
         AIR_RECOVERY_GEAR("鞘翅（快捷栏或已穿、可用）或风弹——不要锤", "Recovery.begin（Recovery.java:77–79）",
                 s -> (s.mace.elytraHotbar >= 0 || s.mace.wearingElytra) && s.mace.elytraUsable || s.mace.wind >= 0);
@@ -316,7 +322,8 @@ public final class SkillClaims {
      * 打断表一行（interrupts.json）：holder / preempting = 条目 id；event = 抢占方没有占用来源时表示"它在做"的事实（null = 只看占用）；
      * ignoreHolder = 抢占方开始时不看被抢方的占用（缺省 true；false = 只管被抢方在跑时抢占方开始了怎么办，开始照旧等它）
      */
-    public record Interrupt(int index, String holder, String preempting, Fate fate, Expr event, boolean ignoreHolder, String why) {}
+    /** when：这一行只在它成立时生效（null = 总生效）；用于把按技能写的行收窄到抢占方的某个目的 */
+    public record Interrupt(int index, String holder, String preempting, Fate fate, Expr event, boolean ignoreHolder, Expr when, String why) {}
 
     /**
      * 不算别人：技能键 skill 的条目在 when 成立时开始不看 holder（null = 任何占用）；handoff = 同一次飞行的接续 / 交接（T3），此时 holder 在做
@@ -367,6 +374,7 @@ public final class SkillClaims {
             holds recovery RECOVERY HANDS LEGS LOOK CARRIER
             holds loadout LOADOUT HANDS INVENTORY LEGS
             holds webEscape WEB HANDS LEGS LOOK
+            holds douse DOUSE HANDS LEGS LOOK
             holds follow FOLLOWING LEGS LOOK
             holds moveTo MOVING_TO LEGS LOOK
             holds regroup REGROUPING LEGS LOOK
@@ -395,7 +403,8 @@ public final class SkillClaims {
             progress slot 60 MOVE USE INV
             progress recovery 60 MOVE USE INV
             progress loadout 100 MOVE INV
-            progress webEscape 100 MOVE USE INV
+            progress webEscape 100 MOVE USE STEP
+            progress douse 100 MOVE INV
             # 命令赶路（legacy_migration S1）：寻路器故意等（桥头排队、等让路）由技能自报 STEP，登记为推进、不判卡死
             progress follow 100 MOVE STEP
             progress moveTo 100 MOVE STEP
@@ -442,6 +451,10 @@ public final class SkillClaims {
             # 打法占腿（S2b）不挡改前就能在旧近战段跑着时开始的技能（旧近战段不持任何资源）：它们开始后打法的门（每 tick 重判）看见它们持腿就不跑，同改前
             ignore loadout FIGHTING true
             ignore buff FIGHTING true
+            ignore douse FIGHTING true
+            ignore douse FOLLOWING true
+            ignore douse MOVING_TO true
+            ignore douse REGROUPING true
             ignore sustain FIGHTING true
             ignore retreat FIGHTING true
             ignore restock FIGHTING true
@@ -471,7 +484,7 @@ public final class SkillClaims {
             # ---- S2c §2.3 ----
             escape#mace escape ; HANDS LEGS LOOK CARRIER ; CONT_ACTIVE && CONT_DIRECT || !CONT_ACTIVE && !LEDGER ; CONT_ACTIVE && CONT_DIRECT || !CONT_ACTIVE && !LEDGER ; ESCAPE_GEAR ; S2c §2.3
             totem totem ; - ; true ; true ; TOTEM ; 无门
-            maceDefence maceDefence ; - ; !SLOT || MACE_WEB ; true ; NONE ; S2c §2.3 / web_play §9
+            maceDefence maceDefence ; - ; !SLOT || SLOT_PREPARING || MACE_WEB ; true ; NONE ; S2c §2.3 / web_play §9
             normalizer normalizer ; - ; true ; true ; NONE ; 无门
             loadout loadout ; HANDS INVENTORY LEGS ; !EAT_PENDING ; true ; NONE ; v3_contracts §9 新挂载（通用整备，没锤视图改前没有这一条）：无改前门，转写 = 推导门本身（在跑时只被下高处 / 空中恢复 / 起飞的打断行挂起）；R6-7 后续：解饿在等手时不开始
             smash smash ; - ; true ; !DESCEND_RESCUE ; MACE ; S2c §2.9：已开始的失足自救占用瞄准与用物窗口
@@ -516,6 +529,7 @@ public final class SkillClaims {
             compose compose ; - ; true ; true ; NONE ; 无门；体内读 host.marching（R5）
             pickup pickup ; HANDS INVENTORY LEGS LOOK ; !RESTOCK_WORKING ; true ; NONE ; pickup 的 handsFree（H3）
             webEscape webEscape ; - ; true ; true ; WEB_TOOLS ; 无门；体内：目标在触及内不开始
+            douse douse ; HANDS LEGS LOOK ; !ESCAPE_SIT ; true ; WATER ; 着火倒水（SITUATIONS S20）：避险时不开始
             mend mend ; HANDS INVENTORY LEGS LOOK ; !RESTOCK_WORKING ; true ; XP_MENDING ; mend 的 handsFree（H6）
             buffHeal buffHeal ; - ; true ; true ; SPLASH_HEAL ; 无门（M5-A：回血做法「喷治疗」，被选中才丢；手由 BuffSplash.peer 与姿态那一份互让，占用并进 BUFF 事实）
             ceremony ceremony ; - ; true ; true ; NONE ; 仪态车道（stance_v3 §4、§5）：无门；体内读 s.ceremony，设了一直生效
@@ -524,7 +538,7 @@ public final class SkillClaims {
             """;
 
     public static final String HOST = "host";
-    private static final List<Holds> HOLDS = new ArrayList<>();
+    static final List<Holds> HOLDS = new ArrayList<>();
     private static final List<Decl> DECLS = new ArrayList<>();
     private static final Set<String> SELF_BLIND = new LinkedHashSet<>();
     private static final List<Ignore> IGNORES = new ArrayList<>();
@@ -647,7 +661,8 @@ public final class SkillClaims {
                 Fate fate = Fate.valueOf(o.get("fate").getAsString().toUpperCase(java.util.Locale.ROOT));
                 Expr event = o.has("event") ? new Expr(o.get("event").getAsString()) : null;
                 boolean ignore = !o.has("ignoreHolder") || o.get("ignoreHolder").getAsBoolean();
-                INTERRUPTS.add(new Interrupt(INTERRUPTS.size(), holder, pre, fate, event, ignore, o.has("why") ? o.get("why").getAsString() : ""));
+                Expr when = o.has("when") ? new Expr(o.get("when").getAsString()) : null;
+                INTERRUPTS.add(new Interrupt(INTERRUPTS.size(), holder, pre, fate, event, ignore, when, o.has("why") ? o.get("why").getAsString() : ""));
             }
         } catch (java.io.IOException ex) {
             throw new IllegalStateException("skill claims: cannot read " + INTERRUPTS_RESOURCE, ex);
@@ -719,7 +734,7 @@ public final class SkillClaims {
     }
 
     /** x 在打断表里抢占 skill 这个技能的条目（开始时不看它的占用） */
-    private static boolean preempts(Decl x, String skill) {
+    static boolean preempts(Decl x, String skill) {
         return PREEMPTS.getOrDefault(x, Set.of()).contains(skill);
     }
 
@@ -734,23 +749,6 @@ public final class SkillClaims {
         for (Holds h : HOLDS)
             if (h.resources().contains(r) && !except.contains(h.skill()) && f.is(h.fact())) return true;
         return false;
-    }
-
-    /** 中、持有 x 所 claims 资源的别人的占用事实（不含打断表里 x 抢占的那些；ignore 有条件，仍列出） */
-    public static Set<Fact> blockers(Decl x) {
-        EnumSet<Fact> out = EnumSet.noneOf(Fact.class);
-        for (Holds h : HOLDS)
-            if (!h.skill().equals(x.skill()) && !Collections.disjoint(h.resources(), x.claims()) && !preempts(x, h.skill()))
-                out.add(h.fact());
-        return out;
-    }
-
-    /** when 里出现的占用事实：自身的（续做 / 承诺锁）与别人的（析取门、原条件写进 when 的，拆不成 claims ∧ when） */
-    public static Set<Fact> whenHolds(Decl x, boolean own) {
-        EnumSet<Fact> out = EnumSet.noneOf(Fact.class);
-        for (Fact f : x.when().facts())
-            for (Holds h : HOLDS) if (h.fact() == f && h.skill().equals(x.skill()) == own) out.add(f);
-        return out;
     }
 
     /**
@@ -856,6 +854,8 @@ public final class SkillClaims {
         public boolean triggered(int i, Facts f) {
             Fact[] fs = trigger[i];
             if (fs == null) return false;
+            Expr when = rows.get(i).when();
+            if (when != null && !when.eval(f)) return false;
             Expr[][] hs = handoff[i];
             for (int j = 0; j < fs.length; j++) if (f.is(fs[j]) && !any(hs[j], f)) return true;
             Expr ev = rows.get(i).event();

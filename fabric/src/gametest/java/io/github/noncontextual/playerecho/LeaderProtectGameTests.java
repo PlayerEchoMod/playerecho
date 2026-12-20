@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -30,12 +32,12 @@ public class LeaderProtectGameTests {
                 leader.setHealth(1024);
                 for (int k = 0; k < 4; k++) {
                     double a = k * Math.PI / 2;
-                    SoldierGameTests.spawn(ctx, new Vec3(30.5 + Math.cos(a) * 3, 1, 40.5 + Math.sin(a) * 3), 0f, NullArmy.Rank.SOLDIER, leader.getUUID());
+                    SoldierGameTests.spawn(ctx, new Vec3(30.5 + Math.cos(a) * 3, 1, 40.5 + Math.sin(a) * 3), 0f, TroopFixture.SOLDIER, leader.getUUID());
                 }
                 spawned[0] = true;
                 return;
             }
-            var units = NullArmy.units().values().stream().filter(u -> leader.getUUID().equals(u.masterId())).toList();
+            var units = NullArmy.units().values().stream().filter(u -> leader.getUUID().equals(u.calloutAnswer.masterId())).toList();
             if (units.size() < 4 || units.stream().anyMatch(u -> server.getPlayerList().getPlayer(u.id) == null)) return;
             if (husk[0] == null) {
                 if (units.stream().anyMatch(u -> server.getPlayerList().getPlayer(u.id).tickCount < 60)) return;
@@ -50,7 +52,7 @@ public class LeaderProtectGameTests {
                 husk[0].setHealth(1024f);
             }
             int picks = 0, onIt = 0;
-            for (var u : units) { picks += u.leaderAttackerPicks; if (u.target == husk[0]) onIt++; }
+            for (var u : units) { picks += u.targetPick.leaderAttackerPicks; if (u.target == husk[0]) onIt++; }
             if (picks > 0 && onIt > 0) {
                 SoldierGameTests.log("LEADER-PROTECT picks=%d onAttacker=%d/%d after %d ticks", picks, onIt, units.size(), since);
                 husk[0].discard();

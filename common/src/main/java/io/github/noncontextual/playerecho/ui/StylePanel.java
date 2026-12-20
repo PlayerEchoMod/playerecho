@@ -42,14 +42,15 @@ public final class StylePanel extends PanelCatalog {
 
     @Override
     protected PanelCell card(PresetCatalog.Entry e) {
-        Styles.Style own = e.custom() ? Players.entries(viewer.getUUID()).style(e.ref()) : null;
-        Styles.Resolved preset = own == null ? PresetCatalog.styles().get(e.ref()) : null;
+        Styles.Style own = PresetCatalog.styles().containsKey(e.key().id()) ? null : Players.style(viewer.getUUID(), e.key().id());
+        Styles.Resolved preset = own == null ? PresetCatalog.styles().get(e.key().id()) : null;
         PanelCell cell = PanelCell.of(PanelCatalog.icon(own == null ? null : own.icon(), Items.IRON_SWORD))
-                .name(Component.literal(e.name()), ChatFormatting.AQUA).about(Component.literal(e.ref()));
+                .name(Component.literal(e.name()), ChatFormatting.AQUA);
+        BotFields.number(cell, e.key().id());
         if (own != null) {
-            cell.kv(PanelLore.tr("style.base"), Component.literal(own.base()), PanelCell.Tone.VALUE)
+            cell.kv(PanelLore.tr("style.base"), BotFields.name(viewer.getUUID(), EntryStore.STYLES, own.base()), PanelCell.Tone.VALUE)
                     .kv(PanelLore.tr("style.changes", own.habits().size() + own.prefs().size()));
-        } else if (preset != null) cell.kv(PanelLore.tr("style.root", preset.profile()));
+        }
         List<String> actions = own != null ? own.actions() : preset != null ? preset.actions() : List.of();
         if (!actions.isEmpty()) cell.kv(PanelLore.tr("style.actions"), Component.literal(String.join(", ", actions)), PanelCell.Tone.VALUE);
         return cell;
@@ -61,26 +62,16 @@ public final class StylePanel extends PanelCatalog {
     }
 
     @Override
-    protected Component manageLeft(PresetCatalog.Entry e) {
-        return PanelLore.tr("hint.view", noun());
-    }
-
-    @Override
-    protected Component manageRight(PresetCatalog.Entry e) {
-        return e.custom() ? PanelLore.tr("hint.edit", noun()) : PanelLore.tr("nav.copy");
-    }
-
-    @Override
     protected boolean manage(PresetCatalog.Entry e, PanelClick.Click c) {
-        if (!c.right()) StyleEditor.view(viewer, e.ref(), true, here());
-        else if (e.custom()) StyleEditor.edit(viewer, e.ref(), here());
-        else derive(e.ref(), e.name());
+        if (!c.right()) StyleEditor.view(viewer, e.key().id(), true, here());
+        else if (e.custom()) StyleEditor.edit(viewer, e.key().id(), here());
+        else derive(e.key().id(), e.name());
         return true;
     }
 
     @Override
     protected void view(PresetCatalog.Entry e, Runnable back) {
-        StyleEditor.view(viewer, e.ref(), false, back);
+        StyleEditor.view(viewer, e.key().id(), false, back);
     }
 
     /** 铁砧命名后打开以 base 为底的空差异草稿；取消回本页 */
@@ -91,18 +82,9 @@ public final class StylePanel extends PanelCatalog {
     }
 
     @Override
-    protected PanelCell own(int slot) {
-        return slot == CREATE ? createCell().about(PanelLore.tr("nav.copy")) : null;
-    }
-
-    @Override
     protected boolean onOwn(int slot, PanelClick.Click c) {
         Runnable here = here();
-        pick(viewer, PanelPick.copySource(ref -> {
-            String name = ref;
-            for (PresetCatalog.Entry e : PresetCatalog.presets(EntryStore.STYLES)) if (e.ref().equals(ref)) name = e.name();
-            derive(ref, name);
-        }), here);
+        pick(viewer, copySource(this::derive), here);
         return true;
     }
 

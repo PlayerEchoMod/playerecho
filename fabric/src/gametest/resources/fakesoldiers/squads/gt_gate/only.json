@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "name": "GT 门军",
+  "positions": [
+    {"id": "m1", "bot": "preset:troop:null_soldier.spoke", "count": 30},
+    {"id": "m2", "bot": "preset:troop:null_general.spoke", "count": 2},
+    {"id": "m3", "bot": "preset:troop:null_commander.spoke", "count": 1}
+  ],
+  "_doc": "gt_gate 的编制（protocols_1217 §4）：三个兵种显式引用 NULL 的 Spoke 兵种 Bot"
+}

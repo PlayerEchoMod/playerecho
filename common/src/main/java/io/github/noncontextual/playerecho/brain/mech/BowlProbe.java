@@ -90,7 +90,8 @@ public final class BowlProbe {
     private static java.util.List<? extends EnderDragon> dragons(ServerLevel w) {
         long now = w.getServer().getTickCount();
         Object[] c = DRAGONS.get(w);
-        if (c != null && (long) c[0] == now) return (java.util.List<? extends EnderDragon>) c[1];
+        // 没有龙的世界每 10 tick 找一次：遍历的是这个世界的全部实体
+        if (c != null && now >= (long) c[0] && now - (long) c[0] < (((java.util.List<?>) c[1]).isEmpty() ? 10 : 1)) return (java.util.List<? extends EnderDragon>) c[1];
         var list = w.getDragons();
         DRAGONS.put(w, new Object[]{now, list});
         return list;

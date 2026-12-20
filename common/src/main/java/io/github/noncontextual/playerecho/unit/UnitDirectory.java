@@ -14,6 +14,8 @@ public interface UnitDirectory {
     Formation formation();
     int crowd(UUID owner, String world, long now);
     int shout(BotUnit unit, ServerPlayer player, LivingEntity attack, long now);
+    /** 亲眼看见敌人，把位置报给队友；返回投给了几名 */
+    int report(BotUnit unit, ServerPlayer player, LivingEntity enemy, long now);
     boolean leaderImmune();
     int squad(BotUnit unit, String name);
     String sharedRouteFaction(String name);
@@ -27,4 +29,7 @@ public interface UnitDirectory {
     UnitOrders.ForcedOrder forcedFor(String name);
     void forcedDone(String name, long id);
     void observeGreeting(ServerPlayer player, Snapshot.IdleView view);
+    /** Bot 定义的 tokenBound / totemRecall（ontology §6）：军队一侧查 Bot 表 */
+    default boolean tokenBound(UnitSpec spec) { return false; }
+    default boolean totemRecall(UnitSpec spec) { return false; }
 }

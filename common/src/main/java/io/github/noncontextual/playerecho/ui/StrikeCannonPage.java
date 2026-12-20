@@ -9,7 +9,7 @@ import io.github.noncontextual.playerecho.weapons.WitherCannon;
 import io.github.noncontextual.playerecho.weapons.WitherCannonPattern;
 import io.github.noncontextual.playerecho.world.TargetKind;
 import io.github.noncontextual.playerecho.input.Crosshair;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.world.SettingKey;
 import io.github.noncontextual.playerecho.ui.PanelCell.Tone;
 import net.minecraft.ChatFormatting;
@@ -32,7 +32,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
         switch (c) {
             case CANNON_PATTERN -> { openCannonPatterns(); return true; }
             case CANNON_CENTRE -> {
-                WitherCannonPattern.Settings d = draftSettings(viewer).cannon;
+                WitherCannonPattern.Settings d = StrikeDrafts.draftSettings(viewer).cannon;
                 openCannonCentre(new Centre(d.kind, d.targetPlayer, d.targetEntity, d.targetName));
                 return true;
             }
@@ -47,7 +47,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
 
     @Override
     boolean editDraft(Control c, PanelClick.Click click, int slot) {
-        StrikeSettings d = draftSettings(viewer);
+        StrikeSettings d = StrikeDrafts.draftSettings(viewer);
         int step = click.step();
         switch (c) {
             case CANNON_COUNT -> d.cannon.counts.put(d.cannon.pattern,
@@ -110,7 +110,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
     void renderPage() {
         renderOrdnancePresets();
         renderStop();
-        WitherCannonPattern.Settings c = draftSettings(viewer).cannon;
+        WitherCannonPattern.Settings c = StrikeDrafts.draftSettings(viewer).cannon;
         put(slot(CANNON_L, Control.CANNON_PATTERN), cell(cannonItem(c.pattern), "图样", ChatFormatting.AQUA));
         put(slot(CANNON_L, Control.CANNON_COUNT), cell(Items.WITHER_SKELETON_SKULL, "弹头数", ChatFormatting.AQUA).intro("只改当前图样的数").intro("改直径或高度不改数量"));
         PanelCell heightCell = cell(Items.FEATHER, "高度抬升", ChatFormatting.AQUA).intro("相对基准高度向上抬升（不往下调）");
@@ -161,11 +161,11 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
 
     private void openCannonPatterns() {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
-        WitherCannonPattern.Settings d = draftSettings(viewer).cannon;
+        WitherCannonPattern.Settings d = StrikeDrafts.draftSettings(viewer).cannon;
         for (WitherCannonPattern.Pattern p : WitherCannonPattern.Pattern.values())
             choices.add(tick(cell(cannonItem(p), p.label, ChatFormatting.AQUA).kv("弹头", d.count(p) + " 发（默认 " + p.defaultCount + "）", Tone.count(d.count(p))),
                     () -> d.pattern == p, () -> {
-                draftSettings(viewer).cannon.pattern = p;
+                StrikeDrafts.draftSettings(viewer).cannon.pattern = p;
                 draftChosen("图样：" + p.label, View.CANNON);
             }));
 
@@ -187,7 +187,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
                 card.kv("第 " + (i + 1) + " 波", desc, Tone.VALUE);
             }
             choices.add(new LeaderChoices.Choice(card.left("载入模板").build(), () -> {
-                draftSettings(viewer).cannon.applyTemplate(t);
+                StrikeDrafts.draftSettings(viewer).cannon.applyTemplate(t);
                 draftChosen("已载入模板：" + t.name(), View.CANNON);
             }));
         }
@@ -195,7 +195,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
     }
 
     private void openCannonWaves() {
-        WitherCannonPattern.Settings d = draftSettings(viewer).cannon;
+        WitherCannonPattern.Settings d = StrikeDrafts.draftSettings(viewer).cannon;
         List<LeaderChoices.Choice> choices = new ArrayList<>();
         // 1. 切换追踪模式
         choices.add(new LeaderChoices.Choice(cell(Items.COMPASS, "追踪模式", ChatFormatting.AQUA)
@@ -258,7 +258,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
 
     private void openCannonCentre(Centre now) {
         java.util.function.Consumer<Centre> store = c -> {
-            WitherCannonPattern.Settings d = draftSettings(viewer).cannon;
+            WitherCannonPattern.Settings d = StrikeDrafts.draftSettings(viewer).cannon;
             d.kind = c.kind;
             d.targetPlayer = c.player;
             d.targetEntity = c.entity;
@@ -296,7 +296,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
             var body = t.body();
             UUID id = body.getUUID();
             String name = PanelHeads.name(body);
-            choices.add(LeaderChoices.Choice.tick(PanelHeads.cell(Kits.playerHead(body), name, false, ChatFormatting.AQUA).left("选为目标")
+            choices.add(LeaderChoices.Choice.tick(PanelHeads.cell(KitIcons.playerHead(body), name, false, ChatFormatting.AQUA).left("选为目标")
                     .kv("类别", t.group().label, Tone.VALUE).kv("维度", SquadPanel.worldLabel(WorldScope.id(body)), Tone.VALUE).build(),
                     () -> now.kind == TargetKind.ENTITY && id.equals(now.entity),
                     () -> store.accept(new Centre(TargetKind.ENTITY, null, id, name))));

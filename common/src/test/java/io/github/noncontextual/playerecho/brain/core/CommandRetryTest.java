@@ -14,7 +14,7 @@ class CommandRetryTest {
         var c = new CommandLayer(0,new CommandLayer.Home(5,.4,.6,60,0),Rng.seeded(71));
         c.edits(false);
         for (int t=0;t<=21;t++) step(c,t,false);
-        assertTrue(c.cantReturn());
+        assertTrue(c.returnTries.cantReturn());
         assertTrue(c.retryAt()>21);
         return c;
     }
@@ -31,7 +31,7 @@ class CommandRetryTest {
         assertEquals(first,c.wakeAt());
         assertTrue(step(c,first,false).move());
         assertEquals(1,c.returnRetries());
-        assertFalse(c.cantReturn());
+        assertFalse(c.returnTries.cantReturn());
         for(long t=first+1;t<=first+22;t++) step(c,t,false);
         long second=c.retryAt();
         assertTrue(second>=first+221 && second<=first+300,"second failure backs off: "+second);
@@ -99,7 +99,7 @@ class CommandRetryTest {
         var leader=new CommandLayer.Leader(LEADER,"w",SELF,0);
         for(int t=0;t<1200;t++)c.update(t,FormationKind.ENCIRCLE,LEADER,leader,"w",SELF,false,P);
         assertFalse(c.homing());
-        assertFalse(c.cantReturn());
+        assertFalse(c.returnTries.cantReturn());
         assertEquals(-1,c.retryAt());
         assertEquals(0,c.returnRetries());
     }

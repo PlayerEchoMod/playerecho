@@ -12,8 +12,10 @@ import java.util.UUID;
 public final class BotJoinLines {
     private BotJoinLines() {}
 
-    /** 开发者面板「简化 Bot 进服提示」，存 devSettings.quietBotJoin */
+    /** 开发者面板「简化 Bot 进服提示」，存 devSettings.quietBotJoin：进服行与解散（遣散、送回、清场）的退出行 */
     public static boolean enabled = true;
+    /** 开发者面板「简化 Bot 阵亡退出提示」，存 devSettings.quietBotDeath：死了、掉进虚空之后的退出行；默认关 = 照原版显示 */
+    public static boolean deathQuiet;
     /** 召唤者 → 这一批已上线几名 */
     private static final Map<UUID, Integer> DONE = new HashMap<>();
 
@@ -26,14 +28,20 @@ public final class BotJoinLines {
         return enabled && Bots.ours(p);
     }
 
+    /** 原版要广播这名 Bot 退出时问：死了（含信物触发坠虚空，BotPlayer.fell）看阵亡开关，其余看进服开关；true = 不广播 */
+    public static boolean quietLeft(ServerPlayer p) {
+        if (!Bots.ours(p)) return false;
+        return p instanceof io.github.noncontextual.playerecho.bot.BotPlayer b && b.fell ? deathQuiet : enabled;
+    }
+
     /** 进服那一行（PlayerList.placeNewPlayer）：quiet 时给召唤者发「生成 名字 n/m」，返回 true = 原版那行不发 */
     public static boolean joined(ServerPlayer bot) {
         if (!quiet(bot)) return false;
         MinecraftServer server = bot.level().getServer();
         String key = ManagedProfile.familyName(bot.getGameProfile());
-        UUID to = NullArmy.joinRecipient(key);
+        UUID to = StagedBots.joinRecipient(key);
         if (to == null) return true;
-        int done = DONE.merge(to, 1, Integer::sum), left = NullArmy.joinsLeft(server, to, key);
+        int done = DONE.merge(to, 1, Integer::sum), left = StagedBots.joinsLeft(server, to, key);
         if (left == 0) DONE.remove(to);
         ServerPlayer leader = server.getPlayerList().getPlayer(to);
         if (leader != null) LeaderNotify.actionBar(leader, "生成 " + bot.getName().getString() + " " + done + "/" + (done + left));

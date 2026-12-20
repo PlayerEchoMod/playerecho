@@ -80,15 +80,21 @@ public final class DecisionPool implements AutoCloseable {
         MtGuard.check("DecisionPool.run");
         if (size == 0) return List.of();
         int slices = Math.min(size, threads);
-        var tasks = new ArrayList<Future<List<O>>>(slices);
+        var tasks = new ArrayList<Future<?>>(slices);
+        // 谁空谁领下一名：一名兵碰上长寻路时，只占住一个线程
+        var next = new AtomicInteger();
+        var slots = new Object[size];
         long start = Prof.t0();
         for (int slice = 0; slice < slices; slice++) {
-            int from = slice * size / slices;
-            int to = (slice + 1) * size / slices;
-            Callable<List<O>> task = () -> computeSlice(compute, from, to);
+            Callable<Void> task = () -> {
+                for (int slot; (slot = next.getAndIncrement()) < size; ) {
+                    if (Thread.interrupted()) throw new InterruptedException();
+                    slots[slot] = compute.apply(slot);
+                }
+                return null;
+            };
             tasks.add(executor.submit(task));
         }
-        var completed = new ArrayList<O>(size);
         Exception failure = null;
         MtGuard.Violation violation = null;
         boolean interrupted = false;
@@ -96,7 +102,7 @@ public final class DecisionPool implements AutoCloseable {
         for (var future : tasks) {
             for (;;) {
                 try {
-                    completed.addAll(future.get());
+                    future.get();
                     break;
                 } catch (InterruptedException ex) {
                     interrupted = true;
@@ -118,6 +124,8 @@ public final class DecisionPool implements AutoCloseable {
                 return null;
             }
             if (Prof.profile) Prof.count("decide:jobs", size);
+            @SuppressWarnings("unchecked")
+            var completed = (List<O>) java.util.Arrays.asList(slots);
             return completed;
         } finally {
             if (interrupted) Thread.currentThread().interrupt();
@@ -127,15 +135,6 @@ public final class DecisionPool implements AutoCloseable {
     private static void discard(String stage, Exception ex) {
         if (Prof.profile) Prof.count("decide:fallback", 1);
         ModLog.LOG.warn("[mt] {} batch discarded", stage, ex);
-    }
-
-    private static <O> List<O> computeSlice(IntFunction<O> compute, int from, int to) throws InterruptedException {
-        var results = new ArrayList<O>(to - from);
-        for (int slot = from; slot < to; slot++) {
-            if (Thread.interrupted()) throw new InterruptedException();
-            results.add(compute.apply(slot));
-        }
-        return results;
     }
 
     @Override

@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho;
 
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.MinecraftServer;
@@ -31,10 +31,10 @@ public class ItemCountGameTests {
             int main = 0;
             for (int i = 0; i < 36; i++) if (ItemCaps.block(inv.getItem(i))) main += inv.getItem(i).getCount();
             ctx.assertTrue(main == 20, "before (slots 0-35 by ItemCaps.block): 20, got " + main);
-            int n = SnapshotBuilder.blockCount(q);
+            int n = ItemFacts.blockCount(q);
             ctx.assertTrue(n == 30, "after: 20 in the hotbar + 10 in the offhand = 30, got " + n);
-            int byKind = "BLOCKS".equals(SnapshotBuilder.kind(q.getOffhandItem())) ? q.getOffhandItem().getCount() : 0;
-            for (int i = 0; i < 36; i++) if ("BLOCKS".equals(SnapshotBuilder.kind(inv.getItem(i)))) byKind += inv.getItem(i).getCount();
+            int byKind = "BLOCKS".equals(ItemFacts.kind(q.getOffhandItem())) ? q.getOffhandItem().getCount() : 0;
+            for (int i = 0; i < 36; i++) if ("BLOCKS".equals(ItemFacts.kind(inv.getItem(i)))) byKind += inv.getItem(i).getCount();
             ctx.assertTrue(n == byKind, "same rule as the snapshot's kindCount(BLOCKS): " + byKind);
             return true;
         });

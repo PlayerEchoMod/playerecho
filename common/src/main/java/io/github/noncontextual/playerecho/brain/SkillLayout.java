@@ -202,10 +202,10 @@ public final class SkillLayout {
         // 注册顺序只在同 band 同 subPriority 时起作用，放后面不改已有技能之间的先后
         r.add(Entry.of("compose", k.skill("compose")).band(Band.BASELINE).habit(habit).rng(k.rng("compose")).role(MountRole.BACKGROUND)
                 .at(READS_FIGHT, 150).after("fight"));
-        // ---- 挂在最后，不改已有技能的注册顺序：捡东西（S3-2 D6）、被网困住三选一（自己那条流）、经验修补；回血薄挂载
+        // ---- 挂在最后，不改已有技能的注册顺序：捡东西（S3-2 D6）、被网困住时脱网的（自己那条流）、经验修补；回血薄挂载
         // 捡东西服务补给（M5-S；N3 §2.1 表）：作者裁定①「缺什么可以是情境」后，"地上有缺的东西"是情境 wantedItemNearby，补给需要下按主技能选择开始
         r.add(Entry.of("pickup", k.skill("pickup")).band(Band.COMMAND).habit(habit).rng(unit).role(R_SUPPLY).at(TAIL, 10));
-        // 被网困住三选一：第 3 步起有挂载门（T2：回血 / 逃生 / 下高处 / 换图腾开始时挂起脱网）。M5-A 起是避险的做法（网 + 残血先脱网，v3.1 §6 (e)），
+        // 被网困住时脱网的：第 3 步起有挂载门（T2：回血 / 逃生 / 下高处 / 换图腾开始时挂起脱网）。M5-A 起是避险的做法（网 + 残血先脱网，v3.1 §6 (e)），
         // 被网困住时以维持类在别的需要下照跑（同改前姿态）
         r.add(Entry.of("webEscape", k.skill("webEscape")).band(Band.ESCAPE).habit(habit).rng(k.rng("web")).gated(k.gate("webEscape")).role(R_UNTRAP).at(TAIL, 20));
         // 经验修补服务回血（N3 §2.1 / §2.5：护甲 ≤ 15% = armorLow 让回血成立）；经验瓶与修补附魔只进可行性；修到一半由 MendRepair.maintains 修完
@@ -224,6 +224,8 @@ public final class SkillLayout {
         // 自己一条流（webPlay，只在要判的那一刀抽）
         r.add(Entry.of("webPlay", k.skill("webPlay")).band(Band.ESCAPE).habit(habit).rng(k.rng("webPlay"))
                 .role(MountRole.REFLEX).at(TAIL, 80));
+        // 着火倒水（SITUATIONS S20）：同增益药的姿态；挂在最后，不改已有注册顺序，不抽签
+        r.add(Entry.of("douse", k.skill("douse")).band(Band.COMMAND).habit(habit).rng(unit).role(MountRole.POSTURE).at(TAIL, 90));
         // v3.1 §2.4（M1-c）：需要类挂载的可行性还要门开始得了（SkillGates.start；换需要会放下的技能不算挡）。执行命令与闲置不接：命令的执行者仍是
         // 旧命令段（BACKGROUND，不进候选），起飞的门关着不等于命令做不了（M4 COMMAND 候选落地时再接）；闲置是兜底，不判不可行
         for (Entry e : r.entries())

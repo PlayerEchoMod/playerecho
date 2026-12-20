@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
+import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
@@ -56,7 +57,7 @@ public final class StrikeDeploymentPage extends StrikePanel {
             case DEPLOY_SCOPE -> { DeployShortcut.choose(viewer); return true; }
             case DEPLOY_ROD -> {
                 // 隐身方式下这一格 = 把待命编队分配给号角（AC-DEPLOY-SAVED-1「号角手动使用路径保留」），不投送
-                if (draftSettings(viewer).transport == StrikeSettings.Transport.STEALTH)
+                if (StrikeDrafts.draftSettings(viewer).transport == StrikeSettings.Transport.STEALTH)
                     SquadPanel.openPick(viewer, new SquadPanel.Pending("stealth", "", "隐身投送", null, () -> openView(viewer, View.DEPLOYMENT)));
                 else PearlRodPanel.openRods(viewer);
                 return true;
@@ -67,15 +68,15 @@ public final class StrikeDeploymentPage extends StrikePanel {
 
     @Override
     boolean editDraft(Control c, PanelClick.Click click, int slot) {
-        StrikeSettings d = draftSettings(viewer);
+        StrikeSettings d = StrikeDrafts.draftSettings(viewer);
         int step = click.step(), dir = click.dir();
         switch (c) {
             case TRANSPORT -> {
                 var all = StrikeSettings.Transport.values();
                 int index = Math.floorMod(d.transport.ordinal() + dir, all.length);
-                for (int n = 0; n < all.length && StrikeSettings.transportFeature(all[index]).refusal(army.era()) != null; n++)
+                for (int n = 0; n < all.length && army.token().refusal(StrikeSettings.transportAbility(all[index])) != null; n++)
                     index = Math.floorMod(index + dir, all.length);
-                if (StrikeSettings.transportFeature(all[index]).refusal(army.era()) != null) break;
+                if (army.token().refusal(StrikeSettings.transportAbility(all[index])) != null) break;
                 d.switchTransport(all[index]);
             }
             case DEPLOY_MODE -> {
@@ -94,7 +95,7 @@ public final class StrikeDeploymentPage extends StrikePanel {
     }
 
     private boolean saveDraft() {
-        if (!applyDeployment(draftSettings(viewer))) return false;
+        if (!applyDeployment(StrikeDrafts.draftSettings(viewer))) return false;
         String next = switch (NullStrike.settings(viewer, army).transport) {
                     case GATE -> "设好出兵范围后，左键主面板的出兵";
                     case PEARL -> "主手持已绑定的投送竿，右键方块投送";
@@ -109,7 +110,7 @@ public final class StrikeDeploymentPage extends StrikePanel {
         if (d.transport != s.transport) acts.add(LeaderDispatcher.Action.set(army.faction, SettingKey.TRANSPORT, d.transport.name()));
         acts.add(null);   // 换方式会换回该方式记住的节奏，节奏三项按换完之后比
         // 出兵设置对身上每支军队（panel_tidy_1115）：它没有的投送方式、节奏不发给它
-        if (!dispatchAll(acts.subList(0, acts.size() - 1)) || !fanSettings(acts, armies, (o, a) -> FactionDefs.declares(o.faction, StrikeSettings.transportFeature(d.transport)))) return false;
+        if (!dispatchAll(acts.subList(0, acts.size() - 1)) || !fanSettings(acts, armies, (o, a) -> Abilities.offered(o.faction, StrikeSettings.transportAbility(d.transport)))) return false;
         s = NullStrike.settings(viewer, army);
         acts.clear();
         if (d.transport != StrikeSettings.Transport.STEALTH) {
@@ -117,7 +118,7 @@ public final class StrikeDeploymentPage extends StrikePanel {
             if (d.deployWave != s.deployWave) acts.add(LeaderDispatcher.Action.set(army.faction, SettingKey.DEPLOY_WAVE, String.valueOf(d.deployWave)));
             if (d.deployGap != s.deployGap) acts.add(LeaderDispatcher.Action.set(army.faction, SettingKey.DEPLOY_GAP, String.valueOf(d.deployGap)));
         }
-        if (!dispatchAll(acts) || !fanSettings(acts, armies, (o, a) -> FactionDefs.declares(o.faction, StrikeSettings.transportFeature(d.transport))
+        if (!dispatchAll(acts) || !fanSettings(acts, armies, (o, a) -> Abilities.offered(o.faction, StrikeSettings.transportAbility(d.transport))
                 && (!a.args().contains(SettingKey.DEPLOY.command) || d.cadences(GateRules.forFaction(o.faction)).contains(d.deploy)))) return false;
         String[] t = STEALTH_DRAFT.get(viewer.getUUID());
         if (t != null && !StealthPanel.applyTarget(viewer, t[0], t[1])) {
@@ -142,15 +143,15 @@ public final class StrikeDeploymentPage extends StrikePanel {
         return label;
     }
 
-    public static String itemDeployHint(StrikeSettings.Transport t, FactionDefs.Era era) {
-        if (StrikeSettings.transportFeature(t).refusal(era) != null)
-            return StrikeSettings.transportFeature(t).refusal(era) + "；右键编辑改为" + java.util.Arrays.stream(StrikeSettings.Transport.values())
-                    .filter(other -> StrikeSettings.transportFeature(other).refusal(era) == null).map(other -> other.label).collect(java.util.stream.Collectors.joining("或"));
+    public static String itemDeployHint(StrikeSettings.Transport t, Abilities.Token token) {
+        if (token.refusal(StrikeSettings.transportAbility(t)) != null)
+            return token.refusal(StrikeSettings.transportAbility(t)) + "；右键编辑改为" + java.util.Arrays.stream(StrikeSettings.Transport.values())
+                    .filter(other -> token.refusal(StrikeSettings.transportAbility(other)) == null).map(other -> other.label).collect(java.util.stream.Collectors.joining("或"));
         return switch (t) {
             case GATE -> null;
             case PEARL -> "珍珠方式用已绑定的投送竿右键方块投送，或右键编辑改为地狱门出兵";
-            case STEALTH -> FactionDefs.deployFromTokenPanel(era.faction()) ? null : "隐身方式" + stealthLaunch(era.faction())
-                    + (FactionDefs.declares(era.faction(), FactionDefs.Feature.NETHER_GATE) ? "，或右键编辑改为地狱门出兵" : "");
+            case STEALTH -> FactionDefs.deployFromTokenPanel(token.faction()) ? null : "隐身方式" + stealthLaunch(token.faction())
+                    + (Abilities.offered(token.faction(), Abilities.NETHER_GATE) ? "，或右键编辑改为地狱门出兵" : "");
         };
     }
 
@@ -173,7 +174,7 @@ public final class StrikeDeploymentPage extends StrikePanel {
 
     @Override
     void renderPage() {
-        StrikeSettings s = draftSettings(viewer);
+        StrikeSettings s = StrikeDrafts.draftSettings(viewer);
         MinecraftServer server = viewer.level().getServer();
         StrikeSettings.Deploy cadence = s.cadence(GateRules.forFaction(army.faction));
         boolean stealth = s.transport == StrikeSettings.Transport.STEALTH, pearl = s.transport == StrikeSettings.Transport.PEARL;
@@ -181,8 +182,8 @@ public final class StrikeDeploymentPage extends StrikePanel {
         long out = NullArmy.units().values().stream().filter(u -> !u.standalone() && LeaderArmy.ofUnit(u) == army && !u.command.held()).count();
         // 这个阵营没有的投送方式不画（§6.3「不适用的格不画，位置不动」）：只有一种方式时没有「投送方式」格；没有珍珠也没有号角时没有竿 / 号角格和回收装备格
         String f = army.faction;
-        boolean hasGate = FactionDefs.declares(f, FactionDefs.Feature.NETHER_GATE), hasPearl = FactionDefs.declares(f, FactionDefs.Feature.PEARL_ORBITAL),
-                hasHorn = FactionDefs.declares(f, FactionDefs.Feature.HORN);
+        boolean hasGate = Abilities.offered(f, Abilities.NETHER_GATE), hasPearl = Abilities.offered(f, Abilities.PEARL_ORBITAL),
+                hasHorn = Abilities.offered(f, Abilities.HORN);
         if ((hasGate ? 1 : 0) + (hasPearl ? 1 : 0) + (hasHorn ? 1 : 0) > 1)
             put(slot(DEPLOY_L, Control.TRANSPORT), cell(Items.ENDER_PEARL, "投送方式", ChatFormatting.LIGHT_PURPLE));
         if (!stealth) {

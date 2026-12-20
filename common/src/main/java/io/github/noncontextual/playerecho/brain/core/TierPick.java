@@ -83,15 +83,6 @@ public final class TierPick {
         return ww;
     }
 
-    /** pickGrouped 的归一概率（空集全 0） */
-    public static double[] groupedProbabilities(double[] w, boolean[] ok, int[] tier, int[] group, double k) {
-        double[] ww = grouped(w, ok, tier, group, k);
-        double sum = 0;
-        for (double x : ww) sum += x;
-        if (sum > 0) for (int i = 0; i < ww.length; i++) ww[i] /= sum;
-        return ww;
-    }
-
     /** 三步后的归一概率（空集全 0） */
     public static double[] probabilities(double[] w, boolean[] ok, int[] tier, double k) {
         int n = w.length;
@@ -136,8 +127,4 @@ public final class TierPick {
         return tier == top ? 1 : tier == top - 1 ? Math.max(0, k) : 0;
     }
 
-    /** 测试钩子（AC-PARAM-7②）：绕过第 1 步的权重 0 筛选，直接给 alive 集合跑第 2、3 步 */
-    public static double[] withinForTest(double[] w, boolean[] alive, int[] tier, double k) {
-        return within(w, alive, tier, k);
-    }
 }

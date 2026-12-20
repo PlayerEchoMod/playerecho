@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.input;
 
 import io.github.noncontextual.playerecho.brain.mt.Mt;
 import io.github.noncontextual.playerecho.brain.mt.MtWorld;
+import io.github.noncontextual.playerecho.brain.perception.Pickables;
 import io.github.noncontextual.playerecho.brain.perception.WorldTape;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -153,7 +154,7 @@ public final class Crosshair {
         AABB search = AABB.ofSize(from, margin, margin, margin).expandTowards(to.subtract(from)).inflate(1.0 + SEEN_SLACK);
         EntityHitResult best = null;
         double bestSq = Double.MAX_VALUE;
-        for (Entity e : p.level().getEntities(p, search, EntitySelector.CAN_BE_PICKED)) {
+        for (Entity e : Pickables.in(p.level(), p, search)) {
             AABB box = seenBox(p, e);
             Vec3 pos = box.contains(from) ? from : box.clip(from, to).orElse(null);
             if (pos == null && margin > 0) {
@@ -190,7 +191,7 @@ public final class Crosshair {
         Entity best = null;
         Vec3 bestPos = null;
         double bestSq = maxSq;
-        for (Entity e : p.level().getEntities(p, search, EntitySelector.CAN_BE_PICKED)) {
+        for (Entity e : Pickables.in(p.level(), p, search)) {
             AABB b = seenBox(p, e).inflate(e.getPickRadius());
             if (b.contains(eye)) return new EntityHitResult(e, eye);
             java.util.Optional<Vec3> hit = b.clip(eye, end);

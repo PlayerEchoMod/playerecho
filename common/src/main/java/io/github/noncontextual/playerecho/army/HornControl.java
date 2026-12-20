@@ -89,7 +89,7 @@ public final class HornControl {
         refresh(player);
         LeaderArmy army = ToolTag.armyOrSay(player, stack);
         if (army == null) return InteractionResult.SUCCESS;
-        String hornNo = FactionDefs.hornRefusal(army.faction);
+        String hornNo = army.token().refusal(io.github.noncontextual.playerecho.kits.Abilities.HORN);
         if (hornNo != null) { LeaderNotify.actionBar(player, hornNo); return InteractionResult.SUCCESS; }
         return player.getCooldowns().isOnCooldown(stack) ? InteractionResult.SUCCESS : InteractionResult.PASS;
     }
@@ -124,7 +124,7 @@ public final class HornControl {
     }
 
     private static boolean blow(ServerPlayer player, LeaderArmy army) {
-        String hornNo = FactionDefs.hornRefusal(army.faction);
+        String hornNo = army.token().refusal(io.github.noncontextual.playerecho.kits.Abilities.HORN);
         if (hornNo != null) { LeaderNotify.actionBar(player, hornNo); return false; }
         int tick = player.level().getServer().getTickCount();
         if (LAST_BLOW.getOrDefault(player.getUUID(), Integer.MIN_VALUE) == tick) return false;

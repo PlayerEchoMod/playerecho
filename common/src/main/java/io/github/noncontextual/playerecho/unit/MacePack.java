@@ -8,6 +8,7 @@ import io.github.noncontextual.playerecho.move.FlightSpace;
 import io.github.noncontextual.playerecho.move.PearlCrossing;
 import io.github.noncontextual.playerecho.move.RouteInputs;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -33,7 +34,7 @@ import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
 /**
  * 锤战技能包的装配器（一套大脑 S5，design/one_brain.md §2）：只建锤战独有的技能（空战控制器与 Engage 决策点的空战组、出锤、换装、空中回正、
- * 风弹长矛）并给快照补锤战读数。不是宿主：快照、随机流、写键、反射 / 基线 / 进食 / 下高处 / 逃生 / 命令段都是士兵宿主（SoldierHost.Soldier）那一份，
+ * 风弹长矛）并给快照补锤战读数。不是宿主：快照、随机流、写键、反射 / 基线 / 进食 / 下高处 / 逃生 / 命令段都是士兵宿主（Soldier）那一份，
  * 这里的 descend / sustain / idle / escape / maceDefence 是宿主那一个实例的引用（GameTest 经 {@link #LIVE} 读）。
  */
 public final class MacePack {
@@ -183,7 +184,7 @@ public final class MacePack {
         }
         slot = new EngageSlot(cands, air, hook, h);
         // 开始门问注册表（X1 第 3 步：recovery 的声明 = 改前这条 busy 的原条件，2b 起另让士兵珍珠逃生）；宿主 attach 时接上
-        recovery = new AirRecovery(table, () -> !recoveryFree.getAsBoolean());
+        recovery = new AirRecovery(table, () -> !recoveryFree.getAsBoolean()).flight(() -> this.lift.routing());
         lift = new FollowLift(table, new FollowLift.Listener() {
             public void event(String e, Snapshot s) {
                 if ((InputSession.debug || LIFT_LOG) && p != null) ModLog.LOG.info("[lift] {} tick={} {}", name(), s.tick, e);
@@ -212,8 +213,8 @@ public final class MacePack {
             if ("start".equals(what)) {
                 var inv = p.getInventory();
                 StringBuilder b = new StringBuilder();
-                for (int i = 0; i < 36; i++) b.append(i == 0 ? "" : i == 9 ? " | " : ",").append(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.kind(inv.getItem(i)));
-                ModLog.LOG.info("[loadout] {} inv sel={} off={} [{}]", name(), inv.getSelectedSlot(), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.kind(p.getOffhandItem()), b);
+                for (int i = 0; i < 36; i++) b.append(i == 0 ? "" : i == 9 ? " | " : ",").append(io.github.noncontextual.playerecho.brain.perception.ItemFacts.kind(inv.getItem(i)));
+                ModLog.LOG.info("[loadout] {} inv sel={} off={} [{}]", name(), inv.getSelectedSlot(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.kind(p.getOffhandItem()), b);
             }
         });
         smash = new AirSmash(q -> strikeActive() ? air.strike().strikeMace(q) : q.mace.mace, () -> strikeActive() && air.strike().stunBusy(), q -> strikeActive() ? air.strike().minFall() : Double.NaN,
@@ -222,10 +223,10 @@ public final class MacePack {
                 .clickEarly(q -> io.github.noncontextual.playerecho.brain.skill.MaceKit.clickEarly(table, h, "quickSwap.maceClickEarly")).glideSwap(q -> continuation.glideSwap(q,slot.glideSwap(q)));
     }
 
-    /** 锤战技能的档表：破盾的判断反应换成本兵的 */
-    private static TierTable table(io.github.noncontextual.playerecho.brain.core.Dist judge) {
+    /** 锤战技能的档表：破盾的判断反应换成本兵的；完全体照样去掉误差 */
+    private TierTable table(io.github.noncontextual.playerecho.brain.core.Dist judge) {
         var reg = ContentRegistry.get();
-        return t -> new ProfParams() {
+        TierTable own = t -> new ProfParams() {
             private final ProfParams base = reg.skill("mace").tier(String.valueOf(t));
 
             public int tier() {
@@ -244,6 +245,7 @@ public final class MacePack {
                 return base.num(key, fallback);
             }
         };
+        return t -> io.github.noncontextual.playerecho.brain.data.Perfect.on(habits.profile()) ? io.github.noncontextual.playerecho.brain.data.Perfect.of(own.at(t)) : own.at(t);
     }
 
     /**
@@ -268,7 +270,7 @@ public final class MacePack {
     private boolean routeReady(MaceDive.Source source){return source==MaceDive.Source.FOLLOW?lift.diveYieldReady():descend.diveYieldReady();}
     private DiveTransfer.Key routeKey(MaceDive.Source source,long born,Snapshot s){
         var offer=hook.routeOffer();boolean committed=offer!=null&&offer.committed();
-        if(continuation.active()||p==null||source==null||s==null||!BotUnit.enemyOf(p,shell.target)||s.target()==null
+        if(continuation.active()||p==null||source==null||s==null||!CalloutAnswer.enemyOf(p,shell.target)||s.target()==null
                 ||s.target().id!=shell.target.getId()||!s.target().visible)return null;
         if(!committed&&(!physicalCarries||!routeReady(source)||hook.netOffer()!=null||ElytraNet.active(p)
                 // 别的技能占着手 / 身体（X1 第 3 步：改问注册表，不再点名；交接来源与收方 Engage 另判）
@@ -341,10 +343,6 @@ public final class MacePack {
     /** gate 为假的 tick 被包的技能不 tick（保持 RUNNING、不交 Intent），其余照被包的技能 */
     static Skill freeze(Skill skill, BooleanSupplier gate) {
         return new Skill() {
-            public boolean countsForNear() {
-                return skill.countsForNear();
-            }
-
             public String id() {
                 return skill.id();
             }
@@ -359,10 +357,6 @@ public final class MacePack {
 
             public double suitability(SkillContext c) {
                 return skill.suitability(c);
-            }
-
-            public Range effectiveRange(SkillContext c) {
-                return skill.effectiveRange(c);
             }
 
             public SkillRun start(SkillContext c) {
@@ -425,7 +419,7 @@ public final class MacePack {
     void fill(Snapshot s, long tick) {
         long ft = io.github.noncontextual.playerecho.brain.core.Prof.t0();
         var handoff=hook.netOffer();
-        if(handoff!=null&&handoff.committed()&&!ElytraNet.sameDiveTask(p,handoff))handoff.cancel();
+        if(handoff!=null&&handoff.committed()&&!DiveHandoff.sameDiveTask(p,handoff))handoff.cancel();
         var h = habits.profile();
         LivingEntity target = shell.target;
         s.mace.sites = sites;
@@ -635,16 +629,6 @@ public final class MacePack {
     }
 
     private static Vec3 destination(Snapshot s){return io.github.noncontextual.playerecho.brain.Brain.destinations().destination(s);}
-    private FlightContinuation.OrbitSpec orbitSpec(Snapshot s){
-        var heard=shell.orderHeard;Vec3 anchor=destination(s);
-        if(p==null||heard==null||heard.temp()!=null||anchor==null||!io.github.noncontextual.playerecho.brain.skill.escape.AirEscape.enabled(habits.profile())||!s.hpLow||io.github.noncontextual.playerecho.brain.skill.escape.AirEscape.pressured(s)
-                ||s.self.pos.sub(anchor).horizontalLength()>FlightContinuation.ORBIT_NEAR||s.self.pos.y()<anchor.y()+4)return null;
-        if (!BotUnit.directory.followsLeaderAnchor(heard.order().type()) || MaceProbe.attachedFireworks(p) > 1) return null;
-        // Height and direction are sampled once by the manager, not raised or rerolled on each frame.
-        int direction=(shell.id.hashCode()&1)==0?1:-1;
-        double preference=Math.clamp(habits.profile().num("airEat.glide",.5),0,1);
-        return new FlightContinuation.OrbitSpec(anchor,s.self.pos.y(),FlightContinuation.ORBIT_MAX_RADIUS,direction,preference);
-    }
 
     private boolean escapeIntent() {
         return continuation.protectsBody(snap) || slot.returnRecovery(snap) || escaping() || slot.airRunning() && air.willEscape(snap, habits.profile()) || lift.willEscape(snap, habits.profile());
@@ -680,8 +664,8 @@ public final class MacePack {
         var cands = p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(range.effectiveMaxRange(p) + 3),
                 e -> e != p && e.isAlive() && !e.isSpectator() && !shell.hostileTo(p, e) && !e.isInvisibleTo(p));
         if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("spear:cand", cands.size());
-        return laneScan(cands, mate -> BotInput.seenBoxQuiet(p, mate), mate -> io.github.noncontextual.playerecho.brain.mt.MtWorld.canSee(p, mate), mate -> {
-            var box = BotInput.seenBox(p, mate).inflate(range.hitboxMargin());
+        return laneScan(cands, mate -> Sight.seenBoxQuiet(p, mate), mate -> io.github.noncontextual.playerecho.brain.mt.MtWorld.canSee(p, mate), mate -> {
+            var box = Sight.seenBox(p, mate).inflate(range.hitboxMargin());
             return box.contains(start) || box.clip(start, end).isPresent();
         });
     }
@@ -702,7 +686,7 @@ public final class MacePack {
     private boolean spearLaneOld(net.minecraft.world.item.component.AttackRange range, net.minecraft.world.phys.Vec3 start, net.minecraft.world.phys.Vec3 end) {
         for (var mate : p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(range.effectiveMaxRange(p) + 3),
                 e -> e != p && e.isAlive() && !e.isSpectator() && !shell.hostileTo(p, e) && !e.isInvisibleTo(p) && io.github.noncontextual.playerecho.brain.mt.MtWorld.canSee(p, e))) {
-            var box = BotInput.seenBox(p, mate).inflate(range.hitboxMargin());
+            var box = Sight.seenBox(p, mate).inflate(range.hitboxMargin());
             if (box.contains(start) || box.clip(start, end).isPresent()) return true;
         }
         return false;

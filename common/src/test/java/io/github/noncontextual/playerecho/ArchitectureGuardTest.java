@@ -51,13 +51,13 @@ class ArchitectureGuardTest {
             new Allow("R4.itemClass", "dev/CritAudit.java", 1, "原版物品", "原版锤的实机测量"),
             new Allow("R4.itemClass", "dev/TapeRecorder.java", 1, "原版物品", "录像里的原版盾"),
             new Allow("R4.itemClass", "input/DebugStats.java", 3, "原版物品", "原版盾与原版图腾的诊断计数"),
-            new Allow("R4.itemClass", "kits/Kits.java", 1, "原版物品", "复制套装里原版盾作为展示件"),
+            new Allow("R4.itemClass", "kits/KitIcons.java", 1, "原版物品", "复制套装里原版盾作为展示件"),
             new Allow("R4.columnKey", "army/NullIds.java", 3, "不是列键", "UUID 高位拼前缀"),
             new Allow("R4.columnKey", "brain/perception/LosCache.java", 1, "不是列键", "（观察者, 目标）实体号对的缓存键"),
             new Allow("R4.columnKey", "brain/mech/McBlockGrid.java", 1, "不是列键", "airRuns 的值（顶、底两个 int 拼一个 long），键已走 CellKey.column"),
             new Allow("R4.angles", "brain/core/OrbitCourse.java", 1, "盘旋轨迹", "以轨迹前向距离算坡度"),
-            new Allow("R4.angles", "brain/skill/mace/ElytraFlight.java", 2, "飞行门槛", "前方两个高度窗口需要的俯仰角"),
-            new Allow("R4.angles", "input/BotInput.java", 2, "宿主输入", "用原版水平距离和 float 输入换算"),
+            new Allow("R4.angles", "input/BotInput.java", 1, "宿主输入", "用原版水平距离和 float 输入换算"),
+            new Allow("R4.angles", "input/Sight.java", 1, "宿主输入", "用原版水平距离和 float 输入换算"),
             new Allow("R4.horizontal", "unit/BotUnit.java", 1, "原版 Vec3", "宿主侧原版 Vec3 的水平距离（brain Vec3 那份是 Vec3.horizontalDistance）"),
             new Allow("R4.stand", "brain/control/nav/BlockGrid.java", 1, "正本", "网格口径 standable（按支撑高度）"),
             new Allow("R4.stand", "brain/control/nav/Moves.java", 1, "转发", "BlockGrid.standable 的静态转发"),
@@ -68,7 +68,7 @@ class ArchitectureGuardTest {
             new Allow("R4.stand", "unit/EndRing.java", 1, "转发", "StandShape.anySupport"),
             new Allow("R4.stand", "dev/EndTrial.java", 1, "转发", "StandShape.anySupport"),
             new Allow("R4.stand", "move/LiftProbe.java", 2, "转发", "区块检查 + StandShape.fullFace + 记支撑"),
-            new Allow("R4.stand", "deploy/StrikeJob.java", 1, "第三种口径", "整面支撑、不踩岩浆块、脚格头格无流体无火（门前落脚，AG1128 R4 (d)）"),
+            new Allow("R4.stand", "deploy/GateDeploy.java", 1, "第三种口径", "整面支撑、不踩岩浆块、脚格头格无流体无火（门前落脚，AG1128 R4 (d)）"),
             // ---- M5 绕过 BotInput 直接改玩家对象（都不在每 tick 的控制环里）
             new Allow("M5.mc", "dev/EndTrial.java", 3, "不迁（脚本）", "末地试炼把首领钉在锚点：setYaw / setHeadYaw / setBodyYaw，首领不是兵"),
             new Allow("M5.mc", "kits/EquipmentEscrow.java", 1, "不迁（生命周期）", "托管装备前 stopUsingItem"),
@@ -80,26 +80,38 @@ class ArchitectureGuardTest {
             new Allow("M5.calls", "deploy/NullStrike.java", 2, "不迁（脚本）", "地图命令方块的 /stab：当场选格出刺（selectSlot、click），不在每 tick 的控制环里"),
             // ---- M0 起路 / 换路 / 丢路 / 换手段：登记表（docs/design/o11_decision_registry.md）里的点，O11 完成后都只经 MoveIntent
             new Allow("M0.adopt", "move/ColumnClimb.java", 1, "M0 登记表 #21", "爬回去垫柱采纳柱列路"),
-            new Allow("M0.adopt", "move/Navigator.java", 7, "M0 登记表 #9-#25、#45", "resolve / 接回 / 粗路线主干（#45 新增）各自采纳"),
+            new Allow("M0.adopt", "move/Navigator.java", 3, "M0 登记表 #9-#25、#45", "resolve、只走路的试探"),
+            new Allow("M0.adopt", "move/CoarseTrunk.java", 1, "M0 登记表 #9-#25", "粗路线主干"),
+            new Allow("M0.adopt", "move/RouteRejoin.java", 1, "M0 登记表 #9-#25", "被挤离后接回原路"),
             new Allow("M0.adopt", "move/SharedRouting.java", 1, "M0 登记表 #15", "借共享路"),
             new Allow("M0.adopt", "move/SideRoute.java", 1, "M0 登记表 #18", "排队超额采纳侧路"),
             new Allow("M0.adopt", "move/TrailFollow.java", 2, "M0 登记表 #4", "接足迹、足迹续接"),
             new Allow("M0.drop", "move/ColumnClimb.java", 9, "M0 登记表 #30", "垫柱执行失败各自丢路（含 BF1129 #2b 队友块压头交回寻路）"),
-            new Allow("M0.drop", "move/Navigator.java", 27, "M0 登记表 #19-#31 + replay_fix_1121 A1", "看门狗、到不了、接管类丢路；挖掘面被别人占（DIG_FACE）"),
-            new Allow("M0.drop", "move/StepExecutor.java", 8, "M0 登记表 #30", "放 / 挖 / 跳执行原子失败丢路"),
-            new Allow("M0.callerReplan", "unit/BotUnit.java", 6, "M0 登记表 #32", "命令段 disengage / retryFollow / retarget"),
+            new Allow("M0.drop", "move/Navigator.java", 17, "M0 登记表 #19-#31", "看门狗、到不了、接管类丢路"),
+            new Allow("M0.drop", "move/StuckDig.java", 1, "M0 登记表 #19-#31", "卡住兜底挖开后丢路"),
+            new Allow("M0.drop", "move/WebAndClutter.java", 1, "M0 登记表 #19-#31", "脱困后丢路"),
+            new Allow("M0.drop", "move/ClimbQueue.java", 2, "M0 登记表 #19-#31", "没拿到名额"),
+            new Allow("M0.drop", "move/StepFailures.java", 6, "M0 登记表 #19-#31", "放块、挖块、垫柱失败；挖掘面被别人占"),
+            new Allow("M0.drop", "move/StepExecutor.java", 7, "M0 登记表 #30", "放 / 挖 / 跳执行原子失败丢路"),
+            new Allow("M0.callerReplan", "unit/BotUnit.java", 5, "M0 登记表 #32", "命令段 disengage / retryFollow"),
+            new Allow("M0.callerReplan", "unit/BuildSites.java", 1, "M0 登记表 #32", "搭圈换格 retarget"),
             new Allow("M0.callerReplan", "deploy/StealthDeployment.java", 4, "M0 登记表 #32", "潜入部署传送前后 disengage；DEP1206 B1 送回待命区放开落地兵"),
-            new Allow("M0.meansSwitch", "unit/SoldierHost.java", 3, "M0 登记表 #27 + 执行接线", "liftView 写 s.lift.wanted（执行 TravelIntent 选中的飞 / 风弹跳）、BridgeFlight.requested（执行前提）、descendWanted（#27 交 Descend）；飞不飞 11-21 起经 TravelIntent（#35-#43）"),
+            new Allow("M0.meansSwitch", "unit/SoldierHost.java", 1, "M0 登记表 #27", "senseDescend 读 descendWanted"),
+            new Allow("M0.meansSwitch", "unit/FlightIntake.java", 2, "M0 登记表 #27 + 执行接线", "liftView 写 s.lift.wanted（执行 TravelIntent 选中的飞 / 风弹跳）、BridgeFlight.requested（执行前提）、descendWanted（#27 交 Descend）；飞不飞 11-21 起经 TravelIntent（#35-#43）"),
             // ---- M8 终点
             new Allow("M8.moveTo", "unit/BotUnit.java", 1, "M8（合规）", "唯一调用点 navTo：先 goals.set，再按 Goals.goalOf 交给寻路器"),
             new Allow("M8.goalBypass", "deploy/GlideCall.java", 1, "M8 + M2 鞘翅手段接入", "呼叫滑翔：prepareFlight 直接给寻路器飞行终点，不经 Goals"),
-            new Allow("M8.goalBypass", "unit/BotUnit.java", 1, "M8", "ringBuild：fixedConstructionGoal 另给一份精确终点（同 tick 也登记了 RING_BUILD）"),
+            new Allow("M8.goalBypass", "unit/BuildSites.java", 1, "M8", "ringBuild：fixedConstructionGoal 另给一份精确终点（同 tick 也登记了 RING_BUILD）"),
             new Allow("M8.goalTypes", "brain/control/nav/PathSearch.java", 1, "不迁（搜索内部）", "搜索的目标格，由 Navigator 从 Goals 的终点换算"),
             new Allow("M8.ownDestination", "brain/skill/mace/FollowLift.java", 1, "不迁（自救，B3-1）", "落点由宿主给（航线末点 / LiftProbe / 风弹候选）；剩挡路 / 补给不足时的 safety 自救落点"),
             new Allow("M8.ownDestination", "brain/skill/mobility/Descend.java", 1, "M2 下高处手段（登记表 #44）", "下高处落点与手段自己挑"),
+            new Allow("M8.ownDestination", "brain/skill/mobility/VoidCrossing.java", 1, "M2 下高处手段（登记表 #44）", "虚空自救的落点"),
+            new Allow("M8.ownDestination", "brain/skill/mace/LiftDrop.java", 1, "不迁（自救，B3-1）", "收翼落下的着地判定"),
+            new Allow("M8.ownDestination", "unit/NetSite.java", 1, "不迁（自救，B3-1）", "鞘翅兜底落点的提交与复查"),
             new Allow("M8.ownDestination", "unit/ElytraNet.java", 1, "不迁（自救，B3-1）", "鞘翅兜底落点 NetLandingSites：虚空自救，已登记 M7 LANDING"),
             new Allow("M8.ownDestination", "move/FlightRoutes.java", 1, "不迁（自救，B3-1）", "赶路落点已归 Goals.landingNear；剩 safety() 挡路 / 补给不足时的自救落点"),
-            new Allow("M8.ownDestination", "unit/SoldierHost.java", 1, "M0 登记表 #40", "liftView 里取珍珠过沟终点"),
+            new Allow("M8.ownDestination", "unit/Soldier.java", 1, "M0 登记表 #40", "liftView 里取珍珠过沟终点"),
+            new Allow("M8.ownDestination", "unit/SoldierFacts.java", 1, "M0 登记表 #40", "liftView 里取珍珠过沟终点"),
             new Allow("M8.ownDestination", "move/RoadWork.java", 1, "M8（修路终点登记）", "修路自己的 destination"),
             new Allow("M8.ownDestination", "unit/MacePack.java", 1, "不属赶路（§2.8 战斗）", "锤兵空战锚点"),
             new Allow("M8.ownDestination", "brain/skill/mace/AirSmash.java", 1, "不属赶路（§2.8 战斗）", "下砸着地判定"),
@@ -111,7 +123,6 @@ class ArchitectureGuardTest {
             new Allow("M8.ownDestination", "brain/skill/escape/WindPearlEscape.java", 1, "不属赶路（脱身）", "风弹珍珠脱身落点"),
             new Allow("M8.ownDestination", "brain/skill/sustain/ShulkerRestock.java", 1, "不属赶路（补给）", "潜影盒补给的放置点"),
             new Allow("M8.ownDestination", "unit/ShulkerProbe.java", 1, "不属赶路（补给）", "补给检查点"),
-            new Allow("M8.ownDestination", "boss/AutoSkills.java", 1, "不属赶路（参数）", "技能参数名 landing"),
             new Allow("M8.ownDestination", "deploy/PearlDeployment.java", 1, "不属赶路（部署传送）", "珍珠部署配置"),
             new Allow("M8.ownDestination", "deploy/StealthDeployment.java", 1, "不属赶路（部署传送）", "潜入落点校验"),
             new Allow("M8.ownDestination", "unit/PortalFollow.java", 1, "M8（PORTAL 终点已登记）", "跨维度目的维度"),
@@ -276,7 +287,7 @@ class ArchitectureGuardTest {
             while (m.find()) {
                 String receiver = m.group(1), method = m.group(2);
                 if ("p".equals(receiver) || "observer".equals(receiver) && path.endsWith("/Visibility.java")) continue;
-                if ("player".equals(receiver) && Set.of("unit/SoldierHost.java", "unit/MacePack.java", "unit/SupplyJobs.java").contains(path)) continue;
+                if ("player".equals(receiver) && Set.of("unit/Soldier.java", "unit/MacePack.java", "unit/SupplyJobs.java").contains(path)) continue;
                 if (path.equals("unit/SupplyJobs.java") && ("p.player()".equals(receiver) || "pending.player()".equals(receiver))) continue;
                 // 药箭物品组件中的 MobEffectInstance，不是实体。
                 if ("arrowEffect".equals(receiver) && method.equals("getEffect")
@@ -313,9 +324,15 @@ class ArchitectureGuardTest {
      * M0 第 1 阶段接管的地面决策点（o11_decision_registry #2 直走卡住、#6 / #20 挖绕比价、#23 往上比价、#26 没路）：旧的冷却与比较已删，
      * 只经 GroundIntent（MoveIntent 的选 / 守 / 失败记忆 / 到不了）。旧名字回来 = 旧路径回来
      */
+    /** 一个职责分在几个文件里时按一份读 */
+    private static String joined(String... files) {
+        return java.util.Arrays.stream(files).flatMap(f -> srcs.stream().filter(s -> s.rel().equals(f)).findFirst().orElseThrow().code().stream())
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
+
     @Test
     void m0GroundDecisionsOnlyViaGroundIntent() {
-        String nav = String.join("\n", srcs.stream().filter(s -> s.rel().equals("move/Navigator.java")).findFirst().orElseThrow().code());
+        String nav = joined("move/Navigator.java", "move/StuckDig.java").replace("nav.m0.", "m0.");
         for (String legacy : List.of("cmpQuiet", "CMP_QUIET", "upUntil", "boolean upWalkWon", "upGoal", "noDirectUntil = now + 2 *", "cost() < cmpWalk.cost()",
                 "cost() < upEdit.cost()", "est < rest", "est < s.cost()"))
             assertFalse(nav.contains(legacy), "Navigator 又有了 M0 已接管的旧决策：" + legacy);
@@ -349,8 +366,8 @@ class ArchitectureGuardTest {
     @Test
     void w5P1StuckDigAimAndIdleWatchCeremony() {
         java.util.function.Function<String, String> code = rel -> String.join("\n", srcs.stream().filter(s -> s.rel().equals(rel)).findFirst().orElseThrow().code());
-        String nav = code.apply("move/Navigator.java");
-        int body = nav.indexOf("private boolean stuckDig(");
+        String nav = joined("move/Navigator.java", "move/StuckDig.java").replace("nav.stuckAim(", "stuckAim(").replace("nav.airAsked", "airAsked");
+        int body = nav.indexOf("boolean stuckDig(");
         String dig = nav.substring(body, nav.indexOf("return dug;", body));
         assertTrue(dig.contains("stuckAim(dest, airAsked)") && dig.contains("digToward(p, g, aim, now)"), "卡住兜底又按空中目标本身量 / 挖");
         assertFalse(dig.contains("dest.x - p.getX()"), "卡住兜底的距离又按 dest 算");
@@ -362,7 +379,7 @@ class ArchitectureGuardTest {
         String cl = code.apply("brain/core/CommandLayer.java");
         assertTrue(cl.contains("public boolean groundEdits() {") && cl.contains("return !flightPreferred;"), "改地形只看 M0 选没选飞");
         // W5-MACE-2
-        for (String rel : new String[]{"brain/skill/idle/CeremonyPosture.java", "unit/CeremonyItems.java", "army/LeaderDispatcher.java"})
+        for (String rel : new String[]{"brain/skill/idle/CeremonyPosture.java", "unit/CeremonyItems.java", "army/LeaderDispatcher.java", "army/PostureCommands.java"})
             assertFalse(code.apply(rel).contains("equals(Ceremony.DEFAULT)"), rel + " 又按整条记录判仪态是否默认");
     }
 
@@ -373,7 +390,7 @@ class ArchitectureGuardTest {
     @Test
     void m0TravelMeansOnlyViaTravelIntent() {
         java.util.function.Function<String, String> code = rel -> String.join("\n", srcs.stream().filter(s -> s.rel().equals(rel)).findFirst().orElseThrow().code());
-        String ls = code.apply("unit/SoldierHost.java"), lift = code.apply("brain/skill/mace/FollowLift.java"), pearl = code.apply("brain/skill/mace/TravelPearl.java"),
+        String ls = joined("unit/SoldierHost.java", "unit/Soldier.java", "unit/FlightIntake.java"), lift = joined("brain/skill/mace/FollowLift.java", "brain/skill/mace/HopTakeoff.java", "brain/skill/mace/LiftDrop.java"), pearl = code.apply("brain/skill/mace/TravelPearl.java"),
                 bank = code.apply("move/PearlCrossing.java");
         for (String legacy : List.of("PearlCrossing.destination(", "crossingFrom", "crossingAnchor", "newBank", "sameAnchor", "triedCrossing("))
             assertFalse(ls.contains(legacy), "liftView 又有了 M0 已接管的珍珠门：" + legacy);
@@ -384,7 +401,7 @@ class ArchitectureGuardTest {
         assertTrue(pearl.contains("RouteParams.pearlSurvives("), "赶路珍珠的可行性不经 RouteParams.pearlSurvives");
         int method = lift.indexOf("public static Method method(");
         assertTrue(method >= 0 && !lift.substring(method, lift.indexOf("\n    }", method)).contains("Method.WIND"), "FollowLift.method 又把风弹当鞘翅的回退");
-        String descend = code.apply("brain/skill/mobility/Descend.java");
+        String descend = joined("brain/skill/mobility/Descend.java", "brain/skill/mobility/VoidCrossing.java", "brain/skill/mobility/RescueMove.java");
         assertFalse(descend.contains("pearlMinHp("), "Descend 又有了赶路珍珠的血量门槛（作者 11-20：只判 RouteParams.pearlSurvives）");
         // 2b（11-21）：飞不飞、风弹起不起、下高处用哪种只经 TravelIntent / 选路效用（登记表 #35-#39、#42、#44）
         for (String legacy : List.of("flightDraw", "FlightDraw.", "BridgeFlight.overBridge(", "BridgeFlight.minLeg(", "Navigator.waterAhead("))
@@ -645,9 +662,9 @@ class ArchitectureGuardTest {
                     "BossSummons uses one standby site resolver for preset and personal batches: " + call);
         }
         for (var source : sources.entrySet()) {
-            if (source.getKey().equals("boss/BossSummons.java")) continue;
+            if (source.getKey().equals("boss/SummonRequests.java")) continue;
             assertFalse(source.getValue().contains("需要自己的开发者图腾"),
-                    "Dev generation refusal is shared through BossSummons.stageDevProblem: " + source.getKey());
+                    "Dev generation refusal is shared through SummonRequests.stageDevProblem: " + source.getKey());
         }
     }
 
@@ -665,7 +682,7 @@ class ArchitectureGuardTest {
             if (!entry.getKey().equals("boss/FactionTemplateLoader.java"))
                 assertFalse(templatePath.matcher(entry.getValue()).find(), entry.getKey());
         }
-        String summon = sources.get("boss/BossSummons.java");
+        String summon = sources.get("boss/BossSummons.java") + sources.get("boss/LeaderSkillDriver.java") + sources.get("boss/SummonRequests.java");
         assertTrue(summon.contains("unit.leaderSkills(") && summon.contains("unit.tickLeaderSkills(self)"));
         assertFalse(summon.contains("Map.of(\"lawman\", 6)") || summon.contains("Map.of(\"soldier\", 6)"));
         assertFalse(summon.contains("SelectedBatch") || summon.contains("queueSelected"));
@@ -809,7 +826,9 @@ class ArchitectureGuardTest {
         var hits = ArchScan.silentScopedCatches(srcs);
         String problem = diff("C.dataCatch", hits, Map.of(
                 "army/Hostility.java", 1,          // Try a UUID before looking up a player name.
-                "army/LeaderDispatcher.java", 3,  // Reject invalid command arguments.
+                "army/LeaderDispatcher.java", 1,  // Reject invalid command arguments.
+                "army/OrderCommands.java", 1,
+                "army/TemplateCommands.java", 1,
                 "brain/data/ContentRegistry.java", 2, // Collects keyed errors for the failed load.
                 "brain/data/JsonReq.java", 1));   // Delegates to the caller's failure reporter.
         assertTrue(problem == null, problem);
@@ -893,7 +912,7 @@ class ArchitectureGuardTest {
     @Test
     void stagedBrainSnapshotsOwnTheirHandoff() throws IOException {
         var sources = ArchScan.texts();
-        String host = sources.get("unit/SoldierHost.java");
+        String host = sources.get("unit/SoldierHost.java") + sources.get("unit/Soldier.java");
         String scheduler = sources.get("brain/BrainSystem.java");
         assertTrue(host.contains("SnapshotWork prepareSnapshot("));
         assertFalse(host.contains("void finishSnapshot("));
@@ -1166,7 +1185,8 @@ class ArchitectureGuardTest {
     void largeClassesOnlyShrink() throws IOException {
         var texts = ArchScan.texts();
         Map<String, Integer> lines = new TreeMap<>();
-        for (String path : List.of("input/BotInput.java", "move/Navigator.java", "ui/StrikePanel.java", "unit/BotUnit.java")) {
+        for (String path : List.of("army/LeaderArmy.java", "brain/skill/mace/FollowLift.java", "brain/skill/mobility/Descend.java",
+                "input/BotInput.java", "move/Navigator.java", "ui/StrikePanel.java", "unit/BotUnit.java", "unit/Soldier.java")) {
             String source = texts.get(path);
             if (source != null) lines.put(path, Math.toIntExact(source.lines().count()));
         }
@@ -1409,7 +1429,8 @@ class ArchitectureGuardTest {
 
     @Test
     void soldierHostUsesSharedHabitsAndFallRescue() throws IOException {
-        String code = Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/unit/SoldierHost.java"));
+        var sources = ArchScan.texts();
+        String code = sources.get("unit/Soldier.java") + sources.get("unit/SkillWiring.java").replace("soldier.", "");
         assertTrue(Pattern.compile("HabitView habits\\(\\)\\s*\\{\\s*return u\\.habits\\.profile\\(\\);").matcher(code).find());
         assertTrue(code.contains(".rescues(() -> !mace.airMacro())"));
     }

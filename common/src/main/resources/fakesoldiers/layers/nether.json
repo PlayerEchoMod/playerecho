@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "_doc": "行为参数层（ontology §8 第 4 步从 factions/nether.json 拆出）：只给 ContentRegistry 的阵营层与旧兵种层（habits / prefs / tier，测试与熟练度底子）用，不是军队模型。军队、信物、领袖、编制见 factions/、squads/",
+  "pyramid": {
+    "1": 0.55,
+    "2": 0.35,
+    "3": 0.1
+  },
+  "floor": 1,
+  "skills": null,
+  "habits": {
+    "shield": {
+      "preRaiseDistance": 4.5,
+      "faceDot": 0.5
+    },
+    "strafe": {
+      "reversalTicks": [
+        8,
+        20
+      ]
+    },
+    "heal": {
+      "gapDistance": 0
+    },
+    "select": {
+      "cutFrac": 0.0,
+      "commitment": 0.0,
+      "failCooldown": 0
+    }
+  },
+  "prefs": {
+    "escape": {
+      "w": {}
+    },
+    "heal": {
+      "w": {
+        "eat:heal": 1.0
+      }
+    }
+  },
+  "_prefs": "小动作不缩（×1）：作者 11-14 夜只点了 JamatoP 和 LAW",
+  "ranks": {
+    "soldier": {
+      "tier": {
+        "shieldUse": {
+          "add": 1
+        }
+      },
+      "status": "wiki Entry-Level：下界合金四件、Silence 红石；下界合金剑（作者 11-15）；盾（wiki 里每名下界王国人物都带盾，AI 助手代定）。剑盾；参数只有阵营层"
+    }
+  }
+}

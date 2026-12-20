@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.control.route;
 
-import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.ItemValue;
 import com.google.gson.JsonObject;

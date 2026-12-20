@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.assign.TierPins;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputWriter;
 import io.github.noncontextual.playerecho.dev.BenchStats;
 import io.github.noncontextual.playerecho.input.Crosshair;
@@ -113,8 +116,7 @@ public class AimTrackGameTests {
         String target = "GtAim" + tier + (segs == EXTRA_SEGS ? "X" : dtag.substring(1));
         String label = "t" + tier + "_" + (segs == EXTRA_SEGS ? "x" : dtag);
         net.minecraft.world.phys.Vec3 spawnRel = new net.minecraft.world.phys.Vec3(30.5, 1, 40.5);
-        NullMirrorGameTests.pinHabits = TierPins.tierHabits("soldier", tier);
-        SoldierGameTests.spawn(ctx, spawnRel, -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, spawnRel, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         ServerPlayer[] tgt = {null};
         // 阶段：0 等兵 / 1 等靶子 / 2 安顿 / 3 测量 / 4 完
@@ -131,8 +133,8 @@ public class AimTrackGameTests {
             if (st[0] == 4) return;
             if (st[0] == 0) {
                 if ((bot[0] = SoldierGameTests.unit(ctx)) == null) return;
-                NullMirrorGameTests.pinHabits = null;
                 var p = bot[0];
+                TierPins.tierHabits(tier).forEach(NullArmy.unitOf(p).habits.profile()::override);
                 anchor[0] = p.getX();
                 anchor[1] = p.getY();
                 anchor[2] = p.getZ();
@@ -307,7 +309,7 @@ public class AimTrackGameTests {
                 .append(',').append(aim != null && aim.moving() ? 1 : 0).append(',').append(off).append(',').append(f(aim == null ? Double.NaN : aim.errorYaw()))
                 .append(',').append(f(at == null ? Double.NaN : at.x())).append(',').append(f(at == null ? Double.NaN : at.y())).append(',')
                 .append(f(at == null ? Double.NaN : at.z()));
-        AABB seen = BotInput.seenBox(p, t);
+        AABB seen = Sight.seenBox(p, t);
         r.append(',').append(f(t.getX())).append(',').append(f(t.getY())).append(',').append(f(t.getZ())).append(',').append(t.onGround() ? 1 : 0)
                 .append(',').append(t.hurtTime).append(',').append(f((seen.minX + seen.maxX) / 2)).append(',').append(f(seen.minY)).append(',')
                 .append(f((seen.minZ + seen.maxZ) / 2));
@@ -321,7 +323,7 @@ public class AimTrackGameTests {
             double aimTier = NullArmy.unitOf(p).habits.profile().num("tier.aim", 2);
             Vec3 pred = aimTier >= 3 ? io.github.noncontextual.playerecho.brain.skill.MaceKit.physics(sn, e, k) : e.pos.add(e.lead().scale(k));
             r.append(",1,").append(e.visible ? 1 : 0).append(',').append(e.inReach ? 1 : 0).append(',').append(e.crosshair ? 1 : 0).append(',')
-                    .append(e.inReach && BotInput.aimsAt(p, t) ? 1 : 0).append(',').append(Crosshair.aimsAtReal(p, t) ? 1 : 0).append(',').append(e.viewDelay)
+                    .append(e.inReach && Sight.aimsAt(p, t) ? 1 : 0).append(',').append(Crosshair.aimsAtReal(p, t) ? 1 : 0).append(',').append(e.viewDelay)
                     .append(',').append(f(e.pos.x())).append(',').append(f(e.pos.y())).append(',').append(f(e.pos.z()))
                     .append(',').append(f(e.estVel.x())).append(',').append(f(e.estVel.y())).append(',').append(f(e.estVel.z()))
                     .append(',').append(e.onGround ? 1 : 0).append(',').append(f(k)).append(',').append(f(pred.x())).append(',').append(f(pred.y()))

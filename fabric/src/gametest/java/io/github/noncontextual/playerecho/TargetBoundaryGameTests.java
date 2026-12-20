@@ -5,6 +5,7 @@ import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -110,7 +111,11 @@ public class TargetBoundaryGameTests {
             var base = BrainProbe.of(NullArmy.unitOf(actor)).legacy("atkBase",Vec3.class);
             boolean orderKnows = known != null && Math.hypot(known.x()-sealed.x,known.z()-sealed.z)<0.01;
             boolean unitKnows = base != null && Math.hypot(base.x-sealed.x,base.z-sealed.z)<0.01;
-            ctx.assertTrue(!orderKnows && !unitKnows,"unobserved B entered search at tick +" + (t-moved[0]) + " squad=" + known + " actor=" + base);
+            ctx.assertTrue(!orderKnows && !unitKnows,"unobserved B entered search at tick +" + (t-moved[0]) + " squad=" + known + " actor=" + base
+                    + " temp=" + (temp == null ? null : temp.type() + "#" + temp.id()) + " tick=" + ctx.getLevel().getServer().getTickCount()
+                    + " glow=" + q.isCurrentlyGlowing() + " discrete=" + q.isDiscrete() + " shows=" + q.shouldShowName()
+                    + " units=" + units(ctx.getLevel().getServer()).stream().map(u -> u.getName().getString() + ":" + io.github.noncontextual.playerecho.brain.perception.Visibility.position(u, q, 180, 90)
+                            + "/" + u.hasLineOfSight(q)).toList());
             return t-moved[0] >= LeaderArmy.LOST_AFTER + 65;
         });
     }
@@ -165,7 +170,7 @@ public class TargetBoundaryGameTests {
                 a.setGameMode(GameType.CREATIVE);
                 since[0]=t;stage[0]++;
             }else if(stage[0]==3 && t-since[0]>=30){
-                boolean eligible=BotUnit.enemyOf(actor,a);
+                boolean eligible=CalloutAnswer.enemyOf(actor,a);
                 ctx.assertTrue(!eligible && !anyTargets(a),"creative A remained attackable after retaliation, eligible="+eligible+" selected="+anyTargets(a)+" counter="+army().counter.has(a.getUUID(),server.getTickCount()));
                 return true;
             }
@@ -188,7 +193,7 @@ public class TargetBoundaryGameTests {
             }
             heads.clicked(heads.confirmSlot(),0,ClickType.PICKUP,leader);
             PanelGameTests.through(leader);
-            ctx.assertTrue(army().primary(POOL).equals(Set.of(a.getUUID(),b.getUUID())),"fixture: A and B saved");
+            ctx.assertTrue(army().primaryPick.primary(POOL).equals(Set.of(a.getUUID(),b.getUUID())),"fixture: A and B saved");
             var board=ctx.getLevel().getScoreboard();
             var team=leader.getTeam();
             if(team==null){
@@ -197,7 +202,7 @@ public class TargetBoundaryGameTests {
                 board.addPlayerToTeam(leader.getScoreboardName(),team);
             }
             board.addPlayerToTeam(a.getScoreboardName(),team);
-            ctx.assertTrue(!army().canNamePrimary(ctx.getLevel().getServer(),leader,a),"fixture: A is now friendly");
+            ctx.assertTrue(!army().primaryPick.canNamePrimary(ctx.getLevel().getServer(),leader,a),"fixture: A is now friendly");
             heads=PanelGameTests.openPrimary(ctx,leader);
             // Accept either a removable stale row or a draft which has already discarded that entry.
             for(int slot=0;slot<heads.confirmSlot();slot++){
@@ -213,7 +218,7 @@ public class TargetBoundaryGameTests {
             heads.clicked(add,0,ClickType.PICKUP,leader);
             heads.clicked(heads.confirmSlot(),0,ClickType.PICKUP,leader);
             PanelGameTests.through(leader);
-            ctx.assertTrue(army().primary(POOL).equals(Set.of(b.getUUID(),c.getUUID())),"ally A could not be removed individually and C added while retaining B: "+army().primary(POOL));
+            ctx.assertTrue(army().primaryPick.primary(POOL).equals(Set.of(b.getUUID(),c.getUUID())),"ally A could not be removed individually and C added while retaining B: "+army().primaryPick.primary(POOL));
             return true;
         });
     }

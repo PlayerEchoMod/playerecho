@@ -20,7 +20,7 @@ public final class HotbarAudit {
 
     /** fights = 两次申请方不同的频闪（两个技能互抢）；其余是同一技能自己的时间线（如鞘翅两段式 烟花 → 胸甲） */
     public int changes, flickers, fights;
-    private long first = -1, last;
+    private long first = -1, last, lastFlicker = -1;
     private long at = Long.MIN_VALUE / 2;
     private String from, to, by;
     public final Map<String, Integer> pairs = new TreeMap<>();
@@ -33,7 +33,8 @@ public final class HotbarAudit {
         if (tick - at <= WINDOW && a.equals(to) && b.equals(from)) {
             flickers++;
             if (!who.equals(by)) fights++;
-            String key = (a.compareTo(b) < 0 ? a + "<->" + b : b + "<->" + a) + " " + by + "/" + who;
+            String key = (a.compareTo(b) < 0 ? a + "<->" + b : b + "<->" + a) + " " + by + " -> " + who;
+            lastFlicker = tick;
             pairs.merge(key, 1, Integer::sum);
             if (log) ModLog.LOG.info("[hotbar] flicker {} t={} {}", p.getName().getString(), tick, key);
         }
@@ -62,6 +63,7 @@ public final class HotbarAudit {
         List<Map.Entry<String, Integer>> top = new ArrayList<>(pairs.entrySet());
         top.sort((x, y) -> y.getValue() - x.getValue());
         StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "changes=%d flickers=%d (two skills %d) per1k=%.2f ticks=%d", changes, flickers, fights, per1k(), ticks()));
+        if (lastFlicker >= 0) b.append(" last flicker t=").append(lastFlicker);
         for (int i = 0; i < Math.min(4, top.size()); i++) b.append(i == 0 ? " | " : "; ").append(top.get(i).getKey()).append(" x").append(top.get(i).getValue());
         return b.toString();
     }

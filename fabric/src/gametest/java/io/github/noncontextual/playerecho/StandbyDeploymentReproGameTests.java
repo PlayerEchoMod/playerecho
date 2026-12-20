@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.GtGates;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
@@ -64,9 +67,9 @@ public class StandbyDeploymentReproGameTests {
             var settings = NullStrike.settings(leader, army);
             if (gate == null) {
                 if (tick < 3) return false;
-                ctx.assertTrue(NullArmy.stagedCount(army) == 0, "fresh NULL roster");
+                ctx.assertTrue(StagedBots.stagedCount(army) == 0, "fresh NULL roster");
                 settings.clearGeneration();
-                settings.setCount(NullArmy.Rank.SOLDIER, 1);
+                settings.setCount(TroopFixture.SOLDIER.bot, 1);
                 settings.kind = TargetKind.SELF;
                 settings.gates = settings.layers = 1;
                 settings.placement = StrikeSettings.Placement.SURFACE;

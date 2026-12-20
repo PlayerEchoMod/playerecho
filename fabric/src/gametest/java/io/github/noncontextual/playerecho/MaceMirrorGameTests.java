@@ -31,7 +31,7 @@ import java.util.Locale;
  */
 public class MaceMirrorGameTests {
     static final int ROUND = 1200, MAX_TICKS = 3000, JOIN_AGE = 80, JOIN_TIMEOUT = 600;
-    static final String TEAM_A = "mm_a", TEAM_B = "mm_b", KIT = "tier:mace";
+    static final String TEAM_A = "mm_a", TEAM_B = "mm_b", KIT = "mctiers:mace.standard";
     static final Vec3 SPAWN_A = new Vec3(32.5, 1, 40.5), SPAWN_B = new Vec3(48.5, 1, 40.5);
 
     @GameTest(environment = "fakesoldiers-gametest:mace_mirror_t3_r1", structure = "fakesoldiers-gametest:arena_open", maxTicks = MAX_TICKS, required = false)

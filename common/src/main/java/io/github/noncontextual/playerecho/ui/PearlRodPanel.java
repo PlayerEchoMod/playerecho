@@ -4,7 +4,7 @@ import io.github.noncontextual.playerecho.army.ArmyWeapons;
 import io.github.noncontextual.playerecho.army.HornControl;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
-import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadScope;
@@ -15,7 +15,6 @@ import io.github.noncontextual.playerecho.deploy.PearlRecord;
 import io.github.noncontextual.playerecho.deploy.PearlDeployment;
 import io.github.noncontextual.playerecho.deploy.PearlRodStorage;
 import io.github.noncontextual.playerecho.kits.ArmyToolItem;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.kits.SpokeSupplies;
 import io.github.noncontextual.playerecho.world.DeploymentRod;
@@ -51,7 +50,7 @@ public final class PearlRodPanel {
         int crew = PearlRecord.crew(binding).size();
         List<String> labels = new ArrayList<>();
         for (int n : Squad.ordered(new HashSet<>(squads))) labels.add(Squad.isPool(n) ? Squad.poolName(n) : String.valueOf(n));
-        String head = LeaderDispatcher.allSquadsSelected(SquadScope.of(squads)) ? "旗下全部编队" : squads.isEmpty() ? "" : "编队 " + String.join("、", labels);
+        String head = SquadSelectors.allSquadsSelected(SquadScope.of(squads)) ? "旗下全部编队" : squads.isEmpty() ? "" : "编队 " + String.join("、", labels);
         if (crew == 0) return head;
         return head.isEmpty() ? "队员 " + crew + " 人" : head + "（+队员 " + crew + " 人）";
     }
@@ -76,7 +75,7 @@ public final class PearlRodPanel {
             return;
         }
         LeaderArmy army = ToolTag.leader(player, stack);
-        if (army == null || ArmyWeapons.refuse(player, army, FactionDefs.Feature.PEARL_ORBITAL)) return;
+        if (army == null || ArmyWeapons.refuse(player, army, io.github.noncontextual.playerecho.kits.Abilities.PEARL_ORBITAL)) return;
         StrikePanel.select(player, army);
         // page = -1：从手上打开的，返回键直接关界面
         PICKED.put(player.getUUID(), new PearlRodStorage.Selection(false, slot, -1, stack.copy(), stack.copy(), -1, 0));
@@ -93,7 +92,7 @@ public final class PearlRodPanel {
     private static boolean selectable(ItemStack stack) { return stack.is(Items.FISHING_ROD) && !MobOrbital.isRod(stack); }
 
     private static void openRods(ServerPlayer player, int page) {
-        if (ArmyWeapons.refuse(player, StrikePanel.army(player), FactionDefs.Feature.PEARL_ORBITAL)) return;
+        if (ArmyWeapons.refuse(player, StrikePanel.army(player), io.github.noncontextual.playerecho.kits.Abilities.PEARL_ORBITAL)) return;
         HornControl.refresh(player);
         List<LeaderChoices.Choice> choices = new ArrayList<>();
         for (boolean ender : new boolean[]{false, true}) {
@@ -139,7 +138,7 @@ public final class PearlRodPanel {
         if (!DeploymentRod.binding(stack).isEmpty()) choices.add(new LeaderChoices.Choice(StrikePanel.cell(Items.SHEARS, "解绑", ChatFormatting.YELLOW)
                 .kv("位置", selected.location(), PanelCell.Tone.VALUE)
                 .intro("恢复绑定前的钓竿").left("解绑并回到首领面板").build(), () -> unbind(player, atPage(player, selected))));
-        choices.add(new LeaderChoices.Choice(StrikePanel.cell(stack.copy(), stack.getHoverName().getString(), ChatFormatting.AQUA).intro("绑定后 剩余4/64，投送一次即损坏")
+        choices.add(new LeaderChoices.Choice(StrikePanel.cell(stack.copy(), stack.getHoverName().getString(), ChatFormatting.AQUA).intro("绑定后只能投送一次，用完就会损坏")
                 .kv("位置", selected.location(), PanelCell.Tone.VALUE).left("选择待命编队").build(), () -> {
             PICKED.put(player.getUUID(), atPage(player, selected));
             SquadPanel.openPick(player, new SquadPanel.Pending("pearl", "", "绑定珍珠投送竿"));
@@ -187,12 +186,12 @@ public final class PearlRodPanel {
     static void bindSelected(ServerPlayer player, Set<Integer> squads, Set<UUID> crew) {
         LeaderArmy army = StrikePanel.army(player);
         if (!Tokens.carries(player, army.faction)) { LeaderNotify.actionBar(player, "需要 " + army.label() + " 的有效信物"); return; }
-        if (ArmyWeapons.refuse(player, army, FactionDefs.Feature.PEARL_ORBITAL)) return;
+        if (ArmyWeapons.refuse(player, army, io.github.noncontextual.playerecho.kits.Abilities.PEARL_ORBITAL)) return;
         PearlRodStorage.Selection selected = PICKED.get(player.getUUID());
         if (selected == null) { LeaderNotify.actionBar(player, "请重新选择钓竿"); return; }
         ItemStack stack = PearlRodStorage.read(player, selected);
         if (stack == null || !ItemStack.matches(stack, selected.original())) { LeaderNotify.actionBar(player, "钓竿或潜影盒已移动或改变，请重新选择"); return; }
-        var activeSquads = LeaderDispatcher.squadSet(army.faction, SquadScope.of(squads));
+        var activeSquads = SquadSelectors.squadSet(army.faction, SquadScope.of(squads));
         if (activeSquads.isEmpty() && crew.isEmpty()) { LeaderNotify.actionBar(player, "请先选择编队或队员"); return; }
         JsonObject all = DeploymentClaims.pearls();
         String previous = DeploymentRod.binding(stack);
@@ -249,7 +248,7 @@ public final class PearlRodPanel {
 
     /** dev pearlbind: the main-hand rod as the panel's selection, then the panel's own bind; null = bound, else why not */
     public static String bindMainHand(ServerPlayer player, Set<Integer> squads) {
-        String eraNo = FactionDefs.Feature.PEARL_ORBITAL.refusal(LeaderArmy.nullEra());
+        String eraNo = LeaderArmy.nul().token().refusal(io.github.noncontextual.playerecho.kits.Abilities.PEARL_ORBITAL);
         if (eraNo != null) return eraNo;
         int slot = player.getInventory().getSelectedSlot();
         ItemStack stack = player.getInventory().getItem(slot);

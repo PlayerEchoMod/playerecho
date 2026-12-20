@@ -83,6 +83,13 @@ public final class MobOrbital {
         return changed;
     }
 
+    /** 身上第一根设置过载荷的竿（Bot 首领与成员同一条规则：空竿不放，载荷按竿上的设置）；没有为 −1 */
+    public static int loadedRod(java.util.List<ItemStack> slots) {
+        for (int i = 0; i < slots.size(); i++)
+            if (isRod(slots.get(i)) && !config(slots.get(i)).empty()) return i;
+        return -1;
+    }
+
     public static MobOrbitalConfig config(ItemStack stack) {
         String json = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getStringOr(KEY, "");
         try { return MobOrbitalConfig.fromJson(json.isEmpty() ? null : JsonParser.parseString(json), catalog()); }

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import io.github.noncontextual.playerecho.brain.control.route.GateAccess;
 
 /**
  * 地狱门的批次表（docs/design/restock_gates_auto_1115.md 二，作者 11-15）：原来全服只有一个 NullStrike.job，现在同时开着的门按批次记。
@@ -32,11 +33,16 @@ public final class GateBatches {
 
     /** 自动批次绑的那条指令 */
     public record AutoOrder(Kind kind, Runnable stage, Set<Integer> squads, int patience, java.util.function.BooleanSupplier gate, int linger) {
-        enum Kind { DEPLOY, TNT }
+        enum Kind { DEPLOY, TNT, EXIT }
 
         /** 门全开后先 stage（可为 null：兵已在待命），再从这批门出 squads 的待命兵（null = 这支军队全部待命的）；出完关门 */
         public static AutoOrder deploy(Runnable stage, Set<Integer> squads) {
             return new AutoOrder(Kind.DEPLOY, stage, squads == null ? null : Set.copyOf(squads), AUTO_START_TIMEOUT, null, 0);
+        }
+
+        /** 门技能的突袭门 / 防空门（ontology §9.2）：不出兵，门开好就留进门网，不占全服批次上限 TOTAL，由开门的人自己关 */
+        public static AutoOrder exit() {
+            return new AutoOrder(Kind.EXIT, null, Set.of(), AUTO_START_TIMEOUT, null, 0);
         }
 
         /** 门开好后最多等多久把指令做起来（兵由别的一批生成时要等得久些） */
@@ -69,6 +75,8 @@ public final class GateBatches {
         boolean kept;
         /** gate_network_1210 §3.3：最近一次有人从这一批的门进出（GateNetwork）；腾位时先拆最久没用的 */
         int usedAt = -1;
+        /** 被 Bot 用过几次（突袭门到批次上限时先关最少的，GateSkills） */
+        int uses;
 
         int lastUse() {
             return Math.max(opened, usedAt);
@@ -88,6 +96,15 @@ public final class GateBatches {
 
         public boolean auto() {
             return order != null;
+        }
+
+        public int uses() {
+            return uses;
+        }
+
+        /** 算进全服批次上限 TOTAL（门技能的突袭门、防空门不算） */
+        boolean pooled() {
+            return order == null || order.kind() != AutoOrder.Kind.EXIT;
         }
     }
 
@@ -109,7 +126,7 @@ public final class GateBatches {
     /** 这名玩家开着的手动批次，按批次号 */
     public static List<Batch> manual(UUID owner) {
         List<Batch> out = new ArrayList<>();
-        for (Batch b : OPEN) if (!b.auto() && !b.job.closing && owner != null && owner.equals(b.owner)) out.add(b);
+        for (Batch b : OPEN) if (!b.auto() && !b.job.closingDown.closing && owner != null && owner.equals(b.owner)) out.add(b);
         out.sort(java.util.Comparator.comparingInt(b -> b.slot));
         return out;
     }
@@ -118,7 +135,7 @@ public final class GateBatches {
      * 批次号按军队分（作者 11-15「分开，信息格切换」：一张面板一支军队，各军队的地狱门页各有自己的 9 批）
      */
     public static Batch manual(UUID owner, GateArmy army, int slot) {
-        for (Batch b : OPEN) if (!b.auto() && !b.job.closing && b.slot == slot && owner != null && owner.equals(b.owner) && b.job.army == army) return b;
+        for (Batch b : OPEN) if (!b.auto() && !b.job.closingDown.closing && b.slot == slot && owner != null && owner.equals(b.owner) && b.job.army == army) return b;
         return null;
     }
 
@@ -168,7 +185,7 @@ public final class GateBatches {
         OPEN.add(b);
         Map<String, Resume> m = owner == null ? null : RESUME.get(owner);
         Resume r = m == null ? null : m.remove(key(job.army, slot));
-        if (r != null && job.deploy(server, r.squads()) == null) NullStrike.gateRoster.notify(server.getPlayerList().getPlayer(owner), "第 " + slot + " 批：门开好后接着出上次没出完的 Bot");
+        if (r != null && job.deploying.deploy(server, r.squads()) == null) NullStrike.gateRoster.notify(server.getPlayerList().getPlayer(owner), "第 " + slot + " 批：门开好后接着出上次没出完的 Bot");
         return b;
     }
 
@@ -196,7 +213,7 @@ public final class GateBatches {
     public static Batch openAuto(MinecraftServer server, ServerPlayer leader, GateArmy army, ServerLevel world, BlockPos centre, StrikeSettings s, AutoOrder order,
                           StrikeLayouts.Layout layout, int jitter) {
         requireGate(army);
-        if (live() >= TOTAL && !makeRoom()) throw new IllegalArgumentException("全服同时开着的门已到 " + TOTAL + " 批");
+        if (order.kind() != AutoOrder.Kind.EXIT && live() >= TOTAL && !makeRoom()) throw new IllegalArgumentException("全服同时开着的门已到 " + TOTAL + " 批");
         if (order.kind() == AutoOrder.Kind.TNT && leader == null) throw new IllegalArgumentException("TNT 矿车要有下令的首领");
         StrikeSettings use = StrikeSettings.copy(s);
         StrikeJob job = layout == null ? StrikeJob.create(world, centre, use, null, null, army.label(), GlobalRng.INSTANCE)
@@ -225,10 +242,17 @@ public final class GateBatches {
         return b;
     }
 
-    /** 有人从这一批的门进出（GateNetwork） */
-    static void used(StrikeJob job, int now) {
+    /** 有人从这一批的门进出（GateNetwork）：最近使用时间谁都算；突袭门的使用次数（GateSkills 关门先后）只算 Bot */
+    static void used(StrikeJob job, int now, GateAccess.Entrant who) {
         Batch b = of(job);
-        if (b != null) b.usedAt = now;
+        if (b != null) {
+            b.usedAt = now;
+            if (countsUse(who)) b.uses++;
+        }
+    }
+
+    static boolean countsUse(GateAccess.Entrant who) {
+        return who == GateAccess.Entrant.GATE_BOT || who == GateAccess.Entrant.BOT;
     }
 
     /** 停服存档后放下（不还原方块） */
@@ -239,8 +263,8 @@ public final class GateBatches {
 
     /** 拆这一批：每扇随机延迟（§1.6），军队解散、Boss 收场、腾位时用 */
     public static void demolish(Batch b) {
-        if (b == null || of(b.job) == null || b.job.closing || b.job.finished) return;
-        b.job.demolish = true;
+        if (b == null || of(b.job) == null || b.job.closingDown.closing || b.job.finished) return;
+        b.job.closingDown.demolish = true;
         close(b);
     }
 
@@ -249,22 +273,42 @@ public final class GateBatches {
         keep(b);
     }
 
-    /** 自动批次做完了：留门；这支军队留着的门超过 KEPT_GATES 就从最早的拆起 */
+    /**
+     * 自动批次做完了：留门；这支军队留着的门超过 KEPT_GATES 就从最早的拆起。门技能的突袭门 / 防空门（EXIT）不进这条规则：
+     * 它们有自己的批次上限（GateSkills.RAID_BATCH_CAP），由开门的人按使用次数关
+     */
     private static void keep(Batch b) {
         if (b.kept) return;
         b.kept = true;
         b.job.releaseChunks();
         ModLog.LOG.info("[strike] auto {}：{} 座门留着（gate_network §1.1）", b.job.army.faction(), b.job.gateCount());
+        List<Batch> mine = new ArrayList<>();
+        for (Batch o : OPEN) if (o.job.army == b.job.army && !o.job.closingDown.closing && !o.job.finished) mine.add(o);
+        List<Kept> rows = new ArrayList<>();
+        for (Batch o : mine) rows.add(new Kept(o.pooled(), o.kept, o.lastUse(), o.job.intactCount()));
+        for (int i : overKept(rows, mine.indexOf(b))) demolish(mine.get(i));
+    }
+
+    /** 一支军队一批留着的门：pooled = 算进 KEPT_GATES（门技能的突袭门 / 防空门不算），intact = 完好的门数 */
+    record Kept(boolean pooled, boolean kept, int lastUse, int intact) {}
+
+    /** 刚留下的是 self：算进规则的门超过 KEPT_GATES 时要拆的那几批（最久没用的先拆，不拆 self、不拆不算的） */
+    static List<Integer> overKept(List<Kept> batches, int self) {
+        if (self < 0 || !batches.get(self).pooled()) return List.of();
         int total = 0;
-        for (Batch o : OPEN) if (o.job.army == b.job.army && !o.job.closing && !o.job.finished) total += o.job.intactCount();
+        for (Kept k : batches) if (k.pooled()) total += k.intact();
+        List<Integer> out = new ArrayList<>();
         while (total > KEPT_GATES) {
-            Batch stale = null;
-            for (Batch o : OPEN)
-                if (o != b && o.kept && o.job.army == b.job.army && !o.job.closing && !o.job.finished && (stale == null || o.lastUse() < stale.lastUse())) stale = o;
-            if (stale == null) break;
-            total -= stale.job.intactCount();
-            demolish(stale);
+            int stale = -1;
+            for (int i = 0; i < batches.size(); i++) {
+                Kept k = batches.get(i);
+                if (i != self && k.pooled() && k.kept() && !out.contains(i) && (stale < 0 || k.lastUse() < batches.get(stale).lastUse())) stale = i;
+            }
+            if (stale < 0) break;
+            total -= batches.get(stale).intact();
+            out.add(stale);
         }
+        return out;
     }
 
     /** 全服批次满了：拆最久没人进出的一批留着的门腾位；没有留着的批次返回 false */
@@ -277,25 +321,25 @@ public final class GateBatches {
 
     private static Batch stalest() {
         Batch stale = null;
-        for (Batch o : OPEN) if (o.kept && !o.job.closing && !o.job.finished && (stale == null || o.lastUse() < stale.lastUse())) stale = o;
+        for (Batch o : OPEN) if (o.pooled() && o.kept && !o.job.closingDown.closing && !o.job.finished && (stale == null || o.lastUse() < stale.lastUse())) stale = o;
         return stale;
     }
 
     private static int live() {
         int n = 0;
-        for (Batch o : OPEN) if (!o.job.closing && !o.job.finished) n++;
+        for (Batch o : OPEN) if (o.pooled() && !o.job.closingDown.closing && !o.job.finished) n++;
         return n;
     }
 
     public static void close(Batch b) {
-        if (b.kept && !b.job.demolish) return;
-        if (b.auto() && b.started && b.job.all && !b.job.demolish && b.job.gateCount() > 0) {
+        if (b.kept && !b.job.closingDown.demolish) return;
+        if (b.auto() && b.started && b.job.all && !b.job.closingDown.demolish && b.job.gateCount() > 0) {
             keep(b);
             return;
         }
         if (!b.auto() && b.owner != null && b.job.battle >= 0 && !b.job.roundDone && b.job.spawned < b.job.requested)
             RESUME.computeIfAbsent(b.owner, k -> new HashMap<>()).put(key(b.job.army, b.slot), new Resume(b.job.squads));
-        b.job.beginClose(b.job.world.getServer());
+        b.job.closingDown.beginClose(b.job.world.getServer());
         if (b.job.finished) OPEN.remove(b);
         if (NullStrike.job == b.job) NullStrike.job = latestManual();
     }
@@ -309,7 +353,7 @@ public final class GateBatches {
 
     /** 最近开的手动批次；没有为 null */
     static StrikeJob latestManual() {
-        for (int i = OPEN.size() - 1; i >= 0; i--) if (!OPEN.get(i).auto() && !OPEN.get(i).job.closing && !OPEN.get(i).job.finished) return OPEN.get(i).job;
+        for (int i = OPEN.size() - 1; i >= 0; i--) if (!OPEN.get(i).auto() && !OPEN.get(i).job.closingDown.closing && !OPEN.get(i).job.finished) return OPEN.get(i).job;
         return null;
     }
 
@@ -327,7 +371,7 @@ public final class GateBatches {
     static void tick(MinecraftServer server) {
         for (Batch b : List.copyOf(OPEN)) {
             b.job.tick(server);
-            if (b.auto() && !b.job.finished && !b.job.closing) autoStep(server, b);
+            if (b.auto() && !b.job.finished && !b.job.closingDown.closing) autoStep(server, b);
         }
         OPEN.removeIf(b -> b.job.finished);
         if (NullStrike.job != null && NullStrike.job.finished) NullStrike.job = latestManual();
@@ -344,6 +388,11 @@ public final class GateBatches {
             if (now - b.allAt > b.order.patience()) {
                 ModLog.LOG.info("[strike] auto {}：门开好 {} tick 没把指令做起来，关门", j.army.faction(), b.order.patience());
                 close(b);
+                return;
+            }
+            if (b.order.kind() == AutoOrder.Kind.EXIT) {
+                b.started = true;
+                keep(b);
                 return;
             }
             if (b.order.kind() == AutoOrder.Kind.TNT) {

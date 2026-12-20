@@ -133,7 +133,7 @@ public final class MaceProbe {
         t.elytraHotbar = f.elytraHotbar; t.chestHotbar = f.chestHotbar;
         t.windBurst = f.windBurst; t.density = f.density; t.breach = f.breach;
         t.wearingElytra = f.wearingElytra; t.elytraInv = f.elytraInv; t.elytraUsable = f.elytraUsable; t.elytraDurability = f.elytraDurability;
-        t.spearInv = f.spearInv; t.maceBreachInv = f.maceBreachInv; t.foodInv = f.foodInv;
+        t.spearInv = f.spearInv; t.lungeInv = f.lungeInv; t.maceBreachInv = f.maceBreachInv; t.foodInv = f.foodInv;
         t.fed = f.fed;
         t.heldReach = f.heldReach;
     }
@@ -232,7 +232,10 @@ public final class MaceProbe {
             ItemStack stack=inv.getItem(i);
             trident(m, p, i, stack, ench);
             if(ItemCaps.flightFirework(stack))m.rocketStock+=stack.getCount();
-            if(m.spearInv<0 && ItemCaps.spear(stack))m.spearInv=i;
+            if(m.spearInv<0 && ItemCaps.spear(stack)){
+                m.spearInv=i;
+                m.lungeInv=level(ench, Enchantments.LUNGE, stack);
+            }
             if(m.maceBreachInv<0 && ItemCaps.mace(stack) && hasBreach(ench, stack))m.maceBreachInv=i;
             if(m.foodInv<0 && ItemCaps.food(stack))m.foodInv=i;
         }

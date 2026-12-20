@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.deploy.StrikeStore;
@@ -135,8 +135,7 @@ public final class UxSettings {
     public static String setDifficulty(Difficulty.Preset p) {
         Difficulty.Preset before = Difficulty.current();
         if (!WorldState.saveEdit(KEY, () -> Difficulty.set(p), () -> Difficulty.set(before))) return "保存失败，难度未切换";
-        return p.label + "（" + p.id + "，等级 5 / 3 / 1（1 最强）= " + pct(p.p[0]) + " / " + pct(p.p[1]) + " / " + pct(p.p[2])
-                + "）；在场 " + (NullArmy.count() + NullArmy.personCount()) + " 名不变，下次生成起生效";
+        return "难度：" + p.label + "（" + StrikeDifficultyPage.levels(p) + "）。之后生成的 Bot 才会变";
     }
 
     static String pct(double x) {
@@ -223,7 +222,8 @@ public final class UxSettings {
     public static String summary(JsonObject snap) {
         StrikeSettings s = StrikeStore.fromJson(snap.get("settings"));
         Difficulty.Preset d = difficultyOf(snap);
-        return NullStrike.shapeLabel(s.shape) + " " + s.gates + " 门 " + s.layers + " 层 / 士兵 " + s.count(NullArmy.Rank.SOLDIER) + " 将军 " + s.count(NullArmy.Rank.GENERAL) + " 指挥官 " + s.count(NullArmy.Rank.COMMANDER)
+        return NullStrike.shapeLabel(s.shape) + " " + s.gates + " 门 " + s.layers + " 层 / 士兵 " + s.count(StagedBots.troopBot(io.github.noncontextual.playerecho.army.LeaderArmy.ROOT_KEYED, "soldier")) + " 将军 " + s.count(StagedBots.troopBot(io.github.noncontextual.playerecho.army.LeaderArmy.ROOT_KEYED, "general"))
+                + " 指挥官 " + s.count(StagedBots.troopBot(io.github.noncontextual.playerecho.army.LeaderArmy.ROOT_KEYED, "commander"))
                 + " / " + d.label;
     }
 

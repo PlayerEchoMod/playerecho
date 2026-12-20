@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.unit.Position;
-import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.SummonOutlook;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.Auxiliaries;
@@ -10,6 +10,7 @@ import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Roster;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadOps;
@@ -20,10 +21,8 @@ import io.github.noncontextual.playerecho.deploy.PearlDeployment;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.deploy.StrikeStore;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
-import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.ui.PanelCell.Tone;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -50,7 +49,7 @@ public final class StrikeGenerationPage extends StrikePanel {
                 var settings = draft(sec);
                 var rank = rankOf(c, slot);
                 Position base = rank == null ? Positions.named(SquadPersons.of(sec.army().faction).get(groupIndex(c, slot)).id())
-                        : Position.troop(rank.key, 1);
+                        : Position.bot(rank.bot(), 1);
                 var row = draftRow(settings, base);
                 if (settings.fillScope >= 0 && !settings.positions.contains(row)) return false;
                 Runnable back = () -> openView(viewer, View.ARMY);
@@ -100,9 +99,9 @@ public final class StrikeGenerationPage extends StrikePanel {
         int step = click.step();
         switch (c) {
             case SOLDIERS, GENERALS, COMMANDERS, WRAITHS, RANK -> {
-                UnitRank r = rankOf(c, slot);
-                if (r == null || click.right() && d.count(r) == 0) return false;
-                var row = draftRow(d, Position.troop(r.key, 0));
+                var r = rankOf(c, slot);
+                if (r == null || click.right() && d.count(r.bot()) == 0) return false;
+                var row = draftRow(d, Position.bot(r.bot(), 0));
                 if (d.fillScope >= 0 && !d.positions.contains(row)) return false;
                 if (click.right() && row.count() == 0) return false;
                 d.adjust(row, count(row, sectionAt(slot).army(), false, step));
@@ -195,6 +194,10 @@ public final class StrikeGenerationPage extends StrikePanel {
         }
         StrikeSettings input = draft(sec);
         if (save) {
+            if (input.positions.stream().mapToInt(p -> p.count()).sum() == 0 && input.botTemplates.isEmpty()) {
+                LeaderNotify.result(viewer, false, sec.army().label() + " 的生成页现在是 0 名，没有保存（先在这支军队的生成页加人再右键）");
+                return;
+            }
             boolean saved = PanelPresets.save(viewer.getUUID(), faction, GENERATION_PRESETS, slot, StrikeStore.generationJson(input));
             LeaderNotify.result(viewer, saved, saved ? "已保存生成预设 " + slot : "生成预设保存失败");
             return;
@@ -221,12 +224,10 @@ public final class StrikeGenerationPage extends StrikePanel {
         boolean active = input.selectedGenerationPreset == slot && input.fillScope < 0 && preset.equals(StrikeStore.generationJson(input));
         StrikeSettings saved = StrikeStore.fromJson(preset);
         LeaderArmy army = sec.army();
-        var era = army.era();
         List<Component> members = new ArrayList<>();
         int total = StrikeCards.requested(viewer, army, saved);
         for (var row : saved.positions) {
-            UnitRank rank = row.value().bot() == null ? Positions.rank(army.faction, row) : null;
-            String label = rank != null ? rank.label : FactionTemplateCards.botName(viewer, Positions.ref(row, era));
+            String label = FactionTemplateCards.botName(viewer, row.bot());
             members.add(PanelLore.stat(label, row.count() + " 名", Tone.VALUE.color));
         }
         PanelCell c = cell(Items.FILLED_MAP, (active ? "✔ " : "") + title, active ? ChatFormatting.GREEN : ChatFormatting.AQUA).count(slot).glint(active)
@@ -238,15 +239,15 @@ public final class StrikeGenerationPage extends StrikePanel {
 
     @Override
     void renderPage() {
-        StrikeSettings s = draftSettings(viewer);
+        StrikeSettings s = StrikeDrafts.draftSettings(viewer);
         MinecraftServer server = viewer.level().getServer();
         // 各兵种人数在本页格上看得见；确认格写看不见的：合计、用途、先调入多少、现在的兵（R12、R17）
         var expected = new HashMap<LeaderArmy, Integer>();
-        int regularRoom = NullArmy.regularRoom();
+        int regularRoom = BotSpawning.regularRoom();
         var named = new java.util.HashSet<String>();
         int requested = 0;
         for (Section sec : sections) {
-            int namedRoom = NullArmy.personalRoom(sec.army());
+            int namedRoom = BotSpawning.personalRoom(sec.army());
             var forecast = GenerationDraft.preview(viewer, sec.army(), draft(sec), regularRoom, namedRoom, named);
             regularRoom -= forecast.regular();
             namedRoom -= forecast.named();
@@ -254,7 +255,7 @@ public final class StrikeGenerationPage extends StrikePanel {
             for (String id : draft(sec).templates()) {
                 var template = StrikeCards.devTemplate(viewer, id);
                 if (template == null) continue;
-                var preview = BossSummons.devPreview(viewer, sec.army(), template, regularRoom, namedRoom);
+                var preview = SummonOutlook.devPreview(viewer, sec.army(), template, regularRoom, namedRoom);
                 regularRoom -= preview.regular();
                 namedRoom -= preview.sharedNamed();
                 squads += preview.total();
@@ -303,7 +304,7 @@ public final class StrikeGenerationPage extends StrikePanel {
     private void openAuxiliaries(Section sec, StrikeSettings settings, java.util.Set<String> selected, int page) {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
         for (var spec : Auxiliaries.choices()) {
-            if (!Auxiliaries.visible(spec, sec.army().era())) continue;
+            if (!Auxiliaries.visible(spec, sec.army().preset())) continue;
             var icon = PanelHeads.cell(FactionTemplateCards.botIcon(viewer, spec.bot()), spec.name(), false, ChatFormatting.AQUA)
                     .kv("军队", sec.army().label(), Tone.VALUE).left("切换招募选择").build();
             choices.add(LeaderChoices.Choice.editableTick(icon, () -> selected.contains(spec.placement().account()),
@@ -314,7 +315,7 @@ public final class StrikeGenerationPage extends StrikePanel {
             var before = Auxiliaries.selected(settings);
             for (var spec : before) {
                 String id = spec.placement().account();
-                if (!selected.contains(id)) settings.positions.removeIf(p -> !p.value().reserve() && id.equals(p.aux()));
+                if (!selected.contains(id)) settings.positions.removeIf(p -> id.equals(p.aux()));
             }
             for (String id : selected) {
                 if (before.stream().noneMatch(spec -> id.equals(spec.placement().account())))
@@ -331,16 +332,17 @@ public final class StrikeGenerationPage extends StrikePanel {
     private void renderUnits(Section sec, StrikeSettings s, MinecraftServer server) {
         LeaderArmy a = sec.army();
         Roster roster = Roster.of(a, viewer);
-        FactionDefs.Era era = roster.era();
-        for (var rank : roster.ranks()) {
-            int n = s.count(rank);
-            ChatFormatting color = rank.wraith() ? ChatFormatting.AQUA : rank == NullArmy.Rank.GENERAL ? ChatFormatting.GOLD : ChatFormatting.GRAY;
-            put(generationRankCell(sec, rank), cell(Kits.unitIcon(server, rank.key, era),
-                    rank.label, color).count(Math.max(1, n)).glint(n > 0)
-                    .kv("人选", FactionTemplateCards.botName(viewer, Positions.ref(Positions.effectiveRow(viewer.getUUID(), era, draftRow(s, Position.troop(rank.key, 0))), era)), Tone.VALUE)
+        for (var rank : roster.kinds()) {
+            Position row = draftRow(s, Position.bot(rank.bot(), 0));
+            boolean same = io.github.noncontextual.playerecho.kits.KitIds.botFamily(row.bot()).equals(io.github.noncontextual.playerecho.kits.KitIds.botFamily(rank.bot()));
+            int n = same ? s.count(rank.bot()) : row.field();
+            ChatFormatting color = rank.wraith() ? ChatFormatting.AQUA : rank.key().equals("general") ? ChatFormatting.GOLD : ChatFormatting.GRAY;
+            put(generationRankCell(sec, rank), cell(io.github.noncontextual.playerecho.army.PresetCatalog.unitIcon(server, rank.bot()),
+                    rank.label(), color).count(Math.max(1, n)).glint(n > 0)
+                    .kv("人选", FactionTemplateCards.botName(viewer, Positions.effectiveRow(viewer.getUUID(), row).bot()), Tone.VALUE)
                     .intro("数量为零时右键更换 Bot"));
         }
-        int base = positionBase(sec, roster.ranks().size());
+        int base = positionBase(sec, roster.kinds().size());
         List<SquadPersons.Person> persons = SquadPersons.of(a.faction);
         for (int i = 0; i < Math.min(9, persons.size()); i++) {
             SquadPersons.Person pp = persons.get(i);
@@ -384,7 +386,6 @@ public final class StrikeGenerationPage extends StrikePanel {
 
     /** 填入缺额格：说明按队一行「第 7 队 缺 4」，人物在别队一行 */
     static PanelCell reinforceButton(LeaderArmy army, SquadTemplates.Roster r, int scope) {
-        var era = army.era();
         PanelCell cell = cell(Items.BELL, "填入缺额", ChatFormatting.AQUA).intro("先调未编队，仍缺才生成")
                 .kv("范围", scope > 0 ? SquadOps.label(scope) : "全部模板队", Tone.VALUE);
         List<PanelCell.Line> details = new ArrayList<>();
@@ -392,12 +393,6 @@ public final class StrikeGenerationPage extends StrikePanel {
         for (Squad sq : army.squads) {
             if (!SquadOps.custom(sq) || (scope > 0 && sq.no != scope)) continue;
             int miss = SquadTemplates.vacancies(sq, r).size();
-            int[] missing = SquadTemplates.missing(sq, r);
-            for (var rank : r.ranks) {
-                int count = missing[rank.ordinal()];
-                if (count > 0 && !NullArmy.Rank.inEra(rank, era))
-                    details.add(PanelCell.Line.kv(SquadOps.label(sq.no), rank.label + " 缺 " + count + " 名，" + unavailable(NullArmy.Rank.eraNote(rank, era)), Tone.WARN));
-            }
             for (var row : r.rows(sq)) {
                 String id = row.aux();
                 if (id == null) continue;

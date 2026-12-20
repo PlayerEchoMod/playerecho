@@ -42,7 +42,9 @@ public final class GlideCall {
                     && entryWindow(now-entered) && route!=null && route==currentRoute;
         }
     }
-    private static final String NEEDS_FLIGHT = "_________ 需要可用鞘翅、快捷栏烟花和飞行能力";
+    /** 打法动作：领袖吹号召来时由这名成员飞过来（ontology §5.1；资格是身上的鞘翅与烟花） */
+    public static final String ACTION = "glideRecall";
+    private static final String NEEDS_FLIGHT = " 需要可用鞘翅、快捷栏烟花和飞行能力";
 
     public interface RecallRoster {
         java.util.List<String> candidates(String army);
@@ -190,17 +192,17 @@ public final class GlideCall {
         if (refusal != null) return refusal;
         // 同军再次吹号只查询已受理的那一笔，包括仍在等待换物的任务。
         for (var call : LIVE.values()) if (call.army().equals(army))
-            return call.owner().equals(leader.getUUID()) ? "_________ 正在赶来" : "_________ 正在响应另一名领袖";
+            return call.owner().equals(leader.getUUID()) ? call.name() + " 正在赶来" : call.name() + " 正在响应另一名领袖";
         String busy = DeployBusy.problem(army);
         if (busy != null) return busy;
-        String reason = "本军没有在场的 _________，先在生成或模板中招募";
+        String reason = "本军没有在场、打法会响应召来的成员，先在生成或模板中招募";
         for (var name : roster.candidates(army)) {
             var unit = roster.actor(name);
             var actor = leader.level().getServer().getPlayerList().getPlayer(unit.id);
             if (actor == null || !actor.isAlive() || actor.isRemoved()) continue;
-            if (DeploymentReservations.reserved(name) || EquipmentEscrow.held(actor)) { reason = "_________ 已被其他投送占用"; continue; }
-            if (nearby(leader, unit) && actor.onGround()) { reason = "_________ 已在附近"; continue; }
-            if (!ready(unit, actor, InventoryInput.inventoryBusy(actor))) { reason = NEEDS_FLIGHT; continue; }
+            if (DeploymentReservations.reserved(name) || EquipmentEscrow.held(actor)) { reason = name + " 已被其他投送占用"; continue; }
+            if (nearby(leader, unit) && actor.onGround()) { reason = name + " 已在附近"; continue; }
+            if (!ready(unit, actor, InventoryInput.inventoryBusy(actor))) { reason = name + NEEDS_FLIGHT; continue; }
             return submit(leader, army, name, unit, actor);
         }
         return reason;
@@ -216,7 +218,7 @@ public final class GlideCall {
         batches().add(id, record(call, "waiting")); DeploymentReservations.invalidate();
         if (!WorldState.save()) { batches().remove(id); DeploymentReservations.invalidate(); return "保存失败，未开始召来"; }
         LIVE.put(unit.id, call);
-        return "已召来 _________，等待换物完成后出发";
+        return "已召来 " + name + "，等待换物完成后出发";
     }
 
     private static JsonObject record(Call call, String state) {
@@ -243,7 +245,7 @@ public final class GlideCall {
                 || !call.owner().equals(leader.getUUID()) || !call.order().equals(roster.order(call.army(), call.name()))
                 || !roster.candidates(call.army()).contains(call.name())) return "召回对象或命令已改变";
         traceOpening("begin",call,unit,actor);
-        if (!ready(unit, actor, false)) return NEEDS_FLIGHT;
+        if (!ready(unit, actor, false)) return call.name() + NEEDS_FLIGHT;
         Vec3 leaderAt = new Vec3(leader.getX(), leader.getY(), leader.getZ());
         boolean crossWorld = !WorldScope.same(actor, leader);
         boolean staged = actor.getTags().contains(StrikeJob.DEPLOY_TAG);
@@ -284,7 +286,7 @@ public final class GlideCall {
             ElytraNet.rebindPrepared(actor, (current, player, tick) -> matchesPreparedOpening(opening, current, player, tick));
         }
         traceOpening("opening-registered",launched,unit,actor);
-        return "已召来 _________，正在赶来";
+        return "已召来 " + call.name() + "，正在赶来";
     }
 
     private static boolean ready(BotUnit unit, ServerPlayer actor, boolean swapping) {
@@ -355,7 +357,7 @@ public final class GlideCall {
                     if (state.equals("complete")) unit.command.travelArrived();
                     else revoke(unit);
                 }
-                if (told != null && !"failed".equals(state)) roster.notify(told, state.equals("complete") ? "_________ 已到达" : "_________ 的召来已中止，保留原编队任务");
+                if (told != null && !"failed".equals(state)) roster.notify(told, state.equals("complete") ? call.name() + " 已到达" : call.name() + " 的召来已中止，保留原编队任务");
             }
         }
     }

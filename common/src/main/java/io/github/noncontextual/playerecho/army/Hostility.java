@@ -89,7 +89,7 @@ public final class Hostility {
         if (e instanceof Player) {
             if (ArmyBossFacts.current().hostilePlayer().test(a, e)) return Level.ENEMY;
             if (!a.enemyPlayers.isEmpty()) best = max(best, a.enemyPlayers.getOrDefault(e.getUUID(), Level.NEUTRAL));
-            if (army && LeaderArmy.anyHostile() && a.hostileTo(e))
+            if (army && ArmyHostility.anyHostile() && a.hostileTo(e))
                 return Level.ENEMY;
         } else if (army && !a.activeTargets.isEmpty()) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
@@ -141,7 +141,7 @@ public final class Hostility {
             }
             case ARMY -> {
                 if (key.equals(a.faction)) return;
-                if (to == Level.NEUTRAL) a.clearHostile(key); else a.declareHostile(key);
+                if (to == Level.NEUTRAL) a.hostility.clearHostile(key); else a.hostility.declareHostile(key);
             }
             case MOB -> {
                 if (to == Level.NEUTRAL) a.activeTargets.remove(key); else a.activeTargets.add(key);
@@ -234,7 +234,7 @@ public final class Hostility {
             ServerPlayer q = id != null ? is.server().getPlayerList().getPlayer(id) : BotProfiles.online(is.server(), key);
             if (id == null && q == null) return CommandResult.no("没有这名在线玩家：" + key);
             if (q != null) {
-                if (to != Level.NEUTRAL && targets.stream().anyMatch(army -> !army.canNameEnemy(is.server(), is.player(), q)))
+                if (to != Level.NEUTRAL && targets.stream().anyMatch(army -> !army.primaryPick.canNameEnemy(is.server(), is.player(), q)))
                     return CommandResult.no("不能将友方 " + q.getName().getString() + " 登记为敌人");
                 key = q.getStringUUID();
                 name = q.getName().getString();

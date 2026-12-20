@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.RosterFixtures;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.SquadOps;
@@ -19,18 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SquadPoolOnlyTest {
     @Test
     void poolOnlyGapsAreReportedAsPlainShortfall() {
-        SquadOps.Fill f = new SquadOps.Fill(FactionDefs.era("null", null));
-        f.gap[NullArmy.Rank.SOLDIER.ordinal()] = 2;
+        SquadOps.Fill f = new SquadOps.Fill("null");
+        f.gap[TroopFixture.SOLDIER.ordinal()] = 2;
         f.gapPerson.add("_slicee");
         assertTrue(f.gaps());
         assertFalse(RosterFixtures.nothing(f), "a gap is something to report");
-        assertEquals(List.of("缺 _slicee", "缺 士兵 2"), f.shortages());
+        assertEquals(List.of("缺 _slicee", "缺 " + TroopFixture.SOLDIER.label + " 2"), f.shortages());
         assertEquals(0, f.spawned, "pool-only fill never counts a spawn");
     }
 
     @Test
     void noGapNoNoise() {
-        SquadOps.Fill f = new SquadOps.Fill(FactionDefs.era("null", null));
+        SquadOps.Fill f = new SquadOps.Fill("null");
         assertFalse(f.gaps());
         assertTrue(RosterFixtures.nothing(f));
         assertEquals(List.of(), f.shortages());

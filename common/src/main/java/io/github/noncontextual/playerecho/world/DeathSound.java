@@ -21,13 +21,16 @@ public final class DeathSound {
     private static final String KEY = "deathSound";
     private static final float VOLUME = 1f, PITCH = 1f, MIN_VOLUME = 1f;
 
+    /** 没存过的世界（开发者面板「默认值为」也读这里） */
+    public static final boolean DEFAULT = true;
+
     public static void clearRuntime() {
-        enabled = true;
+        enabled = DEFAULT;
     }
-    private static boolean enabled = true;
+    private static boolean enabled = DEFAULT;
 
     public static synchronized void load(JsonObject root) {
-        enabled = !root.has(KEY) || root.get(KEY).getAsBoolean();
+        enabled = root.has(KEY) ? root.get(KEY).getAsBoolean() : DEFAULT;
     }
 
     public static synchronized void store(JsonObject root) {

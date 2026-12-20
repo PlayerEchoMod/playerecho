@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.control.StepAtom;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /** Uses real inventory clicks and a real splash; effects and consumption are observations. */
@@ -42,7 +41,6 @@ public final class SplashInvisibility implements Skill {
         this.listener = listener == null ? Listener.NONE : listener;
     }
     public String id() { return "splashInvisibility"; }
-    public Set<Purpose> purposes() { return Set.of(); }
     @Override public Need serves() { return Need.SUPPLY; }
     @Override
     public boolean feasible(SkillContext c) {
@@ -58,11 +56,7 @@ public final class SplashInvisibility implements Skill {
     }
     public boolean ready(SkillContext c) { return feasible(c); }
     @Override public boolean maintains(SkillContext c) { return feasible(c); }
-    public double suitability(SkillContext c) { return 1; }
-    public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
-    public boolean countsForNear() { return false; }
     public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
-    public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
     public boolean active(long tick) { return phase > IDLE && phase < WAIT && tick - lastTick <= 1; }
     /** 上一次挡住补药的子条件（null = 没被挡）；GameTest 与诊断读 */
     public String blockedBy() { return blockedBy; }

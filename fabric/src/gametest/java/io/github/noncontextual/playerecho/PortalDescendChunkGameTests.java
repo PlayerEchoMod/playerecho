@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.unit.PortalFollow;
 import io.github.noncontextual.playerecho.brain.core.DescendView;
 import io.github.noncontextual.playerecho.brain.mech.DescendProbe;
+import io.github.noncontextual.playerecho.brain.mech.PearlLanding;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -49,7 +50,7 @@ public class PortalDescendChunkGameTests {
             call(DescendProbe.class, "solid", new Class<?>[]{ServerLevel.class, BlockPos.class}, w, BlockPos.containing(far));
             if (w.getChunkSource().hasChunk(cx, cz)) loaded.append(" DescendProbe.solid");
             call(DescendProbe.class, "crossesPortal", new Class<?>[]{ServerLevel.class, Vec3.class, Vec3.class}, w, far, far.add(1, 0, 1));
-            if (w.getChunkSource().hasChunk(cx, cz)) loaded.append(" DescendProbe.crossesPortal");
+            if (w.getChunkSource().hasChunk(cx, cz)) loaded.append(" PearlLanding.crossesPortal");
         } finally {
             p.setPos(home.x, home.y, home.z);
         }

@@ -61,6 +61,7 @@ fabricApi {
     }
 }
 sourceSets.gametest.java.srcDir project(':common').file('src/testFixtures/java')
+sourceSets.gametest.resources.srcDir project(':common').file('src/testFixtures/resources')
 loom.runs.gameTest.runDir = '../build/run/gameTest'
 // Opt-in rendered acceptance; never part of the ordinary server/JUnit build.
 if (project.hasProperty('clientVisual')) {
@@ -120,7 +121,7 @@ loom.runs.gameTest.vmArg "-Dplayerecho.debugFull=${project.findProperty('debugFu
 loom.runs.gameTest.vmArg "-Dplayerecho.mtGuard=true"
 // 跟随寻路 N3 / N4 的 A/B 与逐兵追查（docs/design/nav_backoff.md）：-PnavReuse=false / -PnavClimbSlots=false / -PnavTrace=<文件>
 ['shieldRoom', 'flyFirst', 'leaderAway', 'followPlayerAsLeader', 'diveCut', 'stealthAutoReveal', 'navNoLastHop', 'navReuse', 'navClimbSlots', 'navClimbSlotsN', 'navClimbSlotShare', 'navTrace', 'followSettled', 'navWalkRejoin', 'navWaterSurface', 'navKeepAllyBlocks', 'navWaiterLane', 'snapVerify', 'snapInvCache', 'snapIdleSort', 'snapMateNear', 'snapSpearLane', 'snapXhairOnce', 'snapThreatTeams', 'groundFirst', 'swim', 'dbgCheap', 'inputLean', 'brainLean', 'bodyLean', 'swordEdge'].each { k -> if (project.hasProperty(k)) loom.runs.gameTest.vmArg "-Dplayerecho.${k}=${project.property(k)}" }
-// 听觉总开关（docs/design/hearing_off.md，作者 11-12 默认关）：-Phearing=true 整轮打开；要听的用例自己设 HearingSwitch.override
+// 听觉总开关（docs/design/hearing_off.md；11-12 默认关，12-16 起默认开）：-Phearing=false 整轮关掉；测开 / 关本身的用例自己设 HearingSwitch.override
 if (project.hasProperty('hearing')) loom.runs.gameTest.vmArg "-Dplayerecho.hearing=${project.hearing}"
 if (project.hasProperty('needGate')) loom.runs.gameTest.vmArg "-Dplayerecho.needGate=${project.needGate}"
 // M0 探针（brain_v3_target §5 M0 ②）：-PholderProbe=true 时每兵每决策 tick 记身体资源的持有技能与当前需要，每 6000 tick / 关服打 [holder-probe] 汇总（只记日志，默认关，生产不开）
@@ -139,6 +140,7 @@ if (project.hasProperty('perfBaseline')) loom.runs.gameTest.vmArg "-Dfakesoldier
 if (project.hasProperty('stateProf')) loom.runs.gameTest.vmArg "-Dplayerecho.stateProf=${project.stateProf}"
 if (project.hasProperty('mixinExport')) loom.runs.gameTest.vmArg "-Dmixin.debug.export=true"
 // 换种子查波动：-PgtSalt=<n> 让 reset 的测试种子与按测试名定的种子都加盐（不设 = 原种子）
+if (project.hasProperty('gtLevel')) loom.runs.gameTest.vmArg "-Dfakesoldiers.duelLevel=${project.gtLevel}"
 if (project.hasProperty('gtSalt')) loom.runs.gameTest.vmArg "-Dfakesoldiers.seedSalt=${project.gtSalt}"
 // 确定性（docs/design/determinism.md）：-Pdigest=<文件> 每兵每决策一行摘要（tools/replay/diverge.py 比较）；-PhashSalt=<n> 每个测试开局在服务端线程上
 // 先取 n 次身份哈希（同一构建里模拟「无关改动」）；-PgtJvm='<JVM 参数…>' 原样加给测试服，如 '-XX:+UnlockExperimentalVMOptions -XX:hashCode=2'

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -49,7 +51,7 @@ public class HeadroomJumpGameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String target = tunnel ? "GtHeadT" : "GtHeadO";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] spawned = {false}, air = {false}, bonked = {false};
         long[] start = {-1};

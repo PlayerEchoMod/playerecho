@@ -83,8 +83,8 @@ public final class GateNetwork {
         io.github.noncontextual.playerecho.brain.core.ModLog.LOG.info("[gate] {} {} {} -> {} ({} 格)", e.getName().getString(), how,
                 pos.toShortString(), BlockPos.containing(to).toShortString(), Math.round(to.distanceTo(e.position())));
         EXITED.computeIfAbsent(out.job, k -> new HashMap<>()).computeIfAbsent(out.gate, k -> new ArrayDeque<>()).addLast(now);
-        GateBatches.used(in.job, now);
-        GateBatches.used(out.job, now);
+        GateBatches.used(in.job, now, who);
+        GateBatches.used(out.job, now, who);
         BlockPos entry = pos.immutable();
         var cells = in.job.portalCellsOf(in.gate);
         return new Decision(true, out.job.exitTransition(out.gate, e, arrived -> {
@@ -142,6 +142,27 @@ public final class GateNetwork {
         return new GateExitChoice.Exit(id, new io.github.noncontextual.playerecho.brain.core.Vec3(p.x, p.y, p.z), queue(x, now), 0);
     }
 
+    /** 一个世界里此刻能进、能出的网络门：每 tick 查一次方块，这一 tick 里问的兵共用 */
+    private record Open(int tick, List<Ref> entries, List<Ref> exits) {}
+
+    private static final Map<ServerLevel, Open> OPEN = new java.util.WeakHashMap<>();
+
+    private static Open open(ServerLevel world, int now) {
+        Open known = OPEN.get(world);
+        if (known != null && known.tick == now) return known;
+        Open fresh = new Open(now, new ArrayList<>(), new ArrayList<>());
+        for (GateBatches.Batch b : GateBatches.all()) {
+            StrikeJob j = b.job;
+            if (!j.network || j.finished || j.closingDown.closing || !io.github.noncontextual.playerecho.brain.mt.WorldScope.is(j.world, world.dimension())) continue;
+            for (int i = 0; i < j.gateCount(); i++) {
+                if (j.intact(i)) fresh.entries.add(new Ref(j, i));
+                if (j.exitUsable(i) && loaded(j, i)) fresh.exits.add(new Ref(j, i));
+            }
+        }
+        OPEN.put(world, fresh);
+        return fresh;
+    }
+
     /**
      * §12.1 #3：有门技能的兵（GateAccess.plans）够得着的入口门（全服任意军队的网络门），最近 ENTRIES 扇；预估出口 = 同维度里离 goal 最近（含高差惩罚、先剔过高浮空门）的另一扇。
      * 只在选路节拍上调（TravelIntent.decide），不按 tick
@@ -150,15 +171,9 @@ public final class GateNetwork {
         if (goal == null || !GateAccess.plans(entrant.apply(p))) return List.of();
         int now = p.level().getServer().getTickCount();
         GOALS.put(p.getUUID(), new Aim(new Vec3(goal.x(), goal.y(), goal.z()), now));
-        List<Ref> entries = new ArrayList<>(), exits = new ArrayList<>();
-        for (GateBatches.Batch b : GateBatches.all()) {
-            StrikeJob j = b.job;
-            if (!j.network || j.finished || j.closing || !io.github.noncontextual.playerecho.brain.mt.WorldScope.same(p, j.world)) continue;
-            for (int i = 0; i < j.gateCount(); i++) {
-                if (j.intact(i) && j.exitPos(i).distanceTo(p.position()) <= ENTRY_RANGE) entries.add(new Ref(j, i));
-                if (j.exitUsable(i) && loaded(j, i)) exits.add(new Ref(j, i));
-            }
-        }
+        Open open = open(p.level(), now);
+        List<Ref> entries = new ArrayList<>(), exits = open.exits;
+        for (Ref x : open.entries) if (x.job.exitPos(x.gate).distanceTo(p.position()) <= ENTRY_RANGE) entries.add(x);
         if (entries.isEmpty() || exits.isEmpty()) return List.of();
         entries.sort(java.util.Comparator.comparingDouble(x -> x.job.exitPos(x.gate).distanceToSqr(p.position())));
         List<GateExitChoice.Exit> ranked = new ArrayList<>(exits.size());
@@ -205,7 +220,7 @@ public final class GateNetwork {
     private static List<Ref> network(Ref in) {
         List<Ref> out = new ArrayList<>();
         for (GateBatches.Batch b : GateBatches.all()) {
-            if (!b.job.network || b.job.finished || b.job.closing) continue;
+            if (!b.job.network || b.job.finished || b.job.closingDown.closing) continue;
             for (int i = 0; i < b.job.gateCount(); i++)
                 if (!(b.job == in.job && i == in.gate) && b.job.exitUsable(i) && loaded(b.job, i)) out.add(new Ref(b.job, i));
         }
@@ -275,6 +290,7 @@ public final class GateNetwork {
     public static void clear() {
         GOALS.clear();
         EXITED.clear();
+        OPEN.clear();
         NOTICED.clear();
     }
 

@@ -2,8 +2,8 @@ package io.github.noncontextual.playerecho.boss;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
-import io.github.noncontextual.playerecho.army.RoleSkills;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
+import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.weapons.MobOrbital;
 import io.github.noncontextual.playerecho.weapons.MobOrbitalConfig;
@@ -22,25 +22,19 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 特殊角色「_________」（Spoke / NULL 军团下属）在场时自己放的技能（special_role_autoskills_1210）：
- * 凋零轨道炮（按战局距离与目标高度选模板）与怪物轨道炮（复用 MobOrbital 的投放）。
- * /pecho summon 召出的 Boss 军照旧只放凋零炮、不看开关；玩家军看首领面板「特殊角色自动技能」的开关（LeaderArmy.roleSkills，缺省全关），
- * 且只在 _________ 此刻在场、存活、属于本军时由它自己放
+ * 打法动作 underscoreCannon 安排时机的两项成员能力（ontology §5.1，special_role_autoskills_1210）：凋零轨道炮（按战局距离与目标高度选模板）
+ * 与生物轨道炮（复用 MobOrbital 的投放，放一次扣一根竿）。资格 = 这支军队的信物开着这项能力 + 军队授权了这名成员（LeaderArmy.grants，
+ * 召唤模板的授权见 FactionTemplate.memberGrants）；只在成员此刻在场、存活、属于本军时由它自己放
  */
 public final class UnderscoreCannon {
     private UnderscoreCannon() {}
 
+    /** 打法动作 id（只决定时机，不给资格） */
+    static final String ACTION = "underscoreCannon";
     static final int CHECK_EVERY = 20;
-    /** Boss 军（/pecho summon）的首发静默：同玩家军 2.5 分钟（special_role_autoskills_1210.md） */
+    /** 首发静默：2.5 分钟（special_role_autoskills_1210.md、gate_network_1210 §11.1 同口径） */
     static final int QUIET_TICKS = 3000;
-    /** 玩家军开关打开后的首波凋零炮静默：2.5 分钟（gate_network_1210 §11.1 同口径） */
-    static final int PLAYER_QUIET_TICKS = 3000;
-    /** 释放完六波后开始计算全军共享冷却：3 分钟 = 3600 tick */
-    static final int COOLDOWN_TICKS = 3600;
-    static final double MIN_RANGE = 12.0, MAX_RANGE = 96.0;
-    /** 怪物轨道炮：射程与冷却同 Boss 的 mobOrbital 手法（BossSummons.fireHandRecipe） */
-    static final double MOB_MIN = 10, MOB_MAX = 96;
-    static final int MOB_COOLDOWN = 600;
+    static final Abilities.Ability WITHER = Abilities.byId(Abilities.WITHER_CANNON), MOBS = Abilities.byId(Abilities.MOB_ORBITAL);
 
     private static final Map<UUID, Integer> NEXT_AT = new HashMap<>(), MOB_NEXT_AT = new HashMap<>();
 
@@ -49,68 +43,67 @@ public final class UnderscoreCannon {
         MOB_NEXT_AT.clear();
     }
 
-    static boolean isUnderscore(BotUnit u) {
-        return u != null && u.spec != null && u.spec.actions().contains("underscoreCannon");
+    static boolean timed(BotUnit u) {
+        return u != null && u.spec != null && u.spec.actions().contains(ACTION);
     }
 
-    /**
-     * 这项技能此刻该不该由 _________ 自己放：present = 在场、存活、属于这支军队且不在待命 / 只自卫；
-     * Boss 军（/pecho summon）只放凋零炮、不看开关；玩家军看开关 on
-     */
-    static boolean fires(boolean present, boolean bossArmy, Set<String> on, String skill) {
-        if (!present) return false;
-        if (bossArmy) return RoleSkills.WITHER.equals(skill);
-        return on.contains(skill);
+    /** 这项能力此刻该不该由这名成员自己放：present = 在场、存活、属于这支军队且不在待命 / 只自卫；资格看信物与授权 */
+    static boolean fires(boolean present, Abilities.Token token, Set<String> grants, String bot, String ability) {
+        return present && Abilities.memberAllows(token, grants, bot, ability);
     }
 
     public static void tick(MinecraftServer server) {
         int now = server.getTickCount();
         if (now % CHECK_EVERY != 0) return;
         for (BotUnit u : NullArmy.units().values()) {
-            if (!isUnderscore(u) || u.standalone()) continue;
+            if (!timed(u) || u.standalone()) continue;
             LeaderArmy army = LeaderArmy.ofUnit(u);
             if (army == null) continue;
             ServerPlayer self = server.getPlayerList().getPlayer(u.id);
-            boolean present = self != null && self.isAlive() && !u.command.held() && !u.combatDefendOnly();
-            boolean boss = BossSummons.isBossArmy(army.faction);
-            boolean wither = fires(present, boss, army.roleSkills, RoleSkills.WITHER), mobs = fires(present, boss, army.roleSkills, RoleSkills.MOBS);
-            // 开关关着时忘掉静默起点：再打开从头等 2.5 分钟
+            boolean present = self != null && self.isAlive() && !u.command.held() && !u.combatScope.combatDefendOnly();
+            Set<String> bossGrants = BossSummons.memberGrants(army.faction), grants = bossGrants == null ? army.grants : bossGrants;
+            boolean boss = bossGrants != null;
+            Abilities.Token token = army.token();
+            boolean wither = fires(present, token, grants, u.spec.bot(), WITHER.id()), mobs = fires(present, token, grants, u.spec.bot(), MOBS.id());
+            // 授权关着时忘掉静默起点：再打开从头等 2.5 分钟（召唤的军队授权不变，不清）
             if (!wither && !boss) NEXT_AT.remove(u.id);
             if (!mobs) MOB_NEXT_AT.remove(u.id);
             if (!wither && !mobs) continue;
             LivingEntity target = u.target;
             if (target == null || !target.isAlive() || !io.github.noncontextual.playerecho.brain.mt.WorldScope.same(target, self)) continue;
             double dist = self.distanceTo(target);
-            if (wither) wither(u, self, army.faction, target, dist, now, boss ? QUIET_TICKS : PLAYER_QUIET_TICKS);
-            if (mobs) mobs(u, self, target, dist, now);
+            if (wither) wither(u, self, army.faction, target, dist, now);
+            if (mobs) mobs(u, self, army.faction, target, dist, now);
         }
     }
 
-    private static void wither(BotUnit u, ServerPlayer self, String faction, LivingEntity target, double dist, int now, int quiet) {
-        int readyAt = NEXT_AT.computeIfAbsent(u.id, id -> now + quiet);
+    private static void wither(BotUnit u, ServerPlayer self, String faction, LivingEntity target, double dist, int now) {
+        int readyAt = NEXT_AT.computeIfAbsent(u.id, id -> now + QUIET_TICKS);
         if (now < readyAt || WitherCannon.salvoActive(u.id) || WitherCannon.factionCooling(faction, now)) return;
-        if (dist < MIN_RANGE || dist > MAX_RANGE) return;
+        var wither = Abilities.tuned(faction, WITHER.id());
+        if (dist < wither.minRange() || dist > wither.maxRange()) return;
         WitherCannonPattern.Template tpl = AutoSkills.pickTacticalTemplate(dist, target.getY() - self.getY(), target.isFallFlying());
         UUID trackPlayer = target instanceof ServerPlayer sp ? sp.getUUID() : null;
-        WitherCannon.launchTemplate(self.level(), self, target.blockPosition(), tpl, trackPlayer, faction, COOLDOWN_TICKS);
-        ModLog.LOG.info("[cannon] _________ launched {} at {} (dist={}, faction={})", tpl.id(), target.getName().getString(), Math.round(dist), faction);
+        WitherCannon.launchTemplate(self.level(), self, target.blockPosition(), tpl, trackPlayer, faction, wither.cooldown());
+        ModLog.LOG.info("[cannon] {} launched {} at {} (dist={}, faction={})", self.getName().getString(), tpl.id(), target.getName().getString(), Math.round(dist), faction);
     }
 
-    /** 怪物轨道炮：身上有设置过的 Mob Orbital 竿按竿的载荷，没有按 Boss 的缺省载荷（监守者 ×4）；目标头顶 SkyDrop.HEIGHT 格投放 */
-    private static void mobs(BotUnit u, ServerPlayer self, LivingEntity target, double dist, int now) {
+    /** 生物轨道炮：身上设置过的竿按竿的载荷投到目标头顶 SkyDrop.HEIGHT 格，成功后扣一根（同真人 MobOrbital.use）；没有竿不放 */
+    private static void mobs(BotUnit u, ServerPlayer self, String faction, LivingEntity target, double dist, int now) {
         int readyAt = MOB_NEXT_AT.computeIfAbsent(u.id, id -> now + QUIET_TICKS);
-        if (now < readyAt || dist < MOB_MIN || dist > MOB_MAX) return;
+        var mobs = Abilities.tuned(faction, MOBS.id());
+        if (now < readyAt || dist < mobs.minRange() || dist > mobs.maxRange()) return;
         if (target.level().getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) return;
-        MobOrbitalConfig cfg = null;
         var inv = self.getInventory();
-        for (int i = 0; i < inv.getContainerSize() && cfg == null; i++)
-            if (MobOrbital.isRod(inv.getItem(i)) && !MobOrbital.config(inv.getItem(i)).empty()) cfg = MobOrbital.config(inv.getItem(i));
-        if (cfg == null) return;
+        int slot = MobOrbital.loadedRod(inv.getNonEquipmentItems());
+        if (slot < 0) return;
+        MobOrbitalConfig cfg = MobOrbital.config(inv.getItem(slot));
         BlockPos base = target.blockPosition().above();
         Vec3 origin = new Vec3(base.getX() + 0.5, Math.min(base.getY() + SkyDrop.HEIGHT, target.level().getMaxY() - 2), base.getZ() + 0.5);
         String team = self.getTeam() == null ? null : self.getTeam().getName();
         if (MobOrbital.drop(self.level(), origin, cfg, team) <= 0) return;
-        MOB_NEXT_AT.put(u.id, now + MOB_COOLDOWN);
-        ModLog.LOG.info("[mob orbital] _________ -> {} (dist={})", target.getName().getString(), Math.round(dist));
+        inv.getItem(slot).shrink(1);
+        MOB_NEXT_AT.put(u.id, now + mobs.cooldown());
+        ModLog.LOG.info("[mob orbital] {} -> {} (dist={})", self.getName().getString(), target.getName().getString(), Math.round(dist));
     }
 }

@@ -4,6 +4,8 @@ import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SettingCommands;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -99,19 +101,17 @@ public final class StrikeMainPage extends StrikePanel {
                 if (tntNo != null) { LeaderNotify.actionBar(viewer, unavailable(tntNo)); return false; }
                 return mainAction(holder(armies, Control.TNT), "tnt", TntBombard.running(viewer) ? "stop" : "fire");
             }
-            case MOVE_FOLLOW -> {
-                StrikeOrderPage.openFollowShortcut(viewer, army);
+            case MOVE_AREA, MOVE_FOLLOW -> {
+                StrikeOrderPage.openMove(viewer, army, c == Control.MOVE_AREA ? StanceFlow.Page.AREA : StanceFlow.Page.FOLLOW);
                 return true;
             }
-            case MOVE_STAND, MOVE_HOLD, MOVE_PATROL, MOVE_FREE -> {
-                String id = movementId(c);
-                StrikeOrderPage.openShortcut(viewer, StanceFlow.Top.MOVE, id, LeaderOrderSpec.get().order(id).label());
+            case MOVE_PATROL -> {
+                StrikeOrderPage.openShortcut(viewer, StanceFlow.Top.MOVE, "patrol", LeaderOrderSpec.get().label("patrol"));
                 return true;
             }
-            case STANCE, MOVE, POSTURE, PRESET, INSTANT -> {
+            case STANCE, POSTURE, PRESET, INSTANT -> {
                 StrikeOrderPage.openTop(viewer, switch (c) {
                     case STANCE -> StanceFlow.Top.STANCE;
-                    case MOVE -> StanceFlow.Top.MOVE;
                     case POSTURE -> StanceFlow.Top.POSTURE;
                     case PRESET -> StanceFlow.Top.PRESET;
                     default -> StanceFlow.Top.INSTANT;
@@ -129,7 +129,7 @@ public final class StrikeMainPage extends StrikePanel {
             }
             case ENGAGE -> { ActiveTargets.open(viewer, 0); return true; }
             case BLOCKS -> {
-                openBlockPreference(viewer);
+                BlockPreferencePage.openBlockPreference(viewer);
                 return true;
             }
             case ARMY_TERRAIN -> { TerrainPanel.open(viewer); return true; }
@@ -204,7 +204,7 @@ public final class StrikeMainPage extends StrikePanel {
             if (FactionDefs.personalArmy(army.faction)) StrikeCards.describeCards(viewer, stage, s);
             Roster roster = FactionDefs.personalArmy(army.faction) ? null : Roster.of(army, viewer);
             List<Component> ranks = new ArrayList<>();
-            if (roster != null) for (var rank : roster.ranks()) ranks.add(countStat(rank.label, s.count(rank)));
+            if (roster != null) for (var rank : roster.kinds()) ranks.add(countStat(rank.label(), s.count(rank.bot())));
             if (!ranks.isEmpty()) stage.kv(PanelLore.row(ranks.toArray(Component[]::new)));
             if (roster != null) {
                 List<String> selected = s.positions.stream().filter(p -> p.count() > 0 && p.aux() != null)
@@ -258,10 +258,10 @@ public final class StrikeMainPage extends StrikePanel {
                 .intro("最后一枚散装图腾触发后自动回待命区补满")
                 .kv("已开启", recallTeams + " 队", Tone.count(recallTeams)).kv("适用", "NULL（不含 Wraith、_slicee）", Tone.VALUE));
         for (Control control : MOVEMENT_CONTROLS) {
-            String id = movementId(control);
-            var command = spec.order(id);
-            put(control, cell(icon(command.icon()), "移动命令：" + command.label(), ChatFormatting.AQUA)
-                    .intro("设置编队的常驻移动指令，直到修改为止"));
+            boolean area = control == Control.MOVE_AREA;
+            var command = spec.order(area ? "hold" : movementId(control));
+            put(control, cell(icon(command.icon()), "移动命令：" + (area ? "区域" : command.label()), ChatFormatting.AQUA)
+                    .intro(area ? "让编队守在一个地点；半径 0 = 站住不动，半径大 = 在圈里走动" : "设置编队的常驻移动指令，直到修改为止"));
         }
         int squads = 0, pooled = 0;
         SquadTemplates.Roster r = SquadOps.roster(army);
@@ -269,7 +269,7 @@ public final class StrikeMainPage extends StrikePanel {
 
         PanelCell status = cell(Items.WRITABLE_BOOK, armyName(army), ChatFormatting.GREEN)
                 .intro("查看当前军队状态；右键设置[本队特殊角色]存在时，自动释放的技能")
-                .kv("特殊角色自动技能", army.roleSkills.isEmpty() ? "全关" : "开 " + army.roleSkills.size() + " 项", Tone.of(!army.roleSkills.isEmpty()));
+                .kv("特殊角色自动技能", army.grants.isEmpty() ? "全关" : "开 " + army.grants.size() + " 项", Tone.of(!army.grants.isEmpty()));
         if (MsptGuard.throttled()) status.kv("生成", "已限流", Tone.VALUE);
         put(Control.STATUS, status.shiftLeft("各编队状态"));
         put(Control.SQUADS, cell(Items.CHEST, "编队", ChatFormatting.AQUA)
@@ -278,14 +278,14 @@ public final class StrikeMainPage extends StrikePanel {
                 .intro("配置自动攻击的生物、敌对队伍与玩家").kv("攻击生物", army.activeTargets.size() + " 种", Tone.count(army.activeTargets.size()))
                 .kv("敌人表", Hostility.summary(viewer), Tone.VALUE));
         displayedBlock = army.blockPreference;
-        put(Control.BLOCKS, cell(blockItem(displayedBlock), "搭路方块", ChatFormatting.AQUA)
+        put(Control.BLOCKS, cell(BlockPreferencePage.blockItem(displayedBlock), "搭路方块", ChatFormatting.AQUA)
                 .intro("设置 Bot 搭路与垫高优先使用的方块").kv("当前", displayedBlock.label, Tone.VALUE).kv("将军默认", "黑曜石", Tone.VALUE)
                 .kv("单独设置", army.squadBlocks.size() + " 队", Tone.count(army.squadBlocks.size())));
         var terrainTeams = new java.util.HashSet<>(army.squadTerrain.keySet());
         terrainTeams.addAll(army.squadDig.keySet()); terrainTeams.addAll(army.squadPlace.keySet());
         terrainTeams.removeIf(n -> !Squad.exists(army.faction, n));
         put(Control.ARMY_TERRAIN, cell(Items.IRON_PICKAXE, "地形破坏", ChatFormatting.AQUA)
-                .intro("控制挖掘、搭路与垫高等地形交互权限").kv("军队默认", LeaderDispatcher.terrainLabel(army.terrain), Tone.VALUE)
+                .intro("控制挖掘、搭路与垫高等地形交互权限").kv("军队默认", SettingCommands.terrainLabel(army.terrain), Tone.VALUE)
                 .kv("单独设置", terrainTeams.size() + " 队", Tone.count(terrainTeams.size())));
 
         String cur = currentStance(server, army);
@@ -295,7 +295,7 @@ public final class StrikeMainPage extends StrikePanel {
         for (Squad sq : army.squads) {
             if (SquadOps.empty(army, r, sq.no)) continue;
             for (int i = 0; i < spec.stances.size(); i++) if (spec.stances.get(i).id().equals(sq.state.stance())) modes[i]++;
-            if (!army.primary(sq.no).isEmpty()) primary++;
+            if (!army.primaryPick.primary(sq.no).isEmpty()) primary++;
         }
         PanelCell stance = cell(icon(o == null ? "minecraft:stone_sword" : o.icon()), "交战姿态", ChatFormatting.AQUA)
                 .intro("设置编队的默认交战积极度与首要目标").kv("当前", o == null ? "不一致" : o.label(), Tone.VALUE);
@@ -337,6 +337,15 @@ public final class StrikeMainPage extends StrikePanel {
                 }
             }
         }
+        for (LeaderArmy army : all) {
+            var model = io.github.noncontextual.playerecho.boss.GateSkillRunner.model(army.faction);
+            if (model == null || !model.finite() || model.rowIds().isEmpty()) continue;
+            PanelCell rows = cell(Items.PAPER, (all.size() > 1 ? army.label() + " " : "") + PanelLore.tr("army.rows").getString(), ChatFormatting.AQUA);
+            for (String line : PanelLore.tr("army.rows.about").getString().split("\n")) rows.intro(line);
+            for (String row : model.rowIds())
+                rows.kv(Component.literal(row), PanelLore.tr("army.remaining", model.remaining(row), model.total(row)), Tone.count((int) model.remaining(row)));
+            cards.add(LeaderChoices.Choice.info(rows.build()));
+        }
         if (cards.isEmpty()) cards.add(LeaderChoices.Choice.info(cell(Items.PAPER, "还没有编队或成员", ChatFormatting.GRAY).build()));
         var refresh = new LeaderChoices.Choice(cell(Items.COMPASS, "刷新", ChatFormatting.YELLOW).left("读取当前状态").build(),
 
@@ -377,7 +386,7 @@ public final class StrikeMainPage extends StrikePanel {
 
     private String[] deployArgs(LeaderArmy army) {
         if (FactionDefs.deployFromTokenPanel(army.faction)) return new String[]{DEPLOY_ACTION};
-        return new String[]{DEPLOY_ACTION, LeaderDispatcher.squadsToken(army.faction, DeployShortcut.read(viewer, army).selection())};
+        return new String[]{DEPLOY_ACTION, SquadSelectors.squadsToken(army.faction, DeployShortcut.read(viewer, army).selection())};
     }
 
     /** 主面板「生成」左键做不了的原因（悬停第一行与动作栏同一句）；能生成为 null */
@@ -389,9 +398,9 @@ public final class StrikeMainPage extends StrikePanel {
     private String deployProblem(LeaderArmy a) {
         if (FactionDefs.deployFromTokenPanel(a.faction)) return unavailable(StealthDeployment.startProblem(viewer, a.faction));
         StrikeSettings s = NullStrike.settings(viewer, a);
-        if (StrikeSettings.transportFeature(s.transport).refusal(a.era()) == null && DeployRepeat.itemTransport(a, s.transport))
+        if (a.token().refusal(StrikeSettings.transportAbility(s.transport)) == null && DeployRepeat.itemTransport(a, s.transport))
             return unavailable(DeployRepeat.problem(viewer, a, s.transport));
-        String no = StrikeDeploymentPage.itemDeployHint(s.transport, a.era());
+        String no = StrikeDeploymentPage.itemDeployHint(s.transport, a.token());
         if (no == null) no = DeployShortcut.problem(viewer, a);
         if (no == null) no = deployBlock(a);
         return unavailable(no);
@@ -415,7 +424,7 @@ public final class StrikeMainPage extends StrikePanel {
     static String currentStance(MinecraftServer server, LeaderArmy army) {
         List<Squad> use = new ArrayList<>();
         for (Squad sq : army.squads) if (!army.membersOf(server, sq.no).isEmpty()) use.add(sq);
-        if (use.isEmpty()) for (int n : LeaderDispatcher.squadSet(army.faction, LeaderDispatcher.ALL_SQUADS)) use.add(army.squads[n]);
+        if (use.isEmpty()) for (int n : SquadSelectors.squadSet(army.faction, SquadSelectors.ALL_SQUADS)) use.add(army.squads[n]);
         String st = use.get(0).state.stance();
         for (Squad sq : use) if (!sq.state.stance().equals(st)) return null;
         return st;

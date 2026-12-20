@@ -24,7 +24,7 @@ final class SnapChange {
     private record Group(String name, Function<Snapshot, Object> of, Set<String> only) {}
 
     private static final Set<String> PROBE_ITEMS = Set.of("mace", "maceBreach", "axe", "sword", "spear", "wind", "firework", "pearl", "elytraHotbar",
-            "chestHotbar", "emptySlot", "elytraInv", "spearInv", "maceBreachInv", "foodInv", "wearingElytra", "elytraUsable", "windBurst", "density", "breach",
+            "chestHotbar", "emptySlot", "elytraInv", "spearInv", "lungeInv", "maceBreachInv", "foodInv", "wearingElytra", "elytraUsable", "windBurst", "density", "breach",
             "lunge", "winds", "fireworks", "pearls", "rocketStock", "fireworkFlight", "fireworkLow", "fireworkLowFlight", "spearReach", "spearMinReach", "heldReach", "fed", "backpackFlex", "inventoryBusy");
     private static final Set<String> PROBE_COLUMN = Set.of("protection", "headroom", "groundY", "column");
     private static final Set<String> IDLE_NO_MATES = Set.of("on", "lookOnly", "spot", "radius", "hotbarUsed", "emptySlot", "hitBy", "hitByLeader", "enemyNear",

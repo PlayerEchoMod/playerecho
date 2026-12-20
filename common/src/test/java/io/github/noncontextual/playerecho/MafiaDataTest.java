@@ -1,32 +1,29 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.EquipmentFixtures;
 import io.github.noncontextual.playerecho.boss.BossSummons;
-import io.github.noncontextual.playerecho.army.NullArmy;
-import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.brain.assign.UnitDraw;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
-import io.github.noncontextual.playerecho.kits.KitEras;
-import io.github.noncontextual.playerecho.kits.KitFill;
+import io.github.noncontextual.playerecho.kits.KitFiles;
 import io.github.noncontextual.playerecho.kits.Kits;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class MafiaDataTest {
-    private static final String LEADER = "mafia:Ashswagg";
+    private static final String LEADER = "person:Ashswagg.mafia_leader";
     private static final List<String> POOL_ORDER = List.of("copper", "iron", "gold", "diamond", "untrimmed");
     private static final List<String> TIERS = List.of("untrimmed", "copper", "iron", "gold", "diamond");
     private static final Set<String> ARMOUR = Set.of("netherite_helmet", "netherite_chestplate", "netherite_leggings", "netherite_boots");
@@ -35,35 +32,34 @@ class MafiaDataTest {
 
     @Test
     void rosterAndBossUseTheAshswaggEra() {
-        FactionDefs.Era era = FactionDefs.leaderKitOwner(LEADER);
+        FactionDefs.Leader era = FactionDefs.leaderKitOwner(LEADER);
         assertNotNull(era);
         assertEquals("mafia", era.faction());
         assertEquals("ashswagg", era.id());
         assertEquals(List.of(LEADER), era.leaderKits());
-        assertEquals(POOL_ORDER, Arrays.stream(NullArmy.Rank.roster(era.faction())).map(r -> r.key).toList());
-        assertEquals(TIERS, List.copyOf(era.roster().keySet()));
+        assertEquals(POOL_ORDER, Arrays.stream(TroopFixture.roster(era.faction())).map(r -> r.key).toList());
+        assertEquals(TIERS, List.copyOf(io.github.noncontextual.playerecho.army.TroopFixture.rosterOf(era).keySet()));
         for (int i = 0; i < POOL_ORDER.size(); i++) {
             String tier = POOL_ORDER.get(i);
-            assertEquals("mafia:" + tier, era.roster().get(tier));
-            var rank = NullArmy.Rank.byKey(era.faction(), tier);
-            assertEquals(28 + i, Squad.pool(rank), tier);
+            assertEquals("troop:mafia_" + tier + ".ashswagg", io.github.noncontextual.playerecho.army.TroopFixture.rosterOf(era).get(tier));
+            var rank = TroopFixture.byKey(era.faction(), tier);
+            assertEquals(28 + i, TroopFixture.pool(rank), tier);
         }
-        assertEquals("无纹饰", NullArmy.Rank.byKey(era.faction(), "untrimmed").label);
+        assertEquals("黑手党 无纹饰", TroopFixture.byKey(era.faction(), "untrimmed").label);
 
         BossSummons.Spec boss = BossSummons.spec("ashswagg");
         assertNotNull(boss);
-        assertFalse(boss.solo());
         assertFalse(boss.spawnLeader());
         assertEquals(era.faction(), boss.army());
-        assertEquals(era.id(), boss.era());
+        assertEquals(era.id(), boss.preset());
         assertEquals(FactionDefs.DeployMode.STEALTH, FactionDefs.deployMode(era.faction()));
         assertEquals(FactionDefs.DeployMode.STEALTH, FactionDefs.deployMode("law"));
         assertEquals(FactionDefs.DeployMode.PORTAL, FactionDefs.deployMode("null"));
-        assertFalse(era.has(FactionDefs.Feature.NETHER_GATE));
-        assertTrue(era.has(FactionDefs.Feature.HORN));
+        assertFalse(io.github.noncontextual.playerecho.kits.Abilities.token(era).allows(io.github.noncontextual.playerecho.kits.Abilities.NETHER_GATE));
+        assertTrue(io.github.noncontextual.playerecho.kits.Abilities.token(era).allows(io.github.noncontextual.playerecho.kits.Abilities.HORN));
         assertTrue(FactionDefs.deployFromTokenPanel(era.faction()));
-        var troops = boss.squad().positions().stream().collect(java.util.stream.Collectors.toMap(p -> p.troop(), p -> p.count()));
-        assertEquals(era.roster().keySet(), troops.keySet());
+        var troops = boss.squad().positions().stream().collect(java.util.stream.Collectors.toMap(p -> io.github.noncontextual.playerecho.army.TroopFixture.key(p), p -> p.count()));
+        assertEquals(io.github.noncontextual.playerecho.army.TroopFixture.rosterOf(era).keySet(), troops.keySet());
         assertEquals(Map.of("untrimmed", 4, "copper", 4, "iron", 3, "gold", 2, "diamond", 1), troops);
         assertTrue(boss.squad().positions().stream().allMatch(p -> p.aux() == null));
         assertTrue(BossSummons.spec("lettucek").spawnLeader());
@@ -72,30 +68,28 @@ class MafiaDataTest {
     @Test
     void troopKitsUseNetheriteWithEyeTrimOnlyOnTieredChestplates() {
         for (String tier : TIERS) {
-            String id = "mafia:" + tier;
-            var kit = Kits.factionKits().get(id);
+            String id = "troop:mafia_" + tier + ".ashswagg";
             boolean diamond = tier.equals("diamond"), gold = tier.equals("gold");
-            assertEquals("troop", kit.category());
-            assertNull(kit.trimMaterial(), tier);
-            var rows = kit.rows().stream().map(KitRow::new).toList();
-            var armour = rows.stream().filter(row -> row.slot().startsWith("armor.")).toList();
-            assertEquals(ARMOUR, armour.stream().map(KitRow::item).collect(Collectors.toSet()), tier);
+            assertEquals(Kits.Category.TROOP, Kits.builtinLabel(id).category());
+            var rows = KitFiles.items(id);
+            var armour = rows.stream().filter(row -> row.slot() >= 36 && row.slot() < 40).toList();
+            assertEquals(ARMOUR, armour.stream().map(MafiaDataTest::item).collect(Collectors.toSet()), tier);
             assertEquals(4, armour.size(), tier);
-            for (var row : armour) assertNotNull(row.component("enchantments"), tier + " " + row.item());
+            for (var row : armour) assertNotNull(row.component("enchantments"), tier + " " + item(row));
             var trimmed = rows.stream().filter(row -> row.component("trim") != null).toList();
             if (tier.equals("untrimmed")) {
                 assertTrue(trimmed.isEmpty(), tier);
             } else {
                 assertEquals(1, trimmed.size(), tier);
                 var chest = trimmed.getFirst();
-                assertEquals("netherite_chestplate", chest.item(), tier);
+                assertEquals("netherite_chestplate", item(chest), tier);
                 assertEquals("minecraft:eye", chest.component("trim").get("pattern").getAsString(), tier);
                 assertEquals("minecraft:" + tier, chest.component("trim").get("material").getAsString(), tier);
             }
             assertEquals(tier.equals("untrimmed") || gold ? 6 : 7, Kits.builtinVersion(id), tier);
 
-            var offhand = rows.stream().filter(row -> row.slot().equals("weapon.offhand")).findFirst().orElseThrow();
-            assertEquals("shield", offhand.item(), tier);
+            var offhand = rows.stream().filter(row -> row.slot() == 40).findFirst().orElseThrow();
+            assertEquals("shield", item(offhand), tier);
             assertEquals(3, offhand.component("enchantments").get("minecraft:unbreaking").getAsInt(), tier);
             assertEquals(1, offhand.component("enchantments").get("minecraft:mending").getAsInt(), tier);
             assertEquals(1, count(rows, "shield"), tier);
@@ -112,21 +106,18 @@ class MafiaDataTest {
             assertEquals(diamond || gold ? 64 : 0, count(rows, "wind_charge"), tier);
             assertEquals(diamond ? 64 : 0, count(rows, "breeze_rod"), tier);
         }
-        assertEquals("leader", Kits.factionKits().get(LEADER).category());
-        assertFalse(Kits.factionKits().containsKey("person:Ashswagg"));
-        assertFalse(KitEras.has("person:Ashswagg"));
+        assertEquals("leader", io.github.noncontextual.playerecho.kits.KitFiles.ids().contains(LEADER) ? Kits.builtinLabel(LEADER).category().name().toLowerCase(java.util.Locale.ROOT) : null);
+        assertEquals(List.of(LEADER), Kits.allBuiltinIds().stream().filter(id -> id.startsWith("person:Ashswagg.")).toList());
     }
 
     @Test
     void allMafiaTiersCarryAndUseLongInvisibilitySplashPotions() {
         for (String tier : TIERS) {
-            var rows = Kits.factionKits().get("mafia:" + tier).rows().stream().map(KitRow::new).toList();
-            var main = rows.stream().filter(row -> row.slot().startsWith("hotbar.") || row.slot().startsWith("inventory.")).toList();
-            assertEquals("diamond".equals(tier) ? 28 : 30, main.size(), tier + " leaves space for the ender chest");
-            assertTrue(main.size() <= KitFill.MAX_USED - 1, tier + " stays within KitFill.MAX_USED with room for ender chest");
+            String id = "troop:mafia_" + tier + ".ashswagg";
+            var main = KitFiles.main(id);
+            assertEquals(36 - io.github.noncontextual.playerecho.brain.core.Snapshot.InventoryView.RESERVE, main.size(), tier + " leaves the free slot");
             assertEquals(MAIN_INVISIBILITY.get(tier), countLongInvisibility(main), tier);
-            assertEquals(ENDER_INVISIBILITY.get(tier), countLongInvisibility(rows.stream()
-                    .filter(row -> row.slot().startsWith("enderchest.")).toList()), tier);
+            assertEquals(ENDER_INVISIBILITY.get(tier), countLongInvisibility(KitFiles.ender(id)), tier);
             var profile = UnitDraw.draw(ContentRegistry.get(), "mafia", tier, Rng.seeded(41), 41).profile();
             assertEquals(1, profile.num("invisibility.renew", -1), tier);
             assertEquals(1, profile.num("arrival.buffs", -1), tier);
@@ -136,8 +127,8 @@ class MafiaDataTest {
     @Test
     void leaderKitIsIssuedAsAReusableFishingRodToken() {
         assertTrue(EquipmentFixtures.isLeaderId(LEADER));
-        assertTrue(Kits.isTokenOnlyKit(LEADER));
-        assertFalse(Kits.isTokenOnlyKit("law:LettuceK"));
+        assertTrue(KitIssue.isTokenOnlyKit(LEADER));
+        assertFalse(KitIssue.isTokenOnlyKit("person:LettuceK.law_leader"));
         var token = Tokens.def("mafia");
         assertEquals("minecraft:fishing_rod", token.item());
         assertEquals("sneakUse", token.open());
@@ -146,37 +137,26 @@ class MafiaDataTest {
         assertFalse(token.voidOnPop());
     }
 
-    private static int count(List<KitRow> rows, String item) {
-        return rows.stream().filter(row -> row.item().equals(item)).mapToInt(KitRow::count).sum();
+    private static String item(KitFiles.Row row) {
+        return row.id().substring("minecraft:".length());
     }
 
-    private static int countLongInvisibility(List<KitRow> rows) {
-        return rows.stream().filter(row -> row.spec().contains("potion:\"" + KitFill.LONG_INVIS + "\"")
-                && row.item().equals("splash_potion")).mapToInt(KitRow::count).sum();
+    private static int count(List<KitFiles.Row> rows, String item) {
+        return rows.stream().filter(row -> row.is(item)).mapToInt(KitFiles.Row::count).sum();
     }
 
-    private record KitRow(String slot, String spec, int count) {
-        KitRow(String[] row) {
-            this(row[0], row[1], Integer.parseInt(row[2]));
-        }
-
-        String item() {
-            return spec.split("\\[", 2)[0].substring("minecraft:".length());
-        }
-
-        JsonObject component(String name) {
-            var matcher = Pattern.compile("(?:\\[|,)minecraft:" + name + "=(\\{[^{}]*\\})").matcher(spec);
-            return matcher.find() ? JsonParser.parseString(matcher.group(1)).getAsJsonObject() : null;
-        }
+    private static int countLongInvisibility(List<KitFiles.Row> rows) {
+        return rows.stream().filter(row -> row.is("splash_potion") && "minecraft:long_invisibility".equals(row.potion())).mapToInt(KitFiles.Row::count).sum();
     }
 
-    /** mafia 既无指挥官也无士兵：领袖 kit 的预设打法不带兵种层，= mafia 阵营层 + 全局默认（design/player_layer_1213.md §4a） */
+    /** mafia 既无指挥官也无士兵：领袖 kit 的预设打法不带兵种层，= mafia 阵营层 + 全局默认（design/player_layer_1213.md §4a；ontology §8 第 1 步后是打法自带的一层） */
     @Test
     void leaderPresetStyleSkipsTheMissingRankLayer() {
-        String profile = io.github.noncontextual.playerecho.army.EntryFixtures.preset("preset:person:Ashswagg", null, null, null, 2).profile();
-        assertEquals("mafia/ashswagg/", profile);
-        assertEquals(List.of("mafia", "defaults"),
-                io.github.noncontextual.playerecho.army.Roster.resolved(profile).chain.stream().filter(c -> !c.contains("/eras/")).toList());
+        String profile = io.github.noncontextual.playerecho.army.EntryFixtures.preset("preset:person:Ashswagg.mafia_leader", null, null, null, 2).profile();
+        assertEquals("preset:person:Ashswagg", profile);
+        var own = io.github.noncontextual.playerecho.army.PresetCatalog.profile(profile);
+        assertEquals(List.of(profile, "defaults"), own.chain);
+        assertEquals(ContentRegistry.get().unit("mafia", null, "ashswagg").habitTree(), own.habitTree());
         assertNotNull(io.github.noncontextual.playerecho.brain.assign.UnitDraw.draw(ContentRegistry.get(), "mafia", null, "ashswagg", Rng.seeded(7), 7));
     }
 }

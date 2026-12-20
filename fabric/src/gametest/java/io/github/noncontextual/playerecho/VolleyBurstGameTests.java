@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.core.Ceremony;
@@ -72,8 +75,8 @@ public class VolleyBurstGameTests {
                         }
                     java.util.Arrays.fill(army.ceremonies, Ceremony.DEFAULT);
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(HOME_X, 1, Z)), -90,
-                            NullArmy.Rank.GENERAL, leader.getUUID(), false), "spawn a real General");
-                    name[0] = NullArmy.lastSpawned;
+                            TroopFixture.GENERAL, leader.getUUID(), false), "spawn a real General");
+                    name[0] = BotSpawning.lastSpawned;
                     phase[0] = 1;
                     return false;
                 }

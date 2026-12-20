@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.mixin;
 import io.github.noncontextual.playerecho.brain.core.MtGuard;
 import io.github.noncontextual.playerecho.platform.Hooks;
 
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.LeaderTokens;
 import io.github.noncontextual.playerecho.army.TotemRecall;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -57,14 +57,14 @@ public abstract class LivingEntityMixin {
     private void fakesoldiers$queueTotemRecall(UsedTotemTrigger criterion, ServerPlayer player, ItemStack used, Operation<Void> original) {
         original.call(criterion, player, used);
         TotemRecall.consumed(player, used);
-        NullArmy.tokenPopped(player, used);
-        NullArmy.bossTotemPopped(player, used);
-        NullArmy.bossTotem(player);
+        LeaderTokens.tokenPopped(player, used);
+        LeaderTokens.bossTotemPopped(player, used);
+        LeaderTokens.bossTotem(player);
     }
 
     /** boss 挨致命一击：原版看手里有没有不死图腾之前先把下一枚放进副手（JamatoBoss.refill） */
     @Inject(method = "checkTotemDeathProtection", at = @At("HEAD"))
     private void fakesoldiers$bossTotem(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
-        if ((Object) this instanceof ServerPlayer p) NullArmy.bossTotem(p);
+        if ((Object) this instanceof ServerPlayer p) LeaderTokens.bossTotem(p);
     }
 }

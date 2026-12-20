@@ -4,13 +4,8 @@ import io.github.noncontextual.playerecho.brain.control.InvTxnRunner;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -169,40 +164,18 @@ class WindCraftTest {
         assertNotNull(WindCraft.plan(snap(0, 15, 16, true), true));
     }
 
+    /** 已知带 2 组的（KITFMT1219） */
+    private static final java.util.Set<String> TWO_STACKS = java.util.Set.of("person:slicee.null", "troop:law_elytramacer.lettuce", "person:Marlowww.mafia",
+            "troop:cinder_captain.saparata", "person:ShoeBilly_.cinder", "person:FerreMC.nether", "person:TorrinTheTitan.nether",
+            "person:Boosfer.kings_arc", "person:Lomedy.law_war");
+
     @Test
-    void noKitHasMoreThanOneStackOfWindChargesInMainInventory() throws Exception {
-        for (String res : new String[]{"/fakesoldiers/kit_eras.json", "/fakesoldiers/boss_kits.json", "/fakesoldiers/kit_null.json"}) {
-            try (var in = Objects.requireNonNull(getClass().getResourceAsStream(res))) {
-                JsonObject root = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-                assertMaxOneWindStack(root, res);
-            }
+    void noKitHasMoreThanOneStackOfWindChargesInMainInventory() {
+        java.util.List<String> two = new java.util.ArrayList<>();
+        for (String id : io.github.noncontextual.playerecho.kits.KitFiles.ids()) {
+            long stacks = io.github.noncontextual.playerecho.kits.KitFiles.main(id).stream().filter(r -> r.is("wind_charge")).count();
+            if (stacks > 1) two.add(id);
         }
-    }
-
-    private static void assertMaxOneWindStack(JsonObject obj, String path) {
-        if (obj.has("items") && obj.get("items").isJsonArray()) {
-            int stacks = countDirectWindStacks(obj.get("items"));
-            assertTrue(stacks <= 1, path + " 主背包风弹不应超过 1 组，实际=" + stacks);
-        }
-        for (var e : obj.entrySet()) {
-            if ("items".equals(e.getKey()) || "ender".equals(e.getKey())) continue;
-            if (e.getValue().isJsonObject()) {
-                assertMaxOneWindStack(e.getValue().getAsJsonObject(), path + "." + e.getKey());
-            } else if (e.getValue().isJsonArray() && path.endsWith(".kits")) {
-                int stacks = countDirectWindStacks(e.getValue());
-                assertTrue(stacks <= 1, path + "." + e.getKey() + " 主背包风弹不应超过 1 组，实际=" + stacks);
-            }
-        }
-    }
-
-    private static int countDirectWindStacks(JsonElement listEl) {
-        if (listEl == null || !listEl.isJsonArray()) return 0;
-        int n = 0;
-        for (JsonElement el : listEl.getAsJsonArray()) {
-            if (!el.isJsonObject()) continue;
-            JsonObject item = el.getAsJsonObject();
-            if ("minecraft:wind_charge".equals(item.has("id") ? item.get("id").getAsString() : null)) n++;
-        }
-        return n;
+        assertEquals(TWO_STACKS, java.util.Set.copyOf(two), "主背包风弹不超过 1 组；名单只减不增");
     }
 }

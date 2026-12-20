@@ -1,9 +1,7 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
-import io.github.noncontextual.playerecho.army.LeaderNotify;
 
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Items;
@@ -15,7 +13,6 @@ final class StrikeBossBlocksPage extends StrikePanel {
 
     @Override
     boolean clickPage(int slot, Control c, PanelClick.Click click) {
-        MinecraftServer server = viewer.level().getServer();
         String msg;
         switch (c) {
             case BOSS_PLACE -> msg = BossBlockRule.PLACE.toggle(DevTools::resync);
@@ -24,9 +21,7 @@ final class StrikeBossBlocksPage extends StrikePanel {
                 return false;
             }
         }
-        if (msg != null) LeaderNotify.actionBar(viewer, msg);
-        ArmyPanels.refreshAfterCommand(server);
-        return false;
+        return toggled(msg);
     }
 
     @Override

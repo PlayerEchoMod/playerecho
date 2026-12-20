@@ -24,6 +24,9 @@ public final class EquipmentNormalizer extends Reflex {
      * 立刻切回就是 A → B → A 频闪（ac_bridge_4 实测 idle ↔ 本技能 18 次）；要比频闪窗口（4 tick）长
      */
     static final int SETTLE = 5;
+    /** 多少 tick 内够得着人算锤快落下；够得着 = 眼睛到碰撞箱（格） */
+    private static final int STRIKE_LEAD = 3;
+    private static final double STRIKE_REACH = 2.9;
     private int lastSelected = -1;
     private long lastBusyAt;
     private int groundEquipSlot = -1;
@@ -77,8 +80,11 @@ public final class EquipmentNormalizer extends Reflex {
             // 副手空着补上为 REFLEX（垫盾除外），宿主要副手空出弹药时按申请方的档，其余 BASELINE
             Band band = inv.offhand == null && !(pick.fallback() && ItemIds.SHIELD.equals(home)) ? Band.REFLEX
                     : c.snap.host.offhandClear != null ? c.snap.host.offhandClear : Band.BASELINE;
+            // 锤快落到人身上的这几 tick 手归出锤，空副手落地再补
+            if (band == Band.REFLEX && !c.self().onGround && inv.selected >= 0 && inv.selected == c.snap.mace.mace
+                    && io.github.noncontextual.playerecho.brain.skill.MaceKit.contact(c.snap, 1, STRIKE_LEAD, STRIKE_REACH) != null) return Status.RUNNING;
             boolean[] sent = {false};
-            swap.step(c, home, slot, r, band, i -> {
+            swap.step(c, home, slot, r, band, false, i -> {
                 sent[0] = true;
                 out.submit(i);
             });
@@ -103,7 +109,7 @@ public final class EquipmentNormalizer extends Reflex {
             // 地面或水里接战中穿着鞘翅极其脆弱，若只用 BASELINE 会被近战技能的 HOTBAR 压住导致一直不穿胸甲；
             // 未在用物品且处于战斗或有目标时提升为 REFLEX 立刻穿回胸甲
             if (chest.cooling(c.snap.tick)) return;
-            chest.start(c.snap.tick);
+            chest.start(c.snap.tick, false);
             boolean combatSwap = c.snap.need == io.github.noncontextual.playerecho.brain.core.Need.FIGHT || c.snap.target() != null;
             out.submit(Intent.of(r).band(combatSwap ? Band.REFLEX : Band.BASELINE)
                     .put(Channel.HOTBAR, new io.github.noncontextual.playerecho.brain.core.HotbarSlot(m.chestHotbar))

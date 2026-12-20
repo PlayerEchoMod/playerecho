@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
 import com.google.gson.JsonArray;
@@ -316,7 +319,7 @@ public class TerrainRunGameTests {
         return BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath();
     }
 
-    /** 本测试的兵按随机档抽：同批别的测试的「最好的兵」开关不带到它身上（NullArmy.Pending.best 取登记那一刻的值；11-21 o11/reds ac_web_pearl_no_loop 的复刻兵在 r1 被抽成了最好的兵） */
+    /** 本测试的兵按随机档抽：同批别的测试的「最好的兵」开关不带到它身上（BotSpawning.Pending.best 取登记那一刻的值；11-21 o11/reds ac_web_pearl_no_loop 的复刻兵在 r1 被抽成了最好的兵） */
     private static void drawn(Runnable spawn) {
         boolean best = io.github.noncontextual.playerecho.brain.assign.UnitDraw.bestBotForTests;
         io.github.noncontextual.playerecho.brain.assign.UnitDraw.bestBotForTests = false;
@@ -446,7 +449,7 @@ public class TerrainRunGameTests {
      */
     private static void intentReport(String test, int tid, String tier, java.util.UUID id, long now, String outcome, Path dir) {
         var mi = io.github.noncontextual.playerecho.brain.control.route.MoveIntentShadow.of(id);
-        var ws = new io.github.noncontextual.playerecho.brain.control.route.MoveIntent.WindowStats();
+        var ws = new MoveWindows();
         ws.add(mi.windows(now));
         mi.finish(now, "open:" + outcome);
         List<String> sum = new ArrayList<>();
@@ -507,10 +510,10 @@ public class TerrainRunGameTests {
             GtBots.spawn(server, leader, l0, -90f, 0, ctx.getLevel().dimension().identifier());
         } else {
             boolean[] spawnedOk = {false};
-            drawn(() -> spawnedOk[0] = GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(startRel), -90f, NullArmy.Rank.SOLDIER, null, true));
+            drawn(() -> spawnedOk[0] = GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(startRel), -90f, TroopFixture.SOLDIER, null, true));
             if (!spawnedOk[0])
-                throw SoldierGameTests.error(ctx, "NullArmy.spawn refused");
-            nameBox[0] = NullArmy.lastSpawned;
+                throw SoldierGameTests.error(ctx, "BotSpawning.spawn refused");
+            nameBox[0] = BotSpawning.lastSpawned;
         }
         // 地形快照（本地坐标，测试框里放好的样子），之后每 tick 只比对兵身边 6 格内的格子
         BlockPos base = ctx.absolutePos(rel(off, 0, 0, 0));
@@ -537,8 +540,8 @@ public class TerrainRunGameTests {
                 long ns = nameSeed != null ? nameSeed : SoldierGameTests.salted(test.hashCode());
                 BotUnit.testSeed = SoldierGameTests.salted(seed);
                 io.github.noncontextual.playerecho.brain.core.GlobalRng.set(io.github.noncontextual.playerecho.brain.core.Rng.of(new java.util.Random(ns)));
-                drawn(() -> SoldierGameTests.spawn(ctx, startRel, -90f, NullArmy.Rank.SOLDIER, m.getUUID()));
-                nameBox[0] = NullArmy.lastSpawned;
+                drawn(() -> SoldierGameTests.spawn(ctx, startRel, -90f, TroopFixture.SOLDIER, m.getUUID()));
+                nameBox[0] = BotSpawning.lastSpawned;
                 return;
             }
             String name = nameBox[0];

@@ -5,7 +5,7 @@ import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.PanelSpec;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
-import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.StrikeCommands;
 import io.github.noncontextual.playerecho.weapons.ExplosionRules;
 
 import org.junit.jupiter.api.Test;
@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DevSwitchOnlyTest {
     @Test void tntParametersSelectAGateBatchButCannotOverrideDevTerrain() {
-        assertFalse(LeaderDispatcher.TNT_KEYS.contains("blocks"));
-        assertTrue(LeaderDispatcher.TNT_KEYS.contains("batch"));
+        assertFalse(StrikeCommands.TNT_KEYS.contains("blocks"));
+        assertTrue(StrikeCommands.TNT_KEYS.contains("batch"));
         var layout = PanelFixtures.layout(StrikePanel.View.TNT);
         assertEquals(1, Arrays.stream(layout).filter(c -> c == StrikePanel.Control.TNT_BATCH).count());
         assertNotNull(PanelSpec.LEADER.get(StrikePanel.Control.TNT_BATCH));
@@ -40,8 +40,8 @@ class DevSwitchOnlyTest {
                 StrikePanel.Control.EXPLOSION, StrikePanel.Control.BOSS_BLOCKS, StrikePanel.Control.DEV_TOTEM,
                 // 作者 11-17：进入世界提示开 / 关（join_notice_1117）
                 StrikePanel.Control.JOIN_NOTICE,
-                // QUIETJOIN1213
-                StrikePanel.Control.QUIET_JOIN,
+                // QUIETJOIN1213；阵亡退出行另一个开关
+                StrikePanel.Control.QUIET_JOIN, StrikePanel.Control.QUIET_DEATH,
                 // 作者 12-16：开发者面板手动迁移旧版配置按钮
                 StrikePanel.Control.MIGRATE_LEGACY);
         assertEquals(expected,Arrays.stream(layout).filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
@@ -51,7 +51,7 @@ class DevSwitchOnlyTest {
                 {StrikePanel.Control.DIFFICULTY,StrikePanel.Control.REPERTOIRE,StrikePanel.Control.DEV_RECALL,StrikePanel.Control.CARPETFALL,StrikePanel.Control.BOSS_BLOCKS,StrikePanel.Control.DEV_TOTEM,null,null,StrikePanel.Control.CREDITS},
                 {StrikePanel.Control.SPOKE,StrikePanel.Control.SOUND,StrikePanel.Control.EXPLOSION,null,null,null,null,null,null},
                 {StrikePanel.Control.LEADER,StrikePanel.Control.FRIENDLY_FIRE,null,null,null,null,null,null,null},
-                {StrikePanel.Control.ITEM_DESCRIPTIONS,StrikePanel.Control.JOIN_NOTICE,StrikePanel.Control.QUIET_JOIN,null,null,null,null,null,null},
+                {StrikePanel.Control.ITEM_DESCRIPTIONS,StrikePanel.Control.JOIN_NOTICE,StrikePanel.Control.QUIET_JOIN,StrikePanel.Control.QUIET_DEATH,null,null,null,null,null},
                 {StrikePanel.Control.MSPT,StrikePanel.Control.DEBUG,StrikePanel.Control.CONFIG_SCOPE,StrikePanel.Control.MIGRATE_LEGACY,null,null,null,null,null},
                 {null,null,null,null,null,null,null,null,null}};
         for(int r=0;r<6;r++)assertArrayEquals(rows[r],Arrays.copyOfRange(layout,r*9,r*9+9),"dev row "+(r+1));
@@ -156,7 +156,7 @@ class DevSwitchOnlyTest {
     /** 难度页五个预设（panel_rules 守则 8：原来点了没反应）现在左键 = 设成这一档；进不去的「设置存档」页删掉（存档槽命令照旧） */
     @Test void presetsWorkAndTheUnreachableSlotPageIsGone() {
         var option = PanelSpec.DEV.get(StrikePanel.Control.DIFF_PICK);
-        assertEquals(java.util.List.of("▶ 左键点击 - 设为这一档"), PanelFixtures.hints(PanelClick.Kind.OPTION, option.left(), option.right()));
+        assertEquals(java.util.List.of("▶ 左键点击 - 设为这个难度"), PanelFixtures.hints(PanelClick.Kind.OPTION, option.left(), option.right()));
         assertEquals(PanelClick.Kind.OPTION,StrikePanel.kind(StrikePanel.Control.DIFF_PICK));
         assertTrue(Arrays.stream(StrikePanel.View.values()).noneMatch(v->v.name().equals("SLOTS")));
         for(var removed: new StrikePanel.Control[]{StrikePanel.Control.SLOTS,StrikePanel.Control.DEMO,StrikePanel.Control.UNIT_CAP,
@@ -164,5 +164,89 @@ class DevSwitchOnlyTest {
             assertFalse(Arrays.asList(PanelFixtures.layout(StrikePanel.View.DEV)).contains(removed));
             assertFalse(PanelSpec.DEV.containsKey(removed));
         }
+    }
+
+    /** ENGINEERING_RULES 第 8 条：开发者面板每格的「默认值为」= 没存过设置的世界里代码给的值（12-16 发现爆炸破坏三格还写着 11-18 的「关」，代码 12-12 起默认开）。
+     * 名单写死：新增有值的开关要进名单，删掉默认值说明也会红 */
+    @Test void devPanelDefaultsMatchAFreshWorld() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var C = StrikePanel.Control.class;
+        var compared = java.util.EnumSet.of(StrikePanel.Control.MSPT, StrikePanel.Control.CARPETFALL, StrikePanel.Control.ITEM_DESCRIPTIONS, StrikePanel.Control.DEBUG,
+                StrikePanel.Control.SOUND, StrikePanel.Control.DEV_RECALL, StrikePanel.Control.BOSS_PLACE, StrikePanel.Control.BOSS_DIG,
+                StrikePanel.Control.EXPLOSION_DROPS, StrikePanel.Control.EXPLOSION_TNT, StrikePanel.Control.EXPLOSION_ORBITAL, StrikePanel.Control.EXPLOSION_CANNON,
+                StrikePanel.Control.JOIN_NOTICE, StrikePanel.Control.QUIET_JOIN, StrikePanel.Control.QUIET_DEATH, StrikePanel.Control.REPERTOIRE, StrikePanel.Control.DIFFICULTY);
+        // 这三格的当前值要服务器或加载器（计分板 / 配置文件 / 内置数据包），默认值直接对源头常量
+        var fromSource = java.util.Map.of(
+                StrikePanel.Control.SPOKE, io.github.noncontextual.playerecho.world.SpokeNight.DEFAULT_ACTIVE ? "开" : "关",
+                StrikePanel.Control.FRIENDLY_FIRE, (io.github.noncontextual.playerecho.army.TeamFriendlyFire.DEFAULT_OPEN ? io.github.noncontextual.playerecho.army.TeamFriendlyFire.State.OPEN : io.github.noncontextual.playerecho.army.TeamFriendlyFire.State.CLOSED).label,
+                StrikePanel.Control.CONFIG_SCOPE, io.github.noncontextual.playerecho.world.ConfigurationScope.DEFAULT_SHARED ? "存档共享" : "存档隔离");
+        var withDefault = java.util.EnumSet.noneOf(C);
+        for (var e : PanelSpec.DEV.entrySet()) if (e.getValue().def() != null) withDefault.add(e.getKey());
+        var expected = java.util.EnumSet.copyOf(compared);
+        expected.addAll(fromSource.keySet());
+        assertEquals(expected, withDefault, "every dev control that shows 默认值为 is checked here, and none lost its default");
+        var empty = new com.google.gson.JsonObject();
+        try {
+            io.github.noncontextual.playerecho.ui.DevTools.load(empty);
+            io.github.noncontextual.playerecho.ui.UxSettings.load(empty);
+            io.github.noncontextual.playerecho.world.CarpetFall.load(empty);
+            io.github.noncontextual.playerecho.world.DeathSound.load(empty);
+            io.github.noncontextual.playerecho.input.InputSession.debug = io.github.noncontextual.playerecho.input.InputSession.DEBUG_DEFAULT;
+            for (var c : compared) {
+                var spec = PanelSpec.DEV.get(c);
+                var at = new PanelSpec.Ctx(null, 0, null);
+                assertEquals(spec.def().apply(at), spec.current().apply(at), c + " default shown in the panel = fresh-world value");
+            }
+            for (var e : fromSource.entrySet()) assertEquals(e.getValue(), PanelSpec.DEV.get(e.getKey()).def().apply(new PanelSpec.Ctx(null, 0, null)), e.getKey().toString());
+        } finally {
+            ExplosionRules.load(null);
+            BossBlockRule.load(null);
+        }
+    }
+
+    /** 难度页：每个难度一句话，弱 / 中等 / 强的份额与 Preset.p 一致，占 0 的不写 */
+    @Test void difficultyIsToldInPlainShares() {
+        var diff = PanelSpec.DEV.get(StrikePanel.Control.DIFFICULTY);
+        try {
+            for (var p : io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.values()) {
+                io.github.noncontextual.playerecho.brain.data.Difficulty.set(p);
+                assertEquals(p.label, diff.current().apply(new PanelSpec.Ctx(null, 0, null)));
+                String told = io.github.noncontextual.playerecho.ui.StrikeDifficultyPage.levels(p);
+                assertFalse(told.contains("等级") || told.startsWith("0%") || told.contains("，0%"), told);
+            }
+        } finally {
+            io.github.noncontextual.playerecho.brain.data.Difficulty.set(null);
+        }
+        assertEquals("10% T1（强），35% T3（中等），55% T5（弱）", io.github.noncontextual.playerecho.ui.StrikeDifficultyPage.levels(io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.VETERAN));
+        assertEquals("70% T1（强），30% T3（中等）", io.github.noncontextual.playerecho.ui.StrikeDifficultyPage.levels(io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.ACE));
+        assertEquals("全部 T1（强）", io.github.noncontextual.playerecho.ui.StrikeDifficultyPage.levels(io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.PERFECT));
+    }
+
+    /** ENGINEERING_RULES 第 8 条：docs/COMMANDS.md 里抄写的代码事实，按所在那一行查（不在全文里碰运气） */
+    @Test void commandsDocMirrorsCode() throws java.io.IOException {
+        var lines = java.nio.file.Files.readAllLines(java.nio.file.Path.of("docs/COMMANDS.md"), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.function.Function<String, String> row = head -> lines.stream().filter(l -> l.startsWith(head)).findFirst().orElseThrow(() -> new AssertionError("no line starting " + head));
+        String spawn = row.apply("| dev | `dev spawn <");
+        String archetypes = String.join("\\|", io.github.noncontextual.playerecho.ui.DevTools.ARCHETYPES.stream().map(io.github.noncontextual.playerecho.ui.DevTools.Archetype::id).toList());
+        assertTrue(spawn.startsWith("| dev | `dev spawn <" + archetypes + ">`"), "dev spawn archetypes: " + archetypes);
+        assertTrue(spawn.contains("<数量 1–" + io.github.noncontextual.playerecho.ui.DevTools.MAX_COUNT + ">"), "dev spawn count range");
+        assertTrue(spawn.contains("<" + String.join("\\|", io.github.noncontextual.playerecho.ui.DevTools.TIER_IDS) + ">"), "dev spawn difficulty options");
+        String spar = row.apply("| dev | `dev spar player");
+        var lv = io.github.noncontextual.playerecho.army.SoloBots.TEST_TIER + "–" + io.github.noncontextual.playerecho.army.Proficiencies.MAX_LEVEL;
+        assertTrue(spar.contains("[tier " + lv + "]"), "spar tier range " + lv);
+        assertTrue(spar.contains(String.join("\\|", io.github.noncontextual.playerecho.kits.McTiers.KITS)), "spar kit short names");
+        assertTrue(spar.contains("背包") && spar.contains("不恢复"), "spar row warns about the inventory");
+        String cap = row.apply("| config | `config unitcap");
+        assertTrue(cap.contains("1–" + io.github.noncontextual.playerecho.unit.UnitCap.MAX + "，默认 " + io.github.noncontextual.playerecho.unit.UnitCap.MAX), "unitcap range and default");
+        String presets = row.apply("- **难度预设**");
+        for (var p : io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.values()) {
+            String shares = p == io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.HACKER ? "全员 T0" : Math.round(p.p[2] * 100) + " / " + Math.round(p.p[1] * 100) + " / " + Math.round(p.p[0] * 100);
+            assertTrue(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(p.label + " " + p.id) + "（(等级 1 / 3 / 5 = )?" + java.util.regex.Pattern.quote(shares)).matcher(presets).find(),
+                    "COMMANDS.md difficulty shares for " + p.id + " = " + shares);
+        }
+        String dev = row.apply("- **开发者工具**（管理员；");
+        assertTrue(dev.contains("破坏地形默认" + (ExplosionRules.DEFAULT_TERRAIN ? "开" : "关") + "、掉落物默认" + (ExplosionRules.DEFAULT_DROPS ? "开" : "关")), "explosion defaults");
+        assertTrue(dev.contains("默认" + (io.github.noncontextual.playerecho.world.ConfigurationScope.DEFAULT_SHARED ? "共享" : "隔离")), "config scope default");
     }
 }

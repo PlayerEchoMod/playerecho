@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -96,7 +98,7 @@ public class BowShieldGameTests {
         var board = server.getScoreboard();
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
-        SoldierGameTests.spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, target, new Vec3(20.5 + RANGE, 1, 40.5), mode == Mode.AWAY ? -90 : 90);
         int length = mode == Mode.WINDOW ? 1600 : mode == Mode.FRONT ? 600 : 500;
         ServerPlayer[] bot = {null};

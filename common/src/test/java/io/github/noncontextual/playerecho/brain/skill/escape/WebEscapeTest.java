@@ -27,8 +27,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * WebEscape（vexbot_reference §2.4，0.8.6 第 6 项）：三选一的前提（剪刀一律砍、下界不倒水、珍珠冷却落到别的做法、空集不动）、权重与情境乘子、
- * 倒水 / 收水 / 珍珠的逐 tick 时序、效果确认与失败记忆（PLACE 倒水格 / USE 珍珠 / DIG 网格）。旧代码（只有 WebCut）上这些都不存在
+ * WebEscape（vexbot_reference §2.4，design/web_play.md §1.7）：效用选法的行为结论（日常按习惯砍 / 倒水、爆发赶在砍完之前扔珍珠、回到同一片网不连扔、
+ * 最后一颗不为没危险的网花掉、下界不倒水、做的过程中危险到了改扔珍珠），倒水 / 收水 / 珍珠的逐 tick 时序、效果确认与失败记忆（PLACE 倒水格 / USE 珍珠 / DIG 网格）
  */
 class WebEscapeTest {
     static final WebEscape.Params P = WebEscape.Params.of(ContentRegistry.get().skill("webEscape").json);
@@ -50,7 +50,7 @@ class WebEscapeTest {
     final IntentSink sink = out::add;
     final PearlLandingTerrainTest.Voxels terrain = PearlLandingTerrainTest.floor();
     boolean cutting = true, fight;
-    int cuts;
+    int cuts, cutTicks = 9;
     Rng rng = Rng.seeded(11);
     WebEscape skill = new WebEscape(o -> {
         cuts++;
@@ -75,6 +75,7 @@ class WebEscapeTest {
     void trapped(boolean on) {
         s.web.trapped = on;
         s.web.cutCell = on ? new Vec3(0, 1, 0) : null;
+        s.web.cutTicks = on ? cutTicks : 0;
         s.web.waterCell = on ? new Vec3(0, 2, 0) : null;
         s.web.waterAim = on ? new Vec3(0.5, 0, 0.5) : null;
     }
@@ -121,30 +122,15 @@ class WebEscapeTest {
         return b;
     }
 
+    /** 悬空慢拆、没有危险：砍和倒水按习惯都会出现，珍珠不扔 */
     @Test
-    void slowCutPrefersUsableWaterButKeepsTheOnlyEscape() {
-        s.web.slowCut = true;
-        s.web.waterAllowed = true;
-        habits.put("webEscape.cut", 100.0);
-        item(2, ItemIds.WATER_BUCKET, 1);
-        assertEquals(WebEscape.Branch.WATER, episode());
-        s.web.waterAllowed = false;
-        assertEquals(WebEscape.Branch.CUT, episode());
-        s.web.waterAllowed = true;
-        habits.put("webEscape.water", 0.0);
-        assertEquals(WebEscape.Branch.CUT, episode());
-    }
-
-    @Test
-    void shearsAlwaysCutEvenWhenOtherHabitsDominate() {
-        item(1, ItemIds.SHEARS, 1);
-        item(2, ItemIds.WATER_BUCKET, 1);
-        item(3, ItemIds.PEARL, 16);
-        habits.put("webEscape.cut", 0.01);
-        habits.put("webEscape.water", 5.0);
-        habits.put("webEscape.pearl", 5.0);
-        for (int i = 0; i < 50; i++) assertEquals(WebEscape.Branch.CUT, episode(), "episode " + i);
-        assertEquals(50, skill.chosen[0]);
+    void slowCutWithoutDangerIsAHabitCallAndNeverAPearl() {
+        cutTicks = 41;
+        item(1, ItemIds.WATER_BUCKET, 1);
+        item(2, ItemIds.PEARL, 16);
+        for (int i = 0; i < 300; i++) episode();
+        assertTrue(skill.chosen[0] > 30 && skill.chosen[1] > 30, "both cut and water: " + skill.chosen[0] + " / " + skill.chosen[1]);
+        assertEquals(0, skill.chosen[2]);
     }
 
     @Test
@@ -197,43 +183,235 @@ class WebEscapeTest {
         assertEquals(0, skill.chosen[0] + skill.chosen[1] + skill.chosen[2]);
     }
 
-    /** 三种都可用、无情境时实际分布 = 习惯权重归一（0.6 / 0.25 / 0.15，±0.03） */
+    /** 日常有剑有水有珍珠、没有危险：CUT / WATER 份额 = 习惯 × exp(U / temperature) 归一（±0.05），不扔珍珠 */
     @Test
     void distributionFollowsHabitWeights() {
         item(1, ItemIds.WATER_BUCKET, 1);
         item(2, ItemIds.PEARL, 16);
+        double[] u = skill.score(new SkillContext(s, null, null, h, null, rng, 0, fails), false);
+        double wc = 0.6 * Math.exp((u[0] - u[1]) / P.temperature()), ww = 0.25;
         int n = 3000;
-        int[] k = new int[3];
+        int[] k = new int[4];
         for (int i = 0; i < n; i++) k[episode().ordinal()]++;
-        assertEquals(0.6, k[0] / (double) n, 0.03, "CUT");
-        assertEquals(0.25, k[1] / (double) n, 0.03, "WATER");
-        assertEquals(0.15, k[2] / (double) n, 0.03, "PEARL");
+        assertEquals(wc / (wc + ww), k[0] / (double) n, 0.05, "CUT");
+        assertEquals(ww / (wc + ww), k[1] / (double) n, 0.05, "WATER");
+        assertEquals(0, k[2], "PEARL");
     }
 
+    /** 贴身挨打、看得见拿锤的人（高爆发因子拉满），但没有推演出会砸到自己的俯冲 */
+    void meleeNextToMaceWielder() {
+        Snapshot.EnemyView near = new Snapshot.EnemyView();
+        near.id = 3;
+        near.pos = new Vec3(2.5, 0, 0.5);
+        near.dist = 2;
+        near.visible = true;
+        near.mainHandClass = "mace";
+        s.targets.add(near);
+    }
+
+    void diveFrom(double height) {
+        Snapshot.ThreatView dive = new Snapshot.ThreatView();
+        dive.id = 7;
+        dive.pos = new Vec3(0.5, height, 0.5);
+        dive.vel = new Vec3(0, -1.5, 0);
+        dive.visible = true;
+        dive.mainHandClass = "mace";
+        dive.frame = s.tick;
+        s.threats.add(dive);
+    }
+
+    void tntIn(int ticks) {
+        Snapshot.BlastView.Explosive tnt = new Snapshot.BlastView.Explosive();
+        tnt.kind = io.github.noncontextual.playerecho.brain.core.Blast.Kind.TNT;
+        tnt.pos = tnt.centre = new Vec3(3.5, 0, 0.5);
+        tnt.ticks = ticks;
+        tnt.power = 4;
+        tnt.frame = s.tick;
+        s.blast.list.add(tnt);
+    }
+
+    /** 挨打、看得见锤手、脚不着地慢拆：有水桶就倒水，珍珠权重再高也不扔 */
     @Test
-    void situationMultipliers() {
-        SkillContext c = new SkillContext(s, null, null, h, null, rng, 0, fails);
-        double[] base = skill.weights(c);
-        assertArrayEquals(new double[]{0.6, 0.25, 0.15}, base, 1e-9);
-        // 追击中：目标在远离
-        Snapshot.EnemyView t = new Snapshot.EnemyView();
-        t.pos = new Vec3(8.5, 0, 0.5);
-        t.estVel = new Vec3(0.2, 0, 0);
-        t.dist = 8;
-        s.targets.add(t);
-        double[] chase = skill.weights(c);
-        assertEquals(base[2] * P.chasePearl(), chase[2], 1e-9);
-        assertEquals(base[0], chase[0], 1e-9);
-        // 看得见的敌人贴近：CUT、WATER 降，PEARL 升
-        s.targets.clear();
-        t.estVel = Vec3.ZERO;
-        t.pos = new Vec3(2.5, 0, 0.5);
-        t.visible = true;
-        s.targets.add(t);
-        double[] near = skill.weights(c);
-        assertEquals(base[0] * P.hitCut(), near[0], 1e-9);
-        assertEquals(base[1] * P.hitWater(), near[1], 1e-9);
-        assertEquals(base[2] * P.hitPearl(), near[2], 1e-9);
+    void usableBucketBeatsPearlUnderPressure() {
+        meleeNextToMaceWielder();
+        cutTicks = 41;
+        item(1, ItemIds.WATER_BUCKET, 1);
+        item(2, ItemIds.PEARL, 16);
+        habits.put("webEscape.pearl", 5.0);
+        for (int i = 0; i < 200; i++) assertEquals(WebEscape.Branch.WATER, episode(), "episode " + i);
+        assertEquals(0, skill.chosen[2]);
+    }
+
+    /** 没水桶、有剑、挨打但没有赶在前面的爆发：砍网；拿掉剑后珍珠照样选得出（证明珍珠本身可用） */
+    @Test
+    void noBucketCutsInsteadOfPearling() {
+        meleeNextToMaceWielder();
+        item(2, ItemIds.PEARL, 16);
+        habits.put("webEscape.pearl", 5.0);
+        for (int i = 0; i < 200; i++) assertEquals(WebEscape.Branch.CUT, episode(), "episode " + i);
+        assertEquals(0, skill.chosen[2]);
+        clearSlot(0);
+        s.inv.slots.remove("#sword");
+        assertEquals(WebEscape.Branch.PEARL, episode());
+    }
+
+    /** 3 格外的 TNT 赶在悬空砍完之前炸（站着挨会死）：扔珍珠；引信还远（horizon 外）：先砍 */
+    @Test
+    void blastBeforeTheCutFinishesPearlsOtherwiseCuts() {
+        item(2, ItemIds.PEARL, 16);
+        cutTicks = 41;
+        tntIn(20);
+        assertEquals(WebEscape.Branch.PEARL, episode());
+        s.blast.list.clear();
+        tntIn(P.horizon() + 30);
+        assertEquals(WebEscape.Branch.CUT, episode());
+    }
+
+    /** 悬空砍到一半，身边落下一颗 20 tick 后炸的 TNT：做的过程中重算，改扔珍珠，赶在爆炸之前出手 */
+    @Test
+    void aBlastThatComesCloseWhileCuttingSwitchesToThePearl() {
+        item(2, ItemIds.PEARL, 16);
+        cutTicks = 41;
+        trapped(true);
+        for (int i = 0; i < 8; i++) tick();
+        assertEquals(WebEscape.Branch.CUT, skill.branch());
+        tntIn(20);
+        for (int i = 0; i < 20 && skill.branch() == WebEscape.Branch.CUT; i++) tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch(), "switched before the blast");
+        Snapshot.BlastView.Explosive tnt = s.blast.list.get(0);
+        long left = tnt.ticks - (s.tick - tnt.frame);
+        assertTrue(left > 10, "switched with time to throw: " + left);
+    }
+
+    /** 头顶的锤手推演会砸到自己：慢拆和倒水都来不及，扔珍珠；快拆够用时砍；头脚都在网里（近战打不进来）时不为它扔 */
+    @Test
+    void diveBeforeTheCutFinishesPearlsOtherwiseCuts() {
+        item(1, ItemIds.WATER_BUCKET, 1);
+        item(2, ItemIds.PEARL, 16);
+        cutTicks = 41;
+        diveFrom(60);
+        assertEquals(WebEscape.Branch.PEARL, episode());
+        cutTicks = 1;
+        habits.put("webEscape.water", 0.0);
+        s.threats.clear();
+        diveFrom(60);
+        assertEquals(WebEscape.Branch.CUT, episode());
+        cutTicks = 41;
+        s.threats.clear();
+        diveFrom(60);
+        trapped(true);
+        s.web.headWeb = s.web.feetWeb = true;
+        tick();
+        assertEquals(WebEscape.Branch.CUT, skill.branch());
+    }
+
+    /** 只剩 1 颗珍珠、没有危险、没剑没水：不扔，交回寻路；同样 1 颗、TNT 站着挨会死：扔 */
+    @Test
+    void theLastPearlIsKeptUnlessStayingKills() {
+        clearSlot(0);
+        s.inv.slots.remove("#sword");
+        item(2, ItemIds.PEARL, 1);
+        for (int i = 0; i < 40; i++) assertNotEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+        assertEquals(0, skill.chosen[2]);
+        s.tick += 20;
+        tntIn(20);
+        tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+    }
+
+    /** 珍珠出了网，路又穿回同一片网：不连扔，交回寻路走出去；别处的网照样可以扔 */
+    @Test
+    void trappedAgainInTheSameWebAfterPearlingOutDoesNotPearlAgain() {
+        aimPearl();
+        assertEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+        s.inv.counts.put(ItemIds.PEARL, 15);
+        tick();
+        s.self.pos = new Vec3(4.5, 0, 0.5);
+        s.self.eye = new Vec3(4.5, 1.62, 0.5);
+        trapped(false);
+        tick();
+        assertEquals(1, skill.done[2]);
+        s.self.pos = new Vec3(0.5, 0, 0.5);
+        s.self.eye = new Vec3(0.5, 1.62, 0.5);
+        trapped(true);
+        int clicks = 0;
+        for (int i = 0; i < 400; i++) if (get(tick(), Channel.MOUSE_R) == Button.CLICK) clicks++;
+        assertEquals(0, clicks, "back in the same web: walk, do not pearl again");
+        assertEquals(1, skill.chosen[2]);
+        trapped(false);
+        tick();
+        s.self.pos = new Vec3(20.5, 0, 0.5);
+        s.self.eye = new Vec3(20.5, 1.62, 0.5);
+        trapped(true);
+        s.web.cutCell = new Vec3(20, 1, 0);
+        tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch(), "another web: the pearl is a choice again");
+    }
+
+    /** 珍珠落进另一张网之后这次被困里不连扔；紫颂果吃不完（超时）也不再吃第二次 */
+    @Test
+    void chorusTimeoutIsNotRetriedAndThePearlStaysDown() {
+        clearSlot(0);
+        s.inv.slots.remove("#sword");
+        item(2, ItemIds.PEARL, 16);
+        List<Intent> t1 = tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+        Aim look = (Aim) get(t1, Channel.LOOK);
+        Vec3 d = look.at().sub(s.self.eye);
+        s.self.yaw = (float) Ballistics.yawTo(d.x(), d.z());
+        s.self.pitch = (float) Ballistics.pitchTo(d.x(), d.y(), d.z());
+        s.inv.selected = 2;
+        assertEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+        s.inv.counts.put(ItemIds.PEARL, 15);
+        tick();
+        s.self.pos = new Vec3(4.5, 0, 0.5);
+        s.self.eye = new Vec3(4.5, 1.62, 0.5);
+        tick();
+        assertEquals(1, skill.failed[2], "landed in another web");
+        item(3, ItemIds.CHORUS_FRUIT, 8);
+        int holds = 0, gaveUp = -1, again = -1;
+        for (int i = 0; i < 200 && again < 0; i++) {
+            List<Intent> t = tick();
+            assertNotEquals(Button.CLICK, get(t, Channel.MOUSE_R), "no pearl right after one landed in a web");
+            if (gaveUp < 0 && get(t, Channel.MOUSE_R) == Button.HOLD) holds++;
+            if (gaveUp < 0 && skill.failed[3] == 1) gaveUp = i;
+            if (gaveUp >= 0 && skill.chosen[2] + skill.chosen[3] > 2) again = i;
+        }
+        assertTrue(holds > 0 && gaveUp >= 0 && holds <= P.chorusEat() + 12, "ate once, then gave up: " + holds);
+        // 失败的折扣随时间回升（不永久停手），但不是马上再来：odds 过 walkOut 那条线之前不重试
+        assertTrue(again < 0 || again - gaveUp >= P.retryHalf() / 4, "retried " + (again - gaveUp) + " ticks after giving up");
+    }
+
+    /** 砍不动才扔珍珠；落点又是网就不在这次被困里再扔 */
+    @Test
+    void pearlAfterTheCutFailsAndNotRethrownAfterLandingInWeb() {
+        item(2, ItemIds.PEARL, 16);
+        tick();
+        assertEquals(WebEscape.Branch.CUT, skill.branch());
+        cutting = false;
+        tick();
+        assertEquals(1, skill.failed[0]);
+        List<Intent> t1 = tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch(), "cut failed: pearl");
+        Aim look = (Aim) get(t1, Channel.LOOK);
+        Vec3 d = look.at().sub(s.self.eye);
+        s.self.yaw = (float) Ballistics.yawTo(d.x(), d.z());
+        s.self.pitch = (float) Ballistics.pitchTo(d.x(), d.y(), d.z());
+        s.inv.selected = 2;
+        assertEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+        s.inv.counts.put(ItemIds.PEARL, 15);
+        s.self.itemCooldowns.put(ItemIds.PEARL, 20);
+        tick();
+        s.self.pos = new Vec3(4.5, 0, 0.5);
+        s.self.eye = new Vec3(4.5, 1.62, 0.5);
+        s.self.itemCooldowns.clear();
+        tick();
+        assertEquals(1, skill.failed[2], "landed in another web");
+        int clicks = 0;
+        for (int i = 0; i < 100; i++) if (get(tick(), Channel.MOUSE_R) == Button.CLICK) clicks++;
+        assertEquals(0, clicks, "no second pearl in the same trap");
+        assertEquals(1, skill.chosen[2]);
+        assertNull(skill.branch());
     }
 
     /** 选水桶转头 → 准星对上倒水格才右键（隔 clickGap 才会再点）→ 水下去后等网消失 → 换空桶对准水源收水 → 水桶数恢复 */
@@ -382,20 +560,26 @@ class WebEscapeTest {
         assertEquals(1, skill.failed[2]);
         assertEquals(1, fails.strikes(AtomFailMemory.Kind.USE, WebEscape.PEARL_KEY), "珍珠进失败记忆，不原样连扔");
         tick();
-        assertNull(skill.branch(), "唯一的做法失败过：这次被困不再选");
-        // backoff_audit_1207 §6.3 H5：前提（背包、脚格、岩浆）不变时不立刻重扔；背包变了立刻可扔
-        int now = (int) s.tick;
-        s.self.hp = 20;
-        assertFalse(fails.worth(AtomFailMemory.Kind.USE, WebEscape.PEARL_KEY, WebEscape.pearlPremise(s), now,
-                io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PEARL, WebEscape.pearlCost(s)), "same premise: not again at once");
-        // SUITE1207 回归修复 B1：自己的背包变动（砍网磨剑、补珍珠）不算前提变化，挪了格才算
-        s.inv.version++;
-        s.inv.counts.put(ItemIds.PEARL, 16);
-        assertFalse(fails.worth(AtomFailMemory.Kind.USE, WebEscape.PEARL_KEY, WebEscape.pearlPremise(s), now,
-                io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PEARL, WebEscape.pearlCost(s)), "own inventory churn: still not again at once");
-        s.self.pos = s.self.pos.add(new io.github.noncontextual.playerecho.brain.core.Vec3(2, 0, 0));
-        assertTrue(fails.worth(AtomFailMemory.Kind.USE, WebEscape.PEARL_KEY, WebEscape.pearlPremise(s), now,
-                io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PEARL, WebEscape.pearlCost(s)), "moved to another cell: retry now");
+        assertNull(skill.branch(), "the only way just failed here: not again at once");
+    }
+
+    /** (USE, 珍珠) 失败退避：同一格、没剑没水，退避期内不重扔、过了就扔；换了一格立刻可扔（backoff_audit_1207 §6.3 H5） */
+    @Test
+    void pearlBackOffEndsAfterAWhileOrInAnotherCell() {
+        clearSlot(0);
+        s.inv.slots.remove("#sword");
+        item(2, ItemIds.PEARL, 16);
+        fails.record(AtomFailMemory.Kind.USE, WebEscape.PEARL_KEY, WebEscape.pearlPremise(s), (int) s.tick);
+        for (int i = 0; i < 10; i++) tick();
+        assertEquals(0, skill.chosen[2], "right after a failed pearl here");
+        for (int i = 0; i < 400 && skill.chosen[2] == 0; i++) tick();
+        assertEquals(1, skill.chosen[2], "the back-off ends");
+        skill = new WebEscape(o -> true, () -> false, terrain, P, null);
+        fails.record(AtomFailMemory.Kind.USE, WebEscape.PEARL_KEY, WebEscape.pearlPremise(s), (int) s.tick);
+        s.self.pos = s.self.pos.add(new Vec3(2, 0, 0));
+        s.self.eye = s.self.eye.add(new Vec3(2, 0, 0));
+        tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch(), "another cell: retry now");
     }
 
     @Test
@@ -419,7 +603,7 @@ class WebEscapeTest {
         habits.put("webEscape.water", 5.0);
         cuts = 0;
         tick();
-        assertEquals(WebEscape.Branch.CUT, skill.branch(), "shears anywhere still always cut");
+        assertEquals(WebEscape.Branch.CUT, skill.branch(), "shears in the pack are a cutting tool");
         assertEquals(0, cuts, "no cutting on the tick the shears are still in the pack");
         assertEquals(ItemIds.SHEARS, skill.moveItem(new SkillContext(s, null, null, h, null, rng, 0, fails)), "fetch the shears first");
         s.inv.packSlots.remove(ItemIds.SHEARS);
@@ -436,32 +620,6 @@ class WebEscapeTest {
         tick();
         assertEquals(WebEscape.Branch.WATER, skill.branch(), "the only tool is the pack bucket");
         assertEquals(ItemIds.WATER_BUCKET, skill.moveItem(new SkillContext(s, null, null, h, null, rng, 0, fails)));
-    }
-
-    /** 共享效用因子：高爆发（俯冲重锤）与多敌围攻压低慢速砍网、抬高倒水与珍珠；平静时剩 1 颗珍珠温和抑制珍珠权重 */
-    @Test
-    void sharedUtilityFactorsModulateBranchWeights() {
-        s.self.hp = 20;
-        SkillContext c = new SkillContext(s, null, null, h, null, rng, 0, fails);
-        double[] base = skill.weights(c);
-
-        // 1) 平静局面仅剩 1 颗珍珠 → 温和抑制珍珠，保留给保命
-        item(2, ItemIds.PEARL, 1);
-        double[] scarce = skill.weights(c);
-        assertTrue(scarce[2] < base[2], "剩 1 颗珍珠时平静脱网应抑制珍珠权重");
-        assertEquals(base[0], scarce[0], 1e-9);
-
-        // 2) 高爆发（头顶俯冲重锤）→ 慢速砍网大降、倒水与珍珠大升
-        Snapshot.ThreatView dive = new Snapshot.ThreatView();
-        dive.id = 7;
-        dive.pos = new Vec3(2.5, 10, 0.5);
-        dive.vel = new Vec3(0, -0.8, 0);
-        dive.visible = true;
-        s.threats.add(dive);
-        double[] burst = skill.weights(c);
-        assertTrue(burst[0] < base[0] * 0.6, "高爆发下慢速砍网应大幅降低: " + burst[0] + " vs " + base[0]);
-        assertTrue(burst[1] > base[1] * 1.2, "高爆发下快速倒水应抬升");
-        assertTrue(burst[2] > base[2] * 1.8, "高爆发下珍珠脱网应大幅抬升: " + burst[2] + " vs " + base[2]);
     }
 
     @Test
@@ -518,5 +676,410 @@ class WebEscapeTest {
         trapped(false);
         assertTrue(tick().isEmpty());
         assertEquals(1, skill.done[2]);
+    }
+
+    // ---- 效用选法的闭环（design/web_play.md §1.7）：初选、重算同一个比较，不出手始终是候选 ----
+
+    void tntAt(double x, int ticks) {
+        tntIn(ticks);
+        Snapshot.BlastView.Explosive e = s.blast.list.get(s.blast.list.size() - 1);
+        e.pos = e.centre = new Vec3(x, 0, 0.5);
+    }
+
+    void noSword() {
+        clearSlot(0);
+        s.inv.slots.remove("#sword");
+    }
+
+    /** 砍到一半剑没了：剩下的珍珠不值得（只剩 1 颗、没危险），停手交给寻路，不扔 */
+    @Test
+    void aToolLostMidCutDoesNotFallIntoAWorthlessPearl() {
+        item(2, ItemIds.PEARL, 1);
+        tick();
+        assertEquals(WebEscape.Branch.CUT, skill.branch());
+        noSword();
+        cutTicks = 0;
+        trapped(true);
+        int clicks = 0;
+        for (int i = 0; i < 20; i++) if (get(tick(), Channel.MOUSE_R) == Button.CLICK) clicks++;
+        assertEquals(0, clicks);
+        assertEquals(0, skill.chosen[2]);
+        assertNull(skill.branch());
+    }
+
+    /** TNT 在西边：往东扔（离爆心更远的那个扔法），不往西 */
+    @Test
+    void theThrowAwayFromTheBlastIsTheOneTaken() {
+        noSword();
+        item(2, ItemIds.PEARL, 16);
+        tntAt(-2.5, 20);
+        List<Intent> t1 = tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+        Vec3 d = ((Aim) get(t1, Channel.LOOK)).at().sub(s.self.eye);
+        assertTrue(d.x() > 0, "thrown east, away from the blast: " + d);
+    }
+
+    /** 9 血：传送 5 点加落点挨炸会死，珍珠不扔，吃紫颂果 */
+    @Test
+    void thePearlsOwnDamageCountsTowardDeath() {
+        noSword();
+        s.self.hp = 9;
+        item(2, ItemIds.PEARL, 16);
+        item(3, ItemIds.CHORUS_FRUIT, 8);
+        tntAt(3.5, 40);
+        tick();
+        assertEquals(WebEscape.Branch.CHORUS, skill.branch());
+    }
+
+    /** 站地开砍，砍到一半脚下没了（悬空慢拆）、身边落下 20 tick 的 TNT：按此刻姿态重算，改扔珍珠 */
+    @Test
+    void aPostureChangeMidCutIsSeenByTheReconsider() {
+        item(2, ItemIds.PEARL, 16);
+        trapped(true);
+        tick();
+        assertEquals(WebEscape.Branch.CUT, skill.branch());
+        for (int i = 0; i < 9; i++) tick();
+        cutTicks = 41;
+        trapped(true);
+        tntAt(3.5, 20);
+        for (int i = 0; i < P.reconsider() && skill.branch() == WebEscape.Branch.CUT; i++) tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+    }
+
+    /** 锤手第 20 tick 砸到，砍网第 19 tick 才出来：出来也跑不出锤的范围，扔珍珠 */
+    @Test
+    void aMaceLandingRightAfterTheCutStillHits() {
+        item(2, ItemIds.PEARL, 16);
+        diveFrom(40);
+        assertEquals(WebEscape.Branch.PEARL, episode());
+    }
+
+    /** 倒水格每 5 tick 时有时无：换做法越来越难，30 tick 内至多换 3 次 */
+    @Test
+    void aFlickeringOptionDoesNotKeepSwitching() {
+        meleeNextToMaceWielder();
+        cutTicks = 41;
+        item(1, ItemIds.WATER_BUCKET, 1);
+        trapped(true);
+        for (int i = 0; i < 30; i++) {
+            boolean water = i / 5 % 2 == 0;
+            s.web.waterCell = water ? new Vec3(0, 2, 0) : null;
+            s.web.waterAim = water ? new Vec3(0.5, 0, 0.5) : null;
+            tick();
+        }
+        assertTrue(skill.chosen[0] + skill.chosen[1] <= 4, "starts and switches: " + skill.chosen[0] + " + " + skill.chosen[1]);
+    }
+
+    /** 水已倒下时进了近战：不在这一 tick 换做法（换了也出不了手），水照等、不丢桶 */
+    @Test
+    void pouredWaterIsNotAbandonedOnATickThatCannotAct() {
+        item(1, ItemIds.WATER_BUCKET, 1);
+        item(2, ItemIds.PEARL, 16);
+        habits.put("webEscape.cut", 0.0);
+        tick();
+        assertEquals(WebEscape.Branch.WATER, skill.branch());
+        s.inv.selected = 1;
+        s.web.waterAimed = true;
+        tick();
+        clearSlot(1);
+        item(1, ItemIds.BUCKET, 1);
+        s.web.waterPlaced = true;
+        tick();
+        assertEquals(1, skill.poured);
+        fight = true;
+        tntAt(3.5, 20);
+        for (int i = 0; i < 10; i++) tick();
+        assertEquals(WebEscape.Branch.WATER, skill.branch());
+        assertEquals(0, skill.lost);
+    }
+
+    /** 吃紫颂果吃到一半进了近战：超时照算，不卡在 CHORUS */
+    @Test
+    void chorusTimesOutEvenWhileFighting() {
+        noSword();
+        item(3, ItemIds.CHORUS_FRUIT, 8);
+        tick();
+        assertEquals(WebEscape.Branch.CHORUS, skill.branch());
+        fight = true;
+        for (int i = 0; i < P.chorusEat() + 12; i++) tick();
+        assertEquals(1, skill.failed[3]);
+        assertFalse(skill.busy());
+    }
+
+    /** 泡在岩浆里：等珍珠冷却期间就会烧死的不等（交回游上岸）；够活的扔；等的过程中血掉到撑不到冷却结束就放手 */
+    @Test
+    void lavaPearlIsOnlyAwaitedWhileItCanBeSurvived() {
+        noSword();
+        item(2, ItemIds.PEARL, 16);
+        trapped(false);
+        s.web.trapped = s.web.lava = true;
+        s.self.hp = 8;
+        s.self.itemCooldowns.put(ItemIds.PEARL, 20);
+        tick();
+        assertNull(skill.branch(), "20 ticks of lava at 8 HP: swim");
+        assertTrue(skill.lavaGaveUp(s.tick));
+        skill = new WebEscape(o -> true, () -> false, terrain, P, null);
+        s.self.hp = 20;
+        s.self.itemCooldowns.put(ItemIds.PEARL, 6);
+        tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+        s.self.hp = 3;
+        tick();
+        assertNull(skill.branch(), "cannot outlast the cooldown any more");
+    }
+
+    @Test
+    void chorusOnlyInThePackIsFetched() {
+        noSword();
+        s.inv.packSlots.put(ItemIds.CHORUS_FRUIT, 20);
+        tick();
+        assertEquals(WebEscape.Branch.CHORUS, skill.branch());
+        assertEquals(ItemIds.CHORUS_FRUIT, skill.moveItem(new SkillContext(s, null, null, h, null, rng, 0, fails)));
+    }
+
+    /** 习惯 0 不挡唯一的生路：TNT 站着挨会死、珍珠能躲开时照扔 */
+    @Test
+    void aZeroHabitDoesNotBlockTheOnlyWayToLive() {
+        noSword();
+        item(2, ItemIds.PEARL, 16);
+        habits.put("webEscape.pearl", 0.0);
+        tntAt(3.5, 20);
+        tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+    }
+
+    /** 倒水格还在倒水失败记忆里（执行器不会去点）：不选倒水 */
+    @Test
+    void waterAtARememberedFailedCellIsNotChosen() {
+        noSword();
+        item(1, ItemIds.WATER_BUCKET, 1);
+        fails.fail(AtomFailMemory.Kind.PLACE, WebEscape.key(new Vec3(0, 2, 0)), (int) s.tick + 200);
+        for (int i = 0; i < 5; i++) tick();
+        assertEquals(0, skill.chosen[1]);
+        assertEquals(0, skill.failed[1]);
+    }
+
+    // ---- 第四轮：执行的扔法与评分同源、脱网后的位置、会不会死单独判、失败折扣随时间回升 ----
+
+    void alignTo(List<Intent> t) {
+        Vec3 d = ((Aim) get(t, Channel.LOOK)).at().sub(s.self.eye);
+        s.self.yaw = (float) Ballistics.yawTo(d.x(), d.z());
+        s.self.pitch = (float) Ballistics.pitchTo(d.x(), d.y(), d.z());
+        s.inv.selected = s.inv.slotOf(ItemIds.PEARL);
+    }
+
+    /** 等冷却时朝瞄的方向冒出一颗 TNT：重算换了扔法，真正扔出去的是新的那个（不是旧方向） */
+    @Test
+    void theThrowRetargetsWhenTheBlastAppearsDuringCooldown() {
+        noSword();
+        item(2, ItemIds.PEARL, 16);
+        s.self.itemCooldowns.put(ItemIds.PEARL, 6);
+        List<Intent> t = tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+        Vec3 first = skill.aimed().teleport().sub(s.self.pos);
+        Vec3 side = new Vec3(first.x(), 0, first.z()).scale(3 / first.horizontalLength());
+        tntIn(30);
+        s.blast.list.get(0).pos = s.blast.list.get(0).centre = s.self.pos.add(side);
+        Button click = null;
+        for (int i = 0; i < 20 && click != Button.CLICK; i++) {
+            int cd = s.self.itemCooldowns.getOrDefault(ItemIds.PEARL, 0) - 1;
+            if (cd > 0) s.self.itemCooldowns.put(ItemIds.PEARL, cd);
+            else s.self.itemCooldowns.remove(ItemIds.PEARL);
+            alignTo(t);
+            t = tick();
+            click = (Button) get(t, Channel.MOUSE_R);
+        }
+        assertEquals(Button.CLICK, click);
+        Vec3 to = skill.aimed().teleport().sub(s.self.pos);
+        assertTrue(to.x() * side.x() + to.z() * side.z() < 0, "thrown away from the new blast: " + to + " blast at " + side);
+    }
+
+    /** 对准以后路上多了一堵墙：此刻的弹道落不到评过的位置，不扔 */
+    @Test
+    void noClickWhenTheTrajectoryNoLongerLandsWhereItWasScored() {
+        aimPearl();
+        Vec3 to = skill.aimed().teleport();
+        int x = (int) Math.floor((s.self.pos.x() + to.x()) / 2), z = (int) Math.floor((s.self.pos.z() + to.z()) / 2);
+        terrain.fill(x - 1, 0, z - 1, x + 1, 12, z + 1);
+        for (int i = 0; i < 3; i++) assertNotEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+    }
+
+    /** 9 血、东边 3 格 TNT 剩 40 tick：身上那张网砍掉就能往西跑（起点的网不算阻挡），砍；扔珍珠传送 + 爆炸会死，不扔 */
+    @Test
+    void theWebBeingCutIsNotAnObstacleAfterwards() {
+        terrain.webs.add(PearlLandingTerrainTest.Voxels.key(0, 0, 0));
+        terrain.webs.add(PearlLandingTerrainTest.Voxels.key(0, 1, 0));
+        s.self.hp = 9;
+        item(2, ItemIds.PEARL, 16);
+        tntIn(40);
+        tick();
+        assertEquals(WebEscape.Branch.CUT, skill.branch());
+    }
+
+    /** 6 血、1 格外的 TNT：传送 5 点加任何落点挨的炸都会死，原地也会死——不扔「死得少一点」的珍珠 */
+    @Test
+    void aPearlThatStillKillsIsNotThrown() {
+        noSword();
+        s.self.hp = 6;
+        item(2, ItemIds.PEARL, 16);
+        tntAt(1.5, 20);
+        for (int i = 0; i < 20; i++) assertNotEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+        assertEquals(0, skill.chosen[2]);
+    }
+
+    /** 原地不会被砸的俯冲者，换到落点会砸到：挑的扔法在每个俯冲者那里都不挨锤 */
+    @Test
+    void everyDiverIsCheckedAtTheLandingSpot() {
+        noSword();
+        item(2, ItemIds.PEARL, 16);
+        Snapshot.ThreatView dive = new Snapshot.ThreatView();
+        dive.id = 7;
+        dive.pos = new Vec3(4.5, 40, 0.5);
+        dive.vel = new Vec3(-0.85, -1.5, 0);
+        dive.visible = true;
+        dive.mainHandClass = "mace";
+        dive.frame = s.tick;
+        s.threats.add(dive);
+        tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+        assertNull(io.github.noncontextual.playerecho.brain.core.BurstThreat.smash(s, dive, skill.aimed().teleport(), Vec3.ZERO, true),
+                "lands where the dive hits: " + skill.aimed().teleport());
+    }
+
+    /** 上一颗珍珠成功出网、又回到同一片网：没危险不再扔（路会穿回来），TNT 赶在慢拆之前到就照扔——成功不算失败 */
+    @Test
+    void returningAfterASuccessfulPearlStillPearlsFromABlast() {
+        aimPearl();
+        sword(0);
+        assertEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+        s.inv.counts.put(ItemIds.PEARL, 15);
+        tick();
+        s.self.pos = new Vec3(4.5, 0, 0.5);
+        s.self.eye = new Vec3(4.5, 1.62, 0.5);
+        trapped(false);
+        tick();
+        assertEquals(1, skill.done[2]);
+        s.tick += 40;
+        s.self.pos = new Vec3(0.5, 0, 0.5);
+        s.self.eye = new Vec3(0.5, 1.62, 0.5);
+        s.self.hp = 15;
+        s.self.onGround = false;
+        cutTicks = 51;
+        trapped(true);
+        tntAt(3.5, 20);
+        tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+    }
+
+    /** 5 血时传送会死、没有候选；回到 6 血后重新枚举，扔 */
+    @Test
+    void theThrowListIsRebuiltWhenHealthChanges() {
+        noSword();
+        item(2, ItemIds.PEARL, 16);
+        s.self.hp = 5;
+        tick();
+        assertNull(skill.branch());
+        s.self.hp = 6;
+        for (int i = 0; i < 20 && skill.branch() == null; i++) tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+    }
+
+    /** 倒水格每 15 tick 只出现 5 tick：经「不出手」再开始也越来越难，开始不算推进（看门狗看得见这是空转） */
+    @Test
+    void restartsThroughNoneAreBoundedAndAreNotProgress() {
+        noSword();
+        item(1, ItemIds.WATER_BUCKET, 1);
+        for (int i = 0; i < 300; i++) {
+            boolean water = i % 15 < 5;
+            s.web.waterCell = water ? new Vec3(0, 2, 0) : null;
+            s.web.waterAim = water ? new Vec3(0.5, 0, 0.5) : null;
+            tick();
+        }
+        assertTrue(skill.chosen[1] <= 10, "water starts: " + skill.chosen[1]);
+        assertEquals(0, skill.progress(), "nothing poured, nothing cut");
+    }
+
+    /** 砍两次都没砍动：过一阵照样再砍（折扣随时间回升，不永久停手） */
+    @Test
+    void twoFailedCutsAreRetriedLater() {
+        cutting = false;
+        for (int i = 0; i < 400 && skill.failed[0] < 2; i++) tick();
+        assertEquals(2, skill.failed[0]);
+        cutting = true;
+        fails.clear(AtomFailMemory.Kind.DIG);
+        int before = skill.chosen[0];
+        for (int i = 0; i < 300 && skill.chosen[0] == before; i++) tick();
+        assertTrue(skill.chosen[0] > before, "cut again");
+    }
+
+    /** 紫颂果刚吃就被近战打断 24 tick，解除时 TNT 只剩 15 tick：剩余吃的时间按真实进度算（还要整口），改扔珍珠 */
+    @Test
+    void anInterruptedChorusCountsTheWholeBiteAgain() {
+        noSword();
+        item(2, ItemIds.PEARL, 16);
+        item(3, ItemIds.CHORUS_FRUIT, 8);
+        habits.put("webEscape.pearl", 0.0);
+        s.self.itemCooldowns.put(ItemIds.PEARL, 1);
+        tick();
+        s.self.itemCooldowns.remove(ItemIds.PEARL);
+        assertEquals(WebEscape.Branch.CHORUS, skill.branch());
+        s.self.usingItem = true;
+        s.self.activeItem = ItemIds.CHORUS_FRUIT;
+        tick();
+        s.self.usingItem = false;
+        s.self.activeItem = null;
+        fight = true;
+        for (int i = 0; i < 24; i++) tick();
+        fight = false;
+        tntAt(3.5, 15);
+        for (int i = 0; i < 3 && skill.branch() != WebEscape.Branch.PEARL; i++) tick();
+        assertEquals(WebEscape.Branch.PEARL, skill.branch());
+    }
+
+    /** 水已倒下、珍珠只在背包主区：这一 tick 扔不出去，不弃水 */
+    @Test
+    void pouredWaterIsNotDroppedForAPearlThatIsStillInThePack() {
+        noSword();
+        item(1, ItemIds.WATER_BUCKET, 1);
+        tick();
+        assertEquals(WebEscape.Branch.WATER, skill.branch());
+        s.inv.selected = 1;
+        s.web.waterAimed = true;
+        tick();
+        clearSlot(1);
+        item(1, ItemIds.BUCKET, 1);
+        s.web.waterPlaced = true;
+        tick();
+        assertEquals(1, skill.poured);
+        s.inv.packSlots.put(ItemIds.PEARL, 20);
+        s.inv.counts.put(ItemIds.PEARL, 16);
+        tntAt(3.5, 20);
+        for (int i = 0; i < 10; i++) tick();
+        assertEquals(WebEscape.Branch.WATER, skill.branch());
+        assertEquals(0, skill.lost);
+    }
+
+    /** 紫颂果只在副手：主手吃不到、统一前奏也不取，不是候选 */
+    @Test
+    void chorusOnlyInTheOffhandIsNotACandidate() {
+        noSword();
+        s.inv.offhand = ItemIds.CHORUS_FRUIT;
+        s.inv.offhandSelectors.add(ItemIds.CHORUS_FRUIT);
+        s.inv.counts.put(ItemIds.CHORUS_FRUIT, 8);
+        for (int i = 0; i < 10; i++) tick();
+        assertEquals(0, skill.chosen[3]);
+    }
+
+    /** 每种做法单独带它的工具都满足 WEB_TOOLS（加了做法忘了改挂载可行性会红） */
+    @Test
+    void everyBranchToolSatisfiesTheMountClaim() {
+        Map<WebEscape.Branch, String> tool = Map.of(WebEscape.Branch.CUT, ItemIds.SWORD, WebEscape.Branch.WATER, ItemIds.WATER_BUCKET,
+                WebEscape.Branch.PEARL, ItemIds.PEARL, WebEscape.Branch.CHORUS, ItemIds.CHORUS_FRUIT);
+        for (WebEscape.Branch b : WebEscape.Branch.values()) {
+            Snapshot only = new Snapshot();
+            assertNotNull(tool.get(b), b.name());
+            only.inv.slots.put(tool.get(b), 0);
+            assertTrue(io.github.noncontextual.playerecho.brain.SkillClaims.Item.WEB_TOOLS.has.test(only), b.name());
+        }
     }
 }

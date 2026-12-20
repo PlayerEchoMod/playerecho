@@ -41,7 +41,7 @@ final class WindLift {
     private Use use;
     private int settle, count, delta, tier;
     private long placedAt;
-    private double pitchErr, yawAt, tol, lastErr;
+    private double pitchErr, yawAt, tol, lastErr, lastPitch;
     private long started, throwAt, jumpAt, readyAt;
     private boolean thrown, noJump, runUp, launching, holdSmallHop;
     /** MOVING：绕着目标跑的方向（+1 / −1）与这一趟跑的朝向（度） */
@@ -116,7 +116,7 @@ final class WindLift {
         side = rng.nextDouble() < 0.5 ? 1 : -1;
         heading = Double.NaN;
         throwAt = jumpAt = readyAt = placedAt = Long.MAX_VALUE;
-        lastErr = Double.NaN;
+        lastErr = lastPitch = Double.NaN;
         why = "";
     }
 
@@ -148,6 +148,7 @@ final class WindLift {
         if (use == Use.HEIGHT && runUp && t != null && io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, t.pos) > 1) yawAt = toT;
 
         if (use == Use.MOVING) yawAt = heading(s);
+        if (use == Use.ELYTRA && tier >= 3 && t != null && io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, t.pos) > 1) yawAt = toT;
         if (Double.isNaN(yawAt)) yawAt = switch (use) {
             case HEIGHT, ELYTRA -> s.self.yaw;
             case APPROACH -> toT + 180;
@@ -211,11 +212,15 @@ final class WindLift {
             // 转头准备时被打离地面（4y / W5R ac_wl_4）：离地 ≥ 1.5 格或脚下无地交回落地保护；平地受击小弹起留在瞄准等落地再扔（同 WindPearlEscape AC-T3-2）
             boolean grounded = s.self.onGround || s.self.inWater;
             if (!grounded && !(holdSmallHop && s.mace.height(s.self.pos.y()) < 1.5)) return fail("offGroundAim");
-            move(r, out, s, run, false);
+            if (walking(s)) walk(r, out, s);
+            else move(r, out, s, run, false);
             double err = MaceKit.aimError(s, d[0], d[1]);
             boolean vertical = use == Use.HEIGHT || use == Use.ELYTRA;
             // 竖直扔：低头过 pitchGate 就算到位（朝向不用对准）；斜扔按偏角
-            if (vertical ? s.self.pitch >= Math.min(d[1], pitchGate(tier)) - 0.5 : err < tol || err < 12 && now - started > 20) count++;
+            boolean arriving = tier >= 3 && vertical && s.self.pitch >= ARRIVING_PITCH && s.self.pitch * 2 - lastPitch >= pitchGate(tier);
+            lastPitch = s.self.pitch;
+            if (arriving) count = settle + 1;
+            else if (vertical ? s.self.pitch >= Math.min(d[1], pitchGate(tier)) - 0.5 : err < tol || err < 12 && now - started > 20) count++;
             // 扔之前手上拿武器（10-27 录像 09:26：拿着风弹站 33–55 tick、空手扔风弹）；扔那一 tick 由 use 同捆选风弹
             MaceKit.select(r, out, MaceKit.airWeapon(m));
             if (inPlace(s) && placedAt == Long.MAX_VALUE) placedAt = now;
@@ -256,6 +261,22 @@ final class WindLift {
     private static void move(SkillRun r, IntentSink out, Snapshot s, boolean run, boolean jump) {
         if (run) MaceKit.keys(r, out, 1, 0, jump, s.self.canSprint);
         else MaceKit.keys(r, out, 0, 0, jump, false);
+    }
+
+    /** WIND1218：低头低过这个俯仰才松键，剩下的几 tick 滑停着扔 */
+    static final double WALK_PITCH = 45;
+    /** WIND1218：头还在往下甩、照这个速度下一 tick 就到位，从这个俯仰起就扔，不等停稳 */
+    static final double ARRIVING_PITCH = 72;
+
+    private boolean walking(Snapshot s) {
+        return tier >= 3 && !noJump && !runUp && (use == Use.ELYTRA || use == Use.HEIGHT)
+                && s.self.onGround && s.self.pitch < WALK_PITCH && s.target() != null;
+    }
+
+    /** 远了朝对手走，近了绕着他横移 */
+    private void walk(SkillRun r, IntentSink out, Snapshot s) {
+        boolean far = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, s.target().pos) > RUN_TO;
+        MaceKit.keys(r, out, far ? 1 : 0, far ? 0 : side, false, far && s.self.canSprint);
     }
 
     boolean aiming() {

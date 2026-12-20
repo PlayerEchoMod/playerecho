@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.army.HornControl;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.deploy.DeploymentClaims;
 import io.github.noncontextual.playerecho.deploy.DeploymentReservations;
@@ -39,14 +42,14 @@ public class StealthApproachGameTests {
         var server = ctx.getLevel().getServer();
         ctx.assertTrue(Staging.platform(owner) == null, "real staging platform");
         ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), true, 4), "real staged life");
+                TroopFixture.SOLDIER, owner.getUUID(), true, 4), "real staged life");
         CritFixGameTests.spawn(ctx, TARGET, new Vec3(10.5, 1, 5.5), 0);
     }
 
     /** Squads and TARGET are server-global; a RESTART prepare stage or a timed-out case leaves its staged life in squad 4
      *  (prepareBatch rejects foreign members) and TARGET online (spawn's kill + respawn in one tick never logs it back in). */
     static void clearResidue(GameTestHelper ctx) {
-        NullArmy.withdraw(ctx.getLevel().getServer(), LeaderArmy.nul(), java.util.stream.IntStream.range(0, Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()));
+        Dismissal.withdraw(ctx.getLevel().getServer(), LeaderArmy.nul(), java.util.stream.IntStream.range(0, Squad.COUNT).boxed().collect(java.util.stream.Collectors.toSet()));
         if (ctx.getLevel().getServer().getPlayerList().getPlayerByName(TARGET) != null) CritFixGameTests.kill(ctx, TARGET);
     }
 
@@ -82,7 +85,7 @@ public class StealthApproachGameTests {
                 source[0] = bot.position(); original[0] = Kits.snapshotAll(bot);
                 targetInventory[0] = Kits.snapshotAll(target); targetTeam[0] = target.getTeam(); ownerId[0] = u.owner;
                 configure(owner, target);
-                LeaderOrderGameTests.say(owner, "playerecho army order hold ~ ~ ~ @all");
+                LeaderOrderGameTests.say(owner, "playerecho army order area ~ ~ ~ @all");
                 ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配")
                         && StealthTrace.start(owner).startsWith("已提交"), "submit specified target approach");
                 started[0] = tick; phase[0] = 2; return false;
@@ -205,7 +208,7 @@ public class StealthApproachGameTests {
                 if (loss == 1) { token[0] = owner.getMainHandItem(); owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY); }
                 else if (loss == 0) target.teleportTo(server.getLevel(net.minecraft.world.level.Level.NETHER), 0.5, 80, 0.5, Set.of(), 0, 0, false);
                 else if (loss == 2) CritFixGameTests.kill(ctx, TARGET);
-                else if (loss == 3) LeaderOrderGameTests.say(owner, "playerecho army order hold ~ ~ ~ @all");
+                else if (loss == 3) LeaderOrderGameTests.say(owner, "playerecho army order area ~ ~ ~ @all");
                 else {
                     var batch = WorldState.root().getAsJsonObject(DeploymentClaims.BATCH_KEY).getAsJsonObject(EquipmentEscrow.data(bot).task());
                     batch.addProperty("owner", "not-a-uuid");

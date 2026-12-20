@@ -5,12 +5,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TODO 4zbh G2：让位放行（EdgeYield.yieldReleases）照 BotInput.head 的用法逐 tick 驱动。
+ * TODO 4zbh G2：让位放行（EdgeYield.yieldReleases）照 InputTick.head 的用法逐 tick 驱动。
  * ①AC-BRIDGE-6 的互等（不是跳坑的兵一直被要求让位）照旧在 YIELD_MAX + 1 tick 放行；②地面上计划跳坑的兵对方一直在搭就一直让，不放行；
  * ③对方停止搭路后让位条件不再成立，跳坑兵马上走；跳坑步结束（路改成平走）后积着的计数下一 tick 放行
  */
 class YieldReleaseTest {
-    /** BotInput.head 让位那一段的计数（yielding 为真时） */
+    /** InputTick.head 让位那一段的计数（yielding 为真时） */
     private static final class Clock {
         int run;
         long restUntil = Long.MIN_VALUE / 2;

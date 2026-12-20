@@ -1,13 +1,16 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.move.ColumnClimb;
 import io.github.noncontextual.playerecho.kits.KitStore;
@@ -55,9 +58,9 @@ public class CommanderBuildGameTests {
                     for(int y=1;y<=8;y++)world.setBlock(ctx.absolutePos(new BlockPos(39,y,8)),Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.WEST),3);
                     leader.teleportTo(world,top.x,top.y,top.z,java.util.Set.of(),90,0,false);
                     var rng=GlobalRng.get();GlobalRng.set(Rng.seeded(11030451L));
-                    try{ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(16.5,1,40.5)),-90,NullArmy.Rank.SOLDIER,leader.getUUID(),true,4),"spawn the genuine staged ordinary soldier");}
+                    try{ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(16.5,1,40.5)),-90,TroopFixture.SOLDIER,leader.getUUID(),true,4),"spawn the genuine staged ordinary soldier");}
                     finally{GlobalRng.set(rng);}
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var actor=server.getPlayerList().getPlayerByName(name[0]);var unit=NullArmy.units().get(name[0]);
                 if(actor==null||unit==null)return false;
@@ -71,15 +74,15 @@ public class CommanderBuildGameTests {
                         if(item.getItem() instanceof net.minecraft.world.item.BlockItem||ItemCaps.pearl(item)||ItemCaps.glider(item)||ItemCaps.flightFirework(item)||ItemCaps.windCharge(item))actor.getInventory().setItem(i,ItemStack.EMPTY);
                     }
                     actor.getEnderChestInventory().clearContent();
-                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(actor)==0,"the fixture must have no construction materials or hidden container supplies");
+                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(actor)==0,"the fixture must have no construction materials or hidden container supplies");
                     var result=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","follow").at("all"));
                     ctx.assertTrue(result.ok(),"the real FOLLOW command must be accepted");
                     actor.setInvulnerable(false);unit.command.hold(false);unit.arrive();
-                    life[0]=unit.incarnation;brain[0]=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);previous[0]=actor.position();began[0]=tick;phase[0]=2;return false;
+                    life[0]=unit.incarnation;brain[0]=BrainProbe.of(unit).legacy("shadow",Soldier.class);previous[0]=actor.position();began[0]=tick;phase[0]=2;return false;
                 }
-                ctx.assertTrue(actor.isAlive()&&unit.incarnation.equals(life[0])&&BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==brain[0],"retain the same living native actor and brain");
+                ctx.assertTrue(actor.isAlive()&&unit.incarnation.equals(life[0])&&BrainProbe.of(unit).legacy("shadow",Soldier.class)==brain[0],"retain the same living native actor and brain");
                 ctx.assertTrue(actor.position().distanceTo(previous[0])<2,"the distant ladder must be reached through continuous native movement");previous[0]=actor.position();
-                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(actor)==0,"the route may not gain material or manufacture a tower");
+                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(actor)==0,"the route may not gain material or manufacture a tower");
                 var nav=unit.nav();var search=BrainProbe.of(unit).legacy("nav().plan.search",io.github.noncontextual.playerecho.brain.control.nav.PathSearch.class);
                 if(search!=null)mixed[0]|=search.edits();
                 // A material-free search can be created and exhausted within the same native tick.
@@ -141,9 +144,9 @@ public class CommanderBuildGameTests {
                     army.terrain = true;
                     leader.teleportTo(world, top.x, top.y, top.z, java.util.Set.of(), 90, 0, false);
                     ctx.assertTrue(GtFixtures.troop(world,
-                            ctx.absoluteVec(new Vec3(33.7, 1, 40.5)), -90, NullArmy.Rank.WRAITH, leader.getUUID(), false),
+                            ctx.absoluteVec(new Vec3(33.7, 1, 40.5)), -90, TroopFixture.WRAITH, leader.getUUID(), false),
                             "spawn a Wraith two blocks below the leader's glass deck");
-                    name[0] = NullArmy.lastSpawned;
+                    name[0] = BotSpawning.lastSpawned;
                     return false;
                 }
                 var actor = server.getPlayerList().getPlayerByName(name[0]);
@@ -212,7 +215,7 @@ public class CommanderBuildGameTests {
     }
 
     private static void run(GameTestHelper ctx,boolean hold,boolean noRocket,boolean terrain,boolean wraith){
-        var rank=wraith?NullArmy.Rank.WRAITH:NullArmy.Rank.COMMANDER;
+        var rank=wraith?TroopFixture.WRAITH:TroopFixture.COMMANDER;
         boolean oldTerrain=LeaderArmy.nul().terrain;
         boolean oldDebug=InputSession.debug;
         Long oldSeed=BotUnit.testSeed;
@@ -220,13 +223,13 @@ public class CommanderBuildGameTests {
         boolean oldFlyFirst=io.github.noncontextual.playerecho.brain.core.CommandLayer.FLY_FIRST;
         io.github.noncontextual.playerecho.brain.core.CommandLayer.FLY_FIRST=false;
         JsonElement oldOverride=WorldState.root().has(KitStore.KEY)?WorldState.root().get(KitStore.KEY).deepCopy():null;
-        JsonElement oldEra=WorldState.root().has(LeaderArmy.ERA_KEY)?WorldState.root().get(LeaderArmy.ERA_KEY).deepCopy():null;
+        JsonElement oldEra=WorldState.root().has(LeaderArmy.PRESET_KEY)?WorldState.root().get(LeaderArmy.PRESET_KEY).deepCopy():null;
         Runnable restore=()->{
             LeaderArmy.nul().terrain=oldTerrain;BotUnit.testSeed=oldSeed;
             InputSession.debug=oldDebug;
             io.github.noncontextual.playerecho.brain.core.CommandLayer.FLY_FIRST=oldFlyFirst;
             if(oldOverride==null)WorldState.root().remove(KitStore.KEY);else WorldState.root().add(KitStore.KEY,oldOverride);
-            if(oldEra==null)WorldState.root().remove(LeaderArmy.ERA_KEY);else WorldState.root().add(LeaderArmy.ERA_KEY,oldEra);
+            if(oldEra==null)WorldState.root().remove(LeaderArmy.PRESET_KEY);else WorldState.root().add(LeaderArmy.PRESET_KEY,oldEra);
         };
         int[] phase={0},start={0},usedAt={0},stockAt={0},rocketAt={0},stable={0};
         String[] name={null};Object[] identity={null},brain={null},previousOwner={null};
@@ -242,7 +245,7 @@ public class CommanderBuildGameTests {
                     ctx.assertTrue(ctx.getRelativeBounds().contains(new Vec3(20,1,25))&&ctx.getRelativeBounds().contains(new Vec3(50,12,55)),"all setup and placement scan positions must be inside the declared fixture");
                     SoldierGameTests.arena(ctx,42);
                     for(int x=37;x<=43;x++)for(int z=37;z<=43;z++)world.setBlock(ctx.absolutePos(new BlockPos(x,8,z)),Blocks.STONE.defaultBlockState(),3);
-                    KitStore.removeOverride(WorldState.root(),wraith?"null:wraith":"null:commander");WorldState.root().remove(LeaderArmy.ERA_KEY);
+                    KitStore.removeOverride(WorldState.root(),wraith?"troop:null_wraith.spoke":"troop:null_commander.spoke");WorldState.root().remove(LeaderArmy.PRESET_KEY);
                     BotUnit.testSeed=11030381L;LeaderArmy.nul().terrain=terrain;
                     if(wraith&&terrain)InputSession.debug=true;
                     leader.teleportTo(world,top.x,top.y,top.z,java.util.Set.of(),90,0,false);
@@ -253,28 +256,28 @@ public class CommanderBuildGameTests {
                         ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(28.5,1,40.5)),-90,
                                 rank,leader.getUUID(),false),"spawn the real default NULL "+rank);
                     }finally{GlobalRng.set(random);}
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var actor=server.getPlayerList().getPlayerByName(name[0]);var unit=NullArmy.units().get(name[0]);
                 if(actor==null||unit==null)return false;
-                ctx.assertTrue(unit.rank==rank&&MacePack.carries(actor),"must remain an actual mace-carrying "+rank+", not an ordinary soldier");
+                ctx.assertTrue(TroopFixture.of(unit)==rank&&MacePack.carries(actor),"must remain an actual mace-carrying "+rank+", not an ordinary soldier");
                 if(phase[0]==1){
                     if(noRocket)for(int slot=0;slot<actor.getInventory().getContainerSize();slot++)
                         if(ItemCaps.flightFirework(actor.getInventory().getItem(slot)))actor.getInventory().setItem(slot,ItemStack.EMPTY);
-                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(actor)>=16,"default kit must really contain construction blocks");
+                    ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(actor)>=16,"default kit must really contain construction blocks");
                     // 11-21 起飞还是搭由选路效用定（作者 11-20 movement_fit_o11 §9-5，o11_decision_registry #35-#39）：原「普通指挥官近处不飞、去搭」的规则作废；
                     // 本组验的是搭的执行，按每兵族偏移把鞘翅族、珍珠族压到不选（同 travel.preferFlight 旧口径的测试钉法）
                     unit.habits.profile().override("route.ELYTRA",-1000);unit.habits.profile().override("route.PEARL",-1000);unit.habits.profile().override("route.WIND",-1000); // W5R-T2
                     stockAt[0]=count(actor,Items.END_STONE);ctx.assertTrue(stockAt[0]>=16,"default end-stone material is needed to attribute actual native placements");
                     SoldierGameTests.log("AC-COMMANDER-IDENTITY mode=%s id=%s seed=%d salt=%d",tag,actor.getUUID(),unit.seedEpoch,Long.getLong("fakesoldiers.seedSalt",0));
                     // Earlier cases may leave a persistent HOLD in every pool; establish this case's actual order.
-                    var action=hold?LeaderDispatcher.Action.of("null","order","hold",java.math.BigDecimal.valueOf(top.x).toPlainString(),java.math.BigDecimal.valueOf(top.y).toPlainString(),java.math.BigDecimal.valueOf(top.z).toPlainString())
+                    var action=hold?LeaderDispatcher.Action.of("null","order","area",java.math.BigDecimal.valueOf(top.x).toPlainString(),java.math.BigDecimal.valueOf(top.y).toPlainString(),java.math.BigDecimal.valueOf(top.z).toPlainString())
                             :LeaderDispatcher.Action.of("null","order","follow");
                     var result=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),action.at("all"));
                     ctx.assertTrue(result.ok(),"real requested order must be accepted: "+result.text());
                     requested[0]=LeaderArmy.nul().squads[LeaderArmy.nul().squadOf(name[0])].state;
                     usedAt[0]=used(actor,Items.END_STONE);rocketAt[0]=used(actor,Items.FIREWORK_ROCKET);
-                    identity[0]=unit.incarnation;brain[0]=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);previous[0]=actor.position();start[0]=tick;phase[0]=2;return false;
+                    identity[0]=unit.incarnation;brain[0]=BrainProbe.of(unit).legacy("shadow",Soldier.class);previous[0]=actor.position();start[0]=tick;phase[0]=2;return false;
                 }
                 if(phase[0]==2){
                     if(unit.orderHeard!=requested[0])return false;
@@ -283,7 +286,7 @@ public class CommanderBuildGameTests {
                     stockAt[0]=count(actor,Items.END_STONE);previous[0]=actor.position();start[0]=tick;phase[0]=3;
                 }
                 int elapsed=tick-start[0];var pack=BrainProbe.of(unit).legacy("shadow.mace",MacePack.class);var input=BotInput.of(actor);
-                ctx.assertTrue(actor.isAlive()&&identity[0].equals(unit.incarnation)&&brain[0]==BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class),"same living incarnation and brain must finish the task");
+                ctx.assertTrue(actor.isAlive()&&identity[0].equals(unit.incarnation)&&brain[0]==BrainProbe.of(unit).legacy("shadow",Soldier.class),"same living incarnation and brain must finish the task");
                 ctx.assertTrue(actor.position().distanceTo(previous[0])<6,"all post-setup actor movement must be native and continuous");previous[0]=actor.position();
                 Object owner=flightOwner(pack);
                 if(owner!=null&&owner==previousOwner[0]){
@@ -296,9 +299,9 @@ public class CommanderBuildGameTests {
                 if(wraith&&terrain&&elapsed<=120&&elapsed%5==0)SoldierGameTests.log("AC-WRAITH-INPUT elapsed=%d pos=%s velocity=%s yaw=%.2f pitch=%.2f frame=%s sprinting=%s menu=%s open=%s busy=%s nativeKeys=%s path=%s why=%s",
                         elapsed,ctx.relativeVec(actor.position()),actor.getDeltaMovement(),actor.getYRot(),actor.getXRot(),input.frame(),BotInput.clientSprinting(actor),actor.containerMenu.getClass().getSimpleName(),InventoryInput.inventoryOpen(actor),InventoryInput.inventoryBusy(actor),actor.getLastClientInput(),unit.nav().pathKind(),io.github.noncontextual.playerecho.brain.BrainSystem.why(unit.id));
                 if(wraith&&terrain&&elapsed>120&&elapsed%20==0)SoldierGameTests.log("AC-WRAITH-PILLAR elapsed=%d at=%s frame=%s nativeKeys=%s base=%s wait=%d fails=%d nav=%s cantReturn=%s wantsLift=%s wanted=%s clear=%s canLift=%s liftGoal=%s why=%s",
-                        elapsed,ctx.relativeVec(actor.position()),input.frame(),actor.getLastClientInput(),unit.st.pillarBase,unit.st.pillarWait,unit.st.pillarFails,unit.nav().pillarDebug(server.getTickCount()),BrainProbe.of(unit).legacy("command.cantReturn()",Boolean.class),BrainProbe.of(unit).legacy("command.wantsLift()",Boolean.class),pack.snap.lift.wanted,pack.snap.lift.clear,pack.lift.canTry(pack.snap),pack.snap.lift.goal,io.github.noncontextual.playerecho.brain.BrainSystem.why(unit.id));
+                        elapsed,ctx.relativeVec(actor.position()),input.frame(),actor.getLastClientInput(),unit.st.pillarBase,unit.st.pillarWait,unit.st.pillarFails,unit.nav().pillarDebug(server.getTickCount()),BrainProbe.of(unit).legacy("command.returnTries.cantReturn()",Boolean.class),BrainProbe.of(unit).legacy("command.wantsLift()",Boolean.class),pack.snap.lift.wanted,pack.snap.lift.clear,pack.lift.canTry(pack.snap),pack.snap.lift.goal,io.github.noncontextual.playerecho.brain.BrainSystem.why(unit.id));
                 if(wraith&&terrain&&elapsed%10==0)SoldierGameTests.log("AC-WRAITH-GATES elapsed=%d fight=%s/%s loadout=%s recovery=%s lift=%s sustain=%s invisibility=%s descend=%s escape=%s pearl=%s restock=%s backpack=%s digOut=%s digStep=%s",
-                        elapsed,pack.snap.fight.style,pack.snap.fight.phase,pack.loadout.active(),pack.recovery.owned(),pack.lift.active(),BrainProbe.of(unit).legacy("shadow.sustain.active()",Boolean.class),BrainProbe.of(unit).legacy("shadow.invisibility",io.github.noncontextual.playerecho.brain.skill.sustain.SplashInvisibility.class).active(pack.snap.tick),BrainProbe.of(unit).legacy("shadow.descend.active()",Boolean.class),BrainProbe.of(unit).legacy("shadow.escape.busy()",Boolean.class),BrainProbe.of(unit).legacy("shadow.pearlEscape.active()",Boolean.class),BrainProbe.of(unit).legacy("shadow.restock.active()",Boolean.class),HostFetch.of(actor).busy(),BrainProbe.of(unit).legacy("nav().unsticker.digOut",BlockPos.class),BrainProbe.of(unit).legacy("nav().unsticker.digStep",BlockPos.class));
+                        elapsed,pack.snap.fight.style,pack.snap.fight.phase,pack.loadout.active(),pack.recovery.owned(),pack.lift.active(),BrainProbe.of(unit).legacy("shadow.sustain.active()",Boolean.class),BrainProbe.of(unit).legacy("shadow.invisibility",io.github.noncontextual.playerecho.brain.skill.sustain.SplashInvisibility.class).active(pack.snap.tick),BrainProbe.of(unit).legacy("shadow.descend.active()",Boolean.class),BrainProbe.of(unit).legacy("shadow.escape.busy()",Boolean.class),BrainProbe.of(unit).legacy("shadow.pearlEscape.active()",Boolean.class),BrainProbe.of(unit).legacy("shadow.restock.active()",Boolean.class),HostFetch.of(actor).busy(),BrainProbe.of(unit).legacy("nav().clutter.unsticker.digOut",BlockPos.class),BrainProbe.of(unit).legacy("nav().clutter.unsticker.digStep",BlockPos.class));
                 if(!terrain){
                     ctx.assertTrue(placed==0&&(elapsed<300||countWorld(ctx)==0),"terrain-off must produce no actual native construction");
                     if(elapsed<300)return false;
@@ -306,7 +309,7 @@ public class CommanderBuildGameTests {
                 }
                 boolean progressed=placed>=2&&highest[0]>=5&&countWorld(ctx)>=2&&count(actor,Items.END_STONE)<stockAt[0];
                 if(progressed&&ctx.relativeVec(actor.position()).y>=4&&actor.onGround()&&!actor.isFallFlying())stable[0]++;else stable[0]=0;
-                if(elapsed%40==0)SoldierGameTests.log("AC-COMMANDER-BUILD mode=%s elapsed=%d rank=%s at=%s usedBlocks=%d stock=%d highest=%.3f mode=%s flightOwner=%s move=%s look=%s order=%s leader=%s remembered=%s edits=%s nav=%s triggers=%s",tag,elapsed,unit.rank,ctx.relativeVec(actor.position()),placed,count(actor,Items.END_STONE),highest[0],UnitFixtures.state(pack),owner,input.moveBy,input.lookBy,BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class),ctx.relativeVec(leader.position()),BrainProbe.of(unit).legacy("command.leader()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(unit).legacy("command",io.github.noncontextual.playerecho.brain.core.CommandLayer.class).groundEdits(),unit.nav().goalDebug(),unit.nav().trigDebug());
+                if(elapsed%40==0)SoldierGameTests.log("AC-COMMANDER-BUILD mode=%s elapsed=%d rank=%s at=%s usedBlocks=%d stock=%d highest=%.3f mode=%s flightOwner=%s move=%s look=%s order=%s leader=%s remembered=%s edits=%s nav=%s triggers=%s",tag,elapsed,TroopFixture.of(unit),ctx.relativeVec(actor.position()),placed,count(actor,Items.END_STONE),highest[0],UnitFixtures.state(pack),owner,input.moveBy,input.lookBy,BrainProbe.of(unit).legacy("order()",io.github.noncontextual.playerecho.brain.core.CommandLayer.Order.class),ctx.relativeVec(leader.position()),BrainProbe.of(unit).legacy("command.leader()",io.github.noncontextual.playerecho.brain.core.Vec3.class),BrainProbe.of(unit).legacy("command",io.github.noncontextual.playerecho.brain.core.CommandLayer.class).groundEdits(),unit.nav().goalDebug(),unit.nav().trigDebug());
                 ctx.assertTrue(elapsed<900,"default commander failed actual placement and height progress");
                 if(stable[0]<3)return false;
                 ctx.assertTrue(used(actor,Items.FIREWORK_ROCKET)==rocketAt[0],"this nearby construction positive must not be satisfied by flight");

@@ -1,13 +1,21 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
+import io.github.noncontextual.playerecho.brain.control.Fetch;
+import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.Channel;
+import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
+import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
+import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,5 +80,22 @@ class RiptideLiftTest {
         // 副手有图腾则可放行
         s.inv.offhand = ItemIds.TOTEM;
         assertTrue(RiptideLift.suitability(c) > 0, "副手有图腾兜底时允许激流拉升");
+    }
+
+    /** 副手戟 + 主手锤的蓄力也带 chargedItem：输入层据此把它当受管蓄力，没人要时换手收掉，而不是松右键沿当前视线放出去 */
+    @Test
+    void offhandChargeIsAManagedDraw() {
+        Snapshot s = baseSnap(10.0, 0.0, 20f);
+        s.mace.riptideSlot = Fetch.OFFHAND;
+        s.mace.mace = 0;
+        s.inv.selected = 0;
+        SkillContext c = new SkillContext(s, null, null, tier3(), null, Rng.seeded(1));
+        RiptideLift lift = new RiptideLift();
+        lift.start(c);
+        List<Intent> out = new ArrayList<>();
+        assertEquals(RiptideLift.Result.RUNNING, lift.tick(new SkillRun(null, null, io.github.noncontextual.playerecho.brain.core.Band.MAIN, 0, s.tick, null), c, out::add));
+        Intent hold = out.stream().filter(i -> i.get(Channel.MOUSE_R) == Button.HOLD).findFirst().orElseThrow(() -> new AssertionError(out + " " + lift.why()));
+        assertEquals(ItemIds.TRIDENT, hold.chargedItem);
+        assertEquals(new HotbarSlot(0), hold.get(Channel.HOTBAR));
     }
 }

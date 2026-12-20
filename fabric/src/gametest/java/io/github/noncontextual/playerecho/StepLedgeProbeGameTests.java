@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -148,7 +151,7 @@ public class StepLedgeProbeGameTests {
                         if (b == null) throw error(ctx, "STEPLEDGE: %s never came online", l.bot);
                         if (l.c.chase) ChasePathGameTests.tough(b);
                         for (int k = 0; k < 3; k++)
-                            spawn(ctx, new Vec3(l.ax + l.c.w - 0.5, Y0 + 1, l.cz - 1 + k + 0.5), -90f, NullArmy.Rank.SOLDIER, l.c.chase ? null : b.getUUID());
+                            spawn(ctx, new Vec3(l.ax + l.c.w - 0.5, Y0 + 1, l.cz - 1 + k + 0.5), -90f, TroopFixture.SOLDIER, l.c.chase ? null : b.getUUID());
                     }
                     mark[0] = now;
                     phase[0] = 2;
@@ -234,7 +237,7 @@ public class StepLedgeProbeGameTests {
                                 times.toString().trim(), falls, jumps, l.placed(ctx), habit.toString().trim(), kinds.toString().trim(), stuck);
                     }
                     c2Log("STEPLEDGE-C2 r" + round[0], soldierTicks[0]);
-                    NullArmy.dismissWhere(server, p -> p.level() == ctx.getLevel() && ctx.getBounds().inflate(4).contains(p.position()));
+                    Dismissal.dismissWhere(server, p -> p.level() == ctx.getLevel() && ctx.getBounds().inflate(4).contains(p.position()));
                     for (Lane l : lanes) if (server.getPlayerList().getPlayerByName(l.bot) != null) {
                         BotInput.remove(server.getPlayerList().getPlayerByName(l.bot).getUUID());
                         GtBots.kill(server, l.bot);
@@ -322,7 +325,7 @@ public class StepLedgeProbeGameTests {
                     for (Trial t : trials) {
                         ServerPlayer b = server.getPlayerList().getPlayerByName(t.lane.bot);
                         if (b == null) throw error(ctx, "LEAPODDS: %s never came online", t.lane.bot);
-                        for (int k = 0; k < t.o.n(); k++) spawn(ctx, oddsStart(t, k), -90f, NullArmy.Rank.SOLDIER, b.getUUID());
+                        for (int k = 0; k < t.o.n(); k++) spawn(ctx, oddsStart(t, k), -90f, TroopFixture.SOLDIER, b.getUUID());
                     }
                     mark[0] = now;
                     phase[0] = 2;
@@ -388,7 +391,7 @@ public class StepLedgeProbeGameTests {
                         int n = t.land + t.fell + t.idle;
                         log("LEAPODDS-RESULT %s n=%d land=%d fell=%d idle=%d p=%.3f leapAborts=%d", t.o.tag(), n, t.land, t.fell, t.idle, n == 0 ? Double.NaN : t.land / (double) n, aborts);
                     }
-                    NullArmy.dismissWhere(server, p -> p.level() == ctx.getLevel() && ctx.getBounds().inflate(4).contains(p.position()));
+                    Dismissal.dismissWhere(server, p -> p.level() == ctx.getLevel() && ctx.getBounds().inflate(4).contains(p.position()));
                     for (Trial t : trials) if (server.getPlayerList().getPlayerByName(t.lane.bot) != null) {
                         BotInput.remove(server.getPlayerList().getPlayerByName(t.lane.bot).getUUID());
                         GtBots.kill(server, t.lane.bot);

@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.dev;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -204,7 +205,7 @@ public final class TapeRecorder {
             b.append(v == null ? ",NA,NA,NA" : String.format(Locale.ROOT, ",%.3f,%.3f,%.3f", v.x(), v.y(), v.z()));
         b.append(',').append(t == null ? "NA" : Integer.toString(t.viewDelay));
         var e = t == null ? null : p.level().getEntity(t.id);
-        net.minecraft.world.phys.AABB seen = e != null && BotInput.seenBoxQuiet(p, e) ? BotInput.seenBox(p, e) : null;
+        net.minecraft.world.phys.AABB seen = e != null && Sight.seenBoxQuiet(p, e) ? Sight.seenBox(p, e) : null;
         for (var x : new net.minecraft.world.phys.AABB[]{seen, e == null ? null : e.getBoundingBox()})
             b.append(x == null ? ",NA,NA,NA,NA,NA,NA" : String.format(Locale.ROOT, ",%.3f,%.3f,%.3f,%.3f,%.3f,%.3f", x.minX, x.minY, x.minZ, x.maxX, x.maxY, x.maxZ));
         return b.toString();

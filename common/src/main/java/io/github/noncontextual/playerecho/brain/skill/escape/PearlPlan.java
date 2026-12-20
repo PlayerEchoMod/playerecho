@@ -363,7 +363,17 @@ public final class PearlPlan {
      * [推] 珍珠从网里出手：原版投掷物按 COLLIDER 形状求交，蛛网没有碰撞形状，弹道按不挡算；实际是否被网减速由 GameTest 核
      */
     public static Pick webEscape(Snapshot s, Terrain t, WebParams w) {
-        if (t == null) return null;
+        List<WebOut> outs = webOuts(s, t, w);
+        return outs.isEmpty() ? null : outs.get(0).pick();
+    }
+
+    /** 网里逃生的一个可行扔法：落脚点评分在 pick 里，teleport = 原版传送到的位置，ticks = 飞行 tick */
+    public record WebOut(Pick pick, Vec3 teleport, int ticks) {}
+
+    /** webEscape 核过弹道的全部候选，按评分从高到低（WebEscape 按各自的效用再比，design/web_play.md §1.7） */
+    public static List<WebOut> webOuts(Snapshot s, Terrain t, WebParams w) {
+        List<WebOut> outs = new ArrayList<>();
+        if (t == null) return outs;
         Vec3 pos = s.self.pos, eye = s.self.eye;
         int bx = (int) Math.floor(pos.x()), by = (int) Math.floor(pos.y() + 0.01), bz = (int) Math.floor(pos.z());
         List<Snapshot.EnemyView> enemies = visibleEnemies(s);
@@ -382,7 +392,6 @@ public final class PearlPlan {
             }
         cands.sort((a, b) -> Double.compare(b[3], a[3]));
         double vy = s.self.onGround ? 0 : s.self.projectileMotion.y();
-        Pick best = null;
         for (int i = 0; i < Math.min(w.candidates(), cands.size()); i++) {
             double[] c = cands.get(i);
             double dxw = c[0] - eye.x(), dzw = c[2] - eye.z(), hd = Math.hypot(dxw, dzw);
@@ -390,23 +399,26 @@ public final class PearlPlan {
             double pitch = Ballistics.pearlPitch(hd, c[1] - (eye.y() - Ballistics.PEARL_EYE_DROP), 0, vy);
             if (Double.isNaN(pitch)) continue;
             Impact l = land(eye, s.self.projectileMotion, s.self.onGround, yaw, pitch, pos.y(), enemies, t);
-            if (l == null || l.entity()) continue;
+            if (!webOut(pos, l, t)) continue;
             Vec3 at = l.support();
-            if (Math.hypot(at.x() - pos.x(), at.z() - pos.z()) < WEB_MIN_MOVE || !t.standable(at) || t.web(at) || t.lava(at)) continue;
-            double score = webScore(pos, at, away, enemies, w);
-            if (best != null && score <= best.score()) continue;
-            best = new Pick(yaw, pitch, at, nearest(at, enemies), score);
+            outs.add(new WebOut(new Pick(yaw, pitch, at, nearest(at, enemies), webScore(pos, at, away, enemies, w)), l.teleport(), l.ticks()));
         }
-        return best;
+        outs.sort((a, b) -> Double.compare(b.pick().score(), a.pick().score()));
+        return outs;
     }
 
     /** 按此刻的朝向扔，真落点能不能当网里逃生的落点（转头没完全到位时出手用：看的是真落点） */
-    public static boolean webLandingNow(Snapshot s, Terrain t) {
-        if (t == null) return false;
+    public static Impact webLandingNow(Snapshot s, Terrain t) {
+        if (t == null) return null;
         Impact l = land(s.self.eye, s.self.projectileMotion, s.self.onGround, s.self.yaw, s.self.pitch, s.self.pos.y(), visibleEnemies(s), t);
+        return webOut(s.self.pos, l, t) ? l : null;
+    }
+
+    /** 落脚点能站、离开原地 ≥ WEB_MIN_MOVE，落脚点与传送到的那格都不是网、不是岩浆 */
+    private static boolean webOut(Vec3 pos, Impact l, Terrain t) {
         if (l == null || l.entity()) return false;
-        Vec3 at = l.support();
-        return Math.hypot(at.x() - s.self.pos.x(), at.z() - s.self.pos.z()) >= WEB_MIN_MOVE && t.standable(at) && !t.web(at) && !t.lava(at);
+        Vec3 at = l.support(), to = l.teleport();
+        return Math.hypot(at.x() - pos.x(), at.z() - pos.z()) >= WEB_MIN_MOVE && t.standable(at) && !t.web(at) && !t.lava(at) && !t.web(to) && !t.lava(to);
     }
 
     private static double webScore(Vec3 pos, Vec3 at, Vec3 away, List<Snapshot.EnemyView> enemies, WebParams w) {
@@ -438,58 +450,5 @@ public final class PearlPlan {
         }
         double n = Math.hypot(ax, az);
         return n < 1e-6 ? Vec3.ZERO : new Vec3(ax / n, 0, az / n);
-    }
-
-    // ---------------- 顶点出手（vexbot_reference §6、§9 第 7 条） ----------------
-
-    /** 起跳后竖直速度降到这以下算到了顶点（VexBot EnderPearlController.java:372-380 用 0.05） */
-    public static final double APEX_VY = 0.05;
-    /** 原版平地起跳到顶点时脚比起跳点高多少（格）：初速 0.42，每 tick 先走再减重力 0.08、乘阻力 0.98，到 vy &lt; APEX_VY 为止，约 1.25 */
-    public static final double APEX_RISE = apexRise();
-
-    private static double apexRise() {
-        double y = 0, v = 0.42;
-        while (v >= APEX_VY) {
-            y += v;
-            v = io.github.noncontextual.playerecho.brain.core.Ballistics.nextFallVy(v);
-        }
-        return y;
-    }
-
-    /** 此刻是不是顶点（不在地面、vy &lt; APEX_VY）：顶点出手的扔法等到这一刻才单击 */
-    public static boolean atApex(boolean onGround, double vy) {
-        return !onGround && vy < APEX_VY;
-    }
-
-    /**
-     * 这一扔要不要先起跳、到顶点再扔：逃命珍珠一律不等（多耗约 6 tick）；进攻 / 追击珍珠按 chance 抽（≥ 1 / ≤ 0 不抽签，不动随机流）。
-     * chance 由 {@link #apexChance} 给
-     */
-    public static boolean apexThrow(boolean escape, double chance, io.github.noncontextual.playerecho.brain.core.Rng rng) {
-        if (escape || chance <= 0) return false;
-        return chance >= 1 || rng.nextDouble() < chance;
-    }
-
-    /** 顶点出手的概率：习惯 pearl.apexThrow 有就用它，否则按 tier.pearlThrow 的整数档查 skills/pearlApex.json 的 apexThrow（档 3 = 1） */
-    public static double apexChance(io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        double v = h.num("pearl.apexThrow", Double.NaN);
-        if (!Double.isNaN(v)) return v;
-        int tier = io.github.noncontextual.playerecho.brain.skill.Proficiency.tier(h, "pearlThrow");
-        com.google.gson.JsonObject tiers = io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().skill("pearlApex").json.getAsJsonObject("tiers");
-        com.google.gson.JsonElement row = tiers.get(String.valueOf(tier));
-        return row != null && row.isJsonObject() && row.getAsJsonObject().has("apexThrow") ? row.getAsJsonObject().get("apexThrow").getAsDouble() : 1;
-    }
-
-    /** 平地上以 pitch 扔出、落回脚下那一层时的水平射程（格）；apex = 在起跳顶点出手（出手点高 APEX_RISE，顶点竖直速度按 0 计） */
-    public static double flatRange(double pitch, boolean apex) {
-        double[] c = Ballistics.pearlCross(pitch, -(Ballistics.EYE - Ballistics.PEARL_EYE_DROP) - (apex ? APEX_RISE : 0), 0, 0);
-        return c == null ? 0 : c[0];
-    }
-
-    /** 平地最远射程（俯仰每 0.5° 扫一次） */
-    public static double maxFlatRange(boolean apex) {
-        double best = 0;
-        for (double p = -60; p <= 60; p += 0.5) best = Math.max(best, flatRange(p, apex));
-        return best;
     }
 }

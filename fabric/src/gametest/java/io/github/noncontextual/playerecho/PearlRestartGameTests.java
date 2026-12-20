@@ -1,11 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.army.GtBot;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.PearlDeployment;
@@ -77,7 +80,7 @@ public class PearlRestartGameTests {
                 leader.setItemInHand(InteractionHand.MAIN_HAND, Tokens.issue(server, LeaderArmy.nul()));
                 LeaderArmy.nul().idlefill = false;
                 ctx.assertTrue(Staging.platform(leader) == null, "prepare staging");
-                for (int i = 0; i < 3; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(leader), GtStaging.cell(leader), 0, NullArmy.Rank.SOLDIER, leader.getUUID(), true, i == 2 ? 4 : 3), "stage restart roster");
+                for (int i = 0; i < 3; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(leader), GtStaging.cell(leader), 0, TroopFixture.SOLDIER, leader.getUUID(), true, i == 2 ? 4 : 3), "stage restart roster");
                 stage[0] = 1; return;
             }
             if (NullArmy.units().size() != 3) return;
@@ -163,7 +166,7 @@ public class PearlRestartGameTests {
             }
             if (server.getTickCount() - since[0] < 100) return;
             ctx.assertTrue(BrainProbe.of(unit).legacy("command.held()",Boolean.class) && GtStaging.standing(body) && PearlDeployment.inFlight() == 0, "old flight must not teleport or release the replacement soldier");
-            NullArmy.dismissFighters(server); leader.getInventory().clearContent(); leader.getEnderChestInventory().clearContent(); CritFixGameTests.kill(ctx, LEADER); WorldState.root().remove(KEY); WorldState.save(); stage[0] = 3;
+            Dismissal.dismissFighters(server); leader.getInventory().clearContent(); leader.getEnderChestInventory().clearContent(); CritFixGameTests.kill(ctx, LEADER); WorldState.root().remove(KEY); WorldState.save(); stage[0] = 3;
             SoldierGameTests.log("AC-PEARL-RESTART verified: distinct JVM; no batch replay/ghost spawn; stale unused rod restored; same-name same-UUID replacement immune to delayed old pearl"); ctx.succeed();
         });
     }

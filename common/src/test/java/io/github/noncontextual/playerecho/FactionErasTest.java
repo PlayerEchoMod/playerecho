@@ -5,20 +5,21 @@ import io.github.noncontextual.playerecho.kits.FactionDefs;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** 军队文件的领袖项（ontology §7，取代旧的时期表）：编制里有哪些兵与人物、开哪些只随领袖变的能力 */
 class FactionErasTest {
-    @Test void eraMatrixComesFromFactionData() {
-        var jamato = FactionDefs.era("null", "jamato");
-        var spoke = FactionDefs.era("null", "spoke");
-        assertFalse(jamato.hasRank("wraith"));
+    @Test void leaderPresetsComeFromArmyData() {
+        var jamato = FactionDefs.leader("null", "jamatop");
+        var spoke = FactionDefs.leader("null", "spokeishere");
+        assertTrue(jamato.troops().stream().noneMatch(bot -> bot.startsWith("preset:troop:null_wraith")));
         assertFalse(jamato.hasPerson("slicee"));
         assertTrue(jamato.hasPerson("underscore"));
         assertEquals(java.util.List.of("netherGate"), jamato.features());
-        assertEquals("null:general.jamato", jamato.roster().get("general"));
-        assertEquals("jamato", EquipmentFixtures.eraForLeader("null:JamatoP"));
-        for (var feature : FactionDefs.Feature.values()) {
-            assertTrue(spoke.has(feature));
-            assertEquals(feature == FactionDefs.Feature.NETHER_GATE, jamato.has(feature));
+        assertTrue(jamato.troops().contains("preset:troop:null_general.jamato"));
+        assertEquals("jamatop", EquipmentFixtures.eraForLeader("person:JamatoP.null_leader"));
+        for (String feature : io.github.noncontextual.playerecho.kits.Abilities.PER_LEADER) {
+            assertTrue(spoke.features().contains(feature));
+            assertEquals(feature.equals(io.github.noncontextual.playerecho.kits.Abilities.NETHER_GATE), jamato.features().contains(feature));
         }
-        assertEquals("spoke", FactionDefs.era("null", "old-unknown-value").id());
+        assertEquals("spokeishere", FactionDefs.leader("null", "old-unknown-value").id());
     }
 }

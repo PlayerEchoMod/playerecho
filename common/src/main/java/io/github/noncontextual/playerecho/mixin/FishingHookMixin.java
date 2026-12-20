@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho.mixin;
 
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -34,6 +34,6 @@ public abstract class FishingHookMixin extends Projectile {
         FishingHook hook = (FishingHook) (Object) this;
         if (hook.getHookedIn() instanceof ServerPlayer target && target == hit.getEntity()
                 && hook.getPlayerOwner() instanceof ServerPlayer holder
-                && NullArmy.fishingHooked(holder, playerecho$castRod, target)) hook.discard();
+                && Dismissal.fishingHooked(holder, playerecho$castRod, target)) hook.discard();
     }
 }

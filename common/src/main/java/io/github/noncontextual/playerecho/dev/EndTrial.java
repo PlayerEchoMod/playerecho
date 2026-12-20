@@ -1,7 +1,6 @@
 package io.github.noncontextual.playerecho.dev;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.EndRing;
@@ -10,6 +9,9 @@ import io.github.noncontextual.playerecho.army.ArmyKits;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
@@ -119,7 +121,8 @@ public final class EndTrial {
     private static final class U {
         public final UUID id;
         public final String name;
-        public final UnitRank rank;
+        /** 兵种短名 commander / general / soldier（Bot 家族去掉 troop:null_） */
+        public final String rank;
         public final int[] ring = new int[RING];
         double lastVx, lastVz, lastX = Double.NaN, lastY, lastZ;
         public int rockets = -1;
@@ -131,7 +134,7 @@ public final class EndTrial {
         /** 最近一次离地（落地清掉）：跳空类看它 */
         public Takeoff takeoff, fellTakeoff;
 
-        U(UUID id, String name, UnitRank rank) {
+        U(UUID id, String name, String rank) {
             this.id = id;
             this.name = name;
             this.rank = rank;
@@ -240,7 +243,7 @@ public final class EndTrial {
         }
         leadAt = new Vec3(100.5, platY, 0.5);
         BotProfiles.spawn(server, LEADER_NAME, NullIds.fresh(LEADER_NAME), leadAt, 90f, Level.END.identifier(),
-                io.github.noncontextual.playerecho.world.SkinCards.get().troop(LeaderArmy.ROOT_KEYED, null, NullArmy.Rank.COMMANDER.key));
+                io.github.noncontextual.playerecho.world.SkinCards.get().troop(LeaderArmy.ROOT_KEYED, null, "commander"));
         log("seed %d: platform obsidian top y %.0f (plat feature at %s), leader spawning", seed, platY - 1, plat);
         phase = 1;
         mark = now;
@@ -254,22 +257,29 @@ public final class EndTrial {
         }
         leader = p;
         p.getInventory().clearContent();
-        for (Kits.Kit k : Kits.list(server)) if (Kits.LEADER.equals(k.builtin())) {
+        // NULL 第一位领袖 Bot 领的 kit（Bot 键 = kit 键，ontology §2.1）
+        String leaderKit = io.github.noncontextual.playerecho.kits.FactionDefs.leader(io.github.noncontextual.playerecho.army.LeaderArmy.ROOT_KEYED, null).leaderKits().getFirst();
+        for (Kits.Kit k : Kits.list(server)) if (leaderKit.equals(k.builtin())) {
             ArmyKits.claim(p, k);
             break;
         }
         p.setNoGravity(true);
         // 兵在平台 5×5 上散开（原版走门进来都落在同一点；这里错开免得出生就叠在一起）
-        List<UnitRank> ranks = new ArrayList<>();
-        for (int i = 0; i < 3; i++) ranks.add(NullArmy.Rank.COMMANDER);
-        for (int i = 0; i < 3; i++) ranks.add(NullArmy.Rank.GENERAL);
-        for (int i = 0; i < 10; i++) ranks.add(NullArmy.Rank.SOLDIER);
+        List<String> ranks = new ArrayList<>();
+        for (int i = 0; i < 3; i++) ranks.add(StagedBots.troopBot(LeaderArmy.ROOT_KEYED, "commander"));
+        for (int i = 0; i < 3; i++) ranks.add(StagedBots.troopBot(LeaderArmy.ROOT_KEYED, "general"));
+        for (int i = 0; i < 10; i++) ranks.add(StagedBots.troopBot(LeaderArmy.ROOT_KEYED, "soldier"));
         for (int i = 0; i < ranks.size(); i++) {
             double x = 98.5 + i % 5, z = -1.5 + (i / 5) % 4;
-            NullArmy.spawn(server.createCommandSourceStack(), end, new Vec3(x, platY, z), 90f, ranks.get(i), p.getUUID(), null);
+            BotSpawning.spawn(server.createCommandSourceStack(), end, new Vec3(x, platY, z), 90f, ranks.get(i), p.getUUID(), null);
         }
         phase = 2;
         mark = now;
+    }
+
+    private static String rankOf(String bot) {
+        String family = io.github.noncontextual.playerecho.army.Squad.family(bot);
+        return family == null ? "?" : family.substring(family.indexOf('_') + 1);
     }
 
     private void waitUnits(long now) {
@@ -283,7 +293,7 @@ public final class EndTrial {
             if (now - mark > 800) finish("only " + on.size() + " / 16 units joined");
             return;
         }
-        for (BotUnit u : on) units.put(u.id, new U(u.id, server.getPlayerList().getPlayer(u.id).getName().getString(), u.rank));
+        for (BotUnit u : on) units.put(u.id, new U(u.id, server.getPlayerList().getPlayer(u.id).getName().getString(), rankOf(u.spec.bot())));
         csvPath = server.getWorldPath(LevelResource.ROOT).resolve("endtrial_" + seed + ".csv");
         try {
             csv = Files.newBufferedWriter(csvPath, StandardCharsets.UTF_8);
@@ -392,9 +402,9 @@ public final class EndTrial {
         if (e instanceof EnderDragon) {
             U by = unit(src.getEntity());
             if (by != null) {
-                hits[by.rank == NullArmy.Rank.COMMANDER ? 0 : by.rank == NullArmy.Rank.GENERAL ? 1 : 2]++;
+                hits[by.rank.equals("commander") ? 0 : by.rank.equals("general") ? 1 : 2]++;
                 hitDamage += taken;
-                dealtByRank[by.rank == NullArmy.Rank.COMMANDER ? 0 : by.rank == NullArmy.Rank.GENERAL ? 1 : 2] += taken;
+                dealtByRank[by.rank.equals("commander") ? 0 : by.rank.equals("general") ? 1 : 2] += taken;
                 dealtTick.merge(by.id, (double) taken, Double::sum);
                 if (server.getTickCount() - ElytraNet.lastChain(by.id) <= CHAIN_HIT_WINDOW) {
                     chainHits++;
@@ -419,8 +429,8 @@ public final class EndTrial {
         u.deathCause = src.is(DamageTypes.FELL_OUT_OF_WORLD) ? "void" : src.is(DamageTypes.FALL) ? "fall" : sourceName(src);
         // 死时背包已掉落：按上一 tick 记下的"带锤、鞘翅能用、有烟花"判
         if ("void".equals(u.deathCause) && u.armed) armedVoidDeaths.add(u.name + "@t" + u.died);
-        if (u.rank == NullArmy.Rank.COMMANDER && e instanceof ServerPlayer sp) log("seed %d t=%d: %s elytra net at death: %s", seed, u.died, u.name, ElytraNet.describe(sp));
-        log("seed %d t=%d: %s (%s) died: %s at %s", seed, u.died, u.name, u.rank.key, u.deathCause, fmt(e.position()));
+        if (u.rank.equals("commander") && e instanceof ServerPlayer sp) log("seed %d t=%d: %s elytra net at death: %s", seed, u.died, u.name, ElytraNet.describe(sp));
+        log("seed %d t=%d: %s (%s) died: %s at %s", seed, u.died, u.name, u.rank, u.deathCause, fmt(e.position()));
     }
 
     private static String fmt(Vec3 v) {
@@ -519,7 +529,7 @@ public final class EndTrial {
             if (u.fell >= 0 && !u.rescued && ground && pos.y >= 0) u.rescued = true;
             if (u.fell < 0 && pos.y < 0) classifyFall(u, t, pos);
             CommandLayer.Order o = ns == null ? null : ns.order();
-            rows.append(String.format(Locale.ROOT, "%d,%s,%s,%.2f,%.2f,%.2f,%d,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.1f,%s,%d,%.1f,%d\n", t, u.name, u.rank.key,
+            rows.append(String.format(Locale.ROOT, "%d,%s,%s,%.2f,%.2f,%.2f,%d,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.1f,%s,%d,%.1f,%d\n", t, u.name, u.rank,
                     pos.x, pos.y, pos.z, ground ? 1 : 0, q.isFallFlying() ? 1 : 0, what, o == null ? "-" : o.mode(), edit ? 1 : 0, runB ? 1 : 0, onPlaced ? 1 : 0,
                     (f & TOUCH) != 0 ? 1 : 0, (f & SHOVE) != 0 ? 1 : 0, (f & WING) != 0 ? 1 : 0, in.forward(), in.strafe(), in.jump() ? 1 : 0, in.sprint() ? 1 : 0,
                     in.sneak() ? 1 : 0, q.getHealth(), dhp, dphase, (f & ROCKET) != 0 ? 1 : 0, dealtTick.getOrDefault(u.id, 0.0), ElytraNet.active(q) ? 1 : 0));
@@ -673,13 +683,13 @@ public final class EndTrial {
         if (jump) fl.append(to.stepUp ? "jump(step-up) " : "jump(gap) ");
         if (walk) fl.append("walk ");
         u.fellFlags = fl.toString().trim();
-        log("seed %d t=%d: %s (%s) fell below y 0 at %s -> %s [%s]; last takeoff %s", seed, t, u.name, u.rank.key, fmt(pos), u.fellAs, u.fellFlags,
+        log("seed %d t=%d: %s (%s) fell below y 0 at %s -> %s [%s]; last takeoff %s", seed, t, u.name, u.rank, fmt(pos), u.fellAs, u.fellFlags,
                 to == null ? "-" : "t=" + to.t + " jumped " + to.jumped + " voidBelow " + to.voidBelow + " " + to.describe());
     }
 
     private String dealtSummary() {
         StringBuilder b = new StringBuilder();
-        for (U u : units.values()) b.append(String.format(Locale.ROOT, "%s(%s)=%.1f ", u.name, u.rank.key.substring(0, 1), dealtTotal.getOrDefault(u.id, 0.0)));
+        for (U u : units.values()) b.append(String.format(Locale.ROOT, "%s(%s)=%.1f ", u.name, u.rank.substring(0, 1), dealtTotal.getOrDefault(u.id, 0.0)));
         return b.toString().trim();
     }
 
@@ -718,7 +728,7 @@ public final class EndTrial {
         if (t0 >= 0) summary(t, why);
         else log("seed %d FAILED: %s", seed, why);
         // 末地待命平台上的兵不是这一局的（0.9.7 起待命平台在末地）
-        NullArmy.dismissWhere(server, q -> WorldScope.same(q, end) && !q.getTags().contains(StrikeJob.DEPLOY_TAG));
+        Dismissal.dismissWhere(server, q -> WorldScope.same(q, end) && !q.getTags().contains(StrikeJob.DEPLOY_TAG));
         if (server.getPlayerList().getPlayerByName(LEADER_NAME) != null) {
             BotInput.remove(server.getPlayerList().getPlayerByName(LEADER_NAME).getUUID());
             Bots.despawn(server.getPlayerList().getPlayerByName(LEADER_NAME));
@@ -770,7 +780,7 @@ public final class EndTrial {
             knockSaved++;
             if (u.died >= 0) continue;
             knockAlive++;
-            if (u.rank == NullArmy.Rank.SOLDIER) knockAliveS++;
+            if (u.rank.equals("soldier")) knockAliveS++;
         }
         log("AC-END-16 seed %d: knock falls %d, knocked and rescued %d, of which alive at the end %d (soldiers %d); rescued and alive (any fall) %d; "
                         + "portal ring: first perch t=%d widest arc %d layers, first arc >= %d layers t=%d, at the end widest %s, arcs >= %d layers %s / %d, ring cells standable %s",
@@ -785,7 +795,7 @@ public final class EndTrial {
             log("AC-END-9 seed %d jump falls %s: %d %s", seed, step ? "step-up" : "gap", rows.size(), rows);
         }
         for (U u : units.values())
-            log("AC-END-9 seed %d unit %s %s: portal t=%d, fell %s, died %s", seed, u.name, u.rank.key, u.island,
+            log("AC-END-9 seed %d unit %s %s: portal t=%d, fell %s, died %s", seed, u.name, u.rank, u.island,
                     u.fell < 0 ? "-" : "t=" + u.fell + " " + u.fellAs + " [" + u.fellFlags + "]" + (u.rescued ? " rescued" : ""),
                     u.died < 0 ? "-" : "t=" + u.died + " " + u.deathCause);
         log("AC-END-9 seed %d csv %s", seed, csvPath);

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
@@ -50,8 +52,8 @@ public class SavedDeployGameTests {
                 settings.gates = settings.layers = 1;
                 ctx.assertTrue(Staging.platform(player) == null, "real staging platform available");
                 for (int no : new int[]{1, 2}) {
-                    army.squads[no].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("快捷队" + no, java.util.List.of(Position.troop("soldier", 1))));
-                    ctx.assertTrue(GtFixtures.troop(Staging.world(player.level()), Staging.nextCell(player), 0, NullArmy.Rank.SOLDIER, player.getUUID(), true, no), "spawn staged squad " + no);
+                    army.squads[no].template = new Squad.Binding(player.getUUID(), new SquadTemplates.Template("快捷队" + no, java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 1))));
+                    ctx.assertTrue(GtFixtures.troop(Staging.world(player.level()), Staging.nextCell(player), 0, TroopFixture.SOLDIER, player.getUUID(), true, no), "spawn staged squad " + no);
                 }
                 phase[0] = 1; return false;
             }
@@ -157,7 +159,7 @@ public class SavedDeployGameTests {
             if (phase[0] == 0) {
                 ctx.assertTrue(Staging.platform(player) == null, "real staging platform available");
                 for (int no : new int[]{1, 2})
-                    ctx.assertTrue(GtFixtures.troop(Staging.world(player.level()), Staging.nextCell(player), 0, NullArmy.Rank.SOLDIER, player.getUUID(), true, no), "spawn staged squad " + no);
+                    ctx.assertTrue(GtFixtures.troop(Staging.world(player.level()), Staging.nextCell(player), 0, TroopFixture.SOLDIER, player.getUUID(), true, no), "spawn staged squad " + no);
                 phase[0] = 1; return false;
             }
             if (phase[0] == 1) {

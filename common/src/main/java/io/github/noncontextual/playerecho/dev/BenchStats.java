@@ -161,14 +161,6 @@ public final class BenchStats {
         if (k != null) out.merge(k, s.getCount(), Integer::sum);
     }
 
-    private static final Map<String, String> ITEM_ZH = Map.ofEntries(Map.entry("pearl", "珍珠"), Map.entry("gapple", "金苹果"),
-            Map.entry("egapple", "附魔金苹果"), Map.entry("totem", "图腾"), Map.entry("xp", "经验瓶"), Map.entry("wind", "风弹"),
-            Map.entry("rocket", "烟花"), Map.entry("cobweb", "蜘蛛网"), Map.entry("water", "水桶"), Map.entry("lava", "岩浆桶"),
-            Map.entry("arrow", "箭"), Map.entry("food", "食物"));
-    private static final Map<String, String> POTION_ZH = Map.of("strong_healing", "治疗 II", "healing", "治疗", "strong_strength", "力量 II",
-            "strength", "力量", "strong_swiftness", "迅捷 II", "swiftness", "迅捷", "long_fire_resistance", "抗火", "fire_resistance", "抗火",
-            "long_regeneration", "再生", "regeneration", "再生");
-
     // ---------------- 一行 ----------------
 
     public static String line(Round r) {
@@ -313,7 +305,7 @@ public final class BenchStats {
     }
 
     /** 陪练结束时给玩家看的几行；r.a = 玩家、r.b = bot */
-    static List<String> sparSummary(Round r, String kitId, int tier) {
+    static List<String> sparSummary(Round r, String kitId, String level) {
         Side me = r.a, it = r.b;
         List<String> out = new ArrayList<>();
         String head = switch (r.end) {
@@ -321,7 +313,7 @@ public final class BenchStats {
             case "timeout" -> "超时，没分出胜负";
             default -> "中止";
         };
-        out.add(String.format(Locale.ROOT, "[陪练] MCTiers · %s 档 %d：%s（用时 %s）", McTiers.label(kitId), tier, head, sec(r.ticks)));
+        out.add(String.format(Locale.ROOT, "[陪练] %s %s：%s（用时 %s）", McTiers.kitId(kitId) != null ? "MCTiers · " + McTiers.label(kitId) : "kit " + kitId, level, head, sec(r.ticks)));
         out.add(String.format(Locale.ROOT, "你造成 %.1f 伤害 / 它造成 %.1f；你命中 %d 次、暴击 %d 次、最长连击 %d、盾挡 %d 次",
                 me.dealt, it.dealt, me.landed, me.crits, me.comboMax, me.blocks));
         out.add(String.format(Locale.ROOT, "它：挥 %d 次命中 %d 次（%d%%）、打在盾上 %d 次、暴击 %d 次、最长连击 %d、盾挡 %d 次、开始逃跑 %d 次、回血 %d 次",

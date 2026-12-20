@@ -148,9 +148,14 @@ public final class UnitOrders {
     /**
      * 常驻指令：选项 id + 目的地（驻扎 / 自由活动可选）+ 路线（巡逻）；anchor = 下令那次分发的编号，同一条命令发给几队时共用（阵位按锚点分组，C13）；
      * squad = 跟随第 N 队的目标（只对锚点为领袖的指令，0 = 跟随我，leader_commands §4.1）；player / playerName = 跟随某玩家（stance_v3 §3，
-     * 只对锚点为领袖的指令，与 squad 互斥；null = 不是）
+     * 只对锚点为领袖的指令，与 squad 互斥；null = 不是）；
+     * radius = 区域或跟随的半径（格，0 = 每兵自己的习惯）
      */
-    public record Order(String type, Pt dest, Route route, long anchor, int squad, UUID player, String playerName) {
+    public record Order(String type, Pt dest, Route route, long anchor, int squad, UUID player, String playerName, int radius) {
+        public Order(String type, Pt dest, Route route, long anchor, int squad, UUID player, String playerName) {
+            this(type, dest, route, anchor, squad, player, playerName, 0);
+        }
+
         public Order(String type, Pt dest, Route route, long anchor) {
             this(type, dest, route, anchor, 0);
         }
@@ -161,11 +166,15 @@ public final class UnitOrders {
 
         /** 同一条指令换一个分发编号 */
         public Order withAnchor(long a) {
-            return new Order(type, dest, route, a, squad, player, playerName);
+            return new Order(type, dest, route, a, squad, player, playerName, radius);
+        }
+
+        public Order withRadius(int r) {
+            return new Order(type, dest, route, anchor, squad, player, playerName, r);
         }
 
         public boolean same(Order o) {
-            return o != null && type.equals(o.type) && squad == o.squad && java.util.Objects.equals(player, o.player)
+            return o != null && type.equals(o.type) && radius == o.radius && squad == o.squad && java.util.Objects.equals(player, o.player)
                     && (dest == null ? o.dest == null : dest.samePos(o.dest)) && (route == null ? o.route == null : route.same(o.route));
         }
 
@@ -176,6 +185,7 @@ public final class UnitOrders {
             if (route != null) o.add("route", route.json());
             o.addProperty("anchor", anchor);
             if (squad > 0) o.addProperty("squad", squad);
+            if (radius > 0) o.addProperty("radius", radius);
             if (player != null) {
                 o.addProperty("player", player.toString());
                 if (playerName != null) o.addProperty("playerName", playerName);
@@ -215,7 +225,7 @@ public final class UnitOrders {
         public static final int TICKS = 40;
         public static final double ARRIVE = 0.7;
         /**
-         * 站住了也算走完：站格的跟随半径（BotUnit.HOLD_FOLLOW_RADIUS）内水平速度近乎 0。走向站格的移动层在这个半径内就不再往前按，
+         * 站住了也算走完：站格的跟随半径（HoldSpot.HOLD_FOLLOW_RADIUS）内水平速度近乎 0。走向站格的移动层在这个半径内就不再往前按，
          * 停在 0.7–1.0 格的兵原先要干站到 TICKS 时限（11-20 full30：起步一 tick 的差别让兵停在 0.78 格，站满 40 tick）
          */
         public static final double STILL_V2 = 1e-4;

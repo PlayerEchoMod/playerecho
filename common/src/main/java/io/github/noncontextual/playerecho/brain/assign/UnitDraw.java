@@ -31,10 +31,15 @@ public final class UnitDraw {
     }
 
     public static HabitDraw.Result draw(ContentRegistry reg, String faction, String rank, String era, Rng rng, long seed, java.util.Map<String, ?> pins) {
-        if (!bestBotForTests) return drawRandom(reg, faction, rank, era, rng, seed, pins);
+        return draw(reg, Repertoire.apply(reg.unit(faction, rank, era), faction, rank), rng, seed, pins);
+    }
+
+    /** 已解析好的档案（内置打法自带的层 + 它写明的打法表一节，UnitSpec 出兵走这里）；p 不再改 */
+    public static HabitDraw.Result draw(ContentRegistry reg, ResolvedProfile p, Rng rng, long seed, java.util.Map<String, ?> pins) {
+        if (!bestBotForTests) return drawRandom(reg, p, rng, seed, pins);
         Rng.Centre.ON.set(true);
         try {
-            HabitDraw.Result r = drawRandom(reg, faction, rank, era, Rng.Centre.RNG, seed, pins);
+            HabitDraw.Result r = drawRandom(reg, p, Rng.Centre.RNG, seed, pins);
             JsonObject tree = r.profile().habitTree();
             if (tree.has("tier") && tree.get("tier").isJsonObject()) {
                 JsonObject tier = tree.getAsJsonObject("tier");
@@ -51,8 +56,7 @@ public final class UnitDraw {
         }
     }
 
-    private static HabitDraw.Result drawRandom(ContentRegistry reg, String faction, String rank, String era, Rng rng, long seed, java.util.Map<String, ?> pins) {
-        ResolvedProfile p = Repertoire.apply(reg.unit(faction, rank, era), faction, reg.rankProfile(faction, rank));
+    private static HabitDraw.Result drawRandom(ContentRegistry reg, ResolvedProfile p, Rng rng, long seed, java.util.Map<String, ?> pins) {
         // 下高处、步态、人群的习惯各用另一条随机流（docs/DESCEND.md §5、NAVIGATION.md §5.1）；锤兵的开局份额与习惯同理（MACE.md §6.1）
         // 候选权重的每兵倍数（AC-WEIGHT-4）、阈值倍数（I16）、档内小数（AC-FSK-1）各键一条独立随机流，小数排在最后
         HabitDraw.Result h;
@@ -74,16 +78,16 @@ public final class UnitDraw {
         h = IdleFidgetDraw.apply(h);
         h = MaceDraw.draw(CrowdDraw.draw(DefenceDraw.apply(h), Rng.seeded(seed ^ CrowdDraw.SEED)), Rng.seeded(seed ^ MaceDraw.SEED), seed);
         // 背包事务节奏排在最后、自己一条流（S2-6）
-        // 脱网三选一的做法权重（0.8.6 第 6 项）自己一条流，接在搭路之后、背包节奏之前；只加键，之前的抽值不变
+        // 脱网的做法权重（0.8.6 第 6 项）自己一条流，接在搭路之后、背包节奏之前；只加键，之前的抽值不变
         // 击退流的触及边缘（R4-10）按档抽，排在最后、自己一条流
         // O11 选路打分的每兵倍数（route.*）排在最后、自己一条流
         return RouteDraw.draw(KnockEdgeDraw.draw(InvPaceDraw.draw(WebEscapeDraw.draw(RoadDraw.draw(TierFrac.apply(ThresholdDraw.draw(ChoiceDraw.draw(h, seed), seed), seed, TierFrac.maxTier(reg)),seed), seed), seed), seed), seed);
     }
 
-    /** NULL 的兵：rank = soldier / general / commander / slicee */
+    /** 档案地址（三段或 neutral）；其余一段写法 = NULL 的兵种：soldier / general / commander / slicee */
     public static HabitDraw.Result unit(ContentRegistry reg, String rank, Rng rng, long seed) {
         String[] path = rank.split("/", -1);
         return path.length == 3 ? draw(reg, path[0], path[2].isEmpty() ? null : path[2], path[1].isEmpty() ? null : path[1], rng, seed)
-                : draw(reg, ContentRegistry.NULL, rank, rng, seed);
+                : rank.equals(ContentRegistry.NEUTRAL) ? draw(reg, rank, null, rng, seed) : draw(reg, ContentRegistry.NULL, rank, rng, seed);
     }
 }

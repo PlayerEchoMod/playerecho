@@ -72,12 +72,13 @@ class SkillLayoutTest {
             ceremony COMMAND POSTURE unit unit - - -
             blastDefence REFLEX REFLEX blast unit - - -
             webPlay ESCAPE REFLEX webPlay unit - - -
+            douse COMMAND POSTURE unit unit - - -
             """;
 
     private static final List<String> SKILLS = List.of("escape", "totem", "maceDefence", "normalizer", "loadout", "descend", "bowl", "smash",
             "recovery", "slot", "buff", "sustain", "retreat", "restock", "invisibility", "lift", "bow", "fight", "idle", "jumpReset", "shieldReact",
             "comboBreak", "engage", "sprintTail", "crowd", "keepRange", "strafe", "aimTrack", "shieldUse", "crossbow", "compose", "pickup", "webEscape", "mend", "buffHeal", "ceremony",
-            "endRing", "portalFollow", "follow", "moveTo", "regroup", "stand", "wander", "portalExit", "postureKeep", "blastDefence", "webPlay", "tntCart", "tridentThrow");
+            "endRing", "portalFollow", "follow", "moveTo", "regroup", "stand", "wander", "portalExit", "postureKeep", "blastDefence", "webPlay", "tntCart", "tridentThrow", "douse");
     private static final List<String> STREAMS = List.of("unit", "recovery", "smash", "slot", "defence", "idle", "compose", "web", "crowd", "blast", "webPlay", "tntCart", "tridentThrow");
     private static final List<String> PROFS = List.of("totem", "eat", "combo", "shield", "aim", "jumpReset", "strafe");
     /** N3 §2.1 起每个 NEED 角色只服务一个需要（改前 R_HEAL / R_ENGAGE 是同一个 {HEAL, FIGHT}，表里记作 R_HEAL_FIGHT） */
@@ -215,7 +216,7 @@ class SkillLayoutTest {
             if (!MACE_ONLY.contains(r.ordered().get(i).id())) shared.add(actual.get(i));
         assertEquals(soldier.stream().map(SkillLayoutTest::structure).toList(),
                 shared.stream().map(SkillLayoutTest::structure).toList());
-        assertEquals(50, actual.size());
+        assertEquals(51, actual.size());
         assertSame(k.rngs.get("smash"), r.entry("smash").rng());
         assertSame(k.rngs.get("slot"), r.entry("engageSlot").rng());
         assertSame(r.entry("engageSlot").rng(), r.entry("engageSlotEscape").rng());

@@ -61,40 +61,40 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
 
     @Override
     public void footprints() {
-        trail = u.footprints(p);
+        trail = u.buildSites.footprints(p);
     }
 
     @Override
     public Vec3 callout() {
-        return u.calloutAt();
+        return u.calloutAnswer.calloutAt();
     }
 
     @Override
     public Vec3 calloutRun() {
-        return u.calloutRun();
+        return u.calloutAnswer.calloutRun();
     }
 
     @Override
     public void run(IntentOwner o, Vec3 dest) {
-        segment.accept(() -> u.runToCall(p, vec(dest)), o);
+        segment.accept(() -> u.calloutAnswer.runToCall(p, vec(dest)), o);
         finish.accept(o);
     }
 
     @Override
     public void face(IntentOwner o, Vec3 at) {
-        segment.accept(() -> u.faceCallout(p, at), o);
+        segment.accept(() -> u.calloutAnswer.faceCallout(p, at), o);
     }
 
     @Override
     public boolean unstick(IntentOwner o, Vec3 toward) {
         boolean[] stuck = {false};
-        segment.accept(() -> stuck[0] = u.nav().unstick(p, toward == null ? null : vec(toward)), o);
+        segment.accept(() -> stuck[0] = u.nav().clutter.unstick(p, toward == null ? null : vec(toward)), o);
         return stuck[0];
     }
 
     @Override
     public boolean trapped() {
-        return u.nav().trapped(p);
+        return u.nav().clutter.trapped(p);
     }
 
     @Override
@@ -116,7 +116,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
 
     @Override
     public void travel(IntentOwner o, Vec3 dest, boolean sprint) {
-        var t = trail != null ? trail : u.footprints(p);
+        var t = trail != null ? trail : u.buildSites.footprints(p);
         if (Navigator.trace.enabled()) u.nav().traceOwner = o instanceof io.github.noncontextual.playerecho.brain.skill.SkillRun r ? r.skill.id() : o.getClass().getName();
         segment.accept(() -> u.travel(p, vec(dest), sprint, t), o);
         finish.accept(o);
@@ -156,42 +156,42 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
 
     @Override
     public boolean ringSite(Vec3 dest) {
-        return u.ringSite(p, dest);
+        return u.buildSites.ringSite(p, dest);
     }
 
     @Override
     public Vec3 ringEntry() {
-        net.minecraft.world.phys.Vec3 at = u.ringEntry(p);
+        net.minecraft.world.phys.Vec3 at = u.buildSites.ringEntry(p);
         return at == null ? null : new Vec3(at.x, at.y, at.z);
     }
 
     @Override
     public void walkRingEntry(IntentOwner o, Vec3 entry) {
-        segment.accept(() -> u.ringWalk(p, vec(entry)), o);
+        segment.accept(() -> u.buildSites.ringWalk(p, vec(entry)), o);
     }
 
     @Override
     public Vec3 ringJob() {
-        BlockPos c = u.ringJob(p);
+        BlockPos c = u.buildSites.ringJob(p);
         deckJob = c == null;
-        if (c == null) c = u.deckJob(p);
+        if (c == null) c = u.buildSites.deckJob(p);
         return c == null ? null : new Vec3(c.getX(), c.getY(), c.getZ());
     }
 
     @Override
     public int ringStall() {
-        return u.ringStall();
+        return u.buildSites.ringStall();
     }
 
     @Override
     public void ringBan(Vec3 cell) {
-        u.banBuildCell(p, block(cell), deckJob);
+        u.buildSites.banBuildCell(p, block(cell), deckJob);
     }
 
     @Override
     public void buildTo(IntentOwner o, Vec3 cell) {
-        if (deckJob) segment.accept(() -> u.deckBuild(p, block(cell)), o);
-        else segment.accept(() -> u.ringBuild(p, block(cell)), o);
+        if (deckJob) segment.accept(() -> u.buildSites.deckBuild(p, block(cell)), o);
+        else segment.accept(() -> u.buildSites.ringBuild(p, block(cell)), o);
     }
 
     @Override
@@ -212,7 +212,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
     private ChunkView fightChunks;
     private long fightTick;
     private FightGeometry activeFight;
-    private BotUnit.FightMotion fightMotion;
+    private MeleeKeys.FightMotion fightMotion;
 
     Runnable publishFight(ServerPlayer player, LivingEntity target, long tick, io.github.noncontextual.playerecho.brain.core.Snapshot snapshot) {
         fightTick = tick;
@@ -227,7 +227,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
         for (int x = Mth.floor(box.minX) >> 4; x <= Mth.floor(box.maxX) >> 4; x++)
             for (int z = Mth.floor(box.minZ) >> 4; z <= Mth.floor(box.maxZ) >> 4; z++) chunks.prefetch(x, z);
         fightChunks = chunks;
-        var motion = u.prepareFightMotion(player, target, snapshot);
+        var motion = u.meleeKeys.prepareFightMotion(player, target, snapshot);
         return () -> fightMotion = motion.get();
     }
 
@@ -237,7 +237,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
 
     private record FightGeometry(ServerLevel level, LivingEntity target, long blocks, AABB body, boolean grounded,
                                  boolean noPhysics, net.minecraft.world.phys.Vec3 eye, net.minecraft.world.phys.Vec3 targetEye,
-                                 boolean clearUnstick, Boolean clearRay, BotUnit.FightMotion motion, SoldierHands.FightWeapon weapon) {
+                                 boolean clearUnstick, Boolean clearRay, MeleeKeys.FightMotion motion, SoldierHands.FightWeapon weapon) {
         boolean valid(ServerPlayer p, LivingEntity current) {
             return Mt.blocks == blocks && WorldScope.same(p, level) && target == current && WorldScope.same(target, level)
                     && grounded == p.onGround() && noPhysics == p.noPhysics && body.equals(p.getBoundingBox())
@@ -299,7 +299,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
 
     @Override
     public boolean unstick(IntentOwner o) {
-        if (activeFight != null && activeFight.clearUnstick && !BotInput.of(p).useHeld && u.nav().commitClearUnstick(p)) {
+        if (activeFight != null && activeFight.clearUnstick && !BotInput.of(p).useHeld && u.nav().clutter.commitClearUnstick(p)) {
             if (Prof.profile) Prof.count("fight:unstickDraftCommit", 1);
             return false;
         }
@@ -330,7 +330,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
                 && (run.skill instanceof io.github.noncontextual.playerecho.brain.skill.style.KnockStyle
                 || run.skill instanceof io.github.noncontextual.playerecho.brain.skill.style.CritStyle);
         Boolean ray = activeFight != null && activeFight.valid(p, u.target) ? activeFight.clearRay : null;
-        var motion = activeFight == null || !u.validFightMotion(p, u.target, activeFight.motion) ? null : activeFight.motion;
+        var motion = activeFight == null || !u.meleeKeys.validFightMotion(p, u.target, activeFight.motion) ? null : activeFight.motion;
         var weapon = activeFight == null ? null : activeFight.weapon.resolve(p);
         long start = Prof.t0();
         segment.accept(() -> r[0] = u.meleeStep(p, skirmish, wasEngaged, ordinary, maceApproach(style), ray, motion, weapon), o);
@@ -343,7 +343,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
     @Override
     public Step crossbow(IntentOwner o, String style, boolean wasEngaged) {
         Step[] r = {Step.NONE};
-        var motion = activeFight == null || !u.validFightMotion(p, u.target, activeFight.motion) ? null : activeFight.motion;
+        var motion = activeFight == null || !u.meleeKeys.validFightMotion(p, u.target, activeFight.motion) ? null : activeFight.motion;
         var weapon = activeFight == null ? null : activeFight.weapon.resolve(p);
         segment.accept(() -> r[0] = u.rangedStep(p, wasEngaged, maceApproach(style), motion, weapon), o);
         approachLook(o, r[0]);
@@ -369,11 +369,11 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
 
     @Override
     public boolean working() {
-        return p != null && u.navWorking(p);
+        return p != null && u.buildSites.navWorking(p);
     }
 
     @Override
     public boolean chaseCrit() {
-        return p != null && u.chaseCritGate(p);
+        return p != null && u.meleeKeys.chaseCritGate(p);
     }
 }

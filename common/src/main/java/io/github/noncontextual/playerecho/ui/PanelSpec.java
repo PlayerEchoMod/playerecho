@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.ui;
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
 import io.github.noncontextual.playerecho.army.BotJoinLines;
 import io.github.noncontextual.playerecho.unit.Position;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.army.SquadPersons;
 import io.github.noncontextual.playerecho.army.SquadTemplates;
 import io.github.noncontextual.playerecho.army.TeamFriendlyFire;
@@ -12,7 +12,6 @@ import io.github.noncontextual.playerecho.deploy.GateRules;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.input.InputSession;
@@ -64,7 +63,6 @@ public final class PanelSpec {
     /** 主面板 TNT 矿车轰炸格的左键（同地狱门格：左键按保存的参数执行，右键编辑）：没在轰炸 = 按当前参数轰炸，轰炸中 = 停止 */
     static final String TNT_OPEN_HINT = "按当前参数轰炸", TNT_STOP_HINT = "停止轰炸";
 
-    static final boolean DEFAULT_SOUND = true, DEFAULT_SPOKE = false;
     public static final Map<StrikePanel.Control, Spec> LEADER = new EnumMap<>(StrikePanel.Control.class), DEV = new EnumMap<>(StrikePanel.Control.class);
     private static Map<StrikePanel.Control, Spec> into = LEADER;
 
@@ -142,22 +140,17 @@ public final class PanelSpec {
         put(StrikePanel.Control.HOVER, c -> s(c).hoverHeight.label, () -> d().hoverHeight.label, next, prev);
         put(StrikePanel.Control.DENSITY, c -> s(c).density.label, () -> d().density.label, next, prev);
         put(StrikePanel.Control.CENTRE, c -> NullStrike.targetLabel(c.viewer().level().getServer(), s(c)), null, "选择中心", null);
-        put(StrikePanel.Control.SOLDIERS, c -> s(c).count(NullArmy.Rank.SOLDIER) + " 名", null, plus, minus);
-        put(StrikePanel.Control.GENERALS, c -> s(c).count(NullArmy.Rank.GENERAL) + " 名", null, plus, minus);
-        put(StrikePanel.Control.COMMANDERS, c -> s(c).count(NullArmy.Rank.COMMANDER) + " 名", null, plus, minus);
-        put(StrikePanel.Control.WRAITHS, c -> s(c).count(NullArmy.Rank.WRAITH) + " 名", null, plus, minus);
+        put(StrikePanel.Control.SOLDIERS, c -> s(c).count(StagedBots.troopBot(f(c), "soldier")) + " 名", null, plus, minus);
+        put(StrikePanel.Control.GENERALS, c -> s(c).count(StagedBots.troopBot(f(c), "general")) + " 名", null, plus, minus);
+        put(StrikePanel.Control.COMMANDERS, c -> s(c).count(StagedBots.troopBot(f(c), "commander")) + " 名", null, plus, minus);
+        put(StrikePanel.Control.WRAITHS, c -> s(c).count(StagedBots.troopBot(f(c), io.github.noncontextual.playerecho.world.SettingKey.WRAITH.command)) + " 名", null, plus, minus);
         // 作者 11-11：_slicee 与 ________ 都是「生成 1 名 / 不生成」的单人格，写法一致（同一行其它格是「N 名」）
         put(StrikePanel.Control.DEPLOY_MODE, c -> s(c).cadence(GateRules.forFaction(f(c))).brief, null, next, prev);
         put(StrikePanel.Control.ARMY_TERRAIN, "选择地形破坏");
         put(StrikePanel.Control.TOTEM_RECALL, "选择编队");
-        put(StrikePanel.Control.QUICK_FOLLOW, null, null, "选择跟随首领的编队", "编辑本次跟随目标");
-        put(StrikePanel.Control.QUICK_HOLD, "选择驻扎的编队");
-        put(StrikePanel.Control.QUICK_CEASEFIRE, "选择停火的编队");
-        put(StrikePanel.Control.MOVE_STAND, "选择编队并确认坚守原地");
-        put(StrikePanel.Control.MOVE_HOLD, "选编队，再在世界中选点");
+        put(StrikePanel.Control.MOVE_AREA, "选半径，再选编队");
         put(StrikePanel.Control.MOVE_FOLLOW, "选择跟随目标，再选编队");
         put(StrikePanel.Control.MOVE_PATROL, "选编队，再在世界中画路线");
-        put(StrikePanel.Control.MOVE_FREE, "选编队，再在世界中选点");
         // 地狱门分批（restock_gates_auto_1115 二，作者 11-15「外界左键不再确认 / 关闭」）：主面板这一格只进地狱门页，开关在页上的批次格
         put(StrikePanel.Control.GATE, c -> null, null, GATE_PAGE_HINT, null);
         put(StrikePanel.Control.GATE_PRESET, null, null, "载入本格参数到上面三行", "保存上面三行参数到本格");
@@ -207,7 +200,6 @@ public final class PanelSpec {
         put(StrikePanel.Control.BACK, "回到上一级");
         // 主面板第 3 行（stance_v3 §7）：编队的五格，各进自己的属性页（下一步 → 选编队 → 应用到编队）
         put(StrikePanel.Control.STANCE, "打开交战姿态页");
-        put(StrikePanel.Control.MOVE, "打开移动命令页");
         put(StrikePanel.Control.POSTURE, "打开仪态页");
         put(StrikePanel.Control.PRESET, "打开预设页");
         put(StrikePanel.Control.INSTANT, "打开即时指令页");
@@ -217,7 +209,6 @@ public final class PanelSpec {
         // 属性页（草稿；最后一步在选编队页「应用到编队」/「执行」）
         put(StrikePanel.Control.ST_OPTION, "选中并选编队");
         putNow(StrikePanel.Control.ST_PRIMARY, c -> flow(c, StanceFlow.Field.PRIMARY, false), c -> flow(c, StanceFlow.Field.PRIMARY, true), "选择首要目标", null);
-        put(StrikePanel.Control.MV_OPTION, "选中并往下走");
         for (var e : StrikePanel.PS_FIELDS.entrySet()) {
             StanceFlow.Field f = e.getValue();
             putNow(e.getKey(), c -> flow(c, f, false), c -> flow(c, f, true), "选择" + f.label, null);
@@ -240,7 +231,7 @@ public final class PanelSpec {
         put(StrikePanel.Control.TPL_WRAITHS, null, null, plus, minus);
         put(StrikePanel.Control.TPL_POSITION, null, null, "加入 / 移出", "选择 Bot");
         put(StrikePanel.Control.TPL_RANK, null, null, plus, minus);
-        put(StrikePanel.Control.RANK, c -> rank(c) == null ? "0 名" : s(c).count(rank(c)) + " 名", null, plus, minus);
+        put(StrikePanel.Control.RANK, c -> rank(c) == null ? "0 名" : s(c).count(rank(c).bot()) + " 名", null, plus, minus);
         put(StrikePanel.Control.POSITION, c -> accountCount(c) + " 名", null, plus, minus);
         put(StrikePanel.Control.TPL_EDIT, "点两次 删除");
 
@@ -249,47 +240,46 @@ public final class PanelSpec {
         put(StrikePanel.Control.BACK, "回到开发者工具");
         put(StrikePanel.Control.CREDITS, "在聊天栏列出");
         put(StrikePanel.Control.DEV_TOTEM, "领取图腾");
-        put(StrikePanel.Control.SOUND, c -> onOff(DeathSound.on()), () -> onOff(DEFAULT_SOUND), tog, tog);
-        put(StrikePanel.Control.SPOKE, c -> onOff(SpokeNight.on()), () -> onOff(DEFAULT_SPOKE), tog, tog);
+        put(StrikePanel.Control.SOUND, c -> onOff(DeathSound.on()), () -> onOff(DeathSound.DEFAULT), tog, tog);
+        put(StrikePanel.Control.SPOKE, c -> onOff(SpokeNight.on()), () -> onOff(SpokeNight.DEFAULT_ACTIVE), tog, tog);
         put(StrikePanel.Control.DEV_RECALL, c -> onOff(DevTools.devAbility("totemRecall")), () -> onOff(false), tog, tog);
         put(StrikePanel.Control.LEADER, "只读");
-        put(StrikePanel.Control.FRIENDLY_FIRE, c -> TeamFriendlyFire.state(c.viewer().level().getServer().getScoreboard()).label, () -> TeamFriendlyFire.State.OPEN.label,
+        put(StrikePanel.Control.FRIENDLY_FIRE, c -> TeamFriendlyFire.state(c.viewer().level().getServer().getScoreboard()).label, () -> (TeamFriendlyFire.DEFAULT_OPEN ? TeamFriendlyFire.State.OPEN : TeamFriendlyFire.State.CLOSED).label,
                 tog, tog);
         put(StrikePanel.Control.ITEM_DESCRIPTIONS, c -> onOff(DevTools.itemDescriptions), () -> onOff(true), tog, tog);
-        put(StrikePanel.Control.CONFIG_SCOPE, c -> WorldState.configurationScope(), () -> "存档共享", tog, tog);
+        put(StrikePanel.Control.CONFIG_SCOPE, c -> WorldState.configurationScope(), WorldState::defaultConfigurationScope, tog, tog);
         put(StrikePanel.Control.MIGRATE_LEGACY, "迁移旧版配置");
         put(StrikePanel.Control.MSPT, c -> onOff(MsptGuard.STATE.enabled), () -> onOff(false), tog, tog);
         put(StrikePanel.Control.CARPETFALL, c -> onOff(CarpetFall.fakeFall()), () -> onOff(false), tog, tog);
-        // 作者 11-15：凋零轨道炮 / TNT 矿车的爆炸地形与掉落物搬进开发者面板（ExplosionRules；11-18 起三个开关默认都关）
+        // 作者 11-15：凋零轨道炮 / TNT 矿车的爆炸地形与掉落物搬进开发者面板（ExplosionRules；默认值读那里，12-12 起破坏地形默认开、掉落物关）
         // 作者 11-17「爆炸破坏点进去分为 破坏掉落物开关，tnt 矿车破坏开关……凋零轨道炮破坏开关」（panel_rules 守则 14）
         put(StrikePanel.Control.EXPLOSION, "打开爆炸破坏设置");
         put(StrikePanel.Control.BOSS_BLOCKS, "打开 Boss 战 Bot 方块破坏设置");
         put(StrikePanel.Control.BOSS_PLACE, c -> onOff(BossBlockRule.PLACE.enabled), () -> onOff(true), tog, tog);
         put(StrikePanel.Control.BOSS_DIG, c -> onOff(BossBlockRule.DIG.enabled), () -> onOff(true), tog, tog);
-        put(StrikePanel.Control.EXPLOSION_DROPS, c -> onOff(ExplosionRules.drops), () -> onOff(false), tog, tog);
-        put(StrikePanel.Control.EXPLOSION_TNT, c -> onOff(ExplosionRules.tntTerrain), () -> onOff(false), tog, tog);
-        put(StrikePanel.Control.EXPLOSION_ORBITAL, c -> onOff(ExplosionRules.orbitalTerrain), () -> onOff(false), tog, tog);
-        put(StrikePanel.Control.EXPLOSION_CANNON, c -> onOff(ExplosionRules.cannonTerrain), () -> onOff(false), tog, tog);
+        put(StrikePanel.Control.EXPLOSION_DROPS, c -> onOff(ExplosionRules.drops), () -> onOff(ExplosionRules.DEFAULT_DROPS), tog, tog);
+        put(StrikePanel.Control.EXPLOSION_TNT, c -> onOff(ExplosionRules.tntTerrain), () -> onOff(ExplosionRules.DEFAULT_TERRAIN), tog, tog);
+        put(StrikePanel.Control.EXPLOSION_ORBITAL, c -> onOff(ExplosionRules.orbitalTerrain), () -> onOff(ExplosionRules.DEFAULT_TERRAIN), tog, tog);
+        put(StrikePanel.Control.EXPLOSION_CANNON, c -> onOff(ExplosionRules.cannonTerrain), () -> onOff(ExplosionRules.DEFAULT_TERRAIN), tog, tog);
         put(StrikePanel.Control.JOIN_NOTICE, c -> onOff(JoinNotice.enabled), () -> onOff(true), tog, tog);
         put(StrikePanel.Control.QUIET_JOIN, c -> onOff(BotJoinLines.enabled), () -> onOff(true), tog, tog);
-        put(StrikePanel.Control.DEBUG, c -> onOff(InputSession.debug), () -> onOff(false), tog, tog);
+        put(StrikePanel.Control.QUIET_DEATH, c -> onOff(BotJoinLines.deathQuiet), () -> onOff(false), tog, tog);
+        put(StrikePanel.Control.DEBUG, c -> onOff(InputSession.debug), () -> onOff(InputSession.DEBUG_DEFAULT), tog, tog);
         put(StrikePanel.Control.REPERTOIRE, c -> io.github.noncontextual.playerecho.brain.assign.Repertoire.current().label(), () -> io.github.noncontextual.playerecho.brain.assign.Repertoire.DEFAULT.label(),
                 tog, tog);
         put(StrikePanel.Control.DIFFICULTY, c -> Difficulty.current().label, () -> Difficulty.DEFAULT.label, "选择难度", null);
-        put(StrikePanel.Control.DIFF_PICK, "设为这一档");
-        putF(StrikePanel.Control.DIFF_INFO, c -> UxSettings.pct(Difficulty.current().p[c.index()]), c -> UxSettings.pct(Difficulty.DEFAULT.p[c.index()]), "只读", null);
+        put(StrikePanel.Control.DIFF_PICK, "设为这个难度");
     }
 
     private PanelSpec() {}
 
-    private static UnitRank rank(Ctx c) {
-        UnitRank[] roster = NullArmy.Rank.roster(f(c));
-        return c.index() >= 0 && c.index() < roster.length ? roster[c.index()] : null;
+    private static io.github.noncontextual.playerecho.army.Roster.Kind rank(Ctx c) {
+        var roster = io.github.noncontextual.playerecho.army.Roster.all(f(c));
+        return c.index() >= 0 && c.index() < roster.size() ? roster.get(c.index()) : null;
     }
 
     private static int accountCount(Ctx c) {
-        return person(c) == null ? 0 : s(c).positions.stream().filter(row -> !row.value().reserve()
-                && person(c).id().equals(row.aux())).mapToInt(Position::count).sum();
+        return person(c) == null ? 0 : s(c).positions.stream().filter(row -> person(c).id().equals(row.aux())).mapToInt(Position::field).sum();
     }
 
     private static SquadPersons.Person person(Ctx c) {
@@ -356,7 +346,7 @@ public final class PanelSpec {
             case STEALTH -> FactionDefs.deployFromTokenPanel(f(ctx)) ? "投送已分配的编队" : FactionDefs.horn(f(ctx)).label() + "装上上一次的分配";
         };
         if (c == StrikePanel.Control.DEPLOY && s(ctx).transport != StrikeSettings.Transport.GATE)
-            right = FactionDefs.declares(f(ctx), FactionDefs.Feature.NETHER_GATE) ? "编辑参数，可改为地狱门出兵" : "编辑隐身投送参数";
+            right = io.github.noncontextual.playerecho.kits.Abilities.offered(f(ctx), io.github.noncontextual.playerecho.kits.Abilities.NETHER_GATE) ? "编辑参数，可改为地狱门出兵" : "编辑隐身投送参数";
         if (c == StrikePanel.Control.DEPLOY_ROD && s(ctx).transport == StrikeSettings.Transport.STEALTH)
             left = FactionDefs.deployFromTokenPanel(f(ctx)) ? "选择投送编队" : "选择编队并分配给号角";
         return new String[]{left, right};

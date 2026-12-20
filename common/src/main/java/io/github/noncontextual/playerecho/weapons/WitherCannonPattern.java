@@ -17,7 +17,7 @@ public final class WitherCannonPattern {
 
     static final double GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
     /** 弹头速度（格/tick）；原版蓝头颅阻力（WitherSkullEntity.getDrag，charged = 0.73f） */
-    static final double SPEED = 0.8, DRAG_CHARGED = 0.73f;
+    static final double SPEED = 1.6, DRAG_CHARGED = 0.73f;
     /** 没落地的弹头最多留多久 */
     static final int MAX_FLIGHT_TICKS = 400;
     /** 可编辑范围 */
@@ -26,6 +26,8 @@ public final class WitherCannonPattern {
     public static final int MIN_DIAMETER = 4, MAX_DIAMETER = 128, DIAMETER_STEP = 4;
     public static final int MAX_WAVES = 8, MIN_DELAY = 0, MAX_DELAY = 200, DELAY_STEP = 5;
 
+    /** 随机散布：每颗沿自己的飞行方向往回错开 0–SCATTER_DEPTH 格，落点不变，先后落地 */
+    static final double SCATTER_DEPTH = 12;
     static final double DISC_RADIUS = 24;
     static final double HEMI_SHELL = 15, HEMI_MAX_POLAR = Math.toRadians(45);
     public static final int[] MULTI_LAYERS = {0, 10, 20, 29, 41};
@@ -175,6 +177,23 @@ public final class WitherCannonPattern {
                         }
                     }
                 }
+            }
+        }
+        return out;
+    }
+
+    /** 开火用：颗数、覆盖范围与图样相同，每颗的位置（半球是方向）重新均匀随机 */
+    static List<Shot> scattered(Wave w, java.util.random.RandomGenerator random) {
+        double radius = w.diameter() / 2.0, cosMax = Math.cos(HEMI_MAX_POLAR);
+        List<Shot> out = new ArrayList<>(w.count());
+        for (Shot s : w.shots()) {
+            double a = random.nextDouble() * 2 * Math.PI, ux = Math.cos(a), uz = Math.sin(a), back = random.nextDouble() * SCATTER_DEPTH;
+            if (w.pattern() == Pattern.HEMISPHERE) {
+                double cos = 1 - (1 - cosMax) * random.nextDouble(), sin = Math.sqrt(1 - cos * cos), r = (HEMI_SHELL - back) * sin;
+                out.add(new Shot(ux * r, back * cos, uz * r, ux * sin, -cos, uz * sin));
+            } else {
+                double r = radius * Math.sqrt(random.nextDouble());
+                out.add(new Shot(ux * r, s.y() + back, uz * r, 0, -1, 0));
             }
         }
         return out;

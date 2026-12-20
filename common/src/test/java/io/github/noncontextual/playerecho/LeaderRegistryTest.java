@@ -1,9 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
+import io.github.noncontextual.playerecho.army.LeaderArmyFile;
 import io.github.noncontextual.playerecho.army.LeaderCommands;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.OrderCommands;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
@@ -97,7 +101,7 @@ class LeaderRegistryTest {
         icon.getAsJsonArray("orders").get(2).getAsJsonObject().remove("icon");
         assertThrows(IllegalArgumentException.class, () -> OrderFixtures.install(icon));
         JsonObject param = base();
-        param.getAsJsonArray("orders").get(1).getAsJsonObject().getAsJsonArray("params").add("region");
+        param.getAsJsonArray("orders").get(3).getAsJsonObject().getAsJsonArray("params").add("region");
         assertThrows(IllegalArgumentException.class, () -> OrderFixtures.install(param));
         // 校验失败保留旧配置
         assertNotNull(LeaderOrderSpec.get().stance("passive"));
@@ -106,24 +110,12 @@ class LeaderRegistryTest {
         assertThrows(IllegalArgumentException.class, () -> LeaderDispatcher.validate(List.of("stance")));
     }
 
-    /** AC-CMD-43（单元部分，作者 10-31 Q12）：驻扎、自由活动的点必填；跟随我、巡逻不带 pos */
-    @Test
-    void coordsRequired() {
-        LeaderOrderSpec s = LeaderOrderSpec.get();
-        for (String id : List.of("hold", "free")) {
-            assertTrue(s.order(id).needsPos(), id + " must require a point");
-            assertFalse(s.order(id).params().contains("pos?"), id + " still has an optional point");
-        }
-        assertFalse(s.order("follow").takesPos());
-        assertFalse(s.order("patrol").takesPos());
-    }
-
     /** AC-CMD-15 ②（解析部分）：尾部 @… 单独取出（move 写法 CMDV2-1213 删） */
     @Test
     void selectorParse() {
-        LeaderDispatcher.Action a = LeaderCommands.parse(null, "order", "hold 1 2 3 @1,3,5");
+        LeaderDispatcher.Action a = LeaderCommands.parse(null, "order", "area 1 2 3 @1,3,5");
         assertEquals("1,3,5", a.selector());
-        assertEquals(List.of("hold", "1", "2", "3"), a.args());
+        assertEquals(List.of("area", "1", "2", "3"), a.args());
         assertNull(LeaderCommands.parse(null, "stance", "passive").selector());
         assertEquals("all", LeaderCommands.parse("null", "stance", "passive @all").selector());
         assertEquals("名下全部", LeaderDispatcher.groupLabel(null, "all", List.of()));
@@ -132,7 +124,7 @@ class LeaderRegistryTest {
         assertEquals("第1队、未编队", LeaderDispatcher.groupLabel(null, "1,0",
                 java.util.stream.IntStream.concat(java.util.stream.IntStream.of(1), java.util.Arrays.stream(Squad.POOLS))
                         .mapToObj(n -> army.squads[n]).toList()));
-        assertEquals("第1队、未编队：士兵", LeaderDispatcher.groupLabel(null, "1,0s", List.of(army.squads[1], army.squads[28])));
+        assertEquals("第1队、未编队：" + TroopFixture.SOLDIER.label, LeaderDispatcher.groupLabel(null, "1,0s", List.of(army.squads[1], army.squads[28])));
     }
 
     /** AC-CMD-17 ③：下指令前后姿态字段不变；切姿态前后指令字段、各点、路线不变 */
@@ -170,16 +162,16 @@ class LeaderRegistryTest {
         LeaderArmy army = LeaderArmy.nul();
         List<Squad> all = List.of(army.squads);
         army.stance(all, "passive");
-        String once = army.json().toString();
+        String once = army.file.json().toString();
         assertEquals(0, army.stance(all, "passive"));
-        assertEquals(once, army.json().toString());
+        assertEquals(once, army.file.json().toString());
         for (UnitOrders.Order o : List.of(new UnitOrders.Order("hold", null, null, 1), new UnitOrders.Order("hold", A, null, 2), new UnitOrders.Order("free", null, null, 3),
                 new UnitOrders.Order("free", A, null, 4), new UnitOrders.Order("follow", null, null, 5))) {
             assertFalse(army.order(null, all, o, 0).isEmpty(), o.type());
-            String after = army.json().toString();
+            String after = army.file.json().toString();
             // 同一条再发一次（锚点编号不同也算同一条）：不改、不升序号
             assertTrue(army.order(null, all, new UnitOrders.Order(o.type(), o.dest(), o.route(), 99), 0).isEmpty(), o.type() + " again");
-            assertEquals(after, army.json().toString(), o.type());
+            assertEquals(after, army.file.json().toString(), o.type());
         }
     }
 
@@ -231,7 +223,7 @@ class LeaderRegistryTest {
     @Test
     void leaderOrdersRoundTrip() {
         JsonObject root = new JsonObject();
-        LeaderArmy.load(root);
+        LeaderArmyFile.load(root);
         LeaderArmy a = LeaderArmy.nul();
         for (Squad s : a.squads) {
             assertEquals("active", s.state.stance());
@@ -251,11 +243,11 @@ class LeaderRegistryTest {
         a.pts("unit2").hold.put("minecraft:overworld", new UnitOrders.Pt("minecraft:overworld", 7, 8, 9, 0));
         a.pts("unit2").slot = new UnitOrders.Pt("minecraft:the_nether", 4, 5, 6, 10);
         a.counter.hit(UUID.randomUUID(), 0);
-        String before = a.json().toString();
+        String before = a.file.json().toString();
         LeaderArmy.store(root);
-        LeaderArmy.load(JsonParser.parseString(root.toString()).getAsJsonObject());
+        LeaderArmyFile.load(JsonParser.parseString(root.toString()).getAsJsonObject());
         LeaderArmy b = LeaderArmy.nul();
-        assertEquals(before, b.json().toString());
+        assertEquals(before, b.file.json().toString());
         assertNull(b.squads[4].state.temp());
         assertTrue(b.squads[4].state.order().same(freeAt));
         assertEquals(0, b.counter.size(0));
@@ -268,7 +260,7 @@ class LeaderRegistryTest {
     @Test
     void badRouteLoad() {
         for (String bad : new String[]{"pts", "loop", "empty", "nan"}) {
-            LeaderArmy.load(new JsonObject());
+            LeaderArmyFile.load(new JsonObject());
             LeaderArmy a = LeaderArmy.nul();
             UnitOrders.Route r = new UnitOrders.Route("minecraft:overworld", true, List.of(A, new UnitOrders.Pt("minecraft:overworld", 40, 64, 20, 0)));
             a.squads[2].set(new UnitOrders.State("active", new UnitOrders.Order("patrol", null, r, 4), null));
@@ -286,7 +278,7 @@ class LeaderRegistryTest {
                 default -> route.replaceFirst("\"x\":[-0-9.E]+", "\"x\":\"NaN\"");
             };
             assertNotEquals(route, broken, bad);
-            LeaderArmy.load(JsonParser.parseString(js.replace(route, broken)).getAsJsonObject());
+            LeaderArmyFile.load(JsonParser.parseString(js.replace(route, broken)).getAsJsonObject());
             LeaderArmy b = LeaderArmy.nul();
             assertEquals("follow", b.squads[2].state.order().type(), bad);
             assertEquals("passive", b.squads[3].state.stance(), bad);
@@ -297,18 +289,18 @@ class LeaderRegistryTest {
     /** 默认填充（squad_templates §3）：第 1–27 队、未编队兵种池和人物单人队；池的编号与命令写法 */
     @Test
     void defaultFill() {
-        assertEquals(Squad.POOL_SOLDIER, Squad.pool(NullArmy.Rank.SOLDIER));
-        assertEquals(Squad.POOL_GENERAL, Squad.pool(NullArmy.Rank.GENERAL));
-        assertEquals(Squad.POOL_COMMANDER, Squad.pool(NullArmy.Rank.COMMANDER));
-        assertEquals(Squad.POOL_WRAITH, Squad.pool(NullArmy.Rank.WRAITH));
+        assertEquals(Squad.POOL_SOLDIER, TroopFixture.pool(TroopFixture.SOLDIER));
+        assertEquals(Squad.POOL_GENERAL, TroopFixture.pool(TroopFixture.GENERAL));
+        assertEquals(Squad.POOL_COMMANDER, TroopFixture.pool(TroopFixture.COMMANDER));
+        assertEquals(Squad.POOL_WRAITH, TroopFixture.pool(TroopFixture.WRAITH));
         assertEquals(Squad.COUNT, LeaderArmy.nul().squads.length);
-        assertEquals("未编队：Wraith", LeaderArmy.nul().squads[Squad.POOL_WRAITH].label());
-        assertEquals("未编队：士兵", LeaderArmy.nul().squads[Squad.POOL_SOLDIER].label());
+        assertEquals("未编队：" + TroopFixture.WRAITH.label, LeaderArmy.nul().squads[Squad.POOL_WRAITH].label());
+        assertEquals("未编队：" + TroopFixture.SOLDIER.label, LeaderArmy.nul().squads[Squad.POOL_SOLDIER].label());
         assertFalse(Squad.exists("null", Squad.SPECIAL));
         assertEquals("第 7 队", LeaderArmy.nul().squads[7].spaced());
         assertArrayEquals(Squad.POOLS, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0"));
         assertEquals(28, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0s")[0]);
-        assertEquals(29, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0将军")[0]);
+        assertEquals(29, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0g")[0]);
         assertEquals(30, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0c")[0]);
         assertArrayEquals(new int[]{36, 37}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0p"));
         assertArrayEquals(new int[]{36, 37}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0特殊"));
@@ -319,5 +311,16 @@ class LeaderRegistryTest {
         assertEquals(27, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "27")[0]);
         assertEquals(-1, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "28")[0]);
         assertEquals(-1, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "x")[0]);
+    }
+
+    @Test
+    void radiusSurvivesSavingAndCountsAsAChange() {
+        assertEquals(List.of("stand", "hold", "hold", "free", "free"), java.util.stream.IntStream.of(0, 1, 7, 8, 128).mapToObj(OrderCommands::areaType).toList());
+        UnitOrders.Order o = new UnitOrders.Order("hold", A, null, 4).withRadius(6);
+        assertEquals(6, Squad.readOrder(o.json()).radius());
+        assertFalse(o.same(o.withRadius(5)));
+        assertTrue(o.same(o.withAnchor(9)));
+        assertEquals("驻扎，半径 6 格", io.github.noncontextual.playerecho.army.SquadOps.orderLabel(o));
+        assertEquals("跟随第 3 队，半径 12 格", io.github.noncontextual.playerecho.army.SquadOps.orderLabel(new UnitOrders.Order("follow", null, null, 0, 3).withRadius(12)));
     }
 }

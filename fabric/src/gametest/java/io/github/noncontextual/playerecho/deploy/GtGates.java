@@ -48,7 +48,7 @@ public final class GtGates {
     }
 
     public static Vec3 pairStep(StrikeJob job, int i, int col) {
-        return job.stepPoint(job.gates.get(i), col, job.army.gateRules().pairStep());
+        return job.deploying.stepPoint(job.gates.get(i), col, job.army.gateRules().pairStep());
     }
     public static boolean built() {
         return !PLATFORM.isEmpty();

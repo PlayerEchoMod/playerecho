@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
@@ -60,7 +62,7 @@ public class FlightLoiterGameTests {
                     }
                     leader.teleportTo(world,destination.x,destination.y,destination.z,Set.of(),0,0,false);
                     var follow=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","follow").at("all"));ctx.assertTrue(follow.ok(),"actual FOLLOW anchor accepted");
-                    ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(110.5,1,130.5)),0,NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn a real ordinary owner");phase[0]=1;return false;
+                    ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(110.5,1,130.5)),0,TroopFixture.SOLDIER,leader.getUUID(),false),"spawn a real ordinary owner");phase[0]=1;return false;
                 }
                 if(kind==Case.MOVING&&phase[0]==4){
                     if(previousLeader[0]!=null)ctx.assertTrue(leader.position().distanceTo(previousLeader[0])<1,"moving leader uses ordinary native walking, not position/velocity assistance");
@@ -137,7 +139,7 @@ public class FlightLoiterGameTests {
                         var at=BlockPos.containing(actor.getX()+v.x/h*(h*8+4),actor.getY(),actor.getZ()+v.z/h*(h*8+4));
                         for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)for(int y=-3;y<=5;y++)world.setBlock(at.offset(x,y,z),Blocks.STONE.defaultBlockState(),3);
                     }else{
-                        var hold=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","hold",coordinate(destination.x),coordinate(destination.y),coordinate(destination.z)).at("all"));ctx.assertTrue(hold.ok(),"new HOLD is really committed");
+                        var hold=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","area",coordinate(destination.x),coordinate(destination.y),coordinate(destination.z)).at("all"));ctx.assertTrue(hold.ok(),"new HOLD is really committed");
                     }
                     phase[0]=4;return false;
                 }

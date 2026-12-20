@@ -432,4 +432,179 @@ class ArbiterTest {
         assertEquals("F", a.get(Channel.HOTBAR));
         assertEquals(Button.RELEASE, a.get(Channel.MOUSE_R), "F 换副手后取消 young 盾续按");
     }
+
+    @Test
+    void carriedBundleBeatsCommandLookAndSneak() {
+        TestOwner glide = new TestOwner(Band.MAIN, 0), idle = new TestOwner(Band.COMMAND, 6, 1);
+        Intent dive = Intent.of(glide).put(Channel.LOOK, "glide").put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.JUMP, true).put(Channel.SNEAK, false);
+        Intent look = Intent.of(idle).put(Channel.LOOK, "idle");
+        Intent crouch = Intent.of(idle).put(Channel.SNEAK, true);
+        Arbiter.carry(dive, true);
+        resolve(0, List.of(look, crouch, dive), List.of());
+        assertEquals("glide", arb.get(Channel.LOOK));
+        assertEquals(Boolean.TRUE, arb.get(Channel.JUMP));
+        assertEquals(Boolean.FALSE, arb.get(Channel.SNEAK));
+        assertEquals(List.of(dive), arb.granted());
+        assertTrue(glide.denied.isEmpty());
+    }
+
+    @Test
+    void uncarriedMainBundleStillLosesToCommand() {
+        TestOwner glide = new TestOwner(Band.MAIN, 0), idle = new TestOwner(Band.COMMAND, 1);
+        Intent dive = Intent.of(glide).put(Channel.LOOK, "glide").put(Channel.JUMP, true).put(Channel.SNEAK, false);
+        Intent crouch = Intent.of(idle).put(Channel.SNEAK, true);
+        resolve(0, List.of(crouch, dive), List.of());
+        assertEquals(Boolean.FALSE, arb.get(Channel.JUMP));
+        assertNull(arb.get(Channel.LOOK));
+        assertEquals(List.of(dive), glide.denied);
+    }
+
+    @Test
+    void escapeAndReflexStillBeatCarriedBundle() {
+        for (Band b : new Band[]{Band.ESCAPE, Band.STRIKE, Band.REFLEX}) {
+            TestOwner glide = new TestOwner(Band.MAIN, 0), guard = new TestOwner(b, 1);
+            Intent dive = Intent.of(glide).put(Channel.LOOK, "glide").put(Channel.JUMP, true);
+            Intent save = Intent.of(guard).put(Channel.LOOK, "save");
+            Arbiter.carry(dive, true);
+            resolve(0, List.of(dive, save), List.of());
+            assertEquals("save", arb.get(Channel.LOOK), b.name());
+            assertEquals(List.of(dive), glide.denied, b.name());
+        }
+    }
+
+    @Test
+    void carryKeepsExplicitBandsAndOrderAmongCarriers() {
+        TestOwner lift = new TestOwner(Band.COMMAND, 0), slot = new TestOwner(Band.MAIN, 1), idle = new TestOwner(Band.COMMAND, 6, 2);
+        Intent yield = Intent.of(lift).band(Band.MAIN).subPriority(-1).put(Channel.LOOK, "yield");
+        Intent take = Intent.of(slot).put(Channel.LOOK, "slot");
+        Intent glance = Intent.of(idle).put(Channel.LOOK, "idle");
+        Arbiter.carry(yield, true);
+        Arbiter.carry(take, true);
+        resolve(0, List.of(yield, glance, take), List.of());
+        assertEquals("slot", arb.get(Channel.LOOK), "a handoff fallback that lowered its own band stays below");
+        Intent fly = Intent.of(lift).put(Channel.LOOK, "lift");
+        Intent take2 = Intent.of(slot).put(Channel.LOOK, "slot");
+        Arbiter.carry(fly, true);
+        Arbiter.carry(take2, true);
+        resolve(1, List.of(take2, fly), List.of());
+        assertEquals("lift", arb.get(Channel.LOOK), "between carriers the mounted bands still order");
+        Intent reflex = Intent.of(slot).band(Band.REFLEX).put(Channel.SNEAK, false);
+        Arbiter.carry(reflex, true);
+        assertEquals(Band.REFLEX, reflex.band());
+        assertFalse(reflex.carried);
+    }
+
+    @Test
+    void carryKeepsTheMountedHotbarRank() {
+        TestOwner glide = new TestOwner(Band.MAIN, 0), buff = new TestOwner(Band.COMMAND, 1);
+        arb.hotbar(0, v -> v instanceof HotbarSlot h ? h.slot() : -1);
+        resolve(0, List.of(Intent.of(buff).put(Channel.HOTBAR, new HotbarSlot(3))), List.of());
+        arb.hotbar(3, v -> v instanceof HotbarSlot h ? h.slot() : -1);
+        Intent mace = Intent.of(glide).put(Channel.HOTBAR, new HotbarSlot(5));
+        Arbiter.carry(mace, true);
+        resolve(1, List.of(mace), List.of());
+        assertEquals(List.of(mace), arb.granted(), "a carried MAIN bundle still outranks a COMMAND hotbar holder");
+    }
+
+    @Test
+    void reusedBundleLeavesTheCarrierLaneWhenResetOff() {
+        TestOwner glide = new TestOwner(Band.MAIN, 0), idle = new TestOwner(Band.COMMAND, 1);
+        Intent dive = Intent.of(glide).put(Channel.LOOK, "glide");
+        Intent look = Intent.of(idle).put(Channel.LOOK, "idle");
+        Arbiter.carry(dive, true);
+        resolve(0, List.of(look, dive), List.of());
+        assertEquals("glide", arb.get(Channel.LOOK));
+        Arbiter.carry(dive, false);
+        resolve(1, List.of(look, dive), List.of());
+        assertEquals("idle", arb.get(Channel.LOOK));
+    }
+
+    /**
+     * 磁带 force_t3 t4417–4425 重放：珍珠逃生（ESCAPE）选了珍珠格成了快捷栏持有者，残血换图腾（REFLEX）的选格被同档持有挡了 3 tick。
+     * 反射高过逃生：第一次申请就选中图腾格，选格 → F 两步里珍珠捆换不走快捷栏，F 之后珍珠捆照常拿回
+     */
+    @Test
+    void reflexTotemSwapIsNotHeldOffByAnEscapeHotbarHolder() {
+        TestOwner totem = new TestOwner(Band.REFLEX, 0), pearl = new TestOwner(Band.ESCAPE, 1);
+        Arbiter.HotbarTarget slots = v -> v instanceof HotbarSlot h ? h.slot() : "F".equals(v) ? Arbiter.HOTBAR_F : -1;
+        java.util.function.Supplier<Intent> pearlHand = () -> Intent.of(pearl).put(Channel.HOTBAR, new HotbarSlot(5)).put(Channel.MOUSE_R, Button.RELEASE);
+        arb.hotbar(0, slots);
+        resolve(4417, List.of(pearlHand.get()), List.of());
+        arb.hotbar(5, slots);
+        for (long t = 4418; t < 4420; t++) resolve(t, List.of(pearlHand.get()), List.of());
+        Intent select = urgent(Intent.of(totem).put(Channel.HOTBAR, new HotbarSlot(3)));
+        Intent held = pearlHand.get();
+        resolve(4420, List.of(held, select), List.of());
+        assertTrue(arb.granted().contains(select), "the totem slot is selected on the first request");
+        arb.hotbar(3, slots);
+        Intent back = Intent.of(pearl).put(Channel.HOTBAR, new HotbarSlot(5)).put(Channel.MOUSE_R, Button.RELEASE);
+        Intent f = urgent(Intent.of(totem).put(Channel.HOTBAR, "F"));
+        resolve(4421, List.of(back, f), List.of());
+        assertEquals("F", arb.get(Channel.HOTBAR), "F follows the selection");
+        assertTrue(pearl.denied.contains(back), "the pearl bundle cannot pull the hand away between the two steps");
+        Intent after = pearlHand.get();
+        resolve(4422, List.of(after), List.of());
+        assertEquals(List.of(after), arb.granted(), "after F the pearl bundle gets the hotbar back");
+    }
+
+    /**
+     * 图腾放哪只手只有一个答案：副手。防锤的主手图腾层（REFLEX sub −1）先选中图腾格成了持有者，TotemSwap 的 F 下一 tick 就要按得出去；
+     * 按晚了 TotemSwap 过了换装时限进冷却，主手图腾层拿满 60 tick 谁都不出手
+     */
+    @Test
+    void offhandTotemFIsNotHeldOffByTheMainHandTotemLayer() {
+        TestOwner swap = new TestOwner(Band.REFLEX, 0, 0), mainTotem = new TestOwner(Band.REFLEX, -1, 1);
+        Arbiter.HotbarTarget slots = v -> v instanceof HotbarSlot h ? h.slot() : "F".equals(v) ? Arbiter.HOTBAR_F : -1;
+        arb.hotbar(0, slots);
+        resolve(0, List.of(urgent(Intent.of(mainTotem).subPriority(-1).put(Channel.HOTBAR, new HotbarSlot(3)))), List.of());
+        arb.hotbar(3, slots);
+        Intent hold = urgent(Intent.of(mainTotem).subPriority(-1).put(Channel.HOTBAR, new HotbarSlot(3)));
+        Intent f = urgent(Intent.of(swap).put(Channel.HOTBAR, "F"));
+        resolve(1, List.of(hold, f), List.of());
+        assertEquals("F", arb.get(Channel.HOTBAR), "the totem goes to the off hand on the next tick");
+        assertTrue(swap.denied.isEmpty());
+    }
+
+    /** 只有保命换手越过持有：出手（STRIKE）选了锤、下一 tick 点击，普通 REFLEX 换格（补盾、恢复原格）照旧等它；图腾换手不等 */
+    @Test
+    void onlyUrgentHandSwapsSkipAStrikeHold() {
+        TestOwner strike = new TestOwner(Band.STRIKE, 0), shield = new TestOwner(Band.REFLEX, 1), totem = new TestOwner(Band.REFLEX, 2);
+        Arbiter.HotbarTarget slots = v -> v instanceof HotbarSlot h ? h.slot() : "F".equals(v) ? Arbiter.HOTBAR_F : -1;
+        arb.hotbar(0, slots);
+        resolve(0, List.of(Intent.of(strike).put(Channel.HOTBAR, new HotbarSlot(5))), List.of());
+        arb.hotbar(5, slots);
+        Intent hit = Intent.of(strike).put(Channel.HOTBAR, new HotbarSlot(5)).put(Channel.MOUSE_L, Button.CLICK);
+        Intent restore = Intent.of(shield).put(Channel.HOTBAR, new HotbarSlot(1));
+        resolve(1, List.of(hit, restore), List.of());
+        assertEquals(List.of(hit), arb.granted(), "an ordinary reflex swap waits for the strike");
+        assertEquals("hotbar", restore.denyReason);
+        Intent hit2 = Intent.of(strike).put(Channel.HOTBAR, new HotbarSlot(5)).put(Channel.MOUSE_L, Button.CLICK);
+        Intent save = urgent(Intent.of(totem).put(Channel.HOTBAR, new HotbarSlot(3)));
+        resolve(2, List.of(hit2, save), List.of());
+        assertEquals(new HotbarSlot(3), arb.get(Channel.HOTBAR), "the totem does not wait");
+    }
+
+    /** 两个反射不逐 tick 翻格：图腾选格持有后，隔 tick 出现的普通 REFLEX 换格在持有期内拿不走快捷栏 */
+    @Test
+    void urgentTotemAndAnIntermittentReflexDoNotFlicker() {
+        TestOwner shield = new TestOwner(Band.REFLEX, 1, 0), totem = new TestOwner(Band.REFLEX, 0, 1);
+        int[] selected = {0};
+        Arbiter.HotbarTarget slots = v -> v instanceof HotbarSlot h ? h.slot() : -1;
+        StringBuilder seen = new StringBuilder();
+        for (long t = 0; t < 6; t++) {
+            arb.hotbar(selected[0], slots);
+            List<Intent> in = t % 2 == 0
+                    ? List.of(Intent.of(shield).put(Channel.HOTBAR, new HotbarSlot(4)), urgent(Intent.of(totem).put(Channel.HOTBAR, new HotbarSlot(3))))
+                    : List.of(urgent(Intent.of(totem).put(Channel.HOTBAR, new HotbarSlot(3))));
+            resolve(t, in, List.of());
+            if (arb.get(Channel.HOTBAR) instanceof HotbarSlot h) selected[0] = h.slot();
+            seen.append(selected[0]);
+        }
+        assertEquals("433333", seen.toString());
+    }
+
+    private static Intent urgent(Intent it) {
+        it.urgentHand = true;
+        return it;
+    }
 }

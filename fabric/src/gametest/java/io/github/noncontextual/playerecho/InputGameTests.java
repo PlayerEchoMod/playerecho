@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import io.github.noncontextual.playerecho.boss.BossFixtures;
 import io.github.noncontextual.playerecho.move.MiningInput;
@@ -7,12 +9,16 @@ import io.github.noncontextual.playerecho.ui.DevTools;
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.kits.NullKits;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Mouse;
+import io.github.noncontextual.playerecho.input.Sight;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.input.InputSession;
@@ -250,7 +256,7 @@ public class InputGameTests {
     private static void checkBlockInputs(GameTestHelper ctx, boolean bossRules) {
         var server = ctx.getLevel().getServer();
         var army = bossRules ? LeaderArmy.nul() : LeaderArmy.of("gt_independent_edits");
-        var saved = army.json();
+        var saved = army.file.json();
         boolean digBefore = BossBlockRule.DIG.enabled, placeBefore = BossBlockRule.PLACE.enabled;
         java.util.function.BiConsumer<Boolean, Boolean> permissions = (dig, place) -> {
             if (bossRules) {
@@ -267,7 +273,7 @@ public class InputGameTests {
                 BossBlockRule.DIG.enabled = digBefore;
                 BossBlockRule.PLACE.enabled = placeBefore;
             }
-            army.read(saved);
+            army.file.read(saved);
         };
         boolean[] placed = {false};
         fixture(ctx, bossRules ? "gt_i_boss_edit" : "gt_i_edit", bossRules ? army : null, f -> {
@@ -465,7 +471,7 @@ public class InputGameTests {
                 f.p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COBBLESTONE, 2));
                 BotInput.useOnBlock(f.p);
                 f.head();
-                ctx.assertTrue(f.p.getMainHandItem().getCount() == 1, "place block did not consume one block, hit=" + BotInput.crosshair(f.p) + " stack=" + f.p.getMainHandItem());
+                ctx.assertTrue(f.p.getMainHandItem().getCount() == 1, "place block did not consume one block, hit=" + Sight.crosshair(f.p) + " stack=" + f.p.getMainHandItem());
             } else if (f.tick == 1) {
                 f.p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
                 var waterHit = (net.minecraft.world.phys.BlockHitResult) f.p.pick(f.p.blockInteractionRange(), 1, false);
@@ -870,7 +876,7 @@ public class InputGameTests {
                 if (mode == 1) f.p.getInventory().setItem(2, new ItemStack(Items.RED_SHULKER_BOX));
                 if (mode == 2) for (int i = 0; i < 36; i++) f.p.getInventory().setItem(i, new ItemStack(Items.COBBLESTONE, 64));
                 f.p.setXRot(30); BotInput.useOnBlock(f.p); f.head();
-                ctx.assertTrue(f.p.containerMenu instanceof net.minecraft.world.inventory.ShulkerBoxMenu && InventoryInput.inventoryOpen(f.p), "native block interaction must open and expose the physical shulker, hit=" + BotInput.crosshair(f.p));
+                ctx.assertTrue(f.p.containerMenu instanceof net.minecraft.world.inventory.ShulkerBoxMenu && InventoryInput.inventoryOpen(f.p), "native block interaction must open and expose the physical shulker, hit=" + Sight.crosshair(f.p));
             } else if (f.tick == 1) {
                 if (mode == 1) {
                     io.github.noncontextual.playerecho.brain.mech.ClientInventory.click(f.p, 0, 2, net.minecraft.world.inventory.ClickType.SWAP);
@@ -1151,7 +1157,7 @@ public class InputGameTests {
             if (f.tick == 0) {
                 // OUTLINE 能选到草，COLLIDER 刺击穿过：证明刺击不使用客户端准星目标。
                 ctx.setBlock(new BlockPos(10, 2, 12), Blocks.SHORT_GRASS);
-                ctx.assertTrue(BotInput.crosshair(f.p).getType() == HitResult.Type.BLOCK, "outline-only obstruction not selected");
+                ctx.assertTrue(Sight.crosshair(f.p).getType() == HitResult.Type.BLOCK, "outline-only obstruction not selected");
             }
             BotInput.attack(f.p);
             f.head();
@@ -1192,7 +1198,7 @@ public class InputGameTests {
             lock[0] = -1;
             // 在 handleBlockBreaking 松键清锁之前取值，避免普通 missLock 被末尾清零掩盖。
             f.input.act(BotInput.Kind.CLICK, p -> {
-                BotInput.click(p);
+                Mouse.click(p);
                 lock[0] = missLock(f.input);
             });
             f.head();
@@ -1217,7 +1223,7 @@ public class InputGameTests {
                     "fixture shield target is invulnerable; loaded=" + shield.connection.hasClientLoaded()
                             + " teleporting=" + shield.isChangingDimension());
             ctx.assertTrue(f.p.getEyePosition().distanceTo(shield.getEyePosition()) > 4.1, "swap target too close");
-            ctx.assertTrue(BotInput.crosshair(f.p) instanceof EntityHitResult hit && hit.getEntity() == shield, "spear did not select shielded target");
+            ctx.assertTrue(Sight.crosshair(f.p) instanceof EntityHitResult hit && hit.getEntity() == shield, "spear did not select shielded target");
             PhysicsAudit.VIOLATIONS.clear();
             f.input.release(f.p);
             BotInput.hold(f.p, 1);
@@ -1226,7 +1232,7 @@ public class InputGameTests {
             ctx.assertTrue(f.input.report.hitId == shield.getId(), "same-tick swap lost spear pick");
             ctx.assertTrue(shield.getCooldowns().isOnCooldown(shield.getOffhandItem()), "accepted axe did not disable shield");
             ctx.assertTrue(PhysicsAudit.VIOLATIONS.isEmpty(), "legal reach swap failed audit: " + PhysicsAudit.VIOLATIONS);
-            ctx.assertTrue(!(BotInput.crosshair(f.p) instanceof EntityHitResult), "axe selected target outside normal reach");
+            ctx.assertTrue(!(Sight.crosshair(f.p) instanceof EntityHitResult), "axe selected target outside normal reach");
             ModLog.LOG.info("AC-INPUT-3: spear -> axe accepted at 4.2 blocks, shield disabled, audit={}", PhysicsAudit.VIOLATIONS);
             f.done();
         });
@@ -1264,13 +1270,13 @@ public class InputGameTests {
         Husk[] moved = {null};
         fixture(ctx, "gt_i_pick", f -> {
             if (f.tick == 1) {
-                ctx.assertTrue(BotInput.crosshair(f.p) instanceof EntityHitResult e && e.getEntity() == moved[0],
+                ctx.assertTrue(Sight.crosshair(f.p) instanceof EntityHitResult e && e.getEntity() == moved[0],
                         "spear lost B1 interpolated hitbox after lateral move");
                 ctx.assertTrue(!(f.p.getMainHandItem().get(DataComponents.ATTACK_RANGE)
                         .getClosesetHit(f.p, 1, net.minecraft.world.entity.EntitySelector.CAN_BE_PICKED) instanceof EntityHitResult),
                         "real box also hit: interpolation test does not separate models");
             } else if (f.tick == 8) {
-                ctx.assertTrue(!(BotInput.crosshair(f.p) instanceof EntityHitResult), "spear interpolation never caught up");
+                ctx.assertTrue(!(Sight.crosshair(f.p) instanceof EntityHitResult), "spear interpolation never caught up");
                 moved[0].discard();
                 f.done();
             }
@@ -1463,8 +1469,8 @@ public class InputGameTests {
         } else {
             var world = ctx.getLevel();
             ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(8.5, 1, 12.5)),
-                    -90, NullArmy.Rank.SOLDIER, null, false, 1, enlistedArmy), "spawn a real soldier in squad 1");
-            actorName = NullArmy.lastSpawned;
+                    -90, TroopFixture.SOLDIER, null, false, 1, enlistedArmy), "spawn a real soldier in squad 1");
+            actorName = BotSpawning.lastSpawned;
         }
         if (partner) spawn(ctx, name + "_shield", new Vec3(12.7, 1, 12.5), 90);
         Fixture[] fixture = {null};
@@ -1548,8 +1554,8 @@ public class InputGameTests {
 
         void head(ServerPlayer actor) {
             var actorInput = BotInput.of(actor);
-            BotInput.beforeTick(actor);
-            BotInput.afterTick(actor);
+            InputTick.beforeTick(actor);
+            InputTick.afterTick(actor);
             // Isolated input pass: natural player ticking must not consume these keys again.
             try {
                 var stamp = InputTable.Entry.class.getDeclaredField("stamp");
@@ -1565,7 +1571,7 @@ public class InputGameTests {
             Husk h = target(distance, sideways);
             input.release(p);
             p.setKnownMovement(new Vec3(movement, 0, 0));
-            HitResult hit = BotInput.crosshair(p);
+            HitResult hit = Sight.crosshair(p);
             ctx.assertTrue((hit instanceof EntityHitResult e && e.getEntity() == h) == expected,
                     "crosshair distance=" + distance + " sideways=" + sideways + " movement=" + movement + " got=" + hit.getType());
             var range = p.getMainHandItem().get(DataComponents.ATTACK_RANGE);

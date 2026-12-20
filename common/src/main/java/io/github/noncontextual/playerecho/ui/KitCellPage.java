@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.ui;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.noncontextual.playerecho.kits.KitRandom;
-import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -20,7 +20,7 @@ import net.minecraft.world.item.Items;
  * 叶页的起点是这件物品原样（总是出现、原数量、只有它自己、原耐久），回填时与起点相同就不存。键与执行见 {@link KitRandom#CELLS}。
  */
 final class KitCellPage extends PanelEditor<JsonObject> {
-    private static final int ITEM = 4, CHANCE = 19, AMOUNT = 21, SWAP = 23, WEAR = 25, CLEAR = 46;
+    private static final int ITEM = 13, CHANCE = 19, AMOUNT = 21, SWAP = 23, WEAR = 25, CLEAR = 46;
     private static final int[] SWITCHES = {37, 39, 41};
     private static final String[] SWITCH_KEYS = {KitRandom.ENCHANTS, KitRandom.TRIMS, KitRandom.SWAP};
     private static final String[] SWITCH_NAMES = {"kitb.cell.enchant", "kitb.cell.trim", "kitb.cell.join"};
@@ -34,7 +34,7 @@ final class KitCellPage extends PanelEditor<JsonObject> {
     }
 
     /** kit = Kit 背包页的草稿；back 回背包页（取消、确定都回） */
-    static void open(ServerPlayer p, PanelDraft<Kits.Draft> kit, int slot, Runnable back) {
+    static void open(ServerPlayer p, PanelDraft<KitDrafts.Draft> kit, int slot, Runnable back) {
         display(p, kit.child(d -> d.cell(slot), (d, c) -> d.withCell(slot, c), back), kit.value().items().get(slot).copy());
     }
 

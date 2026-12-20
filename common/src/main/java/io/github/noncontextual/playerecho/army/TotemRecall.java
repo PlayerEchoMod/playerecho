@@ -3,10 +3,8 @@ package io.github.noncontextual.playerecho.army;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.PortalFollow;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.platform.Hooks;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,6 +25,7 @@ public final class TotemRecall {
 
     private static java.util.function.Predicate<String> devAbility = key -> false;
 
+    /** ontology §6：Jamato 首领召唤进行中，他的信物开着 totemRecall（不看开发者开关） */
     private static java.util.function.Predicate<LeaderArmy> jamato = army -> false;
 
     public static void register(java.util.function.Predicate<String> enabled, java.util.function.Predicate<LeaderArmy> recall) {
@@ -46,21 +45,23 @@ public final class TotemRecall {
         if (unit == null || unit.standalone() || unit.command.held() || EquipmentEscrow.held(player)) return null;
         // 兵自己那支军队的编队开关；这个阵营没有滞留图腾这项能力（阵营文件 abilities）就没有这件事
         LeaderArmy army = LeaderArmy.ofUnit(unit);
-        if (!available(army) || !eligible(unit.rank, unit.spec.placement(), army.faction)) return null;
+        if (!available(army) || !eligible(unit)) return null;
         Integer n = army.members.get(player.getName().getString().toLowerCase(java.util.Locale.ROOT));
         return n != null && army.squads[n].totemRecall ? army.squads[n] : null;
     }
 
     public static boolean available(LeaderArmy army) {
-        return army.allowsSkill("totemRecall")
-                && (!army.skillEra().devGated("totemRecall") || jamato.test(army)
-                    || devAbility.test("totemRecall"));
+        return army.token().allows("totemRecall")
+                && (!army.skillLeader().devGated("totemRecall") || jamato.test(army) || devAbility.test("totemRecall"));
     }
 
-    /** 信物触发后本就留场的位（阵营文件 survivesToken，AC-STAGING-TOTEM-2）开着编队开关也不召回 */
-    public static boolean eligible(UnitRank rank, io.github.noncontextual.playerecho.unit.Placement seat, String faction) {
-        return !rank.wraith() && !seat.standalone() && (seat.troop() || seat.account() != null && !seat.auxiliary())
-                && !seat.survivesToken(faction);
+    /** 召不召回看 Bot 的 totemRecall（ontology §6）；独立 Bot 不进编队，不召回 */
+    public static boolean eligible(BotUnit unit) {
+        return eligible(unit.spec);
+    }
+
+    public static boolean eligible(io.github.noncontextual.playerecho.unit.UnitSpec spec) {
+        return !spec.placement().standalone() && Players.traits(spec).totemRecall();
     }
 
     // Count direct reserves after vanilla consumes the item; boxed reserves do not delay recall (P-89).

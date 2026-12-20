@@ -11,7 +11,6 @@ import io.github.noncontextual.playerecho.brain.skill.style.FightStyle;
 import io.github.noncontextual.playerecho.brain.skill.style.StyleDecl;
 
 import java.util.ArrayDeque;
-import java.util.Set;
 
 /**
  * 弓（design/pvp_skills_0806.md §5，参考 VexBot RangedController 的距离带 / 拉满 / 朝向门，另补提前量与空气阻力）。
@@ -80,7 +79,6 @@ public final class BowShot implements FightStyle {
     }
 
     @Override public String id() { return "bowShot"; }
-    @Override public Set<Purpose> purposes() { return Set.of(); }
     @Override public io.github.noncontextual.playerecho.brain.core.Need serves() {
         return io.github.noncontextual.playerecho.brain.core.Need.FIGHT;
     }
@@ -210,11 +208,7 @@ public final class BowShot implements FightStyle {
         double ammo = (arrows > 0 && arrows <= 4) ? Math.max(0.65, 1.0 - 0.08 * (5 - arrows)) : 1.0;
         return exposure * ammo;
     }
-    @Override public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
-    @Override public boolean countsForNear() { return false; }
     @Override public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
-    @Override public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
-
     /** 本 tick 在站着拉弓 / 等箭射出 / 开背包取弓：旧近战段与命令段不跑（同 Sustain 接管） */
     public boolean holding(long tick) { return holdTick == tick; }
     /** 本 tick 在用弓交战（含追击中握着弓） */

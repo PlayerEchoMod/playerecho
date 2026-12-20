@@ -1,14 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.EquipmentFixtures;
 import io.github.noncontextual.playerecho.boss.BossFixtures;
-import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import io.github.noncontextual.playerecho.brain.assign.UnitDraw;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
-import io.github.noncontextual.playerecho.kits.KitFill;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -36,21 +36,21 @@ class EntryConcealmentDataTest {
                 sheets.put("horn", FactionDefs.horn(faction).invisibilityTicks());
                 if (FactionDefs.deployMode(faction) == FactionDefs.DeployMode.PORTAL) { sheets.put("gate", 0); sheets.put("pearl", 0); }
                 for (var s : sheets.entrySet())
-                    for (String rank : FactionDefs.era(faction, era).roster().keySet())
+                    for (String rank : io.github.noncontextual.playerecho.army.TroopFixture.rosterOf(io.github.noncontextual.playerecho.army.TroopFixture.era(faction, era)).keySet())
                         entries.add(new Entry(faction + "/" + s.getKey(), faction, era, rank, s.getValue()));
             }
         for (String boss : java.util.List.of("ashswagg", "clownpierce", "jamatop", "lettucek", "saparata", "spokeishere")) {
             var spec = BossSummons.spec(boss);
-            String era = FactionDefs.era(spec.army(), spec.era().isEmpty() ? null : spec.era()).id();
+            String era = io.github.noncontextual.playerecho.army.TroopFixture.era(spec.army(), spec.preset().isEmpty() ? null : spec.preset()).id();
             int sheet = BossFixtures.memberSheet(spec).invisibility(spec.army());
-            for (String rank : spec.squad().positions().stream().filter(p -> !p.value().reserve() && p.troop() != null).map(p -> p.troop()).toList()) entries.add(new Entry("boss " + boss, spec.army(), era, rank, sheet));
+            for (String rank : spec.squad().positions().stream().filter(p -> !p.reserveOnly() && io.github.noncontextual.playerecho.army.TroopFixture.key(p) != null).map(p -> io.github.noncontextual.playerecho.army.TroopFixture.key(p)).toList()) entries.add(new Entry("boss " + boss, spec.army(), era, rank, sheet));
         }
         Set<String> differ = new TreeSet<>(), drinks = new TreeSet<>();
         for (Entry e : entries) {
-            var rank = NullArmy.Rank.byKey(e.faction(), e.rank());
+            var rank = TroopFixture.byKey(e.faction(), e.rank());
             assertNotNull(rank, e.toString());
-            var profile = UnitDraw.draw(reg, e.faction(), e.rank(), e.era(), Rng.seeded(7), 7).profile();
-            String kit = FactionDefs.era(e.faction(), e.era()).roster().get(e.rank());
+            var profile = UnitDraw.draw(reg, e.faction(), e.rank(), io.github.noncontextual.playerecho.army.TroopFixture.eraId(io.github.noncontextual.playerecho.army.TroopFixture.era(e.faction(), e.era())), Rng.seeded(7), 7).profile();
+            String kit = io.github.noncontextual.playerecho.army.TroopFixture.kit(io.github.noncontextual.playerecho.army.TroopFixture.era(e.faction(), e.era()), e.rank());
             int carried = profile.num("arrival.buffs", -1) > 0 && profile.num("invisibility.renew", -1) > 0 ? longestInvisibility(kit) : 0;
             int before = Math.max(e.sheet(), rank.wraith() ? OLD_WRAITH_ENTRY : 0), after = Math.max(e.sheet(), carried);
             if (before != after) differ.add(e + " before=" + before + " after=" + after);
@@ -63,16 +63,13 @@ class EntryConcealmentDataTest {
                 "seats that now spend one carried potion at entry");
     }
 
-    /** 过 KitFill 流水线后主包与副手里最长的隐身药（tick） */
-    private static int longestInvisibility(String kit) throws Exception {
+    /** 主包与副手里最长的隐身药（tick） */
+    private static int longestInvisibility(String kit) {
         int best = 0;
-        var items = KitFillTest.kit(new KitFillTest.Ops(), kit);
-        for (int i = 0; i < items.size(); i++) {
-            if (i > 35 && i < 40) continue;
-            var t = items.get(i);
-            if (t.count() <= 0) continue;
-            if (KitFill.LONG_INVIS.equals(t.potion())) best = Math.max(best, 9600);
-            else if (KitFill.INVIS.equals(t.potion())) best = Math.max(best, 3600);
+        for (var r : io.github.noncontextual.playerecho.kits.KitFiles.items(kit)) {
+            if (r.boxed() || r.slot() > 35 && r.slot() < 40) continue;
+            if ("minecraft:long_invisibility".equals(r.potion())) best = Math.max(best, 9600);
+            else if ("minecraft:invisibility".equals(r.potion())) best = Math.max(best, 3600);
         }
         return best;
     }

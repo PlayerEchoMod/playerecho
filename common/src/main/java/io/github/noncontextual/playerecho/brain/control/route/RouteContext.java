@@ -35,6 +35,12 @@ public final class RouteContext {
     public double digVsDetour = 1;
     /** 每兵 route.keepFollow / route.keepChase（Tuning.weight 的用途系数）；NaN = 群体值 */
     public double keepFollow = Double.NaN, keepChase = Double.NaN;
+    /** 追敌（situation = CHASE）时珍珠能不能用：宿主按 RouteParams.chasePearl 填；走不过去（noRoad）照扔，别的用途不看 */
+    public boolean chasePearl = true;
+
+    public boolean pearlAllowed() {
+        return situation != Situation.CHASE || chasePearl || noRoad;
+    }
     /** BILI1207 B2-a：快照里别的实体（对手、自己人）的脚位置，落点格有没有被占按它判（不读世界） */
     public java.util.List<Vec3> bodies = java.util.List.of();
     /** gate_network_1210 §3：够得着的自家门（宿主填，最近几扇）；空 = 没有 */

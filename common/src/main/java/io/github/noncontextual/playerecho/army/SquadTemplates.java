@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.unit.Placement;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.unit.UnitCap;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -27,16 +26,34 @@ import java.util.UUID;
 public final class SquadTemplates {
     public static final String KEY = "leaderTemplates";
     public static final int MAX_PER = 9, MAX_NAME = 16, MAX_COUNT = UnitCap.MAX;
-    /** 按兵种序号定长的表的长度（Roster.have、缺额、补兵回执）：一个阵营至多这么多兵种，下标 = Rank.ordinal */
-    static final int RANKS = NullArmy.Rank.MAX;
-    /** NULL 军补兵与建队的生成顺序（§4 ③）：人物 → 指挥官 → Wraith → 将军 → 士兵；别的阵营见 Rank.spawnOrder */
-    public static final UnitRank[] SPAWN_ORDER = NullArmy.Rank.spawnOrder(LeaderArmy.ROOT_KEYED);
+    /** 按兵种池下标定长的表的长度（Roster.have、缺额、补兵回执）：一个军队至多这么多兵种池，下标 = 池号 − Squad.POOL_BASE */
+    static final int RANKS = Squad.MAX_POOLS;
+
+    /**
+     * 补兵与建队的生成顺序（§4 ③）里兵种池家族的先后：先头家族（军队各领袖编制里 Positions.vanguard 的那一行）在前，其余按池表倒序
+     *（NULL：指挥官 → Wraith 矿车 → Wraith 矛锤 → Wraith → 将军 → 士兵）
+     */
+    public static List<String> spawnOrder(String faction) {
+        var families = Squad.families(faction);
+        var out = new ArrayList<String>();
+        for (String id : FactionDefs.leaderIds(faction))
+            for (String ref : FactionDefs.leader(faction, id).squads())
+                if (FactionDefs.squadFile(ref) instanceof JsonObject file && file.get("positions") instanceof com.google.gson.JsonArray raw) {
+                    var rows = Position.read(raw, false);
+                    for (var row : rows) if (Positions.vanguard(rows, row) && families.contains(Squad.family(row.bot())) && !out.contains(Squad.family(row.bot())))
+                        out.add(Squad.family(row.bot()));
+                }
+        for (int i = families.size() - 1; i >= 0; i--) if (!out.contains(families.get(i))) out.add(families.get(i));
+        return List.copyOf(out);
+    }
 
     public record Template(String name, List<Position> positions) {
         public Template { positions = List.copyOf(positions); }
 
-        public int count(UnitRank r) {
-            return Position.total(positions, r.key);
+        /** 主行里这个兵种家族的人数（传 Bot 引用也按它的家族数） */
+        public int count(String family) {
+            String f = Squad.family(family);
+            return positions.stream().filter(p -> !p.leads() && p.aux() == null && f.equals(Squad.family(p.bot()))).mapToInt(Position::field).sum();
         }
 
         public int total() { return positions.stream().mapToInt(Position::count).sum(); }
@@ -49,11 +66,11 @@ public final class SquadTemplates {
         }
 
         public List<String> accounts() {
-            return positions.stream().filter(p -> !p.value().reserve() && p.aux() != null).map(Position::aux).toList();
+            return positions.stream().filter(p -> p.field() > 0 && p.aux() != null).map(Position::aux).toList();
         }
 
         public Position account(String id) {
-            return positions.stream().filter(p -> id.equals(p.aux()) && !p.value().reserve()).findFirst().orElse(null);
+            return positions.stream().filter(p -> id.equals(p.aux()) && p.field() > 0).findFirst().orElse(null);
         }
 
         Template named(String n) { return new Template(n, positions); }
@@ -61,8 +78,8 @@ public final class SquadTemplates {
         /** 按这个阵营的兵种名与生成顺序写 */
         public String summary(String faction) {
             List<String> l = new ArrayList<>();
-            for (UnitRank r : NullArmy.Rank.spawnOrder(faction)) if (count(r) > 0) l.add(r.label + " " + count(r));
-            for (var row : positions) if (!row.value().reserve() && row.aux() != null) l.add(personName(row.aux()) + (row.count() == 1 ? "" : " × " + row.count()));
+            for (String f : spawnOrder(faction)) if (count(f) > 0) l.add(Squad.familyLabel(f) + " " + count(f));
+            for (var row : positions) if (row.field() > 0 && row.aux() != null) l.add(personName(row.aux()) + (row.field() == 1 ? "" : " × " + row.field()));
             return l.isEmpty() ? "空" : String.join("、", l);
         }
 
@@ -122,8 +139,6 @@ public final class SquadTemplates {
         var ids = new HashSet<String>();
         for (var row : t.positions()) {
             if (row.count() < 1 || !ids.add(row.id())) return "位置重复或数量无效：" + row.id();
-            if (row.troop() != null && faction != null && Positions.rank(faction, row) == null)
-                return faction + " 没有兵种 " + row.troop();
         }
         if (t.total() < 1) return "模板合计至少 1 名";
         return null;
@@ -147,9 +162,7 @@ public final class SquadTemplates {
     private static String check(UUID owner, String faction, Template t) {
         String err = check(t, faction);
         if (err != null) return err;
-        var army = LeaderArmy.byId(faction);
-        var era = army == null ? FactionDefs.era(faction, null) : army.era();
-        return Positions.check(Positions.effective(owner, t.name(), 0, era, t.positions()), era, owner, new HashSet<>());
+        return Positions.check(Positions.effective(owner, t.name(), 0, t.positions()), owner, new HashSet<>());
     }
 
     public static String rename(UUID owner, String faction, String from, String to) {
@@ -232,10 +245,10 @@ public final class SquadTemplates {
      */
     public static final class Roster {
         public final Map<String, NullArmy.SummonMember> seats = new LinkedHashMap<>();
-        final FactionDefs.Era era;
+        final String faction;
         public final int[][] have = new int[Squad.COUNT][RANKS];
-        /** 这支军队的兵种（roster 顺序）与生成顺序：缺额、落队、说明都按它遍历；不带阵营建的快照 = NULL 的 */
-        public final UnitRank[] ranks, spawnOrder;
+        /** 这支军队的兵种池家族（池表顺序）与生成顺序：缺额、落队、说明都按它遍历；不带军队建的快照 = NULL 的 */
+        public final List<String> families, spawnOrder;
         public final Map<String, Integer> person = new HashMap<>();
         public final Set<String> pendingPerson = new HashSet<>();
         /** 在场人物里还是独立重锤手的（不收编队命令，§9.1 ④ 的提示只给它们）；走 NULL 兵路径的人物不在这里 */
@@ -246,31 +259,32 @@ public final class SquadTemplates {
         }
 
         public Roster(String faction) {
-            this(FactionDefs.era(faction, null));
+            this.faction = faction;
+            families = Squad.families(faction);
+            spawnOrder = spawnOrder(faction);
         }
 
-        Roster(FactionDefs.Era era) {
-            this.era = era;
-            String faction = era.faction();
-            ranks = NullArmy.Rank.roster(faction);
-            spawnOrder = NullArmy.Rank.spawnOrder(faction);
+        /** 家族在池表里的下标；不在为 −1 */
+        public int index(String family) {
+            return families.indexOf(family);
         }
 
-        public void add(int squad, UnitRank rank, String life, Placement placement) {
-            if (placement.troop()) have[squad][rank.ordinal()]++;
+        public void add(int squad, String bot, String life, Placement placement) {
+            int i = placement.troop() ? index(Squad.family(bot)) : -1;
+            if (i >= 0) have[squad][i]++;
             if (placement.account() != null) person.put(placement.account(), squad);
             seats.put(life, new NullArmy.SummonMember(life, placement, false, squad));
         }
 
-        public List<Position> rows(Squad squad) { return effective(squad, era); }
+        public List<Position> rows(Squad squad) { return effective(squad); }
 
         public boolean matches(Squad squad, Position row, Placement seat) {
-            return seat.matches(row, Positions.ref(row, era), squad.template.owner());
+            return seat.matches(row, row.bot(), squad.template.owner(), false);
         }
 
         public int pool(Placement seat) {
             if (seat.account() != null) return Squad.accountPool(seat);
-            return seat.troop() ? Squad.pool(NullArmy.Rank.execution(era.faction(), seat)) : Squad.SPECIAL;
+            return seat.troop() ? Squad.troopPool(faction, seat.bot()) : Squad.SPECIAL;
         }
 
         public int members(int squad) {
@@ -278,11 +292,12 @@ public final class SquadTemplates {
         }
     }
 
-    public static List<Position> effective(Squad sq, FactionDefs.Era era) {
+    /** 编队绑定的模板按覆盖后的主行（预备不进编队模板）；领袖行不算 */
+    public static List<Position> effective(Squad sq) {
         if (sq.template == null) return List.of();
         var template = sq.template.tpl();
-        return Positions.effective(sq.template.owner(), template.name(), sq.no - 1, era, template.positions()).stream()
-                .filter(row -> !row.value().reserve() && (row.troop() != null || row.aux() != null)).toList();
+        return Positions.effective(sq.template.owner(), template.name(), sq.no - 1, template.positions()).stream()
+                .filter(row -> row.field() > 0 && !row.leads()).map(row -> row.count() == row.field() ? row : row.count(row.field()).field(row.field())).toList();
     }
 
     record Coverage(Template template, List<Reinforcement.Step> gaps) {
@@ -295,7 +310,7 @@ public final class SquadTemplates {
         var used = new HashSet<String>();
         var gaps = new ArrayList<Reinforcement.Step>();
         for (var row : rows)
-            gaps.addAll(Reinforcement.vacancies(sq.no, row, Positions.ref(row, r.era), sq.template.owner(), -1, r.seats, List.of(), used));
+            gaps.addAll(Reinforcement.vacancies(sq.no, row, row.bot(), sq.template.owner(), -1, r.seats, List.of(), used));
         return new Coverage(new Template(sq.template == null ? "" : sq.template.tpl().name(), rows), gaps);
     }
 
@@ -308,19 +323,20 @@ public final class SquadTemplates {
     private static int[] missing(List<Reinforcement.Step> gaps, Roster r) {
         int[] out = new int[RANKS];
         for (var gap : gaps) {
-            var rank = Positions.rank(r.era.faction(), gap.row());
-            if (rank != null) out[rank.ordinal()]++;
+            int i = gap.row().aux() == null ? r.index(Squad.family(gap.row().bot())) : -1;
+            if (i >= 0) out[i]++;
         }
         return out;
     }
 
-    public static int joinSquad(Squad[] squads, Roster r, Placement seat, UnitRank rank) {
+    public static int joinSquad(Squad[] squads, Roster r, Placement seat) {
         for (int i = 1; i <= Squad.NUMBERED; i++) {
             for (var gap : vacancies(squads[i], r)) {
                 if (r.matches(squads[i], gap.row(), seat)) return i;
             }
         }
-        return seat.account() == null ? Squad.pool(rank) : Squad.accountPool(seat);
+        if (seat.account() != null) return Squad.accountPool(seat);
+        return seat.troop() ? Squad.troopPool(r.faction, seat.bot()) : Squad.OTHER_POOL;
     }
 
     /** 编队格 / 状态格里的种类说明（§7.2、§7.3）：「模板：突击组 6/8，缺 士兵 2，_slicee 在第 9 队」「手动 3 人」；池「12 人」；空编队、空池 null */
@@ -367,8 +383,8 @@ public final class SquadTemplates {
             int extra = members - current.filled();
             head = "模板：" + t.name() + " " + current.ratio();
             if (extra > 0) notes.add(new Note("编外 " + extra, "编外", String.valueOf(extra)));
-            for (UnitRank k : r.spawnOrder) if (miss[k.ordinal()] > 0) {
-                String what = k.label + " " + miss[k.ordinal()];
+            for (String k : r.spawnOrder) if (r.index(k) >= 0 && miss[r.index(k)] > 0) {
+                String what = Squad.familyLabel(k) + " " + miss[r.index(k)];
                 notes.add(new Note("缺 " + what, "缺额", what));
             }
             for (String ref : t.accounts()) {

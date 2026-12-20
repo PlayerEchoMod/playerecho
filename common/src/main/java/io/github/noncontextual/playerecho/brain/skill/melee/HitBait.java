@@ -145,13 +145,7 @@ public final class HitBait extends TechniqueSkill {
             r.plannedAttack = due > 0 ? c.snap.tick + due : IntentOwner.NO_PLAN;
             return Status.RUNNING;
         }
-        r.plannedAttack = c.snap.tick;
-        trackTarget(r, c, out);
-        if (s.usingItem) {
-            hold(r, weapon, out);
-            release(r, out);
-            return Status.RUNNING;
-        }
+        if (!readyToStrike(r, c, weapon, out)) return Status.RUNNING;
         if (!click(r, c, weapon, out)) {
             hold(r, weapon, out);
             return Status.RUNNING;

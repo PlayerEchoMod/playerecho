@@ -5,6 +5,7 @@ import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.army.GtBot;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.PresetCatalog;
 import io.github.noncontextual.playerecho.army.Squad;
@@ -12,6 +13,8 @@ import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.brain.assign.HabitDraw;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
 import io.github.noncontextual.playerecho.ui.KitEraPage;
 import io.github.noncontextual.playerecho.ui.PanelClick;
 import io.github.noncontextual.playerecho.ui.SpecialItemsPanel;
@@ -19,7 +22,7 @@ import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.Placement;
 import io.github.noncontextual.playerecho.unit.Position;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.world.WorldState;
 
 import java.util.UUID;
@@ -91,7 +94,7 @@ final class GtFixtures {
 
     /** 新建一套空自建 Kit（同 Kit 目录 47 空白草稿的首次保存），返回 Kits.list 下标；失败为 -1 */
     static int newKit(MinecraftServer server, UUID owner) {
-        int no = Kits.create(server, owner, new Kits.Draft("自建 Kit", Kits.empty(), null, null, null, null));
+        int no = KitDrafts.create(server, owner, new KitDrafts.Draft("自建 Kit", Kits.empty(), null, null, null, null));
         var kits = Kits.list(server, owner);
         for (int i = 0; no > 0 && i < kits.size(); i++) if (!kits.get(i).isBuiltin() && kits.get(i).no() == no) return i;
         return -1;
@@ -104,11 +107,36 @@ final class GtFixtures {
                     hostile ? io.github.noncontextual.playerecho.army.Hostility.Level.ENEMY : io.github.noncontextual.playerecho.army.Hostility.Level.NEUTRAL, null);
     }
 
+    /** 按引用选 Bot：同一 XXX 的多条在总览里折成一格，先展开那一格再点这一条 */
+    static void chooseBotRef(GameTestHelper ctx, ServerPlayer player, String ref) {
+        String family = new io.github.noncontextual.playerecho.army.PresetCatalog.Entry(ref, ref, "troop").family();
+        for (int step = 0; step < 60; step++) {
+            if (!(player.containerMenu instanceof io.github.noncontextual.playerecho.ui.PanelList<?> list)) break;
+            int exact = -1, fold = -1;
+            for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) {
+                String r = io.github.noncontextual.playerecho.ui.PanelFixtures.shownRef(list, slot);
+                if (r == null) continue;
+                if (r.equals(ref) && exact < 0) exact = slot;
+                else if (fold < 0 && io.github.noncontextual.playerecho.ui.PanelFixtures.folded(list, slot) && family.equals(new io.github.noncontextual.playerecho.army.PresetCatalog.Entry(r, r, "troop").family())) fold = slot;
+            }
+            if (exact >= 0 && !io.github.noncontextual.playerecho.ui.PanelFixtures.folded(list, exact)) {
+                click(player, exact);
+                return;
+            }
+            click(player, exact >= 0 ? exact : fold >= 0 ? fold : 50);
+        }
+        ctx.fail("Missing Bot " + ref);
+    }
+
     static void chooseBot(GameTestHelper ctx, ServerPlayer player, String label) {
         for (int page = 0; page < 30; page++) {
             int slot = menuSlot(player, label);
             if (slot >= 0) {
+                boolean fold = player.containerMenu instanceof io.github.noncontextual.playerecho.ui.PanelList<?> list
+                        && io.github.noncontextual.playerecho.ui.PanelFixtures.folded(list, slot);
                 click(player, slot);
+                // 点开的是折叠格：展开后同名的第一条就是它
+                if (fold && (slot = menuSlot(player, label)) >= 0) click(player, slot);
                 return;
             }
             click(player, 50);
@@ -129,12 +157,12 @@ final class GtFixtures {
             inv.setItem(i, ItemStack.EMPTY);
     }
 
-    static final Account UNDERSCORE = new Account("underscore", "preset:person:_________");
-    static final Account SLICEE = new Account("slicee", "preset:person:_slicee");
+    static final Account UNDERSCORE = new Account("underscore", "preset:person:underscore.null");
+    static final Account SLICEE = new Account("slicee", "preset:person:slicee.null");
 
     record Account(String slot, String bot) {
         Position row() {
-            return new Position(slot, new Position.Value(Position.Treatment.aux(slot), bot, 1, false));
+            return Position.bot(bot, 1).rename(slot);
         }
 
         String nick() { return Players.bot(null, bot).nick(); }
@@ -145,7 +173,7 @@ final class GtFixtures {
             return kit.labels().getFirst();
         }
 
-        String profile() { return PresetCatalog.styles().get(Players.bot(null, bot).style()).profile(); }
+        String profile() { return PresetCatalog.styles().get(Players.bot(null, bot).styleRef().id()).root(); }
     }
 
     // 只验证跨越或落脚时，别让随机编队点把 Bot 引到验收范围外。
@@ -158,33 +186,33 @@ final class GtFixtures {
         if (NullArmy.unitOf(actor).command.homePreferred() > 5) followRadius(actor, 5);
     }
 
-    static boolean defaultTroop(BotUnit unit, UnitRank rank) {
+    static boolean defaultTroop(BotUnit unit, TroopFixture rank) {
         var origin = unit.origin;
-        return unit.rank == rank && unit.spec.placement().troop() && unit.spec.bot() != null
-                && unit.spec.bot().equals(FactionDefs.era(origin.faction(), origin.era()).defaultBot(rank.key));
+        return TroopFixture.of(unit) == rank && unit.spec.placement().troop() && unit.spec.bot() != null
+                && unit.spec.bot().equals(TroopFixture.bot(LeaderArmy.of(origin.faction()).preset(), rank.key));
     }
 
     // Let the game apply the squad template, owner overrides and era default before resolving the Bot.
-    static boolean troop(ServerLevel world, Vec3 at, float yaw, UnitRank rank, UUID owner, boolean staged) {
+    static boolean troop(ServerLevel world, Vec3 at, float yaw, TroopFixture rank, UUID owner, boolean staged) {
         return troop(world, at, yaw, rank, owner, staged, -1);
     }
 
-    static boolean troop(ServerLevel world, Vec3 at, float yaw, UnitRank rank, UUID owner, boolean staged, int squad) {
+    static boolean troop(ServerLevel world, Vec3 at, float yaw, TroopFixture rank, UUID owner, boolean staged, int squad) {
         return troop(world, at, yaw, rank, owner, staged, squad, LeaderArmy.forOwner(owner));
     }
 
-    static boolean troop(ServerLevel world, Vec3 at, float yaw, UnitRank rank, UUID owner, boolean staged, int squad, LeaderArmy army) {
-        return NullArmy.spawn(world.getServer().createCommandSourceStack().withSuppressedOutput(), world, at, yaw,
-                rank, owner, null, staged, squad, army);
+    static boolean troop(ServerLevel world, Vec3 at, float yaw, TroopFixture rank, UUID owner, boolean staged, int squad, LeaderArmy army) {
+        return BotSpawning.spawn(world.getServer().createCommandSourceStack().withSuppressedOutput(), world, at, yaw,
+                rank.bot, owner, null, staged, squad, army);
     }
 
     static boolean spawn(ServerLevel world, Vec3 at, float yaw, Account account, UUID owner, boolean staged, int squad) {
-        return NullArmy.spawnNamed(world.getServer().createCommandSourceStack().withSuppressedOutput(), world, at, yaw, account.row(), owner, staged, squad, LeaderArmy.forOwner(owner));
+        return BotSpawning.spawnNamed(world.getServer().createCommandSourceStack().withSuppressedOutput(), world, at, yaw, account.row(), owner, staged, squad, LeaderArmy.forOwner(owner));
     }
 
     static boolean duelist(ServerLevel world, Vec3 at, float yaw, int tier) {
-        var row = Position.troop(NullArmy.Rank.SOLDIER.key, 1);
-        var bot = LeaderArmy.nul().era().defaultBot(row.troop());
+        var row = Position.bot(TroopFixture.SOLDIER.bot, 1);
+        var bot = row.bot();
         return GtBot.select(null, bot, null, null, null, null, tier).member(world, at, yaw, row, true);
     }
 
@@ -199,9 +227,9 @@ final class GtFixtures {
 
         BotUnit poll(GameTestHelper ctx, UUID owner, Vec3 rel) {
             if (name == null) {
-                ctx.assertTrue(troop(ctx.getLevel(), ctx.absoluteVec(rel), 0, NullArmy.Rank.SOLDIER,
+                ctx.assertTrue(troop(ctx.getLevel(), ctx.absoluteVec(rel), 0, TroopFixture.SOLDIER,
                         owner, true, Squad.POOL_SOLDIER, LeaderArmy.nul()), "queue held soldier");
-                name = NullArmy.lastSpawned;
+                name = BotSpawning.lastSpawned;
             }
             return NullArmy.units().get(name);
         }
@@ -211,7 +239,7 @@ final class GtFixtures {
     static final class BirthHabits {
         final HabitDraw.Result habits;
 
-        BirthHabits(NullArmy.Birth birth) {
+        BirthHabits(BotSpawning.Birth birth) {
             habits = birth.habits();
         }
     }
@@ -219,11 +247,11 @@ final class GtFixtures {
     static BirthHabits soldier(UUID id, UUID owner) {
         var server = WorldState.server();
         var army = LeaderArmy.nul();
-        var row = Position.troop(NullArmy.Rank.SOLDIER.key, 1);
-        var born = NullArmy.resolvePosition(server, army, owner, row, army.era(),
-                new Placement.Address(null, null, 0, row.id(), 0), false);
+        var row = Position.bot(TroopFixture.SOLDIER.bot, 1);
+        var born = BotSpawning.resolvePosition(server, army, owner, row,
+                new Placement.Address(null, null, 0, row.id(), 0), false, false, false);
         if (born == null) throw new IllegalStateException("Cannot resolve soldier for reload");
-        var birth = NullArmy.freeze(server, id, born);
+        var birth = BotSpawning.freeze(server, id, born);
         if (birth == null) throw new IllegalStateException("Cannot freeze soldier for reload");
         return new BirthHabits(birth);
     }
@@ -236,11 +264,12 @@ final class GtFixtures {
             if (!result.done()) return result.line();
             token = result.token();
         }
-        if (era != null) army.changeEra(player.level().getServer(), era);
+        // era：领袖 id，或 rc.4 的时期 id（spoke / jamato……，换成那位领袖）
+        if (era != null) army.changePreset(player.level().getServer(), TroopFixture.era(faction, era).id());
         var equipment = Kits.spawnKit(player.level().getServer(), kit, player.getUUID());
         var items = new java.util.ArrayList<>(equipment.items());
         items.replaceAll(s -> Tokens.isToken(s) ? ItemStack.EMPTY : s);
-        Kits.apply(player, items, equipment.ender(), token, faction);
+        KitIssue.apply(player, items, equipment.ender(), token, faction);
         return null;
     }
     private GtFixtures() {}
@@ -333,6 +362,11 @@ final class GtFixtures {
         return slot < 0 ? ItemStack.EMPTY : p.containerMenu.getSlot(slot).getItem();
     }
 
+    /** 选择箱第 i 个选项的格号；别的界面原样返回 i */
+    static int choice(ServerPlayer p, int i) {
+        return p.containerMenu instanceof io.github.noncontextual.playerecho.ui.LeaderChoices c ? c.slot(i) : i;
+    }
+
     static int menuSlot(ServerPlayer p, String title) {
         for (int slot = 0; slot < p.containerMenu.slots.size(); slot++) {
             ItemStack st = p.containerMenu.getSlot(slot).getItem();
@@ -342,14 +376,14 @@ final class GtFixtures {
     }
 
     static int eraSlot(GameTestHelper ctx, KitEraPage page, String key) {
-        for (int slot = 0; slot < PanelClick.LIST && page.kindAt(slot) != null; slot++) {
+        for (int slot = 0; slot < PanelClick.LIST; slot++) {
             if (key.equals(PanelFixtures.kitAt(page, slot))) return slot;
         }
         throw ctx.assertionException(Component.literal("kit era missing from page " + page.page() + ": " + key));
     }
 
     static int specialItemSlot(GameTestHelper ctx, ServerPlayer player, Predicate<ItemStack> matches) {
-        for (int slot = 0; slot < SpecialItemsPanel.PER_PAGE; slot++) {
+        for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) {
             ItemStack item = player.containerMenu.getSlot(slot).getItem();
             if (!item.isEmpty() && matches.test(item)) return slot;
         }

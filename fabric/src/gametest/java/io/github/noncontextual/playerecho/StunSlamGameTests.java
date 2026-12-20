@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -227,10 +230,10 @@ public class StunSlamGameTests {
         GtFixtures.enemyTeam(TEAM_B, true);
         SoldierGameTests.forgetCachedIds(server);
         String[] names = new String[2];
-        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(20.5, 1, 40.5)), -90f, NullArmy.Rank.COMMANDER, null, true), "spawn A refused");
-        names[0] = NullArmy.lastSpawned;
-        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(24.5, 1, 40.5)), 90f, NullArmy.Rank.COMMANDER, null, true), "spawn B refused");
-        names[1] = NullArmy.lastSpawned;
+        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(20.5, 1, 40.5)), -90f, TroopFixture.COMMANDER, null, true), "spawn A refused");
+        names[0] = BotSpawning.lastSpawned;
+        ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(24.5, 1, 40.5)), 90f, TroopFixture.COMMANDER, null, true), "spawn B refused");
+        names[1] = BotSpawning.lastSpawned;
         ServerPlayer[] bots = new ServerPlayer[2];
         long[] st = {0, -1};
         // 每次 A 的下落：B 举盾（主手）、盾被斧打掉、锤落到、B 掉血

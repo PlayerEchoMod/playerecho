@@ -21,11 +21,16 @@ class GenerationLeaderTest {
         var input = JsonParser.parseString("""
                 {"schema":4,"id":"%s","name":"Mixed","army":"%s","aliases":[],
                  "squads":[{"positions":[
-                   {"id":"lead","value":{"treatment":{"leader":true,"as":"commander","skills":[]},"bot":"preset:person:LettuceK","count":1,"reserve":false}},
-                   {"id":"main","value":{"treatment":{"troop":"law:lawman"},"count":2,"reserve":false}},
-                   {"id":"backup","value":{"treatment":{"troop":"law:lawman"},"count":3,"reserve":true}}],
+                   {"id":"lead","value":{"treatment":{"leader":true,"as":"commander","skills":[]},"bot":"preset:person:LettuceK.law_leader","count":1,"reserve":false}},
+                   {"id":"main","value":{"treatment":{"troop":"law/lawman"},"count":2,"reserve":false}},
+                   {"id":"backup","value":{"treatment":{"troop":"law/lawman"},"count":3,"reserve":true}}],
                    "entrance":{"mode":"instant"},"after":"attack"}],"settings":{}}
                 """.formatted(ID, FactionDefs.customArmy(ID))).getAsJsonObject();
+        // schema 4 由 migrate 在读玩家分区时改写成 5
+        com.google.gson.JsonObject root = new com.google.gson.JsonObject(), all = new com.google.gson.JsonObject();
+        all.add(ID.toString(), input);
+        root.add("factionTemplates", all);
+        io.github.noncontextual.playerecho.migrate.Migrations.player(root, "test");
         var template = FactionTemplateLoader.parse(input);
         assertEquals(6, template.size());
         var squad = template.squads().getFirst();
@@ -34,29 +39,33 @@ class GenerationLeaderTest {
         assertEquals("LettuceK", BossSummons.spec(template, squad).leaderName());
         var positions = squad.positions();
         assertTrue(positions.getFirst().leads());
-        assertFalse(positions.get(1).value().reserve());
-        assertTrue(positions.get(2).value().reserve());
-        var modified = squad.update(positions.get(2).choose("preset:law:elite"));
-        assertNull(modified.positions().get(1).value().bot());
+        assertEquals(2, positions.size(), "the rc.4 reserve row merges into the main row with the same Bot (ontology §8 step 4)");
+        assertEquals("preset:troop:law_lawman.lettuce", positions.get(1).bot());
+        assertEquals(5, positions.get(1).count());
+        assertEquals(2, positions.get(1).field());
+        var modified = squad.update(positions.get(1).choose("preset:troop:law_elite.lettuce"));
+        assertEquals("preset:troop:law_elite.lettuce", modified.positions().get(1).bot());
         var edited = template.withSquad(0, modified);
         var json = FactionTemplateLoader.encode(edited);
-        assertEquals(4, json.get("schema").getAsInt());
+        assertEquals(FactionTemplateLoader.SCHEMA, json.get("schema").getAsInt());
         assertFalse(json.getAsJsonArray("squads").get(0).getAsJsonObject().has("members"));
         assertEquals(edited, FactionTemplateLoader.parse(json));
         assertEquals(List.of("hornRaid", "hornReinforce"), BossSummons.spec("lettucek").recipes());
     }
 
-    @Test void onlyDraftsMayKeepZeroCountsAndOnlyLeadersMayDeclareSkills() {
-        var rows = Position.json(List.of(Position.troop("lawman", 0)));
+    @Test void onlyDraftsMayKeepZeroCountsAndOnlyOneRowLeads() {
+        var rows = Position.json(List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("law", "lawman").bot, 0)));
         assertEquals(0, Position.read(rows, false).getFirst().count());
         assertThrows(IllegalArgumentException.class, () -> Position.read(rows, true));
-        var value = rows.get(0).getAsJsonObject().getAsJsonObject("value");
+        var value = rows.get(0).getAsJsonObject();
         value.addProperty("count", 1);
-        value.addProperty("reserve", "false");
+        value.addProperty("field", "1");
         assertThrows(IllegalArgumentException.class, () -> Position.read(rows, true));
-        value.addProperty("reserve", true);
-        value.getAsJsonObject("treatment").add("skills", new com.google.gson.JsonArray());
-        assertThrows(IllegalArgumentException.class, () -> Position.read(rows, true));
+        value.addProperty("field", 1);
+        assertEquals(1, Position.read(rows, true).getFirst().field());
+        var leaders = Position.json(List.of(Position.leader("a", "preset:person:LettuceK.law_leader", new com.google.gson.JsonArray(), null),
+                Position.leader("b", "preset:person:LettuceK.law_leader", new com.google.gson.JsonArray(), null)));
+        assertThrows(IllegalArgumentException.class, () -> Position.read(leaders, true));
     }
 
     @Test void aLeaderOnlyOwnsItsCurrentIncarnation() {
@@ -73,42 +82,44 @@ class GenerationLeaderTest {
 
     @Test void previewRespectsTheRemainingDraftCapacityWithoutClaimingIt() {
         var template = FactionTemplateLoader.builtin("lettucek");
-        var first = BossSummons.preview(template, null, ID, 3, 0, template.id());
+        var first = SummonOutlook.preview(template, null, ID, 3, 0, template.id());
         assertEquals(3, first.regular());
         assertEquals(0, first.named());
-        assertEquals(first, BossSummons.preview(template, null, ID, 3, 0, template.id()));
-        assertEquals(41, BossSummons.preview(template, null, ID, 100, 100, template.id()).total());
+        assertEquals(first, SummonOutlook.preview(template, null, ID, 3, 0, template.id()));
+        assertEquals(100, SummonOutlook.preview(template, null, ID, 100, 100, template.id()).total(), "编制 241 人，名额 100 只预览 100");
     }
 
     @Test void presetCapacityIncludesAuxiliariesAndReservesLaterLeaders() {
         var template = FactionTemplateLoader.builtin("lettucek");
-        var preview = BossSummons.preview(template, null, ID, 2, NullArmy.MAX_FIGHTERS, template.id());
+        var preview = SummonOutlook.preview(template, null, ID, 2, NullArmy.MAX_FIGHTERS, template.id());
         assertEquals(2, preview.total());
         assertEquals(0, preview.named());
 
         var squad = template.squads().getFirst();
         var aux = squad.positions().stream().filter(row -> row.aux() != null).findFirst().orElseThrow();
         var troop = squad.positions().get(1);
-        var first = new FactionTemplate.Squad(squad.era(), List.of(aux), squad.entrance(), java.util.Map.of(), squad.after());
-        var second = new FactionTemplate.Squad(squad.era(), List.of(squad.commander(), troop), squad.entrance(), squad.entrances(), squad.after());
+        var first = new FactionTemplate.Squad(squad.preset(), List.of(aux), squad.entrance(), java.util.Map.of(), squad.after());
+        var second = new FactionTemplate.Squad(squad.preset(), List.of(squad.commander(), troop), squad.entrance(), squad.entrances(), squad.after());
         var two = template.withSquads(List.of(first, second));
-        var split = BossSummons.preview(two, null, ID, 2, 1, two.id());
+        var split = SummonOutlook.preview(two, null, ID, 2, 1, two.id());
         assertEquals(1, split.regular());
         assertEquals(1, split.named());
-        assertEquals(preview, BossSummons.preview(two, null, ID, 2, 0, two.id()));
+        assertEquals(preview, SummonOutlook.preview(two, null, ID, 2, 0, two.id()));
     }
 
     @Test void lettuceReplenishesOnlyMissingPositionsAndKeepsItsOwnReserve() {
         var spec = BossSummons.spec("lettucek");
         var main = spec.allocation(false);
         var reserve = spec.allocation(true);
-        assertEquals(24, main.values().stream().mapToInt(Integer::intValue).sum());
-        assertEquals(16, BossFixtures.reserveCap(spec));
-        assertTrue(java.util.Collections.disjoint(main.keySet(), reserve.keySet()));
+        assertEquals(74, main.values().stream().mapToInt(Integer::intValue).sum(), "24 + m12 在场 50");
+        // LAW 没有补兵门技能也按 §9.4 首批：m1 30/14 → 待命 min(16, 21 − 14) = 7，m12 200/50 → 25；其余是剩余数
+        assertEquals(java.util.Map.of("m1", 7, "m12", 25), reserve);
+        assertEquals(32, BossFixtures.reserveCap(spec), "7 + 25");
+        assertTrue(main.keySet().containsAll(reserve.keySet()), "a reserve part is keyed by the row it was split from");
         var lives = new java.util.HashMap<String, String>();
-        var ledger = new SummonLedger("LAW", ID, 1, 41, lives::get);
-        var wanted = new java.util.LinkedHashMap<>(main);
-        wanted.putAll(reserve);
+        var ledger = new SummonLedger("LAW", ID, 1, 241, lives::get);
+        var wanted = new java.util.LinkedHashMap<String, Integer>();
+        for (var p : spec.squad().positions()) if (!p.leads()) wanted.put(p.id(), p.count());
         wanted.forEach((id, count) -> {
             for (int i = 0; i < count; i++) {
                 String name = id + "_" + i;
@@ -116,51 +127,50 @@ class GenerationLeaderTest {
                 ledger.accepted(id, i, name);
             }
         });
-        assertTrue(ledger.vacancies(spec.squad().positions(), spec.period(), ID, 700, 12).isEmpty());
+        assertTrue(ledger.vacancies(spec.squad().positions(), ID, 700, 12).isEmpty());
         String row = main.keySet().iterator().next();
         lives.remove(row + "_0");
         lives.put(row + "_1", "replacement");
-        var gaps = ledger.vacancies(spec.squad().positions(), spec.period(), ID, 700, 12);
+        var gaps = ledger.vacancies(spec.squad().positions(), ID, 700, 12);
         assertEquals(List.of(0, 1), gaps.stream().map(SummonLedger.Slot::index).toList());
-        assertTrue(gaps.stream().allMatch(slot -> row.equals(slot.row().id()) && !slot.row().value().reserve()));
+        assertTrue(gaps.stream().allMatch(slot -> row.equals(slot.row().id()) && !slot.row().reserveOnly()));
     }
 
     @Test void aFixedNameCannotOccupyTwoSquads() {
         var rows = FactionTemplateLoader.builtin("lettucek").squads().getFirst().positions();
         var names = new java.util.HashSet<String>();
-        var era = FactionDefs.era("law", "lettuce");
-        assertNull(io.github.noncontextual.playerecho.army.Positions.check(rows, era, null, names));
-        assertNotNull(io.github.noncontextual.playerecho.army.Positions.check(rows, era, null, names));
+        assertNull(io.github.noncontextual.playerecho.army.Positions.check(rows, null, names));
+        assertNotNull(io.github.noncontextual.playerecho.army.Positions.check(rows, null, names));
     }
 
     @Test
     void factionDisplayNameHasOneSource() {
         assertEquals("黑手党", FactionDefs.label("mafia"));
-        assertEquals(FactionDefs.label("mafia"), Kits.builtinLabel("mafia:iron").faction());
-        assertEquals(FactionDefs.label("nether"), Kits.builtinLabel("nether:ClownPierce").faction());
-        assertEquals("LAW", Kits.builtinLabel("law:lawman").faction());
-        assertEquals("无", Kits.builtinLabel("person:Wemmbu").faction());
-        assertEquals("BAT", Kits.builtinLabel("person:Leow0ok").faction());
+        assertEquals(FactionDefs.label("mafia"), Kits.builtinLabel("troop:mafia_iron.ashswagg").faction());
+        assertEquals(FactionDefs.label("nether"), Kits.builtinLabel("person:ClownPierce.nether_leader").faction());
+        assertEquals("LAW", Kits.builtinLabel("troop:law_lawman.lettuce").faction());
+        assertEquals("无", Kits.builtinLabel("person:Wemmbu.kingdoms").faction());
+        assertEquals("BAT", Kits.builtinLabel("person:Leow0ok.law_war").faction());
     }
 
     @Test void allocationUsesActualBotPartitionReserveAndDistinctLivesInRowOrder() {
-        var row = Position.troop("soldier", 2).choose("custom:1");
+        var row = Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2).choose("custom:1");
         var later = new Position("later", row.count(1).value());
-        var reserve = new Position("standby", later.reserve(true).value());
+        var reserve = new Position("standby", later.field(0).value());
         var members = new java.util.LinkedHashMap<String, NullArmy.SummonMember>();
-        var seat = Placement.of(row, "custom:1", ID, null, false);
-        members.put("wrong", new NullArmy.SummonMember("1", Placement.of(row, "custom:2", ID, null, false), true, 0));
-        members.put("unknown", new NullArmy.SummonMember("2", Placement.of(row, null, ID, null, false), true, 0));
-        members.put("other", new NullArmy.SummonMember("3", Placement.of(row, "custom:1", UUID.randomUUID(), null, false), true, 0));
-        members.put("reserve", new NullArmy.SummonMember("4", Placement.of(reserve, "custom:1", ID, null, false), true, 0));
+        var seat = io.github.noncontextual.playerecho.army.Positions.placement(ID, row, "custom:1", null, false);
+        members.put("wrong", new NullArmy.SummonMember("1", io.github.noncontextual.playerecho.army.Positions.placement(ID, row, "custom:2", null, false), true, 0));
+        members.put("unknown", new NullArmy.SummonMember("2", io.github.noncontextual.playerecho.army.Positions.placement(ID, row, null, null, false), true, 0));
+        members.put("other", new NullArmy.SummonMember("3", io.github.noncontextual.playerecho.army.Positions.placement(UUID.randomUUID(), row, "custom:1", null, false), true, 0));
+        members.put("reserve", new NullArmy.SummonMember("4", io.github.noncontextual.playerecho.army.Positions.placement(ID, reserve, "custom:1", null, false), true, 0));
         members.put("one", new NullArmy.SummonMember("5", seat, true, 0));
         members.put("alias", members.get("one"));
         var rows = List.of(reserve, row, later);
-        var preview = SummonLedger.allocate(rows, null, ID, members, 1, 12);
+        var preview = SummonLedger.allocate(rows, ID, members, 1, 12);
         assertEquals(List.of(new SummonLedger.Slot(row, 0, "one"), new SummonLedger.Slot(row, 1, null),
                 new SummonLedger.Slot(reserve, 0, "reserve")), preview);
-        assertEquals(preview, SummonLedger.allocate(rows, null, ID, members, 1, 12));
+        assertEquals(preview, SummonLedger.allocate(rows, ID, members, 1, 12));
         assertEquals(6, members.size());
-        assertEquals(new SummonLedger.Slot(later, 0, null), SummonLedger.allocate(rows, null, ID, members, 2, 12).get(2));
+        assertEquals(new SummonLedger.Slot(later, 0, null), SummonLedger.allocate(rows, ID, members, 2, 12).get(2));
     }
 }

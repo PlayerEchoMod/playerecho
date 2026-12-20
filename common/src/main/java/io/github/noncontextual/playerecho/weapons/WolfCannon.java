@@ -27,8 +27,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** FlameFrags 狼炮（design/orbital_wolf_cannon_1124.md §1、§3）：原版狼，驯服、狼铠、原版 Buff */
@@ -93,14 +91,15 @@ public final class WolfCannon {
 
     public static void use(ServerPlayer player, ItemStack rod, BiPredicate<LivingEntity, LivingEntity> allied, BiConsumer<ServerPlayer, String> notice) {
         OrbitalCannon.appearance(rod, NAME);
-        if (!(player.pick(RANGE, 0, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+        BlockPos aimed = OrbitalCannon.aimedBlock(player, player.getEyePosition(0), player.getViewVector(0), RANGE);
+        if (aimed == null) {
             notice.accept(player, OrbitalCannon.AIM_HINT);
             return;
         }
-        int n = count(rod), spawned = launch(player.level(), player, hit.getBlockPos(), n, allied);
+        int n = count(rod), spawned = launch(player.level(), player, aimed, n, allied);
         if (spawned == 0) return;
         OrbitalCannon.consume(player, rod);
-        ModLog.LOG.info("[wolf-cannon] {} dropped {} / {} wolves at {}", player.getName().getString(), spawned, n, hit.getBlockPos());
+        ModLog.LOG.info("[wolf-cannon] {} dropped {} / {} wolves at {}", player.getName().getString(), spawned, n, aimed);
     }
 
     /** AutoSkills.ABILITIES 与钓竿共用；target = 被瞄准的方块；返回生成数 */

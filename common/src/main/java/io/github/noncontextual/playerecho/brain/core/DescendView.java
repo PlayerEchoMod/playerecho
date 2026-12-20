@@ -14,6 +14,9 @@ public final class DescendView {
     public boolean falling;
     /** 下落中按已摔距离 + 离地高度预测的落地伤害（落点是水为 0）；不在下落为 0 */
     public double fallDamage;
+    /** fallDamage 用的摔落距离（已摔 + 离地高度）与本兵的摔伤模型：放减伤方块接住时按同一份算（FallRescue.clutchDamage） */
+    public double fallDistance;
+    public FallModel fallModel = FallModel.BARE;
     /** 这次腾空是风弹 / 爆炸炸起来的（原版按爆点算摔落，是自己的风弹跳之类，不当失足） */
     public boolean explosionLift;
     /** 按剩余下落时间空中横移够得着的水面中心（离预测落地点最近的一格）；没有为 null */

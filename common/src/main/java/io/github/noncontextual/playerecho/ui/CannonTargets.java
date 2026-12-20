@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.ui;
 
-import io.github.noncontextual.playerecho.unit.UnitSpec;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -58,6 +57,6 @@ public final class CannonTargets {
     }
 
     static List<Target> live(MinecraftServer server) {
-        return list(server, io.github.noncontextual.playerecho.boss.BossSummons.leaderIds(), NullArmy.soldiers());
+        return list(server, io.github.noncontextual.playerecho.boss.SummonOutlook.leaderIds(), NullArmy.soldiers());
     }
 }

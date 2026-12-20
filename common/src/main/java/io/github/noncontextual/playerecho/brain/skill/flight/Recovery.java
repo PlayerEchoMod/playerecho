@@ -87,6 +87,11 @@ public final class Recovery {
 
     /** 选做法；返回 NONE 表示不需要或做不到（照常落地） */
     public Method begin(SkillContext c, double minDamage) {
+        return begin(c, minDamage, null);
+    }
+
+    /** only ≠ null：失足自救按效用选中了这一种（design/fall_rescue.md §5 让位），只试它，做不了返回 NONE */
+    public Method begin(SkillContext c, double minDamage, Method only) {
         Snapshot s = c.snap;
         MaceView m = s.mace;
         method = Method.NONE;
@@ -108,11 +113,11 @@ public final class Recovery {
         if (expectedDamage(s) < minDamage && !m.wearingElytra) return method;
         // 打斗中（mace_mirror F-A）：直接落下来只掉一点血就不穿鞘翅滑——零摔伤的滑翔要在 10 格高拉起、再慢慢沉 50 多 tick，落点还在 25 格外
         boolean drop = !m.wearingElytra && canDropInFight(s);
-        if (!drop && (m.elytraHotbar >= 0 || m.wearingElytra) && m.elytraUsable && MaceKit.tier(c.habit, "glide") >= 1 && (Double.isNaN(h) || h >= 6)) {
+        if (only != Method.WIND && !drop && (m.elytraHotbar >= 0 || m.wearingElytra) && m.elytraUsable && MaceKit.tier(c.habit, "glide") >= 1 && (Double.isNaN(h) || h >= 6)) {
             method = Method.ELYTRA;
-        } else if (m.wind >= 0 && !s.self.itemCooldowns.containsKey(ItemIds.WIND) && !Double.isNaN(h)) {
+        } else if (only != Method.ELYTRA && m.wind >= 0 && !s.self.itemCooldowns.containsKey(ItemIds.WIND) && !Double.isNaN(h)) {
             method = Method.WIND;
-        } else if (m.wearingElytra) {
+        } else if (only == null && m.wearingElytra) {
             // 鞘翅穿着但太低：直接落地后换回
             method = Method.ELYTRA;
         }

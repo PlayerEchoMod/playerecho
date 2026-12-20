@@ -1,5 +1,9 @@
 # AG1128 R20: source line limits, only shrink.
-input/BotInput.java 2235
-move/Navigator.java 3604
-ui/StrikePanel.java 1322
-unit/BotUnit.java 3114
+army/LeaderArmy.java 1791
+brain/skill/mace/FollowLift.java 1316
+brain/skill/mobility/Descend.java 1431
+input/BotInput.java 1097
+move/Navigator.java 2564
+ui/StrikePanel.java 1225
+unit/BotUnit.java 1757
+unit/Soldier.java 925

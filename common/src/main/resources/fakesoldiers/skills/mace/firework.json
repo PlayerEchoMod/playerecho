@@ -8,8 +8,7 @@
         "lo": 2,
         "hi": 8,
         "int": true
-      },
-      "chainDown": 0.21
+      }
     },
     "1": {
       "gap": {
@@ -17,8 +16,7 @@
         "lo": 2,
         "hi": 8,
         "int": true
-      },
-      "chainDown": 0.21
+      }
     },
     "2": {
       "gap": {
@@ -26,15 +24,13 @@
         "lo": 2,
         "hi": 4,
         "int": true
-      },
-      "chainDown": 0.44
+      }
     },
     "3": {
       "gap": {
         "dist": "fixed",
         "v": 0
-      },
-      "chainDown": 1.0
+      }
     }
   }
 }

@@ -8,9 +8,7 @@
         "lo": 6,
         "hi": 10,
         "int": true
-      },
-      "diveFloorMean": 70,
-      "diveFloorSd": 14
+      }
     },
     "1": {
       "openDelay": {
@@ -18,9 +16,7 @@
         "lo": 3,
         "hi": 6,
         "int": true
-      },
-      "diveFloorMean": 70,
-      "diveFloorSd": 14
+      }
     },
     "2": {
       "openDelay": {
@@ -28,17 +24,13 @@
         "lo": 2,
         "hi": 4,
         "int": true
-      },
-      "diveFloorMean": 75,
-      "diveFloorSd": 10
+      }
     },
     "3": {
       "openDelay": {
         "dist": "fixed",
         "v": 1
-      },
-      "diveFloorMean": 79,
-      "diveFloorSd": 0
+      }
     }
   }
 }

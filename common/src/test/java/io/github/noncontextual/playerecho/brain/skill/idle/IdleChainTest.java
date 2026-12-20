@@ -86,6 +86,25 @@ class IdleChainTest {
         assertTrue(restores > 100, "exercise actual scroll completion and weapon restoration");
     }
 
+    @Test void ridingIdleNeitherCrouchesNorJumps() {
+        for (String engine : new String[]{"chain", "draw", "compose"}) for (boolean riding : new boolean[]{false, true}) {
+            int sneaks = 0, jumps = 0;
+            for (int seed = 0; seed < 8; seed++) {
+                var unit = new Unit(habit(Map.of("idle.style", "fidget", "idle.engine", engine)), seed, 20);
+                unit.s.self.vehicle = riding;
+                for (long tick = 0; tick < 6000; tick++) {
+                    unit.tick(tick);
+                    for (Intent i : unit.out) {
+                        if (Boolean.TRUE.equals(i.get(Channel.SNEAK))) sneaks++;
+                        if (Boolean.TRUE.equals(i.get(Channel.JUMP))) jumps++;
+                    }
+                }
+            }
+            if (riding) assertEquals(0, sneaks + jumps, engine + ": sneaking dismounts; riding idle keeps both keys up");
+            else assertTrue(sneaks > 0 && jumps > 0, engine + ": the same seeds crouch and jump on foot");
+        }
+    }
+
     static HabitView habit(Map<String, Object> m) {
         return new HabitView() {
             @Override

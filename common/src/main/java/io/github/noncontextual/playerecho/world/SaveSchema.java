@@ -22,6 +22,7 @@ public final class SaveSchema {
     }
 
     public static final List<Key> PLAYER = List.of(
+            key(Migration.KEY, "world/Migration", Share.WORLD, Write.SYNC, Shape.NUMBER, "玩家分区的数据版本，同 playerecho.json"),
             table("bots"), table("styles"), table("proficiencies"), table("skins"), table("nameRules"), table("kitPlans"),
             key("kits", "kits/Kits", Share.WORLD, Write.SYNC, Shape.ARRAY, "自建 kit"),
             key("kitNextNo", "kits/Kits", Share.WORLD, Write.SYNC, Shape.NUMBER, "下一个编号"),
@@ -88,8 +89,9 @@ public final class SaveSchema {
             key("tokens", "army/Tokens", Share.WORLD, Write.MIRROR, Shape.OBJECT, "别的军队的信物"),
             key("tokenBanners", "army/TokenBanners", Share.WORLD, Write.SYNC, Shape.OBJECT, "信物盾的自定义旗帜，军队 id → {base, patterns}（design/token_banner_1213.md §2）"),
             key("kitEraPreferences", "kits/Kits", Share.WORLD, Write.SYNC, Shape.OBJECT, "人物时期领取偏好（玩家 UUID → 家族键 → 时期键）"),
+            key("kitShares", "kits/KitFiles", Share.WORLD, Write.SYNC, Shape.OBJECT, "Kit 分享码 → {owner, no}"),
             key("demoBackup", "ui/UxSettings", Share.WORLD, Write.SYNC, Shape.OBJECT, "演示前的设置备份"),
-            key("nullEra", "army/LeaderArmy", Share.WORLD, Write.SYNC, Shape.STRING, "NULL 军的时期（FactionDefs.ERA_KEY）"),
+            key("nullPreset", "army/LeaderArmy", Share.WORLD, Write.SYNC, Shape.STRING, "NULL 军用哪位领袖的信物（LeaderArmy.PRESET_KEY，ontology §7）"),
             key("nullCrew", "army/NullCrew", Share.WORLD, Write.SYNC, Shape.OBJECT, "珍珠投送队员登记"),
             key("deploymentShortcuts", "ui/DeployShortcut", Share.WORLD, Write.SYNC, Shape.OBJECT, "投送快捷编队"),
             new Key("pearlDeployment", "deploy/DeploymentClaims", Share.WORLD, Write.WAL, Shape.OBJECT, 0, "deploy/PearlDeployment ui/PearlRodPanel",
@@ -101,13 +103,15 @@ public final class SaveSchema {
             key("gateNetwork", "deploy/GateSave", Share.WORLD, Write.WAL, Shape.ARRAY, "留到下次开服的门批次（gate_network_1210 §1.1；停服写、开服重建后删）"),
             key("generationCommits", "deploy/GenerationCommit", Share.WORLD, Write.WAL, Shape.OBJECT, "生成提交"),
             key("supplyJobs", "unit/SupplyJobs", Share.WORLD, Write.WAL, Shape.OBJECT, "补给任务"),
-            key("joinNotice", "ui/JoinNotice", Share.WORLD, Write.BATCHED, Shape.OBJECT, "进服提示已读（编解码 JoinNoticeStore）"));
+            key("joinNotice", "ui/JoinNotice", Share.WORLD, Write.BATCHED, Shape.OBJECT, "进服提示已读（编解码 JoinNoticeStore）"),
+            key(Migration.KEY, "world/Migration", Share.WORLD, Write.SYNC, Shape.NUMBER, "数据版本（ontology §7）：缺 = 1 = rc.4 形状，读档时由 migrate 改写到 Migration.CURRENT"));
 
     /** config-scope.json（ConfigurationScope） */
     public static final List<Key> SHARED = List.of(
             key("shared", "world/ConfigurationScope", Share.WORLD, Write.SYNC, Shape.BOOLEAN, "共享 / 隔离；没有这个键 = 没选过，按 ConfigurationScope.DEFAULT_SHARED"),
             new Key("format", "world/ConfigurationScope", Share.WORLD, Write.SYNC, Shape.STRING, 0, "", "根级版本（S-T12）"),
-            key("settings", "world/ConfigurationScope", Share.WORLD, Write.SYNC, Shape.OBJECT, "ConfigProjection.extract 的结果，键是 WORLD 里 PORTABLE + PARTIAL 的那些"));
+            key("settings", "world/ConfigurationScope", Share.WORLD, Write.SYNC, Shape.OBJECT, "ConfigProjection.extract 的结果，键是 WORLD 里 PORTABLE + PARTIAL 的那些"),
+            key(Migration.KEY, "world/Migration", Share.WORLD, Write.SYNC, Shape.NUMBER, "settings 的数据版本，同 playerecho.json"));
 
     private SaveSchema() {}
 

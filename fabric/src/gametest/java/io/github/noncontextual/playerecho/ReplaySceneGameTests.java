@@ -2,8 +2,9 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.LedgeGuard;
 import io.github.noncontextual.playerecho.dev.DescendLog;
@@ -114,8 +115,8 @@ public class ReplaySceneGameTests {
                 // 录像里的指挥官（____X____）带鞘翅和烟花：照指挥官生成，量它们飞不飞下来
                 List<String> initialNames = new ArrayList<>();
                 for (int i = 0; i < sc.units().size(); i++) {
-                    spawn(ctx, sc.units().get(i).add(0, OY, 0), 90f, sc.names().get(i).matches("____.____") ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, m.getUUID());
-                    initialNames.add(NullArmy.lastSpawned);
+                    spawn(ctx, sc.units().get(i).add(0, OY, 0), 90f, sc.names().get(i).matches("____.____") ? TroopFixture.COMMANDER : TroopFixture.SOLDIER, m.getUUID());
+                    initialNames.add(BotSpawning.lastSpawned);
                 }
                 cohort[0] = new ReplayTowerDiagnostics(ctx, initialNames, sc.names());
                 spawned[0] = true;
@@ -149,19 +150,19 @@ public class ReplaySceneGameTests {
             int cmd = 0, cmdDown = 0;
             for (ServerPlayer q : us) {
                 BotUnit u = NullArmy.unitOf(q);
-                if (u == null || u.rank != NullArmy.Rank.COMMANDER) continue;
+                if (u == null || TroopFixture.of(u) != TroopFixture.COMMANDER) continue;
                 cmd++;
                 if (ctx.relativeVec(q.position()).y < DOWN) cmdDown++;
             }
             log("AC-REPLAY-TOWER t=%d down %d mid %d deck %d / %d | commanders down %d / %d | sneaking %d | held %s | branch %s", t, down, mid, deck, us.size(), cmdDown, cmd, sneak, held, branch);
             if (t % 400 == 0) for (ServerPlayer q : us) {
                 BotUnit u = NullArmy.unitOf(q);
-                if (u == null || u.rank != NullArmy.Rank.COMMANDER || ctx.relativeVec(q.position()).y < DOWN || u.shadow == null) continue;
+                if (u == null || TroopFixture.of(u) != TroopFixture.COMMANDER || ctx.relativeVec(q.position()).y < DOWN || u.shadow == null) continue;
                 var dsc = u.shadow.descend;
                 log("AC-REPLAY-TOWER t=%d commander %s at %s ground=%s glide=%s chest=%s lift=%s descend %s/%s/%s noMethod=%s nav %s", t, q.getName().getString(), ctx.relativeVec(q.position()),
                         q.onGround(), q.isFallFlying(), q.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).getItem(), u.shadow.mace == null ? "-" : u.shadow.mace.lift.state(),
                         dsc == null ? "-" : dsc.active(), dsc == null ? "-" : dsc.method(), dsc == null ? "-" : dsc.phaseName(), dsc == null ? "-" : dsc.noMethod(),
-                        u.nav().descendDebug(ctx.getLevel().getServer().getTickCount()));
+                        u.nav().descendWish.descendDebug(ctx.getLevel().getServer().getTickCount()));
             }
             if (t % 400 == 0) {
                 log("AC-REPLAY-TOWER t=%d ledge: %s", t, LedgeGuard.report());
@@ -200,9 +201,9 @@ public class ReplaySceneGameTests {
                         var dsc = u == null || u.shadow == null ? null : u.shadow.descend;
                         log("AC-REPLAY-TOWER t=%d stuck %s at %s ground=%s moveBy=%s leg=%s holds=%d hangs=%d crowd=%d takeoffs=%d branch=%s nav=%s descend wanted=%s active=%s method=%s phase=%s noMethod=%s",
                                 t, q.getName().getString(), ctx.relativeVec(q.position()), q.onGround(), in.moveBy, in.leg, in.ledge.holds, in.ledge.hangs, in.crowdGuard, in.ledge.takeoffs,
-                                u == null ? "-" : u.followBranch, u == null ? "-" : u.nav().columnDebug(), u == null ? "-" : u.nav().descendWanted(ctx.getLevel().getServer().getTickCount(), q),
+                                u == null ? "-" : u.followBranch, u == null ? "-" : u.nav().columnDebug(), u == null ? "-" : u.nav().descendWish.descendWanted(ctx.getLevel().getServer().getTickCount(), q),
                                 dsc == null ? "-" : dsc.active(), dsc == null ? "-" : dsc.method(), dsc == null ? "-" : dsc.phaseName(), dsc == null ? "-" : dsc.noMethod());
-                        log("AC-REPLAY-TOWER t=%d nav %s %s", t, q.getName().getString(), u == null ? "-" : u.nav().descendDebug(ctx.getLevel().getServer().getTickCount()));
+                        log("AC-REPLAY-TOWER t=%d nav %s %s", t, q.getName().getString(), u == null ? "-" : u.nav().descendWish.descendDebug(ctx.getLevel().getServer().getTickCount()));
                     }
                 }
             }
@@ -264,8 +265,8 @@ public class ReplaySceneGameTests {
                     // The normal spin-up spawn rounds to two decimals. Keep support until placing the exact initial feet.
                     Vec3 spawnAt = ctx.absoluteVec(new Vec3(Math.min(x, 34.29), start.y, start.z));
                     ctx.assertTrue(GtFixtures.troop(world, spawnAt, 134.40504f,
-                            NullArmy.Rank.COMMANDER, master.getUUID(), true), "could not stage replay rim actor");
-                    botName = NullArmy.lastSpawned;
+                            TroopFixture.COMMANDER, master.getUUID(), true), "could not stage replay rim actor");
+                    botName = BotSpawning.lastSpawned;
                     return;
                 }
                 var p = server.getPlayerList().getPlayerByName(botName);
@@ -352,8 +353,8 @@ public class ReplaySceneGameTests {
     /** 录像里的兵种：____X____ 与两个人物（带鞘翅、烟花）按指挥官，Wraith 按名字 */
     private static final java.util.Set<String> WRAITHS = java.util.Set.of("Veil", "Shroud", "Haunt", "Lich", "Revenant", "Banshee", "Wraith", "Phantasm", "Gloam", "Umbra");
 
-    private static UnitRank rankOf(String name) {
-        return WRAITHS.contains(name) ? NullArmy.Rank.WRAITH : name.matches("____.____") || name.equals("_slicee") || name.equals("_________") ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER;
+    private static TroopFixture rankOf(String name) {
+        return WRAITHS.contains(name) ? TroopFixture.WRAITH : name.matches("____.____") || name.equals("_slicee") || name.equals("_________") ? TroopFixture.COMMANDER : TroopFixture.SOLDIER;
     }
 
     /**
@@ -430,13 +431,13 @@ public class ReplaySceneGameTests {
                 double y = ctx.relativeVec(q.position()).y;
                 boolean start = g && !was, down = y < top.y - 12 && below.add(name);
                 if (!start && !down) continue;
-                (start ? glides : downs).merge(u.rank.name(), 1, Integer::sum);
+                (start ? glides : downs).merge(TroopFixture.of(u).name(), 1, Integer::sum);
                 BotInput in = BotInput.of(q);
                 var dsc = u.shadow == null ? null : u.shadow.descend;
-                log("AC-REPLAY-ROOF t=%d %s %s %s at %s held=%s leg=%s branch=%s lift=%s descend %s/%s/%s nav %s", t, start ? "GLIDE" : "DOWN", u.rank, name, ctx.relativeVec(q.position()),
+                log("AC-REPLAY-ROOF t=%d %s %s %s at %s held=%s leg=%s branch=%s lift=%s descend %s/%s/%s nav %s", t, start ? "GLIDE" : "DOWN", TroopFixture.of(u), name, ctx.relativeVec(q.position()),
                         q.getMainHandItem().getItem().toString().replace("minecraft:", ""), in.leg, u.followBranch,
                         u.shadow == null || u.shadow.mace == null ? "-" : u.shadow.mace.lift.state(), dsc == null ? "-" : dsc.active(), dsc == null ? "-" : dsc.method(), dsc == null ? "-" : dsc.phaseName(),
-                        u.nav().descendDebug(now));
+                        u.nav().descendWish.descendDebug(now));
                 if (down && dumped[0]++ < 6) for (String row : tr) log("AC-REPLAY-ROOF trail %s %s", name, row);
             }
             if (t % 200 == 0) log("AC-REPLAY-ROOF t=%d glide starts %s, went 12+ below the roof %s (%d / %d)", t, glides, downs, below.size(), us.size());

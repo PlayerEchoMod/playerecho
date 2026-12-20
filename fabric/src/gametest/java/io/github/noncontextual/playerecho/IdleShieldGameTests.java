@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.input.BotInput;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -23,7 +25,7 @@ public class IdleShieldGameTests {
         UUID[] attacker={null};net.minecraft.world.entity.monster.zombie.Husk[] target={null};int[] seenRaises={-1};int[] planned0=new int[6];
         ctx.failIfEver(()->{
             var master=server.getPlayerList().getPlayerByName(owner);if(master==null)return;
-            if(!spawned[0]){for(int i=0;i<6;i++)spawn(ctx,new Vec3(34.5+2*i,1,35.5),0,NullArmy.Rank.SOLDIER,master.getUUID());spawned[0]=true;return;}
+            if(!spawned[0]){for(int i=0;i<6;i++)spawn(ctx,new Vec3(34.5+2*i,1,35.5),0,TroopFixture.SOLDIER,master.getUUID());spawned[0]=true;return;}
             var us=units(ctx);us.sort(Comparator.comparing(p->p.getName().getString()));
             if(start[0]<0){if(us.size()<6)return;start[0]=ctx.getTick();
                 for(int i=0;i<6;i++){var q=us.get(i);ids.add(q.getUUID());var h=habits(q);

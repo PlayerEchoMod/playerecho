@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.MaceKit;
@@ -53,11 +56,11 @@ public class TwoArmiesGameTests {
                     ctx.assertTrue(Tokens.heldArmies(leaderA).equals(java.util.List.of("null")) && Tokens.heldArmies(leaderB).equals(java.util.List.of(id))
                             && LeaderArmy.forOwner(leaderB.getUUID()) == b, "armies are found by the tokens their leaders carry");
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(14.5, 1, 20.5)), 0,
-                            NullArmy.Rank.SOLDIER, leaderA.getUUID(), false, 4), "army A soldier");
-                    names[0] = NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER, leaderA.getUUID(), false, 4), "army A soldier");
+                    names[0] = BotSpawning.lastSpawned;
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(26.5, 1, 20.5)), 0,
-                            NullArmy.Rank.SOLDIER, leaderB.getUUID(), false, 4), "army B soldier");
-                    names[1] = NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER, leaderB.getUUID(), false, 4), "army B soldier");
+                    names[1] = BotSpawning.lastSpawned;
                     phase[0] = 3;
                     return false;
                 }
@@ -77,7 +80,7 @@ public class TwoArmiesGameTests {
                     ctx.assertTrue(!Relations.friendly(pa, pb) && !Relations.friendly(pb, pa) && !Relations.friendly(pa, leaderB) && !Relations.friendly(pb, leaderA),
                             "soldiers and leaders of the other army are not ours");
                     ctx.assertTrue(!MaceKit.isEnemy(pa, pb) && !MaceKit.isEnemy(pb, pa), "armies are neutral to each other until declared hostile");
-                    b.declareHostile("null");
+                    b.hostility.declareHostile("null");
                     ctx.assertTrue(MaceKit.isEnemy(pa, pb) && MaceKit.isEnemy(pb, pa) && MaceKit.isEnemy(pa, leaderB) && MaceKit.isEnemy(pb, leaderA),
                             "once one side declares it, soldiers and leaders of the two armies are enemies");
                     ctx.assertTrue(!MaceKit.isEnemy(pa, leaderA) && !MaceKit.isEnemy(pb, leaderB), "never its own leader");

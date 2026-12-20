@@ -90,13 +90,13 @@ class FollowChainTest {
         LeaderArmy a = LeaderArmy.of("null");
         a.join("s1", 3);
         a.squads[5].set(new UnitOrders.State("active", new UnitOrders.Order("follow", null, null, 0, 3), null));
-        String saved = a.json().toString();
+        String saved = a.file.json().toString();
         assertTrue(saved.contains("\"squad\":3"), saved);
         LeaderArmy.clearAll();
         LeaderArmy b = LeaderArmy.of("null");
-        b.read(JsonParser.parseString(saved).getAsJsonObject());
+        b.file.read(JsonParser.parseString(saved).getAsJsonObject());
         assertEquals(3, b.squads[5].following());
-        assertEquals(saved, b.json().toString());
+        assertEquals(saved, b.file.json().toString());
         // 不是领袖锚点的指令不带跟随目标；超出 1–27 的丢掉
         UnitOrders.Order bad = Squad.readOrder(JsonParser.parseString("{\"type\":\"follow\",\"squad\":40}"));
         assertEquals(0, bad.squad());

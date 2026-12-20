@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.input.BotInput;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -107,7 +109,7 @@ public class TakeoffRepairGameTests {
                     leader.snapTo(climb ? ctx.absoluteVec(PILLAR_TOP) : origin);
                     if (!climb) enemy = SoldierGameTests.dummy(ctx, new Vec3(cave ? 3.5 : 8.5, 1, 40.5));
                     ctx.assertTrue(GtFixtures.troop(world, origin, -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn commander");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn commander");
                     spawned = true;
                     return false;
                 }
@@ -178,7 +180,7 @@ public class TakeoffRepairGameTests {
                             snap.lift.clear, snap.lift.wanted, snap.lift.takeoff, snap.lift.goal, unit.nav().flightPlanWhy(), sessions, failed, rockets, ceilingHops);
                     var g = io.github.noncontextual.playerecho.brain.control.route.Goals.goalOf(unit);
                     SoldierGameTests.log("RFA-NAV t%d goal=%s at=%s road=%d builds=%s noRoad=%s %s primary=%s", age, g == null ? null : g.source(), g == null ? null : ctx.relativeVec(new Vec3(g.at().x(), g.at().y(), g.at().z())),
-                            unit.nav().pathRemaining(), unit.nav().pathBuilds(world.getServer().getTickCount()), unit.nav().noRoad(world.getServer().getTickCount()), unit.nav().descendDebug(world.getServer().getTickCount()), BrainProbe.of(unit).primarySkill());
+                            unit.nav().pathRemaining(), unit.nav().pathBuilds(world.getServer().getTickCount()), unit.nav().noRoad(world.getServer().getTickCount()), unit.nav().descendWish.descendDebug(world.getServer().getTickCount()), BrainProbe.of(unit).primarySkill());
                 }
                 ctx.assertTrue(actor.isAlive(), "died at " + ctx.relativeVec(at));
                 double progress = Math.hypot(startPos.x - at.x, startPos.z - at.z), drop = startPos.y - at.y;

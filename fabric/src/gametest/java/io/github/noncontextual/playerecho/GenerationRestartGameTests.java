@@ -1,10 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -47,7 +50,7 @@ public class GenerationRestartGameTests {
                 leader.setItemInHand(InteractionHand.MAIN_HAND, Tokens.issue(server, LeaderArmy.nul()));
                 var army = LeaderArmy.nul();
                 army.idlefill = false;
-                var template = new SquadTemplates.Template("重启", java.util.List.of(Position.troop("soldier", 2)));
+                var template = new SquadTemplates.Template("重启", java.util.List.of(Position.bot(io.github.noncontextual.playerecho.army.TroopFixture.of("null", "soldier").bot, 2)));
                 ctx.assertTrue(SquadTemplates.put(leader.getUUID(), "null", template) == null, "persistable custom template fixture");
                 army.squads[1].template = new Squad.Binding(leader.getUUID(), template);
                 settings.clearGeneration();
@@ -55,18 +58,18 @@ public class GenerationRestartGameTests {
                 settings.deploy = StrikeSettings.Deploy.BATCH; settings.deployWave = 3; settings.deployGap = 20;
                 settings.switchTransport(StrikeSettings.Transport.PEARL);
                 settings.deploy = StrikeSettings.Deploy.SURGE; settings.deployWave = 4; settings.deployGap = 30;
-                settings.setCount(NullArmy.Rank.SOLDIER, 1);
+                settings.setCount(TroopFixture.SOLDIER.bot, 1);
                 NullStrike.saveSettings(leader);
                 root.getAsJsonObject(StrikeStore.KEY).getAsJsonObject(leader.getStringUUID()).addProperty("futureInputFlag", true);
                 root.addProperty("futureGenerationFixture", "keep");
                 String result = GenerationDraft.stage(leader);
-                ctx.assertTrue(result.startsWith("已生成 1 名") && settings.count(NullArmy.Rank.SOLDIER) == 1, "prepare actual successful generation keeps its setup: " + result);
+                ctx.assertTrue(result.startsWith("已生成 1 名") && settings.count(TroopFixture.SOLDIER.bot) == 1, "prepare actual successful generation keeps its setup: " + result);
                 phase[0] = 1; return;
             }
             if (NullArmy.units().size() != 1 || ArmyFixtures.pending() != 0) return;
             GenerationDraft.prepare(leader, LeaderArmy.nul(), NullStrike.settings(leader), 1);
             NullStrike.saveSettings(leader);
-            ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == 1 && settings.fillScope == 1, "prepare a real unexecuted shortage draft");
+            ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == 1 && settings.fillScope == 1, "prepare a real unexecuted shortage draft");
             UUID unusedOwner = UUID.randomUUID();
             StrikeStore.write(root, unusedOwner, ContentRegistry.NULL, settings);
             root.getAsJsonObject(StrikeStore.KEY).getAsJsonObject(unusedOwner.toString()).addProperty("futureInputFlag", true);
@@ -102,16 +105,16 @@ public class GenerationRestartGameTests {
         UUID owner = UUID.fromString(fixture.get("owner").getAsString());
         var record = root.getAsJsonObject(GenerationCommit.KEY).getAsJsonObject(owner.toString());
         ctx.assertTrue(record.get("state").getAsString().equals("interrupted") && record.get("id").getAsString().equals(fixture.get("submission").getAsString())
-                && StrikeStore.fromJson(record.get("draft")).count(NullArmy.Rank.SOLDIER) == 1 && record.getAsJsonArray("members").size() == 1,
+                && StrikeStore.fromJson(record.get("draft")).count(TroopFixture.SOLDIER.bot) == 1 && record.getAsJsonArray("members").size() == 1,
                 "recovery must retain the submission identity/audit without restoring consumed input");
         ctx.assertTrue(NullArmy.count() == 0 && ArmyFixtures.pending() == 0, "startup must not replay spawn requests or manufacture missing soldiers");
         ctx.assertTrue(root.get("futureGenerationFixture").getAsString().equals("keep")
                 && root.getAsJsonObject(StrikeStore.KEY).getAsJsonObject(owner.toString()).get("futureInputFlag").getAsBoolean()
                 && root.getAsJsonObject(GenerationCommit.KEY).get("badForeignRow").getAsInt() == 42, "unknown data and malformed unrelated row survive restart");
         var unused = StrikeStore.read(root, UUID.fromString(fixture.get("unusedOwner").getAsString()), ContentRegistry.NULL);
-        ctx.assertTrue(unused.count(NullArmy.Rank.SOLDIER) == 1 && unused.fillScope == 1 && fixture.get("fillTarget").getAsString().equals(unused.fillTargets.get(1)), "unconfirmed shortage draft must retain exact quantities and target identity privately");
+        ctx.assertTrue(unused.count(TroopFixture.SOLDIER.bot) == 1 && unused.fillScope == 1 && fixture.get("fillTarget").getAsString().equals(unused.fillTargets.get(1)), "unconfirmed shortage draft must retain exact quantities and target identity privately");
         var squad = LeaderArmy.nul().squads[1];
-        ctx.assertTrue(squad.template != null && squad.template.tpl().count(io.github.noncontextual.playerecho.army.NullArmy.Rank.SOLDIER) == 2 && SquadTemplates.find(owner, "null", "重启") != null && fixture.get("squadIdentity").getAsString().equals(squad.identity), "template and stable squad identity must remain");
+        ctx.assertTrue(squad.template != null && squad.template.tpl().count(io.github.noncontextual.playerecho.army.TroopFixture.SOLDIER.bot) == 2 && SquadTemplates.find(owner, "null", "重启") != null && fixture.get("squadIdentity").getAsString().equals(squad.identity), "template and stable squad identity must remain");
         CritFixGameTests.floor(ctx);
         var server = ctx.getLevel().getServer();
         Vec3 at = ctx.absoluteVec(new Vec3(10.5, 1, 10.5));
@@ -124,13 +127,13 @@ public class GenerationRestartGameTests {
             if (player == null || player.tickCount < 3) return;
             if (start[0] < 0) {
                 var settings = NullStrike.settings(player);
-                ctx.assertTrue(settings.count(NullArmy.Rank.SOLDIER) == 0 && settings.fillScope == -1 && settings.transport == StrikeSettings.Transport.PEARL
+                ctx.assertTrue(settings.count(TroopFixture.SOLDIER.bot) == 0 && settings.fillScope == -1 && settings.transport == StrikeSettings.Transport.PEARL
                         && settings.deploy == StrikeSettings.Deploy.SURGE && settings.deployWave == 4 && settings.deployGap == 30,
                         "returning owner must receive consumed input and remembered pearl settings");
                 ctx.assertTrue(GenerationDraft.stage(player).contains("先设置") && NullArmy.count() == 0, "confirming after restart must not reuse consumed quantities");
                 // 出兵页是设置 + 确认页（panel_rules 守则 3）：方式切换改的是草稿（草稿同样按方式换回各自记住的节奏）；投送方式三档，右键 = 上一个（守则 2）
                 StrikePanel.openFeature(player, StrikePanel.View.DEPLOYMENT);
-                var draft = StrikePanel.draftSettings(player);
+                var draft = StrikeDrafts.draftSettings(player);
                 int transport = PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.TRANSPORT);
                 player.containerMenu.clicked(transport, 1, ClickType.PICKUP, player);
                 ctx.assertTrue(draft.transport == StrikeSettings.Transport.GATE && draft.deploy == StrikeSettings.Deploy.BATCH && draft.deployWave == 3 && draft.deployGap == 20, "mode switch after restart must restore independent gate settings");

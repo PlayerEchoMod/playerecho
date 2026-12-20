@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "_doc": "行为参数层（ontology §8 第 4 步从 factions/mafia.json 拆出）：只给 ContentRegistry 的阵营层与旧兵种层（habits / prefs / tier，测试与熟练度底子）用，不是军队模型。军队、信物、领袖、编制见 factions/、squads/",
+  "habits": {
+    "invisibility": {
+      "renew": 1
+    }
+  },
+  "ranks": {
+    "copper": {},
+    "iron": {},
+    "gold": {
+      "tierAll": 1
+    },
+    "diamond": {
+      "habits": {
+        "drift": {
+          "draw": {
+            "kMag": {
+              "dist": "lognormal",
+              "median": 0.3,
+              "sigma": 0.5,
+              "lo": 0,
+              "hi": 1.5
+            }
+          }
+        }
+      },
+      "tierAll": 1,
+      "tier": {
+        "maceSmash": {
+          "add": 1
+        },
+        "windThrow": {
+          "add": 1
+        },
+        "glide": {
+          "add": 1
+        },
+        "firework": {
+          "add": 1
+        },
+        "armorSwap": {
+          "add": 1
+        },
+        "quickSwap": {
+          "add": 1
+        },
+        "pearlThrow": {
+          "add": 1
+        },
+        "spearStab": {
+          "add": 1
+        },
+        "axeBreak": {
+          "add": 1
+        },
+        "maceDefence": {
+          "add": 1
+        }
+      },
+      "status": "12-10 作者「钻档保持和 Wraith 一样」：tierAll 1 + 锤空战十个原子 add 1 = Wraith / NULL 指挥官（tierAll 0 + add 2）"
+    },
+    "untrimmed": {}
+  }
+}

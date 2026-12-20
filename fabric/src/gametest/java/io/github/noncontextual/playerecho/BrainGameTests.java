@@ -4,10 +4,12 @@ import net.minecraft.core.UUIDUtil;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.core.SimpleTargetPolicy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -39,8 +41,8 @@ public class BrainGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_brain_3a", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_brain_3a_leader_prior(GameTestHelper ctx) {
         MinecraftServer server = ctx.getLevel().getServer();
-        UnitRank[] ranks = new UnitRank[16];
-        for (int i = 0; i < ranks.length; i++) ranks[i] = i % 2 == 0 ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER;
+        TroopFixture[] ranks = new TroopFixture[16];
+        for (int i = 0; i < ranks.length; i++) ranks[i] = i % 2 == 0 ? TroopFixture.COMMANDER : TroopFixture.SOLDIER;
         long[] t0 = {-1};
         Husk[] dummies = new Husk[3];
         Vec3[] center = {null};
@@ -63,7 +65,7 @@ public class BrainGameTests {
                 for (BotUnit u : NullArmy.soldiers()) {
                     ServerPlayer q = server.getPlayerList().getPlayer(u.id);
                     // 两组交错等距，避免按 UUID 遍历时一组恰好都靠近 A。
-                    int group = u.rank == NullArmy.Rank.COMMANDER ? 0 : 1;
+                    int group = TroopFixture.of(u) == TroopFixture.COMMANDER ? 0 : 1;
                     double a = (2 * placed[group]++ + group) * Math.PI * 2 / ranks.length;
                     q.snapTo(p.position().add(Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8));
                     q.setDeltaMovement(Vec3.ZERO);
@@ -87,10 +89,10 @@ public class BrainGameTests {
                 p.snapTo(back);
                 p.setDeltaMovement(Vec3.ZERO);
                 int now = server.getTickCount();
-                for (BotUnit u : NullArmy.soldiers()) if (u.sawRecently(false, dummies[0].getId(), now)) saw[u.rank == NullArmy.Rank.COMMANDER ? 0 : 1]++;
+                for (BotUnit u : NullArmy.soldiers()) if (u.calloutAnswer.sawRecently(false, dummies[0].getId(), now)) saw[TroopFixture.of(u) == TroopFixture.COMMANDER ? 0 : 1]++;
             }
             for (BotUnit u : NullArmy.soldiers()) {
-                int r = u.rank == NullArmy.Rank.COMMANDER ? 0 : 1;
+                int r = TroopFixture.of(u) == TroopFixture.COMMANDER ? 0 : 1;
                 if (u.target != null && !first.containsKey(u.id)) {
                     first.put(u.id, u.target == dummies[0] ? 0 : u.target == dummies[1] ? 1 : u.target == dummies[2] ? 2 : 3);
                     firstHow.put(u.id, u.targeting.lastAcquiredSource());
@@ -103,9 +105,9 @@ public class BrainGameTests {
             if (k < 150) return false;
             double c = share[0][1] == 0 ? 0 : (double) share[0][0] / share[0][1], s = share[1][1] == 0 ? 0 : (double) share[1][0] / share[1][1];
             int[][] firsts = new int[2][4];
-            for (BotUnit u : NullArmy.soldiers()) if (first.containsKey(u.id)) firsts[u.rank == NullArmy.Rank.COMMANDER ? 0 : 1][first.get(u.id)]++;
+            for (BotUnit u : NullArmy.soldiers()) if (first.containsKey(u.id)) firsts[TroopFixture.of(u) == TroopFixture.COMMANDER ? 0 : 1][first.get(u.id)]++;
             StringBuilder hows = new StringBuilder();
-            for (BotUnit u : NullArmy.soldiers()) hows.append(u.rank == NullArmy.Rank.COMMANDER ? "C" : "S").append(first.getOrDefault(u.id, -1)).append(firstHow.get(u.id)).append(' ');
+            for (BotUnit u : NullArmy.soldiers()) hows.append(TroopFixture.of(u) == TroopFixture.COMMANDER ? "C" : "S").append(first.getOrDefault(u.id, -1)).append(firstHow.get(u.id)).append(' ');
             SoldierGameTests.log("AC-BRAIN-3 ①: share targeting A over ticks 100-150 commanders %.3f (%d/%d) soldiers %.3f (%d/%d) diff %.3f; first target A/B/C/other C %s S %s; saw leader hit C %d S %d; %s",
                     c, share[0][0], share[0][1], s, share[1][0], share[1][1], Math.abs(c - s), java.util.Arrays.toString(firsts[0]), java.util.Arrays.toString(firsts[1]), saw[0], saw[1], hows);
             ctx.assertTrue(Math.abs(c - s) < 0.25, "AC-BRAIN-3 ①: commanders " + c + " vs soldiers " + s + " targeting the leader's target");
@@ -121,7 +123,7 @@ public class BrainGameTests {
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_brain_3b", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1600)
     public void ac_brain_3b_callout(GameTestHelper ctx) {
-        UnitRank[] ranks = {NullArmy.Rank.COMMANDER, NullArmy.Rank.COMMANDER, NullArmy.Rank.COMMANDER, NullArmy.Rank.COMMANDER};
+        TroopFixture[] ranks = {TroopFixture.COMMANDER, TroopFixture.COMMANDER, TroopFixture.COMMANDER, TroopFixture.COMMANDER};
         int[] stage = {0};
         long[] mark = {0};
         Husk[] b = {null};
@@ -171,7 +173,7 @@ public class BrainGameTests {
                         ctx.assertTrue(!q.hasLineOfSight(b[0]), "AC-BRAIN-3 ②: " + q.getName().getString() + " can see B in the sealed room");
                         ctx.assertTrue(u.target != b[0], "AC-BRAIN-3 ②: " + q.getName().getString() + " targets B before seeing it (acquired " + u.targeting.lastAcquiredSource()
                                 + ", X = " + xp.getName().getString() + "; " + (u.target == b[0] ? see3(u, q, b[0]) : "") + ")");
-                        if (u.listeningCallout()) heard.putIfAbsent(u.id, t);
+                        if (u.calloutAnswer.listeningCallout()) heard.putIfAbsent(u.id, t);
                     }
                     ctx.assertTrue(listeners > 0, "AC-BRAIN-3 ②: no commander within 12 blocks of X");
                     if (heard.size() < listeners || t - java.util.Collections.max(heard.values()) < 8) {
@@ -225,23 +227,23 @@ public class BrainGameTests {
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_brain_7s", structure = "fakesoldiers-gametest:arena_open", maxTicks = 3600)
     public void ac_brain_7_hunt_soldier(GameTestHelper ctx) {
-        hunt(ctx, NullArmy.Rank.SOLDIER, 30071, "gt_brain7s_lead");
+        hunt(ctx, TroopFixture.SOLDIER, 30071, "gt_brain7s_lead");
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_brain_7c", structure = "fakesoldiers-gametest:arena_open", maxTicks = 3600)
     public void ac_brain_7_hunt_commander(GameTestHelper ctx) {
-        hunt(ctx, NullArmy.Rank.COMMANDER, 30082, "gt_brain7c_lead");
+        hunt(ctx, TroopFixture.COMMANDER, 30082, "gt_brain7c_lead");
     }
 
     private static final int HUNT_ROUNDS = 3;
 
-    private static void hunt(GameTestHelper ctx, UnitRank rank, long seed, String lead) {
+    private static void hunt(GameTestHelper ctx, TroopFixture rank, long seed, String lead) {
         List<double[]> res = new ArrayList<>();
-        LeaderOrderGameTests.rounds(ctx, HUNT_ROUNDS, k -> seed + k, k -> k == 0 ? lead : lead + k, new UnitRank[]{rank}, k -> huntRound(ctx, rank, seed, k, res));
+        LeaderOrderGameTests.rounds(ctx, HUNT_ROUNDS, k -> seed + k, k -> k == 0 ? lead : lead + k, new TroopFixture[]{rank}, k -> huntRound(ctx, rank, seed, k, res));
     }
 
     /** 第 round 场（种子 seed + round）；res 每场一行：方位估计误差中位、样本数、总位移格数、总位移夹角 */
-    private static java.util.function.BiFunction<ServerPlayer, Long, Boolean> huntRound(GameTestHelper ctx, UnitRank rank, long seed, int round, List<double[]> res) {
+    private static java.util.function.BiFunction<ServerPlayer, Long, Boolean> huntRound(GameTestHelper ctx, TroopFixture rank, long seed, int round, List<double[]> res) {
         MinecraftServer server = ctx.getLevel().getServer();
         int[] stage = {0};
         long[] mark = {0};
@@ -279,7 +281,7 @@ public class BrainGameTests {
                     if (System.getenv("BRAIN7_TRACE") != null) {
                         BotInput bi = BotInput.of(q);
                         Vec3 vv = q.getDeltaMovement();
-                        double hb = u.huntBearing();
+                        double hb = u.huntTrail.huntBearing();
                         SoldierGameTests.log("B7T %s k %d yaw %.1f in.yaw %.1f look %b fwd %d str %d spr %b moveBy %s velYaw %.1f searchYaw %.1f lookFree %b march %b",
                                 rank, k, net.minecraft.util.Mth.wrapDegrees(q.getYRot()), net.minecraft.util.Mth.wrapDegrees(bi.yaw), bi.look, bi.forward, bi.strafe, bi.sprint, bi.moveBy,
                                 Math.toDegrees(Math.atan2(-vv.x, vv.z)), Double.isNaN(hb) ? Double.NaN : Math.toDegrees(hb) - 90, u.navLookFree(server.getTickCount()), u.marching);
@@ -288,7 +290,7 @@ public class BrainGameTests {
                         Vec3 a = path.get(path.size() - 6), b = q.position(), d = b.subtract(a).multiply(1, 0, 1), want = h[0].position().subtract(b).multiply(1, 0, 1);
                         if (d.length() > 0.25) {
                             angles.add(Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, d.normalize().dot(want.normalize()))))));
-                            double hb = u.huntBearing();
+                            double hb = u.huntTrail.huntBearing();
                             if (!Double.isNaN(hb)) {
                                 Vec3 dir = new Vec3(Math.cos(hb), 0, Math.sin(hb));
                                 toAnchor.add(Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, d.normalize().dot(dir))))));
@@ -376,13 +378,13 @@ public class BrainGameTests {
                     dummy[0].setInvulnerable(true);
                     for (int i = 0; i < 2; i++) {
                         name[i] = "GtFighter" + i;
-                        var spec = UnitFixtures.solo(io.github.noncontextual.playerecho.army.EntryFixtures.preset("preset:person:_slicee", name[i], null, null, 0));
+                        var spec = UnitFixtures.solo(io.github.noncontextual.playerecho.army.EntryFixtures.preset("preset:person:slicee.null", name[i], null, null, 0));
                         var army = io.github.noncontextual.playerecho.army.LeaderArmy.nul();
-                        var born = new io.github.noncontextual.playerecho.army.Players.Born(name[i], spec, NullArmy.Rank.COMMANDER,
+                        var born = new io.github.noncontextual.playerecho.army.Players.Born(name[i], spec,
                                 army.birth(), io.github.noncontextual.playerecho.world.SkinCards.Look.NONE);
-                        var birth = NullArmy.freeze(server, UUIDUtil.createOfflinePlayerUUID(name[i]), born);
-                        ctx.assertTrue(NullArmy.enlist(ctx.getLevel(), ctx.absoluteVec(i == 0 ? at : new Vec3(10.5, 1, 10.5)), 0f,
-                                birth, new NullArmy.Enlist(army, -1, i == 0 ? m.getUUID() : null, false, i == 0 ? null : dummy[0].getUUID())),
+                        var birth = BotSpawning.freeze(server, UUIDUtil.createOfflinePlayerUUID(name[i]), born);
+                        ctx.assertTrue(BotSpawning.enlist(ctx.getLevel(), ctx.absoluteVec(i == 0 ? at : new Vec3(10.5, 1, 10.5)), 0f,
+                                birth, new BotSpawning.Enlist(army, -1, i == 0 ? m.getUUID() : null, false, i == 0 ? null : dummy[0].getUUID())),
                                 "AC-BRAIN-6: fighter refused " + i);
                     }
                     stage[0] = 1;
@@ -399,10 +401,10 @@ public class BrainGameTests {
                     for (ServerPlayer x : List.of(p, q)) {
                         BotUnit u = NullArmy.unitOf(x);
                         ctx.assertTrue(u != null, "AC-BRAIN-6 ①: " + x.getName().getString() + " has no BotUnit shell");
-                        ctx.assertTrue(u.spec != null && "preset:person:_slicee".equals(u.spec.bot()) && u.standalone() && u.rank == NullArmy.Rank.COMMANDER
-                                        && MacePack.LIVE.containsKey(u.id) && u.profile().equals("null/spoke/slicee"),
-                                "AC-BRAIN-6 ①: not a commander-brained fighter: spec " + u.spec + ", rank " + u.rank + ", profile " + u.profile());
-                        ctx.assertTrue(NullArmy.isFighter(x.getName().getString()) && !LeaderOrderGameTests.army().members.containsKey(x.getName().getString().toLowerCase(Locale.ROOT)),
+                        ctx.assertTrue(u.spec != null && "preset:person:slicee.null".equals(u.spec.bot()) && u.standalone() && TroopFixture.of(u) == null
+                                        && MacePack.LIVE.containsKey(u.id) && u.profile().equals("preset:person:slicee"),
+                                "AC-BRAIN-6 ①: not a commander-brained fighter: spec " + u.spec + ", rank " + TroopFixture.of(u) + ", profile " + u.profile());
+                        ctx.assertTrue(Dismissal.isFighter(x.getName().getString()) && !LeaderOrderGameTests.army().members.containsKey(x.getName().getString().toLowerCase(Locale.ROOT)),
                                 "AC-BRAIN-6 ①: " + x.getName().getString() + " is not standalone or joined a squad");
                         ctx.assertTrue(x.getInventory().getItem(Math.max(0, UnitFixtures.weaponSlot(x))).is(Items.MACE), "AC-BRAIN-6 ①: no mace from null:slicee");
                     }
@@ -522,7 +524,7 @@ public class BrainGameTests {
 
             public void configure(ServerPlayer p, MacePack host) {
                 BotUnit u = NullArmy.unitOf(p);
-                ctx.assertTrue(u != null && u.rank == NullArmy.Rank.SOLDIER, "AC-BRAIN-4: not a soldier");
+                ctx.assertTrue(u != null && TroopFixture.of(u) == TroopFixture.SOLDIER, "AC-BRAIN-4: not a soldier");
                 if (!wind[0]) {
                     var inv = p.getInventory();
                     for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(Items.WIND_CHARGE)) inv.setItem(i, ItemStack.EMPTY);
@@ -557,7 +559,7 @@ public class BrainGameTests {
             }
         };
         // ① 20 回合有风弹、② 20 回合收走风弹（同一组回合，第 21 回合起不给风弹）
-        SoldierGameTests.maceTrials(ctx, new Vec3(20.5, 1, 40.5), 40, 300, NullArmy.Rank.SOLDIER, trial, ok -> {
+        SoldierGameTests.maceTrials(ctx, new Vec3(20.5, 1, 40.5), 40, 300, TroopFixture.SOLDIER, trial, ok -> {
             SoldierGameTests.log("AC-BRAIN-4 ② same soldier, wind charges taken: wind-jump rounds %d / 20", noWindLift[0]);
             ctx.assertTrue(noWindLift[0] == 0, "AC-BRAIN-4 ②: wind-jumped without wind charges in " + noWindLift[0] + " rounds");
             target.discard();
@@ -582,13 +584,13 @@ public class BrainGameTests {
                 tgt[0] = SoldierGameTests.dummy(ctx, new Vec3(22.5, 1, 40.5));
                 tgt[0].setSilent(true);
                 tgt[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
-                SoldierGameTests.spawnHeld(ctx, new Vec3(20.5, 1, 40.5), -90, NullArmy.Rank.COMMANDER, null);
+                SoldierGameTests.spawnHeld(ctx, new Vec3(20.5, 1, 40.5), -90, TroopFixture.COMMANDER, null);
                 return;
             }
             Husk target = tgt[0];
             if (bot[0] == null) {
                 ServerPlayer p = SoldierGameTests.unit(ctx);
-                if (p == null || NullArmy.unitOf(p).rank != NullArmy.Rank.COMMANDER) return;
+                if (p == null || TroopFixture.of(NullArmy.unitOf(p)) != TroopFixture.COMMANDER) return;
                 dropMaces(p);
                 var inv = p.getInventory();
                 if (SoldierGameTests.count(p, s -> s.is(Items.NETHERITE_SWORD) || s.is(Items.DIAMOND_SWORD)) == 0) inv.setItem(freeHotbar(p), new ItemStack(Items.NETHERITE_SWORD));
@@ -633,8 +635,8 @@ public class BrainGameTests {
         ctx.assertTrue(gone, "AC-BRAIN-5: GroundMace still exists");
         Map<String, Map<String, Integer>> byRank = new LinkedHashMap<>();
         boolean[] second = {false};
-        closeFight(ctx, NullArmy.Rank.COMMANDER, new Vec3(20.5, 1, 30.5), byRank, () -> true, () -> second[0] = true);
-        closeFight(ctx, NullArmy.Rank.SOLDIER, new Vec3(20.5, 1, 50.5), byRank, () -> second[0], () -> {
+        closeFight(ctx, TroopFixture.COMMANDER, new Vec3(20.5, 1, 30.5), byRank, () -> true, () -> second[0] = true);
+        closeFight(ctx, TroopFixture.SOLDIER, new Vec3(20.5, 1, 50.5), byRank, () -> second[0], () -> {
             Map<String, Integer> c = byRank.get("COMMANDER"), s = byRank.get("SOLDIER");
             int ct = c.values().stream().mapToInt(Integer::intValue).sum(), st = s.values().stream().mapToInt(Integer::intValue).sum();
             double cc = c.getOrDefault("critTiming", 0) / (double) Math.max(1, ct), cs = s.getOrDefault("critTiming", 0) / (double) Math.max(1, st);
@@ -661,7 +663,7 @@ public class BrainGameTests {
         Vec3 at = new Vec3(20.5, 1, 30.5);
         Husk husk = SoldierGameTests.dummy(ctx, at.add(14, 0, 0));
         husk.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.COMMANDER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] apples = {-1}, eaten = {0};
@@ -707,7 +709,7 @@ public class BrainGameTests {
     }
 
     /** 一名兵贴身打静止靶 600 tick，记左键出手按技能 id 计（指挥官的空战组被覆盖成 0，出手都在地面组的决策下） */
-    private static void closeFight(GameTestHelper ctx, UnitRank rank, Vec3 at, Map<String, Map<String, Integer>> out, java.util.function.BooleanSupplier go, Runnable then) {
+    private static void closeFight(GameTestHelper ctx, TroopFixture rank, Vec3 at, Map<String, Map<String, Integer>> out, java.util.function.BooleanSupplier go, Runnable then) {
         Husk[] tgt = {null};
         ServerPlayer[] bot = {null};
         long[] start = {-1};
@@ -728,7 +730,7 @@ public class BrainGameTests {
                 ServerPlayer p = null;
                 for (ServerPlayer q : ctx.getLevel().players()) {
                     BotUnit u = NullArmy.unitOf(q);
-                    if (u != null && u.rank == rank && q.position().distanceTo(ctx.absoluteVec(at)) < 3) p = q;
+                    if (u != null && TroopFixture.of(u) == rank && q.position().distanceTo(ctx.absoluteVec(at)) < 3) p = q;
                 }
                 if (p == null) return;
                 SoldierGameTests.unit(ctx);
@@ -740,7 +742,7 @@ public class BrainGameTests {
                 var h = u.habits.profile();
                 for (String atom : List.of("jumpCrit", "sprintReset", "swing", "aim", "hitSelect", "tradeHit", "pCrit", "kbDisplacement", "hitBait", "axeBreak", "backstab"))
                     h.override("tier." + atom, 2);
-                if (rank == NullArmy.Rank.COMMANDER) {
+                if (rank == TroopFixture.COMMANDER) {
                     MacePack host = MacePack.LIVE.get(p.getUUID());
                     if (host == null) return;
                     host.bind(p, null);
@@ -767,7 +769,7 @@ public class BrainGameTests {
             out.put(rank.name(), clicks);
             SoldierGameTests.hotbarSummary(ctx, "ac_brain_5_" + rank.name());
             UUID id = bot[0].getUUID();
-            NullArmy.dismissWhere(ctx.getLevel().getServer(), q -> q.getUUID().equals(id));
+            Dismissal.dismissWhere(ctx.getLevel().getServer(), q -> q.getUUID().equals(id));
             target.discard();
             then.run();
         });

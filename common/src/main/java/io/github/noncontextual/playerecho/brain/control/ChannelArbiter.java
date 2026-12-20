@@ -32,6 +32,8 @@ public final class ChannelArbiter {
     private boolean itemGesture;
     private final Claim[] claim = new Claim[N];
     private final String[] by = new String[N];
+    /** 本 tick 被拒的提议：「提议方<留下的一方」（诊断，WieldLog） */
+    private final String[] refused = new String[N];
     private final boolean[] must = new boolean[N], mustNot = new boolean[N];
 
     public ChannelArbiter() {
@@ -46,17 +48,10 @@ public final class ChannelArbiter {
     /** 撤回 / 回填到某一帧：值照那一帧，认领与约束清掉 */
     public void load(int forward, int strafe, boolean look, float yaw, float pitch, int select, boolean swap, boolean use) {
         itemGesture = false;
-        this.forward = forward;
-        this.strafe = strafe;
-        this.look = look;
-        this.yaw = yaw;
-        this.pitch = pitch;
-        this.select = select;
-        this.swap = swap;
-        this.use = use;
+        sync(forward, strafe, look, yaw, pitch, select, swap, use);
         for (int i = 0; i < N; i++) {
             claim[i] = null;
-            by[i] = null;
+            by[i] = refused[i] = null;
             must[i] = mustNot[i] = false;
         }
     }
@@ -79,7 +74,10 @@ public final class ChannelArbiter {
     /** c 这一通道收不收 claim 的提议：已有的提议带着排在它前面的认领就不收 */
     private boolean admit(Ch c, Claim cl, String source) {
         int i = c.ordinal();
-        if (claim[i] != null && cl != null && claim[i] != cl && claim[i].outranks(cl)) return false;
+        if (claim[i] != null && cl != null && claim[i] != cl && claim[i].outranks(cl)) {
+            refused[i] = source + "<" + by[i];
+            return false;
+        }
         claim[i] = cl;
         by[i] = source;
         return true;
@@ -194,5 +192,5 @@ public final class ChannelArbiter {
     public String by(Ch c) {
         return by[c.ordinal()];
     }
-    public Object claimOf(Ch c) { return claim[c.ordinal()]; }
+    public String refused(Ch c) { return refused[c.ordinal()]; }
 }

@@ -595,13 +595,14 @@ public final class PathSearch implements Cloneable {
         double dx = tx - px, dz = tz - pz, l = Math.sqrt(dx * dx + dz * dz);
         if (l < 1e-6) return true;
         double ox = -dz / l * BODY_EDGE, oz = dx / l * BODY_EDGE;
-        return edgeLine(g, p, px + ox, y, pz + oz, tx + ox, tz + oz) && edgeLine(g, p, px - ox, y, pz - oz, tx - ox, tz - oz);
+        return walkLine(g, p, px + ox, y, pz + oz, tx + ox, y, tz + oz, true) && walkLine(g, p, px - ox, y, pz - oz, tx - ox, y, tz - oz, true);
     }
 
     /** 身体半宽 0.3 略往里收：贴墙站着时边线落在本格里，不落在墙那一格 */
     static final double BODY_EDGE = 0.29;
 
-    private static boolean edgeLine(BlockGrid g, NavParams p, double px, int y, double pz, double tx, double tz) {
+    /** 沿水平直线逐格走；edge = 身体边线（只看挡不挡），否则是中心线（要能走到 ty 上下 1 格） */
+    private static boolean walkLine(BlockGrid g, NavParams p, double px, int y, double pz, double tx, int ty, double tz, boolean edge) {
         int cx = floor(px), cz = floor(pz), gx = floor(tx), gz = floor(tz);
         double dx = tx - px, dz = tz - pz;
         int sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
@@ -609,8 +610,8 @@ public final class PathSearch implements Cloneable {
         double tmx = dx == 0 ? Double.POSITIVE_INFINITY : (sx > 0 ? cx + 1 - px : px - cx) * tdx;
         double tmz = dz == 0 ? Double.POSITIVE_INFINITY : (sz > 0 ? cz + 1 - pz : pz - cz) * tdz;
         int cy = y;
-        for (int i = 0; i < 2 * p.directMax() + 4; i++) {
-            if (cx == gx && cz == gz) return true;
+        for (int i = 0; i < 2 * p.directMax() + (edge ? 4 : 2); i++) {
+            if (cx == gx && cz == gz) return edge || Math.abs(cy - ty) <= 1;
             int nx = cx, nz = cz;
             if (tmx < tmz) {
                 nx += sx;
@@ -619,7 +620,7 @@ public final class PathSearch implements Cloneable {
                 nz += sz;
                 tmz += tdz;
             }
-            cy = edgeStep(g, p, cx, cy, cz, nx, nz);
+            cy = edge ? edgeStep(g, p, cx, cy, cz, nx, nz) : groundStep(g, p, cx, cy, cz, nx, nz);
             if (cy == Integer.MIN_VALUE) return false;
             cx = nx;
             cz = nz;
@@ -733,29 +734,7 @@ public final class PathSearch implements Cloneable {
                 pz = Moves.unpackZ(s) + 0.5;
             }
         }
-        int cx = floor(px), cz = floor(pz), gx = floor(tx), gz = floor(tz);
-        double dx = tx - px, dz = tz - pz;
-        int sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
-        double tdx = dx == 0 ? Double.POSITIVE_INFINITY : Math.abs(1 / dx), tdz = dz == 0 ? Double.POSITIVE_INFINITY : Math.abs(1 / dz);
-        double tmx = dx == 0 ? Double.POSITIVE_INFINITY : (sx > 0 ? cx + 1 - px : px - cx) * tdx;
-        double tmz = dz == 0 ? Double.POSITIVE_INFINITY : (sz > 0 ? cz + 1 - pz : pz - cz) * tdz;
-        int cy = y;
-        for (int i = 0; i < 2 * p.directMax() + 2; i++) {
-            if (cx == gx && cz == gz) return Math.abs(cy - ty) <= 1;
-            int nx = cx, nz = cz;
-            if (tmx < tmz) {
-                nx += sx;
-                tmx += tdx;
-            } else {
-                nz += sz;
-                tmz += tdz;
-            }
-            cy = groundStep(g, p, cx, cy, cz, nx, nz);
-            if (cy == Integer.MIN_VALUE) return false;
-            cx = nx;
-            cz = nz;
-        }
-        return false;
+        return walkLine(g, p, px, y, pz, tx, ty, tz, false);
     }
 
     /**

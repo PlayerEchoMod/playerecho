@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
 import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -49,10 +50,10 @@ public class UnderscoreSkinLoginGameTests {
                 ctx.assertTrue(!head.isEmpty()&&!actor.getInventory().isEmpty(),"normal kit issuance must have completed before the profile is audited");
                 var data=head.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();data.putString("skin-login-fixture","do-not-rekit");
                 head.set(DataComponents.CUSTOM_DATA,CustomData.of(data));helmet[0]=head.copy();
-                observed[0]=tick;registered[0]=unit;connected[0]=actor;identity[0]=actor.getUUID();life[0]=NullArmy.life(name);profile[0]=actual;
+                observed[0]=tick;registered[0]=unit;connected[0]=actor;identity[0]=actor.getUUID();life[0]=StagedBots.life(name);profile[0]=actual;
             }
             ctx.assertTrue(NullArmy.units().size()==beforeUnits[0]+1&&LeaderArmy.nul().members.size()==beforeMembers[0]+1,"the full login must add just one unit and one army member");
-            ctx.assertTrue(registered[0]==unit&&connected[0]==actor&&identity[0].equals(actor.getUUID())&&life[0].equals(NullArmy.life(name))&&profile[0]==actual,"later connected ticks must keep the exact body, native profile and life registration");
+            ctx.assertTrue(registered[0]==unit&&connected[0]==actor&&identity[0].equals(actor.getUUID())&&life[0].equals(StagedBots.life(name))&&profile[0]==actual,"later connected ticks must keep the exact body, native profile and life registration");
             ctx.assertTrue(ArmyFixtures.nullSkin(actual)&&ItemStack.matches(actor.getItemBySlot(EquipmentSlot.HEAD),helmet[0]),"later native ticks must preserve signed skin and kit sentinel without issuing a replacement kit");
             if(tick-observed[0]<8)return false;
             SoldierGameTests.log("AC-UNDERSCORE-SKIN-LOGIN real spawnPerson/connect passed: uuid=%s name=%s age=%d unitDelta=1 memberDelta=1 observedTicks=%d; client-render/download path not exercised",actor.getUUID(),name,actor.tickCount,tick-observed[0]);

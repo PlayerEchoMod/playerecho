@@ -27,36 +27,33 @@ class SeatPersonResolveTest {
 
     @AfterEach
     void restore() {
-        WorldState.root().remove(LeaderArmy.ERA_KEY);
+        WorldState.root().remove(LeaderArmy.PRESET_KEY);
         LeaderArmy.clearAll();
         GlobalRng.reset();
     }
 
-    @Test void onlyUnspecifiedTroopsFollowTheEra() {
-        var row = io.github.noncontextual.playerecho.unit.Position.troop("soldier", 1);
-        var spoke = FactionDefs.era("null", "spoke");
-        var jamato = FactionDefs.era("null", "jamato");
-        String ref = Positions.ref(row, spoke);
-        assertNotEquals(ref, Positions.ref(row, jamato));
-        assertEquals(ref, Positions.ref(row.choose(ref), jamato));
-        var explicit = Positions.overlay(row, ref, 2, java.util.Map.of("soldier", "preset:null:general"));
+    @Test void troopRowsNameTheirBotAndOverlaysReplaceIt() {
+        var row = io.github.noncontextual.playerecho.unit.Position.bot(TroopFixture.SOLDIER.bot, 1);
+        String ref = row.bot();
+        assertEquals(ref, row.choose(ref).bot());
+        var explicit = Positions.overlay(row, ref, 2, false, "preset:troop:null_general.spoke");
         assertEquals(2, explicit.count());
-        assertEquals(ref, Positions.ref(explicit, jamato));
-        assertEquals(0, Positions.overlay(row, null, null, java.util.Collections.singletonMap("soldier", null)).count());
-        for (String f : ContentRegistry.get().factionIds()) for (String era : EquipmentFixtures.eraIds(f)) {
-            var period = FactionDefs.era(f, era);
-            for (String key : period.roster().keySet()) assertNotNull(Players.bot(null, period.defaultBot(key)), f + "/" + era + "/" + key);
-        }
+        assertEquals(ref, explicit.bot(), "an explicit pick wins over the legacy replacement");
+        assertEquals("preset:troop:null_general.spoke", Positions.overlay(row, null, null, false, "preset:troop:null_general.spoke").bot());
+        assertEquals(0, Positions.overlay(row, null, null, true, null).count());
+        for (String f : ContentRegistry.get().factionIds()) for (String leader : io.github.noncontextual.playerecho.kits.FactionDefs.leaderIds(f))
+            for (String bot : io.github.noncontextual.playerecho.kits.FactionDefs.leader(f, leader).troops())
+                assertNotNull(Players.bot(null, bot), f + "/" + leader + "/" + bot);
     }
 
     @Test void commanderLettersUsedUpRefuse() {
-        assertNull(RosterFixtures.resolve(Players.player(null, "preset:null:commander"), Players.Entries.NONE, n -> true, FREE));
+        assertNull(RosterFixtures.resolve(Players.player(null, "preset:troop:null_commander.spoke"), Players.Entries.NONE, n -> true, FREE));
     }
 
     @Test void explicitBotKeepsStyleWhenGearChangesAndSkillsWhenStyleChanges() {
-        var a = EntryFixtures.preset("preset:person:_________", "TestBot", "null:soldier", null, 2);
-        var b = EntryFixtures.preset("preset:person:_________", "TestBot", "null:wraith", null, 2);
-        var c = EntryFixtures.preset("preset:person:_________", "TestBot", "null:wraith", "preset:null:soldier", 2);
+        var a = EntryFixtures.preset("preset:person:underscore.null", "TestBot", "troop:null_soldier.spoke", null, 2);
+        var b = EntryFixtures.preset("preset:person:underscore.null", "TestBot", "troop:null_wraith.spoke", null, 2);
+        var c = EntryFixtures.preset("preset:person:underscore.null", "TestBot", "troop:null_wraith.spoke", "preset:troop:null_soldier.spoke", 2);
         assertEquals(a.habits(), b.habits());
         assertEquals(a.prefs(), b.prefs());
         assertEquals(a.profile(), b.profile());
@@ -67,20 +64,18 @@ class SeatPersonResolveTest {
     }
     @Test void overridesAreScopedToSquadAndRowAndDoNotMutateTheTemplate() {
         var source = com.google.gson.JsonParser.parseString("""
-                {"factionOverrides":{"factions":{"null":{"remove":["soldier"]}},
+                {"factionOverrides":{"factions":{"null":{"remove":["preset:troop:null_general.spoke"]}},
                  "templates":{"test":{"squads":[{"positions":[
-                    {"id":"main","value":{"bot":"preset:null:soldier","count":2}},
-                    {"id":"stock","value":{"bot":"preset:null:commander","count":1}}]}]}}}}
+                    {"id":"main","value":{"bot":"preset:troop:null_soldier.jamato","count":2}},
+                    {"id":"stock","value":{"bot":"preset:troop:null_commander.spoke","count":1}}]}]}}}}
                 """).getAsJsonObject();
-        var role = Position.Treatment.troop("soldier");
-        var rows = java.util.List.of(new Position("main", new Position.Value(role, null, 4, false)),
-                new Position("stock", new Position.Value(role, null, 3, true)));
-        var era = FactionDefs.era("null", "spoke");
-        var result = Positions.effective(source, "test", 0, era, rows);
-        assertEquals(rows.getFirst().choose("preset:null:soldier").count(2), result.getFirst());
-        assertEquals(rows.getLast().choose("preset:null:commander").count(1), result.getLast());
-        assertTrue(Positions.effective(source, "test", 1, era, rows).isEmpty());
+        var rows = java.util.List.of(new Position("main", Position.bot(TroopFixture.SOLDIER.bot, 4).value()),
+                new Position("stock", Position.bot(TroopFixture.SOLDIER.bot, 3).field(0).value()),
+                new Position("gone", Position.bot(TroopFixture.GENERAL.bot, 1).value()));
+        var result = Positions.effective(source, "test", 0, rows);
+        assertEquals(java.util.List.of(rows.get(0).choose("preset:troop:null_soldier.jamato").count(2), rows.get(1).choose("preset:troop:null_commander.spoke").count(1)), result);
+        assertEquals(java.util.List.of(rows.get(0), rows.get(1)), Positions.effective(source, "test", 1, rows), "only the per-Bot remove applies to another squad");
         assertEquals(4, rows.getFirst().count());
-        assertNull(rows.getLast().value().bot());
+        assertEquals(TroopFixture.SOLDIER.bot, rows.get(1).bot());
     }
 }

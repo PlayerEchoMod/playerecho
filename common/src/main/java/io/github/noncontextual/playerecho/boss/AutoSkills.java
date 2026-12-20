@@ -1,51 +1,41 @@
 package io.github.noncontextual.playerecho.boss;
 
+import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.army.ArmyWeapons;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
-import io.github.noncontextual.playerecho.deploy.BossGatePresets;
-import io.github.noncontextual.playerecho.deploy.GateWave;
-import io.github.noncontextual.playerecho.deploy.StrikeSettings;
-import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
 import io.github.noncontextual.playerecho.weapons.WitherCannon;
 import io.github.noncontextual.playerecho.weapons.WitherCannonPattern;
 import io.github.noncontextual.playerecho.weapons.WolfCannon;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
-import io.github.noncontextual.playerecho.world.WorldState;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.core.GlobalRng;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
 /**
  * 自动放技能（docs/design/boss_jamatop_1116.md「技能」「自动化模式」「扩展点」，作者 11-15）：boss（以及以后召唤出来的角色）和开着自动化的玩家首领用同一套，
  * 只管生成、出兵、放技能，不动编队、姿态和移动命令。
- * 两层：能力（ABILITIES：id → 一段「条件成立就放」的代码：gate.reinforce、gate.raid、witherCannon、antiMaceGate）与配方（数据里的一行：用哪个能力、冷却、人数、距离）。
- * 新的物品能力（orbitalCannon、wolfCannon 已接能力，配方行未加）= 这里加一个能力 + 数据里加配方行，召唤角色和玩家自动化都能用。
- * 每 every tick 按配方表从上往下挑第一条成立、不在冷却的，放完整体歇 rest；watch 的配方（反重锤）每 2 tick 看一次（下落只有一秒上下），不受歇气限制。
- * 成本：每支开着的军队每 20 tick O(在线玩家 + 本军兵数)；watch 的只在目标在空中拿锤 / 滑翔时数兵。
+ * 两层：能力（ABILITIES：id → 一段「条件成立就放」的代码：witherCannon、orbitalCannon、wolfCannon）与配方（数据里的一行：用哪个能力、冷却、距离）。
+ * 出兵与开门不在这里：门技能（补兵、图腾弹出波、突袭、防空）由 deploy/GateSkills + GateSkillRunner 按 ontology §9 推进。
+ * 每 every tick 按配方表从上往下挑第一条成立、不在冷却的，放完整体歇 rest。
+ * 成本：每支开着的军队每 20 tick O(在线玩家 + 本军兵数)。
  * 真人首领不再由这里替整支军队放技能（special_role_autoskills_1210：改由特殊角色在场时自己放，见 UnderscoreCannon）；
  * LeaderArmy.automation 只剩 Bot 伪领袖的军队用；-Dplayerecho.automation=false：这条也不跑（boss 照旧）
  */
 public final class AutoSkills {
-    public static final String ANTI_MACE = "antiMaceGate", REINFORCE = "gate.reinforce", RAID = "gate.raid", SUPPRESS = "witherCannon", POP_WAVE = "gate.popWave",
-            ORBITAL = "orbitalCannon", WOLVES = "wolfCannon";
+    public static final String SUPPRESS = Abilities.WITHER_CANNON, ORBITAL = Abilities.ORBITAL_CANNON, WOLVES = Abilities.WOLF_CANNON;
 
     private AutoSkills() {}
 
@@ -61,16 +51,13 @@ public final class AutoSkills {
     public static final class Driver {
         final LeaderArmy army;
         final boolean boss;
-        java.util.function.Function<Map<String, Integer>, List<String>> reserve;
-        /** 门预设取哪位首领的（BossGatePresets 按模板 id） */
-        String presetId = "jamatop";
         /** faction_templates §统一自动化：重炮错开 */
         java.util.function.BooleanSupplier heavyBusy;
         /** 上一次放重炮（凋零炮）的 tick */
         public int lastHeavy = Integer.MIN_VALUE / 2;
         /** 仅本场 Boss 的点名；为空时按距离选。 */
         public UUID target;
-        /** 本次判定选中的目标（watch 的配方每 2 tick 看它） */
+        /** 本次判定选中的目标 */
         public UUID current;
         /** Boss 战的锁定组（作者 11-19「一组人」）：只在 pick 里加人，JamatoBoss.tick / targetGone 移人；本场不落盘 */
         public final java.util.Set<UUID> group = new java.util.LinkedHashSet<>();
@@ -83,15 +70,9 @@ public final class AutoSkills {
         public int cannonQuietUntil;
         /** gate_network_1210 §11.2：本场记仇表（真人玩家 → 到期 tick），阵亡不清、下线或到期清；不落盘 */
         public final Map<UUID, Integer> grudge = new java.util.HashMap<>();
-        /** 增援 / 突袭 / 图腾弹出波共用的出兵间隔（作者 11-15：珍珠一扔两条同时成立，3 秒 24 名）：这一 tick 之前不再开出兵门 */
-        int waveUntil;
-        Vec3 lastPos, velocity = Vec3.ZERO;
-        int lastAt;
         /** 测试读：各能力放过几次、最近一次放的是哪个 */
         public final Map<String, Integer> fired = new java.util.HashMap<>();
         String lastFired;
-        /** 正在试的配方行号（出兵批次开不出门时退回它的冷却；事件放的为 −1） */
-        int row = -1;
 
         Driver(LeaderArmy army, boolean boss) {
             this.army = army;
@@ -102,8 +83,6 @@ public final class AutoSkills {
             UUID id = player == null ? null : player.getUUID();
             if (java.util.Objects.equals(current, id)) return;
             current = id;
-            lastPos = null;
-            velocity = Vec3.ZERO;
             airborne = 0;
             unreachableSince = -1;
         }
@@ -121,11 +100,7 @@ public final class AutoSkills {
     static final Map<String, Ability> ABILITIES = new LinkedHashMap<>();
 
     static {
-        ABILITIES.put(REINFORCE, AutoSkills::reinforce);
-        ABILITIES.put(RAID, AutoSkills::raid);
         ABILITIES.put(SUPPRESS, AutoSkills::suppress);
-        ABILITIES.put(ANTI_MACE, AutoSkills::antiMace);
-        ABILITIES.put(POP_WAVE, AutoSkills::popWave);
         ABILITIES.put(ORBITAL, AutoSkills::orbital);
         ABILITIES.put(WOLVES, AutoSkills::wolves);
     }
@@ -142,6 +117,9 @@ public final class AutoSkills {
         if (!automationEnabled()) return;
         for (LeaderArmy a : LeaderArmy.all()) {
             ServerPlayer leader = a.leader == null ? null : server.getPlayerList().getPlayer(a.leader);
+            boolean human = leader != null && NullArmy.unitOf(leader) == null;
+            if (a.automation && human && leader.isAlive()) GateSkillRunner.human(server, a, leader);
+            else if (!a.automation) GateSkillRunner.humanOff(a);
             if (!drives(a.automation, BossSummons.isBossArmy(a.faction), leader != null && NullArmy.unitOf(leader) == null)) {
                 if (!AUTO.isEmpty()) AUTO.remove(a.faction);
                 BossSummons.stopPlayerAutomation(a.faction);
@@ -168,7 +146,6 @@ public final class AutoSkills {
     static void step(MinecraftServer server, Driver d, ServerPlayer leader, JamatoBoss.Data data) {
         int now = server.getTickCount();
         if (now % data.every() == 0) judge(server, d, leader, data, now);
-        if (now % 2 == 0) watch(server, d, leader, data, now);
     }
 
     // ---------------- 目标 ----------------
@@ -193,11 +170,11 @@ public final class AutoSkills {
     static boolean legalTarget(MinecraftServer server, Driver d, ServerPlayer leader, ServerPlayer q) {
         if (q == null || q == leader || !q.isAlive() || !Relations.targetablePlayer(q)) return false;
         if (d.army == null) return Relations.of(leader, q).hostile();
-        return d.army.legalPlayerTarget(server, q);
+        return d.army.primaryPick.legalPlayerTarget(server, q);
     }
 
     private static boolean primary(LeaderArmy army, UUID id) {
-        for (Set<UUID> s : army.primary.values()) if (s.contains(id)) return true;
+        for (Set<UUID> s : army.primaryPick.primary.values()) if (s.contains(id)) return true;
         return false;
     }
 
@@ -291,57 +268,17 @@ public final class AutoSkills {
         boolean unreachable = t.isFallFlying() || t.getY() - leader.getY() > data.desireDy() || d.airborne >= 40;
         d.unreachableSince = unreachable ? d.unreachableSince < 0 ? now : d.unreachableSince : -1;
         if (now < d.restUntil) return;
-        run(new Ctx(server, d, leader, t, data, now), false);
+        run(new Ctx(server, d, leader, t, data, now));
     }
 
-    /** 每 2 tick：目标的速度按两次位置差算（真人的速度服务端不知道，移动包只给位置），再试 watch 的配方 */
-    private static void watch(MinecraftServer server, Driver d, ServerPlayer leader, JamatoBoss.Data data, int now) {
-        // boss 也看 judge 选定的目标（currentTarget 对 boss 另查本场合法性）；11-18 起这里对 boss 恒为 null，反重锤门从不放（11-19 GameTest）
-        ServerPlayer t = currentTarget(server, d, leader);
-        if (t == null) {
-            d.lastPos = null;
-            return;
-        }
-        Vec3 pos = t.position();
-        d.velocity = d.lastPos == null || now <= d.lastAt ? Vec3.ZERO : pos.subtract(d.lastPos).scale(1.0 / (now - d.lastAt));
-        d.lastPos = pos;
-        d.lastAt = now;
-        run(new Ctx(server, d, leader, t, data, now), true);
-    }
-
-    private static ServerPlayer currentTarget(MinecraftServer server, Driver d, ServerPlayer leader) {
-        ServerPlayer t = d.current == null ? null : server.getPlayerList().getPlayer(d.current);
-        if (t == null || !t.isAlive() || !WorldScope.same(t, leader)) return null;
-        if (d.boss && !legalTarget(server, d, leader, t)) return null;
-        return t;
-    }
-
-    /**
-     * 按配方表从上往下放第一条（watch = 只看 watch 的行；带 event 的行只由事件放）；冷却按增幅缩短。
-     * 目标在 raidFirst 格外时突袭排到增援前面（作者 11-15：追玩家比在 boss 身边补人要紧）
-     */
-    private static void run(Ctx c, boolean watch) {
+    /** 按配方表从上往下放第一条；冷却按增幅缩短 */
+    private static void run(Ctx c) {
         List<JamatoBoss.Recipe> rows = c.data().recipes();
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < rows.size(); i++) order.add(i);
-        if (!watch && c.target().distanceToSqr(c.leader()) >= c.data().raidFirst() * c.data().raidFirst()) {
-            int raid = -1, reinforce = -1;
-            for (int i = 0; i < rows.size(); i++) {
-                if (raid < 0 && RAID.equals(rows.get(i).ability())) raid = i;
-                if (reinforce < 0 && REINFORCE.equals(rows.get(i).ability())) reinforce = i;
-            }
-            if (raid > reinforce && reinforce >= 0) {
-                order.remove(Integer.valueOf(raid));
-                order.add(order.indexOf(reinforce), raid);
-            }
-        }
-        for (int i : order) {
+        for (int i = 0; i < rows.size(); i++) {
             JamatoBoss.Recipe r = rows.get(i);
             LeaderArmy army = c.d().army;
-            if (!r.event().isEmpty() || r.watch() != watch || c.now() < c.d().ready.getOrDefault(i, 0)
-                    || army != null && !army.skillReady(r.ability(), c.now())) continue;
+            if (c.now() < c.d().ready.getOrDefault(i, 0) || army != null && !army.skillReady(r.ability(), c.now())) continue;
             Ability a = ABILITIES.get(r.ability());
-            c.d().row = i;
             if (a == null || !a.fire(c, r)) continue;
             int ready = c.now() + (int) Math.round(r.required("cooldown") * c.data().cooldownFactor(c.d().enemies));
             c.d().ready.put(i, ready);
@@ -358,68 +295,7 @@ public final class AutoSkills {
         ModLog.LOG.info("[auto] {} {} → {}", c.d().army.faction, r.ability(), c.target().getName().getString());
     }
 
-    /**
-     * 事件触发的配方（event = pop：boss 的普通图腾弹掉一枚，JamatoBoss）：这一次放 event 相同的每一行，不看冷却与歇气（一次事件放一次）。
-     * 目标同判定：首要目标，没有就最近的敌方真人；都没有就不放
-     */
-    static void event(MinecraftServer server, Driver d, ServerPlayer leader, String event) {
-        JamatoBoss.Data data = JamatoBoss.data();
-        ServerPlayer t = d.boss ? null : currentTarget(server, d, leader);
-        if (t == null) {
-            t = pick(server, d, leader, enemies(server, d.army, leader, data.targetRadius()));
-            d.track(t);
-        }
-        if (t == null) return;
-        Ctx c = new Ctx(server, d, leader, t, data, server.getTickCount());
-        c.d().row = -1;
-        for (JamatoBoss.Recipe r : data.recipes()) {
-            if (!event.equals(r.event())) continue;
-            Ability a = ABILITIES.get(r.ability());
-            if (a != null && a.fire(c, r)) fired(c, r);
-        }
-    }
-
     // ---------------- 能力 ----------------
-
-    private static boolean gates(Ctx c) {
-        return c.d().army.era().has(FactionDefs.Feature.NETHER_GATE);
-    }
-
-    /**
-     * gate.reinforce：首领身边 radius 格内自己的兵 < below → 首领身后 arc 格为中心，用现成的开门（同玩家手动开门的找位）开 gates 座，把身边补到 top 名
-     *（先出待命的，只生成差的），一波全出（作者 11-15「出场之后气场就掉了」）
-     */
-    private static boolean reinforce(Ctx c, JamatoBoss.Recipe r) {
-        ServerPlayer l = c.leader();
-        int have = near(c.server(), c.d().army, l, r.required("radius"));
-        if (!gates(c) || have >= r.required("below")) return false;
-        // 一次至多补 max 名（作者 11-15：一波只拿配方的人数，不把待命的全带走）
-        int want = Math.min((int) r.required("max"), Math.max(0, scaled(r.required("top"), c.d()) - have));
-        if (want == 0) return false;
-        return wave(c, List.of(ahead(l, -r.required("arc"))), List.of(Math.max(1, (int) r.required("gates"))), want, r);
-    }
-
-    /** gate.raid：目标在 min–max 格外（sight &gt; 0 时还要看得见，UNIFY1211）→ 以他为中心用现成的开门开 gates 座（门围着他，追踪他此刻的位置），一波全出，随机顺序关 */
-    private static boolean raid(Ctx c, JamatoBoss.Recipe r) {
-        ServerPlayer t = c.target();
-        double dist = Math.sqrt(t.distanceToSqr(c.leader()));
-        if (!gates(c) || dist < r.required("min") || dist > r.required("max")
-                || r.required("sight") > 0 && !io.github.noncontextual.playerecho.brain.perception.LosCache.clearRay(c.leader(), t)) return false;
-        // UNIFY1211 §2
-        int g = Math.max(1, (int) r.required("gates"));
-        return wave(c, List.of(ahead(c.leader(), -r.required("arc")), t.blockPosition()), List.of(g, g), scaled(r.required("total"), c.d()), r);
-    }
-
-    /** gate.popWave（event = pop）：目标周围 minRadius–maxRadius 格随机取 batches 个中心，每个中心用现成的开门开一份（共 gates 座），先出待命的、只生成差的，一波全出 */
-    private static boolean popWave(Ctx c, JamatoBoss.Recipe r) {
-        if (!gates(c)) return false;
-        BlockPos t = c.target().blockPosition();
-        int k = Math.max(1, (int) r.required("batches"));
-        List<int[]> offs = centres(k, r.required("minRadius"), r.required("maxRadius"), r.required("spacing"));
-        List<BlockPos> at = new ArrayList<>();
-        for (int[] o : offs) at.add(t.offset(o[0], 0, o[1]));
-        return wave(c, at, even((int) r.required("gates"), at.size()), scaled(r.required("total"), c.d()), r);
-    }
 
     /** n 个中心随机散在 lo–hi 格的环里、互相至少 gap 格（全局随机源：测试按种子复现）；放不下的少给 */
     static List<int[]> centres(int n, double lo, double hi, double gap) {
@@ -443,85 +319,6 @@ public final class AutoSkills {
         return out;
     }
 
-    static Map<String, Integer> requests(JamatoBoss.Recipe recipe, int total) {
-        var rows = new LinkedHashMap<String, Integer>();
-        if (recipe.o().get("positions") instanceof com.google.gson.JsonObject positions) {
-            for (var entry : positions.entrySet()) {
-                int n = Math.min(total, entry.getValue().getAsInt());
-                if (n > 0) rows.put(entry.getKey(), n);
-                total -= n;
-            }
-        }
-        return rows;
-    }
-
-    private static List<String> reserves(Ctx c, JamatoBoss.Recipe recipe, int total) {
-        return c.d().reserve == null ? List.of() : c.d().reserve.apply(requests(recipe, total));
-    }
-
-    /**
-     * 一波（增援 / 突袭 / 图腾弹出波）：每个中心一批，用现成的开门（StrikeJob 的布局与找位，同玩家手动开门；贴地，作者 11-15「用已经有的开门代码」），
-     * 每批自己生成自己那一份（先扣待命的），单波全出（deploy 写 pairs 回到成对），出完按随机顺序隔 1–closeInterval tick 关。
-     * 一座门都没开出来的批次由 refund 改在首领身边开后备门。有一批开了门就算放了
-     */
-    static boolean wave(Ctx c, List<BlockPos> centres, List<Integer> gates, int total, JamatoBoss.Recipe r) {
-        // 图腾弹出波是事件（一枚一次），不看共用间隔，但照样让增援 / 突袭从它起再等 15 秒
-        if (r.event().isEmpty() && c.now() < c.d().waveUntil) return false;
-        List<String> selected = reserves(c, r, total);
-        if (selected.isEmpty()) return false;
-        List<StrikeSettings> settings = new ArrayList<>();
-        BossGatePresets.Preset preset = null;
-        if (c.d().boss) {
-            String ab = r.ability();
-            double dist = Math.sqrt(c.target().distanceToSqr(c.leader()));
-            boolean elevated = c.target().isFallFlying() || (c.target().getY() - c.leader().getY() >= 5);
-            if (REINFORCE.equals(ab)) preset = BossGatePresets.pickReinforce(c.d().presetId, dist, c.d().enemies);
-            else if (RAID.equals(ab)) preset = BossGatePresets.pickRaid(c.d().presetId, elevated, c.d().enemies);
-            else if (POP_WAVE.equals(ab)) preset = BossGatePresets.of(c.d().presetId, BossGatePresets.Kind.DOUBLE_SIEGE);
-        }
-        for (int i = 0; i < centres.size(); i++) {
-            // faction_templates §统一自动化 3：真人首领用自己出兵设置里的门（手动参数）
-            boolean human = !c.d().boss && io.github.noncontextual.playerecho.army.NullArmy.unitOf(c.leader()) == null;
-            StrikeSettings s = preset != null
-                    ? preset.toSettings(gates.get(i), null)
-                    : human ? StrikeSettings.copy(io.github.noncontextual.playerecho.deploy.NullStrike.settings(c.leader()))
-                    : GateWave.batchSettings(StrikeSettings.Placement.SURFACE, gates.get(i));
-            s.interval = Math.max(1, (int) r.required("interval"));
-            s.deploy = r.o() != null && r.o().get("deploy") instanceof com.google.gson.JsonPrimitive p && "pairs".equals(p.getAsString())
-                    ? StrikeSettings.Deploy.PAIRS : StrikeSettings.Deploy.SURGE;
-            if (preset == null) s.closeOrder = StrikeSettings.CloseOrder.RANDOM;
-            if (RAID.equals(r.ability())) s.density = StrikeSettings.Density.SPARSE; // UNIFY1211 §2
-            s.closeInterval = Math.max(1, (int) r.required("closeInterval"));
-            settings.add(s);
-        }
-        // 只用已经在待命平台上的兵（作者 11-15：打起来以后不生成）：这一波一名都调不到就不开门、不算放（不进冷却）
-        // 整波一起：门全开完才出，每批只出自己那一份，出完等 2 秒再关；一座门都没开出来时后备门在 GateWave 里（作者 11-15）
-        boolean relay = RAID.equals(r.ability());
-        GateWave w = GateWave.open(c.server(), c.d().army, c.leader(), centres, settings, selected,
-                (int) r.required("jitter"), r.ability(), 20, relay ? 1 : Integer.MAX_VALUE);
-        if (w == null) return false;
-        if (relay) {
-            int until = c.now() + (int) Math.round(r.required("cooldown") * c.data().cooldownFactor(c.d().enemies));
-            for (BotUnit u : NullArmy.units().values())
-                if (!u.standalone() && LeaderArmy.ofUnit(u) == c.d().army) u.favor.set(c.target().getUUID(), r.required("favor"), until);
-        }
-        retryOnNothing(c, w);
-        c.d().waveUntil = c.now() + c.data().waveGap();
-        return true;
-    }
-
-    /** 这一波一座门都没开出来：冷却退回成 5 秒后再试，共用间隔与歇气清掉（作者 11-15：开不出来不能干等一整个冷却，也不能每 tick 试） */
-    private static void retryOnNothing(Ctx c, GateWave w) {
-        Driver d = c.d();
-        int row = d.row;
-        w.nothing = () -> {
-            int now = WorldState.server() == null ? c.now() : WorldState.server().getTickCount();
-            if (row >= 0) d.ready.put(row, now + 100);
-            d.waveUntil = 0;
-            d.restUntil = 0;
-        };
-    }
-
     /**
      * witherCannon（作者 11-15「凋零轨道炮怎么乱炸？」）：少放、有意放——出场后 quiet tick 内不放；目标连续够不着（在滑翔、高出 dy 格以上、在空中够久）
      * 满 unreachable tick 才放；小图样打他脚下（pattern / count），冷却见配方。方块破坏 / 掉落按开发者面板的全局开关（不在这里定）
@@ -532,7 +329,7 @@ public final class AutoSkills {
         if (WitherCannon.salvoActive(c.leader().getUUID())) return false;
         if (c.now() < c.d().quietUntil || cannonQuiet(c.d(), c.now())) return false;
         String faction = c.d().army.faction;
-        if (!c.d().army.allowsSkill(SUPPRESS)) return false;
+        if (!c.d().army.token().allows(SUPPRESS)) return false;
         if (WitherCannon.factionCooling(faction, c.now())) return false;
         int sharedCd = (int) r.required("cooldown");
         boolean tactical = r.o() != null && r.o().get("tactical") instanceof com.google.gson.JsonPrimitive tp && tp.getAsBoolean();
@@ -584,7 +381,7 @@ public final class AutoSkills {
     /** orbitalCannon（design/orbital_wolf_cannon_1124.md §4）：目标脚下方块呼叫轨道炮，mode = stab | nuke */
     private static boolean orbital(Ctx c, JamatoBoss.Recipe r) {
         ServerPlayer t = c.target();
-        if (!c.d().army.allowsSkill(ORBITAL) || !WorldScope.same(t, c.leader())) return false;
+        if (!c.d().army.token().allows(ORBITAL) || !WorldScope.same(t, c.leader())) return false;
         String fixed = r.o() != null && r.o().get("mode") instanceof com.google.gson.JsonPrimitive p ? p.getAsString() : null;
         String mode = orbitalMode(c.leader().level().getServer(), c.leader(), t, m -> fixed == null || fixed.equals(m));
         if (mode == null) return false;
@@ -651,77 +448,14 @@ public final class AutoSkills {
     /** wolfCannon（同上 §4）：目标脚下方块投放 count 只狼 */
     private static boolean wolves(Ctx c, JamatoBoss.Recipe r) {
         ServerPlayer t = c.target();
-        if (!c.d().army.allowsSkill(WOLVES) || !WorldScope.same(t, c.leader())) return false;
+        if (!c.d().army.token().allows(WOLVES) || !WorldScope.same(t, c.leader())) return false;
         return ArmyWeapons.launchWolves(c.leader().level(), c.leader(), t.blockPosition().below(), (int) r.num("count", WolfCannon.DEFAULT_COUNT)) > 0;
-    }
-
-    /** antiMaceGate（watch）：目标在空中、拿锤或滑翔、没有缓降，推算的落点在首领或某名兵 landing 格内、高出 height 格 → 在落点上方 above 格开一座浮空门出指挥官 */
-    private static boolean antiMace(Ctx c, JamatoBoss.Recipe r) {
-        ServerPlayer t = c.target(), leader = c.leader();
-        if (!gates(c) || !WorldScope.same(t, leader)) return false;
-        if (t.onGround() || t.isInWater() || t.hasEffect(MobEffects.SLOW_FALLING) || !(ItemCaps.mace(t.getMainHandItem()) || t.isFallFlying())) return false;
-        double height = r.required("height"), landing = r.required("landing");
-        Vec3 v = c.d().velocity;
-        List<ServerPlayer> victims = new ArrayList<>();
-        victims.add(leader);
-        for (BotUnit u : NullArmy.units().values()) {
-            if (u.standalone() || LeaderArmy.ofUnit(u) != c.d().army) continue;
-            ServerPlayer p = c.server().getPlayerList().getPlayer(u.id);
-            if (p != null && p != leader && p.isAlive() && WorldScope.same(p, t) && !u.command.held()) victims.add(p);
-        }
-        for (ServerPlayer victim : victims) {
-            double h = t.getY() - victim.getY();
-            if (h < height) continue;
-            double ticks = fallTicks(-v.y, h), lx = t.getX() + v.x * ticks, lz = t.getZ() + v.z * ticks;
-            double dx = lx - victim.getX(), dz = lz - victim.getZ();
-            if (dx * dx + dz * dz > landing * landing) continue;
-            BlockPos at = BlockPos.containing(lx, victim.getY() + r.required("above"), lz);
-            // 一座浮空门走 GateWave：调一名待命的指挥官，不生成；指挥官用完照开空门（replay_fix_1121 B2）
-            StrikeSettings antiS = c.d().boss
-                    ? BossGatePresets.of("jamatop", BossGatePresets.Kind.SKY_INTERCEPT).toSettings(1, StrikeSettings.Placement.AIR)
-                    : GateWave.batchSettings(StrikeSettings.Placement.AIR, 1);
-            var selected = reserves(c, r, scaled(r.required("total"), c.d()));
-            GateWave w = GateWave.open(c.server(), c.d().army, leader, List.of(at), List.of(antiS),
-                    selected, 0, r.ability(), 20, Integer.MAX_VALUE);
-            if (w == null) ModLog.LOG.info("[auto] {} 反重锤开不了门", c.d().army.faction);
-            else {
-                w.unbounded();
-                    }
-            return w != null;
-        }
-        return false;
-    }
-
-    /** 从 h 格高、向下速度 down（格/tick）落到底要几 tick（重力 0.08，不计阻力） */
-    static double fallTicks(double down, double h) {
-        return (down + Math.sqrt(Math.max(0, down * down + 0.16 * h))) / 0.08;
-    }
-
-    /** 首领身边 radius 格内本军在场、不在待命的兵数 */
-    static int near(MinecraftServer server, LeaderArmy army, ServerPlayer leader, double radius) {
-        int n = 0;
-        for (BotUnit u : NullArmy.units().values()) {
-            if (u.standalone() || LeaderArmy.ofUnit(u) != army || u.command.held()) continue;
-            ServerPlayer p = server.getPlayerList().getPlayer(u.id);
-            if (p != null && p != leader && p.isAlive() && WorldScope.same(p, leader) && p.distanceToSqr(leader) <= radius * radius) n++;
-        }
-        return n;
-    }
-
-    /** 首领面前 front 格（水平朝向） */
-    static BlockPos ahead(ServerPlayer p, double front) {
-        double yaw = Math.toRadians(p.getYRot());
-        return BlockPos.containing(p.getX() - Math.sin(yaw) * front, p.getY(), p.getZ() + Math.cos(yaw) * front);
-    }
-
-    private static int scaled(double n, Driver d) {
-        return n <= 0 ? 0 : (int) Math.max(1, Math.round(n * JamatoBoss.data().countFactor(d.enemies)));
     }
 
     /** 本军四个池的编队号（出兵只出池里待命的：首领自己编好的队不动） */
     static Set<Integer> pools(LeaderArmy army) {
         Set<Integer> out = new java.util.TreeSet<>();
-        for (UnitRank k : NullArmy.Rank.roster(army.faction)) out.add(Squad.pool(k));
+        for (String family : Squad.families(army.faction)) out.add(Squad.troopPool(army.faction, Squad.familyBot(family)));
         return out;
     }
 }

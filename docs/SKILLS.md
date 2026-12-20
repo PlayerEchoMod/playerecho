@@ -480,7 +480,7 @@ END_SERVER_TICK  BrainSystem.tick
 
 ### 3.8.3 听觉 `Hearing`（`brain/core`，纯 Java）与 `SoundTape`（`brain/perception`）
 
-- **11-12 起默认关**（作者「听觉全部关掉先」，`听觉停用记录`）：`defaults.json` 顶层 `hearing.enabled` = false，兵不听、`SoundTape` 不记，下面各条只在开着时成立。打开：`hearing.enabled` 改 true（`/playerecho reload` 后生效），或 JVM `-Dplayerecho.hearing=true`（GameTest 整轮 `-Phearing=true`；单个用例设 `HearingSwitch.override`）。小队喊话、首领命令不是听觉（`CallOut` / 命令通道），关着照旧。
+- **12-16 起默认开**（作者「听觉默认打开，确保性能没问题」，取代 11-12 的「听觉全部关掉先」；`听觉停用记录` §8）：`defaults.json` 顶层 `hearing.enabled` = true。关掉：`hearing.enabled` 改 false（`/playerecho reload` 后生效），或 JVM `-Dplayerecho.hearing=false`（GameTest 整轮 `-Phearing=false`；单个用例设 `HearingSwitch.override`），关着时兵不听、`SoundTape` 不记，下面各条不成立。小队喊话、首领命令不是听觉（`CallOut` / 命令通道），关着照旧。
 - 每兵的听觉状态在 `brain/core/Ear`（排队、已送达、本 tick 送达），宿主 `BotUnit.listenSounds` 只取录像带与查敌我。
 - 来源：服务端发给客户端的声音。`ServerWorldMixin` 在 `ServerWorld.playSound`（玩家脚步、受伤、攻击音效、吃东西、放方块、盾挡、图腾、风弹……原版服务端发的声音都走这里）、`playSoundFromEntity`、`syncWorldEvent(2001)`（方块破坏的声音由客户端按世界事件播放）入口记一条：位置、音量、传播距离（原版 `SoundEvent.getDistanceToTravel`：固定距离或 16 × max(1, 音量)）、发出者。发出者：声音带的来源实体是活体就是它；没有来源时取声音位置 1 格内最近的活体（生物脚步、挨打声）；找不到不记（环境声）。潜行的玩家原版不出脚步声（`bypassesSteppingEffects`），自然听不到。只在有兵且听觉开着时记（`SoundTape.listening`），留 8 tick。
 - 听不听得到：原版线性衰减，响度 g = min(1, 音量) × (1 − 距离 / 传播距离)；g < `hearing.minGain`（0.02）听不到，否则注意到的概率 = min(1, g / `hearing.sureGain`（0.1））。玩家脚步音量约 0.15：3 格内一定注意到，8 格约 0.75，12 格约 0.37，约 14 格以外听不到；挨打 / 攻击音效（音量 1）约 15 格。
@@ -819,11 +819,11 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 | 没做（design §9） | 防锤自网（两格罩自己：外面的近战含锤打不到）、路线网、贴墙头网、自网吃东西、挖开对手头格的网、抽水反制 |
 | kit | 标准 NULL kit 都没有网（`tier:uhc` 快捷栏 8 有 8 张）；给哪些 kit 加网是作者的决定（design §13） |
 
-#### WebEscape（被网困住三选一，0.8.6；0.10.1 重开扔珍珠，design/web_play.md §2）
+#### WebEscape（被网困住选出法，0.8.6；0.10.1 重开扔珍珠，design/web_play.md §2；选法 §1.7 效用）
 
 | 项 | 内容 |
 |---|---|
-| 选择 | 每次被困评估一次，某个做法失败后在剩下的里重评：CUT（剑 / 剪刀，这一格没在砍网失败记忆里）、WATER（水桶、水不蒸发、本列最上面那张网上一格是空气）、PEARL（珍珠、不在冷却、`PearlPlan.webEscape` 给得出网外可站落点）。权重 = 每兵 `webEscape.cut / water / pearl`（中心 0.6 / 0.25 / 0.15）× 情境（追击中 PEARL × 2；挨打中 CUT、WATER × 0.5，PEARL × 2）；有剪刀一律剪。珍珠在冷却不是候选，直接落到别的做法（VexBot 在这里空转） |
+| 选择 | 候选只看物理前提：CUT（剑 / 剪刀，砍一张不超过 `maxBreakTicks`，网格不在挖掘失败记忆里）、WATER（水桶、水不蒸发、有倒水格，不在放置失败记忆里）、PEARL（珍珠、传送不致死、`PearlPlan.webOuts` 给得出网外可站落点）、CHORUS（紫颂果，背包主区的也取）。每个算效用 U = p ×（V + D ×（H − T）+ L_stay − L）− C（成功率、耗时、资源代价、每 tick 危险、爆发损失与珍珠自伤，design/web_play.md §1.7），做了也会死的不做；珍珠每个扔法各算一次取最高，扔出去的就是评分最高的那个、出手前再核弹道。「交给寻路走出去」始终是候选，初选与过程中重算走同一个比较，开始 / 换做法的门槛随这次已开始次数升高；U 相近时按每兵 `webEscape.cut / water / pearl`（中心 0.6 / 0.25 / 0.15）抽。珍珠冷却记进耗时；失败过的做法成功率打折、随时间回升；走回上一颗珍珠出来的那片网时珍珠不算「脱网」的价值 |
 | CUT | `Navigator.webCut`（头格先；单张网 max(20, 2 × 预计 + 10) tick 砍不完放下、记失败换法；砍一张预计超过 `maxBreakTicks` 60 的——如挖掘疲劳下——当场换法）；编队「挖掘」关着时不砍 |
 | WATER | 选水桶转头到倒水点 → 准星会把水放进倒水格才右键 → 等网冲掉（每兵 `webEscape.patience`）→ 换空桶对准水源收水；下界不倒 |
 | PEARL | 落点半径 5、高差 ±2、可站、不是网 / 岩浆、背离墙加分；扔出后人跳出原地且不在网里 = 成功；落点还是网、25 tick 没到、扔不出去都写失败；**自己那颗珍珠在飞过、没了而人没动（`ownPearls` 归零 2 tick）当场判失败换法**。0.8.6 关它的那次失败是 GameTest 收尾清掉了全服的珍珠（design §2），不是网 |
@@ -1763,7 +1763,7 @@ B1a 起图腾没有自己的档：换手的反应读本兵 `reaction` 档的 r_j
 
 ### 7.3 全局难度预设
 
-`Difficulty.Preset` 从难度 1 到 5 依次是 `recruit`、`veteran`、`elite`、`ace`、`perfect`。默认 `veteran` 保留档案本身的底子分布。`recruit`、`elite` 和 `ace`按权重改变底子档分布，个人偏科和技巧上限照常生效。`perfect` 由 `TierChain` 对每项基本功取允许的最高档。
+`Difficulty.Preset` 由弱到强依次是 `recruit`、`veteran`、`elite`、`ace`、`perfect`、`hacker`。默认 `veteran` 保留档案本身的底子分布。`recruit`、`elite` 和 `ace`按权重改变底子档分布，个人偏科和技巧上限照常生效。`perfect` 由 `TierChain` 对每项基本功取允许的最高档。`hacker`（黑客）让新生成的 Bot 全是 T0（测试中），固定等级的熟练度也算。
 
 ---
 

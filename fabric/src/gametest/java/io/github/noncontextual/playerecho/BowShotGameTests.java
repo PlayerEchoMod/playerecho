@@ -1,10 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,7 +28,7 @@ public class BowShotGameTests {
         reset(ctx, 11302);
         arena(ctx, 7);
         Vec3 origin = ctx.absoluteVec(new Vec3(20.5, 1, 40.5));
-        spawn(ctx, new Vec3(20.5, 1, 40.5), -90, NullArmy.Rank.WRAITH, null);
+        spawn(ctx, new Vec3(20.5, 1, 40.5), -90, TroopFixture.WRAITH, null);
         var target = dummy(ctx, new Vec3(35.5, 1, 40.5));
         Vec3 targetPosition = target.position();
         ctx.failIfEver(new Runnable() {
@@ -87,7 +89,7 @@ public class BowShotGameTests {
         arena(ctx, 8);
         String name = "GtBowFriend";
         Vec3 origin = ctx.absoluteVec(new Vec3(20.5, 1, 40.5));
-        spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         CritFixGameTests.spawn(ctx, name, new Vec3(28.5, 1, 40.5), 90);
         Husk target = dummy(ctx, new Vec3(35.5, 1, 40.5));
         ServerPlayer[] shooter = {null};
@@ -189,7 +191,7 @@ public class BowShotGameTests {
         arena(ctx, 8);
         String[] names = {"GtFfA", "GtFfB", "GtFfC"};
         Vec3 origin = ctx.absoluteVec(new Vec3(20.5, 1, 40.5)), at = ctx.absoluteVec(new Vec3(32.5, 1, 40.5));
-        spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         for (int i = 0; i < names.length; i++) CritFixGameTests.spawn(ctx, names[i], new Vec3(33.5 + i, 1, 40.5), 90);
         Husk target = dummy(ctx, new Vec3(32.5, 1, 40.5));
         int savedBudget = io.github.noncontextual.playerecho.brain.perception.LosCache.budget;
@@ -296,7 +298,7 @@ public class BowShotGameTests {
     private static void drawUnderPressure(GameTestHelper ctx, int tier) {
         reset(ctx, 8621);
         arena(ctx, 8);
-        spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         Vec3 start = ctx.absoluteVec(new Vec3(37.5, 1, 40.5));
         Husk target = dummy(ctx, new Vec3(37.5, 1, 40.5));
         ctx.failIfEver(new Runnable() {
@@ -358,7 +360,7 @@ public class BowShotGameTests {
         for (int x = 16; x <= 20; x++) for (int z = 36; z <= 44; z++)
             ctx.setBlock(new net.minecraft.core.BlockPos(x, 19, z), net.minecraft.world.level.block.Blocks.STONE);
         ctx.setBlock(targetFloor, net.minecraft.world.level.block.Blocks.STONE);
-        spawn(ctx, new Vec3(20.5, 20, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(20.5, 20, 40.5), -90f, TroopFixture.SOLDIER, null);
         Husk target = dummy(ctx, new Vec3(36.5, 20, 40.5));
         target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
         double floor = ctx.absoluteVec(new Vec3(36.5, 1, 40.5)).y;
@@ -444,7 +446,7 @@ public class BowShotGameTests {
         ctx.failIfEver(() -> {
             if (start[0] == -2) return;
             if (!spawned[0]) {
-                spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+                spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
                 spawned[0] = true;
                 return;
             }
@@ -478,7 +480,7 @@ public class BowShotGameTests {
             }
             h.setHealth(1024f);
             BotUnit u = NullArmy.unitOf(p);
-            var bow = u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null ? null : BrainProbe.of(u).legacy("shadow.bow",io.github.noncontextual.playerecho.brain.skill.ranged.BowShot.class);
+            var bow = u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null ? null : BrainProbe.of(u).legacy("shadow.bow",io.github.noncontextual.playerecho.brain.skill.ranged.BowShot.class);
             if (hits[0] >= 1) {
                 log("AC-BOW-1: arrow hit at age %d (shots %d, cancels %d, fails %d, nearest %.1f)", age,
                         bow == null ? -1 : bow.shots(), bow == null ? -1 : bow.cancels(), bow == null ? -1 : bow.fails(), nearest[0]);

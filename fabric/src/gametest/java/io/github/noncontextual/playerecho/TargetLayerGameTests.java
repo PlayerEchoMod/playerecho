@@ -58,7 +58,7 @@ public class TargetLayerGameTests {
             Vec3 a = anchor[0];
             switch (stage[0]) {
                 case 0 -> {
-                    LeaderOrderGameTests.say(lead, "playerecho army order hold ~ ~ ~");
+                    LeaderOrderGameTests.say(lead, "playerecho army order area ~ ~ ~");
                     mark[0] = t;
                     stage[0] = 1;
                 }
@@ -108,7 +108,7 @@ public class TargetLayerGameTests {
                     long k = t - mark[0];
                     place(husk[0], a.add(0, 0, (k / 4) % 2 == 0 ? outer[0] + 1 : outer[0] - 0.7));
                     // v3_contracts §7 牵引区：出外线放掉后按出界开归队、只自卫；贴身时还手的那一下不是重新获取（不算 hasTarget，需要不转打）
-                    if (u.target == husk[0] && !u.combatDefendOnly()) reacquired[0]++;
+                    if (u.target == husk[0] && !u.combatScope.combatDefendOnly()) reacquired[0]++;
                     if (u.returns.defending())
                         ctx.assertTrue(BrainProbe.of(u).need() != io.github.noncontextual.playerecho.brain.core.Need.FIGHT, "AC-M2-5: need became FIGHT during the defend-only return");
                     ctx.assertTrue(reacquired[0] == 0, "AC-M2-5: re-acquired in the band after leaving (boundary flicker)");

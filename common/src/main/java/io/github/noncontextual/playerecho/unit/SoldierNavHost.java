@@ -20,7 +20,7 @@ public final class SoldierNavHost {
         @Override public boolean placeAllowed(ServerPlayer p) { return McBlockGrid.placeAllowed.test(p); }
         @Override public boolean protectsBlock(ServerLevel world, BlockPos pos) { return BotUnit.gateBlock.test(world, pos); }
         @Override public boolean inFlight(ServerPlayer p) { return SoldierNavHost.inFlight(p); }
-        @Override public boolean enemyOf(ServerPlayer p, Entity other) { return BotUnit.enemyOf(p, other); }
+        @Override public boolean enemyOf(ServerPlayer p, Entity other) { return CalloutAnswer.enemyOf(p, other); }
 
         @Override public Navigator navigatorOf(ServerPlayer p) {
             BotUnit unit = BotUnit.directory.player(p);

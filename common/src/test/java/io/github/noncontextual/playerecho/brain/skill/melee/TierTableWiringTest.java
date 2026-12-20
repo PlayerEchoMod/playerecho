@@ -91,7 +91,7 @@ class TierTableWiringTest {
     void hostsMountThroughTechniqueMounts() throws Exception {
         Path src = Path.of("common/src/main/java/io/github/noncontextual/playerecho/unit");
         // 一套大脑 S5：只有士兵宿主一处挂（锤战包不挂这五个技巧，地面近战组是宿主那一份）
-        String ls = Files.readString(src.resolve("SoldierHost.java")), pack = Files.readString(src.resolve("MacePack.java"));
+        String ls = Files.readString(src.resolve("SkillWiring.java")), pack = Files.readString(src.resolve("MacePack.java"));
         assertTrue(ls.contains("TechniqueMounts.of(reg,"), "host mounts the five techniques through TechniqueMounts");
         for (String s : new String[]{ls, pack})
             for (String id : TechniqueMounts.SKILLS)

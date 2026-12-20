@@ -1,7 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -384,8 +386,8 @@ public class StanceV3PostureGameTests {
                     var at = ctx.absoluteVec(new Vec3(30.5, 1, 30.5));
                     leader.teleportTo(ctx.getLevel(), at.x, at.y, at.z, Set.of(), 0, 0, false);
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(24.5, 1, 25.5)), 0,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn an army commander with the built-in kit");
-                    names.add(NullArmy.lastSpawned);
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "spawn an army commander with the built-in kit");
+                    names.add(BotSpawning.lastSpawned);
                     phase[0] = 1;
                     return false;
                 }

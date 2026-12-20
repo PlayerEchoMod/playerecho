@@ -12,7 +12,6 @@ import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.skill.Continuation;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -61,21 +60,6 @@ public abstract class CommandSkill implements Skill {
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return ANY;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         return new SkillRun(this, Purpose.TRAVEL, Band.COMMAND, c.regOrder, c.snap.tick, null);
     }
@@ -91,11 +75,6 @@ public abstract class CommandSkill implements Skill {
         // 命令已不归本技能（到站转闲置、换了模式）：续做 / 承诺不再替旧命令走路（S0 旧命令段按当 tick 的命令走，当场换分支；AC-HOME-3）
         if (!ready(c)) return Status.FAILURE;
         return body(r, c, out);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 本技能这一 tick 的事（公共部分已做）；FAILURE = 这一 tick 没活 */

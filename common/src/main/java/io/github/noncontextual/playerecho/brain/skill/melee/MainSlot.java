@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Prof;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Selector;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -23,7 +22,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Predicate;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 
@@ -42,7 +40,6 @@ import io.github.noncontextual.playerecho.brain.core.Purpose;
 public final class MainSlot implements Skill {
     public record Candidate(String key, Skill skill, ProfParams prof) {}
 
-    private static final Range NONE = new Range(0, 0);
     /** SkillRun 参数：执行时被丢弃后已重试过一次 */
     private static final String RETRIED = "mainSlot.retried";
 
@@ -98,38 +95,13 @@ public final class MainSlot implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         throw new UnsupportedOperationException("MainSlot is mounted, not started");
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 招式物品（hotbar_v2 §2）：运行中的候选报的那件（斧破盾的斧在背包时由 Brain 统一前奏取上来）；没在跑为 null */

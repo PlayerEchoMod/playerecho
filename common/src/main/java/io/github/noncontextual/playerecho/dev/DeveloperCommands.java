@@ -1,11 +1,11 @@
 package io.github.noncontextual.playerecho.dev;
 
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.unit.CombatTally;
 import io.github.noncontextual.playerecho.brain.core.Dbg;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.army.LeaderCommands;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -45,8 +45,8 @@ public final class DeveloperCommands {
                 .then(literal("brain").executes(DeveloperCommands::brain)
                         .then(literal("reset").executes(DeveloperCommands::brainReset))
                         .then(toggle("lod", () -> BrainSystem.lod, v -> BrainSystem.lod = v, "[brain] lod ")))
-                .then(toggle("seenbox", () -> BotInput.seenHitboxes, v -> {
-                    BotInput.seenHitboxes = v;
+                .then(toggle("seenbox", () -> Sight.seenHitboxes, v -> {
+                    Sight.seenHitboxes = v;
                     WorldState.save();
                 }, "[PlayerEcho] seenbox "))
                 .then(literal("tape").then(argument("file", StringArgumentType.word()).executes(DeveloperCommands::tape)))
@@ -155,13 +155,13 @@ public final class DeveloperCommands {
     }
 
     private static int maceList(CommandContext<CommandSourceStack> ctx) {
-        List<String> names = NullArmy.fighterNames();
+        List<String> names = Dismissal.fighterNames();
         say(ctx, "[重锤手] " + names.size() + " 名：" + String.join(", ", names));
         return names.size();
     }
 
     private static int maceDismiss(CommandContext<CommandSourceStack> ctx) {
-        int count = NullArmy.dismissFighters(ctx.getSource().getServer());
+        int count = Dismissal.dismissFighters(ctx.getSource().getServer());
         ctx.getSource().sendSuccess(() -> Component.literal("[重锤手] 已解散 " + count + " 名"), true);
         return count;
     }

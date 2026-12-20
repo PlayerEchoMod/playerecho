@@ -46,35 +46,6 @@ class PerfectPart6Test {
         return e;
     }
 
-    /** AC-ELY-4：档 2 停留按作者 20:29 成功分布，p10 / p50 / p90 = 8 / 9 / 11 */
-    @Test void acEly4StallDraw() {
-        Rng rng = Rng.seeded(11);
-        int n = 10_000;
-        int[] d = new int[n];
-        for (int i = 0; i < n; i++) d[i] = ElytraTiming.stallTicksOwner(rng);
-        Arrays.sort(d);
-        assertEquals(8, d[n / 10]);
-        assertEquals(9, d[n / 2]);
-        assertEquals(11, d[n * 9 / 10]);
-        assertTrue(d[0] >= 8 && d[n - 1] <= 12);
-    }
-
-    /** AC-ELY-4：档 3 在"自由下落 OPEN_TICKS tick 后 vy ≤ 0"的那一 tick 切回（展开落在顶点）；烟花剩余不够 ROCKET_LEG 时提前 */
-    @Test void acEly4Tier3ApexTiming() {
-        double vy = 1.25;
-        int k = 0;
-        while (!ElytraTiming.apexRedeploy(vy, 99)) {
-            vy = Ballistics.nextFallVy(vy);
-            k++;
-        }
-        assertEquals(k, ElytraTiming.ticksToApexOpen(1.25, 99));
-        double v = vy;
-        for (int i = 0; i < ElytraTiming.OPEN_TICKS; i++) v = Ballistics.nextFallVy(v);
-        assertTrue(v <= 0 && v >= -0.1, "vy at the glide tick " + v);
-        assertTrue(ElytraTiming.apexRedeploy(1.25, ElytraTiming.ROCKET_LEG), "rocket running out: open now");
-        assertEquals(3, ElytraTiming.ticksToApexOpen(1.25, ElytraTiming.ROCKET_LEG + 3));
-    }
-
     /** AC-ELY-5：档 2 / 3 的爬升目标是预判位置（横移 0.2 格 / tick、8 格外：偏航差 ≥ 10°）；档 2 截 15 tick */
     @Test void acEly5ClimbAimsAhead() {
         Snapshot s = new Snapshot();

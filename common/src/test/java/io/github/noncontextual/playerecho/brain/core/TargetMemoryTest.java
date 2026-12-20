@@ -29,6 +29,23 @@ class TargetMemoryTest {
         assertFalse(m.known(), "换目标清空");
     }
 
+    @Test void aGlancedTargetIsKnownButNotInViewAndIsNeverSearchedFor() {
+        var m = new TargetMemory(M);
+        m.track(7);
+        for (int t = 0; t < 400; t++) {
+            // 绕着我转，一直在画面外
+            Vec3 at = new Vec3(2 * Math.cos(t * 0.15), 0, 2 * Math.sin(t * 0.15));
+            m.glanced(t, at, Vec3.ZERO, Double.NEGATIVE_INFINITY);
+            m.arrive(t, Vec3.ZERO);
+            assertFalse(m.seen());
+            assertTrue(m.tracked(t));
+            assertFalse(m.arrived());
+            assertFalse(m.lost(t, Rng.seeded(t), false, false));
+            assertEquals(0, m.belief(t).sub(at).length(), 1e-9);
+        }
+        assertFalse(m.tracked(400));
+    }
+
     @Test void descendingFixStopsAtObservedFloorWithoutHidingLowerTargets() {
         var m = new TargetMemory(M);
         m.track(7);
@@ -444,6 +461,62 @@ class TargetMemoryTest {
         s.self.yaw = 0;
         s.self.pitch = 0;
         assertNull(m.orientation(s, 60, 45), "已看过的风弹线索不应反复拉回头");
+    }
+
+    /** 绕到背后的目标：它最后的位置压过附近的风弹，不被一声风弹拉走 */
+    @Test void lostTargetBeatsANearerWindBurst() {
+        var m = new TargetMemory(M);
+        m.track(7);
+        m.saw(100, new Vec3(0, 0, 4), Vec3.ZERO);
+        m.unseen();
+        var s = new Snapshot();
+        s.tick = 101;
+        s.self.eye = new Vec3(0, 1.62, 0);
+        s.self.yaw = 180;
+        s.self.pitch = 0;
+        var e = new Snapshot.EnemyView();
+        e.id = 7;
+        e.pos = new Vec3(0, 0, 4);
+        s.targets.add(e);
+        s.searchCues.add(new Snapshot.SearchCue(new Vec3(3, 0, 0), -1));
+        Vec3 look = m.orientPoint(s, 60, 45);
+        assertNotNull(look);
+        assertEquals(4, look.z(), 1e-9, "看目标最后的位置（+Z 身后），不看更近的风弹（+X）");
+    }
+
+    /** 正在打一个看得见的目标：别处的风弹不把头拉走 */
+    @Test void windBurstDoesNotPullGazeFromAVisibleTarget() {
+        var m = new TargetMemory(M);
+        m.track(7);
+        var s = new Snapshot();
+        s.tick = 100;
+        s.self.eye = new Vec3(0, 1.62, 0);
+        s.self.yaw = 0;
+        s.self.pitch = 0;
+        var e = new Snapshot.EnemyView();
+        e.id = 7;
+        e.pos = new Vec3(0, 0, 2);
+        e.visible = true;
+        s.targets.add(e);
+        s.searchCues.add(new Snapshot.SearchCue(new Vec3(0, 0, -6), -1));
+        assertNull(m.orientPoint(s, 60, 45));
+        s.searchCues.add(new Snapshot.SearchCue(new Vec3(0, 0, -3), 11));
+        assertNotNull(m.orientPoint(s, 60, 45), "别人打我（受击线索）照样回头");
+    }
+
+    /** 远处风弹最多看爆点上方 WIND_RISE 格，不仰到天顶 */
+    @Test void farWindBurstIsLookedAtNoHigherThanTheJump() {
+        var m = new TargetMemory(M);
+        m.track(-1);
+        var s = new Snapshot();
+        s.tick = 100;
+        s.self.eye = new Vec3(0, 1.62, 0);
+        s.self.yaw = 0;
+        s.self.pitch = 0;
+        s.searchCues.add(new Snapshot.SearchCue(new Vec3(0, 0, -30), -1));
+        Vec3 look = m.orientPoint(s, 60, 45);
+        assertNotNull(look);
+        assertTrue(look.y() <= TargetMemory.EYE + TargetMemory.WIND_RISE + 1e-9, "y=" + look.y());
     }
 
     @Test void prolongedSearchInterleavesOverheadSkyScans() {

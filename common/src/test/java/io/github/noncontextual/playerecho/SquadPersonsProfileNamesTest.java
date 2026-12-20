@@ -8,6 +8,7 @@ import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.army.SquadPersons;
 import io.github.noncontextual.playerecho.kits.KitFamilies;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import io.github.noncontextual.playerecho.world.ManagedProfile;
 import com.mojang.authlib.GameProfile;
@@ -22,10 +23,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SquadPersonsProfileNamesTest {
     @Test void everySpawnableNameHasAnEncodableProfile() {
-        var names = new HashSet<>(Kits.wraithNames());
+        var names = new HashSet<>(io.github.noncontextual.playerecho.army.NameRules.poolNames());
         SquadPersons.ALL.forEach(person -> names.add(person.name()));
         Auxiliaries.choices().stream().map(UnitSpec::name).forEach(names::add);
-        Kits.allBuiltinIds().stream().map(Kits::person).filter(Objects::nonNull).forEach(names::add);
+        Kits.allBuiltinIds().stream().map(KitIcons::person).filter(Objects::nonNull).forEach(names::add);
         names.addAll(java.util.List.of("Mace_1", "Soldier_1", "____A____", "Ab3x"));
 
         var families = new HashMap<String, String>();
@@ -56,9 +57,9 @@ class SquadPersonsProfileNamesTest {
             var keys = new HashSet<>(eras);
             keys.add(family);
             for (String key : keys) {
-                String name = Kits.person(key);
+                String name = KitIcons.person(key);
                 if (name == null) continue;
-                var profile = Kits.personHeadProfile(name, Kits.skinEra(key)).partialProfile();
+                var profile = KitIcons.personHeadProfile(name, KitIcons.skinEra(key)).partialProfile();
                 assertTrue(profile.name().matches("[A-Za-z0-9_]{1,16}"), key + " → " + profile.name());
                 assertEquals(KitFamilies.playerName(name), profile.name(), key);
                 var fixed = NullIds.kitProfile(name);

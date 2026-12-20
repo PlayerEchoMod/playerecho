@@ -90,11 +90,6 @@ public final class WindLunge implements Skill {
     }
 
     @Override
-    public Range effectiveRange(SkillContext c) {
-        return kind == Kind.ENTRY ? ENTRY_RANGE : ESCAPE_RANGE;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         Snapshot s = c.snap;
         boolean windOk = WindLift.available(s) && MaceKit.tier(c.habit, "windThrow") >= 1 && (kind == Kind.ESCAPE || !WindLift.knockedUp(s));

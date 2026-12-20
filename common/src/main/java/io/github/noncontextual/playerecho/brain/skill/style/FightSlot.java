@@ -7,7 +7,6 @@ import io.github.noncontextual.playerecho.brain.core.Prof;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.Continuation;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -50,11 +49,7 @@ public final class FightSlot implements Skill, TechniqueHost {
     @Override public String id() { return "fight"; }
     @Override public List<Skill> techniques() { return styles; }
     @Override public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
-    @Override public double suitability(SkillContext c) { return 1; }
-    @Override public Range effectiveRange(SkillContext c) { return NONE; }
-    @Override public boolean countsForNear() { return false; }
     @Override public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("fight is mounted, not started"); }
-    @Override public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
     @Override public boolean gateOnlyStarts() { return true; }
 
     @Override
@@ -88,7 +83,8 @@ public final class FightSlot implements Skill, TechniqueHost {
 
     /** 上一次用接近原子的打法（不是本挂载的打法——弓、锤打法——为 null） */
     StyleBase running() {
-        for (Skill k : styles) if (approach.owner() == k) return (StyleBase) k;
+        var owner = approach.owner();
+        if (owner != null) for (Skill k : styles) if (owner == k) return (StyleBase) k;
         return null;
     }
 

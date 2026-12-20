@@ -22,9 +22,6 @@ class NamespaceTest {
         assertNull(cl.getResource("data/fakesoldiers/tags/block/safe_floor.json"));
         String skin = Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/mixin/client/DefaultSkinHelperMixin.java"));
         assertTrue(skin.contains("Identifier.fromNamespaceAndPath(\"playerecho\", \"entity/\" + l)"));
-        String job = Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/deploy/StrikeJob.java"));
-        assertTrue(job.contains("Identifier.fromNamespaceAndPath(\"playerecho\", \"safe_floor\")"));
-        assertFalse(job.contains("Identifier.fromNamespaceAndPath(\"fakesoldiers\""));
         String mod = Files.readString(Path.of("fabric/src/main/resources/fabric.mod.json"));
         assertTrue(mod.contains("\"id\": \"playerecho\"") && mod.contains("\"name\": \"PlayerEcho\""));
     }

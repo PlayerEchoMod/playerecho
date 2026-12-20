@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.move;
 
 import io.github.noncontextual.playerecho.kits.NullKits;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.Hands;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.world.BlockPreference;
@@ -98,7 +99,7 @@ public final class Survival {
     }
 
     /**
-     * 方块只在副手（寻路的块数含副手，SnapshotBuilder.blockCount，会照常规划搭 / 垫）：选一格快捷栏（空格优先，否则方块的家格）按 F 换到手上，
+     * 方块只在副手（寻路的块数含副手，ItemFacts.blockCount，会照常规划搭 / 垫）：选一格快捷栏（空格优先，否则方块的家格）按 F 换到手上，
      * 同 InputWriter 的 OffhandSwap.F（选格与 F 同一 tick，锁一 tick 选格）；这一 tick 返回 -1，下一 tick 方块就在快捷栏
      */
     private static int offhandBlocks(ServerPlayer p) {
@@ -201,7 +202,7 @@ public final class Survival {
             return false;
         }
         Hands.hold(p, "survival", block);
-        if (p.getInventory().getSelectedSlot() == block && BotInput.crosshair(p) instanceof BlockHitResult bh
+        if (p.getInventory().getSelectedSlot() == block && Sight.crosshair(p) instanceof BlockHitResult bh
                 && bh.getType() == HitResult.Type.BLOCK && placesAt(w, bh, pos)) {
             BotInput.proposeUseOnBlock(p, "survival");
             return true;
@@ -231,7 +232,7 @@ public final class Survival {
         Hands.hold(p, "survival", block);
         if (p.getInventory().getSelectedSlot() != block) return false;
         boolean aimed = false;
-        if (BotInput.crosshair(p) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
+        if (Sight.crosshair(p) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
             aimed = canPlace(w, pos) && placesAt(w, bh, pos);
             BlockPos cell = w.getBlockState(bh.getBlockPos()).canBeReplaced() ? bh.getBlockPos() : bh.getBlockPos().relative(bh.getDirection());
             if (!aimed && canPlace(w, cell) && !p.getBoundingBox().intersects(new AABB(cell))) return false;
@@ -347,7 +348,7 @@ public final class Survival {
     /** 这一 tick 的准星是不是已经落在 pos 上（place 的同一判据） */
     private static boolean onSupport(ServerPlayer p, BlockPos pos) {
         ServerLevel w = p.level();
-        return BotInput.crosshair(p) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
+        return Sight.crosshair(p) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
                 && placesAt(w, bh, pos);
     }
 

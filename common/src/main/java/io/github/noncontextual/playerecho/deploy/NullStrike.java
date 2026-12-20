@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.deploy;
 
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Mouse;
 import io.github.noncontextual.playerecho.world.TargetKind;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.world.EntityLookup;
@@ -169,7 +170,7 @@ public final class NullStrike {
         List<GateBatches.Batch> all = GateBatches.all();
         for (int i = all.size() - 1; i >= 0; i--) {
             GateBatches.Batch b = all.get(i);
-            if (b.auto() || b.job.finished || b.job.closing || !b.job.send) continue;
+            if (b.auto() || b.job.finished || b.job.closingDown.closing || !b.job.send) continue;
             if (b.job.army == army) return b.job;
             if (with == null && b.job.has(army)) with = b.job;
         }
@@ -181,12 +182,12 @@ public final class NullStrike {
      * 自动批次（boss / 自动化）不算，玩家的命令碰不到它们
      */
     public static StrikeJob jobOf(GateArmy army) {
-        if (job != null && job.has(army) && !job.finished && !job.closing) return job;
+        if (job != null && job.has(army) && !job.finished && !job.closingDown.closing) return job;
         StrikeJob with = null;
         List<GateBatches.Batch> all = GateBatches.all();
         for (int i = all.size() - 1; i >= 0; i--) {
             GateBatches.Batch b = all.get(i);
-            if (b.auto() || b.job.finished || b.job.closing) continue;
+            if (b.auto() || b.job.finished || b.job.closingDown.closing) continue;
             if (b.job.army == army) return b.job;
             if (with == null && b.job.has(army)) with = b.job;
         }
@@ -281,7 +282,7 @@ public final class NullStrike {
             String busy = DeployBusy.problem(army.faction());
             if (busy != null) return busy;
         }
-        return gate.deploy(server, squads, forArmy);
+        return gate.deploying.deploy(server, squads, forArmy);
     }
 
     /** 关这一批（没出完的兵留在待命，见 GateBatches.close） */
@@ -296,7 +297,7 @@ public final class NullStrike {
     public static void closeArmy(GateArmy army) {
         for (GateBatches.Batch b : GateBatches.all()) {
             if (b.job.army == army) {
-                b.job.demolish = true;
+                b.job.closingDown.demolish = true;
                 close(b.job);
             }
             else if (b.job.has(army)) b.job.also = b.job.also.stream().filter(a -> a != army).toList();
@@ -316,25 +317,12 @@ public final class NullStrike {
 
     /** 这一批门是否就绪且空闲可出兵（供 UxOps 演示按批次判断，CMDR2 ④） */
     public static boolean readyToDeploy(StrikeJob g) {
-        return g != null && !g.send && g.opened > 0 && !g.finished && !g.closing;
+        return g != null && !g.send && g.opened > 0 && !g.finished && !g.closingDown.closing;
     }
 
     public static String targetLabel(MinecraftServer server, StrikeSettings s) {
-        return switch (s.kind) {
-            case PLAYER -> {
-                ServerPlayer t = s.targetPlayer == null ? null : server.getPlayerList().getPlayer(s.targetPlayer);
-                yield t == null ? (s.targetName == null ? "玩家" : s.targetName) + "（离线）" : t.getName().getString();
-            }
-            case SELF -> "我的位置";
-            case CROSSHAIR -> "准星方块";
-            case ENTITY -> {
-                net.minecraft.world.entity.Entity t = EntityLookup.find(server, s.targetEntity);
-                yield t == null ? "（锁定的实体已不在）" : t.getName().getString();
-            }
-        };
+        return s.kind.label(server, s.targetPlayer, s.targetName, s.targetEntity);
     }
-
-    static final int LOCK_GLOW_TICKS = 60;
 
     public static final double LOCK_RANGE = 256;
 
@@ -360,7 +348,7 @@ public final class NullStrike {
         for (int i = 0; i < 9 && slot < 0; i++) if (inv.getItem(i).get(DataComponents.PIERCING_WEAPON) != null) slot = i;
         if (slot < 0) return p.getName().getString() + " 快捷栏里没有长矛";
         BotInput.selectSlot(p, slot);
-        BotInput.click(p);
+        Mouse.click(p);
         return null;
     }
 

@@ -12,7 +12,6 @@ import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Steer;
@@ -21,8 +20,6 @@ import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.DistJson;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -31,7 +28,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -185,38 +181,13 @@ public final class Idle implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return new Range(0, 0);
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         return new SkillRun(this, null, Band.COMMAND, c.regOrder, c.snap.tick, null);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 当前活动（测试用） */
@@ -290,6 +261,13 @@ public final class Idle implements Skill {
         return status;
     }
 
+    /** 骑乘时空闲不按潜行（原版潜行即下坐骑）也不按跳：两套引擎与打闹共用这一出口 */
+    private static IntentSink mounted(IntentSink out) {
+        return it -> {
+            if (!Boolean.TRUE.equals(it.get(Channel.SNEAK)) && !Boolean.TRUE.equals(it.get(Channel.JUMP))) out.submit(it);
+        };
+    }
+
     private boolean greetingQuiet() {
         for (Intent intent : greetingBuffer) for (Channel channel : intent.channels()) {
             if (channel == Channel.LOOK) continue;
@@ -303,6 +281,7 @@ public final class Idle implements Skill {
 
     private Status tickIdle(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
+        if (s.self.vehicle) out = mounted(out);
         if (s.inv.selected != observedSlot) {
             if (observedSlot >= 0) selectedAt = s.tick;
             observedSlot = s.inv.selected;
@@ -423,14 +402,7 @@ public final class Idle implements Skill {
     /** Marsaglia–Tsang；α &lt; 1 用 Gamma(α + 1) × U^(1/α) */
     static double gamma(double a, Rng rng) {
         if (a < 1) return gamma(a + 1, rng) * Math.pow(Math.max(1e-300, rng.nextDouble()), 1 / a);
-        double d = a - 1.0 / 3, c = 1 / Math.sqrt(9 * d);
-        while (true) {
-            double x = rng.nextGaussian(), v = 1 + c * x;
-            if (v <= 0) continue;
-            v = v * v * v;
-            double u = rng.nextDouble();
-            if (u < 1 - 0.0331 * x * x * x * x || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
-        }
+        return io.github.noncontextual.playerecho.brain.core.Dist.gamma(a, rng);
     }
 
     // ---------------- 活动链 ----------------
@@ -552,24 +524,29 @@ public final class Idle implements Skill {
         return best;
     }
 
+    /** 按距离和是不是首领加权抽一名看得见的同伴；这一眼不看人为 -1 */
+    static int glanceMate(Snapshot s, double look, Rng rng) {
+        double sum = 0;
+        for (Snapshot.IdleView.Mate m : s.idle.mates) sum += Math.exp(-m.dist / 4 + (m.leader ? 0.7 : 0));
+        if (sum <= 0 || rng.nextDouble() >= 1 - Math.exp(-look * sum)) return -1;
+        double u = rng.nextDouble() * sum;
+        int id = -1;
+        for (Snapshot.IdleView.Mate m : s.idle.mates) {
+            id = m.id;
+            u -= Math.exp(-m.dist / 4 + (m.leader ? 0.7 : 0));
+            if (u < 0) break;
+        }
+        return id;
+    }
+
     /**
      * 环顾的下一眼（2026-10-26 第 2 轮改成按情境的概率）：每个看得见的自己人权重 exp(−距离 / 4 + 首领 0.7)，看人的概率 = 1 − exp(−lookAtMate × 权重和)，
      * 看谁按权重抽（softmax）；否则看一个随机方向。身边人越多、越近越常看人，首领更常被看
      */
     private void glance(Snapshot s, Rng rng) {
         stepAt = s.tick + Math.round(p.glance.sample(rng) / Math.max(1e-12, fidgetScale));
-        double sum = 0;
-        for (Snapshot.IdleView.Mate m : s.idle.mates) sum += Math.exp(-m.dist / 4 + (m.leader ? 0.7 : 0));
-        if (sum > 0 && rng.nextDouble() < 1 - Math.exp(-p.lookAtMate * sum)) {
-            double u = rng.nextDouble() * sum;
-            for (Snapshot.IdleView.Mate m : s.idle.mates) {
-                lookMate = m.id;
-                u -= Math.exp(-m.dist / 4 + (m.leader ? 0.7 : 0));
-                if (u < 0) break;
-            }
-            return;
-        }
-        lookMate = -1;
+        lookMate = glanceMate(s, p.lookAtMate, rng);
+        if (lookMate >= 0) return;
         glanceYaw = s.self.yaw + clamp(rng.nextGaussian() * GLANCE_YAW_SD, GLANCE_YAW_MAX);
         glancePitch = clamp(rng.nextGaussian() * GLANCE_PITCH_SD, GLANCE_PITCH_MAX);
     }

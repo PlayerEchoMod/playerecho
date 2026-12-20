@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.army.ArmyKits;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
@@ -7,12 +9,16 @@ import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.MaceKit;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.move.Navigator;
+import io.github.noncontextual.playerecho.move.DescendWish;
 import io.github.noncontextual.playerecho.kits.Kits;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -38,8 +44,8 @@ import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 public class ArmyAddendumGameTests {
     private static String soldier(GameTestHelper ctx, double x, double z, ServerPlayer owner, int squad, LeaderArmy army) {
         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(x, 1, z)), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), false, squad, army), "fixture: a soldier for " + army.faction);
-        return NullArmy.lastSpawned;
+                TroopFixture.SOLDIER, owner.getUUID(), false, squad, army), "fixture: a soldier for " + army.faction);
+        return BotSpawning.lastSpawned;
     }
 
     private static ServerPlayer online(GameTestHelper ctx, String name) {
@@ -242,11 +248,11 @@ public class ArmyAddendumGameTests {
                     ItemStack held = s.getOffhandItem(), token = inv.getItem(ts);
                     s.setItemInHand(InteractionHand.OFF_HAND, token);
                     inv.setItem(ts, held);
-                    boolean tokenCounted = Navigator.totem(s);
+                    boolean tokenCounted = DescendWish.totem(s);
                     inv.setItem(ts, token);
                     s.setItemInHand(InteractionHand.OFF_HAND, held);
                     ctx.assertTrue(!tokenCounted, "the jump budget counts an off-hand token as a totem");
-                    ctx.assertTrue(Navigator.totem(s), "control: an ordinary off-hand totem still counts");
+                    ctx.assertTrue(DescendWish.totem(s), "control: an ordinary off-hand totem still counts");
                     at[0] = tick;
                     phase[0] = 2;
                     return false;
@@ -321,7 +327,7 @@ public class ArmyAddendumGameTests {
                     e.playerTouch(s);
                     ctx.assertTrue(e.isRemoved(), "fixture: the soldier carries the token");
                     last[0] = s.position();
-                    NullArmy.dismissAll(server, a);
+                    Dismissal.dismissAll(server, a);
                     at[0] = tick;
                     phase[0] = 2;
                     return false;
@@ -389,9 +395,9 @@ public class ArmyAddendumGameTests {
                     if (tick - at[0] < 3) return false;
                     ctx.assertTrue(a.leader == null && leader.getUUID().equals(a.holder()) && "stand".equals(a.squads[4].state.order().type()), "fixture: the token is on the ground, squad 4 stands");
                     ctx.assertTrue(Tokens.plan(b, a).branch() == Tokens.Branch.TAKEOVER, "the token cell says takeover before the click");
-                    String era = a.era().id();
-                    ctx.assertTrue(ArmyKits.claim(b, kit(b, Kits.LEADER_JAMATO)) == null && tokenSlot(b, a.faction) < 0
-                            && a.era().id().equals(era) && leader.getUUID().equals(a.holder()) && ArmyFixtures.isValid(old[0].getItem()),
+                    String era = a.preset().id();
+                    ctx.assertTrue(ArmyKits.claim(b, kit(b, "person:JamatoP.null_leader")) == null && tokenSlot(b, a.faction) < 0
+                            && a.preset().id().equals(era) && leader.getUUID().equals(a.holder()) && ArmyFixtures.isValid(old[0].getItem()),
                             "equipment alone cannot take over, change era or invalidate the dropped token");
                     var claim = Tokens.claim(b, a, true, false);
                     ctx.assertTrue(claim.done() && claim.branch() == Tokens.Branch.TAKEOVER, "one explicit claim: " + claim.line());
@@ -495,7 +501,7 @@ public class ArmyAddendumGameTests {
                 if (phase[0] == 1) {
                     p.getInventory().clearContent();
                     q.getInventory().clearContent();
-                    ctx.assertTrue(Hostility.of(a, p) == Hostility.Level.NEUTRAL && !BotUnit.enemyOf(s, p), "a passer-by is neutral: not attacked unprovoked");
+                    ctx.assertTrue(Hostility.of(a, p) == Hostility.Level.NEUTRAL && !CalloutAnswer.enemyOf(s, p), "a passer-by is neutral: not attacked unprovoked");
                     p.setHealth(p.getMaxHealth());
                     s.hurtServer(world, world.damageSources().playerAttack(p), 1f);
                     Hostility.set(a, Hostility.Kind.PLAYER, q.getStringUUID(), Hostility.Level.ENEMY, listed);
@@ -505,7 +511,7 @@ public class ArmyAddendumGameTests {
                 }
                 if (phase[0] == 2) {
                     if (tick - at[0] < 3) return false;
-                    ctx.assertTrue(a.counter.has(p.getUUID(), server.getTickCount()) && BotUnit.enemyOf(s, p), "the neutral passer-by who hit a soldier is hit back");
+                    ctx.assertTrue(a.counter.has(p.getUUID(), server.getTickCount()) && CalloutAnswer.enemyOf(s, p), "the neutral passer-by who hit a soldier is hit back");
                     ctx.assertTrue(Hostility.of(a, q) == Hostility.Level.ENEMY && MaceKit.isEnemy(s, q), "a player listed as enemy is an enemy without having done anything");
                     var unit = NullArmy.unitOf(s);
                     var policy = BrainProbe.of(unit).legacy("targeting.simple", io.github.noncontextual.playerecho.brain.core.SimpleTargetPolicy.class);
@@ -515,12 +521,12 @@ public class ArmyAddendumGameTests {
                     s.setPos(actorAt.x, actorAt.y, actorAt.z);
                     LeaderOrderGameTests.look(s, q.getEyePosition());
                     policy.relocated();
-                    unit.sawLeaderFight(false, p.getId(), p.position(), now);
-                    ctx.assertTrue(unit.selectTarget(s) == q, "real host: nearer spatial candidate beats farther witnessed leader/attacker");
+                    unit.calloutAnswer.sawLeaderFight(false, p.getId(), p.position(), now);
+                    ctx.assertTrue(unit.targetPick.selectTarget(s) == q, "real host: nearer spatial candidate beats farther witnessed leader/attacker");
                     LeaderOrderGameTests.look(s, p.getEyePosition());
                     policy.select(now, () -> p.getId(), i -> false, () -> -1, () -> -1);
-                    unit.sawLeaderFight(false, q.getId(), q.position(), now);
-                    ctx.assertTrue(unit.selectTarget(s) == p, "real host: valid current survives a nearer leader/event candidate");
+                    unit.calloutAnswer.sawLeaderFight(false, q.getId(), q.position(), now);
+                    ctx.assertTrue(unit.targetPick.selectTarget(s) == p, "real host: valid current survives a nearer leader/event candidate");
                     var refused = StrikePanel.dispatchEach(leader, "faction", "enemy", "set", "player", q.getStringUUID(), "priority");
                     ctx.assertTrue(refused != null && !refused.ok()
                             && a.enemyPlayers.get(q.getUUID()) == Hostility.Level.ENEMY,
@@ -537,7 +543,7 @@ public class ArmyAddendumGameTests {
                     return false;
                 }
                 if (tick - at[0] < 3) return false;
-                ctx.assertTrue(!BotUnit.enemyOf(s, leader), "his own soldier never attacks him even in a team listed as enemy");
+                ctx.assertTrue(!CalloutAnswer.enemyOf(s, leader), "his own soldier never attacks him even in a team listed as enemy");
                 ctx.assertTrue(MaceKit.isEnemy(s, p) && !MaceKit.isEnemy(other, p), "the NULL table lists the team; the other army's soldier does not treat its member as an enemy");
                 ctx.assertTrue(Hostility.level(LeaderArmy.of(id), Hostility.Kind.TEAM, team) == Hostility.Level.NEUTRAL, "one army's table does not change another's");
                 finish.run();

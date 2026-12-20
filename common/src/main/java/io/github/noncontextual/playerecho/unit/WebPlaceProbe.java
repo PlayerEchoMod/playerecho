@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
 
 import io.github.noncontextual.playerecho.brain.core.PlaceProbe;
@@ -21,7 +22,7 @@ import net.minecraft.world.phys.HitResult;
 
 /**
  * PlaceProbe 的 Minecraft 一侧（design/web_play.md §4）：可放性按原版（空气、可替换方块算空），点击点按原版右键的准星规则（OUTLINE 射线先碰到的面、
- * 方块触及内、前面有活体挡着就落在活体上），placesNow 直接问输入层的客户端准星（BotInput.crosshair，与右键执行时同一条规则）。
+ * 方块触及内、前面有活体挡着就落在活体上），placesNow 直接问输入层的客户端准星（Sight.crosshair，与右键执行时同一条规则）。
  * 放在根包里只为读 BotInput 的包内准星，不改 BotInput
  */
 final class WebPlaceProbe implements PlaceProbe {
@@ -96,7 +97,7 @@ final class WebPlaceProbe implements PlaceProbe {
     private static boolean occluded(ServerPlayer p, ServerLevel w, net.minecraft.world.phys.Vec3 eye, net.minecraft.world.phys.Vec3 at) {
         AABB span = new AABB(eye, at).inflate(0.5);
         for (Entity e : w.getEntities(p, span, q -> q instanceof LivingEntity && q.isAlive() && !q.isSpectator())) {
-            AABB b = BotInput.seenBox(p, e).inflate(e.getPickRadius());
+            AABB b = Sight.seenBox(p, e).inflate(e.getPickRadius());
             if (b.contains(eye) || b.clip(eye, at).isPresent()) return true;
         }
         return false;
@@ -106,7 +107,7 @@ final class WebPlaceProbe implements PlaceProbe {
     public boolean placesNow(int x, int y, int z) {
         ServerPlayer p = body.get();
         if (p == null) return false;
-        if (!(BotInput.crosshair(p) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return false;
+        if (!(Sight.crosshair(p) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return false;
         ServerLevel w = p.level();
         BlockPos clicked = hit.getBlockPos();
         BlockPos into = w.getBlockState(clicked).canBeReplaced() ? clicked : clicked.relative(hit.getDirection());

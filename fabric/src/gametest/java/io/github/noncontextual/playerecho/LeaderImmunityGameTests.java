@@ -1,9 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
-import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.LeaderTokens;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.phys.Vec3;
@@ -19,7 +23,7 @@ public class LeaderImmunityGameTests {
         int[] at = {0};
         float[] hp = {0};
         String[] name = {null};
-        boolean before = NullArmy.LEADER_IMMUNE;
+        boolean before = LeaderTokens.LEADER_IMMUNE;
         LeaderPanelGameTests.run(ctx, "gt_leader_immune", (leader, tick) -> {
             if (tick < 3) return false;
             var world = ctx.getLevel();
@@ -27,8 +31,8 @@ public class LeaderImmunityGameTests {
             var counter = LeaderArmy.nul().counter;
             if (phase[0] == 0) {
                 ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(20.5, 1, 20.5)), 0,
-                        NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4), "staged spawn");
-                name[0] = NullArmy.lastSpawned;
+                        TroopFixture.SOLDIER, leader.getUUID(), true, 4), "staged spawn");
+                name[0] = BotSpawning.lastSpawned;
                 phase[0] = 1;
                 return false;
             }
@@ -36,18 +40,18 @@ public class LeaderImmunityGameTests {
             if (soldier == null) return false;
             if (phase[0] == 1) {
                 if (soldier.tickCount < 5) return false;
-                ctx.assertTrue(NullArmy.release(server, name[0], world, ctx.absoluteVec(new Vec3(13.5, 1, 10.5)), 0, null), "release");
+                ctx.assertTrue(BotSpawning.release(server, name[0], world, ctx.absoluteVec(new Vec3(13.5, 1, 10.5)), 0, null), "release");
                 var sb = server.getScoreboard();
                 var other = sb.getPlayerTeam("gt_other") != null ? sb.getPlayerTeam("gt_other") : sb.addPlayerTeam("gt_other");
                 sb.addPlayerToTeam(leader.getScoreboardName(), other);
                 ctx.assertTrue(!soldier.isAlliedTo(leader), "the fixture needs the leader off the soldiers' team");
                 leader.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
                 // 对照：关掉修复，首领的伤害进反击记录（改前的行为）
-                NullArmy.LEADER_IMMUNE = false;
+                LeaderTokens.LEADER_IMMUNE = false;
                 counter.reset();
                 soldier.hurtServer(world, world.damageSources().playerAttack(leader), 2f);
                 ctx.assertTrue(counter.has(leader.getUUID(), server.getTickCount()), "control: without the guard the leader's hit is recorded for retaliation");
-                NullArmy.LEADER_IMMUNE = true;
+                LeaderTokens.LEADER_IMMUNE = true;
                 counter.reset();
                 soldier.invulnerableTime = 0;
                 soldier.hurtServer(world, world.damageSources().playerAttack(leader), 2f);
@@ -64,9 +68,9 @@ public class LeaderImmunityGameTests {
                 soldier.setHealth(soldier.getMaxHealth());
             }
             ctx.assertTrue(leader.getHealth() >= hp[0], "the soldier hit its own leader at tick " + (tick - at[0]));
-            ctx.assertTrue(!counter.has(leader.getUUID(), server.getTickCount()) && !BotUnit.enemyOf(soldier, leader), "the leader must never become a target");
+            ctx.assertTrue(!counter.has(leader.getUUID(), server.getTickCount()) && !CalloutAnswer.enemyOf(soldier, leader), "the leader must never become a target");
             if (tick - at[0] < 200) return false;
-            NullArmy.LEADER_IMMUNE = before;
+            LeaderTokens.LEADER_IMMUNE = before;
             server.getScoreboard().removePlayerFromTeam(leader.getScoreboardName(), server.getScoreboard().getPlayerTeam("gt_other"));
             return true;
         });
@@ -82,8 +86,8 @@ public class LeaderImmunityGameTests {
         int[] at = {0};
         String[] names = new String[2];
         String ally = "gt_rel_ally";
-        boolean before = NullArmy.LEADER_IMMUNE;
-        NullArmy.LEADER_IMMUNE = true;
+        boolean before = LeaderTokens.LEADER_IMMUNE;
+        LeaderTokens.LEADER_IMMUNE = true;
         LeaderPanelGameTests.run(ctx, "gt_army_rel", (leader, tick) -> {
             if (tick < 3) return false;
             var world = ctx.getLevel();
@@ -93,8 +97,8 @@ public class LeaderImmunityGameTests {
             if (phase[0] == 0) {
                 for (int i = 0; i < 2; i++) {
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(20.5 + i * 3, 1, 20.5)), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), true, 4), "staged spawn");
-                    names[i] = NullArmy.lastSpawned;
+                            TroopFixture.SOLDIER, leader.getUUID(), true, 4), "staged spawn");
+                    names[i] = BotSpawning.lastSpawned;
                 }
                 CritFixGameTests.spawn(ctx, ally, new Vec3(26.5, 1, 14.5), 0);
                 phase[0] = 1;
@@ -108,11 +112,11 @@ public class LeaderImmunityGameTests {
                 if (phase[0] == 1) {
                     if (a.tickCount < 5 || b.tickCount < 5 || friend.tickCount < 5) return false;
                     for (int i = 0; i < 2; i++)
-                        ctx.assertTrue(NullArmy.release(server, names[i], world, ctx.absoluteVec(new Vec3(13.5 + i * 2, 1, 12.5)), 0, null), "release");
+                        ctx.assertTrue(BotSpawning.release(server, names[i], world, ctx.absoluteVec(new Vec3(13.5 + i * 2, 1, 12.5)), 0, null), "release");
                     ctx.assertTrue(a.getTeam() != null && a.isAlliedTo(b), "soldiers start on one scoreboard team");
                     sb.removePlayerFromTeam(a.getScoreboardName(), a.getTeam());
                     ctx.assertTrue(a.getTeam() == null && !a.isAlliedTo(b), "fixture: the soldier is off the scoreboard team");
-                    ctx.assertTrue(!BotUnit.enemyOf(a, b) && !BotUnit.enemyOf(b, a) && !BotUnit.enemyOf(a, leader)
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(a, b) && !CalloutAnswer.enemyOf(b, a) && !CalloutAnswer.enemyOf(a, leader)
                             && Relations.friendly(a, b) && Relations.friendly(b, a) && Relations.friendly(a, leader),
                             "a soldier off the scoreboard team still belongs to its army");
                     army.counter.reset();
@@ -134,7 +138,7 @@ public class LeaderImmunityGameTests {
                     ctx.assertTrue(army.counter.has(friend.getUUID(), server.getTickCount()), "control: a stranger who hurts a soldier is recorded");
                     army.counter.reset();
                     army.allies.add(friend.getUUID());
-                    ctx.assertTrue(Relations.friendly(a, friend) && !BotUnit.enemyOf(a, friend) && army.friend(server, friend), "an enrolled ally is ours without any scoreboard team");
+                    ctx.assertTrue(Relations.friendly(a, friend) && !CalloutAnswer.enemyOf(a, friend) && army.friend(server, friend), "an enrolled ally is ours without any scoreboard team");
                     a.invulnerableTime = 0;
                     a.hurtServer(world, world.damageSources().playerAttack(friend), 1f);
                     ctx.assertTrue(!army.counter.has(friend.getUUID(), server.getTickCount()), "an ally who hurts a soldier is not recorded");
@@ -143,13 +147,13 @@ public class LeaderImmunityGameTests {
                     a.hurtServer(world, world.damageSources().playerAttack(friend), 1f);
                     ctx.assertTrue(army.counter.has(friend.getUUID(), server.getTickCount()), "once removed from the allies the same player is recorded again");
                     army.counter.reset();
-                    NullArmy.LEADER_IMMUNE = before;
+                    LeaderTokens.LEADER_IMMUNE = before;
                     CritFixGameTests.kill(ctx, ally);
                     return true;
                 }
                 return false;
             } catch (RuntimeException failed) {
-                NullArmy.LEADER_IMMUNE = before;
+                LeaderTokens.LEADER_IMMUNE = before;
                 army.allies.remove(friend.getUUID());
                 CritFixGameTests.kill(ctx, ally);
                 throw failed;

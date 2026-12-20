@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -32,7 +34,7 @@ public class StartDelayGameTests {
             if(!spawned[0]){
                 for(int i=0;i<10;i++){
                     Vec3 at=CommandLayer.followPoint(FormationKind.WEDGE,new Vec3(home.x,home.y,home.z),270,i,0,0);
-                    spawn(ctx,new net.minecraft.world.phys.Vec3(at.x(),at.y(),at.z()),270,NullArmy.Rank.SOLDIER,master.getUUID());
+                    spawn(ctx,new net.minecraft.world.phys.Vec3(at.x(),at.y(),at.z()),270,TroopFixture.SOLDIER,master.getUUID());
                 }
                 spawned[0]=true;return;
             }
@@ -98,7 +100,7 @@ public class StartDelayGameTests {
         int[] quiet={0};net.minecraft.world.phys.Vec3[] previous={null},origin={null};Husk[] enemy={null};
         ctx.failIfEver(()->{
             var master=server.getPlayerList().getPlayerByName(owner);if(master==null)return;
-            if(!spawned[0]){spawn(ctx,new net.minecraft.world.phys.Vec3(22.9,1,38.9),270,NullArmy.Rank.SOLDIER,master.getUUID());spawned[0]=true;return;}
+            if(!spawned[0]){spawn(ctx,new net.minecraft.world.phys.Vec3(22.9,1,38.9),270,TroopFixture.SOLDIER,master.getUUID());spawned[0]=true;return;}
             if(actor[0]==null){
                 var actors=units(ctx);if(actors.isEmpty())return;var p=actors.getFirst();actor[0]=p.getUUID();prepare(p);
                 // A long configured pause separates reaction cancellation from ordinary expiry.

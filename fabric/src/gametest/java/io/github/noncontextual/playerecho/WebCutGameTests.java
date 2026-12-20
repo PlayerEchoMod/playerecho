@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.mech.WebProbe;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -68,7 +71,7 @@ public class WebCutGameTests {
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
         String target = (sword ? "GtWebS" : "GtWebA") + tier;
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] spawned = {false};
         long[] start = {-1};
@@ -101,9 +104,9 @@ public class WebCutGameTests {
                     try {
                         p.setOnGround(true);
                         var web = ctx.absolutePos(HEAD);
-                        int standing = BotInput.clearTicks(p, web);
+                        int standing = Sight.clearTicks(p, web);
                         p.setOnGround(false);
-                        int falling = BotInput.clearTicks(p, web);
+                        int falling = Sight.clearTicks(p, web);
                         ctx.assertTrue(standing > 0 && falling == 0, "sword clear should require a short real break, standing="
                                 + standing + ", falling=" + falling);
                     } finally {
@@ -129,7 +132,7 @@ public class WebCutGameTests {
             if (nowLeft < lastLeft[0]) SoldierGameTests.log("WEB-CUT %s t%d cobweb gone (left %d): target at %s, bot at %s dist=%.2f, L=%s", sword ? "sword" : "axe", age, nowLeft,
                     t.blockPosition().toShortString(), p.blockPosition().toShortString(), p.distanceTo(t), BrainProbe.of(p).mouseL());
             lastLeft[0] = nowLeft;
-            HitResult xh = BotInput.crosshair(p);
+            HitResult xh = Sight.crosshair(p);
             boolean onWeb = xh instanceof BlockHitResult b && xh.getType() == HitResult.Type.BLOCK && p.level().getBlockState(b.getBlockPos()).is(Blocks.COBWEB);
             if (onWeb) xhWeb[0]++;
             if (BotInput.of(p).mining.breaking()) holding[0]++;

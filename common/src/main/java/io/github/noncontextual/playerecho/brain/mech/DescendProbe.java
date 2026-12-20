@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.mt.MtWorld;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.control.nav.Cell;
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
-import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.DescendView;
 import io.github.noncontextual.playerecho.brain.core.FallModel;
@@ -25,7 +24,6 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -38,26 +36,26 @@ import java.util.List;
 public final class DescendProbe {
     // replay_fix_1121 A3
     static final double TAKEOFF_HEADROOM = 6;
-    private static final int RECOMPUTE = 10, FLOOD_CELLS = 256, FLOOD_RADIUS = 12, DROP_SCAN = 64, MAX_FALL = 3;
+    static final int RECOMPUTE = 10, FLOOD_CELLS = 256, FLOOD_RADIUS = 12, DROP_SCAN = 64, MAX_FALL = 3;
     /**
      * 出口往下 DROP_SCAN 格还是空的：最近的 EXIT_DEEP 个出口格再往下看到世界底（作者 11-15 录像：兵站在离树冠 71 格、离地 150 格的台面上，64 格内看不到落点，
      * 判成没有下高处的做法，只能在边上蹲着；真人会走到边上跳下去、半空扔珍珠）。每次探测至多多读 EXIT_DEEP × 世界高度格
      */
-    private static final int EXIT_DEEP = 6;
+    static final int EXIT_DEEP = 6;
     /**
      * 各挑各的边（作者 11-15 录像回放：50 名兵都挑离首领最近的同一格出口，挤在那一格前面互相挡着，推进契约判卡死 77 次）：
      * 每格出口的分数加 0–EXIT_SPREAD 格的偏好，按兵与格子定（同一名兵每次挑得一样，不同的兵散开在边上），真人一群人往下跳也是各找各的位置
      */
     static final double EXIT_SPREAD = 4;
-    private static final double PEARL_MAX_RANGE = 32;
+    static final double PEARL_MAX_RANGE = 32;
     /** 已摔多少格才算失足下落（AC-FALL-7） */
     static final double FALL_MIN = 1.3;
-    private static final int PEARL_CANDIDATES = 12;
+    static final int PEARL_CANDIDATES = 12;
 
     private long computedAt = Long.MIN_VALUE;
     private long voidAt = Long.MIN_VALUE;
     /** 找最近可站地面与解虚空珍珠的间隔（tick）、搜索半径（格）、试几个落点 */
-    private static final int VOID_RECOMPUTE = 1, VOID_RADIUS = 24, VOID_PEARL_TRIES = 16;
+    static final int VOID_RECOMPUTE = 1, VOID_RADIUS = 24, VOID_PEARL_TRIES = 16;
     /**
      * 还没接手的失足解珍珠的间隔（tick）：这时的解只回答"珍珠用不用得上"（选做法），不拿来瞄；天路逐 tick 每兵每 tick 2.5–3.9 ms（往下的解出来之前 16 个落点全试一遍），
      * 4 tick 与档 3 的反应（void.react U{3,4}）同量级
@@ -68,16 +66,16 @@ public final class DescendProbe {
      * 下一 tick 出手用的视角稳态落后 = r·(1/g − A)，A = 1/g ≈ 1.67 时为 0。原写法 3（1/g 再加"出手那一 tick"）多算了一 tick：
      * 出手 tick 视角 steady、用的就是上一 tick 转完的朝向。flake 专项 10-31 逐 tick：A = 3 时视角俯仰稳定领先落点窗口 8–12°（窗口俯仰宽 3–6°）
      */
-    private static final double VOID_AIM_AHEAD = 1 / 0.6;
+    static final double VOID_AIM_AHEAD = 1 / 0.6;
     /** 地形列缓存的有效期（tick）与"没扫过"标记 */
-    private static final int VOID_COLUMN_TTL = 5, COL_UNKNOWN = Integer.MIN_VALUE + 1;
+    static final int VOID_COLUMN_TTL = 5, COL_UNKNOWN = Integer.MIN_VALUE + 1;
     /** GameTest 计时：非 null 时每次 voidTargets 的地形列扫描耗时（ns）记进来 */
     public static volatile java.util.List<Long> VOID_TIMING;
-    private ServerLevel colWorld;
-    private double colBottom;
-    private long colTick;
-    private int colRef, colX0, colZ0;
-    private int[] colStand, colLow, colHm;
+    ServerLevel colWorld;
+    double colBottom;
+    long colTick;
+    int colRef, colX0, colZ0;
+    int[] colStand, colLow, colHm;
     private long cellAt = Long.MIN_VALUE;
     /**
      * 记得的落脚点（design/end_campaign.md §2.3）：站过的格每换一格或每 20 tick 记一次；身边 8 格有虚空列时每 SEEN_EVERY tick 扫一次
@@ -86,7 +84,7 @@ public final class DescendProbe {
     public final Footholds footholds = new Footholds();
     private static final int MEMORY_TRIES = 8, INNER_R = 3, SEEN_EVERY = 100, SEEN_RADIUS = 48, SEEN_STEP = 3, GLIDE_CHECK = 5;
     /** 背离落脚点的水平速度在反应 + 穿上 + 展开鞘翅这段（约 8 tick）里还会多走的路，算进够不够得着 */
-    private static final int EQUIP_DRIFT = 8;
+    static final int EQUIP_DRIFT = 8;
     /** 鞘翅回程：多久没有烟花在推、且在往下掉才算"不是在飞而是在掉"（tick） */
     private static final int GLIDE_UNBOOSTED = 20;
     private long lastTick, seenAt = Long.MIN_VALUE / 2, glideAt = Long.MIN_VALUE / 2, boostAt = Long.MIN_VALUE / 2, footAt = Long.MIN_VALUE / 2;
@@ -96,8 +94,6 @@ public final class DescendProbe {
     public final LandingProbe landing = new LandingProbe();
     /** 本兵转头要几 tick（AimModel.turnTicks，参数 = 角度°）；宿主每 tick 给，没有时按不用转算 */
     public java.util.function.IntUnaryOperator turn;
-    /** 宿主每 tick 给（Descend.solverWanted）：落点解法（safeAt / 珍珠解）有没有人读；为假时只有虚空坠落才解 */
-    public boolean solve = true;
     /** 宿主每 tick 给（Descend.pearlMisses）：这次下落扔过、没救上的落点，解珍珠时跳过 */
     public List<Vec3> misses = List.of();
 
@@ -117,7 +113,7 @@ public final class DescendProbe {
         if (goal != null) d.goal = new Vec3(goal.x, goal.y, goal.z);
         // 已摔 ≥ 1.3 格才算失足：跳起来的下落段最多 1.25 格（搭路 / 垫高跳上去时脚下是深沟，不能当成要掉下去，0.7.3 ac_bridge_stair 回归）
         d.falling = !p.onGround() && p.getDeltaMovement().y < 0 && p.fallDistance >= FALL_MIN && !p.isFallFlying() && !p.isInWater() && !p.isPassenger() && !p.onClimbable();
-        d.fallDamage = 0;
+        d.fallDamage = d.fallDistance = 0;
         d.waterNear = null;
         d.explosionLift = p.currentImpulseImpactPos != null;
         // 落点（design/fall_rescue.md §1）：空中就按推演判，不等下落，一直推到落地或世界底部（虚空，AC-END-1）；滑翔中归飞行技能
@@ -163,19 +159,19 @@ public final class DescendProbe {
         // 没珍珠的不扫（24 格的列扫描只给珍珠和虚空用）。Descend 不读解的时候（已选定水桶 / 风弹 / 方块、关了失足自救的锤兵滑翔俯冲）也不扫
         boolean costly = d.falling && !d.explosionLift && d.fallDamage >= io.github.noncontextual.playerecho.brain.skill.mobility.Descend.RESCUE_FRAC * p.getHealth() && hasPearl(p);
         long ts = io.github.noncontextual.playerecho.brain.core.Prof.t0();
-        if (d.voidFall || solve && (active && airborne || costly)) {
+        if (d.voidFall || voidLanding.solve && (active && airborne || costly)) {
             // 还没接手的失足（只为选做法：珍珠用不用得上）每 PICK_RECOMPUTE tick 解一次，接手 / 虚空每 tick（瞄准跟着解走）
             int every = active || d.voidFall ? VOID_RECOMPUTE : PICK_RECOMPUTE;
             if (voidAt == Long.MIN_VALUE || tick < voidAt || tick - voidAt >= every || d.safeAt == null) {
                 voidAt = tick;
                 if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count(active ? "dp:solve:active" : "dp:solve:pick", 1);
-                voidTargets(d, g, p, true, costly && !d.voidFall);
+                voidLanding.voidTargets(d, g, p, true, costly && !d.voidFall);
             }
         } else if (glideCheck) {
             if (tick - glideAt >= GLIDE_CHECK) {
                 glideAt = tick;
                 if (Double.isNaN(d.groundY)) {
-                    voidTargets(d, g, p, false, false);
+                    voidLanding.voidTargets(d, g, p, false, false);
                     d.glideVoid = tick - boostAt >= GLIDE_UNBOOSTED && glideVoid(d, p);
                 } else {
                     d.glideVoid = false;
@@ -194,10 +190,10 @@ public final class DescendProbe {
         if (tick - computedAt >= RECOMPUTE || cell != cellAt) {
             computedAt = tick;
             cellAt = cell;
-            exits(d, g, w, p, x, y, z);
+            FallExits.exits(d, g, w, p, x, y, z);
             // replay_fix_1121 A3
             d.takeoffClear = w.noCollision(p, p.getBoundingBox().expandTowards(0, TAKEOFF_HEADROOM, 0));
-            pearl(d, g, p, x, y, z);
+            PearlLanding.pearl(d, g, p, x, y, z);
         }
     }
 
@@ -211,7 +207,9 @@ public final class DescendProbe {
         var res = p.getEffect(net.minecraft.world.effect.MobEffects.RESISTANCE);
         FallModel fm = new FallModel(p.getAttributeValue(Attributes.SAFE_FALL_DISTANCE), p.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER),
                 d.protection, res == null ? 0 : res.getAmplifier() + 1);
-        d.fallDamage = d.groundWater ? 0 : fm.damage(p.fallDistance + Math.max(0, h));
+        d.fallModel = fm;
+        d.fallDistance = p.fallDistance + Math.max(0, h);
+        d.fallDamage = d.groundWater ? 0 : fm.damage(d.fallDistance);
         int k = Ballistics.ticksToLand(h, p.getDeltaMovement().y);
         if (k == Integer.MAX_VALUE || k <= 0) return;
         double drift = io.github.noncontextual.playerecho.brain.core.Ballistics.airDrift(k);
@@ -250,7 +248,7 @@ public final class DescendProbe {
     /** 选落水格（FALL-5 11-05）：每个实心同层邻格的排序罚分（格）与瞄准点往池里推的距离 */
     static final double EDGE_PENALTY = 0.6, EDGE_PUSH = 0.3;
 
-    private static boolean solid(ServerLevel w, BlockPos at) {
+    static boolean solid(ServerLevel w, BlockPos at) {
         // 邻格在没加载的区块：不读（同步加载），当实心（多罚分、不往那边推）
         return !w.hasChunk(at.getX() >> 4, at.getZ() >> 4) || !w.getBlockState(at).getCollisionShape(w, at).isEmpty();
     }
@@ -296,7 +294,7 @@ public final class DescendProbe {
      * 看见过的落脚点：半径 SEEN_RADIUS 内每 SEEN_STEP 格抽一列的可站面（standY），只记最近的 2 × SEEN_CAP 列里眼睛到那一格顶面上方视线不被挡的，
      * 从远到近记（近的留得住）；自己所在粗格周围不记（站着的那片已经按站过记了）
      */
-    private void seen(ServerLevel w, ServerPlayer p, int x0, int y0, int z0, double bottom, String dim, long tick) {
+    void seen(ServerLevel w, ServerPlayer p, int x0, int y0, int z0, double bottom, String dim, long tick) {
         McBlockGrid g = new McBlockGrid(p, pos -> false, false);
         List<int[]> found = new ArrayList<>();
         for (int dx = -SEEN_RADIUS; dx <= SEEN_RADIUS; dx += SEEN_STEP) for (int dz = -SEEN_RADIUS; dz <= SEEN_RADIUS; dz += SEEN_STEP) {
@@ -309,7 +307,7 @@ public final class DescendProbe {
         List<int[]> near = found.subList(0, Math.min(found.size(), 2 * Footholds.SEEN_CAP));
         for (int i = near.size() - 1; i >= 0; i--) {
             int[] c = near.get(i);
-            if (visible(w, p, new net.minecraft.world.phys.Vec3(c[0] + 0.5, c[1], c[2] + 0.5))) footholds.record(dim, c[0], c[1], c[2], tick, false);
+            if (PearlLanding.visible(w, p, new net.minecraft.world.phys.Vec3(c[0] + 0.5, c[1], c[2] + 0.5))) footholds.record(dim, c[0], c[1], c[2], tick, false);
         }
     }
 
@@ -318,7 +316,7 @@ public final class DescendProbe {
      * 分数同扫描（水平距离 + 0.6 × 高出格数 + 1.5 × (3 − 离边格数)）；身上有能用的鞘翅时，按此刻高度、背离速度（EQUIP_DRIFT）、烟花数飞不回去的加 1000，
      * 排在够得着的后面（珍珠照样按分数试）。返回有没有加进去
      */
-    private boolean memoryLands(DescendView d, McBlockGrid g, ServerPlayer p, ServerLevel w, double bottom, List<Land> out) {
+    boolean memoryLands(DescendView d, McBlockGrid g, ServerPlayer p, ServerLevel w, double bottom, List<Land> out) {
         List<Footholds.Spot> spots = new ArrayList<>(footholds.recent(dim(w), lastTick, Footholds.AGE));
         spots.sort(Comparator.comparingDouble(s -> Math.hypot(s.x() + 0.5 - p.getX(), s.z() + 0.5 - p.getZ())));
         net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
@@ -390,249 +388,30 @@ public final class DescendProbe {
         });
     }
 
-    private static Vec3 vec(net.minecraft.world.phys.Vec3 v) {
+    static Vec3 vec(net.minecraft.world.phys.Vec3 v) {
         return new Vec3(v.x, v.y, v.z);
     }
 
-    private record Land(int x, int y, int z, double score) {}
+    record Land(int x, int y, int z, double score) {}
 
     /** Optional read-only native diagnostic. Reach excludes residual attached boost, which is reported separately. */
     public record VoidLandCandidate(Vec3 at, double existingScore, double distance, double climb, double away, boolean inventoryReach) {}
     public record VoidLandScan(java.util.UUID player, long tick, Vec3 pos, Vec3 velocity, double bottom,
                               int fireworks, boolean attachedBoost, boolean memory, int count, int lowerCount, int reachableCount,
                               VoidLandCandidate geometricBest, VoidLandCandidate lowerBest, VoidLandCandidate reachableBest) {}
-    public static volatile java.util.function.Consumer<VoidLandScan> VOID_LAND_SCAN;
-    private long voidTraceAt = Long.MIN_VALUE / 2;
 
-    private static VoidLandCandidate candidate(Land land, ServerPlayer p, DescendView d) {
-        net.minecraft.world.phys.Vec3 velocity=p.getDeltaMovement();
-        double dx=land.x+.5-p.getX(),dz=land.z+.5-p.getZ(),distance=Math.hypot(dx,dz);
-        double away=distance>1e-6?-(velocity.x*dx+velocity.z*dz)/distance:0,climb=land.y+1-p.getY();
-        boolean reach=Ballistics.glideReach(distance+Ballistics.driftAway(away,EQUIP_DRIFT),climb,d.fireworks,d.fireworkFlight);
-        return new VoidLandCandidate(new Vec3(land.x+.5,land.y,land.z+.5),land.score,distance,climb,away,reach);
-    }
-
-    private void traceVoidLands(List<Land> lands, ServerPlayer p, DescendView d, double bottom, long tick) {
-        var trace=VOID_LAND_SCAN;
-        if(trace==null||tick>=voidTraceAt&&tick-voidTraceAt<5)return;
-        voidTraceAt=tick;
-        VoidLandCandidate first=null,lower=null,reachable=null;int lows=0,reaches=0;
-        for(Land land:lands){
-            var candidate=candidate(land,p,d);
-            if(first==null)first=candidate;
-            if(land.y<p.getY()-2){lows++;if(lower==null)lower=candidate;}
-            if(candidate.inventoryReach){reaches++;if(reachable==null)reachable=candidate;}
-        }
-        trace.accept(new VoidLandScan(p.getUUID(),tick,vec(p.position()),vec(p.getDeltaMovement()),bottom,d.fireworks,d.rocketBoost,d.safeMemory,
-                lands.size(),lows,reaches,first,lower,reachable));
-    }
-
-    /**
-     * 最近的可站地面与虚空珍珠（AC-END-2）：半径 24 格内每一列的最高可站面（MOTION_BLOCKING_NO_LEAVES 高度图，没加载的区块不看、底部以下不算），
-     * 分数 = 水平距离 + 0.6 × 比自己高出的格数 + 2（四邻有一格不在同一高度 = 边上，珍珠 / 落地容易擦边）。safeAt = 分数最低的；
-     * 珍珠按分数从低往高试 8 个：带着自己的 getMovement 解出手角、逐 tick 查弹道，第一次撞到的是落点那一格的顶面、飞行 tick 比掉到底部少 1 以上
-     */
-    private BlockPos pearlTarget;
-
-    /**
-     * @param back 失足摔伤够重、落点不是虚空（design/fall_rescue.md §2）：落点按"回到起跳的那一层（高度 ≥ 起跳脚高 − 1）在前、其余照分数"排，
-     *             回得去就扔回去（保住高度），回不去才往下扔；珍珠的飞行时间要比身体着地早 1 tick 以上
-     */
-    private void voidTargets(DescendView d, McBlockGrid g, ServerPlayer p, boolean pearls, boolean back) {
-        ServerLevel w = p.level();
-        d.safeAt = null;
-        d.safeMemory = false;
-        d.voidPearl = d.voidPearlNow = false;
-        int x0 = p.getBlockX(), z0 = p.getBlockZ();
-        double bottom = VoidZones.bottom(w, p.getX(), p.getZ());
-        List<Land> lands = new ArrayList<>();
-        int n = 2 * VOID_RADIUS + 1;
-        int[] stand = new int[n * n];
-        java.util.Arrays.fill(stand, Integer.MIN_VALUE);
-        int y0 = Mth.floor(p.getY());
-        long t0 = System.nanoTime(), now = w.getServer().getTickCount(), tc = io.github.noncontextual.playerecho.brain.core.Prof.t0();
-        // 地形列缓存（VOID_COLUMN_TTL tick 内、同一世界与底部）：按绝对坐标存每列的可站高度 c、扫过的窗口下沿 low 与高度图的顶 hm。
-        // standY 取窗口 [y0 − 79, min(hm, y0 + 24)] 里最高的可站格；y0 只降不升时 c 落在新窗口里就仍是新窗口的最高（更高的会先在旧窗口里被找到）；
-        // 旧值为空时只补扫窗口新露出来的下面那一段 [y0 − 79, low − 1]（高度图低于它就不用碰区块）；c 高出了窗口顶才整列重扫。每列的结果都写回缓存。
-        // 原来只有整扫时写缓存、空列一往下掉就整列重扫：下落中每 tick 1800 列全重扫（天路逐 tick 一次 1.6 ms）。地形这几 tick 不变时结果与每 tick 全扫逐列相同
-        boolean reuse = colStand != null && colWorld == w && colBottom == bottom && now - colTick <= VOID_COLUMN_TTL && y0 <= colRef;
-        if (!reuse) {
-            colWorld = w;
-            colBottom = bottom;
-            colTick = now;
-            colRef = y0;
-            colX0 = x0;
-            colZ0 = z0;
-            if (colStand == null) {
-                colStand = new int[n * n];
-                colLow = new int[n * n];
-                colHm = new int[n * n];
-            }
-            java.util.Arrays.fill(colStand, COL_UNKNOWN);
-        }
-        colRef = Math.min(colRef, y0);
-        for (int dx = -VOID_RADIUS; dx <= VOID_RADIUS; dx++) for (int dz = -VOID_RADIUS; dz <= VOID_RADIUS; dz++) {
-            if (dx * dx + dz * dz > VOID_RADIUS * VOID_RADIUS) continue;
-            int x = x0 + dx, z = z0 + dz, cx = x - colX0 + VOID_RADIUS, cz = z - colZ0 + VOID_RADIUS, v;
-            int k = cx >= 0 && cx < n && cz >= 0 && cz < n ? cx * n + cz : -1;
-            int c = k >= 0 ? colStand[k] : COL_UNKNOWN, lo = y0 - 79;
-            if (c != COL_UNKNOWN && c != Integer.MIN_VALUE && c <= y0 + 24 && c >= lo) v = c;
-            else if (c == Integer.MIN_VALUE && colHm[k] != Integer.MIN_VALUE && lo >= colLow[k]) v = c;
-            else if (c == Integer.MIN_VALUE && colHm[k] != Integer.MIN_VALUE) {
-                int hm = colHm[k], top = Math.min(Math.min(hm, y0 + 24), colLow[k] - 1);
-                v = top < lo || hm - 1 < bottom ? Integer.MIN_VALUE : standIn(w, g, x, z, top, lo, bottom);
-            } else {
-                var chunk = w.getChunkSource().getChunkNow(x >> 4, z >> 4);
-                int hm = chunk == null ? Integer.MIN_VALUE : chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15) + 1;
-                v = hm == Integer.MIN_VALUE || hm - 1 < bottom ? Integer.MIN_VALUE : standIn(w, g, x, z, Math.min(hm, y0 + 24), lo, bottom);
-                if (k >= 0) colHm[k] = hm;
-            }
-            if (k >= 0) {
-                colStand[k] = v;
-                colLow[k] = lo;
-            }
-            stand[(dx + VOID_RADIUS) * n + dz + VOID_RADIUS] = v;
-        }
-        if (VOID_TIMING != null) VOID_TIMING.add(System.nanoTime() - t0);
-        io.github.noncontextual.playerecho.brain.core.Prof.lap("dp:solve:cols", tc);
-        for (int dx = -VOID_RADIUS; dx <= VOID_RADIUS; dx++) for (int dz = -VOID_RADIUS; dz <= VOID_RADIUS; dz++) {
-            int top = stand[(dx + VOID_RADIUS) * n + dz + VOID_RADIUS];
-            if (top == Integer.MIN_VALUE) continue;
-            // 离边多远（3 格内最近一列不在同一高度的切比雪夫距离）：落点误差（瞄准、原版散布）约 1 格，往里挑
-            int depth = 3;
-            for (int ax = dx - 2; ax <= dx + 2 && depth > 0; ax++) for (int az = dz - 2; az <= dz + 2; az++) {
-                int dd = Math.max(Math.abs(ax - dx), Math.abs(az - dz));
-                if (dd == 0 || dd >= depth) continue;
-                if (Math.abs(ax) > VOID_RADIUS || Math.abs(az) > VOID_RADIUS || stand[(ax + VOID_RADIUS) * n + az + VOID_RADIUS] != top) depth = dd;
-            }
-            double edge = 1.5 * (3 - depth);
-            int x = x0 + dx, z = z0 + dz;
-            double hx = x + 0.5 - p.getX(), hz = z + 0.5 - p.getZ();
-            lands.add(new Land(x, top, z, Math.hypot(hx, hz) + 0.6 * Math.max(0, top - p.getY()) + edge));
-        }
-        // 24 格内没有可站面：用记得的落脚点（§2.3），珍珠也照样试这几个
-        if (lands.isEmpty()) d.safeMemory = memoryLands(d, g, p, w, bottom, lands);
-        if (lands.isEmpty()) { traceVoidLands(lands,p,d,bottom,now); return; }
-        if (back && !Double.isNaN(d.takeoffY)) {
-            double rise = d.takeoffY - 1;
-            lands.sort(Comparator.comparing((Land l) -> l.y < rise).thenComparingDouble(Land::score));
-        } else lands.sort(Comparator.comparingDouble(Land::score));
-        traceVoidLands(lands,p,d,bottom,now);
-        Land best = lands.get(0);
-        d.safeAt = new Vec3(best.x + 0.5, best.y, best.z + 0.5);
-        // Keep the original safeAt/pearl ordering. This capability is only for the spent glide body's retry.
-        if(!d.safeMemory&&p.isFallFlying()&&d.elytraUsable&&!d.rocketBoost&&d.fireworks==0&&p.getY()<best.y&&!hasFlightRocket(p)){
-            for(Land land:lands){
-                if(land.y>=p.getY())continue;
-                var alternative=candidate(land,p,d);
-                if(alternative.inventoryReach()){d.glideAlternative=alternative.at();break;}
-            }
-            if(d.glideAlternative==null)d.glideAlternative=farGlideAlternative(d,g,p,bottom);
-        }
-        if (!pearls || !hasPearl(p)) return;
-        net.minecraft.world.phys.Vec3 eye0 = p.getEyePosition().subtract(0, Ballistics.PEARL_EYE_DROP, 0);
-        net.minecraft.world.phys.Vec3 mv0 = p.getKnownMovement().lengthSqr() > 1e-8 ? p.getKnownMovement() : p.getDeltaMovement();
-        int limit0 = d.voidFall ? Math.max(d.voidTicks, d.voidDeadline) - 1 : d.landTicks > 0 ? d.landTicks - 1 : Integer.MAX_VALUE;
-        d.voidPearlNow = arcLands(w, g, p, eye0, p.getYRot(), p.getXRot(), mv0, bottom, limit0);
-        // 瞄的解按 VOID_AIM_AHEAD tick 后的自己算（无输入下落推演，非整数 tick 在前后两 tick 的状态间线性插值）；出手与否仍只看此刻视角（voidPearlNow）
-        int lo = (int) Math.floor(VOID_AIM_AHEAD);
-        double f = VOID_AIM_AHEAD - lo;
-        Vec3 here = new Vec3(p.getX(), p.getY(), p.getZ()), v0 = new Vec3(mv0.x, mv0.y, mv0.z);
-        Vec3[] a0 = io.github.noncontextual.playerecho.brain.core.VoidPredict.after(here, v0, lo), a1 = io.github.noncontextual.playerecho.brain.core.VoidPredict.after(here, v0, lo + 1);
-        Vec3 aheadPos = a0[0].add(a1[0].sub(a0[0]).scale(f)), aheadVel = a0[1].add(a1[1].sub(a0[1]).scale(f));
-        net.minecraft.world.phys.Vec3 start = eye0.add(aheadPos.x() - p.getX(), aheadPos.y() - p.getY(), aheadPos.z() - p.getZ());
-        net.minecraft.world.phys.Vec3 mv = new net.minecraft.world.phys.Vec3(aheadVel.x(), aheadVel.y(), aheadVel.z());
-        int limit = limit0 - (int) Math.ceil(VOID_AIM_AHEAD);
-        // 上一 tick 瞄的那个落点还解得出就先试它：落点每 tick 换来换去，转头一直在追（GameTest 首版误差停在 20° 上下）
-        if (pearlTarget != null) for (int i = 0; i < lands.size(); i++) {
-            Land l = lands.get(i);
-            if (l.x == pearlTarget.getX() && l.y == pearlTarget.getY() && l.z == pearlTarget.getZ()) {
-                lands.remove(i);
-                lands.add(0, l);
-                break;
-            }
-        }
-        // 扔回去的落点排在前面时两类各试一半：天路这种整片都是"回去"的落点，16 个名额全给它们，往下的落点一个都轮不到（GameTest ac_fall_sky_road 首版逐 tick）
-        double up = back && !Double.isNaN(d.takeoffY) ? d.takeoffY - 1 : Double.NaN;
-        int backTries = 0, downTries = 0, cap = Double.isNaN(up) ? VOID_PEARL_TRIES : VOID_PEARL_TRIES / 2;
-        // 转得过去才算解得出（design/fall_rescue.md §2）：从此刻视角转到这条弹道要 AimModel 估计的 need tick；比瞄准提前量长时，need tick 后的自己也要还打得到这一格
-        //（飞行时间预算扣掉这几 tick）。逐条弹道判、在算落点窗口之前判（窗口一条要再走最多 32 条弹道，判不过的白算）。只在有落点的失足里判（回去 / 往下二选一靠它）；
-        // 虚空照旧（截止高度远、AC-END 各组按原来的提前量调过，加这道门 ac_end_1 珍珠组 29 / 30 → 27 / 30）。瞄的仍是提前量那一 tick 的解（转的途中解一直在收拢；
-        // 改瞄 need tick 后的解时目标随 need 跳，ac_end_1 珍珠组 29 / 30 → 21 / 30）。只按此刻视角判"来不来得及"会把朝上看着首领时的慢珍珠判成来不及、
-        // 不等转头就扔（录像 15_22_21 的 12 次摔死）
-        boolean gate = turn != null && !Double.isNaN(up);
-        int[] needAt = {Integer.MIN_VALUE};
-        net.minecraft.world.phys.Vec3[] after = new net.minecraft.world.phys.Vec3[2];
-        for (int i = 0; i < lands.size() && backTries + downTries < VOID_PEARL_TRIES; i++) {
-            Land l = lands.get(i);
-            if (missed(l)) continue;
-            if (!Double.isNaN(up) && l.y >= up ? backTries++ >= cap : downTries++ >= cap) continue;
-            // 瞄点按落点误差往落脚区域内侧挪（end_campaign §2.6）：窄桥 / 环外沿的格，挪向周围同高可站格的重心
-            Vec3 c0 = new Vec3(l.x + 0.5, l.y, l.z + 0.5);
-            Vec3 in = io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.inset(c0, centroid(g, l.x, l.y, l.z),
-                    io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.landingError(Math.hypot(c0.x() - start.x, c0.z() - start.z)));
-            net.minecraft.world.phys.Vec3 t = new net.minecraft.world.phys.Vec3(in.x(), in.y(), in.z());
-            java.util.function.Predicate<double[]> turnable = !gate ? null : a -> {
-                int need = turn.applyAsInt((int) Math.ceil(viewAngle(p.getYRot(), p.getXRot(), a[0], a[1])));
-                if (need <= Math.ceil(VOID_AIM_AHEAD)) return true;
-                if (needAt[0] != need) {
-                    // need tick 后的自己（同一 need 的各落点共用一次推演）
-                    needAt[0] = need;
-                    Vec3[] an = io.github.noncontextual.playerecho.brain.core.VoidPredict.after(here, v0, need);
-                    after[0] = eye0.add(an[0].x() - p.getX(), an[0].y() - p.getY(), an[0].z() - p.getZ());
-                    after[1] = new net.minecraft.world.phys.Vec3(an[1].x(), an[1].y(), an[1].z());
-                }
-                return reachable(w, g, p, t, after[0], after[1], bottom, limit0 - need);
-            };
-            double[][] sol = solve(w, g, p, t, start, mv, bottom, limit, turnable);
-            if (sol != null) {
-                double[] pick = sol[0], ext = sol[1];
-                double hd = Math.hypot(t.x - start.x, t.z - start.z);
-                d.voidPearl = true;
-                d.voidPearlYaw = pick[0];
-                d.voidPearlPitch = pick[1] + (ext[0] - ext[1]) / 2;
-                d.voidPearlAt = new Vec3(l.x + 0.5, l.y, l.z + 0.5);
-                d.voidPearlTol = Math.max(0.5, Math.min((ext[0] + ext[1]) / 2, Aim.angularRadius(1.5, hd)));
-                pearlTarget = new BlockPos(l.x, l.y, l.z);
-                return;
-            }
-        }
-        pearlTarget = null;
-    }
-
-    /**
-     * 打 t 的几条弹道（从 start 带着自己的速度 mv 扔）里，飞行 tick < limit、整条落得上去的，取落点窗口最宽的：{解 {yaw, pitch, 飞行 tick}, 窗口 {往 +, 往 −}}；没有为 null。
-     * 从陡往平排（窗口一样宽时取陡的）：平的那条随自己下落变得很快，高抛的那条俯仰几乎不变。几条解里取落点窗口（俯仰上弹道仍落得上去、传送后站得住的那一段）最宽的，
-     * 瞄窗口正中：解对着格中心，常在窗口一边（flake 专项逐 tick：高抛那条在最后两 tick 的窗口宽 15°，按格中心解出的角落在其中只宽 4.75° 的上半段边上）
-     */
-    private static double[][] solve(ServerLevel w, McBlockGrid g, ServerPlayer p, net.minecraft.world.phys.Vec3 t, net.minecraft.world.phys.Vec3 start, net.minecraft.world.phys.Vec3 mv, double bottom, int limit,
-                                    java.util.function.Predicate<double[]> turnable) {
-        if (limit <= 0) return null;
-        List<double[]> sols = new ArrayList<>(Ballistics.pearlAims(t.x - start.x, t.y - start.y, t.z - start.z, mv.x, mv.y, mv.z, 3));
-        java.util.Collections.reverse(sols);
-        double[] pick = null, ext = null;
-        for (double[] a : sols) {
-            // 弹道只推到飞行时间预算（limit）：之后才落到哪儿都晚了（人先落地 / 掉出世界），原来推满 200 tick
-            if (a[2] >= limit || !arcLands(w, g, p, start, a[0], a[1], mv, bottom, limit)) continue;
-            if (turnable != null && !turnable.test(a)) continue;
-            double[] e = pitchWindow(w, g, p, start, a[0], a[1], mv, bottom, limit);
-            if (ext == null || e[0] + e[1] > ext[0] + ext[1]) {
-                pick = a;
-                ext = e;
-            }
-        }
-        return pick == null ? null : new double[][]{pick, ext};
-    }
+    /** 虚空里的落点：珍珠够得着的、滑翔够得着的 */
+    public final VoidLanding voidLanding = new VoidLanding(this);
 
     /** 这次下落扔过、没救上的落点（Descend.pearlMisses：落到了却还在往致命处掉 / 撞在别处没传送）：同一格不再瞄 */
-    private boolean missed(Land l) {
+    boolean missed(Land l) {
         for (var m : misses)
             if (Mth.floor(m.x()) == l.x && Mth.floor(m.z()) == l.z && Math.abs(m.y() - l.y) < 1.5) return true;
         return false;
     }
 
     /** 从 start 带着 mv 扔，有一条飞行 tick < limit、整条落得上去的弹道打 t（不算落点窗口，只判有没有） */
-    private static boolean reachable(ServerLevel w, McBlockGrid g, ServerPlayer p, net.minecraft.world.phys.Vec3 t, net.minecraft.world.phys.Vec3 start, net.minecraft.world.phys.Vec3 mv, double bottom, int limit) {
+    static boolean reachable(ServerLevel w, McBlockGrid g, ServerPlayer p, net.minecraft.world.phys.Vec3 t, net.minecraft.world.phys.Vec3 start, net.minecraft.world.phys.Vec3 mv, double bottom, int limit) {
         if (limit <= 0) return false;
         for (double[] a : Ballistics.pearlAims(t.x - start.x, t.y - start.y, t.z - start.z, mv.x, mv.y, mv.z, 3))
             if (a[2] < limit && arcLands(w, g, p, start, a[0], a[1], mv, bottom, limit)) return true;
@@ -646,7 +425,7 @@ public final class DescendProbe {
     }
 
     /** Only an exhausted glide uses these 40 extra columns; never broaden the ordinary dense scan or request chunks. */
-    private static Vec3 farGlideAlternative(DescendView d,McBlockGrid g,ServerPlayer p,double bottom){
+    static Vec3 farGlideAlternative(DescendView d,McBlockGrid g,ServerPlayer p,double bottom){
         var world=p.level();Vec3 best=null;double score=Double.POSITIVE_INFINITY;
         for(int radius:new int[]{25,32,40,48,64})for(int octant=0;octant<8;octant++){
             double angle=octant*Math.PI/4;
@@ -655,7 +434,7 @@ public final class DescendProbe {
             if(world.getChunkSource().getChunkNow(x>>4,z>>4)==null)continue;
             int y=standY(world,g,x,z,p.getBlockY(),bottom);
             if(y==Integer.MIN_VALUE||y>=p.getY())continue;
-            var site=candidate(new Land(x,y,z,0),p,d);
+            var site=VoidLanding.candidate(new Land(x,y,z,0),p,d);
             if(!site.inventoryReach())continue;
             double cost=site.distance()+Ballistics.driftAway(site.away(),EQUIP_DRIFT);
             if(cost<score){score=cost;best=site.at();}
@@ -667,7 +446,7 @@ public final class DescendProbe {
      * 落点窗口在俯仰上的两端：从解出的角往低头（+）、抬头（−）各按 0.5° 走到弹道不再落得上去、传送后站不住为止（不二分：两段窗口之间可能隔着 0.5° 的缝），各封顶 8°，返回 {往 + 的余量, 往 − 的余量}。
      * 俯仰窗口比偏航窄得多（flake 专项逐 tick：俯仰 3–6°、偏航约 12°），瞄准按它当目标大小（AimModel 的 Fitts 跟踪误差与视觉修正）
      */
-    private static double[] pitchWindow(ServerLevel w, McBlockGrid g, ServerPlayer p, net.minecraft.world.phys.Vec3 start, double yaw, double pitch, net.minecraft.world.phys.Vec3 mv, double bottom, int limit) {
+    static double[] pitchWindow(ServerLevel w, McBlockGrid g, ServerPlayer p, net.minecraft.world.phys.Vec3 start, double yaw, double pitch, net.minecraft.world.phys.Vec3 mv, double bottom, int limit) {
         double[] out = new double[2];
         for (int i = 0; i < 2; i++) {
             double side = i == 0 ? 1 : -1, e = 0;
@@ -678,7 +457,7 @@ public final class DescendProbe {
     }
 
     /** 落脚区域的重心：(x, y, z) 水平 INSET_R 格（圆）内与它同高、能站的格的格中心平均（含它自己） */
-    private static Vec3 centroid(McBlockGrid g, int x, int y, int z) {
+    static Vec3 centroid(McBlockGrid g, int x, int y, int z) {
         double sx = 0, sz = 0;
         int n = 0;
         for (int dx = -INSET_R; dx <= INSET_R; dx++) for (int dz = -INSET_R; dz <= INSET_R; dz++) {
@@ -692,12 +471,12 @@ public final class DescendProbe {
 
     private static final int INSET_R = 2;
 
-    private static boolean hasPearl(ServerPlayer p) {
+    static boolean hasPearl(ServerPlayer p) {
         for (int i = 0; i < 9; i++) if (ItemCaps.pearl(p.getInventory().getItem(i))) return true;
         return false;
     }
 
-    private static boolean hasFlightRocket(ServerPlayer p) {
+    static boolean hasFlightRocket(ServerPlayer p) {
         for(int slot=0;slot<36;slot++)if(ItemCaps.flightFirework(p.getInventory().getItem(slot)))return true;
         return ItemCaps.flightFirework(p.getOffhandItem());
     }
@@ -715,7 +494,7 @@ public final class DescendProbe {
     }
 
     /** 这一列 [lo, top] 里最高的可站格（脚下不是屏障、不低于底部）；没有为 MIN_VALUE */
-    private static int standIn(ServerLevel w, McBlockGrid g, int x, int z, int top, int lo, double bottom) {
+    static int standIn(ServerLevel w, McBlockGrid g, int x, int z, int top, int lo, double bottom) {
         var chunk = w.getChunkSource().getChunkNow(x >> 4, z >> 4);
         if (chunk == null) return Integer.MIN_VALUE;
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
@@ -755,14 +534,14 @@ public final class DescendProbe {
      * 带着扔的人速度逐 tick 走珍珠弹道：第一次撞到的是某个可站面的顶（朝上的面、在底部以上），且传送到的点（这一 tick 开始时珍珠的位置）
      * 在这块顶面上方、站得住（arrives；人的水平速度按无输入每 tick × 0.91 衰减到传送那一 tick）
      */
-    private static boolean arcLands(ServerLevel w, McBlockGrid g, ServerPlayer p, net.minecraft.world.phys.Vec3 start, double yaw, double pitch, net.minecraft.world.phys.Vec3 mv, double bottom, int maxTicks) {
+    static boolean arcLands(ServerLevel w, McBlockGrid g, ServerPlayer p, net.minecraft.world.phys.Vec3 start, double yaw, double pitch, net.minecraft.world.phys.Vec3 mv, double bottom, int maxTicks) {
         Vec3 dir = Ballistics.direction(yaw, pitch);
         net.minecraft.world.phys.Vec3 v = new net.minecraft.world.phys.Vec3(dir.x(), dir.y(), dir.z()).scale(Ballistics.PEARL_SPEED).add(mv);
         net.minecraft.world.phys.Vec3 pos = start;
         for (int i = 0; i < Math.min(200, maxTicks); i++) {
             v = new net.minecraft.world.phys.Vec3(v.x * Ballistics.PEARL_DRAG, Ballistics.nextPearlVy(v.y), v.z * Ballistics.PEARL_DRAG);
             net.minecraft.world.phys.Vec3 next = pos.add(v);
-            if (crossesPortal(w, pos, next)) return false;
+            if (PearlLanding.crossesPortal(w, pos, next)) return false;
             BlockHitResult hit = MtWorld.raycast(w, new ClipContext(pos, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
             if (hit.getType() != HitResult.Type.MISS) {
                 BlockPos b = hit.getBlockPos();
@@ -778,7 +557,7 @@ public final class DescendProbe {
     }
 
     /** 碰撞箱碰到的格（脚、头两层）里有传送门 */
-    private static boolean inPortal(McBlockGrid g, ServerPlayer p) {
+    public static boolean inPortal(McBlockGrid g, ServerPlayer p) {
         var b = p.getBoundingBox();
         int y = Mth.floor(p.getY() + 0.01);
         for (int bx = Mth.floor(b.minX); bx <= Mth.floor(b.maxX); bx++) {
@@ -888,87 +667,6 @@ public final class DescendProbe {
         }
     }
 
-    private record Node(int x, int z, int prev, int steps) {}
-
-    /** 同高度 4 邻接洪泛找出口（DESCEND.md §4 共同步骤）；起点在门里时也从起点出发 */
-    private static boolean edgeVisible(ServerLevel w, ServerPlayer p, int x, int y, int z) {
-        net.minecraft.world.phys.Vec3 to = new net.minecraft.world.phys.Vec3(x + 0.5, y + 1.0, z + 0.5);
-        BlockHitResult hit = MtWorld.raycast(w, new ClipContext(p.getEyePosition(), to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-        return hit.getType() == HitResult.Type.MISS;
-    }
-
-    private static void exits(DescendView d, McBlockGrid g, ServerLevel w, ServerPlayer p, int x0, int y, int z0) {
-        d.clearExit();
-        List<Node> nodes = new ArrayList<>();
-        ArrayDeque<Integer> queue = new ArrayDeque<>();
-        java.util.HashSet<Long> seen = new java.util.HashSet<>();
-        nodes.add(new Node(x0, z0, -1, 0));
-        queue.add(0);
-        seen.add(Moves.pack(x0, y, z0));
-        double best = Double.POSITIVE_INFINITY;
-        int deep = 0, bottom = w.getMinY();
-        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        while (!queue.isEmpty()) {
-            int i = queue.poll();
-            Node n = nodes.get(i);
-            for (int[] dir : dirs) {
-                int x = n.x + dir[0], z = n.z + dir[1];
-                long key = Moves.pack(x, y, z);
-                if (seen.contains(key)) continue;
-                seen.add(key);
-                if (Math.abs(x - x0) > FLOOD_RADIUS || Math.abs(z - z0) > FLOOD_RADIUS) continue;
-                // 门：Descend 走路不会开门，路线上不要门（审计 #6）
-                if (Cell.has(g.cell(x, y, z) | g.cell(x, y + 1, z), Cell.DOOR)) continue;
-                if (Moves.standable(g, x, y, z)) {
-                    if (nodes.size() < FLOOD_CELLS) {
-                        nodes.add(new Node(x, z, i, n.steps + 1));
-                        queue.add(nodes.size() - 1);
-                    }
-                    continue;
-                }
-                if (!Cell.feet(g.cell(x, y, z)) || !Cell.head(g.cell(x, y + 1, z))) continue;
-                // 出口格：往下找落点
-                int landY = Integer.MIN_VALUE;
-                boolean water = false, solid = false;
-                int scan = y - DROP_SCAN;
-                if (deep < EXIT_DEEP && open(g, x, y, z)) {
-                    deep++;
-                    scan = bottom;
-                }
-                for (int j = y - 1; j >= scan; j--) {
-                    int c = g.cell(x, j, z);
-                    if (Cell.has(c, Cell.WATER)) {
-                        landY = j;
-                        water = true;
-                        break;
-                    }
-                    if (Cell.hazard(c) || Cell.has(c, Cell.UNLOADED)) break;
-                    if (Cell.has(c, Cell.LOW)) {
-                        landY = j;
-                        break;
-                    }
-                    if (Cell.feet(c)) continue;
-                    landY = j + 1;
-                    solid = Cell.floor(c);
-                    break;
-                }
-                if (landY == Integer.MIN_VALUE || y - landY <= MAX_FALL) continue;
-                // 只选看得见的边：眼睛到出口格的视线不被挡（拐角后面的悬崖走过去之前看不见，审计 #8）；落点在走到边上低头时才看
-                if (!edgeVisible(w, p, x, y, z)) continue;
-                double score = Math.hypot(x + 0.5 - d.goal.x(), z + 0.5 - d.goal.z()) + 0.3 * n.steps + EXIT_SPREAD * spread(p.getUUID(), x, z);
-                if (score >= best) continue;
-                best = score;
-                d.hasExit = true;
-                d.exit = new Vec3(x + 0.5, y, z + 0.5);
-                d.exitLandY = landY;
-                d.exitSolid = solid;
-                d.exitWater = water;
-                d.path.clear();
-                for (int k = i; k > 0; k = nodes.get(k).prev) d.path.add(0, new Vec3(nodes.get(k).x + 0.5, y, nodes.get(k).z + 0.5));
-            }
-        }
-    }
-
     /** [0, 1) 的偏好，只由兵和格子决定 */
     static double spread(java.util.UUID id, int x, int z) {
         long h = id.getMostSignificantBits() ^ id.getLeastSignificantBits() ^ (x * 0x9E3779B97F4A7C15L) ^ (z * 0xC2B2AE3D27D4EB4FL);
@@ -977,7 +675,7 @@ public final class DescendProbe {
     }
 
     /** 出口格下面 DROP_SCAN 格都是能穿过的空格（只有这样的列才值得往深处看） */
-    private static boolean open(McBlockGrid g, int x, int y, int z) {
+    static boolean open(McBlockGrid g, int x, int y, int z) {
         for (int j = y - 1; j >= y - DROP_SCAN; j--) {
             int c = g.cell(x, j, z);
             if (!Cell.feet(c) || Cell.has(c, Cell.WATER) || Cell.has(c, Cell.LOW) || Cell.has(c, Cell.UNLOADED) || Cell.hazard(c)) return false;
@@ -985,166 +683,4 @@ public final class DescendProbe {
         return true;
     }
 
-    private record Spot(int x, int y, int z, double toGoal) {}
-
-    /** 站着扔珍珠的落点：比脚低 > 3 格的可站面，离目标近的优先，弹道整条不被挡、眼睛看得见（DESCEND.md §4.1） */
-    private static void pearl(DescendView d, McBlockGrid g, ServerPlayer p, int x0, int y0, int z0) {
-        d.hasPearl = false;
-        d.pearlFar = false;
-        d.pearlTicks = 0;
-        if (!p.onGround() || d.inPortal) return;
-        List<Spot> spots = new ArrayList<>();
-        addSpot(spots, g, d, Mth.floor(d.goal.x()), y0, Mth.floor(d.goal.z()), x0, z0);
-        for (int r = 2; r <= PEARL_MAX_RANGE; r += 2) {
-            for (int a = 0; a < 16; a++) {
-                double ang = a * Math.PI / 8;
-                addSpot(spots, g, d, Mth.floor(x0 + 0.5 + r * Math.cos(ang)), y0, Mth.floor(z0 + 0.5 + r * Math.sin(ang)), x0, z0);
-            }
-        }
-        spots.sort(Comparator.comparingDouble(Spot::toGoal));
-        net.minecraft.world.phys.Vec3 start = p.getEyePosition().subtract(0, Ballistics.PEARL_EYE_DROP, 0);
-        ServerLevel w = p.level();
-        int tried = 0;
-        for (Spot s : spots) {
-            if (tried++ >= PEARL_CANDIDATES) break;
-            // 落点格旁边有柱子 / 墙：瞄准点往空侧偏（AC-STUCK-4，录像 4 / 28 颗珍珠传送进柱子侧面）
-            double[] off = io.github.noncontextual.playerecho.brain.control.nav.EdgeSupport.landingOffset(g, s.x, s.y, s.z);
-            net.minecraft.world.phys.Vec3 t = new net.minecraft.world.phys.Vec3(s.x + 0.5 + off[0], s.y, s.z + 0.5 + off[1]);
-            double dx = t.x - start.x, dz = t.z - start.z, dist = Math.hypot(dx, dz);
-            double pitch = Ballistics.pearlPitch(dist, t.y - start.y, 0, 0);
-            if (Double.isNaN(pitch)) continue;
-            double yaw = Ballistics.yawTo(dx, dz);
-            if (!visible(w, p, t) || !arcClear(w, p, start, yaw, pitch, t)) continue;
-            d.hasPearl = true;
-            d.pearlAt = new Vec3(t.x, t.y, t.z);
-            d.pearlYaw = yaw;
-            d.pearlPitch = pitch;
-            return;
-        }
-        if (d.goal.y() < y0 - FAR_BELOW) far(d, g, p, y0);
-    }
-
-    /**
-     * 远投（作者 11-15「距离远的时候射线直接看末影珍珠能扔到哪里不就好了」）：目标在脚下 FAR_BELOW 格以外、近处没有站扔的落点时，
-     * 朝目标方向试几组角度，按原版珍珠弹道（PEARL_SPEED / GRAVITY / DRAG）在寻路的方块网格里逐格推演，落在比脚低、能站或是水面的顶上就是候选，
-     * 挑离目标最近的。站在原地扔，不走到边上跳——一群兵挤在同一段边上走不出去（录像回放：推进契约判卡死上百次）。
-     * 飞行上限 FAR_TICKS（推进契约 80 tick 内要落地）。每兵至多每 FAR_EVERY tick 推演一次：7 × 7 条弧 × ≤ 70 tick × 每 tick 2–4 格查询
-     */
-    private static void far(DescendView d, McBlockGrid g, ServerPlayer p, int y0) {
-        long now = p.level().getServer().getTickCount();
-        Object[] memo = FAR_MEMO.get(p.getUUID());
-        if (memo != null && now - (long) memo[0] < FAR_EVERY && now >= (long) memo[0]) {
-            double[] r = (double[]) memo[1];
-            if (r != null) setFar(d, r);
-            return;
-        }
-        net.minecraft.world.phys.Vec3 start = p.getEyePosition().subtract(0, Ballistics.PEARL_EYE_DROP, 0);
-        double yaw0 = Ballistics.yawTo(d.goal.x() - start.x, d.goal.z() - start.z);
-        int bottom = p.level().getMinY();
-        double[] best = null;
-        double bestScore = Double.POSITIVE_INFINITY;
-        for (double dyaw : new double[]{0, -12, 12, -25, 25, -40, 40})
-            for (double pitch : new double[]{70, 55, 40, 25, 10, -5, -20}) {
-                double[] l = farArc(g, start, yaw0 + dyaw, pitch, bottom);
-                if (l == null || l[1] >= y0 - MAX_FALL) continue;
-                double score = Math.hypot(l[0] - d.goal.x(), l[2] - d.goal.z()) + 0.3 * Math.max(0, l[1] - d.goal.y());
-                if (score < bestScore) {
-                    bestScore = score;
-                    best = new double[]{l[0], l[1], l[2], yaw0 + dyaw, pitch, l[3]};
-                }
-            }
-        FAR_MEMO.put(p.getUUID(), new Object[]{now, best});
-        if (best != null) setFar(d, best);
-    }
-
-    private static void setFar(DescendView d, double[] r) {
-        d.hasPearl = true;
-        d.pearlFar = true;
-        d.pearlAt = new Vec3(r[0], r[1], r[2]);
-        d.pearlYaw = r[3];
-        d.pearlPitch = r[4];
-        d.pearlTicks = (int) r[5];
-    }
-
-    /** 一条弧：落在哪个顶面上（x, 顶面 y, z, 飞了几 tick）；撞墙侧面、掉出世界、碰到没加载的格、落在危险格上都算没有 */
-    private static double[] farArc(McBlockGrid g, net.minecraft.world.phys.Vec3 start, double yaw, double pitch, int bottom) {
-        Vec3 dir = Ballistics.direction(yaw, pitch);
-        double x = start.x, y = start.y, z = start.z, vx = dir.x() * Ballistics.PEARL_SPEED, vy = dir.y() * Ballistics.PEARL_SPEED, vz = dir.z() * Ballistics.PEARL_SPEED;
-        for (int t = 1; t <= FAR_TICKS; t++) {
-            vx *= Ballistics.PEARL_DRAG; vy = Ballistics.nextPearlVy(vy); vz *= Ballistics.PEARL_DRAG;
-            int n = Math.max(1, (int) Math.ceil(Math.sqrt(vx * vx + vy * vy + vz * vz) / 0.5));
-            for (int k = 1; k <= n; k++) {
-                double px = x + vx * k / n, py = y + vy * k / n, pz = z + vz * k / n;
-                if (py < bottom) return null;
-                int bx = Mth.floor(px), by = Mth.floor(py), bz = Mth.floor(pz);
-                int c = g.cell(bx, by, bz);
-                if (Cell.has(c, Cell.UNLOADED)) return null;
-                if (Cell.has(c, Cell.WATER)) return new double[]{px, by, pz, t};
-                if (Cell.feet(c)) continue;
-                // 碰到方块：上一个采样点在这一格顶面之上才是落在顶上，否则是撞在侧面
-                double prevY = y + vy * (k - 1) / n;
-                if (prevY < by + 1 - 1e-3 || Cell.hazard(c) || Cell.hazard(g.cell(bx, by + 1, bz)) || !Moves.standable(g, bx, by + 1, bz)) return null;
-                return new double[]{px, by + 1, pz, t};
-            }
-            x += vx; y += vy; z += vz;
-        }
-        return null;
-    }
-
-    static final double FAR_BELOW = 24;
-    static final int FAR_TICKS = 70, FAR_EVERY = 40;
-    public static void clear() { FAR_MEMO.clear(); }
-
-    private static final java.util.Map<java.util.UUID, Object[]> FAR_MEMO = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static void addSpot(List<Spot> out, McBlockGrid g, DescendView d, int x, int y0, int z, int x0, int z0) {
-        if (Math.hypot(x - x0, z - z0) > PEARL_MAX_RANGE) return;
-        for (int y = y0 - 1; y >= y0 - DROP_SCAN; y--) {
-            int c = g.cell(x, y, z);
-            if (Cell.has(c, Cell.UNLOADED)) return;
-            if (Moves.standable(g, x, y, z)) {
-                if (y0 - y > MAX_FALL && !Cell.has(c, Cell.WATER)) out.add(new Spot(x, y, z, Math.hypot(x + 0.5 - d.goal.x(), z + 0.5 - d.goal.z())));
-                return;
-            }
-            if (!Cell.feet(c)) return;
-        }
-    }
-
-    /** 眼睛到落点上方 0.2 格的视线没被方块挡（打到的就是落点那一格也算看得见） */
-    private static boolean visible(ServerLevel w, ServerPlayer p, net.minecraft.world.phys.Vec3 t) {
-        net.minecraft.world.phys.Vec3 to = t.add(0, 0.2, 0);
-        if (!w.hasChunk(Mth.floor(to.x) >> 4, Mth.floor(to.z) >> 4)) return false;
-        BlockHitResult hit = MtWorld.raycast(w, new ClipContext(p.getEyePosition(), to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-        return hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceToSqr(t) < 1.0;
-    }
-
-    private static boolean crossesPortal(ServerLevel w, net.minecraft.world.phys.Vec3 a, net.minecraft.world.phys.Vec3 b) {
-        int n = Math.max(1, (int) Math.ceil(a.distanceTo(b) / 0.25));
-        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
-        for (int i = 0; i <= n; i++) {
-            net.minecraft.world.phys.Vec3 q = a.lerp(b, i / (double) n);
-            if (!w.hasChunk(Mth.floor(q.x) >> 4, Mth.floor(q.z) >> 4)) continue;
-            var st = w.getBlockState(m.set(q.x, q.y, q.z));
-            if (McBlockGrid.portal(st.getBlock())) return true;
-        }
-        return false;
-    }
-
-    /** 按原版递推逐 tick 做方块射线：第一次撞到的点离落点 ≤ 1 格才算通 */
-    private static boolean arcClear(ServerLevel w, ServerPlayer p, net.minecraft.world.phys.Vec3 start, double yaw, double pitch, net.minecraft.world.phys.Vec3 t) {
-        Vec3 dir = Ballistics.direction(yaw, pitch);
-        net.minecraft.world.phys.Vec3 v = new net.minecraft.world.phys.Vec3(dir.x(), dir.y(), dir.z()).scale(Ballistics.PEARL_SPEED);
-        net.minecraft.world.phys.Vec3 pos = start;
-        for (int i = 0; i < 200; i++) {
-            v = new net.minecraft.world.phys.Vec3(v.x * Ballistics.PEARL_DRAG, Ballistics.nextPearlVy(v.y), v.z * Ballistics.PEARL_DRAG);
-            net.minecraft.world.phys.Vec3 next = pos.add(v);
-            // 传送门没有碰撞形状，射线穿过去；珍珠穿过门内会被送去下界（再把人传过去，审计 #2）：按 0.25 格逐点查
-            if (crossesPortal(w, pos, next)) return false;
-            BlockHitResult hit = MtWorld.raycast(w, new ClipContext(pos, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-            if (hit.getType() != HitResult.Type.MISS) return hit.getLocation().distanceToSqr(t) <= 1.0;
-            if (next.y < t.y - 2) return false;
-            pos = next;
-        }
-        return false;
-    }
 }

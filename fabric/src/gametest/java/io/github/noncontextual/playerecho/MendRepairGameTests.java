@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.skill.sustain.MendRepair;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -33,7 +35,7 @@ public class MendRepairGameTests {
         SoldierGameTests.reset(ctx, 80631);
         SoldierGameTests.arena(ctx, 6);
         Vec3 at = new Vec3(20.5, 1, 30.5);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] bottles = {0};
@@ -70,7 +72,7 @@ public class MendRepairGameTests {
         Husk husk = SoldierGameTests.dummy(ctx, at.add(2, 0, 0));
         husk.setSilent(true);
         husk.setInvulnerable(true);
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] bottles = {0}, used = {0}, engaged = {0};
@@ -170,7 +172,7 @@ public class MendRepairGameTests {
         Vec3 at = new Vec3(25.5, 1, 40.5);
         Husk[] foe = {null};
         double groundY = ctx.absoluteVec(at).y;
-        SoldierGameTests.spawnHeld(ctx, at, -90, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawnHeld(ctx, at, -90, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] start = {-1}, first = {-1};
         int[] bottles = {0}, damage = {0};

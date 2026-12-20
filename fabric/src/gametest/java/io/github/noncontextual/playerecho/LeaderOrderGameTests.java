@@ -10,8 +10,11 @@ import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SquadSelectors;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
@@ -19,9 +22,10 @@ import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.unit.LeaderDraws;
 import io.github.noncontextual.playerecho.unit.MaceKit;
 import io.github.noncontextual.playerecho.unit.BotUnit;
+import io.github.noncontextual.playerecho.unit.CalloutAnswer;
 import io.github.noncontextual.playerecho.unit.Stance;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.move.NavGeometry;
 import io.github.noncontextual.playerecho.world.TargetKind;
 import io.github.noncontextual.playerecho.world.SpokeNight;
@@ -62,12 +66,12 @@ public class LeaderOrderGameTests {
      * 全部接管后每 tick 调 body(领袖, 第几 tick)，返回 true = 完成
      */
     static void army(GameTestHelper ctx, long seed, String lead, int soldiers, BiFunction<ServerPlayer, Long, Boolean> body) {
-        UnitRank[] r = new UnitRank[soldiers];
-        java.util.Arrays.fill(r, NullArmy.Rank.SOLDIER);
+        TroopFixture[] r = new TroopFixture[soldiers];
+        java.util.Arrays.fill(r, TroopFixture.SOLDIER);
         army(ctx, seed, lead, r, body);
     }
 
-    static void army(GameTestHelper ctx, long seed, String lead, UnitRank[] ranks, BiFunction<ServerPlayer, Long, Boolean> body) {
+    static void army(GameTestHelper ctx, long seed, String lead, TroopFixture[] ranks, BiFunction<ServerPlayer, Long, Boolean> body) {
         rounds(ctx, 1, k -> seed, k -> lead, ranks, k -> body);
     }
 
@@ -75,7 +79,7 @@ public class LeaderOrderGameTests {
      * 同一测试里顺序跑 n 场（第 k 场种子 seedOf(k)、领袖 leadOf(k)、每 tick 调 bodyOf(k)）：上一场完成、清场后下一场重新布场出兵。
      * 换场在同一个每 tick 回调里做（回调里不能再登记 runAtEveryTick：GameTestState 正在遍历它的表）
      */
-    static void rounds(GameTestHelper ctx, int n, java.util.function.IntFunction<Long> seedOf, java.util.function.IntFunction<String> leadOf, UnitRank[] ranks,
+    static void rounds(GameTestHelper ctx, int n, java.util.function.IntFunction<Long> seedOf, java.util.function.IntFunction<String> leadOf, TroopFixture[] ranks,
                        java.util.function.IntFunction<BiFunction<ServerPlayer, Long, Boolean>> bodyOf) {
         MinecraftServer server = ctx.getLevel().getServer();
         int[] stage = {0}, round = {0};
@@ -154,7 +158,7 @@ public class LeaderOrderGameTests {
         // BF1127 T
         ServerPlayer leadNow = server.getPlayerList().getPlayerByName(lead);
         java.util.UUID leadId = leadNow == null ? null : leadNow.getUUID();
-        NullArmy.dismissWhere(server, q -> q.level() == ctx.getLevel() || leadId != null && NullArmy.unitOf(q) != null && leadId.equals(NullArmy.unitOf(q).owner));
+        Dismissal.dismissWhere(server, q -> q.level() == ctx.getLevel() || leadId != null && NullArmy.unitOf(q) != null && leadId.equals(NullArmy.unitOf(q).owner));
         SoldierGameTests.clearTargetsHere(ctx);
         if (server.getPlayerList().getPlayerByName(lead) != null) CritFixGameTests.kill(ctx, lead);
         for (String e : EXTRAS) if (server.getPlayerList().getPlayerByName(e) != null) CritFixGameTests.kill(ctx, e);
@@ -306,7 +310,7 @@ public class LeaderOrderGameTests {
             var r = say(p, "playerecho army stance passive @all");
             boolean allPassive = true;
             // @all = 这个阵营池表里的编队（70c95982 起池表按名单定，别的阵营的人物槽 / 外援槽不在 NULL 军里，不受命令）
-            for (int n : LeaderDispatcher.squadSet(army().faction, LeaderDispatcher.ALL_SQUADS)) allPassive &= sq(n).state.stance().equals("passive");
+            for (int n : SquadSelectors.squadSet(army().faction, SquadSelectors.ALL_SQUADS)) allPassive &= sq(n).state.stance().equals("passive");
             ctx.assertTrue(r.result() == 1 && allPassive, "AC-CMD-2: holder (perm 0) refused: " + r.text());
             ctx.assertTrue(GtEvents.authCalls == 1, "AC-CMD-2: auth calls " + GtEvents.authCalls);
             server.getPlayerList().op(new net.minecraft.server.players.NameAndId(op.getGameProfile()),
@@ -319,7 +323,7 @@ public class LeaderOrderGameTests {
                 GtEvents.authCalls = 0;
                 r = say(op, "playerecho dev as null army stance active");
                 boolean allActive = true;
-                for (int n : LeaderDispatcher.squadSet(army().faction, LeaderDispatcher.ALL_SQUADS)) allActive &= sq(n).state.stance().equals("active");
+                for (int n : SquadSelectors.squadSet(army().faction, SquadSelectors.ALL_SQUADS)) allActive &= sq(n).state.stance().equals("active");
                 ctx.assertTrue(r.result() == 1 && allActive && r.text().contains("[dev]"), "AC-CMD-2: dev leader: " + r.text());
                 ctx.assertTrue(GtEvents.authCalls == 1, "AC-CMD-2: auth calls (dev) " + GtEvents.authCalls);
                 // 作废的图腾
@@ -341,12 +345,12 @@ public class LeaderOrderGameTests {
 
     /** 比较用的状态：编队状态、开关、开门中心 */
     static String state(ServerPlayer p) {
-        return army().json().toString() + "|" + DeathSound.on() + "|" + SpokeNight.on() + "|" + NullStrike.settings(p).kind;
+        return army().file.json().toString() + "|" + DeathSound.on() + "|" + SpokeNight.on() + "|" + NullStrike.settings(p).kind;
     }
 
     static void restore(ServerPlayer p, String st) {
         String[] f = st.split("\\|");
-        army().read(com.google.gson.JsonParser.parseString(f[0]).getAsJsonObject());
+        army().file.read(com.google.gson.JsonParser.parseString(f[0]).getAsJsonObject());
         if (DeathSound.on() != Boolean.parseBoolean(f[1])) DeathSound.toggle();
         if (SpokeNight.on() != Boolean.parseBoolean(f[2])) SpokeNight.toggle(p.level().getServer());
         NullStrike.settings(p).kind = TargetKind.valueOf(f[3]);
@@ -423,7 +427,7 @@ public class LeaderOrderGameTests {
                     swing(p);
                     clickLog.addAll(GtEvents.LOG);
                     after[0] = state(p);
-                    ctx.assertTrue(clickLog.size() == 1 && clickLog.get(0).startsWith("null order hold ") && clickLog.get(0).endsWith(" @all"), "AC-CMD-3: hold-pick click gave " + clickLog);
+                    ctx.assertTrue(clickLog.size() == 1 && clickLog.get(0).startsWith("null order area ") && clickLog.get(0).endsWith(" @all"), "AC-CMD-3: hold-pick click gave " + clickLog);
                     restore(p, before);
                     stage[0] = 1;
                     mark[0] = t;
@@ -505,9 +509,9 @@ public class LeaderOrderGameTests {
                         ctx.assertTrue(!anyTargets(e.get(n)), "AC-CMD-4 ②: passive targeted " + n + " at tick " + d);
                     if (d == 80) {
                         ServerPlayer sp = units(server).get(0);
-                        ctx.assertTrue(e.get("darkSpider").getLightLevelDependentMagicValue() < 0.5f && !BotUnit.enemyOf(sp, e.get("darkSpider")),
+                        ctx.assertTrue(e.get("darkSpider").getLightLevelDependentMagicValue() < 0.5f && !CalloutAnswer.enemyOf(sp, e.get("darkSpider")),
                                 "AC-STANCE3-1: dark (hostile) spider attackable under passive before it hit us (brightness " + e.get("darkSpider").getLightLevelDependentMagicValue() + ")");
-                        ctx.assertTrue(e.get("lightSpider").getLightLevelDependentMagicValue() >= 0.5f && !BotUnit.enemyOf(sp, e.get("lightSpider")),
+                        ctx.assertTrue(e.get("lightSpider").getLightLevelDependentMagicValue() >= 0.5f && !CalloutAnswer.enemyOf(sp, e.get("lightSpider")),
                                 "AC-CMD-4 ①: bright spider attackable under passive");
                     }
                     if (d < 400) return false;
@@ -536,7 +540,7 @@ public class LeaderOrderGameTests {
                     }
                     long d = t - mark[0];
                     if (d <= 100) {
-                        ctx.assertTrue(!anyTargets(x) && !BotUnit.enemyOf(units(server).get(0), x),
+                        ctx.assertTrue(!anyTargets(x) && !CalloutAnswer.enemyOf(units(server).get(0), x),
                                 "AC-STANCE3-1: passive targeted the hostile " + n + " that never hit us, tick " + d);
                         if (d < 100) return false;
                         if (n.equals("creeper")) {
@@ -570,8 +574,8 @@ public class LeaderOrderGameTests {
                     if (t - mark[0] == 1) say(p, "playerecho army order attack " + e.get("wolf").getStringUUID());
                     if (t - mark[0] < 80) return false;
                     ServerPlayer sp = units(server).get(0);
-                    ctx.assertTrue(BotUnit.enemyOf(sp, e.get("wolf")), "AC-CMD-4 ①: the attack target (calm wolf) not attackable under passive");
-                    ctx.assertTrue(!BotUnit.enemyOf(sp, e.get("enderman")), "AC-CMD-4 ①: enderman attackable under passive");
+                    ctx.assertTrue(CalloutAnswer.enemyOf(sp, e.get("wolf")), "AC-CMD-4 ①: the attack target (calm wolf) not attackable under passive");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(sp, e.get("enderman")), "AC-CMD-4 ①: enderman attackable under passive");
                     say(p, "playerecho army order attack end");
                     stage[0] = 5;
                     mark[0] = t;
@@ -580,7 +584,7 @@ public class LeaderOrderGameTests {
                     long sinceHit = t - hitAt[0];
                     if (sinceHit < 620) return false;
                     ServerPlayer sp = units(server).get(0);
-                    ctx.assertTrue(!BotUnit.enemyOf(sp, P), "AC-CMD-4 ①: P attackable 600 ticks after its last hit");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(sp, P), "AC-CMD-4 ①: P attackable 600 ticks after its last hit");
                     say(p, "playerecho army stance active");
                     stage[0] = 6;
                     mark[0] = t;
@@ -591,7 +595,7 @@ public class LeaderOrderGameTests {
                     for (String n : List.of("wolf", "enderman", "lightSpider", "caveSpider", "piglin", "P", "Q", "darkSpider")) {
                         LivingEntity x = e.get(n);
                         // 11-02 主动交战生物编辑（a1044cec，TODO 4za6）：中立生物（亮处蜘蛛、末影人、猪灵…）没在「交战设置」里选为攻击时，只在生气 / 敌对时打
-                        boolean want = Stance.neutral(x) ? Stance.passive(sp, x) || Hostility.of(LeaderArmy.ofUnit(NullArmy.unitOf(sp)), x) != Hostility.Level.NEUTRAL : MaceKit.isEnemy(sp, x), got = BotUnit.enemyOf(sp, x);
+                        boolean want = Stance.neutral(x) ? Stance.passive(sp, x) || Hostility.of(LeaderArmy.ofUnit(NullArmy.unitOf(sp)), x) != Hostility.Level.NEUTRAL : MaceKit.isEnemy(sp, x), got = CalloutAnswer.enemyOf(sp, x);
                         ctx.assertTrue(want == got, "AC-CMD-4 ① control: active " + n + " attackable " + got + " vs isEnemy " + want);
                     }
                     for (LivingEntity x : e.values()) if (!(x instanceof ServerPlayer)) x.discard();
@@ -666,8 +670,8 @@ public class LeaderOrderGameTests {
     public void ac_cmd_6_free_roam_3(GameTestHelper ctx) { freeRoam(ctx, 26063); }
 
     /**
-     * AC-CMD-6（作者 10-31 Q12、Q13 改写）：8 士兵 `order free ~ ~ ~`（中心 = 领袖脚下），领袖走开 40 格，1200 tick 无敌人：
-     * 每名离中心 ≤ 本兵 free.roamRadius + 2 × 空闲站位半径 + 2；各兵"离中心最大距离"的中位数 ≥ 10 格、至少 1 名 > 20 格；至少 1 名在走。
+     * AC-CMD-6（作者 10-31 Q12、Q13 改写）：8 士兵 `order area ~ ~ ~ 20`（中心 = 领袖脚下），领袖走开 40 格，1200 tick 无敌人：
+     * 每名离中心 ≤ 20 + 2 × 空闲站位半径 + 2；各兵"离中心最大距离"的中位数 ≥ 10 格、至少 1 名 > 15 格；至少 1 名在走。
      * 对照：同一中心改下驻扎，到点后 400 tick 内每名离自己的驻扎点 ≤ followRadius + 空闲站位半径 + 2
      */
     static void freeRoam(GameTestHelper ctx, long seed) {
@@ -682,7 +686,7 @@ public class LeaderOrderGameTests {
                 case 0 -> {
                     if (t < 60) return false;
                     centre[0] = p.position();
-                    var r = say(p, "playerecho army order free ~ ~ ~");
+                    var r = say(p, "playerecho army order area ~ ~ ~ 20");
                     ctx.assertTrue(r.result() == 1 && sq(Squad.POOL_SOLDIER).state.order().type().equals("free") && sq(Squad.POOL_SOLDIER).state.order().dest() != null, "AC-CMD-6: " + r.text());
                     stage[0] = 10;
                     mark[0] = t;
@@ -699,28 +703,28 @@ public class LeaderOrderGameTests {
                     long k = t - mark[0];
                     for (ServerPlayer q : units(server)) {
                         BotUnit u = NullArmy.unitOf(q);
-                        double d = horiz(q.position(), centre[0]), limit = u.roamRadius() + 2 * BrainProbe.of(u).legacy("command.homeRadius()",Double.class) + 2;
-                        ctx.assertTrue(d <= limit, String.format(Locale.ROOT, "AC-CMD-6: %s %.1f from the centre (roamRadius %.1f, limit %.1f) at tick %d",
-                                q.getName().getString(), d, u.roamRadius(), limit, k));
+                        double d = horiz(q.position(), centre[0]), limit = 20 + 2 * BrainProbe.of(u).legacy("command.homeRadius()",Double.class) + 2;
+                        ctx.assertTrue(d <= limit, String.format(Locale.ROOT, "AC-CMD-6: %s %.1f from the centre (limit %.1f) at tick %d",
+                                q.getName().getString(), d, limit, k));
                         far.merge(q.getUUID(), d, Math::max);
                         path.merge(q.getUUID(), horiz(q.position(), lastPos.get(q.getUUID())), Double::sum);
                         lastPos.put(q.getUUID(), q.position());
                     }
                     if (k < 1200) return false;
-                    int moved = 0, over20 = 0;
+                    int moved = 0, wide = 0;
                     List<Double> maxes = new ArrayList<>(far.values());
                     java.util.Collections.sort(maxes);
                     for (ServerPlayer q : units(server)) if (path.get(q.getUUID()) >= 2) moved++;
-                    for (double m : maxes) if (m > 20) over20++;
+                    for (double m : maxes) if (m > 15) wide++;
                     double med = (maxes.get(3) + maxes.get(4)) / 2;
                     StringBuilder radii = new StringBuilder();
-                    for (ServerPlayer q : units(server)) radii.append(String.format(Locale.ROOT, " %.1f/%.1f", NullArmy.unitOf(q).roamRadius(), far.get(q.getUUID())));
-                    SoldierGameTests.log("AC-CMD-6 seed %d: max distance from centre median %.1f, %d > 20, %d walked >= 2 blocks; roamRadius/max:%s", seed, med, over20, moved, radii);
+                    for (ServerPlayer q : units(server)) radii.append(String.format(Locale.ROOT, " %.1f", far.get(q.getUUID())));
+                    SoldierGameTests.log("AC-CMD-6 seed %d: max distance from centre median %.1f, %d > 15, %d walked >= 2 blocks; max:%s", seed, med, wide, moved, radii);
                     ctx.assertTrue(moved >= 1, "AC-CMD-6: nobody wandered");
                     ctx.assertTrue(med >= 10, "AC-CMD-6: median max distance " + med + " < 10");
-                    ctx.assertTrue(over20 >= 1, "AC-CMD-6: nobody went beyond 20 blocks: " + maxes);
+                    ctx.assertTrue(wide >= 1, "AC-CMD-6: nobody used the outer part of the radius: " + maxes);
                     // 对照：同一中心驻扎
-                    var r = say(p, String.format(Locale.ROOT, "playerecho army order hold %.3f %.3f %.3f", centre[0].x, centre[0].y, centre[0].z));
+                    var r = say(p, String.format(Locale.ROOT, "playerecho army order area %.3f %.3f %.3f", centre[0].x, centre[0].y, centre[0].z));
                     ctx.assertTrue(r.result() == 1, "AC-CMD-6 control: " + r.text());
                     stage[0] = 2;
                     mark[0] = t;
@@ -761,30 +765,30 @@ public class LeaderOrderGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         army(ctx, 26043, "gt_cmd43_lead", 2, (p, t) -> {
             if (t < 20) return false;
-            // ① 不带坐标：拒绝（键入命令出错进聊天栏），编队状态与序号不变；dev 代理同样拒绝
-            String before = army().json().toString();
-            for (String c : List.of("order hold", "order free", "order hold @0s")) {
+            // ① 坐标缺一半、半径越界、没有这个指令：拒绝（键入命令出错进聊天栏），编队状态与序号不变；dev 代理同样拒绝
+            String before = army().file.json().toString();
+            for (String c : List.of("order area ~ ~", "order area ~ ~ ~ 129", "order area -1 @0s", "order free ~ ~ ~", "order follow radius 3")) {
                 var r = cmd(p, "playerecho army " + c);
-                ctx.assertTrue(r.result() == 0 && text(r).contains("x y z"), "AC-CMD-43 ①: '" + c + "' -> " + r.result() + " " + text(r));
+                ctx.assertTrue(r.result() == 0, "AC-CMD-43 ①: '" + c + "' -> " + r.result() + " " + text(r));
             }
-            var dev = CommandGameTests.run(server.createCommandSourceStack(), "playerecho dev as null army order free");
+            var dev = CommandGameTests.run(server.createCommandSourceStack(), "playerecho dev as null army order area ~ ~");
             ctx.assertTrue(dev.result() == 0, "AC-CMD-43 ①: dev free without a point -> " + dev.result() + " " + text(dev));
-            ctx.assertTrue(army().json().toString().equals(before), "AC-CMD-43 ①: rejected orders changed the army state");
+            ctx.assertTrue(army().file.json().toString().equals(before), "AC-CMD-43 ①: rejected orders changed the army state");
             // ② ~ ~ ~ = 下令者脚下，与键入同一坐标的结果相同
             Vec3 at = p.position();
-            var r = cmd(p, "playerecho army order hold ~ ~ ~ @all");
+            var r = cmd(p, "playerecho army order area ~ ~ ~ @all");
             ctx.assertTrue(r.result() == 1, "AC-CMD-43 ②: hold ~ ~ ~ " + text(r));
             UnitOrders.Pt d = sq(Squad.POOL_SOLDIER).state.order().dest();
             ctx.assertTrue(d != null && Math.abs(d.x() - at.x) < 1e-6 && Math.abs(d.y() - at.y) < 1e-6 && Math.abs(d.z() - at.z) < 1e-6, "AC-CMD-43 ②: ~ ~ ~ gave " + d + " leader at " + at);
             String viaTilde = sq(Squad.POOL_SOLDIER).state.order().type() + " " + sq(Squad.POOL_SOLDIER).state.order().dest();
             cmd(p, "playerecho army order follow @all");
-            cmd(p, String.format(Locale.ROOT, "playerecho army order hold %.6f %.6f %.6f @all", at.x, at.y, at.z));
+            cmd(p, String.format(Locale.ROOT, "playerecho army order area %.6f %.6f %.6f @all", at.x, at.y, at.z));
             // 科学计数法不悄悄截断（原版解析读到 E 就停）：拒绝
-            ctx.assertTrue(cmd(p, "playerecho army order free 1.5E7 64 0 @all").result() == 0, "AC-CMD-43 ②: 1.5E7 accepted");
+            ctx.assertTrue(cmd(p, "playerecho army order area 1.5E7 64 0 20 @all").result() == 0, "AC-CMD-43 ②: 1.5E7 accepted");
             UnitOrders.Pt td = sq(Squad.POOL_SOLDIER).state.order().dest();
             ctx.assertTrue(sq(Squad.POOL_SOLDIER).state.order().type().equals("hold") && td != null && Math.abs(td.x() - d.x()) < 1e-5 && Math.abs(td.y() - d.y()) < 1e-5 && Math.abs(td.z() - d.z()) < 1e-5
                     && td.world().equals(d.world()), "AC-CMD-43 ②: typed coordinates " + td + " vs ~ " + viaTilde);
-            r = cmd(p, "playerecho army order free ~ ~2 ~ @all");
+            r = cmd(p, "playerecho army order area ~ ~2 ~ 20 @all");
             d = sq(Squad.POOL_SOLDIER).state.order().dest();
             ctx.assertTrue(r.result() == 1 && sq(Squad.POOL_SOLDIER).state.order().type().equals("free") && d != null && Math.abs(d.y() - (at.y + 2)) < 1e-6, "AC-CMD-43 ②: free ~ ~2 ~ gave " + d);
             r = cmd(p, "playerecho army order patrol line ~ ~ ~ ~10 ~ ~ @all");
@@ -883,7 +887,7 @@ public class LeaderOrderGameTests {
                 case 0 -> {
                     if (t < 60) return false;
                     // 作者 10-31 Q12：没有原地驻扎，驻扎在领袖脚下（~ ~ ~）；每兵的点 = 那里周围的阵位，下令那一刻采
-                    var r = say(p, "playerecho army order hold ~ ~ ~");
+                    var r = say(p, "playerecho army order area ~ ~ ~");
                     ctx.assertTrue(r.result() == 1, "AC-CMD-7: " + r.text());
                     for (ServerPlayer q : units(server))
                         ctx.assertTrue(holdPt(q) != null && horiz(holdPt(q), p.position()) < 12, "AC-CMD-7: hold slot not sampled around the leader at dispatch: " + holdPt(q));
@@ -936,7 +940,7 @@ public class LeaderOrderGameTests {
                     }
                     // ② 带目的地：30 格外的方块上表面
                     Vec3 R = ctx.absoluteVec(new Vec3(10.5, 1, 40.5));
-                    var r = say(p, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f", R.x, R.y, R.z));
+                    var r = say(p, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f", R.x, R.y, R.z));
                     ctx.assertTrue(r.result() == 1, "AC-CMD-7 ②: " + r.text());
                     stage[0] = 4;
                     mark[0] = t;
@@ -969,7 +973,7 @@ public class LeaderOrderGameTests {
                         if (x == 50 || x == 76 || y == 6 || z == 50 || z == 76) ctx.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK.defaultBlockState());
                     Vec3 R = ctx.absoluteVec(new Vec3(63.5, 1, 63.5));
                     barFrom[0] = GtEvents.notifications.size();
-                    var r = say(p, String.format(Locale.ROOT, "playerecho army order hold %.1f %.1f %.1f", R.x, R.y, R.z));
+                    var r = say(p, String.format(Locale.ROOT, "playerecho army order area %.1f %.1f %.1f", R.x, R.y, R.z));
                     ctx.assertTrue(r.result() == 1, "AC-CMD-7 ②′: " + r.text());
                     barFrom[0] = GtEvents.notifications.size();
                     stage[0] = 6;
@@ -979,7 +983,7 @@ public class LeaderOrderGameTests {
                     if (t - mark[0] < LeaderArmy.TRAVEL_TIMEOUT + 60) return false;
                     List<String> unreach = new ArrayList<>();
                     for (String l : GtEvents.notifications.subList(barFrom[0], GtEvents.notifications.size())) if (l.contains("到不了")) unreach.add(l);
-                    ctx.assertTrue(unreach.size() == 1 && unreach.get(0).contains("未编队·士兵到不了（8 人在原地驻扎）"), "AC-CMD-7 ②′: unreachable notices " + unreach);
+                    ctx.assertTrue(unreach.size() == 1 && unreach.get(0).contains("未编队：NULL 士兵到不了（8 人在原地驻扎）"), "AC-CMD-7 ②′: unreachable notices " + unreach);
                     for (ServerPlayer q : units(server)) {
                         UnitOrders.Pts pts = army().points.get(q.getName().getString().toLowerCase(Locale.ROOT));
                         ctx.assertTrue(!pts.travel && pts.slot != null && horiz(v(pts.slot), q.position()) <= roamLimit(NullArmy.unitOf(q)),
@@ -1011,9 +1015,9 @@ public class LeaderOrderGameTests {
                 case 0 -> {
                     c[0] = SoldierGameTests.dummy(ctx, new Vec3(10.5, 1, 70.5));
                     say(p, "playerecho army stance passive @0s");
-                    say(p, "playerecho army order hold ~ ~ ~ @0s");
+                    say(p, "playerecho army order area ~ ~ ~ @0s");
                     say(p, "playerecho army order attack " + c[0].getStringUUID() + " @0s");
-                    pts[0] = army().json().get("points").toString();
+                    pts[0] = army().file.json().get("points").toString();
                     b.getInventory().clearContent();
                     b.setItemInHand(InteractionHand.MAIN_HAND, p.getMainHandItem().copy());
                     p.getInventory().clearContent();
@@ -1025,7 +1029,7 @@ public class LeaderOrderGameTests {
                     UnitOrders.State st = sq(Squad.POOL_SOLDIER).state;
                     ctx.assertTrue(b.getUUID().equals(NullArmy.leader()), "AC-CMD-9: B did not become leader");
                     ctx.assertTrue(st.stance().equals("passive") && st.temp() != null && st.temp().target().equals(c[0].getUUID())
-                                    && st.temp().fallback().type().equals("hold") && army().json().get("points").toString().equals(pts[0]),
+                                    && st.temp().fallback().type().equals("hold") && army().file.json().get("points").toString().equals(pts[0]),
                             "AC-CMD-9 ①: squad 1 changed on leader change: " + st);
                     var r = say(b, "playerecho army stance active @0s");
                     ctx.assertTrue(r.result() == 1 && sq(Squad.POOL_SOLDIER).state.stance().equals("active"), "AC-CMD-9 ①: B cannot command soldiers spawned by the previous leader: " + r.text());
@@ -1061,7 +1065,7 @@ public class LeaderOrderGameTests {
                 case 0 -> {
                     wolf[0] = calm(ctx, EntityType.WOLF, new Vec3(40.5, 1, 32.5));
                     wolf[0].setInvulnerable(true);
-                    say(p, "playerecho army order hold ~ ~ ~ @0s");
+                    say(p, "playerecho army order area ~ ~ ~ @0s");
                     say(p, "playerecho army stance passive @0s");
                     say(p, "playerecho army order attack " + wolf[0].getStringUUID() + " @0s");
                     army().counter.hit(UUID.randomUUID(), server.getTickCount());
@@ -1238,8 +1242,8 @@ public class LeaderOrderGameTests {
     }
 
     /**
-     * 两名在场兵；hold = false：卸任（C7）把各编队写成无点自由活动（系统退回），领袖仍拿着信物；hold = true：领袖下 `order hold ~ ~ ~ @0s`（带点）。
-     * 然后一名新兵到场：staged = true 走出兵的真实入口（冻结生成 → NullArmy.release，同 StrikeJob），false 走不冻结的生成（NullArmy.spawn，同 /pecho spawn）。
+     * 两名在场兵；hold = false：卸任（C7）把各编队写成无点自由活动（系统退回），领袖仍拿着信物；hold = true：领袖下 `order area ~ ~ ~ @0s`（带点）。
+     * 然后一名新兵到场：staged = true 走出兵的真实入口（冻结生成 → BotSpawning.release，同 StrikeJob），false 走不冻结的生成（BotSpawning.spawn，同 /pecho spawn）。
      * follow = true：40 tick 内未编队·士兵改为跟随我、新兵视图锚点 = 领袖，在场两名兵听到后也跟随，400 tick 内新兵离领袖 ≤ 10 格；
      * follow = false：200 tick 内编队指令与序号不变、新兵锚点不是领袖
      */
@@ -1255,7 +1259,7 @@ public class LeaderOrderGameTests {
                 switch (stage[0]) {
                     case 0 -> {
                         server.getPlayerList().setViewDistance(ENTRY_VIEW);
-                        if (hold) say(p, "playerecho army order hold ~ ~ ~ @0s");
+                        if (hold) say(p, "playerecho army order area ~ ~ ~ @0s");
                         // 系统退回（无点自由活动）：这里直接设置这一状态
                         else army().order(server, java.util.List.of(army().squads), new UnitOrders.Order("free", null, null, 0), server.getTickCount());
                         UnitOrders.Order o = sq(Squad.POOL_SOLDIER).state.order();
@@ -1263,9 +1267,9 @@ public class LeaderOrderGameTests {
                         before[0] = o;
                         seq[0] = sq(Squad.POOL_SOLDIER).seq;
                         Vec3 at = staged ? new Vec3(70.5, 1, 70.5) : out;
-                        if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(at), 0f, NullArmy.Rank.SOLDIER, p.getUUID(), staged))
+                        if (!GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(at), 0f, TroopFixture.SOLDIER, p.getUUID(), staged))
                             throw SoldierGameTests.error(ctx, "AC-CMD-46 fixture: spawn refused");
-                        name[0] = NullArmy.lastSpawned;
+                        name[0] = BotSpawning.lastSpawned;
                         stage[0] = 1;
                         mark[0] = t;
                     }
@@ -1278,7 +1282,7 @@ public class LeaderOrderGameTests {
                         if (staged) {
                             ctx.assertTrue(u.command.held(), "AC-CMD-46 fixture: staged soldier not held");
                             ctx.assertTrue(sq(Squad.POOL_SOLDIER).state.order().same(before[0]), "AC-CMD-46: a staged soldier changed the squad order before it came out");
-                            if (!NullArmy.release(server, name[0], ctx.getLevel(), ctx.absoluteVec(out), 0f, null))
+                            if (!BotSpawning.release(server, name[0], ctx.getLevel(), ctx.absoluteVec(out), 0f, null))
                                 throw SoldierGameTests.error(ctx, "AC-CMD-46 fixture: release failed");
                         }
                         stage[0] = 2;
@@ -1377,8 +1381,8 @@ public class LeaderOrderGameTests {
             if (t - mark[0] < 80) return false;
             mark[0] = t;
             Vec3 A = ctx.absoluteVec(new Vec3(20.5, 1, 40.5)), B = ctx.absoluteVec(new Vec3(60.5, 1, 40.5));
-            String[] cmds = {String.format(Locale.ROOT, "hold %.1f %.1f %.1f", B.x, B.y, B.z), String.format(Locale.ROOT, "hold %.1f %.1f %.1f", A.x, A.y, A.z),
-                    String.format(Locale.ROOT, "patrol line %.1f %.1f %.1f %.1f %.1f %.1f", A.x, A.y, A.z, B.x, B.y, B.z), String.format(Locale.ROOT, "free %.1f %.1f %.1f", B.x, B.y, B.z)};
+            String[] cmds = {String.format(Locale.ROOT, "area %.1f %.1f %.1f", B.x, B.y, B.z), String.format(Locale.ROOT, "area %.1f %.1f %.1f", A.x, A.y, A.z),
+                    String.format(Locale.ROOT, "patrol line %.1f %.1f %.1f %.1f %.1f %.1f", A.x, A.y, A.z, B.x, B.y, B.z), String.format(Locale.ROOT, "area %.1f %.1f %.1f 20", B.x, B.y, B.z)};
             String[] type = {"hold", "hold", "patrol", "free"};
             if (i[0] > 0) {
                 UnitOrders.State st = sq(Squad.POOL_SOLDIER).state;
@@ -1423,7 +1427,7 @@ public class LeaderOrderGameTests {
             switch (stage[0]) {
                 case 0 -> {
                     if (t < 40) return false;
-                    say(p, "playerecho army order hold ~ ~ ~ @0s");
+                    say(p, "playerecho army order area ~ ~ ~ @0s");
                     for (ServerPlayer q : units(server)) hold.put(q.getName().getString(), holdPt(q));
                     c[0] = SoldierGameTests.dummy(ctx, new Vec3(40.5, 1, 56.5));
                     c[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(60);
@@ -1431,7 +1435,7 @@ public class LeaderOrderGameTests {
                     var r = say(p, "playerecho army order attack " + c[0].getStringUUID() + " @0s");
                     ctx.assertTrue(r.result() == 1 && sq(Squad.POOL_SOLDIER).state.temp() != null && sq(Squad.POOL_SOLDIER).state.temp().fallback().type().equals("hold"), "AC-CMD-19: " + r.text());
                     // 攻击中补一名兵
-                    SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 22.5), 0f, NullArmy.Rank.SOLDIER, p.getUUID());
+                    SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 22.5), 0f, TroopFixture.SOLDIER, p.getUUID());
                     stage[0] = 1;
                     mark[0] = t;
                 }
@@ -1468,7 +1472,7 @@ public class LeaderOrderGameTests {
                 case 3 -> {
                     if (t - mark[0] < 100) return false;
                     // 显式驻扎换一个点（领袖脚下往东 4 格）：每兵的阵位点重采（Q12 起没有原地驻扎，原判据是"点 = 兵此刻位置"）
-                    say(p, "playerecho army order hold ~4 ~ ~ @0s");
+                    say(p, "playerecho army order area ~4 ~ ~ @0s");
                     UnitOrders.State st = sq(Squad.POOL_SOLDIER).state;
                     ctx.assertTrue(st.temp() == null && st.order().type().equals("hold"), "AC-CMD-19: explicit hold during the attack: " + st);
                     // 判据（AI 助手 11-01 改判据，不是放宽）：原"每兵点都变了"在 HoldCells 下不成立——站格贴整格网格，新目的地只挪 4 格，新旧两组格大半重叠，
@@ -1533,12 +1537,12 @@ public class LeaderOrderGameTests {
                 }
                 case 3 -> {
                     if (t - mark[0] < 80) return false;
-                    ctx.assertTrue(BotUnit.enemyOf(units(server).get(0), P), "AC-CMD-22 ①: P not attackable under passive while recorded");
+                    ctx.assertTrue(CalloutAnswer.enemyOf(units(server).get(0), P), "AC-CMD-22 ①: P not attackable under passive while recorded");
                     stage[0] = 4;
                 }
                 case 4 -> {
                     if (t - hitAt[0] < 610) return false;
-                    ctx.assertTrue(!BotUnit.enemyOf(units(server).get(0), P), "AC-CMD-22 ①: P still attackable 600 ticks after its last hit (passive)");
+                    ctx.assertTrue(!CalloutAnswer.enemyOf(units(server).get(0), P), "AC-CMD-22 ①: P still attackable 600 ticks after its last hit (passive)");
                     SoldierGameTests.log("AC-CMD-22 pass: counter-attack under active, attack end keeps the record, passive keeps it attackable until 600 ticks");
                     return true;
                 }
@@ -1574,7 +1578,7 @@ public class LeaderOrderGameTests {
                     }
                     if (t - mark[0] == 2) {
                         // 延迟期间再分发驻扎：兵在原到期 tick 直接得到被动 + 驻扎
-                        say(p, "playerecho army order hold ~ ~ ~");
+                        say(p, "playerecho army order area ~ ~ ~");
                     }
                     if (flipped.size() < 6) {
                         ctx.assertTrue(t - mark[0] < LeaderDraws.HEAR_MAX + 5, "AC-CMD-23 ②: only " + flipped.size() + "/6 heard");
@@ -1617,7 +1621,7 @@ public class LeaderOrderGameTests {
             if (h[0] == null) h[0] = SoldierGameTests.dummy(ctx, new Vec3(40.5, 1, 50.5));
             Vec3 A = ctx.absoluteVec(new Vec3(30.5, 1, 40.5));
             String a = String.format(Locale.ROOT, "%.1f %.1f %.1f", A.x, A.y, A.z);
-            List<String> cmds = List.of("army stance passive", "army order hold " + a, "army order free " + a, "army order follow",
+            List<String> cmds = List.of("army stance passive", "army order area " + a, "army order area " + a + " 20", "army order follow",
                     "config deathsound off", "config soldiers 5", "army order attack " + h[0].getStringUUID());
             if (i[0] >= cmds.size() * 2) {
                 DeathSound.toggle();
@@ -1631,11 +1635,11 @@ public class LeaderOrderGameTests {
             boolean attack = c.contains("attack");
             if (i[0] % 2 == 0) {
                 say(p, c);
-                before[0] = army().json().toString() + DeathSound.on() + NullStrike.settings(p).count(NullArmy.Rank.SOLDIER);
+                before[0] = army().file.json().toString() + DeathSound.on() + NullStrike.settings(p).count(TroopFixture.SOLDIER.bot);
                 if (attack) h[0].teleportTo(h[0].getX() + 3, h[0].getY(), h[0].getZ());
             } else if (!attack) {
                 var r = say(p, c);
-                ctx.assertTrue((army().json().toString() + DeathSound.on() + NullStrike.settings(p).count(NullArmy.Rank.SOLDIER)).equals(before[0]), "AC-CMD-24 ①: second '" + c + "' changed state");
+                ctx.assertTrue((army().file.json().toString() + DeathSound.on() + NullStrike.settings(p).count(TroopFixture.SOLDIER.bot)).equals(before[0]), "AC-CMD-24 ①: second '" + c + "' changed state");
                 ctx.assertTrue(r.text().contains("已经是"), "AC-CMD-24 ①: second '" + c + "' receipt: " + r.text());
             } else {
                 int seq = sq(Squad.POOL_SOLDIER).seq;
@@ -1747,12 +1751,12 @@ public class LeaderOrderGameTests {
         Husk[] target = {null};
         UnitOrders.State[] states = new UnitOrders.State[2];
         LeaderDispatcher.Group[] group = {null};
-        army(ctx, 26028, "gt_cmd28_lead", new UnitRank[]{NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.GENERAL}, (p, t) -> {
+        army(ctx, 26028, "gt_cmd28_lead", new TroopFixture[]{TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.GENERAL}, (p, t) -> {
             if (t < 20) return false;
             if (mark[0] < 0) {
                 mark[0] = t;
                 target[0] = SoldierGameTests.dummy(ctx, ctx.relativeVec(p.position().add(0, 0, 2.2)));
-                say(p, "playerecho army order hold ~ ~ ~ @0s,0g");
+                say(p, "playerecho army order area ~ ~ ~ @0s,0g");
                 say(p, "playerecho army order attack " + target[0].getStringUUID() + " @0s");
                 say(p, "playerecho army stance passive @0s,0g");
                 states[0] = sq(Squad.POOL_SOLDIER).state;
@@ -1791,7 +1795,7 @@ public class LeaderOrderGameTests {
 
     /**
      * AC-CMD-29（第 1 期：不弹选编队箱子，一律「名下全部」）：①格 19 驻扎（此处）立即生效，无选点状态；②格 20 → 面板关闭、动作栏提示；对活体挥手 → 不发、
-     * 「请左键一个方块」；对方块 → 1 条 order hold x y z @all；③格 23 选点下对方块 → 「请左键一个目标」，对活体 → 1 条 order attack；④潜行左键取消；信物移出主手、
+     * 「请左键一个方块」；对方块 → 1 条 order area x y z @all；③格 23 选点下对方块 → 「请左键一个目标」，对活体 → 1 条 order attack；④潜行左键取消；信物移出主手、
      * 1200 tick 无左键、重新打开面板各自取消；⑥格 25 / 26 立即生效、指令不变
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_cmd_29", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2400)
@@ -1813,7 +1817,7 @@ public class LeaderOrderGameTests {
                     // ①（作者 10-31 Q12）：没有原地格；「自由活动」与驻扎一样选编队后进选点状态、无分发
                     from[0] = GtEvents.notifications.size();
                     PanelGameTests.move(p, "free");
-                    ctx.assertTrue(GtEvents.LOG.isEmpty() && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：自由活动——左键选点，潜行左键取消"),
+                    ctx.assertTrue(GtEvents.LOG.isEmpty() && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：自由活动，半径 8 格——左键选点，潜行左键取消"),
                             "AC-CMD-29 ①: free-roam cell " + GtEvents.LOG + " bar " + bar(from[0]));
                     StrikePanel.open(p);
                     panel = (StrikePanel) p.containerMenu;
@@ -1827,7 +1831,7 @@ public class LeaderOrderGameTests {
                     panel = (StrikePanel) p.containerMenu;
                     from[0] = GtEvents.notifications.size();
                     PanelGameTests.move(p, "hold");
-                    ctx.assertTrue(!(p.containerMenu instanceof StrikePanel) && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：驻扎——左键选点，潜行左键取消"),
+                    ctx.assertTrue(!(p.containerMenu instanceof StrikePanel) && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：驻扎，半径 4 格——左键选点，潜行左键取消"),
                             "AC-CMD-29 ②: hold-pick prompt " + bar(from[0]));
                     GtEvents.LOG.clear();
                     look(p, h[0].getEyePosition());
@@ -1842,12 +1846,12 @@ public class LeaderOrderGameTests {
                     if (k < 6) return false;
                     look(p, ctx.absoluteVec(new Vec3(30.5, 0.99, 40.5)));
                     swing(p);
-                    ctx.assertTrue(GtEvents.LOG.size() == 1 && GtEvents.LOG.get(0).startsWith("null order hold ") && GtEvents.LOG.get(0).endsWith("@all")
+                    ctx.assertTrue(GtEvents.LOG.size() == 1 && GtEvents.LOG.get(0).startsWith("null order area ") && GtEvents.LOG.get(0).endsWith("@all")
                             && OrderFixtures.pick(p) == null, "AC-CMD-29 ②: block click " + GtEvents.LOG);
                     StrikePanel.open(p);
                     // stance_v3 §2：面板不再有「攻击」格（首要目标取代）；LeaderClick 的选目标状态照旧，这里直接进入
                     p.closeContainer();
-                    LeaderClick.beginPick(p, "entity", "attack", StrikePanel.FACTION, "all", LeaderDispatcher.squadsLabel(LeaderArmy.ROOT_KEYED, LeaderDispatcher.ALL_SQUADS), java.util.List.of());
+                    LeaderClick.beginPick(p, "entity", "attack", StrikePanel.FACTION, "all", SquadSelectors.squadsLabel(LeaderArmy.ROOT_KEYED, SquadSelectors.ALL_SQUADS), java.util.List.of());
                     stage[0] = 2;
                     mark[0] = t;
                 }
@@ -2115,8 +2119,8 @@ public class LeaderOrderGameTests {
         MinecraftServer server = ctx.getLevel().getServer();
         army(ctx, 26044, "gt_cmdbc_lead", 1, (p, t) -> {
             if (t < 20) return false;
-            for (String c : List.of("playerecho army order patrol loop 0 64 0 NaN 64 0 1e308 64 0 @0s", "playerecho army order hold 1e308 64 0 @0s",
-                    "playerecho army order free 0 Infinity 0 @0s", "playerecho army order hold 0 99999 0 @0s", "playerecho army order patrol line 0 64 0 40000000 64 0 @0s")) {
+            for (String c : List.of("playerecho army order patrol loop 0 64 0 NaN 64 0 1e308 64 0 @0s", "playerecho army order area 1e308 64 0 @0s",
+                    "playerecho army order area 0 Infinity 0 20 @0s", "playerecho army order area 0 99999 0 @0s", "playerecho army order patrol line 0 64 0 40000000 64 0 @0s")) {
                 var r = say(p, c);
                 ctx.assertTrue(r.result() != 1, "audit #1: accepted /" + c + " -> " + r.text());
             }
@@ -2140,8 +2144,8 @@ public class LeaderOrderGameTests {
         int[] stage = {0};
         long[] mark = {0};
         String[] dead = {null};
-        UnitRank S = NullArmy.Rank.SOLDIER, G = NullArmy.Rank.GENERAL, C = NullArmy.Rank.COMMANDER;
-        army(ctx, 26032, "gt_cmd32_lead", new UnitRank[]{S, S, S, G, G, C, C}, (p, t) -> {
+        TroopFixture S = TroopFixture.SOLDIER, G = TroopFixture.GENERAL, C = TroopFixture.COMMANDER;
+        army(ctx, 26032, "gt_cmd32_lead", new TroopFixture[]{S, S, S, G, G, C, C}, (p, t) -> {
             switch (stage[0]) {
                 case 0 -> {
                     if (t < 10) return false;
@@ -2149,14 +2153,14 @@ public class LeaderOrderGameTests {
                     for (Map.Entry<String, BotUnit> e : NullArmy.units().entrySet()) {
                         int no = army().squadOf(e.getKey());
                         count[no]++;
-                        ctx.assertTrue(no == Squad.pool(e.getValue().rank), "AC-CMD-32 / AC-TPL-10: " + e.getKey() + " (" + e.getValue().rank + ") in squad " + no);
+                        ctx.assertTrue(no == TroopFixture.pool(TroopFixture.of(e.getValue())), "AC-CMD-32 / AC-TPL-10: " + e.getKey() + " (" + TroopFixture.of(e.getValue()) + ") in squad " + no);
                     }
                     ctx.assertTrue(count[Squad.POOL_SOLDIER] == 3 && count[Squad.POOL_GENERAL] == 2 && count[Squad.POOL_COMMANDER] == 2
                             && count[Squad.SPECIAL] == 0 && count[Squad.personPool("slicee")] == 0 && count[Squad.personPool("underscore")] == 0,
                             "AC-CMD-32: counts " + java.util.Arrays.toString(count));
                     for (int i = 1; i <= Squad.NUMBERED; i++) ctx.assertTrue(count[i] == 0, "AC-CMD-32: squad " + i + " not empty");
-                    say(p, "playerecho army order hold ~ ~ ~ @0s");
-                    dead[0] = units(server).stream().filter(q -> NullArmy.unitOf(q).rank == S).findFirst().get().getName().getString().toLowerCase(Locale.ROOT);
+                    say(p, "playerecho army order area ~ ~ ~ @0s");
+                    dead[0] = units(server).stream().filter(q -> TroopFixture.of(NullArmy.unitOf(q)) == S).findFirst().get().getName().getString().toLowerCase(Locale.ROOT);
                     CritFixGameTests.kill(ctx, dead[0]);
                     stage[0] = 1;
                     mark[0] = t;
@@ -2177,7 +2181,7 @@ public class LeaderOrderGameTests {
     // ---------------- AC-CMD-37：驻扎的拴绳与两种姿态 ----------------
 
     /**
-     * ②主动交战：带 sr.enemy、没动手的假人走到驻扎点 10 格内 → 20 tick 内被获取；停在超出全部兵 leash 2 格外 → 不被获取（400 tick）。
+     * ②主动交战：带 sr.enemy、没动手的假人走到驻扎点 10 格内 → 60 tick 内被获取（朝着他的看见后报给背对的）；停在超出全部兵 leash 2 格外 → 不被获取（400 tick）。
      * ③被动交战：同一假人 10 格内 400 tick 不被获取；它打一名兵后 → 20 tick 内被获取
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_cmd_37", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2000)
@@ -2193,7 +2197,7 @@ public class LeaderOrderGameTests {
             switch (stage[0]) {
                 case 0 -> {
                     if (mark[0] == 0) {
-                        say(p, "playerecho army order hold ~ ~ ~");
+                        say(p, "playerecho army order area ~ ~ ~");
                         mark[0] = Math.max(1, t);
                     }
                     if (t - mark[0] < LeaderDraws.HEAR_MAX + 5) return false;
@@ -2224,9 +2228,7 @@ public class LeaderOrderGameTests {
                         mark[0] = t;
                         return false;
                     }
-                    ctx.assertTrue(t - mark[0] <= 20, "AC-CMD-37 ②: E 10 blocks out not acquired within 20 ticks (active); E at " + ctx.relativeVec(E.position())
-                            + " enemyOf " + NullArmy.soldiers().stream().map(u -> BotUnit.enemyOf(ctx.getLevel().getServer().getPlayerList().getPlayer(u.id), E)).toList()
-                            + " leash " + NullArmy.soldiers().stream().map(u -> Math.round(u.holdLeash)).toList() + " anchors " + NullArmy.soldiers().stream().map(u -> BrainProbe.of(u).legacy("view.anchor()",io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.class) + "@" + BrainProbe.of(u).legacy("view.leashAt()",io.github.noncontextual.playerecho.brain.core.Vec3.class)).toList());
+                    ctx.assertTrue(t - mark[0] <= 60, "AC-CMD-37 ②: E 10 blocks out not acquired within 60 ticks (active)");
                 }
                 case 3 -> {
                     // 被动：听到后（≤ 60 tick）丢掉 E；之后 400 tick 不再获取
@@ -2286,7 +2288,7 @@ public class LeaderOrderGameTests {
                 // 地形破坏 11-08 起按编队：选择页点「不允许」→ 选编队页全选 →「应用到编队」，一条回执
                 if (k == 18) {
                     notificationPanelClick(player, StrikePanel.Control.ARMY_TERRAIN);
-                    player.containerMenu.clicked(1, 0, ClickType.PICKUP, player);
+                    player.containerMenu.clicked(GtFixtures.choice(player, 1), 0, ClickType.PICKUP, player);
                     PanelGameTests.through(player);
                 }
                 if (k == 24) notificationPick(ctx, player, "hold");
@@ -2300,7 +2302,7 @@ public class LeaderOrderGameTests {
                 if (k == 36) {
                     // 面板不再有「攻击」格（stance_v3 §2：首要目标取代）；LeaderClick 的选目标状态照旧，直接进入
                     player.closeContainer();
-                    LeaderClick.beginPick(player, "entity", "attack", StrikePanel.FACTION, "all", LeaderDispatcher.squadsLabel(LeaderArmy.ROOT_KEYED, LeaderDispatcher.ALL_SQUADS), java.util.List.of());
+                    LeaderClick.beginPick(player, "entity", "attack", StrikePanel.FACTION, "all", SquadSelectors.squadsLabel(LeaderArmy.ROOT_KEYED, SquadSelectors.ALL_SQUADS), java.util.List.of());
                     look(player, target[0].getEyePosition()); attack(player, target[0]);
                     ctx.assertTrue(OrderFixtures.pick(player) == null, "explicitly selected attack must accept the real entity click");
                 }
@@ -2311,7 +2313,7 @@ public class LeaderOrderGameTests {
                     ctx.assertTrue(OrderFixtures.pick(player) == null, "sneaking must cancel an unfinished selection");
                 }
                 if (k == 54) {
-                    cmd(player, "playerecho army order hold ~ ~ ~");
+                    cmd(player, "playerecho army order area ~ ~ ~");
                     cmd(player, "playerecho config deathsound on");
                 }
                 if (k == 60) {

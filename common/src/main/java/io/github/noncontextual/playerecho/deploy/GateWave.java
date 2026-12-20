@@ -194,7 +194,7 @@ public final class GateWave {
     /** 这一波的门都在关或已关完（出场门跟着一起关，JamatoBoss） */
     public boolean closing() {
         if (!staged) return false;
-        for (Part p : parts) if (!p.batch.job.closing && !p.batch.job.finished && !p.batch.kept()) return false;
+        for (Part p : parts) if (!p.batch.job.closingDown.closing && !p.batch.job.finished && !p.batch.kept()) return false;
         return true;
     }
 
@@ -339,15 +339,6 @@ public final class GateWave {
         stagedAt = now;
         ModLog.LOG.info("[wave] {} {}：门开完 {} 座，调来待命的 {} 名", army.faction(), label, gates, sent);
         if (traceReserve.test(army.faction())) ModLog.LOG.info("[boss] 预备队剩 {}", army.standby());
-    }
-
-    /** 反重锤：门要开在半空拦人，不受高度窗口限制，也不补开 */
-    public void unbounded() {
-        for (Part p : parts) {
-            p.batch.job.yMin = Integer.MIN_VALUE;
-            p.batch.job.yMax = Integer.MAX_VALUE;
-        }
-        more = MORE;
     }
 
     /** 这个编队号是不是某个活着的波的临时编队 */

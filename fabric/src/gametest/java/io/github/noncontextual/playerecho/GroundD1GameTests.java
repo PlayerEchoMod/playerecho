@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -59,7 +62,7 @@ public class GroundD1GameTests {
             if (!spawned[0]) {
                 if (!m.onGround()) return;
                 nameSeed(ctx, tag);
-                spawn(ctx, new Vec3(startX, Y, startZ), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(startX, Y, startZ), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -189,7 +192,7 @@ public class GroundD1GameTests {
      */
     // fix/d1-exec 11-20：侧摔的起跳一类已修（PathFollow.lined 一个对齐闸，路径上一级、撞墙就跳、StepUp 提前跳、直走 StepUp 都查它、上一级之后拐弯不带疾跑、跟路撞墙就跳只由 PathFollow 判、贴墙擦过不跳、
     // 朝向偏出时路上没有的 ≥ 2 格落差只转头）。改后 4 轮 × 3 = 12 次侧摔 0；剩 1 次超时：AimModel 转头慢、沿旧朝向按 W 从第一级（落差 1 格）走下去反复重来，最后放弃寻路站着。
-    // 不是侧摔，属朝向滞后时按键的取向。O11 M6 11-20：转头没到位、旧朝向前面有 ≥ 1 格落差时改按当前朝向换算出的 WASD 组合（BotInput.steerKeys，跟路步与 walkTo 都管），
+    // 不是侧摔，属朝向滞后时按键的取向。O11 M6 11-20：转头没到位、旧朝向前面有 ≥ 1 格落差时改按当前朝向换算出的 WASD 组合（InputTick.steerKeys，跟路步与 walkTo 都管），
     // 起跳闸改为原版运动模拟（JumpSim）；改后 a / b / c 各连续 ≥ 3 次绿，转为必过
     private static void stair3(GameTestHelper ctx, String tag, long seed) {
         reset(ctx, seed);
@@ -211,7 +214,7 @@ public class GroundD1GameTests {
             m.setOnGround(true);
             if (!spawned[0]) {
                 nameSeed(ctx, tag);
-                spawn(ctx, new Vec3(20.5, 1, 35.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(20.5, 1, 35.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -272,7 +275,8 @@ public class GroundD1GameTests {
         long[] t0 = {-1};
         int[] n = new int[4];
         java.util.Map<java.util.UUID, Integer> hang0 = new java.util.HashMap<>(), crowd0 = new java.util.HashMap<>(), last = new java.util.HashMap<>();
-        java.util.Map<java.util.UUID, String> mover = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, String> mover = new java.util.HashMap<>(), episode = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, Long> hungAt = new java.util.HashMap<>();
         java.util.Map<java.util.UUID, java.util.ArrayDeque<String>> trail = new java.util.HashMap<>();
         ctx.failIfEver(() -> {
             ServerPlayer m = server.getPlayerList().getPlayerByName(leader);
@@ -282,7 +286,7 @@ public class GroundD1GameTests {
             if (!spawned[0]) {
                 if (!m.onGround()) return;
                 nameSeed(ctx, tag);
-                for (int k = 0; k < 8; k++) spawn(ctx, new Vec3(21.5 + (k % 4), Y, k < 4 ? 14.5 : 16.5), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (int k = 0; k < 8; k++) spawn(ctx, new Vec3(21.5 + (k % 4), Y, k < 4 ? 14.5 : 16.5), 0f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -315,14 +319,17 @@ public class GroundD1GameTests {
                     throw error(ctx, "%s: %s fell at t=%d pos=%s", tag, q.getName().getString(), t, r);
                 }
                 if (q.onGround() && BotInput.of(q).edgeSneakBy == 1) n[0]++;
-                // 挂边算在最近一次按移动键的技能头上（松键后滑出去的也算它）：idle = 小动作
+                // 挂边算在这一段挂边开始时最近一次按移动键的技能头上（松键后滑出去的也算它）：idle = 小动作。
+                // 连续挂着的后续 tick 记在同一段上：别的技能冲到边上、idle 接着往里走回站位，不算 idle 的
                 if (BotInput.of(q).moveBy != null) mover.put(q.getUUID(), BotInput.of(q).moveBy);
                 int h = BotInput.of(q).ledge.hangs;
                 Integer was = last.put(q.getUUID(), h);
                 if (was != null && h > was) {
-                    String by = mover.getOrDefault(q.getUUID(), "-");
+                    Long prev = hungAt.put(q.getUUID(), t);
+                    if (prev == null || prev != t - 1) episode.put(q.getUUID(), mover.getOrDefault(q.getUUID(), "-"));
+                    String by = episode.get(q.getUUID());
                     if (by.equals("idle")) n[2]++;
-                    if (n[1]++ < 12) log("%s hang t=%d %s pos=%s v=(%.3f,%.3f) keys=%s:%d/%d lastMover=%s sprint=%s", tag, t, q.getName().getString(), r, q.getDeltaMovement().x, q.getDeltaMovement().z,
+                    if (n[1]++ < 12) log("%s hang t=%d %s pos=%s v=(%.3f,%.3f) keys=%s:%d/%d episodeBy=%s sprint=%s", tag, t, q.getName().getString(), r, q.getDeltaMovement().x, q.getDeltaMovement().z,
                             BotInput.of(q).moveBy, BotInput.of(q).forward, BotInput.of(q).strafe, by, q.isSprinting());
                 }
             }
@@ -377,7 +384,7 @@ public class GroundD1GameTests {
             m.setOnGround(true);
             if (!spawned[0]) {
                 nameSeed(ctx, tag);
-                spawn(ctx, new Vec3(7.5, 1, 35.5), -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(7.5, 1, 35.5), -90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }

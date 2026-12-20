@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.move.LeaderStands;
@@ -120,7 +122,7 @@ public class StandCellsGameTests {
                     } else {
                         p = new Vec3(cx + 12 + k % 6 + 0.5, 1, cz - 3 + k / 6 + 0.5);
                     }
-                    spawn(ctx, p, 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, p, 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -135,9 +137,9 @@ public class StandCellsGameTests {
             if (t % 10 == 0) for (ServerPlayer q : us) {
                 Vec3 w = prev.put(q.getUUID(), q.position());
                 BotUnit u = NullArmy.unitOf(q);
-                if (t >= start && t <= end && u != null && u.standCell != null) {
-                    Long c = cellOf.put(q.getUUID(), u.standCell.pos());
-                    if (c != null && c != u.standCell.pos()) changes[0]++;
+                if (t >= start && t <= end && u != null && u.holdSpot.standCell != null) {
+                    Long c = cellOf.put(q.getUUID(), u.holdSpot.standCell.pos());
+                    if (c != null && c != u.holdSpot.standCell.pos()) changes[0]++;
                 }
                 if (t < start || w == null || t > end) continue;
                 double best = 99;
@@ -148,11 +150,11 @@ public class StandCellsGameTests {
                     if (best < 0.8) stillClose[0]++;
                     if (q.onGround() && onEdge(ctx, q)) {
                         // 自己搭出去的格：站在它上面，或站在它旁边一格（正在往那格放块）
-                        boolean own = u != null && u.standCell != null && u.standCell.kind() == StandCells.Kind.BUILD
-                                && Math.abs(q.getBlockX() - u.standCell.x()) + Math.abs(q.getBlockZ() - u.standCell.z()) <= 1;
+                        boolean own = u != null && u.holdSpot.standCell != null && u.holdSpot.standCell.kind() == StandCells.Kind.BUILD
+                                && Math.abs(q.getBlockX() - u.holdSpot.standCell.x()) + Math.abs(q.getBlockZ() - u.holdSpot.standCell.z()) <= 1;
                         if (own) rim[0]++;
-                        else if (edge[0]++ < 12) log(tag + " t=%d edge sample %s cell=%s d=%.2f branch=%s order=%s", t, q.getName().getString(), u == null ? null : u.standCell,
-                                u == null || u.standCell == null ? -1 : Math.hypot(q.getX() - u.standCell.x() - 0.5, q.getZ() - u.standCell.z() - 0.5), u == null ? null : u.followBranch, u == null ? null : u.order());
+                        else if (edge[0]++ < 12) log(tag + " t=%d edge sample %s cell=%s d=%.2f branch=%s order=%s", t, q.getName().getString(), u == null ? null : u.holdSpot.standCell,
+                                u == null || u.holdSpot.standCell == null ? -1 : Math.hypot(q.getX() - u.holdSpot.standCell.x() - 0.5, q.getZ() - u.holdSpot.standCell.z() - 0.5), u == null ? null : u.followBranch, u == null ? null : u.order());
                     }
                 } else if (!st && (!walking || leaderWalks)) {
                     moving[0]++;
@@ -171,7 +173,7 @@ public class StandCellsGameTests {
                 var u = NullArmy.unitOf(q);
                 if (u == null) continue;
                 branches.merge(u.followBranch, 1, Integer::sum);
-                if (u.standCell != null && Math.hypot(q.getX() - u.standCell.x() - 0.5, q.getZ() - u.standCell.z() - 0.5) <= 0.35) onCell++;
+                if (u.holdSpot.standCell != null && Math.hypot(q.getX() - u.holdSpot.standCell.x() - 0.5, q.getZ() - u.holdSpot.standCell.z() - 0.5) <= 0.35) onCell++;
             }
             log(tag + " t=%d: on own cell %d/%d, branches %s", t, onCell, n, branches);
             double sc = still[0] == 0 ? 0 : (double) stillClose[0] / still[0], mc = moving[0] == 0 ? 0 : (double) movingClose[0] / moving[0];

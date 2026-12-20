@@ -16,12 +16,10 @@ import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.skill.Proficiency;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -73,7 +71,6 @@ public final class SprintKnockbackGap extends GapTechnique {
     public static volatile Consumer<String> debug;
     /** 承诺锁缺省（defaults.json commit.knock） */
     static final double COMMIT = 0.5;
-    private static final Range RANGE = new Range(0, APPROACH);
     /** 跑的方向前方畅通少于这么多格就重选（同 RetreatDir.POCKET）；疾跑跳一跳落点查多远（格，疾跑跳约 0.3 格 / tick × 12 tick） */
     static final double REPICK = 3, JUMP_LAND = 3;
     /** 撞墙兜底（C）：连着 BLOCKED tick 每 tick 水平位移 &lt; BLOCK_MOVE 格算撞上（疾跑每 tick 约 0.28 格，起步第一 tick 约 0.1）；
@@ -167,26 +164,6 @@ public final class SprintKnockbackGap extends GapTechnique {
     @Override
     public int tier(HabitView h) {
         return h == null ? 3 : Proficiency.optionTier(h, id());
-    }
-
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return RANGE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 打出那一下之后（转身、跑跳）是承诺：中途被换掉就白挨了近身那一下（commit.knock） */

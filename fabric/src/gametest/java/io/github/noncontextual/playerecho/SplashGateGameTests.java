@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InventoryInput;
@@ -19,7 +22,7 @@ import net.minecraft.world.item.alchemy.Potions;
 
 /**
  * 原 first_principles_1104 S2-2（A3）补药交战门（对手在眼前时不开背包取药）11-06 被取代：作者「要用时当场拿，1 tick（含战斗中）」，AI 助手 11-06 裁定撤掉。
- * 现验：Wraith 隐身只剩 150 tick、药只在背包里，对手 4 格外看得见时照样当场把药取上快捷栏（真背包事务）；对手在喷溅范围内不扔（D7 不变），
+ * 现验：Wraith 隐身只剩 150 tick、药只在背包里，对手 4 格外看得见：需要层不是打架时当场把药取上快捷栏（真背包事务），在打架时整套不开头、留到打完（SHORT1211 §1）；对手在喷溅范围内不扔（D7 不变），
  * 对手消失后 220 tick 内完成续药（原线 calmTicks 20 + 200，calmTicks 已删，线不改；真投掷，计数看原版 USED 统计）。
  */
 public class SplashGateGameTests {
@@ -32,7 +35,7 @@ public class SplashGateGameTests {
                 var server=ctx.getLevel().getServer();
                 if(phase[0]==0){
                     if(tick<3)return false;
-                    NullStrike.settings(leader).setCount(NullArmy.Rank.WRAITH, 1);
+                    NullStrike.settings(leader).setCount(TroopFixture.WRAITH.bot, 1);
                     ctx.assertTrue(GenerationDraft.stage(leader).startsWith("已生成 1 名"),"stage Wraith");
                     phase[0]=1;return false;
                 }
@@ -42,7 +45,7 @@ public class SplashGateGameTests {
                 if(player==null)return false;
                 int used=player.getStats().getValue(Stats.ITEM_USED.get(Items.SPLASH_POTION));
                 if(phase[0]==1){
-                    ctx.assertTrue(NullArmy.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release Wraith");
+                    ctx.assertTrue(BotSpawning.release(server,row.getKey(),ctx.getLevel(),leader.position().add(3,0,0),0,null),"release Wraith");
                     for(int slot=0;slot<36;slot++)if(player.getInventory().getItem(slot).is(Items.SPLASH_POTION))player.getInventory().setItem(slot,ItemStack.EMPTY);
                     player.getInventory().setItem(16,PotionContents.createItemStack(Items.SPLASH_POTION,Potions.LONG_INVISIBILITY));
                     player.getInventory().setItem(17,PotionContents.createItemStack(Items.SPLASH_POTION,Potions.LONG_INVISIBILITY));
@@ -79,8 +82,9 @@ public class SplashGateGameTests {
                     if((tick-since[0])%10==0)SoldierGameTests.log("SPLASH-GATE t=%d near=%s fetched=%d used=%d blocked=%s effect=%s need=%s targets=%d unitTarget=%s",tick-since[0],near,fetchedEngaged[0],used-baseline[0],BrainProbe.of(unit).legacy("shadow.invisibility.blockedBy()",String.class),player.getEffect(MobEffects.INVISIBILITY),BrainProbe.of(unit).need(),((java.util.List<io.github.noncontextual.playerecho.brain.core.Snapshot.EnemyView>)BrainProbe.of(unit).legacy("shadow.snap.targets",java.util.List.class)).size(),unit.target==null?"null":unit.target.getType().toShortString());
                     if(tick-since[0]>=300){
                         ctx.assertTrue(engaged[0]>=60,"fixture must keep the enemy in range and in sight: engagedTicks="+engaged[0]);
-                        ctx.assertTrue(fetchedEngaged[0]>0,"the potion must be fetched onto the hotbar on the spot while engaged (owner 11-06), why="
-                                +BrainProbe.of(unit).legacy("shadow.invisibility.blockedBy()",String.class)+" backpackBusy="+HostFetch.of(player).busy());
+                        // 交战中（需要层 FIGHT）不开头（SHORT1211 §1，12-11 晚于 11-06）：要么当场取上了（需要层不是 FIGHT 时），要么挡在 need:fight、pending 留到打完
+                        String why=BrainProbe.of(unit).legacy("shadow.invisibility.blockedBy()",String.class);
+                        ctx.assertTrue(fetchedEngaged[0]>0||"need:fight".equals(why),"engaged: fetched on the spot or held for the fight, why="+why+" backpackBusy="+HostFetch.of(player).busy());
                         enemy[0].discard();enemy[0]=null;freed[0]=tick;phase[0]=3;
                         // Isolate the renewal premise: healing first (hpLow) is a separate, correct priority and not what this gate tests.
                         player.setHealth(player.getMaxHealth());

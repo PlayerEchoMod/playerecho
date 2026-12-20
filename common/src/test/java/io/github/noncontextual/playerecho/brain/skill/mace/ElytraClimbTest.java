@@ -11,28 +11,8 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AC-P2-45：两段式份额按作者（research/owner_elytra_mace.md §10），档位不强制 */
+/** 起飞与爬升的回归 */
 class ElytraClimbTest {
-    private static double share(double steepScale, double hd) {
-        Rng rng = Rng.of(new Random(45));
-        int n = 4000, k = 0;
-        for (int i = 0; i < n; i++) if (ElytraTiming.drawTwoStage(rng, steepScale, hd)) k++;
-        return (double) k / n;
-    }
-
-    @Test
-    void twoStageShareFollowsOwnerByDistance() {
-        double far = share(1, 14), near = share(1, 4);
-        assertTrue(far >= 0.15 && far <= 0.25, "14 blocks: " + far);
-        assertTrue(near >= 0.48 && near <= 0.58, "4 blocks: " + near);
-    }
-
-    @Test
-    void steepScaleShiftsButClamps() {
-        assertTrue(share(10, 14) >= 0.93, "steepScale 10 clamps to 0.95");
-        double zero = share(0, 4);
-        assertTrue(zero >= 0.03 && zero <= 0.07, "steepScale 0 keeps the 0.05 floor: " + zero);
-    }
 
     private static Snapshot at(double x, double vx, int flight) {
         Snapshot s = new Snapshot();
@@ -47,18 +27,6 @@ class ElytraClimbTest {
         s.mace.fireworkFlight = flight;
         s.predictTier = 3;
         return s;
-    }
-
-    /** AC-P2-45 part 10 ④：档 3 按"两段式够不够得着"选，不抽签 */
-    @Test
-    void tier3ChoosesByReach() {
-        assertTrue(ElytraTiming.tier3TwoStage(at(14, 0, 2)), "still target 14 blocks");
-        assertTrue(ElytraTiming.tier3TwoStage(at(16, 0, 2)));
-        assertFalse(ElytraTiming.tier3TwoStage(at(17, 0, 2)));
-        assertFalse(ElytraTiming.tier3TwoStage(at(14, 0.28, 2)), "fleeing 0.28 b/t: 18.2 blocks (ground target extrapolated 15 ticks)");
-        assertFalse(ElytraTiming.tier3TwoStage(at(14, 0, 1)), "flight 1 reaches 12");
-        assertTrue(ElytraTiming.tier3TwoStage(at(12, 0, 1)));
-        assertFalse(ElytraTiming.tier3TwoStage(new Snapshot()), "no target");
     }
 
     /** W5R eaves_ledge：起飞地面段头顶净空不足 12 格时中止起飞，不在檐下硬开翼 */
@@ -112,12 +80,9 @@ class ElytraClimbTest {
                 if (p.startsWith("tier.")) return 3;
                 return switch (p) {
                     case "firework.mace" -> 1;
-                    case "elytra.steepScale" -> 1;
+                    case "elytra.steepScale", "firework.afterLift" -> 1;
                     case "dive.cruiseAbove" -> 14;
                     case "dive.swapDist" -> 4;
-                    case "firework.climbPitch" -> -35;
-                    case "firework.steepPitch" -> -80;
-                    case "dive.angle" -> 45;
                     case "dive.aimAbove" -> 1;
                     case "elytra.holdChest" -> 0;
                     case "dive.boost.use" -> 0;
@@ -178,7 +143,6 @@ class ElytraClimbTest {
             public java.util.Set<io.github.noncontextual.playerecho.brain.core.Purpose> purposes() { return java.util.Set.of(); }
             public boolean ready(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { return true; }
             public double suitability(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { return 1; }
-            public io.github.noncontextual.playerecho.brain.core.Range effectiveRange(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { return new io.github.noncontextual.playerecho.brain.core.Range(0, 0); }
             public io.github.noncontextual.playerecho.brain.skill.SkillRun start(io.github.noncontextual.playerecho.brain.skill.SkillContext c) { throw new UnsupportedOperationException(); }
             public io.github.noncontextual.playerecho.brain.skill.Status tick(io.github.noncontextual.playerecho.brain.skill.SkillRun r, io.github.noncontextual.playerecho.brain.skill.SkillContext c, io.github.noncontextual.playerecho.brain.core.IntentSink out) { return io.github.noncontextual.playerecho.brain.skill.Status.RUNNING; }
             public io.github.noncontextual.playerecho.brain.skill.Interruptibility interruptibility(io.github.noncontextual.playerecho.brain.skill.SkillRun r) { return io.github.noncontextual.playerecho.brain.skill.Interruptibility.ANY; }

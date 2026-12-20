@@ -47,7 +47,7 @@
  · 首领死了兵会留下。NULL 图腾带消失诅咒，随首领死亡消失，谁领新图腾谁接管；LAW、下界王国的盾掉在原地，谁捡起谁当首领（keepInventory 开着时都留在身上）
 ★· 不想当首领了：把信物扔进 kit 界面的垃圾桶（等同首领死亡，兵留下）
 ★· 召唤 JamatoP 时 NULL 信物不能在任何人身上（有人带着会被拒绝）；他会接管留下的 NULL 兵
- · 需要 Carpet；兵越多越卡，NULL 兵在场上限 700（/pecho set unitcap 可调低）
+ · 需要 Carpet；兵越多越卡，NULL 兵在场上限 700（/pecho set unitcap 可调低）〔12-16 起现行文字见 join_notice.json：当前上限 / 最高两个数，命令 config unitcap〕
 ```
 
 每条的依据（11-17 按代码核过）：
@@ -59,7 +59,7 @@
 | 首领死亡 | `factions/null.json` 信物带 `vanishing_curse`（原版：死亡时不开 keepInventory 就消失）；`law.json` / `nether.json` 不带，盾掉落；`《军队模型》旧稿` §3 第 3 行兵留下；重领走 TAKEOVER |
 | 垃圾桶 | `KitPanel.trash`（fix/bugs-1117 c5e21fe1，守则 13）：销毁鼠标上的整组，信物没了之后同首领死亡；kit 界面只能经 `/pecho kit` 打开（管理员） |
 | 召唤 JamatoP | `JamatoBoss.spawn` :305-306 `Tokens.carriedBy` 有人带着就拒绝；:309 没人带着时接管留下的兵 |
-| Carpet、上限 | `NullArmy.checkCarpet`（没装 Carpet 生成不了 bot）；`UnitCap.MAX` = 700（`/pecho set unitcap` 范围 1–700）。单元测试核对文本里的数与 `UnitCap.MAX` 相同 |
+| Carpet、上限 | `NullArmy.checkCarpet`（没装 Carpet 生成不了 bot）；`UnitCap.MAX` = 700（`/pecho config unitcap` 范围 1–700；12-16 起欢迎语里的 700 运行时按 UnitCap.MAX 填）。单元测试核对文本里的数与 `UnitCap.MAX` 相同 |
 
 没写进去的候选：「一人一次只带一支军队的信物」——多支军队同一名首领是设计支持并测过的（`《军队模型》旧稿` S2.3 `ac_army_multi_lead`），找不到据以劝阻的已知问题，删了；「开阔地形带兵最稳、悬崖 / 树冠 / 岩浆 / 虚空边上兵容易掉」——这次没找到对应的代码限制或已知问题条目，删了。
 

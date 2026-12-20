@@ -73,6 +73,14 @@ class PearlLandingTerrainTest {
             return bestN == null ? null : new PearlPlan.Hit(a.add(d.scale(bestT)), bestN, bestPortal);
         }
 
+        /** 蛛网格：不挡弹道、不能站 */
+        final Set<Long> webs = new HashSet<>();
+
+        @Override
+        public boolean web(Vec3 at) {
+            return webs.contains(key((int) Math.floor(at.x()), (int) Math.floor(at.y()), (int) Math.floor(at.z())));
+        }
+
         @Override
         public boolean standable(Vec3 feet) {
             int x = (int) Math.floor(feet.x()), y = (int) Math.floor(feet.y()), z = (int) Math.floor(feet.z());

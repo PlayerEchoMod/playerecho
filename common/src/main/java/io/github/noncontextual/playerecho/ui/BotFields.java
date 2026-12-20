@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.ui;
 
+import io.github.noncontextual.playerecho.kits.Ref;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.noncontextual.playerecho.access.Perm;
@@ -12,8 +13,10 @@ import io.github.noncontextual.playerecho.army.PresetCatalog;
 import io.github.noncontextual.playerecho.army.SharePack;
 import io.github.noncontextual.playerecho.army.SoloBots;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitPacks;
 import io.github.noncontextual.playerecho.kits.PresetDefs;
 import io.github.noncontextual.playerecho.world.SkinCards;
+import io.github.noncontextual.playerecho.world.SkinLibrary;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -41,34 +44,38 @@ final class BotFields {
     static void summary(ServerPlayer viewer, Players.Entries entries, PanelCell cell, String ref, BotEntries.Bot b) {
         var server = viewer.level().getServer();
         UUID owner = viewer.getUUID();
-        cell.kv(PanelLore.tr("bot.ref"), Component.literal(ref), PanelCell.Tone.PLAIN);
+        number(cell, ref);
         if (b.nick() != null) cell.kv(PanelLore.tr("bot.nick"), Component.literal(b.nick()), PanelCell.Tone.VALUE).about(PanelLore.tr("bot.unique"));
-        else cell.kv(PanelLore.tr("bot.identity"), ruleName(owner, b.naming()), PanelCell.Tone.VALUE);
+        else cell.kv(PanelLore.tr("bot.identity"), ruleName(owner, Ref.id(b.namingRef())), PanelCell.Tone.VALUE).kv(PanelLore.tr("bot.rule_source"), ruleSource(entries, Ref.id(b.namingRef())), PanelCell.Tone.VALUE);
+        if (accountSkin(b.skin())) cell.about(PanelLore.tr("bot.account_skin"));
         cell.kv(PanelLore.tr("home.kit.name"), value(server, owner, "kit", b.kit()), PanelCell.Tone.VALUE);
         cell.kv(PanelLore.tr("bot.skin"), value(server, owner, "skin", b.skin()), PanelCell.Tone.VALUE);
-        cell.kv(PanelLore.tr("home.style.name"), name(owner, EntryStore.STYLES, b.style()), PanelCell.Tone.VALUE);
-        cell.kv(PanelLore.tr("home.proficiency.name"), name(owner, EntryStore.PROFICIENCIES, b.proficiency()), PanelCell.Tone.VALUE);
+        cell.kv(PanelLore.tr("home.style.name"), name(owner, EntryStore.STYLES, b.styleRef().id()), PanelCell.Tone.VALUE);
+        cell.kv(PanelLore.tr("home.proficiency.name"), name(owner, EntryStore.PROFICIENCIES, b.proficiencyRef().id()), PanelCell.Tone.VALUE);
     }
 
     /** 13 / 15 的详情：固定 = 名字和 ref；组合 = 候选数、最高权项与前几行候选 */
     static void describe(MinecraftServer server, UUID owner, PanelCell cell, String field, JsonElement value) {
         var rows = PresetDefs.candidates(field, value);
         if (value.isJsonPrimitive()) {
-            cell.kv(PanelLore.tr("bot.ref"), Component.literal(value.getAsString()), PanelCell.Tone.PLAIN);
             cell.kv(PanelLore.tr(field.equals("kit") ? "home.kit.name" : "bot.skin"), label(server, owner, field, value.getAsString()), PanelCell.Tone.VALUE);
+        } else if (PresetDefs.pool(field, value)) {
+            cell.kv(PanelLore.tr("bot.skin_pool.title"), value(server, owner, field, value), PanelCell.Tone.VALUE);
+            for (int i = 0; i < Math.min(rows.size(), CANDIDATE_LINES); i++) cell.about(label(server, owner, field, rows.get(i).key().id()));
         } else {
             cell.kv(PanelLore.tr("choice.title"), value(server, owner, field, value), PanelCell.Tone.VALUE);
             for (int i = 0; i < Math.min(rows.size(), CANDIDATE_LINES); i++)
-                cell.about(PanelLore.tr("bot.weighted", label(server, owner, field, rows.get(i).ref()), weight(rows.get(i).weight())));
+                cell.about(PanelLore.tr("bot.weighted", label(server, owner, field, rows.get(i).key().id()), weight(rows.get(i).weight())));
         }
-        if (field.equals("skin") && rows.stream().anyMatch(c -> local(c.ref()))) cell.about(PanelLore.tr("bot.local_only"));
+        if (field.equals("skin") && rows.stream().anyMatch(c -> local(c.key().id()))) cell.about(PanelLore.tr("bot.local_only"));
     }
 
     private static Component value(MinecraftServer server, UUID owner, String field, JsonElement value) {
         if (value.isJsonPrimitive()) return label(server, owner, field, value.getAsString());
         var rows = PresetDefs.candidates(field, value);
+        if (PresetDefs.pool(field, value)) return PanelLore.tr("bot.skin_pool", rows.size());
         var top = rows.stream().max(Comparator.comparingDouble(PresetDefs.Candidate::weight)).orElseThrow();
-        return PanelLore.tr("bot.candidates", rows.size(), label(server, owner, field, top.ref()));
+        return PanelLore.tr("bot.candidates", rows.size(), label(server, owner, field, top.key().id()));
     }
 
     private static Component label(MinecraftServer server, UUID owner, String field, String ref) {
@@ -80,27 +87,41 @@ final class BotFields {
     }
 
     static void style(Players.Entries entries, UUID owner, PanelCell cell, String ref) {
-        cell.kv(PanelLore.tr("home.style.name"), name(owner, EntryStore.STYLES, ref), PanelCell.Tone.VALUE)
-                .kv(PanelLore.tr("bot.ref"), Component.literal(ref), PanelCell.Tone.PLAIN);
+        cell.kv(PanelLore.tr("home.style.name"), name(owner, EntryStore.STYLES, ref), PanelCell.Tone.VALUE);
         var custom = entries.style(ref);
         if (custom != null) cell.kv(PanelLore.tr("style.base"), name(owner, EntryStore.STYLES, custom.base()), PanelCell.Tone.VALUE);
     }
 
     /** 熟练度对玩家写 1–5 档，1 最强 */
     static void proficiency(Players.Entries entries, UUID owner, PanelCell cell, String ref) {
-        cell.kv(PanelLore.tr("home.proficiency.name"), name(owner, EntryStore.PROFICIENCIES, ref), PanelCell.Tone.VALUE)
-                .kv(PanelLore.tr("bot.ref"), Component.literal(ref), PanelCell.Tone.PLAIN);
+        cell.kv(PanelLore.tr("home.proficiency.name"), name(owner, EntryStore.PROFICIENCIES, ref), PanelCell.Tone.VALUE);
         var p = entries.proficiency(ref);
         if (p == null) return;
         JsonElement base = p.base();
-        cell.kv(PanelLore.tr("level.base"), base.isJsonPrimitive() ? PanelLore.tr("level.fixed", base.getAsString()) : PanelLore.tr("level.draw"), PanelCell.Tone.VALUE);
+        cell.kv(PanelLore.tr("level.base"), base.isJsonPrimitive() ? PanelLore.tr("level.fixed", io.github.noncontextual.playerecho.army.Proficiencies.label(base.getAsDouble())) : PanelLore.tr("level.draw"), PanelCell.Tone.VALUE);
         if (p.all() != 0) cell.kv(PanelLore.tr("level.all"), Component.literal((p.all() > 0 ? "+" : "") + p.all()), PanelCell.Tone.VALUE);
     }
 
-    /** 打法、熟练度、起名规则、皮肤的目录名（预设与本人自建）；认不出写 ref */
+    /** 打法、熟练度、起名规则、皮肤的目录名（预设与本人自建）；认不出写去掉前缀的编号 */
     static Component name(UUID owner, EntryStore.Table<?> t, String ref) {
-        for (var e : PresetCatalog.catalog(owner, t)) if (e.ref().equals(ref)) return Component.literal(e.name());
-        return Component.literal(ref);
+        for (var e : PresetCatalog.catalog(owner, t)) if (e.key().id().equals(ref)) return Component.literal(e.name());
+        return Component.literal(plain(ref));
+    }
+
+    static String plain(String ref) {
+        int no = PresetCatalog.customNo(ref);
+        return no > 0 ? "自建 " + no : ref.startsWith(PresetCatalog.PRESET) ? ref.substring(ref.lastIndexOf(':') + 1) : ref;
+    }
+
+    /** 出处：自建的写编号（命令里写 custom:编号 要用），数据包的写包里的引用（名字是包里写的，可能和别的重名）；内置的为 null */
+    static String origin(String ref) {
+        if (ref == null || ref.startsWith(PresetCatalog.PRESET)) return null;
+        return PresetCatalog.customNo(ref) > 0 ? plain(ref) : ref.indexOf(':') > 0 ? "数据包 " + ref : null;
+    }
+
+    static void number(PanelCell cell, String ref) {
+        String origin = origin(ref);
+        if (origin != null) cell.about(Component.literal(origin));
     }
 
     static Component ruleName(UUID owner, String ref) {
@@ -113,7 +134,7 @@ final class BotFields {
 
     static String kitName(MinecraftServer server, UUID owner, String ref) {
         var kit = kit(server, owner, ref);
-        return kit == null ? ref : kit.name();
+        return kit == null ? plain(ref) : kit.name();
     }
 
     static ItemStack kitIcon(MinecraftServer server, UUID owner, String ref) {
@@ -122,24 +143,34 @@ final class BotFields {
     }
 
     static Kits.Kit kit(MinecraftServer server, UUID owner, String ref) {
-        String id = ref.startsWith(PresetCatalog.PRESET) ? ref.substring(PresetCatalog.PRESET.length()) : ref;
-        return Kits.spawnKit(server, id, owner);
+        return Kits.spawnKit(server, KitPacks.kitId(ref), owner);
     }
 
     /** 皮肤表里的本地贴图（只有装了模组的客户端看得到） */
     private static boolean local(String ref) {
+        if (SkinLibrary.name(ref) != null) return true;
         if (!ref.startsWith(PresetCatalog.PRESET)) return false;
         var s = SkinCards.get().skin(ref.substring(PresetCatalog.PRESET.length()));
         return s != null && s.local() != null;
     }
 
-    private static Component skinKind(String ref) {
+    static Component skinKind(String ref) {
         if (ref.equals(PresetCatalog.PRESET + SoloBots.VANILLA)) return PanelLore.tr("bot.vanilla");
         if (PresetCatalog.customNo(ref) > 0) return PanelLore.tr("bot.skin_kind.signed");
         return PanelLore.tr(local(ref) ? "bot.skin_kind.local" : "bot.skin_kind.builtin");
     }
 
-    private static Component ruleKind(NameRules.Rule rule) {
+    /** 名字来源标签：原剧 / 自制（key_map_1217.md §7） */
+    static Component ruleSource(Players.Entries entries, String naming) {
+        return PanelLore.tr("bot.rule_source." + entries.ruleSource(naming));
+    }
+
+    /** 皮肤写 preset:account：穿同名正版账号的皮（说明由皮肤得出，不由起名规则得出） */
+    static boolean accountSkin(JsonElement skin) {
+        return skin != null && skin.isJsonPrimitive() && (PresetCatalog.PRESET + SoloBots.ACCOUNT).equals(skin.getAsString());
+    }
+
+    static Component ruleKind(NameRules.Rule rule) {
         return PanelLore.tr("bot.rule_kind." + switch (rule) {
             case NameRules.Chars c -> "chars";
             case NameRules.Letters l -> "letters";
@@ -176,20 +207,24 @@ final class BotFields {
 
         @Override protected List<PresetCatalog.Entry> rows() { return PresetCatalog.catalog(viewer.getUUID(), EntryStore.RULES); }
 
-        @Override protected String ref(PresetCatalog.Entry e) { return e.ref(); }
+        @Override protected String ref(PresetCatalog.Entry e) { return e.key().id(); }
 
         @Override protected PanelCell card(PresetCatalog.Entry e) {
-            var cell = PanelCell.of(Items.NAME_TAG).name(e.name(), ChatFormatting.AQUA).kv(PanelLore.tr("bot.ref"), Component.literal(e.ref()), PanelCell.Tone.PLAIN);
-            var rule = Players.entries(viewer.getUUID()).rule(e.ref());
+            var cell = PanelCell.of(Items.NAME_TAG).name(e.name(), ChatFormatting.AQUA);
+            number(cell, e.key().id());
+            var rule = Players.entries(viewer.getUUID()).rule(e.key().id());
             if (rule != null) cell.about(ruleKind(rule));
-            if (pool(e) != null) cell.kv(PanelLore.tr("used.bot", EntryStore.usage(viewer.getUUID(), EntryStore.RULES, PresetCatalog.customNo(e.ref())).bots()));
-            if (e.ref().equals(draft.value().bot().naming())) cell.mark(PanelLore.tr("edit.selected")).glint(true);
+            String source = Players.entries(viewer.getUUID()).ruleSource(e.key().id());
+            cell.kv(PanelLore.tr("bot.rule_source"), PanelLore.tr("bot.rule_source." + source), PanelCell.Tone.VALUE);
+            if (NameRules.MADE.equals(source) && rule instanceof NameRules.Pool) cell.about(PanelLore.tr("bot.rule_source.made_pool"));
+            if (pool(e) != null) cell.kv(PanelLore.tr("used.bot", EntryStore.usage(viewer.getUUID(), EntryStore.RULES, PresetCatalog.customNo(e.key().id())).bots()));
+            if (e.key().id().equals(Ref.id(draft.value().bot().namingRef()))) cell.mark(PanelLore.tr("edit.selected")).glint(true);
             return cell;
         }
 
         /** 能调权重的自建名字池（names 是 categorical）的存档行；其余为 null */
         private JsonObject pool(PresetCatalog.Entry e) {
-            int no = PresetCatalog.customNo(e.ref());
+            int no = PresetCatalog.customNo(e.key().id());
             JsonObject row = no == 0 ? null : rule(viewer.getUUID(), no);
             return row != null && row.getAsJsonObject("rule").get("names") instanceof JsonObject names && names.has("dist") ? row : null;
         }
@@ -208,26 +243,24 @@ final class BotFields {
             if (c.right()) {
                 JsonObject row = pool(e);
                 if (row == null) return false;
-                int no = PresetCatalog.customNo(e.ref());
+                int no = PresetCatalog.customNo(e.key().id());
                 UUID owner = viewer.getUUID();
                 Runnable list = here();
                 names(viewer, PanelDraft.edit(row, () -> rule(owner, no), v -> EntryStore.save(owner, EntryStore.RULES, no, v) ? null : PanelLore.tr("edit.failed").getString(),
                         null, list), list);
                 return true;
             }
-            draft.set(draft.value().with(BotEditor.naming(draft.value().bot(), e.ref())));
+            draft.set(draft.value().with(BotEditor.naming(draft.value().bot(), e.key().id())));
             back.run();
             return true;
         }
 
         @Override protected void view(PresetCatalog.Entry e, Runnable back) { }
 
-        @Override protected Corner corner() { return Corner.BACK; }
-
         @Override protected List<Component> help() { return List.of(PanelLore.tr("bot.help.rule")); }
 
         @Override protected PanelCell own(int slot) {
-            if (slot == BACK) return PanelCell.of(Items.WRITABLE_BOOK).name(PanelLore.tr("bot.pool"), ChatFormatting.AQUA).about(PanelLore.tr("botb.pool.about"))
+            if (slot == EXTRA) return PanelCell.of(Items.WRITABLE_BOOK).name(PanelLore.tr("bot.pool"), ChatFormatting.AQUA).about(PanelLore.tr("botb.pool.about"))
                     .left(PanelLore.tr("bot.pool"));
             if (slot != CREATE) return null;
             String nick = draft.value().bot().nick();
@@ -237,7 +270,7 @@ final class BotFields {
         }
 
         @Override protected boolean onOwn(int slot, PanelClick.Click c) {
-            if (slot == BACK) {
+            if (slot == EXTRA) {
                 Runnable list = here();
                 UUID owner = viewer.getUUID();
                 NameInputPanel.open(viewer, PanelLore.tr("bot.pool"), "", NameInputPanel.CATALOG_NAME, p -> p == viewer && Perm.op(viewer), name -> {
@@ -302,14 +335,15 @@ final class BotFields {
 
         @Override protected List<PresetCatalog.Entry> rows() { return PresetCatalog.catalog(viewer.getUUID(), EntryStore.SKINS); }
 
-        @Override protected String ref(PresetCatalog.Entry e) { return e.ref(); }
+        @Override protected String ref(PresetCatalog.Entry e) { return e.key().id(); }
 
         @Override protected PanelCell card(PresetCatalog.Entry e) {
-            var cell = PanelCell.of(PanelHeads.skin(viewer.getUUID(), e.ref())).display().hideTooltipParts().name(skinName(viewer.getUUID(), e.ref()), ChatFormatting.AQUA)
-                    .kv(PanelLore.tr("bot.ref"), Component.literal(e.ref()), PanelCell.Tone.PLAIN).about(skinKind(e.ref()));
-            if (local(e.ref())) cell.about(PanelLore.tr("bot.local_only"));
+            var cell = PanelCell.of(PanelHeads.skin(viewer.getUUID(), e.key().id())).display().hideTooltipParts().name(skinName(viewer.getUUID(), e.key().id()), ChatFormatting.AQUA)
+                    .about(skinKind(e.key().id()));
+            number(cell, e.key().id());
+            if (local(e.key().id())) cell.about(PanelLore.tr("bot.local_only"));
             JsonElement skin = draft.value().bot().skin();
-            if (draft.value().signed() == null && skin.isJsonPrimitive() && skin.getAsString().equals(e.ref())) cell.mark(PanelLore.tr("edit.selected")).glint(true);
+            if (draft.value().signed() == null && skin.isJsonPrimitive() && skin.getAsString().equals(e.key().id())) cell.mark(PanelLore.tr("edit.selected")).glint(true);
             return cell;
         }
 
@@ -322,14 +356,12 @@ final class BotFields {
         @Override protected Component manageLeft(PresetCatalog.Entry e) { return PanelLore.tr("hint.select", noun()); }
 
         @Override protected boolean manage(PresetCatalog.Entry e, PanelClick.Click c) {
-            draft.set(new BotEditor.Draft(BotEditor.skin(draft.value().bot(), new com.google.gson.JsonPrimitive(e.ref()))));
+            draft.set(new BotEditor.Draft(BotEditor.skin(draft.value().bot(), new com.google.gson.JsonPrimitive(e.key().id()))));
             back.run();
             return true;
         }
 
         @Override protected void view(PresetCatalog.Entry e, Runnable back) { }
-
-        @Override protected Corner corner() { return Corner.BACK; }
 
         @Override protected List<Component> help() { return List.of(PanelLore.tr("bot.help.skin")); }
 
@@ -354,29 +386,40 @@ final class BotFields {
         PanelMenu.show(p, PanelTitle.page("hint.select", PanelLore.tr("bot.skin")), (id, inv) -> new Skins(id, inv, p, state, draft, back));
     }
 
-    /** 服务器 config/playerecho/skins/*.json：验签不过的灰显；选中只进草稿，保存 Bot 时才入 skins 表 */
+    /** 服务器皮肤库：*.json 验签不过的灰显，选中只进草稿、保存 Bot 时才入 skins 表；*.png 选中即写 library: 引用 */
     private static void localSkins(ServerPlayer p, PanelDraft<BotEditor.Draft> draft, Runnable editor, Runnable back) {
         PanelOptions.open(p, PanelLore.tr("bot.local"), () -> {
             List<PanelOptions.Option> out = new ArrayList<>();
             for (var s : SharePack.serverSkins(p.level().getServer())) {
-                String file = s.file().endsWith(".json") && s.file().length() > 5 ? s.file().substring(0, s.file().length() - 5) : s.file();
+                String file = s.file().lastIndexOf('.') > 0 ? s.file().substring(0, s.file().lastIndexOf('.')) : s.file();
                 PanelCell cell;
                 Runnable pick;
-                if (s.problem() == null) {
+                boolean selected = s.signed() != null && s.signed().equals(draft.value().signed());
+                if (s.ref() != null && s.problem() == null) {
+                    cell = PanelCell.of(PanelHeads.skin(p.getUUID(), s.ref())).display().hideTooltipParts().name(file, ChatFormatting.AQUA)
+                            .about(PanelLore.tr("bot.local_only"));
+                    JsonElement skin = draft.value().bot().skin();
+                    selected = draft.value().signed() == null && skin.isJsonPrimitive() && skin.getAsString().equals(s.ref());
+                    pick = () -> {
+                        draft.set(new BotEditor.Draft(BotEditor.skin(draft.value().bot(), new com.google.gson.JsonPrimitive(s.ref()))));
+                        editor.run();
+                    };
+                } else if (s.problem() == null) {
                     cell = PanelCell.of(PanelHeads.signed(s.signed())).display().hideTooltipParts().name(file, ChatFormatting.AQUA);
                     pick = () -> {
                         draft.set(new BotEditor.Draft(draft.value().bot(), s.signed().deepCopy(), file));
                         editor.run();
                     };
                 } else {
-                    cell = PanelCell.of(Items.GRAY_STAINED_GLASS_PANE).name(file, ChatFormatting.GRAY).unavailable(PanelLore.tr("bot.invalid_skin"))
-                            .kv(PanelLore.tr("bot.ref"), Component.literal(s.problem()), PanelCell.Tone.PLAIN);
+                    String invalid = s.ref() != null || s.file().endsWith(SkinLibrary.PNG) ? "bot.invalid_png" : "bot.invalid_skin";
+                    cell = PanelCell.of(Items.GRAY_STAINED_GLASS_PANE).name(file, ChatFormatting.GRAY).unavailable(PanelLore.tr(invalid))
+                            .about(Component.literal(s.problem()));
                     pick = () -> {
-                        LeaderNotify.actionBar(p, PanelLore.tr("bot.invalid_skin"));
+                        LeaderNotify.actionBar(p, PanelLore.tr(invalid));
                         localSkins(p, draft, editor, back);
                     };
                 }
-                out.add(new PanelOptions.Option(s.file(), cell, s.signed() != null && s.signed().equals(draft.value().signed()), pick));
+                out.add(new PanelOptions.Option(s.file(), cell, selected, pick));
             }
             return out;
         }, List.of(PanelLore.tr("bot.help.skin")), false, back);
@@ -385,15 +428,15 @@ final class BotFields {
     // ---------------- 现成组合 ----------------
 
     /** 同类型 Bot 定义里的一份组合：来源 ref、来源名与组合本身 */
-    record Group(String ref, String name, JsonObject value) {}
+    record Group(Ref key, String name, JsonObject value) {}
 
     private static List<Group> groups(UUID owner, String field) {
         var entries = Players.entries(owner);
         List<Group> out = new ArrayList<>();
         for (var e : PresetCatalog.catalog(owner, EntryStore.BOTS)) {
-            var b = entries.bot(e.ref());
+            var b = entries.bot(e.key().id());
             JsonElement v = b == null ? null : field.equals("kit") ? b.kit() : b.skin();
-            if (v instanceof JsonObject group && out.stream().noneMatch(g -> g.value().equals(group))) out.add(new Group(e.ref(), e.name(), group));
+            if (v instanceof JsonObject group && out.stream().noneMatch(g -> g.value().equals(group))) out.add(new Group(e.key(), e.name(), group));
         }
         return out;
     }
@@ -421,12 +464,11 @@ final class BotFields {
 
         @Override protected List<Group> rows() { return groups(viewer.getUUID(), field); }
 
-        @Override protected String ref(Group g) { return g.ref(); }
+        @Override protected String ref(Group g) { return g.key().id(); }
 
         @Override protected PanelCell card(Group g) {
             var server = viewer.level().getServer();
-            var cell = PanelCell.of(icon(viewer, field, g.value())).display().hideTooltipParts().name(g.name(), ChatFormatting.AQUA)
-                    .kv(PanelLore.tr("bot.ref"), Component.literal(g.ref()), PanelCell.Tone.PLAIN);
+            var cell = PanelCell.of(icon(viewer, field, g.value())).display().hideTooltipParts().name(g.name(), ChatFormatting.AQUA);
             describe(server, viewer.getUUID(), cell, field, g.value());
             if (g.value().equals(current())) cell.mark(PanelLore.tr("edit.selected")).glint(true);
             return cell;
@@ -452,17 +494,16 @@ final class BotFields {
 
         @Override protected void view(Group g, Runnable back) { }
 
-        @Override protected Corner corner() { return Corner.BACK; }
-
         @Override protected List<Component> help() { return List.of(PanelLore.tr("bot.help.group")); }
 
         @Override protected PanelCell own(int slot) {
             if (slot != CREATE) return null;
-            return PanelCell.of(Items.WRITABLE_BOOK).name(PanelLore.tr("bot.group"), ChatFormatting.AQUA).about(PanelLore.tr("botb.group"))
-                    .left(PanelLore.tr("bot.group"));
+            var cell = PanelCell.of(Items.WRITABLE_BOOK).name(PanelLore.tr("bot.group"), ChatFormatting.AQUA).about(PanelLore.tr("botb.group"));
+            return weighted(field, current()) ? cell.left(PanelLore.tr("bot.group")) : cell.unavailable(PanelLore.tr("bot.skin_pool.fixed"));
         }
 
         @Override protected boolean onOwn(int slot, PanelClick.Click c) {
+            if (!weighted(field, current())) return true;
             boolean[] done = {false};
             Runnable list = here();
             WeightPage.open(viewer, WeightPage.bot(field), draft, d -> field.equals("kit") ? d.bot().kit() : d.bot().skin(), (d, v) -> {
@@ -471,6 +512,11 @@ final class BotFields {
             }, null, () -> (done[0] ? back : list).run());
             return true;
         }
+    }
+
+    /** 兵种皮肤池按身体 UUID 定一张、没有权重；权重页写回一律是组合（生成时随机），池不进权重页，免得存成组合 */
+    static boolean weighted(String field, JsonElement value) {
+        return !PresetDefs.pool(field, value);
     }
 
     static void groups(ServerPlayer p, String field, PanelDraft<BotEditor.Draft> draft, Runnable back) {
@@ -485,6 +531,6 @@ final class BotFields {
     private static ItemStack icon(ServerPlayer viewer, String field, JsonElement value) {
         if (field.equals("kit")) return value.isJsonPrimitive() ? kitIcon(viewer.level().getServer(), viewer.getUUID(), value.getAsString()) : new ItemStack(Items.CHEST);
         var top = PresetDefs.candidates(field, value).stream().max(Comparator.comparingDouble(PresetDefs.Candidate::weight)).orElseThrow();
-        return PanelHeads.skin(viewer.getUUID(), top.ref());
+        return PanelHeads.skin(viewer.getUUID(), top.key().id());
     }
 }

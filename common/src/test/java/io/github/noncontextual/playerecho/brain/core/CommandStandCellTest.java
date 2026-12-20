@@ -25,15 +25,15 @@ class CommandStandCellTest {
         c.nav(false, true, false);
         for (long t = 0; t < 6; t++) {
             c.update(t, FormationKind.ENCIRCLE, L, LEADER, W, self, false, cell(t, 0));
-            assertFalse(c.cellStalled(), "stale give-up banned cell " + t);
+            assertFalse(c.cellHome.cellStalled(), "stale give-up banned cell " + t);
         }
         // 寻路器为这一格重新搜过（证据灭了一次），再放弃：这才算这一格到不了
         c.nav(false, false, false);
         c.update(6, FormationKind.ENCIRCLE, L, LEADER, W, self, false, cell(5, 0));
-        assertFalse(c.cellStalled());
+        assertFalse(c.cellHome.cellStalled());
         c.nav(false, true, false);
         c.update(7, FormationKind.ENCIRCLE, L, LEADER, W, self, false, cell(5, 0));
-        assertTrue(c.cellStalled(), "a give-up for this cell must ban it");
+        assertTrue(c.cellHome.cellStalled(), "a give-up for this cell must ban it");
     }
 
     /** 格换了不等于首领挪了：看到的首领速度按真首领算（原来宿主把首领换成格心，换格时首领「瞬移」、速度跳到 2 格 / tick，步态当成长途疾跑） */
@@ -55,11 +55,11 @@ class CommandStandCellTest {
         c.nav(false, true, false);
         boolean stalled = false;
         long t = 0;
-        for (; t <= CommandLayer.CELL_GIVE_UP + 2 && !stalled; t++) {
+        for (; t <= CellHome.CELL_GIVE_UP + 2 && !stalled; t++) {
             c.update(t, FormationKind.ENCIRCLE, L, LEADER, W, self, false, cell(3, 0));
-            stalled = c.cellStalled();
+            stalled = c.cellHome.cellStalled();
         }
         assertTrue(stalled, "no progress for CELL_GIVE_UP ticks must still ban");
-        assertTrue(t >= CommandLayer.CELL_GIVE_UP, "banned too early at " + t);
+        assertTrue(t >= CellHome.CELL_GIVE_UP, "banned too early at " + t);
     }
 }

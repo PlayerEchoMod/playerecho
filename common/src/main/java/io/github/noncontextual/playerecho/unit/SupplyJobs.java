@@ -28,7 +28,7 @@ public final class SupplyJobs {
     private static long retryAt;
     @FunctionalInterface
     public interface IdentityValidator {
-        boolean valid(String faction, String rank, int squad);
+        boolean valid(int squad);
     }
 
     private static IdentityValidator identity;
@@ -76,12 +76,11 @@ public final class SupplyJobs {
                 || !integer(o,"born",Long.MIN_VALUE,Long.MAX_VALUE)||!integer(o,"seed",Long.MIN_VALUE,Long.MAX_VALUE)
                 || !integer(o,"squad",0,Integer.MAX_VALUE)) return null;
         if (!(o.get("spec") instanceof JsonObject spec)
-                || !(o.get("resolved") instanceof JsonObject tree) || !tree.has("tier")
+                || "active".equals(text(o,"state")) && text(o,"resolved").isEmpty() && !(o.get("resolved") instanceof JsonObject tree && tree.has("tier"))
                 || !(o.get("origin") instanceof JsonObject origin) || text(origin, "faction").isBlank()
-                || text(origin, "era").isBlank() || text(o, "army").isBlank()
-                || text(o, "rankFaction").isBlank() || text(spec, "name").isBlank() || text(spec, "profile").isBlank() || text(spec, "kit").isBlank()
+                || text(o, "army").isBlank() || text(spec, "name").isBlank() || text(spec, "profile").isBlank() || text(spec, "kit").isBlank()
                 || !(spec.get("habits") instanceof JsonObject habits)) return null;
-        if (!validator.valid(text(o, "rankFaction"),text(o,"rank"),o.get("squad").getAsInt())) return null;
+        if (!validator.valid(o.get("squad").getAsInt())) return null;
         if(net.minecraft.resources.Identifier.tryParse(text(o,"item"))==null) return null;
         String owner=text(o,"owner"); if(!owner.isEmpty()&&!SupplyMarks.uuid(owner)) return null;
         for(String key:List.of("ax","ay","az")) if(!o.has(key)||!o.get(key).isJsonPrimitive()||!o.get(key).getAsJsonPrimitive().isNumber()) return null;
@@ -92,6 +91,12 @@ public final class SupplyJobs {
         if(spec.has("proficiency")&&text(spec,"proficiency").isBlank()) return null;
         if(spec.has("prefs")&&!(spec.get("prefs") instanceof JsonObject prefs&&prefs.entrySet().stream().allMatch(e->e.getValue() instanceof com.google.gson.JsonPrimitive v&&v.isNumber()&&Double.isFinite(v.getAsDouble())&&v.getAsDouble()>=0))) return null;
         return new Task(id,actor,life,text(o,"world"),new BlockPos(o.get("x").getAsInt(),o.get("y").getAsInt(),o.get("z").getAsInt()),new Vec3(ax,ay,az),o.get("source").getAsInt(),o.get("destination").getAsInt(),o.get("resource").getAsInt(),o,decodeSpec(spec));
+    }
+    /** 习惯树与装备存成一段文字：存档每次整份复制，字符串只复制引用。旧存档里是对象 */
+    public static JsonObject tree(JsonObject o,String key) {
+        var v=o.get(key);
+        if(v instanceof JsonObject object) return object;
+        return text(o,key).isEmpty()?null:com.google.gson.JsonParser.parseString(text(o,key)).getAsJsonObject();
     }
     private static JsonObject child(JsonObject parent,String key,boolean create,String actor) {
         var value=parent.get(key);
@@ -121,6 +126,15 @@ public final class SupplyJobs {
         var list=tasks(actor,life,false); if(list==null) return List.of();
         var result=new ArrayList<Task>();
         for(var entry:list.entrySet()) {var task=readTask(actor,life,entry.getKey(),entry.getValue());if(task!=null) result.add(task);}
+        return result;
+    }
+    /** 还要做的记录；每名兵每 tick 问一次，作废的不解析 */
+    static List<Task> activeTasks(String actor,String life) {
+        var list=tasks(actor,life,false); if(list==null) return List.of();
+        var result=new ArrayList<Task>();
+        for(var entry:list.entrySet()) if(entry.getValue() instanceof JsonObject o&&"active".equals(text(o,"state"))) {
+            var task=readTask(actor,life,entry.getKey(),o);if(task!=null) result.add(task);
+        }
         return result;
     }
     public static boolean matches(CustomData data,Task task) {
@@ -171,18 +185,17 @@ public final class SupplyJobs {
         o.addProperty("count",original.getCount());
         identity(o,unit,player.getName().getString().toLowerCase(Locale.ROOT));
         var gear = unit.equipment.loadout();
-        if (gear != null) o.add("loadout", gear.save(player.level().getServer()));
+        if (gear != null) o.addProperty("loadout", gear.save(player.level().getServer()).toString());
         var task=parse(id,actor,life,o,identity); if(task!=null) PREPARING.put(player.getUUID(),new Preparation(player,unit,skill,skill.generation(),original.copy(),task));
         return null;
     }
     /** 重建这名兵要用的身份：兵种、召唤者、出生 tick、种子、军队、编队、人物规格。军队写进记录，恢复时不按召唤者再算（design/army_model.md §4.4） */
     public static void identity(JsonObject o,BotUnit unit,String name) {
-        o.addProperty("rank",unit.rank.name());o.addProperty("owner",unit.owner==null?"":unit.owner.toString());o.addProperty("born",unit.bornTick);o.addProperty("seed",unit.seedEpoch);
+        o.addProperty("owner",unit.owner==null?"":unit.owner.toString());o.addProperty("born",unit.bornTick);o.addProperty("seed",unit.seedEpoch);
         o.addProperty("army",unit.faction());writeOrigin(o,unit.origin);
         o.addProperty("squad",unit.standalone()?0:BotUnit.directory.squad(unit,name));
-        o.addProperty("rankFaction", unit.rank.faction);
         o.add("spec", specJson(unit.spec));
-        o.add("resolved", unit.habits.profile().habitTree());
+        o.addProperty("resolved", unit.habits.profile().habitTree().toString());
     }
     public static JsonObject specJson(UnitSpec s) {
         var spec = CODEC.toJsonTree(s).getAsJsonObject();
@@ -212,39 +225,54 @@ public final class SupplyJobs {
         PREPARING.entrySet().removeIf(e->{var p=e.getValue();return server.getPlayerList().getPlayer(e.getKey())!=p.player()||BotUnit.directory.player(p.player())!=p.unit()||p.skill().generation()!=p.generation()||p.skill().phase()!=4||!ItemStack.matches(p.player().getInventory().getItem(p.task().destination()),p.original())||!WorldScope.id(p.player()).equals(p.task().world());});
         FINISHING.entrySet().removeIf(e->{var f=e.getValue();var task=get(f.task().actor(),f.task().life(),f.task().id());return task==null||!task.active()||!f.player().isAlive()||!bodyLife(f.player()).equals(task.life())||!canComplete(f.player(),task);});
         if(PREPARING.isEmpty()&&FINISHING.isEmpty()) return;
-        var root=WorldState.root();var before=root.get(KEY);before=before==null?null:before.deepCopy();
+        if(!WorldState.saveSoon()) {retryAt=server.getTickCount()+20;return;}
         var ready=new ArrayList<Preparation>();var done=new ArrayList<Completion>();
         for(var pending:PREPARING.values()) {var list=tasks(pending.task().actor(),pending.task().life(),true);if(list!=null&&!list.has(pending.task().id())) {list.add(pending.task().id(),pending.task().raw());ready.add(pending);}}
         for(var pending:FINISHING.values()) {var list=tasks(pending.task().actor(),pending.task().life(),false);if(list!=null&&list.has(pending.task().id())) {list.remove(pending.task().id());done.add(pending);}}
         if(ready.isEmpty()&&done.isEmpty()) return;
-        if(!WorldState.save()) {if(before==null)root.remove(KEY);else root.add(KEY,before);retryAt=server.getTickCount()+20;return;}
         for(var pending:ready) {SupplyMarks.tag(pending.player().getInventory().getItem(pending.task().destination()),pending.task().id(),pending.task().actor(),pending.task().life());bodyLife(pending.player(),pending.task().life());pending.player().inventoryMenu.broadcastChanges();PREPARING.remove(pending.player().getUUID());}
         for(var pending:done) {for(var stack:carried(pending.player(),pending.task())) {var clean=SupplyMarks.clean(stack);var data=clean.get(DataComponents.CUSTOM_DATA);if(data==null)stack.remove(DataComponents.CUSTOM_DATA);else stack.set(DataComponents.CUSTOM_DATA,data);}pending.player().inventoryMenu.broadcastChanges();COMPLETED.put(pending.task().id(),(long)server.getTickCount());FINISHING.remove(pending.task().id());}
+    }
+    /** 习惯树和装备只在续做时用，一条约 150 KB；不再 active 的记录只留下认盒子要的身份 */
+    private static void slim(JsonObject o) {
+        o.remove("resolved");
+        o.remove("loadout");
+    }
+    /** 读档时：旧存档里不再 active 的记录补瘦身，空的一生与空的兵删掉 */
+    public static void compact() {
+        if(!(WorldState.root().get(KEY) instanceof JsonObject all)) return;
+        for(var actor:all.entrySet()) if(actor.getValue() instanceof JsonObject lives) {
+            for(var life:lives.entrySet()) if(life.getValue() instanceof JsonObject list)
+                for(var job:list.entrySet()) if(job.getValue() instanceof JsonObject o && !"active".equals(text(o,"state"))) slim(o);
+            lives.entrySet().removeIf(life->life.getValue() instanceof JsonObject list && list.isEmpty());
+        }
+        all.entrySet().removeIf(actor->actor.getValue() instanceof JsonObject lives && lives.isEmpty());
     }
     public static void retire(ServerPlayer player) {
         String life=bodyLife(player); PREPARING.remove(player.getUUID());
         if(life.isEmpty()) return;
         BotInput.remove(player.getUUID());
-        boolean changed=false; for(var task:tasks(player.getStringUUID(),life)) if(task.active()) {task.raw().addProperty("state","retired");changed=true;FINISHING.remove(task.id());}
+        boolean changed=false; for(var task:tasks(player.getStringUUID(),life)) if(task.active()) {task.raw().addProperty("state","retired");slim(task.raw());changed=true;FINISHING.remove(task.id());}
         if(player.containerMenu!=player.inventoryMenu) for(var task:tasks(player.getStringUUID(),life)) {
             var world=player.level();
             if(!WorldScope.id(world).equals(task.world())||!world.hasChunkAt(task.site())) continue;
             var open=world.getBlockEntity(task.site());
             if(open!=null&&matches(open,task)&&ShulkerProbe.menuOn(player,open)){player.closeContainer();break;}
         }
-        bodyLife(player,""); if(changed) WorldState.save();
+        bodyLife(player,""); if(changed) WorldState.saveSoon();
     }
     /**
      * Give up one trip only (S2-5): mark this record abandoned with its reason. Unlike retire it keeps the body's life tag, other jobs
      * and BotInput; the placed box keeps its identity, so foreign-lookalike rejection and orphan rules treat it like any non-active job.
      */
-    public static void writeOrigin(JsonObject o,Origin origin) {var born=new JsonObject();born.addProperty("faction",origin.faction());born.addProperty("era",origin.era());o.add("origin",born);}
+    public static void writeOrigin(JsonObject o,Origin origin) {var born=new JsonObject();born.addProperty("faction",origin.faction());o.add("origin",born);}
     static boolean abandon(Task task,String reason) {
         var current=get(task.actor(),task.life(),task.id());
         if(current==null || !current.active()) return false;
         current.raw().addProperty("state","abandoned"); current.raw().addProperty("reason",reason);
+        slim(current.raw());
         FINISHING.remove(task.id());
-        WorldState.save();
+        WorldState.saveSoon();
         return true;
     }
     public static void resumeOnline(MinecraftServer server, java.util.function.Predicate<String> pending,

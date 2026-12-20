@@ -2,7 +2,7 @@ package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.world.TargetMode;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.brain.core.OrderView;
 import java.util.function.BooleanSupplier;
 import net.minecraft.server.level.ServerPlayer;
@@ -75,8 +75,8 @@ public final class Stance {
      * 不在坚守原地的兵恒为 true
      */
     public static boolean reachable(ServerPlayer p, LivingEntity e, BotUnit u) {
-        if (u == null || !u.standing()) return true;
-        if (BotInput.inReachSeen(p, e, Range.MELEE_REACH)) return true;
+        if (u == null || !u.holdSpot.standing()) return true;
+        if (Sight.inReachSeen(p, e, Range.MELEE_REACH)) return true;
         return ranged(p) && io.github.noncontextual.playerecho.brain.perception.LosCache.sees(p, e);
     }
 

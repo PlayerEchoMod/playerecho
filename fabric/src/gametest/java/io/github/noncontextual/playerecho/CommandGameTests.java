@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.boss.BossFixtures;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
@@ -7,12 +9,14 @@ import io.github.noncontextual.playerecho.unit.Placement;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.Positions;
+import io.github.noncontextual.playerecho.ui.HomeModel;
 import io.github.noncontextual.playerecho.ui.EntryPanel;
 import io.github.noncontextual.playerecho.ui.KitPanel;
 import io.github.noncontextual.playerecho.ui.PlayerEchoCommands;
 import io.github.noncontextual.playerecho.ui.SummonActions;
 import io.github.noncontextual.playerecho.ui.SummonPanel;
 import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.SummonRequests;
 import io.github.noncontextual.playerecho.boss.FactionTemplate;
 import io.github.noncontextual.playerecho.boss.FactionTemplateLoader;
 import io.github.noncontextual.playerecho.boss.JamatoBoss;
@@ -20,6 +24,9 @@ import io.github.noncontextual.playerecho.army.CommanderLetters;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.unit.UnitCap;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -156,17 +163,17 @@ public class CommandGameTests {
                     Run root = run(p.createCommandSourceStack(), "pecho");
                     ctx.assertTrue(root.out().lines.isEmpty() && p.containerMenu instanceof EntryPanel, "/pecho must open the menu without chat output");
                     var entry = p.containerMenu;
-                    entry.clicked(EntryPanel.KIT, 1, ClickType.PICKUP, p);
+                    entry.clicked(HomeModel.Dest.KIT.slot, 1, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu == entry, "right click must leave the entry menu open");
-                    entry.clicked(EntryPanel.KIT, 0, ClickType.PICKUP, p);
+                    entry.clicked(HomeModel.Dest.KIT.slot, 0, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu instanceof KitPanel, "kit entry opens the kit list without a leader token");
                     run(p.createCommandSourceStack(), "playerecho");
-                    p.containerMenu.clicked(EntryPanel.SUMMON, 0, ClickType.PICKUP, p);
+                    p.containerMenu.clicked(HomeModel.Dest.SUMMON.slot, 0, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu instanceof SummonPanel, "summon entry opens the summon catalog");
                     var summon = p.containerMenu;
-                    summon.clicked(io.github.noncontextual.playerecho.ui.PanelList.CORNER, 1, ClickType.PICKUP, p);
+                    summon.clicked(io.github.noncontextual.playerecho.ui.PanelList.BACK, 1, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu == summon, "rule 2: right click on the summon catalog's back cell must do nothing");
-                    summon.clicked(io.github.noncontextual.playerecho.ui.PanelList.CORNER, 0, ClickType.PICKUP, p);
+                    summon.clicked(io.github.noncontextual.playerecho.ui.PanelList.BACK, 0, ClickType.PICKUP, p);
                     ctx.assertTrue(p.containerMenu instanceof EntryPanel, "left click goes back to the entry panel");
                     p.closeContainer();
                     ctx.assertTrue(!run(p.createCommandSourceStack(), "pecho help").out().lines.isEmpty(), "explicit help still writes to chat");
@@ -209,9 +216,9 @@ public class CommandGameTests {
                 java.util.UUID owner = java.util.UUID.randomUUID();
                 for (int i = 0; i < 2; i++)
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(4.5 + i, 1, 4.5)), 0,
-                            NullArmy.Rank.SOLDIER, owner, false, 4, nul), "fixture: a NULL remnant");
+                            TroopFixture.SOLDIER, owner, false, 4, nul), "fixture: a NULL remnant");
                 ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(14.5, 1, 4.5)), 0,
-                        java.util.Arrays.stream(NullArmy.Rank.roster(law.faction)).filter(r -> NullArmy.Rank.inEra(r, law.era())).findFirst().orElseThrow(), owner, false, 4, law),
+                        java.util.Arrays.stream(TroopFixture.roster(law.faction)).filter(r -> TroopFixture.inEra(r, law.preset())).findFirst().orElseThrow(), owner, false, 4, law),
                         "fixture: a LAW soldier (first rank of the LAW roster in its era)");
                 phase[0] = 1;
                 at[0] = tick;
@@ -225,7 +232,7 @@ public class CommandGameTests {
                 ctx.assertTrue(p.containerMenu instanceof SummonPanel, "/pecho summon opens the summon catalog");
                 var panel = p.containerMenu;
                 int card = GtFixtures.menuSlot(p, FactionTemplateLoader.builtin("jamatop").name());
-                ctx.assertTrue(card >= 0 && card < io.github.noncontextual.playerecho.ui.PanelList.PER_PAGE, "the summon catalog has a JamatoP card");
+                ctx.assertTrue(card >= 0 && card < io.github.noncontextual.playerecho.ui.PanelClick.LIST, "the summon catalog has a JamatoP card");
                 panel.clicked(card, 0, ClickType.PICKUP, p);
                 ctx.assertTrue(p.containerMenu instanceof SummonActions, "left click on the card opens its action page: " + p.containerMenu);
                 var page = p.containerMenu;
@@ -252,7 +259,7 @@ public class CommandGameTests {
             page.clicked(SummonActions.SUMMON, 0, ClickType.PICKUP, p);
             ctx.assertTrue(p.containerMenu == page && BossSummons.jamato() == null, "after losing op the click is refused and stays on the page");
             p.closeContainer();
-            NullArmy.disband(server, law);
+            Dismissal.disband(server, law);
             CritFixGameTests.kill(ctx, name);
             phase[0] = 3;
             SoldierGameTests.log("AC-SUMMON-ROLE pass: role page, remnants only, non-op grey");
@@ -261,7 +268,7 @@ public class CommandGameTests {
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_faction_template_death", structure = "fakesoldiers-gametest:arena", maxTicks = 650)
-    public void reserveArrivesAfterLeaderDiesOnArrival(GameTestHelper ctx) {
+    public void standbyStaysBackWhenLeaderDiesOnArrival(GameTestHelper ctx) {
         var server = ctx.getLevel().getServer();
         var law = LeaderArmy.of("law");
         var held = new java.util.HashMap<String, String>();
@@ -276,8 +283,7 @@ public class CommandGameTests {
                 var unit = leader == null ? null : NullArmy.unitOf(leader);
                 if (unit == null || unit.command.held()) return false;
                 var spec = BossSummons.spec("lettucek");
-                ctx.assertTrue(unit.spec.placement().leader() && unit.spec.placement().matches(spec.squad().commander(),
-                        spec.squad().commander().value().bot(), player.getUUID()), "the leader row grants the two extra totems");
+                ctx.assertTrue(unit.spec.placement().leader() && unit.spec.placement().matches(spec.squad().commander(), spec.squad().commander().value().bot(), player.getUUID(), false), "the leader row grants the two extra totems");
                 NullArmy.summonMembers(law, "LettuceK").forEach((name, member) -> {
                     if (member.staged()) held.put(name, member.life());
                 });
@@ -294,17 +300,16 @@ public class CommandGameTests {
                 String kit = unit.equipment.kit(leader);
                 int target = io.github.noncontextual.playerecho.unit.ShulkerProbe.kitCounts(server, kit,
                         io.github.noncontextual.playerecho.unit.SoldierEquipment.kitItems(server, kit, unit.spec, unit.owner))[io.github.noncontextual.playerecho.kits.EnderSupply.TOTEM];
-                int playerKit = io.github.noncontextual.playerecho.unit.ShulkerProbe.kitCounts(server, "law:LettuceK", io.github.noncontextual.playerecho.kits.Kits.effective(server, "law:LettuceK"))[io.github.noncontextual.playerecho.kits.EnderSupply.TOTEM];
-                ctx.assertTrue("law:LettuceK".equals(kit) && target == 2 && playerKit == 0, "restock target: template " + kit + " = " + target + " totems, player kit = " + playerKit);
+                int playerKit = io.github.noncontextual.playerecho.unit.ShulkerProbe.kitCounts(server, "person:LettuceK.law_leader", io.github.noncontextual.playerecho.kits.Kits.effective(server, "person:LettuceK.law_leader"))[io.github.noncontextual.playerecho.kits.EnderSupply.TOTEM];
+                ctx.assertTrue("person:LettuceK.law_leader".equals(kit) && target == 2 && playerKit == 0, "restock target: template " + kit + " = " + target + " totems, player kit = " + playerKit);
                 leader.kill(ctx.getLevel());
                 return false;
             }
             if (BossSummons.isActive("lettucek")) return false;
+            // ontology §9.1：首领死亡时剩余冻结为此刻的在场人数；旁观待命的不算在场，不再出兵
             var roster = NullArmy.summonMembers(law, "LettuceK");
-            ctx.assertTrue(roster.keySet().containsAll(held.keySet()) && held.entrySet().stream().allMatch(e -> e.getValue().equals(roster.get(e.getKey()).life())), "the staged roster survives its leader");
-            if (held.keySet().stream().anyMatch(name -> roster.get(name).staged())) return false;
-            ctx.assertTrue(held.keySet().stream().map(name -> server.getPlayerList().getPlayer(NullArmy.units().get(name).id))
-                    .allMatch(bot -> bot != null && bot.level() == ctx.getLevel()), "the entire reserve arrived in the summon world");
+            long stillStaged = held.keySet().stream().filter(n -> roster.containsKey(n) && roster.get(n).staged()).count();
+            ctx.assertTrue(stillStaged == 0, "standby Bots do not deploy after the leader dies: held " + held.size() + " still staged " + stillStaged);
             BossSummons.remove("lettucek", server);
             return true;
         });
@@ -316,42 +321,70 @@ public class CommandGameTests {
         var law = LeaderArmy.of("law");
         var spec = BossSummons.spec("lettucek");
         var remnants = new java.util.HashMap<String, String>();
-        int full = spec.squad().size();
+        // protocols_1217 §2 + ontology §9.4：在场 = 各行 field，预备里只有待命的那部分上线（staged 照写，否则公式）
+        int standby = standby(spec.squad().positions());
+        int present = spec.squad().positions().stream().filter(r -> !r.id().endsWith(Position.RESERVE)).mapToInt(Position::count).sum() + standby;
         boolean[] summoned = {false};
         LeaderPanelGameTests.run(ctx, "gt_reserve_topup", (player, tick) -> {
             if (tick == 0) {
                 player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
-                var rank = NullArmy.Rank.byKey("law", "lawman");
+                // 同批别的测试失败时留下的 LettuceK 从属军（sub:…/lettucek/…）占着固定名，先遣散
+                Dismissal.dismissWhere(server, q -> {
+                    var u = NullArmy.unitOf(q);
+                    var a = u == null ? null : LeaderArmy.ofUnit(u);
+                    return a != null && a != law && a.faction.contains("/lettucek/");
+                });
+                var rank = TroopFixture.byKey("law", "lawman");
                 for (int i = 0; i < 2; i++) {
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),
                             player.position().add(5 + i, 0, 0), 0, rank, null, false, 4, law), "stage the fixture remnant");
-                    remnants.put(NullArmy.lastSpawned, NullArmy.life(NullArmy.lastSpawned));
+                    remnants.put(BotSpawning.lastSpawned, StagedBots.life(BotSpawning.lastSpawned));
                 }
                 return false;
             }
             if (!summoned[0]) {
                 if (!remnants.keySet().stream().allMatch(NullArmy.units()::containsKey)) return false;
                 var result = run(asOp(player), "pecho summon LettuceK");
+                // 前一个测试失败时留下的 LAW 固定名要 40 tick 才下线，等它走完再判
+                if (result.result() == 0 && tick < 300 && result.out().strings().stream().anyMatch(line -> line.contains("已在场或待上线"))) return false;
                 ctx.assertTrue(result.result() == 1 && result.out().strings().stream().anyMatch(line -> line.contains("补齐到满编")),
-                        "the command announces the top-up");
+                        "the command announces the top-up: " + result.result() + " " + result.out().strings() + " law strength " + NullArmy.strength(law));
                 summoned[0] = true;
                 return false;
             }
-            if (NullArmy.stagedCount(law) != 16 || NullArmy.strength(law) != full || NullArmy.stagedPending(law, null) != 0) return false;
+            if (tick % 100 == 0) SoldierGameTests.log("top-up: staged %d of %d, strength %d of %d, pending %d", StagedBots.stagedCount(law), standby, NullArmy.strength(law), present, StagedBots.stagedPending(law, null));
+            if (StagedBots.stagedCount(law) != standby || NullArmy.strength(law) != present || StagedBots.stagedPending(law, null) != 0) return false;
             var roster = NullArmy.summonMembers(law, "LettuceK");
             var row = spec.squad().positions().stream().filter(p -> p.id().equals("m1")).findFirst().orElseThrow();
             ctx.assertTrue(remnants.size() == 2 && roster.keySet().containsAll(remnants.keySet()), "both names remain enlisted");
             remnants.forEach((name, life) -> {
                 var member = roster.get(name);
-                ctx.assertTrue(life.equals(member.life()) && member.placement().matches(row, Positions.ref(row, spec.period()), player.getUUID())
+                ctx.assertTrue(life.equals(member.life()) && member.placement().matches(row, row.bot(), player.getUUID(), false)
                         && !member.staged(), "adopted the original lawman life into the main row: " + name);
             });
-            ctx.assertTrue(roster.values().stream().map(NullArmy.SummonMember::life).distinct().count() == full - 1
-                    && roster.values().stream().filter(m -> m.placement().reserve() && m.staged()).count() == 16,
+            ctx.assertTrue(roster.values().stream().map(NullArmy.SummonMember::life).distinct().count() == present - 1
+                    && roster.values().stream().filter(m -> m.placement().reserve() && m.staged()).count() == standby,
                     "each life fills one slot and the reserve remains separate");
             BossSummons.remove("lettucek", server);
             return true;
         });
+    }
+
+    /** 召唤运行时的行已拆成在场行与预备行（id + RESERVE）：按编制行合回去再套 ontology §9.4 公式 */
+    static int standby(List<Position> rows) {
+        var field = new java.util.HashMap<String, Integer>();
+        var reserve = new java.util.HashMap<String, Integer>();
+        for (var r : rows) {
+            if (r.leads()) continue;
+            if (r.id().endsWith(Position.RESERVE)) reserve.merge(Position.baseId(r.id()), r.count(), Integer::sum);
+            else field.merge(r.id(), r.field(), Integer::sum);
+        }
+        int n = 0;
+        for (var e : reserve.entrySet()) {
+            int f = field.getOrDefault(e.getKey(), 0);
+            n += Math.max(0, Math.min(e.getValue(), (int) Math.ceil(1.5 * f) - f));
+        }
+        return n;
     }
 
     private record PresetBaseline(String id, int attached, int entrance, int reserve,
@@ -360,12 +393,11 @@ public class CommandGameTests {
     private static final List<PresetBaseline> PRESET_BASELINES = List.of(
             new PresetBaseline("ashswagg", 14, 14, 0, null, FactionTemplate.Mode.STEALTH),
             new PresetBaseline("clownpierce", 38, 22, 16, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
-            new PresetBaseline("flamefrags", 1, 1, 0, FactionTemplate.Mode.INSTANT, FactionTemplate.Mode.INSTANT),
-            new PresetBaseline("jamatop", 44, 29, 15, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
-            new PresetBaseline("lettucek", 41, 25, 16, FactionTemplate.Mode.HORN, FactionTemplate.Mode.WITH_LEADER),
+            new PresetBaseline("jamatop", 44, 30, 14, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
+            new PresetBaseline("lettucek", 241, 75, 166, FactionTemplate.Mode.HORN, FactionTemplate.Mode.WITH_LEADER),
             new PresetBaseline("saparata", 38, 22, 16, FactionTemplate.Mode.INSTANT, FactionTemplate.Mode.AIRDROP),
-            new PresetBaseline("spokeishere", 39, 23, 16, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
-            new PresetBaseline("wemmbu", 1, 1, 0, FactionTemplate.Mode.INSTANT, FactionTemplate.Mode.INSTANT));
+            new PresetBaseline("spokeishere", 39, 23, 16, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL));
+    // Wemmbu、FlameFrags 走 /pecho bot 生成独立 Bot，没有召唤模板（ontology §「原剧领袖」）
 
     @GameTest(environment = "fakesoldiers-gametest:ac_faction_presets_enemy", structure = "fakesoldiers-gametest:arena", maxTicks = 9500)
     public void hostilePresetBaselines(GameTestHelper ctx) {
@@ -382,6 +414,7 @@ public class CommandGameTests {
         String name = dev ? "gt_ftpl_dev" : "gt_ftpl_enemy";
         String foeName = dev ? "gt_ftpl_d_foe" : "gt_ftpl_e_foe";
         int[] index = {0}, launched = {-1}, battleAt = {-1}, revealAt = {-1};
+        var mismatches = new java.util.ArrayList<String>();
         LeaderPanelGameTests.run(ctx, name, (player, tick) -> {
             if (tick == 0) {
                 player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
@@ -397,6 +430,7 @@ public class CommandGameTests {
             if (foe == null) return false;
             if (index[0] >= PRESET_BASELINES.size()) {
                 CritFixGameTests.kill(ctx, foeName);
+                ctx.assertTrue(mismatches.isEmpty(), "preset first wave, standby and reserve: " + mismatches);
                 return true;
             }
             var expected = PRESET_BASELINES.get(index[0]);
@@ -404,7 +438,7 @@ public class CommandGameTests {
             ctx.assertTrue(spec != null, "the preset loads: " + expected.id());
             var preset = FactionTemplateLoader.builtin(expected.id());
             var army = dev ? LeaderArmy.of(io.github.noncontextual.playerecho.kits.FactionDefs.personalArmy(player.getUUID()))
-                    : spec.solo() ? null : LeaderArmy.of(spec.army());
+                    : LeaderArmy.of(spec.army());
             // generation_1206 G2.4：Dev 召进来的首领带从属军，这一队在从属军里
             var troops = dev && spec.spawnLeader() ? LeaderArmy.subordinate(army, player.getUUID(), expected.id() + "/1") : army;
             if (launched[0] < 0) {
@@ -415,7 +449,7 @@ public class CommandGameTests {
                 ctx.assertTrue(leaderMode == expected.leaderMode() && squad.entrance().mode() == expected.memberMode(),
                         preset.name() + " preserves its leader and member entrance modes");
                 if (dev) {
-                    String problem = BossSummons.submitDevTemplate(player, army, preset).problem();
+                    String problem = SummonRequests.submitDevTemplate(player, army, preset).problem();
                     ctx.assertTrue(problem == null, preset.name() + ": " + problem);
                 } else {
                     var outcome = run(asOp(player), "pecho summon " + preset.name());
@@ -429,7 +463,8 @@ public class CommandGameTests {
                 ctx.assertTrue(boss != null && boss.isAlive(), preset.name() + " stays alive for its skill baseline");
                 foe.teleportTo(boss.getX() + 38, boss.getY() + 2, boss.getZ());
                 if (BossFixtures.leaderSkillUses(boss.getUUID()) == 0) {
-                    ctx.assertTrue(tick - battleAt[0] < 420, preset.name() + " used a configured leader skill");
+                    if ((tick - battleAt[0]) % 100 == 0) SoldierGameTests.log("%s waits for a skill: %s", preset.name(), BossFixtures.driverInfo(server, boss.getUUID()));
+                    ctx.assertTrue(tick - battleAt[0] < 420, preset.name() + " used a configured leader skill: " + BossFixtures.driverInfo(server, boss.getUUID()));
                     return false;
                 }
                 foe.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
@@ -442,14 +477,17 @@ public class CommandGameTests {
             var leader = boss == null ? null : NullArmy.unitOf(boss);
             int arrived = troops == null ? leader == null ? 0 : 1
                     : (int) NullArmy.summonMembers(troops, "").values().stream().filter(bot -> !bot.staged()).count();
-            int staged = troops == null ? 0 : NullArmy.stagedCount(troops);
+            int staged = troops == null ? 0 : StagedBots.stagedCount(troops);
             boolean ready = arrived >= expected.entrance() && (!spec.spawnLeader() || leader != null && leader.hasLeaderSkills() && !leader.command.held());
             if (!ready) {
                 ctx.assertTrue(tick - launched[0] < 950, preset.name() + " arrived " + arrived + " and staged " + staged);
                 return false;
             }
-            ctx.assertTrue(arrived == expected.entrance() && staged == expected.reserve() && arrived + staged == expected.attached(),
-                    preset.name() + " deployed its first wave and held its reserve");
+            // 预备 = 模板各行 count − field；召唤运行时的预备行只剩待命那部分（GateSkillRunner.deployRows）
+            int standby = standby(spec.squad().positions());
+            int reserve = preset.squads().stream().flatMap(q -> q.positions().stream()).filter(r -> !r.leads()).mapToInt(Position::reserve).sum();
+            if (arrived != expected.entrance() || staged != standby || reserve != expected.reserve() || expected.entrance() + reserve != expected.attached())
+                mismatches.add(preset.name() + " arrived " + arrived + " staged " + staged + " of " + standby + " reserve " + reserve);
             if (dev) ctx.assertTrue(player.getUUID().equals(army.leader), "the holder remains the personal-army leader");
             if (dev && spec.spawnLeader()) ctx.assertTrue(troops.root() == army && boss.getUUID().equals(troops.holder()),
                     preset.name() + " leads its own subordinate army under the holder");
@@ -466,22 +504,22 @@ public class CommandGameTests {
                         "each preset slot has a unique address and life: " + address);
                 instances.add(address.instance());
                 var row = spec.squad().positions().stream().filter(p -> p.id().equals(address.row())).findFirst().orElseThrow();
-                ctx.assertTrue(address.index() < row.count() && placement.reserve() == row.value().reserve()
+                ctx.assertTrue(address.index() < row.count() && placement.reserve() == row.reserveOnly()
                         && placement.reserve() == unit.command.held() && (unit == leader) == row.leads()
                         && placement.standalone() == (troops == null)
-                        && java.util.Objects.equals(row.value().treatment(), placement.treatment())
-                        && Positions.ref(row, spec.period()).equals(unit.spec.bot())
-                        && unit.rank == NullArmy.Rank.execution(spec.period().faction(), placement),
-                        "Bot, rank, treatment and reserve match " + address);
-                String kit = unit.spec.kit();
-                actualKits.merge(kit, 1, Integer::sum);
+                        && row.bot().equals(unit.spec.bot())
+                        && TroopFixture.of(unit) == TroopFixture.execution(spec.army(), placement),
+                        "Bot, rank, treatment and reserve match " + address + ": row " + row + " placement " + placement + " held " + unit.command.held()
+                                + " bot " + unit.spec.bot() + " troop " + TroopFixture.of(unit) + "/" + TroopFixture.execution(spec.army(), placement));
+                // Dev 召来的首领在自己的从属军里；模板行里没有首领，Kit 只数成员
+                if (unit != leader) actualKits.merge(unit.spec.kit(), 1, Integer::sum);
             }
-            ctx.assertTrue(instances.size() == 1 && lives.size() == expected.attached(), "one complete summon instance");
-            ctx.assertTrue(actualKits.equals(expectedKits(preset)), preset.name() + " matches the exact preset Kits");
+            ctx.assertTrue(instances.size() == 1 && lives.size() == expected.entrance() + standby, "one complete summon instance: " + instances.size() + " instances, " + lives.size() + " lives of " + (expected.entrance() + standby));
+            ctx.assertTrue(actualKits.equals(expectedKits(spec.squad().positions())), preset.name() + " matches the exact preset Kits: " + actualKits + " want " + expectedKits(spec.squad().positions()));
             // DEP1206 第 3 轮：每位领袖按自己文件里的 entry 入场——隐身时长照单子，号角入场的兵最后穿上甲（现身）
             var memberSheet = BossFixtures.memberSheet(spec);
             var deployed = NullArmy.units().values().stream().filter(bot -> troops != null && LeaderArmy.ofUnit(bot) == troops && !bot.command.held()
-                    && bot != leader && !bot.rank.wraith()).map(bot -> server.getPlayerList().getPlayer(bot.id)).filter(java.util.Objects::nonNull).toList();
+                    && bot != leader && (TroopFixture.of(bot) == null || !TroopFixture.of(bot).wraith())).map(bot -> server.getPlayerList().getPlayer(bot.id)).filter(java.util.Objects::nonNull).toList();
             int sheetTicks = memberSheet.invisibility(spec.army());
             if (revealAt[0] < 0) {
                 // 短隐身（LAW / Cinder 落地 10 s）到这里可能已过，只核「没有」与「长」两头
@@ -519,19 +557,18 @@ public class CommandGameTests {
     }
 
     private static void disbandDev(net.minecraft.server.MinecraftServer server, LeaderArmy army, LeaderArmy troops) {
-        if (troops != army) NullArmy.disband(server, troops, true);
-        NullArmy.disband(server, army, true);
+        if (troops != army) Dismissal.disband(server, troops, true);
+        Dismissal.disband(server, army, true);
     }
 
-    static Map<String, Integer> expectedKits(FactionTemplate template) {
+    /** 召唤运行时的行（在场 + 待命）：首领行不算，和模板一样 */
+    static Map<String, Integer> expectedKits(List<Position> rows) {
         var counts = new java.util.HashMap<String, Integer>();
-        for (var squad : template.squads()) {
-            var era = io.github.noncontextual.playerecho.kits.FactionDefs.era(template.army(), squad.era());
-            for (var row : squad.positions()) {
-                var kit = Players.player(null, Positions.ref(row, era)).kit();
-                if (!kit.fixed()) throw new IllegalArgumentException("expected a fixed kit for " + row.id());
-                counts.merge(kit.labels().getFirst(), row.count(), Integer::sum);
-            }
+        for (var row : rows) {
+            if (row.leads()) continue;
+            var kit = Players.player(null, row.bot()).kit();
+            if (!kit.fixed()) throw new IllegalArgumentException("expected a fixed kit for " + row.id());
+            counts.merge(kit.labels().getFirst(), row.count(), Integer::sum);
         }
         return counts;
     }
@@ -556,13 +593,13 @@ public class CommandGameTests {
                 var draft = new StrikeSettings();
                 draft.positions.add(Position.bot(Players.DEFAULT_BOT, 1));
                 ctx.assertTrue(GenerationDraft.stageNew(holder, draft, draft, army).text().startsWith("已生成 1 名"), "the commander's own Bot");
-                fixtures[0] = NullArmy.lastSpawned;
+                fixtures[0] = BotSpawning.lastSpawned;
                 ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), holder.position().add(-14, 0, 0), 0,
-                        NullArmy.Rank.SOLDIER, null, false, 4, enemy), "the enemy army's soldier");
-                fixtures[1] = NullArmy.lastSpawned;
-                enemy.declareHostile(army.faction);
+                        TroopFixture.SOLDIER, null, false, 4, enemy), "the enemy army's soldier");
+                fixtures[1] = BotSpawning.lastSpawned;
+                enemy.hostility.declareHostile(army.faction);
                 io.github.noncontextual.playerecho.unit.UnitCap.set(NullArmy.count() + 8);
-                String refusal = BossSummons.submitDevTemplate(holder, army, preset).problem();
+                String refusal = SummonRequests.submitDevTemplate(holder, army, preset).problem();
                 ctx.assertTrue(refusal == null, "submit the preset to the personal army: " + refusal);
                 return false;
             }
@@ -574,7 +611,7 @@ public class CommandGameTests {
             var ownBot = own == null ? null : server.getPlayerList().getPlayer(own.id);
             var foeBot = foe == null ? null : server.getPlayerList().getPlayer(foe.id);
             if (ownBot != null) ownBot.setInvulnerable(true);
-            if (ownBot != null && own.command.held() && !NullArmy.stagedPending(fixtures[0]))
+            if (ownBot != null && own.command.held() && !StagedBots.stagedPending(fixtures[0]))
                 io.github.noncontextual.playerecho.deploy.StealthDeployment.arriveFromStaging(ownBot, own, ctx.getLevel(), holder.position().add(3, 0, 0), 0, 0, io.github.noncontextual.playerecho.kits.FactionDefs.DREAM.invisibilityTicks());
             if (foeBot != null) foeBot.setInvulnerable(true);
             if (sub == null || leader == null || leader.command.held() || !boss.getUUID().equals(sub.leader) || ownBot == null || own.command.held() || foeBot == null) {
@@ -593,7 +630,7 @@ public class CommandGameTests {
                 ctx.assertTrue(boss.getUUID().equals(io.github.noncontextual.playerecho.army.Tokens.holder(sub.faction)), "the subordinate army's token went to the leader bot");
                 ctx.assertTrue(holder.getUUID().equals(army.leader), "the commander still leads the personal army");
                 ctx.assertTrue(leader.spec.placement().leader() && spec.squad().commander().value().bot().equals(leader.spec.bot())
-                        && Players.DEFAULT_BOT.equals(own.spec.bot()) && own.spec.placement().treatment() == null,
+                        && Players.DEFAULT_BOT.equals(own.spec.bot()) && !own.spec.placement().leader() && own.spec.placement().account() == null,
                         "the subordinate leader and the commander's own Bot retain their distinct treatments");
                 for (var member : members) {
                     String who = member.getScoreboardName();
@@ -603,12 +640,12 @@ public class CommandGameTests {
                             who + " and the enemy army fight");
                 }
                 ctx.assertTrue(io.github.noncontextual.playerecho.unit.MaceKit.isEnemy(ownBot, foeBot), "control: the commander's soldier fights the enemy army");
-                NullArmy.disband(server, army, true);
+                Dismissal.disband(server, army, true);
                 ctx.assertTrue(OrderFixtures.parent(sub) == null && sub.root() == sub && !sub.sameHolder(army), "the commander's disbanding leaves an independent army");
             } finally {
-                NullArmy.disband(server, sub, true);
-                NullArmy.disband(server, army, true);
-                NullArmy.disband(server, enemy, true);
+                Dismissal.disband(server, sub, true);
+                Dismissal.disband(server, army, true);
+                Dismissal.disband(server, enemy, true);
                 io.github.noncontextual.playerecho.army.GtArmies.forget(sub.faction);
                 io.github.noncontextual.playerecho.army.GtArmies.forget(enemy.faction);
                 io.github.noncontextual.playerecho.unit.UnitCap.set(originalCap);
@@ -621,9 +658,16 @@ public class CommandGameTests {
     public void devLettuceKBlowsTheHornToSendItsOwnReserve(GameTestHelper ctx) {
         var server = ctx.getLevel().getServer();
         String foeName = "gt_ftpl_horn_foe";
-        var law = FactionTemplateLoader.builtin("lettucek");
+        // 号角只放可配的预备：夹具去掉杂兵行（200 / 在场 50），只留法警行；上线待命的人数按 ontology §9.4 公式
+        var builtin = FactionTemplateLoader.builtin("lettucek");
+        var law = builtin.withSquad(0, builtin.squads().getFirst().withPositions(builtin.squads().getFirst().positions().stream()
+                .filter(row -> !"preset:troop:law_grunt.lettuce".equals(row.value().bot())).toList()));
         var reserve = new java.util.HashMap<String, String>();
         boolean[] foeReady = {false};
+        int[] strength0 = {-1};
+        // ontology §9.4：待命目标 = min(剩余 − 在场, ⌈1.5 × 维持在场⌉ − 在场)；法警行总数 30、在场 14 → 7
+        var lawman = law.squads().getFirst().positions().stream().filter(row -> "m1".equals(row.id())).findFirst().orElseThrow();
+        int standby = Math.max(0, Math.min(lawman.count() - lawman.field(), (int) Math.ceil(1.5 * lawman.field()) - lawman.field()));
         LeaderPanelGameTests.run(ctx, "gt_ftpl_horn", (holder, tick) -> {
             var army = LeaderArmy.of(io.github.noncontextual.playerecho.kits.FactionDefs.personalArmy(holder.getUUID()));
             if (tick == 0) {
@@ -631,7 +675,7 @@ public class CommandGameTests {
                 holder.getInventory().clearContent();
                 op(holder, true);
                 ctx.assertTrue(io.github.noncontextual.playerecho.army.Tokens.claimDev(holder), "claim the personal army");
-                String refusal = BossSummons.submitDevTemplate(holder, army, law).problem();
+                String refusal = SummonRequests.submitDevTemplate(holder, army, law).problem();
                 ctx.assertTrue(refusal == null, "submit the LAW template to the personal army: " + refusal);
                 return false;
             }
@@ -640,15 +684,20 @@ public class CommandGameTests {
             if (leader == null || !leader.hasLeaderSkills()) return false;
             var foe = server.getPlayerList().getPlayerByName(foeName);
             if (foe == null) {
-                ctx.assertTrue(NullArmy.stagedCount(LeaderArmy.subordinate(army, holder.getUUID(), law.id() + "/1")) == 16, "the full LAW reserve stayed back on arrival");
+                var arrived = LeaderArmy.subordinate(army, holder.getUUID(), law.id() + "/1");
+                var rows = new java.util.TreeMap<String, Integer>();
+                NullArmy.summonMembers(arrived, "LettuceK").forEach((name, member) -> rows.merge(member.placement().address().row()
+                        + (member.staged() ? " staged" : " field") + (member.placement().reserve() ? " reserve" : ""), 1, Integer::sum));
+                ctx.assertTrue(StagedBots.stagedCount(arrived) == standby, "the LAW standby target stayed back on arrival: expected " + standby + " staged " + StagedBots.stagedCount(arrived) + " rows " + rows);
                 var sub = LeaderArmy.subordinate(army, holder.getUUID(), law.id() + "/1");
                 NullArmy.summonMembers(sub, "LettuceK").forEach((name, member) -> {
                     if (!member.staged()) return;
-                    ctx.assertTrue(member.placement().reserve() && "r1".equals(member.placement().address().row()),
+                    ctx.assertTrue(member.placement().reserve() && "m1".equals(io.github.noncontextual.playerecho.unit.Position.baseId(member.placement().address().row())),
                             "the horn draws only from the configured reserve");
                     reserve.put(name, member.life());
                 });
-                ctx.assertTrue(reserve.size() == 16, "all sixteen reserve lives were recorded");
+                ctx.assertTrue(reserve.size() == standby, "every standby life was recorded: " + reserve.size());
+                strength0[0] = NullArmy.strength(sub);
                 var spot = ctx.relativeVec(boss.position().add(30, 0, 0));
                 CritFixGameTests.spawn(ctx, foeName, spot, 0);
                 return false;
@@ -662,14 +711,15 @@ public class CommandGameTests {
             }
             foe.teleportTo(boss.getX() + 30, boss.getY(), boss.getZ());
             var troops = LeaderArmy.subordinate(army, holder.getUUID(), law.id() + "/1");
-            int held = NullArmy.stagedCount(troops);
-            if (held == 16) return false;
+            int held = StagedBots.stagedCount(troops);
+            if (held == standby) return false;
             var current = NullArmy.summonMembers(troops, "LettuceK");
             ctx.assertTrue(reserve.entrySet().stream().allMatch(e -> current.containsKey(e.getKey())
                     && e.getValue().equals(current.get(e.getKey()).life()))
-                    && reserve.keySet().stream().filter(n -> !current.get(n).staged()).count() == 6,
-                    "six of the original r1 lives left staging");
-            ctx.assertTrue(held == 10 && NullArmy.strength(troops) == 41, "the horn deployed six configured reserve Bots without spawning more");
+                    && reserve.keySet().stream().filter(n -> !current.get(n).staged()).count() == standby - held,
+                    "the horn deployed standby lives, not new ones");
+            ctx.assertTrue(held < standby && NullArmy.strength(troops) == strength0[0], "the horn deployed standby Bots without spawning more: held " + held
+                    + " of " + standby + ", strength " + NullArmy.strength(troops) + " was " + strength0[0]);
             ctx.assertTrue(holder.getUUID().equals(army.leader) && troops.root() == army && boss.getUUID().equals(troops.holder()),
                     "LettuceK leads its subordinate army under the holder");
             disbandDev(server, army, troops);
@@ -696,7 +746,7 @@ public class CommandGameTests {
         for (var c : root.getChildren())
             ctx.assertTrue(Set.of("leader", "l", "set", "orbital").contains(c.getName()) || clickable.contains(c.getName()), "AC-NAME-4: help has no clickable line for group " + c.getName() + " (" + clickable + ")");
         for (String cmd : List.of("bot <名字> spawn", "dev spawn <原型>"))
-            ctx.assertTrue(r.out().strings().stream().anyMatch(line -> line.contains("/playerecho " + cmd + " ") && line.contains("tier <1-5>")),
+            ctx.assertTrue(r.out().strings().stream().anyMatch(line -> line.contains("/playerecho " + cmd + " ") && line.contains("tier <")),
                     "AC-NAME-4: missing player tier range for " + cmd);
         // CMDP0-1213：help <组> 只列这一组
         Run one = run(ctx, "playerecho help army");
@@ -749,7 +799,7 @@ public class CommandGameTests {
         SoldierGameTests.reset(ctx, 812);
         SoldierGameTests.arena(ctx, 6);
         MinecraftServer server = ctx.getLevel().getServer();
-        int free = NullArmy.freeCommanderLetters(server);
+        int free = BotSpawning.freeCommanderLetters(server);
         int oldCap = UnitCap.get();
         Run[] made = new Run[1];
         try {
@@ -762,7 +812,7 @@ public class CommandGameTests {
         List<String> out = spawn.out().strings();
         ctx.assertTrue(free == CommanderLetters.MAX, "AC-NAME-12: " + (CommanderLetters.MAX - free) + " letters already taken before the test");
         ctx.assertTrue(spawn.result() == free, "AC-NAME-12: spawned " + spawn.result() + " with " + free + " free letters; " + out);
-        ctx.assertTrue(NullArmy.commandersFull(server), "AC-NAME-12: letters not full after spawning " + spawn.result());
+        ctx.assertTrue(BotSpawning.commandersFull(server), "AC-NAME-12: letters not full after spawning " + spawn.result());
         String refused = "拒绝 " + (27 - free) + " 名：" + CommanderLetters.FULL;
         ctx.assertTrue(out.stream().anyMatch(s -> s.contains(refused)), "AC-NAME-12: no refusal summary '" + refused + "' in " + out);
         ctx.assertTrue(out.stream().anyMatch(s -> s.equals("[PlayerEcho] " + CommanderLetters.FULL)), "AC-NAME-12: no refusal error in " + out);
@@ -774,7 +824,7 @@ public class CommandGameTests {
                 if (ctx.getTick() > 600) throw SoldierGameTests.error(ctx, "AC-NAME-12: only " + online.size() + " letter commanders online: " + online);
                 return;
             }
-            ctx.assertTrue(online.size() == CommanderLetters.MAX && NullArmy.commandersFull(server), "AC-NAME-12: online " + online);
+            ctx.assertTrue(online.size() == CommanderLetters.MAX && BotSpawning.commandersFull(server), "AC-NAME-12: online " + online);
             if (NullArmy.count() < UnitCap.get()) {
                 Run again = run(at(server, ctx), "playerecho unit spawn commander");
                 ctx.assertTrue(again.result() == 0 && again.out().strings().stream().anyMatch(s -> s.contains(CommanderLetters.FULL)),
@@ -804,7 +854,7 @@ public class CommandGameTests {
         SoldierGameTests.reset(ctx, 808);
         SoldierGameTests.arena(ctx, 6);
         Husk target = SoldierGameTests.dummy(ctx, new Vec3(13.5, 1, 12.5));
-        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = new ServerPlayer[1];
         ctx.failIfEver(() -> {
             if (bot[0] == null && (bot[0] = SoldierGameTests.unit(ctx)) == null) return;

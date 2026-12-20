@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "label": "黑手党",
+  "labelEn": "Invisible Mafia",
+  "status": "design/mafia.md",
+  "deployMode": "stealth",
+  "habits": {"invisibility": {"renew": 1}},
+  "roster": ["copper", "iron", "gold", "diamond", "untrimmed"],
+  "eras": {
+    "ashswagg": {
+      "label": "Ashswagg",
+      "leaderKits": ["mafia:Ashswagg"],
+      "defaults": {"untrimmed": "preset:mafia:untrimmed", "copper": "preset:mafia:copper", "iron": "preset:mafia:iron", "gold": "preset:mafia:gold", "diamond": "preset:mafia:diamond"}, "roster": {
+        "untrimmed": "mafia:untrimmed",
+        "copper": "mafia:copper",
+        "iron": "mafia:iron",
+        "gold": "mafia:gold",
+        "diamond": "mafia:diamond"
+      },
+      "features": ["horn"]
+    }
+  },
+  "deploy": {
+    "horn": {
+      "variant": "mafia",
+      "sites": {"spacing": 3, "rings": 2}, "invisibilityTicks": 9600,
+      "reveal": "auto"
+    }
+  },
+  "token": {
+    "item": {
+      "id": "minecraft:fishing_rod",
+      "name": "Ashswagg's Fishing Rod",
+      "unbreakable": true,
+      "lore": [
+        "主手 潜行 + 右键 打开首领面板",
+        "钩中一名己方黑手党 Bot 时，该 Bot 坠入虚空",
+        "左键 执行已选命令"
+      ]
+    },
+    "open": "sneakUse",
+    "voidOnHook": true,
+    "tokenOnlyKit": true
+  },
+  "ranks": {
+    "copper": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1},minecraft:trim={material:\"minecraft:copper\",pattern:\"minecraft:eye\"}]", "label": "铜档", "naming": "smp"},
+    "iron": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1},minecraft:trim={material:\"minecraft:iron\",pattern:\"minecraft:eye\"}]", "label": "铁档", "naming": "smp"},
+    "gold": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:unbreaking\":3,\"minecraft:mending\":1,\"minecraft:protection\":4},minecraft:trim={material:\"minecraft:gold\",pattern:\"minecraft:eye\"}]", "tierAll": 1, "label": "金档", "naming": "smp"},
+    "diamond": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1},minecraft:trim={material:\"minecraft:diamond\",pattern:\"minecraft:eye\"}]", "habits": {"drift": {"draw": {"kMag": {"dist": "lognormal", "median": 0.3, "sigma": 0.5, "lo": 0, "hi": 1.5}}}}, "tierAll": 1, "tier": {"maceSmash": {"add": 1}, "windThrow": {"add": 1}, "glide": {"add": 1}, "firework": {"add": 1}, "armorSwap": {"add": 1}, "quickSwap": {"add": 1}, "pearlThrow": {"add": 1}, "spearStab": {"add": 1}, "axeBreak": {"add": 1}, "maceDefence": {"add": 1}}, "label": "钻档", "naming": "smp", "status": "12-10 作者「钻档保持和 Wraith 一样」：tierAll 1 + 锤空战十个原子 add 1 = Wraith / NULL 指挥官（tierAll 0 + add 2）"},
+    "untrimmed": {"iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:mending\":1,\"minecraft:protection\":4,\"minecraft:unbreaking\":3}]", "label": "无纹饰", "naming": "smp"}
+  }
+}

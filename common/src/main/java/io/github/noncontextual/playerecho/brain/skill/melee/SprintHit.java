@@ -15,14 +15,11 @@ import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 
 /**
  * 疾跑一击（docs/SKILLS.md §7.2 S）。出手段：出手前最多 wtapTicks tick 按住 W + 疾跑把疾跑续上，冷却到了、准星在目标上就出手。
@@ -731,28 +728,8 @@ public final class SprintHit extends MeleeSkill {
         }
 
         @Override
-        public Set<Purpose> purposes() {
-            return Set.of();
-        }
-
-        @Override
         public boolean ready(SkillContext c) {
             return true;
-        }
-
-        @Override
-        public double suitability(SkillContext c) {
-            return 1;
-        }
-
-        @Override
-        public Range effectiveRange(SkillContext c) {
-            return none;
-        }
-
-        @Override
-        public boolean countsForNear() {
-            return false;
         }
 
         @Override
@@ -817,11 +794,6 @@ public final class SprintHit extends MeleeSkill {
             if (keys.sneak() || canBlock) resets.merge(p.how(), 1, Integer::sum);
             out.submit(it);
             return Status.RUNNING;
-        }
-
-        @Override
-        public Interruptibility interruptibility(SkillRun r) {
-            return Interruptibility.ANY;
         }
     }
 }

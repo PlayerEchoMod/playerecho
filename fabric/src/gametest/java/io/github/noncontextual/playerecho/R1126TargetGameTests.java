@@ -1,10 +1,13 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -74,8 +77,8 @@ public class R1126TargetGameTests {
                     }
                     for (int i = 0; i < N; i++) {
                         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),
-                                ctx.absoluteVec(new Vec3(12.5 + i % 4, 1, 7.5 + 2 * (i / 4))), -90, NullArmy.Rank.SOLDIER, leader.getUUID(), false, 1), "spawn soldier " + i);
-                        names.add(NullArmy.lastSpawned);
+                                ctx.absoluteVec(new Vec3(12.5 + i % 4, 1, 7.5 + 2 * (i / 4))), -90, TroopFixture.SOLDIER, leader.getUUID(), false, 1), "spawn soldier " + i);
+                        names.add(BotSpawning.lastSpawned);
                     }
                     phase[0] = 1;
                     return false;
@@ -85,7 +88,7 @@ public class R1126TargetGameTests {
                 for (String n : names) {
                     var u = NullArmy.units().get(n);
                     var a = u == null ? null : server.getPlayerList().getPlayer(u.id);
-                    if (a == null || a.tickCount < 6 || BrainProbe.of(u).legacy("shadow", SoldierHost.Soldier.class) == null) return false;
+                    if (a == null || a.tickCount < 6 || BrainProbe.of(u).legacy("shadow", Soldier.class) == null) return false;
                     units.add(u);
                 }
                 if (phase[0] == 1) {

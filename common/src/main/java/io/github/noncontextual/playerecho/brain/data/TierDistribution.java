@@ -55,40 +55,39 @@ public final class TierDistribution {
 
     /**
      * 加载校验（param_layers §2.1 末段）：金字塔 / 抖动的权重须非负、和为正（全 0 时归一得 NaN，抽签会静默落到最后一档）；
-     * 每个（阵营, 兵种, 键）在每个难度预设平移后的金字塔下算区间内"不加下限时"的份额，和为 0 → 错误（预设会去掉某档，
-     * 例：新兵没有档 3，老兵下合法的组合在新兵下可能没有质量）；下限高于上限 → 提示（取上限，不算错）
+     * 每个（阵营, 键）在每个难度预设平移后的金字塔下算区间内"不加下限时"的份额，和为 0 → 错误（预设会去掉某档，
+     * 例：新兵没有档 3，老兵下合法的组合在新兵下可能没有质量）；下限高于上限 → 提示（取上限，不算错）。
+     * 兵种层的 tier / tierAll 不再进任何 Bot（熟练度已展开进 presets.json，ontology §8 第 1 步），只查阵营层
      */
     public static void check(ContentRegistry reg, List<String> errors, List<String> warnings) {
         Function<String, int[]> spec = skillSpec(reg);
         for (String f : reg.factionIds()) {
-            for (String rank : reg.rankIds(f)) {
-                ResolvedProfile p = reg.unit(f, rank);
-                JsonElement keys = p.top("tierKeys");
-                if (keys == null) continue;
-                String where = "factions/" + f + ".json: ranks." + rank;
-                JsonElement pyr = p.top("pyramid"), jit = p.top("jitter");
-                if (pyr == null || jit == null) {
-                    errors.add(where + ": no pyramid / jitter");
+            ResolvedProfile p = reg.unit(f, null);
+            JsonElement keys = p.top("tierKeys");
+            if (keys == null) continue;
+            String where = "layers/" + f + ".json";
+            JsonElement pyr = p.top("pyramid"), jit = p.top("jitter");
+            if (pyr == null || jit == null) {
+                errors.add(where + ": no pyramid / jitter");
+                continue;
+            }
+            if (!weights(pyr.getAsJsonObject(), where + ": pyramid", errors) | !weights(jit.getAsJsonObject(), where + ": jitter", errors)) continue;
+            int floor = floor(p);
+            for (JsonElement e : keys.getAsJsonArray()) {
+                String k = e.getAsString();
+                int[] sm = spec.apply(k);
+                int lo = Math.max(floor, sm[2]), hi = Math.min(3, sm[1]);
+                if (lo > hi) {
+                    warnings.add(where + ": tier " + k + " floor " + lo + " above max " + hi + ", takes " + hi);
                     continue;
                 }
-                if (!weights(pyr.getAsJsonObject(), where + ": pyramid", errors) | !weights(jit.getAsJsonObject(), where + ": jitter", errors)) continue;
-                int floor = floor(p);
-                for (JsonElement e : keys.getAsJsonArray()) {
-                    String k = e.getAsString();
-                    int[] sm = spec.apply(k);
-                    int lo = Math.max(floor, sm[2]), hi = Math.min(3, sm[1]);
-                    if (lo > hi) {
-                        warnings.add(where + ": tier " + k + " floor " + lo + " above max " + hi + ", takes " + hi);
-                        continue;
-                    }
-                    int shift = sm[0] + add(p, k);
-                    for (Difficulty.Preset preset : Difficulty.Preset.values()) {
-                        double sum = 0;
-                        for (double v : shares(Difficulty.apply(pyr.getAsJsonObject(), preset), jit.getAsJsonObject(), shift, lo, hi)) sum += v;
-                        if (!(sum > 0)) {
-                            errors.add(where + ": tier " + k + " has no mass in [" + lo + ", " + hi + "] under difficulty " + preset.id);
-                            break;
-                        }
+                int shift = sm[0] + add(p, k);
+                for (Difficulty.Preset preset : Difficulty.Preset.values()) {
+                    double sum = 0;
+                    for (double v : shares(Difficulty.apply(pyr.getAsJsonObject(), preset), jit.getAsJsonObject(), shift, lo, hi)) sum += v;
+                    if (!(sum > 0)) {
+                        errors.add(where + ": tier " + k + " has no mass in [" + lo + ", " + hi + "] under difficulty " + preset.id);
+                        break;
                     }
                 }
             }

@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -54,7 +57,7 @@ public class EscapeExitGameTests {
                 SoldierGameTests.log("AC-ESCAPE-TWO-EXITS completed round=%d side=%s east=%d west=%d",
                         round+1,trial.crossingSide>0?"east":"west",east,west);
                 var id=trial.soldierId;
-                ctx.assertTrue(NullArmy.dismissWhere(ctx.getLevel().getServer(),p->p.getUUID().equals(id))==1,"remove only the finished soldier before the next trial");
+                ctx.assertTrue(Dismissal.dismissWhere(ctx.getLevel().getServer(),p->p.getUUID().equals(id))==1,"remove only the finished soldier before the next trial");
                 trial=null;
                 if (++round < ROUNDS) return false;
                 ctx.assertTrue(east>0 && west>0,"eight native successful escapes must include both symmetric exits: east="+east+" west="+west);
@@ -107,7 +110,7 @@ public class EscapeExitGameTests {
                     Vec3 home=ctx.absoluteVec(new Vec3(110.5,1,100.5));
                     leader.teleportTo(world,home.x,home.y,home.z,Set.of(),0,0,false);
                     ctx.assertTrue(GtFixtures.troop(world,
-                            ctx.absoluteVec(new Vec3(110.5,1,110.5)),0,NullArmy.Rank.SOLDIER,leader.getUUID(),false), "ordinary soldier must spawn");
+                            ctx.absoluteVec(new Vec3(110.5,1,110.5)),0,TroopFixture.SOLDIER,leader.getUUID(),false), "ordinary soldier must spawn");
                     phase=1;
                     return false;
                 }

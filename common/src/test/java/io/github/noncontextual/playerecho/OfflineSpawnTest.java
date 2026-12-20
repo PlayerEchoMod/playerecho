@@ -108,7 +108,8 @@ class OfflineSpawnTest {
             }
         }
         assertEquals(List.of(), offenders, "no /player spawn commands; BotSpawner and name-cache entries only through BotProfiles");
-        String army = Files.readString(root.resolve("io/github/noncontextual/playerecho/army/NullArmy.java"));
+        String army = Files.readString(root.resolve("io/github/noncontextual/playerecho/army/NullArmy.java"))
+                + Files.readString(root.resolve("io/github/noncontextual/playerecho/army/BotSpawning.java"));
         // docs/design/staggered_spawn.md
         // 上线只有 enlist 一个入口（design/bot_atom_1213.md §2），各出兵方法各调它一次
         assertCallsOnce(army, "boolean enlist", "join(w.getServer(), name, ");
@@ -118,7 +119,7 @@ class OfflineSpawnTest {
         assertFalse(army.contains("boolean spawnFighter("));
         assertCallsOnce(army, "StageResult stagePosition", "stageBirth(");
         assertEquals(1, count(army, "PENDING.put("), "PENDING is filled only by enlist");
-        assertEquals(2, count(army, "BotProfiles.spawn("), "NullArmy.join / tick");
+        assertEquals(2, count(army, "BotProfiles.spawn("), "BotSpawning.join / tick");
         String trial = Files.readString(root.resolve("io/github/noncontextual/playerecho/dev/EndTrial.java"));
         assertEquals(1, count(trial, "BotProfiles.spawn(server, LEADER_NAME, NullIds.fresh(LEADER_NAME)"));
     }

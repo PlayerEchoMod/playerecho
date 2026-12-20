@@ -1,14 +1,19 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.army.ArmyKits;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.world.WorldState;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -32,7 +37,7 @@ import java.util.Locale;
 public class TokenChangeGameTests {
     private static void end(GameTestHelper ctx, List<String> soldiers, List<String> armies, String... players) {
         MinecraftServer server = ctx.getLevel().getServer();
-        NullArmy.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
+        Dismissal.dismissWhere(server, q -> soldiers.contains(q.getName().getString().toLowerCase(Locale.ROOT)));
         for (String p : players) {
             var q = server.getPlayerList().getPlayerByName(p);
             if (q != null) {
@@ -46,8 +51,8 @@ public class TokenChangeGameTests {
 
     private static String soldier(GameTestHelper ctx, double x, double z, ServerPlayer owner, LeaderArmy army) {
         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(x, 1, z)), 0,
-                NullArmy.Rank.SOLDIER, owner.getUUID(), false, 4, army), "fixture: soldier for " + army.faction);
-        return NullArmy.lastSpawned;
+                TroopFixture.SOLDIER, owner.getUUID(), false, 4, army), "fixture: soldier for " + army.faction);
+        return BotSpawning.lastSpawned;
     }
 
     /**
@@ -187,10 +192,10 @@ public class TokenChangeGameTests {
                     a.counter.hit(bystander.getUUID(), now);
                     a.leaderTargets.hit(leaderB.getUUID(), now);
                     var namesSet = MultiArmyGameTests.primary(leaderA, a, "5", "set", leaderB.getStringUUID(), pb.getStringUUID(), bystander.getStringUUID());
-                    ctx.assertTrue(namesSet.ok() && a.primary(5).equals(java.util.Set.of(leaderB.getUUID(), pb.getUUID(), bystander.getUUID())),
+                    ctx.assertTrue(namesSet.ok() && a.primaryPick.primary(5).equals(java.util.Set.of(leaderB.getUUID(), pb.getUUID(), bystander.getUUID())),
                             "squad 5 records both kinds of online player under their actual UUIDs");
                     var missing = MultiArmyGameTests.primary(leaderA, a, "5", "set", "00000000-0000-4000-8000-000000000015");
-                    ctx.assertTrue(!missing.ok() && a.primary(5).size() == 3, "primary cannot bind an offline UUID");
+                    ctx.assertTrue(!missing.ok() && a.primaryPick.primary(5).size() == 3, "primary cannot bind an offline UUID");
                     String offline = "00000000-0000-4000-8000-000000000015";
                     for (String state : List.of("enemy", "neutral")) {
                         var registration = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leaderA),
@@ -228,9 +233,9 @@ public class TokenChangeGameTests {
                 ctx.assertTrue(ua.target != leaderB, "20 ticks later no soldier of the army targets him: " + ua.target);
                 ctx.assertTrue(b.squads[4].state.temp() == null, "his other army's attack order on a soldier of this army is dropped");
                 ctx.assertTrue(a.counter.has(bystander.getUUID(), now), "control: a third player who did not take the token is still on record");
-                ctx.assertTrue(a.primary(5).equals(java.util.Set.of(bystander.getUUID())),
+                ctx.assertTrue(a.primaryPick.primary(5).equals(java.util.Set.of(bystander.getUUID())),
                         "new holder and his other army's Bot are removed, the independent target belongs to squad 5");
-                ctx.assertTrue(!MultiArmyGameTests.primary(leaderA, a, "5", "clear").ok() && a.primary(5).contains(bystander.getUUID()),
+                ctx.assertTrue(!MultiArmyGameTests.primary(leaderA, a, "5", "clear").ok() && a.primaryPick.primary(5).contains(bystander.getUUID()),
                         "former holder cannot clear the inherited list");
                 var heads = PanelGameTests.openPrimary(ctx, leaderB);
                 ctx.assertTrue(StrikePanel.army(leaderB) == b, "main-hand token selects the second army while both tokens are carried");
@@ -239,9 +244,9 @@ public class TokenChangeGameTests {
                 heads.clicked(pick, 0, net.minecraft.world.inventory.ClickType.PICKUP, leaderB);
                 heads.clicked(heads.confirmSlot(), 0, net.minecraft.world.inventory.ClickType.PICKUP, leaderB);
                 PanelGameTests.through(leaderB);
-                ctx.assertTrue(b.primary(4).contains(bystander.getUUID()) && a.primary(4).isEmpty()
-                        && a.primary(5).equals(java.util.Set.of(bystander.getUUID())), "all squads of the selected army do not include an additional held army");
-                ctx.assertTrue(MultiArmyGameTests.primary(leaderB, a, "5", "clear").ok() && a.primary(5).isEmpty(), "new holder can clear inherited targets");
+                ctx.assertTrue(b.primaryPick.primary(4).contains(bystander.getUUID()) && a.primaryPick.primary(4).isEmpty()
+                        && a.primaryPick.primary(5).equals(java.util.Set.of(bystander.getUUID())), "all squads of the selected army do not include an additional held army");
+                ctx.assertTrue(MultiArmyGameTests.primary(leaderB, a, "5", "clear").ok() && a.primaryPick.primary(5).isEmpty(), "new holder can clear inherited targets");
                 end(ctx, names, List.of(id), second, third);
                 return true;
             } catch (RuntimeException failed) {
@@ -284,7 +289,7 @@ public class TokenChangeGameTests {
                 kit.add(new ItemStack(Items.SHIELD));
                 // 对照：身上没有信物的人领这一套 → 逐格相同
                 plain.getInventory().clearContent();
-                Kits.apply(plain, kit, null);
+                KitIssue.apply(plain, kit, null);
                 for (int i = 0; i < 36; i++) ctx.assertTrue(ItemStack.matches(plain.getInventory().getItem(i), kit.get(i)), "control: slot " + i + " of a player without tokens equals the kit");
                 ctx.assertTrue(plain.getOffhandItem().is(Items.SHIELD) && plain.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "control: off hand and armour equal the kit");
                 // 三件信物：NULL 在副手，另两支一件在快捷栏第 3 格、一件在背包第 9 格
@@ -296,16 +301,16 @@ public class TokenChangeGameTests {
                 inv.setItem(3, t2);
                 inv.setItem(9, t3);
                 ctx.assertTrue(Tokens.heldArmies(leader).size() == 3, "fixture: three valid tokens: " + Tokens.heldArmies(leader));
-                Kits.apply(leader, kit, null);
+                KitIssue.apply(leader, kit, null);
                 check(ctx, leader, kit, second, third, "after a full 36-slot kit");
                 // 被信物占住的三格里的 kit 物品没有空格可放：丢在脚下。丢的只会是 kit 物品
                 var drops = ctx.getLevel().getEntitiesOfClass(ItemEntity.class, leader.getBoundingBox().inflate(8), e -> true);
                 ctx.assertTrue(drops.stream().noneMatch(e -> Tokens.isToken(e.getItem())), "no token is ever dropped");
                 ctx.assertTrue(drops.size() == 3, "the three kit items displaced by tokens are dropped at his feet: " + drops.size());
                 // 再领首领 kit：带着 NULL 的信物 → 只换装备，三件信物原样
-                String era = LeaderArmy.nullEra().id();
-                ctx.assertTrue(ArmyKits.claim(leader, Kits.spawnKit(server, Kits.LEADER_JAMATO, leader.getUUID())) == null
-                        && LeaderArmy.nullEra().id().equals(era), "another era's equipment cannot switch the army");
+                String era = LeaderArmy.nullPreset().id();
+                ctx.assertTrue(ArmyKits.claim(leader, Kits.spawnKit(server, "person:JamatoP.null_leader", leader.getUUID())) == null
+                        && LeaderArmy.nullPreset().id().equals(era), "another era's equipment cannot switch the army");
                 ctx.assertTrue(ItemStack.isSameItemSameComponents(leader.getOffhandItem(), nul) && ArmyFixtures.isValid(leader.getOffhandItem()), "after a leader kit the NULL token is the same one, still in the off hand");
                 ctx.assertTrue(second.equals(Tokens.validArmy(inv.getItem(3))) && third.equals(Tokens.validArmy(inv.getItem(9))) && Tokens.heldArmies(leader).size() == 3,
                         "after a leader kit the other two tokens are still valid and in their slots: " + Tokens.heldArmies(leader));

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InputGuard;
@@ -29,7 +31,7 @@ public class DescendDropGameTests {
             var in = BotInput.of(bot);
             var snap = u.shadow == null ? null : u.shadow.snap;
             if (began[0] < 0) {
-                ctx.assertTrue(GtFixtures.defaultTroop(u, NullArmy.Rank.SOLDIER) && snap != null && in.aim != null && !InputGuard.OFF, "fixture uses the normal sword follower, native aim and enabled consequence checks");
+                ctx.assertTrue(GtFixtures.defaultTroop(u, TroopFixture.SOLDIER) && snap != null && in.aim != null && !InputGuard.OFF, "fixture uses the normal sword follower, native aim and enabled consequence checks");
                 for (int x = 38; x <= 42; x++) for (int z = 22; z <= 26; z++) ctx.setBlock(new BlockPos(x, 100, z), Blocks.STONE);
                 for (int i = 0; i < 36; i++) bot.getInventory().setItem(i, ItemStack.EMPTY);
                 bot.getInventory().setItem(0, new ItemStack(Items.DIAMOND_SWORD));

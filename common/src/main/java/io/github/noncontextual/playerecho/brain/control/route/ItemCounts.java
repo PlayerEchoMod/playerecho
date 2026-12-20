@@ -9,7 +9,7 @@ import io.github.noncontextual.playerecho.brain.core.Snapshot;
  *   <li>{@link #n} = 可用数 n：背包 36 格 + 副手的总数（快照 inv.counts / kindCount）；物品冷却中按 0。选路打分的 g(n) 只读它。</li>
  *   <li>{@link #inHotbar} = 在快捷栏（不用先取物就能出手）。现行的可行性门（珍珠过沟、赶路珍珠、下高处）读的是它，O11 改为读 n 前保持不变。</li>
  * </ul>
- * 没有快照的调用处（寻路块数预算等）读 BLOCK 用 brain/perception/SnapshotBuilder.blockCount(实体)：同一判定（种类 BLOCKS，含副手）。
+ * 没有快照的调用处（寻路块数预算等）读 BLOCK 用 brain/perception/ItemFacts.blockCount(实体)：同一判定（种类 BLOCKS，含副手）。
  */
 public final class ItemCounts {
     public enum Item {

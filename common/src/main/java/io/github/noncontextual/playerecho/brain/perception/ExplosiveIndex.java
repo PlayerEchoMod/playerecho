@@ -5,6 +5,10 @@ import io.github.noncontextual.playerecho.brain.core.Blast;
 import io.github.noncontextual.playerecho.brain.core.Notice;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.core.MtGuard;
+import io.github.noncontextual.playerecho.brain.mt.ChunkView;
+import io.github.noncontextual.playerecho.brain.mt.Mt;
+import io.github.noncontextual.playerecho.brain.mt.MtAbort;
 import io.github.noncontextual.playerecho.brain.mt.MtWorld;
 import io.github.noncontextual.playerecho.mixin.CreeperEntityAccessor;
 import io.github.noncontextual.playerecho.mixin.FireballEntityAccessor;
@@ -67,11 +71,6 @@ public final class ExplosiveIndex {
         double rangeSq;
         net.minecraft.world.phys.Vec3 center;
         long rayTick = Long.MIN_VALUE;
-        /** perceive 排序键（服务端线程、排序前现算，避免比较器里重复 inView / 距离） */
-        boolean sortView;
-        double sortDist;
-        /** 本次 perceive 在近表里（{@link #perceiveStamp}；视线缓存修剪用） */
-        long nearStamp;
 
         Track(Entity e, Blast.Kind kind) {
             this.e = e;
@@ -434,10 +433,13 @@ public final class ExplosiveIndex {
         private ServerPlayer p;
         private long exposureTick = Long.MIN_VALUE;
         private final Map<ExpKey, Double> exposures = new java.util.HashMap<>();
-        /** perceive 的近表（复用，服务端线程） */
+        private Draft draft;
+        /** perceive 的近表（复用），按 id 升序 */
         private final List<Track> near = new ArrayList<>();
-        /** 近表的最小堆（按 BY_VIEW_DIST；只弹出用得上的前几条，顺序同整表排序） */
-        private Track[] heap = new Track[16];
+        /** 近表下标的最小堆与排序键（只弹出用得上的前几条，顺序同整表排序） */
+        private int[] heap = new int[16];
+        private boolean[] view = new boolean[16];
+        private double[] dist = new double[16];
         final Snapshot.BlastView.Exposure exposure = this::exposure;
 
         private double exposure(Vec3 c, Vec3 feet) {
@@ -493,6 +495,51 @@ public final class ExplosiveIndex {
      * 危险表为空 → 清空返回（空表快路）。fovH / fovV = 本兵的视野半角
      */
     public static void perceive(Snapshot s, ServerPlayer p, long tick, int delay, double fovH, double fovV, Eye eye) {
+        Draft d = eye.draft;
+        eye.draft = null;
+        if (d == null || !d.equals(new Draft(tick, delay, fovH, s.target() != null, p.position(), p.getEyePosition(), p.getYRot(), Mt.blocks))) {
+            if (p.level() instanceof ServerLevel w && WORLDS.get(w) instanceof WorldIdx idx) ensure(idx, w);
+            sense(s, p, tick, delay, fovH, eye);
+        }
+        if (eye.near.isEmpty()) return;
+        ServerLevel w = p.level();
+        if (tick - eye.epfAt >= 20 || eye.epfAt > tick) {
+            eye.epfAt = tick;
+            eye.epf = net.minecraft.world.item.enchantment.EnchantmentHelper.getDamageProtection(w, p, p.damageSources().explosion(null, null));
+        }
+        s.blast.epf = eye.epf;
+        s.blast.difficulty = w.getDifficulty().getId();
+        s.blast.kbResist = p.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE);
+    }
+
+    /** 线程池里算好的感知是按什么条件算的；提交时有一项变了就在主线程重算 */
+    private record Draft(long tick, int delay, double fov, boolean target, net.minecraft.world.phys.Vec3 at, net.minecraft.world.phys.Vec3 eye,
+                         float yaw, long blocks) {}
+
+    /** 进线程池前（主线程）：建好本 tick 的危险表、备好区块；附近没有爆炸物为 false，不用派活 */
+    public static boolean prepare(ServerPlayer p) {
+        WorldIdx idx = WORLDS.get(p.level());
+        if (idx == null) return false;
+        ensure(idx, p.level());
+        if (idx.live.isEmpty() || p.getX() < idx.minX || p.getX() > idx.maxX || p.getZ() < idx.minZ || p.getZ() > idx.maxZ) return false;
+        ChunkView.of(p.level()).prefetchAround(p.getBlockX(), p.getBlockZ(), 1);
+        return true;
+    }
+
+    /** 工作线程：只写本兵的快照与 eye；碰到没备好的区块就作废，留给 {@link #perceive} */
+    public static void draft(Snapshot s, ServerPlayer p, long tick, int delay, double fovH, Eye eye) {
+        eye.draft = null;
+        try {
+            sense(s, p, tick, delay, fovH, eye);
+            eye.draft = new Draft(tick, delay, fovH, s.target() != null, p.position(), p.getEyePosition(), p.getYRot(), Mt.blocks);
+        } catch (MtAbort unavailable) {
+            if (Prof.profile) Prof.count("blast:serialUnavailable", 1);
+        }
+    }
+
+    /** 危险表已建好；结果写进 s.blast，近表留在 eye.near */
+    private static void sense(Snapshot s, ServerPlayer p, long tick, int delay, double fovH, Eye eye) {
+        eye.near.clear();
         Snapshot.BlastView v = s.blast;
         v.list.clear();
         v.dormant.clear();
@@ -505,7 +552,6 @@ public final class ExplosiveIndex {
             if (!eye.los.isEmpty()) eye.los.clear();
             return;
         }
-        ensure(idx, w);
         if (!idx.dormant.isEmpty() && s.target() != null) dormant(v, idx.dormant, p.getX(), p.getZ());
         List<Track> live = idx.live;
         if (live.isEmpty()) {
@@ -519,7 +565,6 @@ public final class ExplosiveIndex {
             return;
         }
         List<Track> near = eye.near;
-        near.clear();
         double[] k = idx.nearKeys;
         for (int i = 0, n = live.size(), b = 0; i < n; i++, b += NEAR_STRIDE) {
             double rSq = k[b + 6];
@@ -539,42 +584,39 @@ public final class ExplosiveIndex {
         float yaw = p.getYRot();
         boolean sorted = near.size() > 1;
         int hn = near.size();
-        Track[] heap = eye.heap;
-        if (heap.length < hn) eye.heap = heap = new Track[Math.max(hn, heap.length * 2)];
-        long stamp = ++perceiveStamp;
+        if (eye.heap.length < hn) {
+            int size = Math.max(hn, eye.heap.length * 2);
+            eye.heap = new int[size];
+            eye.view = new boolean[size];
+            eye.dist = new double[size];
+        }
+        int[] heap = eye.heap;
         for (int i = 0; i < hn; i++) {
-            Track t = near.get(i);
-            heap[i] = t;
-            t.nearStamp = stamp;
+            heap[i] = i;
             if (sorted) {
-                // 名额（MAX）先给在看的方向里的，再按水平距离近到远、同距按 id
-                Frame f = t.cur;
-                t.sortView = Notice.inView(me, yaw, new Vec3(f.x, f.y, f.z), fovH);
-                t.sortDist = (f.x - px) * (f.x - px) + (f.z - pz) * (f.z - pz);
+                // 名额（MAX）先给在看的方向里的，再按水平距离近到远、同距按 id（近表按 id 升序，下标小的在前）
+                Frame f = near.get(i).cur;
+                eye.view[i] = Notice.inView(me, yaw, new Vec3(f.x, f.y, f.z), fovH);
+                eye.dist[i] = (f.x - px) * (f.x - px) + (f.z - pz) * (f.z - pz);
             }
         }
-        // 比较器是全序（id 各不相同）：按堆依次弹出 = 整表排序后的顺序，只是不排用不上的尾巴
-        for (int i = hn / 2 - 1; i >= 0; i--) siftDown(heap, i, hn);
-        if (tick - eye.epfAt >= 20 || eye.epfAt > tick) {
-            eye.epfAt = tick;
-            eye.epf = net.minecraft.world.item.enchantment.EnchantmentHelper.getDamageProtection(w, p, p.damageSources().explosion(null, null));
-        }
-        v.epf = eye.epf;
-        v.difficulty = w.getDifficulty().getId();
-        v.kbResist = p.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE);
-        // 视线缓存只留本 tick 还在近表里的（近表里的 Track 这次 perceive 打过戳；本世界的 Track 按 id 唯一）
+        // 比较器是全序：按堆依次弹出 = 整表排序后的顺序，只是不排用不上的尾巴
+        for (int i = hn / 2 - 1; i >= 0; i--) siftDown(eye, i, hn);
+        // 视线缓存只留本 tick 还在近表里的；两边都按 id 升序，并着走一遍
         if (!eye.los.isEmpty()) {
+            int j = 0;
             for (Iterator<Integer> it = eye.los.keySet().iterator(); it.hasNext(); ) {
-                Track t = idx.tracks.get(it.next());
-                if (t == null || t.nearStamp != stamp) it.remove();
+                int id = it.next();
+                while (j < near.size() && near.get(j).e.getId() < id) j++;
+                if (j == near.size() || near.get(j).e.getId() != id) it.remove();
             }
         }
         while (hn > 0) {
             if (v.list.size() >= Snapshot.BlastView.MAX) break;
-            Track t = heap[0];
+            int top = heap[0];
+            Track t = near.get(top);
             heap[0] = heap[--hn];
-            heap[hn] = null;
-            siftDown(heap, 0, hn);
+            siftDown(eye, 0, hn);
             Frame f = t.at(tick - delay);
             if (f == null) continue;
             if (Prof.profile) Prof.count("blast:perceived", 1);
@@ -590,27 +632,26 @@ public final class ExplosiveIndex {
             x.power = f.power;
             x.stars = f.stars;
             // 在看的方向里 = 水平视野半角内（竖直不另限：头顶上方那个方向有东西在掉、在膨胀，真人会抬眼看；背后的不算，design §3）
-            x.inView = sorted && f == t.cur ? t.sortView : Notice.inView(me, yaw, x.pos, fovH);
+            x.inView = sorted && f == t.cur ? eye.view[top] : Notice.inView(me, yaw, x.pos, fovH);
             v.list.add(x);
         }
     }
 
-    private static final java.util.Comparator<Track> BY_VIEW_DIST = (a, b) -> {
-        if (a.sortView != b.sortView) return a.sortView ? -1 : 1;
-        int c = Double.compare(a.sortDist, b.sortDist);
-        return c != 0 ? c : Integer.compare(a.e.getId(), b.e.getId());
-    };
+    private static boolean before(Eye eye, int a, int b) {
+        if (eye.view[a] != eye.view[b]) return eye.view[a];
+        int c = Double.compare(eye.dist[a], eye.dist[b]);
+        return c != 0 ? c < 0 : a < b;
+    }
 
-    /** perceive 调用序号（服务端线程）：近表成员戳 */
-    private static long perceiveStamp;
-
-    private static void siftDown(Track[] h, int i, int n) {
-        Track x = h[i];
+    private static void siftDown(Eye eye, int i, int n) {
+        if (n == 0) return;
+        int[] h = eye.heap;
+        int x = h[i];
         while (true) {
             int c = 2 * i + 1;
             if (c >= n) break;
-            if (c + 1 < n && BY_VIEW_DIST.compare(h[c + 1], h[c]) < 0) c++;
-            if (BY_VIEW_DIST.compare(h[c], x) >= 0) break;
+            if (c + 1 < n && before(eye, h[c + 1], h[c])) c++;
+            if (!before(eye, h[c], x)) break;
             h[i] = h[c];
             i = c;
         }
@@ -623,8 +664,8 @@ public final class ExplosiveIndex {
         if (c != null && tick - c[0] < LOS_PERIOD && tick >= c[0]) return c[1] != 0;
         if (Prof.profile) Prof.count("blast:los", 1);
         net.minecraft.world.phys.Vec3 to = t.center != null ? t.center : t.e.getBoundingBox().getCenter();
-        boolean ok = MtWorld.raycast(p.level(), new ClipContext(eyePos, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p))
-                .getType() == HitResult.Type.MISS;
+        var ray = new ClipContext(eyePos, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p);
+        boolean ok = (MtGuard.onWorker() ? ChunkView.of(p.level()).clip(ray) : MtWorld.raycast(p.level(), ray)).getType() == HitResult.Type.MISS;
         if (c != null) {
             c[0] = tick;
             c[1] = ok ? 1 : 0;

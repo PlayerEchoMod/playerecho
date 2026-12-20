@@ -44,9 +44,10 @@ public final class ProficiencyPanel extends PanelCatalog {
 
     @Override
     protected PanelCell card(PresetCatalog.Entry e) {
-        Proficiencies.Proficiency p = e.custom() ? Players.entries(viewer.getUUID()).proficiency(e.ref()) : PresetCatalog.proficiencies().get(e.ref());
+        Proficiencies.Proficiency p = Players.proficiency(viewer.getUUID(), e.key().id());
         PanelCell cell = PanelCell.of(PanelCatalog.icon(p == null ? null : p.icon(), Items.EXPERIENCE_BOTTLE))
-                .name(Component.literal(e.name()), ChatFormatting.AQUA).about(Component.literal(e.ref()));
+                .name(Component.literal(e.name()), ChatFormatting.AQUA);
+        BotFields.number(cell, e.key().id());
         if (p == null) return cell;
         ProficiencyView.base(cell, p);
         return cell.kv(PanelLore.tr("level.bonus"), Component.literal(String.valueOf((p.all() != 0 ? 1 : 0) + p.skills().size())), PanelCell.Tone.VALUE);
@@ -58,41 +59,22 @@ public final class ProficiencyPanel extends PanelCatalog {
     }
 
     @Override
-    protected Component manageLeft(PresetCatalog.Entry e) {
-        return PanelLore.tr("hint.view", noun());
-    }
-
-    @Override
-    protected Component manageRight(PresetCatalog.Entry e) {
-        return e.custom() ? PanelLore.tr("hint.edit", noun()) : PanelLore.tr("nav.copy");
-    }
-
-    @Override
     protected boolean manage(PresetCatalog.Entry e, PanelClick.Click c) {
-        if (!c.right()) ProficiencyView.open(viewer, e.ref(), true, here());
-        else if (e.custom()) ProficiencyView.edit(viewer, e.ref(), here());
-        else ProficiencyView.copyNamed(viewer, e.ref(), e.name(), here());
+        if (!c.right()) ProficiencyView.open(viewer, e.key().id(), true, here());
+        else if (e.custom()) ProficiencyView.edit(viewer, e.key().id(), here());
+        else ProficiencyView.copyNamed(viewer, e.key().id(), e.name(), here());
         return true;
     }
 
     @Override
     protected void view(PresetCatalog.Entry e, Runnable back) {
-        ProficiencyView.open(viewer, e.ref(), back);
-    }
-
-    @Override
-    protected PanelCell own(int slot) {
-        return slot == CREATE ? createCell().about(PanelLore.tr("nav.copy")) : null;
+        ProficiencyView.open(viewer, e.key().id(), back);
     }
 
     @Override
     protected boolean onOwn(int slot, PanelClick.Click c) {
         Runnable here = here();
-        pick(viewer, PanelPick.copySource(ref -> {
-            String name = ref;
-            for (PresetCatalog.Entry e : PresetCatalog.presets(EntryStore.PROFICIENCIES)) if (e.ref().equals(ref)) name = e.name();
-            ProficiencyView.copyNamed(viewer, ref, name, here);
-        }), here);
+        pick(viewer, copySource((ref, name) -> ProficiencyView.copyNamed(viewer, ref, name, here)), here);
         return true;
     }
 

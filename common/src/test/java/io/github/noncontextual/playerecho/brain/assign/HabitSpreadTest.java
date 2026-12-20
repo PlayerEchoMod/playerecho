@@ -24,7 +24,7 @@ class HabitSpreadTest {
 
     @Test
     void identityAtOne() throws Exception {
-        ContentRegistry real = ContentRegistry.get(), one = PatchedRegistry.load("factions/null.json", o -> o.addProperty("habitSpread", 1.0));
+        ContentRegistry real = ContentRegistry.get(), one = PatchedRegistry.load("layers/null.json", o -> o.addProperty("habitSpread", 1.0));
         for (long s = 0; s < 200; s++) {
             assertEquals(unit(real, s).drawn(), unit(one, s).drawn(), "seed " + s);
             assertEquals(unit(real, s).labels(), unit(one, s).labels(), "seed " + s);
@@ -34,7 +34,7 @@ class HabitSpreadTest {
     @Test
     void narrowAtPointThree() throws Exception {
         double h = 0.3;
-        ContentRegistry base = ContentRegistry.get(), tight = PatchedRegistry.load("factions/null.json", o -> o.addProperty("habitSpread", h));
+        ContentRegistry base = ContentRegistry.get(), tight = PatchedRegistry.load("layers/null.json", o -> o.addProperty("habitSpread", h));
         double[] pref = new double[N], item = new double[N], aim = new double[N], retreat = new double[N], hold = new double[N], use = new double[N];
         int shieldTight = 0, shieldBase = 0, zeroTight = 0, zeroBase = 0, nz = 0;
         double baseItem = base.unit(ContentRegistry.NULL, "soldier").num("airEscape.glide", Double.NaN);

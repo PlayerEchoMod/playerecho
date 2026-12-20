@@ -12,7 +12,6 @@ import static io.github.noncontextual.playerecho.brain.data.JsonReq.integer;
 import static io.github.noncontextual.playerecho.brain.data.JsonReq.num;
 
 import java.util.ArrayDeque;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -93,7 +92,6 @@ public final class MendRepair implements Skill {
     }
 
     public String id() { return "mendRepair"; }
-    public Set<Purpose> purposes() { return Set.of(); }
     @Override
     public Need serves() {
         return Need.HEAL;
@@ -127,11 +125,7 @@ public final class MendRepair implements Skill {
         double burst = BurstThreat.level(c.snap);
         return Math.max(0.15, (1.0 - 0.5 * risk) * (1.0 - 0.6 * burst));
     }
-    public Range effectiveRange(SkillContext c) { return NONE; }
-    public boolean countsForNear() { return false; }
     public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("MendRepair is mounted, not started"); }
-    public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
-
     /** 本 tick 在修（含先背离、取瓶）：近战段不跑；只认上一 / 这一 tick 真跑过的结果，同 Sustain.active(now) */
     public boolean active(long now) { return active && now - lastTick <= 1; }
     /** 上一次挡住修补的子条件（null = 没被挡）；GameTest 与诊断读 */

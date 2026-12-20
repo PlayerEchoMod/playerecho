@@ -1,8 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.assign.TierPins;
 import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.dev.BenchRecorder;
@@ -47,8 +50,6 @@ public class NullMirrorGameTests {
     static final String TEAM_A = "nm_a", TEAM_B = "nm_b";
     static final Vec3 SPAWN_A = new Vec3(32.5, 1, 40.5), SPAWN_B = new Vec3(48.5, 1, 40.5);
 
-    /** AimTrackGameTests 仍写这个字段。镜像对打按每个 Bot 单独钉档。 */
-    public static volatile Map<String, Double> pinHabits;
 
     @GameTest(environment = "fakesoldiers-gametest:null_mirror_t3_r1", structure = "fakesoldiers-gametest:arena_open", maxTicks = MAX_TICKS, required = false)
     public void null_mirror_t3_r1(GameTestHelper ctx) {round(ctx, "t3", 3, false, 9911, 1);}
@@ -117,7 +118,7 @@ public class NullMirrorGameTests {
         SoldierGameTests.reset(ctx, base * 31 + r);
         MinecraftServer server = ctx.getLevel().getServer();
         // 玩家拿到的是内置默认 kit（北方议会-新快照）；reset 把 null:soldier 钉成老排版给 mace 技能用例，这里撤掉
-        KitStore.removeOverride(WorldState.root(), "null:soldier");
+        KitStore.removeOverride(WorldState.root(), "troop:null_soldier.spoke");
         arena(ctx);
         PvpBenchGameTests.clearLoose(ctx);
         PvpBench.team(server, TEAM_A, ChatFormatting.RED);
@@ -129,9 +130,9 @@ public class NullMirrorGameTests {
         String[] names = new String[2];
         SoldierGameTests.forgetCachedIds(server);
         ctx.assertTrue(GtFixtures.duelist(ctx.getLevel(), ctx.absoluteVec(SPAWN_A), -90f, tier), "spawn A refused");
-        names[0] = NullArmy.lastSpawned;
+        names[0] = BotSpawning.lastSpawned;
         ctx.assertTrue(GtFixtures.duelist(ctx.getLevel(), ctx.absoluteVec(SPAWN_B), 90f, tier), "spawn B refused");
-        names[1] = NullArmy.lastSpawned;
+        names[1] = BotSpawning.lastSpawned;
         ServerPlayer[] bots = new ServerPlayer[2];
         int[] ids = new int[2], alive = new int[2];
         boolean[] hunted = new boolean[2];
@@ -294,12 +295,12 @@ public class NullMirrorGameTests {
         BotUnit u = NullArmy.unitOf(p);
         var prof = u.habits.profile();
         int[] hist = new int[4];
-        for (String k : TierPins.tierHabits("soldier", 3).keySet()) {
+        for (String k : TierPins.tierHabits(3).keySet()) {
             int v = (int) Math.round(prof.num(k, -1));
             if (v >= 0 && v <= 3) hist[v]++;
         }
         SoldierGameTests.log("[mirror] %s %c %s rank=%s kitClass=%s tier.base=%.2f tierKeys t0/t1/t2/t3=%d/%d/%d/%d", label, side, p.getName().getString(),
-                u.rank.key, u.equipment.kitClass(), prof.num("tier.base", -1), hist[0], hist[1], hist[2], hist[3]);
+                TroopFixture.of(u).key, u.equipment.kitClass(), prof.num("tier.base", -1), hist[0], hist[1], hist[2], hist[3]);
         SoldierGameTests.log("[mirror] %s %c kit:%s", label, side, kit);
         SoldierGameTests.log("[mirror] %s %c ender:%s", label, side, ender.length() == 0 ? " (empty)" : ender);
         if (bare) SoldierGameTests.log("[mirror] %s %c removed:%s", label, side, removed.isEmpty() ? " (nothing)" : " " + String.join(" ", removed));

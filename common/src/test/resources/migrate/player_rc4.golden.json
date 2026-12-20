@@ -1,0 +1,260 @@
+{
+  "format": "1.0.0",
+  "kitOverrides": {
+    "troop:null_wraith_spear.spoke": {
+      "items": [
+        {
+          "id": "minecraft:netherite_spear",
+          "count": 1,
+          "components": {
+            "minecraft:enchantments": {
+              "minecraft:unbreaking": 3,
+              "minecraft:lunge": 3,
+              "minecraft:mending": 1,
+              "minecraft:sharpness": 5
+            }
+          }
+        }
+      ]
+    },
+    "mctiers:mace.standard": {
+      "items": [
+        {
+          "id": "minecraft:mace",
+          "count": 1,
+          "components": {
+            "minecraft:enchantments": {
+              "minecraft:breach": 4,
+              "minecraft:unbreaking": 3
+            }
+          }
+        }
+      ]
+    },
+    "mctiers:axe.standard": {
+      "items": [
+        {
+          "id": "minecraft:diamond_sword",
+          "count": 1
+        }
+      ]
+    },
+    "person:Wemmbu.kingdoms": {
+      "items": [
+        {
+          "id": "minecraft:netherite_spear",
+          "count": 1,
+          "components": {
+            "minecraft:enchantments": {
+              "minecraft:unbreaking": 3,
+              "minecraft:sharpness": 5,
+              "minecraft:mending": 1
+            }
+          }
+        }
+      ]
+    },
+    "troop:null_soldier.spoke": {
+      "items": []
+    }
+  },
+  "kitRandom": {
+    "preset:troop:null_soldier.spoke": "custom:1",
+    "troop:law_grunt.lettuce": "preset:loot"
+  },
+  "bots": {
+    "format": 1,
+    "nextNo": 3,
+    "rows": [
+      {
+        "no": 1,
+        "name": "Old soldier",
+        "nick": "Soldier",
+        "kit": "preset:troop:null_soldier.spoke",
+        "skin": "preset:alnum",
+        "style": "preset:troop:null_soldier.spoke",
+        "proficiency": "preset:troop:null_soldier"
+      },
+      {
+        "no": 2,
+        "name": "Mixed kit",
+        "naming": "preset:alnum",
+        "kit": {
+          "preset:troop:law_grunt.lettuce": 2,
+          "preset:troop:mafia_iron.ashswagg": 1
+        },
+        "skin": "preset:alnum",
+        "style": "preset:troop:null_soldier",
+        "proficiency": "preset:troop:null_soldier"
+      }
+    ]
+  },
+  "styles": {
+    "format": 1,
+    "nextNo": 2,
+    "rows": [
+      {
+        "no": 1,
+        "name": "Careful",
+        "base": "preset:troop:null_soldier.spoke",
+        "habits": {}
+      }
+    ]
+  },
+  "factionTemplates": {
+    "00000000-0000-4000-8000-000000000030": {
+      "schema": 5,
+      "id": "00000000-0000-4000-8000-000000000030",
+      "name": "Copy",
+      "army": "custom:00000000-0000-4000-8000-000000000030",
+      "squads": [
+        {
+          "entrance": {
+            "path": "gate",
+            "invisibilityTicks": 0,
+            "mode": "portal",
+            "gates": 18,
+            "batches": 3,
+            "floating": 1,
+            "minRadius": 8,
+            "maxRadius": 20,
+            "spacing": 10,
+            "interval": 3,
+            "jitter": 5,
+            "closeInterval": 6,
+            "deploy": "surge",
+            "spawnEvery": 2,
+            "linger": 20
+          },
+          "after": "attack",
+          "entrances": {
+            "lead": {
+              "path": "gate",
+              "invisibilityTicks": 0,
+              "mode": "portal",
+              "front": 5,
+              "walkOut": 3
+            }
+          },
+          "positions": [
+            {
+              "id": "lead",
+              "bot": "preset:person:JamatoP.null_leader",
+              "count": 1,
+              "lead": {
+                "skills": [
+                  {
+                    "ability": "witherCannon",
+                    "cooldown": 900,
+                    "unreachable": 200,
+                    "pattern": "hemisphere",
+                    "count": 288
+                  }
+                ]
+              }
+            },
+            {
+              "id": "m1",
+              "bot": "preset:troop:null_soldier.jamato",
+              "count": 34,
+              "field": 22
+            },
+            {
+              "id": "m2",
+              "bot": "preset:troop:null_general.jamato",
+              "count": 5
+            },
+            {
+              "id": "m3",
+              "bot": "preset:person:underscore.null",
+              "count": 1
+            },
+            {
+              "id": "r2",
+              "bot": "preset:troop:null_commander.jamato",
+              "count": 3,
+              "field": 1
+            }
+          ],
+          "preset": "jamatop"
+        }
+      ],
+      "settings": {
+        "effects": [
+          {
+            "id": "minecraft:strength",
+            "amplifier": 1
+          },
+          {
+            "id": "minecraft:speed",
+            "amplifier": 1
+          },
+          {
+            "id": "minecraft:resistance",
+            "amplifier": 2
+          },
+          {
+            "id": "minecraft:slowness",
+            "amplifier": 3
+          }
+        ],
+        "desire": {
+          "dy": 6
+        },
+        "every": 20,
+        "rest": 60,
+        "targetRadius": 96,
+        "waveGap": 2400,
+        "gateDy": 6,
+        "cannonQuiet": 3000,
+        "raidFirst": 20,
+        "scaling": {
+          "count": 0,
+          "cooldown": 0.25,
+          "minCooldown": 0.5
+        },
+        "memberGrants": [
+          "witherCannon:preset:person:underscore.null"
+        ]
+      },
+      "aliases": []
+    }
+  },
+  "factionOverrides": {
+    "factions": {
+      "null": {
+        "replace": {
+          "preset:troop:null_soldier.spoke": "preset:troop:null_general.spoke",
+          "preset:troop:null_soldier.jamato": "preset:troop:null_general.spoke"
+        },
+        "remove": [
+          "preset:troop:null_wraith.spoke"
+        ]
+      },
+      "law": {
+        "remove": [
+          "preset:troop:law_grunt.lettuce"
+        ]
+      }
+    },
+    "templates": {
+      "spokeishere": {
+        "squads": [
+          {
+            "positions": [],
+            "unmigrated": [
+              {
+                "id": "r1",
+                "value": {
+                  "bot": "preset:troop:null_commander.spoke",
+                  "count": 3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "dataVersion": 3
+}

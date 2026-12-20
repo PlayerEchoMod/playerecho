@@ -32,12 +32,6 @@ class GroundFirstTest {
         assertTrue(GroundFirst.means(true,false));
         assertFalse(GroundFirst.means(false,false));
     }
-    @Test void legacyAttackerClassifierDoesNotDriveTheNewAcquisitionPath() {
-        assertFalse(GroundFirst.acceptAttacker(true,true,false),"holding a ground target: do not turn to the air attacker");
-        assertTrue(GroundFirst.acceptAttacker(true,false,false),"no target: take it");
-        assertTrue(GroundFirst.acceptAttacker(true,true,true),"current target restricted too: take the attacker");
-        assertTrue(GroundFirst.acceptAttacker(false,true,false),"ground attacker: unchanged");
-    }
     @Test void nearestFirstEvenWhenOfferedLastAndRangeRemainsHard() {
         var scan=new SimpleTargetPolicy.Scan();scan.begin(128*128);
         scan.offer(3,10000);scan.offer(2,144);scan.offer(1,100);

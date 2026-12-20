@@ -1,118 +1,8 @@
 {
-  "schema": 1,
-  "label": "下界王国",
-  "labelEn": "Nether Kingdom",
-  "status": "下界王国（Nether Kingdom，首领 ClownPierce；design/army_model.md §4.1、S6.4）。兵种与人物照作者 11-15「只有普通好像，纹饰看 wiki。人物也看 wiki。武器只有普通合金剑吧」和 wiki（docs/research/wiki_1114/nk-*.txt，整理在 nk_owner_1115.md）；熟练度金字塔与阵营层习惯沿用 NULL 的写法（AI 助手代定，不是从资料来的）",
-  "roster": [
-    "soldier"
-  ],
-  "abilities": [],
-  "_abilities": "下界王国没有凋零轨道炮、滞留图腾、光效、音效（作者 11-15：「clownpierce只有地狱门和矿车轰炸」）",
-  "eras": {
-    "clown": {
-      "label": "ClownPierce",
-      "leaderKits": ["nether:ClownPierce"],
-      "defaults": {"soldier": "preset:nether:soldier"}, "roster": {
-        "soldier": "nether:entry"
-      },
-      "persons": [
-        "person:FerreMC",
-        "person:Mugm_",
-        "person:4Blaze",
-        "person:EmberRat",
-        "person:TorrinTheTitan"
-      ],
-      "features": [
-        "netherGate",
-        "tntMinecart"
-      ]
-    }
-  },
-  "deploy": {
-    "gate": {
-      "cadences": [
-        "batch",
-        "surge",
-        "pairs"
-      ],
-      "default": "pairs",
-      "pairGap": 20,
-      "pairWait": 60,
-      "pairStep": 2,
-      "_doc": "地狱门出兵三种节奏都能选，缺省成对走出（作者 11-15：「ClownPierce：仅有地狱门出兵，且为两个两个从地狱门里走出来，如果是安全地形就往前走两格」；后又「clown 也可以三种出兵」）。pairGap = 同一座门两对之间最短隔几 tick，pairWait = 上一对没走开最多等几 tick，pairStep = 前方安全时先走几格（三个数 AI 助手代定）"
-    }
-  },
-  "pyramid": {
-    "1": 0.55,
-    "2": 0.35,
-    "3": 0.1
-  },
-  "floor": 1,
-  "skills": null,
-  "habits": {
-    "shield": {
-      "preRaiseDistance": 4.5,
-      "faceDot": 0.5
-    },
-    "strafe": {
-      "reversalTicks": [
-        8,
-        20
-      ]
-    },
-    "heal": {
-      "gapDistance": 0
-    },
-    "select": {
-      "cutFrac": 0.0,
-      "commitment": 0.0,
-      "failCooldown": 0
-    }
-  },
-  "prefs": {
-    "escape": {
-      "w": {}
-    },
-    "heal": {
-      "w": {
-        "eat:heal": 1.0
-      }
-    }
-  },
-  "_prefs": "小动作不缩（×1）：作者 11-14 夜只点了 JamatoP 和 LAW",
-  "persons": {
-    "FerreMC": {
-      "name": "FerreMC",
-      "profile": {"faction": "nether", "rank": "soldier"},
-      "kit": "person:FerreMC",
-      "status": "二把手。wiki：下界合金 Flow / Bolt / Flow / Dune 金，Gladius Ferreus、重锤、鞘翅、盾；统一大脑自动走重锤 + 鞘翅"
-    },
-    "Mugm_": {
-      "name": "Mugm_",
-      "profile": {"faction": "nether", "rank": "soldier"},
-      "kit": "person:Mugm_",
-      "status": "三把手。wiki 没有装备：按下界士兵那一套（不是来自原剧）"
-    },
-    "4Blaze": {
-      "name": "4Blaze",
-      "profile": {"faction": "nether", "rank": "soldier"},
-      "kit": "person:4Blaze",
-      "status": "指挥官。wiki：四件 Silence 金，盾（耐久 III、经验修补）"
-    },
-    "EmberRat": {
-      "name": "EmberRat",
-      "profile": {"faction": "nether", "rank": "soldier"},
-      "kit": "person:EmberRat",
-      "status": "指挥官。wiki：四件 Silence 树脂"
-    },
-    "TorrinTheTitan": {
-      "name": "TorrinTheTitan",
-      "profile": {"faction": "nether", "rank": "soldier"},
-      "kit": "person:TorrinTheTitan",
-      "status": "指挥官。wiki：头 / 腿 / 靴 Silence 红石、胸 Silence 金，主武器重锤（Density V / Wind Burst I / Fire Aspect II）、盾、附魔金苹果；统一大脑自动走重锤"
-    },
-    "_doc": "ClownPierce 手下有名字的五名（wiki Nether Kingdom；不做 BranzyCraft、DoomedSlayer64_、Falconu）。profile = 原剧打法指向的兵种卡 {faction 出身阵营, rank 兵种}（G1.6），习惯与熟练度解析到它、也决定跑哪个大脑（soldier = 剑盾、士兵大脑）。全服唯一"
-  },
+  "format": 1,
+  "name": "下界王国",
+  "nameEn": "Nether Kingdom",
+  "_doc": "军队文件（protocols_1217 §3，ontology §1.1）。abilities = 信物可开的能力菜单（原时期 features ∪ 阵营 abilities），events = 信物可开的事件规则；leaders = 可选的 Bot 领袖，每项带自己的编制（squads/）。领袖项里 abilities / devAbilities = 这位领袖发的信物开哪几项（缺省全开；devAbilities 只在开发者开关打开时开）。gateSkills = 门技能与出兵方式（ontology §9）；abilityParams = 能力参数（cooldown / minRange / maxRange）；deploy.troops = 不走地狱门的军队的出兵方式。Bot 首领各自的运行参数（凋零炮配方、Boss 加成、领 kit 补的物品）在 boss_defaults.json botLeaders，按 Bot 键",
   "token": {
     "item": {
       "id": "minecraft:shield",
@@ -140,13 +30,60 @@
     "onLeaderDeath": "drop",
     "_doc": "信物 = ClownPierce 的盾：黑色旗帜盾、耐久 III + 经验修补（作者 11-15 截图 clownpierce_shield_owner_1115.jpg：「可能是黑色吧？紫色是经验修补和耐久三附魔」）。不会坏；不是不死图腾，不会弹掉，首领死了掉在地上、兵留下。盾的名字不是从资料来的"
   },
-  "ranks": {
-    "soldier": {
-      "iconStack": "minecraft:netherite_chestplate[minecraft:enchantments={protection:4,unbreaking:3},minecraft:trim={pattern:\"minecraft:silence\",material:\"minecraft:redstone\"}]",
-      "label": "下界士兵",
-      "tier": {"shieldUse": {"add": 1}},
-      "naming": "smp",
-      "status": "wiki Entry-Level：下界合金四件、Silence 红石；下界合金剑（作者 11-15）；盾（wiki 里每名下界王国人物都带盾，AI 助手代定）。剑盾；参数只有阵营层"
+  "abilities": [
+    "netherGate",
+    "tntMinecart"
+  ],
+  "gateSkills": {
+    "use": [
+      "refill",
+      "popWave",
+      "raid",
+      "antiAir"
+    ],
+    "deploy": "pairs",
+    "gates": 12
+  },
+  "leaderKits": [
+    "person:ClownPierce.nether_leader"
+  ],
+  "targetRadius": 96,
+  "leaders": [
+    {
+      "bot": "preset:person:ClownPierce.nether_leader",
+      "squads": [
+        "preset:nether/clownpierce"
+      ],
+      "entrance": {
+        "path": "gate",
+        "invisibilityTicks": 0,
+        "mode": "portal",
+        "front": 5
+      },
+      "aliases": [
+        "ClownPierce",
+        "Clown",
+        "Nether"
+      ]
+    }
+  ],
+  "deploy": {
+    "gate": {
+      "cadences": [
+        "batch",
+        "surge",
+        "pairs"
+      ],
+      "default": "pairs",
+      "pairGap": 20,
+      "pairWait": 60,
+      "pairStep": 2,
+      "_doc": "地狱门出兵三种节奏都能选，缺省成对走出（作者 11-15：「ClownPierce：仅有地狱门出兵，且为两个两个从地狱门里走出来，如果是安全地形就往前走两格」；后又「clown 也可以三种出兵」）。pairGap = 同一座门两对之间最短隔几 tick，pairWait = 上一对没走开最多等几 tick，pairStep = 前方安全时先走几格（三个数 AI 助手代定）"
+    }
+  },
+  "abilityParams": {
+    "tntMinecart": {
+      "cooldown": 1440
     }
   }
 }

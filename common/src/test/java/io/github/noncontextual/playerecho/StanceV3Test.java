@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
+import io.github.noncontextual.playerecho.army.PrimaryTarget;
 import io.github.noncontextual.playerecho.army.LeaderCommands;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.LeaderOrderSpec;
@@ -87,9 +88,9 @@ class StanceV3Test {
         LeaderArmy a = LeaderArmy.of("null");
         assertEquals(1, a.stance(List.of(a.squads[3]), "ceasefire"));
         assertEquals(OrderView.Gate.CEASEFIRE, LeaderOrderSpec.gate(LeaderOrderSpec.get().stance("ceasefire")));
-        JsonObject saved = a.json();
+        JsonObject saved = a.file.json();
         LeaderArmy b = LeaderArmy.of("other");
-        b.read(saved);
+        b.file.read(saved);
         assertEquals("ceasefire", b.squads[3].state.stance());
         assertEquals("停火", LeaderOrderSpec.get().label("ceasefire"));
     }
@@ -99,9 +100,9 @@ class StanceV3Test {
     void onlyFollowingSquadsHuntPrimaryTargets() {
         LeaderOrderSpec spec = LeaderOrderSpec.get();
         Map<String, Boolean> want = Map.of("follow", true, "stand", false, "hold", false, "patrol", false, "free", false);
-        for (var o : spec.orders) assertEquals(want.get(o.id()), LeaderArmy.huntsPrimary(o), o.id());
+        for (var o : spec.orders) assertEquals(want.get(o.id()), PrimaryTarget.huntsPrimary(o), o.id());
         assertEquals(want.keySet(), spec.orders.stream().map(LeaderOrderSpec.Option::id).collect(java.util.stream.Collectors.toSet()), "every order is covered");
-        assertTrue(LeaderArmy.huntsPrimary(null), "an unknown order counts as the default (follow)");
+        assertTrue(PrimaryTarget.huntsPrimary(null), "an unknown order counts as the default (follow)");
     }
 
     @Test
@@ -111,27 +112,27 @@ class StanceV3Test {
         Map<UUID, String> ids = new LinkedHashMap<>();
         ids.put(x, "X");
         ids.put(y, "Y");
-        assertEquals(2, a.primary(null, List.of(a.squads[1], a.squads[2]), ids));
-        assertEquals(0, a.primary(null, List.of(a.squads[1]), ids), "same set again changes nothing");
-        assertEquals(Set.of(x, y), a.primary(1));
-        assertTrue(a.primary(5).isEmpty());
-        assertThrows(UnsupportedOperationException.class, () -> a.primary(1).add(UUID.randomUUID()), "read API is read-only");
-        JsonObject saved = a.json();
+        assertEquals(2, a.primaryPick.primary(null, List.of(a.squads[1], a.squads[2]), ids));
+        assertEquals(0, a.primaryPick.primary(null, List.of(a.squads[1]), ids), "same set again changes nothing");
+        assertEquals(Set.of(x, y), a.primaryPick.primary(1));
+        assertTrue(a.primaryPick.primary(5).isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> a.primaryPick.primary(1).add(UUID.randomUUID()), "read API is read-only");
+        JsonObject saved = a.file.json();
         assertTrue(saved.getAsJsonObject("primary").has("1"));
         LeaderArmy b = LeaderArmy.of("copy");
-        b.read(saved);
-        assertEquals(Set.of(x, y), b.primary(2));
-        assertEquals("Y", b.primaryName(null, y));
+        b.file.read(saved);
+        assertEquals(Set.of(x, y), b.primaryPick.primary(2));
+        assertEquals("Y", b.primaryPick.primaryName(null, y));
         // 真阵亡 / 下线：从所有编队里移除（作者 11-07），空了的编队整项去掉
-        assertTrue(LeaderArmy.primaryGone(null, x, "已阵亡"));
-        assertEquals(Set.of(y), a.primary(1));
-        assertEquals(Set.of(y), b.primary(2));
-        assertFalse(LeaderArmy.primaryGone(null, x, "已阵亡"));
-        assertEquals(1, a.primary(null, List.of(a.squads[1]), Map.of()));
-        assertTrue(a.primary(1).isEmpty());
-        assertEquals(Set.of(y), a.primary(2));
-        LeaderArmy.primaryGone(null, y, "已下线");
-        assertFalse(a.json().has("primary"), "nothing left: primary not written");
+        assertTrue(PrimaryTarget.primaryGone(null, x, "已阵亡"));
+        assertEquals(Set.of(y), a.primaryPick.primary(1));
+        assertEquals(Set.of(y), b.primaryPick.primary(2));
+        assertFalse(PrimaryTarget.primaryGone(null, x, "已阵亡"));
+        assertEquals(1, a.primaryPick.primary(null, List.of(a.squads[1]), Map.of()));
+        assertTrue(a.primaryPick.primary(1).isEmpty());
+        assertEquals(Set.of(y), a.primaryPick.primary(2));
+        PrimaryTarget.primaryGone(null, y, "已下线");
+        assertFalse(a.file.json().has("primary"), "nothing left: primary not written");
         assertTrue(a.primaryNames.isEmpty());
     }
 
@@ -162,14 +163,13 @@ class StanceV3Test {
         assertEquals("驻扎", LeaderOrderSpec.get().label("hold"));
         assertEquals(OrderView.Station.STAND, LeaderOrderSpec.station(st));
         assertTrue(LeaderOrderSpec.slots(st));
-        assertFalse(st.takesPos());
         assertFalse(LeaderArmy.fallback(new UnitOrders.Order("stand", null, null, 0)));
         assertTrue(LeaderArmy.fallback(new UnitOrders.Order("hold", null, null, 0)), "control: the internal hold-here fallback");
         assertEquals("follow", LeaderOrderSpec.get().defOrder());
         LeaderArmy a = LeaderArmy.of("null");
         a.squads[4].set(new UnitOrders.State("active", new UnitOrders.Order("stand", null, null, 5), null));
         LeaderArmy b = LeaderArmy.of("copy");
-        b.read(a.json());
+        b.file.read(a.file.json());
         assertEquals("stand", b.squads[4].state.order().type());
         assertEquals("坚守原地", SquadOps.orderLabel(b.squads[4].state.order()));
     }

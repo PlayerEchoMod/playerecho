@@ -1,6 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.SoldierNavHost;
 import io.github.noncontextual.playerecho.move.Navigator;
@@ -225,7 +229,7 @@ public class CityRouteGameTests {
         NavTrace.event(p, now, String.format(Locale.ROOT, "K t=%d %s pos=%.2f,%.2f,%.2f v=%.3f,%.3f og=%b hc=%b yaw=%.0f %s step=%s kind=%s search=%b queued=%b joins=%d/%d fwd=%d str=%d jump=%b/%s sneak=%b/%s sprint=%b/%s moveBy=%s"
                         + " prevHead[cut=%s fwd=%b spr=%b] applied=%d alignAge=%d walkStop=%b keysNow=%b age=%d spec=%b entTick=%b chunkTick=%b held=%b removed=%b",
                 now - traceFrom, p.getName().getString(), p.getX() - DX, p.getY() - DY, p.getZ() - DZ, p.getDeltaMovement().x, p.getDeltaMovement().z, p.onGround(), p.horizontalCollision, p.getYRot(),
-                nav.followDebug(), nav.stepDebug(), nav.pathKind(), nav.search() != null, nav.queued(now), nav.trunkJoins, nav.coarse.joins,
+                nav.followDebug(), nav.stepDebug(), nav.pathKind(), nav.search() != null, nav.queued(now), nav.coarseTrunk.trunkJoins, nav.coarseTrunk.coarse.joins,
                 in.forward, in.strafe, in.jump, in.jumpBy, in.sneak, in.arb.by(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK), in.sprint, in.arb.by(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SPRINT), in.moveBy,
                 BotInput.CUT_NAMES[Math.min(sd & 15, BotInput.CUT_NAMES.length - 1)], (sd & 32) != 0, (sd & 16) != 0, in.appliedForward, Math.min(999, now - in.alignHold), in.walkStop, in.keysNow, p.tickCount, p.isSpectator(),
                 p.level().isPositionEntityTicking(p.blockPosition()), p.level().anyPlayerCloseEnoughForSpawning(p.chunkPosition()), u.command.held(), p.isRemoved()));
@@ -240,8 +244,8 @@ public class CityRouteGameTests {
     public void city_route_b_driver_order(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 11215);
         MinecraftServer server = ctx.getLevel().getServer();
-        SoldierGameTests.spawnHeld(ctx, new Vec3(12.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
-        String nm = NullArmy.lastSpawned;
+        SoldierGameTests.spawnHeld(ctx, new Vec3(12.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
+        String nm = BotSpawning.lastSpawned;
         Vec3 dest = ctx.absoluteVec(new Vec3(20.5, 1, 12.5));
         int[] t = {0};
         double[] x0 = {Double.NaN};
@@ -262,7 +266,7 @@ public class CityRouteGameTests {
             double moved = Math.abs(p.getX() - x0[0]);
             int bad = driverBeforeBrain, ticks = driverTicks;
             SoldierGameTests.log("CITY-DRIVER-ORDER driverBeforeBrain=%d/%d moved=%.2f", bad, ticks, moved);
-            NullArmy.dismissWhere(server, q -> q == p);
+            Dismissal.dismissWhere(server, q -> q == p);
             if (bad > 0 || moved < 2) throw SoldierGameTests.error(ctx, "driver ran before the brain on %d/%d ticks, moved %.2f", bad, ticks, moved);
             SoldierGameTests.finish(ctx);
         });
@@ -276,8 +280,8 @@ public class CityRouteGameTests {
     public void city_route_b_timer_order(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 11216);
         MinecraftServer server = ctx.getLevel().getServer();
-        SoldierGameTests.spawnHeld(ctx, new Vec3(12.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
-        String nm = NullArmy.lastSpawned;
+        SoldierGameTests.spawnHeld(ctx, new Vec3(12.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
+        String nm = BotSpawning.lastSpawned;
         int[] t = {-1};
         ctx.failIfEver(() -> {
             BotUnit u = NullArmy.units().get(nm);
@@ -292,7 +296,7 @@ public class CityRouteGameTests {
             if (++t[0] < 40) return;
             int bad = TickClock.endBeforeBrain, calls = TickClock.endCalls;
             SoldierGameTests.log("CITY-TIMER-ORDER endBeforeBrain=%d/%d", bad, calls);
-            NullArmy.dismissWhere(server, q -> q == p);
+            Dismissal.dismissWhere(server, q -> q == p);
             if (bad > 0 || calls < 4 * 39) throw SoldierGameTests.error(ctx, "timer END ran before the brain on %d/%d calls", bad, calls);
             SoldierGameTests.finish(ctx);
         });
@@ -336,7 +340,7 @@ public class CityRouteGameTests {
     /** 兵手上粗路线的各段主干路键（段首节点 > 段尾节点），与 CoarseTrunk.get 的键一致（军键全军同一个，不计入） */
     static void trunkKeys(Navigator nav, Set<String> out) {
         try {
-            CoarseLeg leg = nav.coarse;
+            CoarseLeg leg = nav.coarseTrunk.coarse;
             java.lang.reflect.Field f = CoarseLeg.class.getDeclaredField("wps");
             f.setAccessible(true);
             @SuppressWarnings("unchecked") List<CoarseRoute.Waypoint> wps = (List<CoarseRoute.Waypoint>) f.get(leg);
@@ -367,7 +371,7 @@ public class CityRouteGameTests {
             TRACED.clear();
             tickMs = null;
             server.tickRateManager().stopSprinting();
-            NullArmy.dismissWhere(server, q -> q.level() == w && site.contains(q.position()));
+            Dismissal.dismissWhere(server, q -> q.level() == w && site.contains(q.position()));
             for (int c = 0; c < nc; c++) w.setChunkForced(fcx0 + c % ncx, fcz0 + c / ncx, false);
         };
         String mode = (CoarseLeg.ON ? "coarse" : PathSearch.UNBOXED ? "unboxed" : "off") + (DY != 0 ? "+dy" + DY : "");
@@ -419,12 +423,12 @@ public class CityRouteGameTests {
             if (phase[0] == 1) {
                 for (int k = 0; k < 30 && spawnTick[0] < spawnQ.size(); k++, spawnTick[0]++) {
                     BlockPos[] s = spawnQ.get(spawnTick[0]);
-                    if (!GtFixtures.troop(w, Vec3.atBottomCenterOf(s[0]), 0f, NullArmy.Rank.SOLDIER, null, true)) {
+                    if (!GtFixtures.troop(w, Vec3.atBottomCenterOf(s[0]), 0f, TroopFixture.SOLDIER, null, true)) {
                         cleanup.run();
-                        throw SoldierGameTests.error(ctx, "%s: NullArmy.spawn refused at %d", tag, spawnTick[0]);
+                        throw SoldierGameTests.error(ctx, "%s: BotSpawning.spawn refused at %d", tag, spawnTick[0]);
                     }
-                    names.add(NullArmy.lastSpawned);
-                    groupOf.put(NullArmy.lastSpawned, s[2].getX());
+                    names.add(BotSpawning.lastSpawned);
+                    groupOf.put(BotSpawning.lastSpawned, s[2].getX());
                 }
                 if (spawnTick[0] < spawnQ.size()) return;
                 phase[0] = 2;
@@ -518,7 +522,7 @@ public class CityRouteGameTests {
                     int joins = 0;
                     for (String nm : names) {
                         BotUnit u = NullArmy.units().get(nm);
-                        if (u != null && groupOf.get(nm) == gi) joins += u.nav().trunkJoins;
+                        if (u != null && groupOf.get(nm) == gi) joins += u.nav().coarseTrunk.trunkJoins;
                     }
                     Set<String> ks = segsOf.get(gi);
                     per.append(String.format(Locale.ROOT, " | g%d segs=%d sharedWithOthers=%d joins=%d", gi, ks.size(), ks.stream().filter(k -> squadsOf.get(k) > 1).count(), joins));
@@ -614,10 +618,10 @@ public class CityRouteGameTests {
         for (String nm : names) {
             BotUnit u = NullArmy.units().get(nm);
             if (u == null) continue;
-            plans += u.nav().coarse.plans;
-            reports += u.nav().coarse.reports;
-            splices += u.nav().aheadSplices;
-            joins += u.nav().trunkJoins;
+            plans += u.nav().coarseTrunk.coarse.plans;
+            reports += u.nav().coarseTrunk.coarse.reports;
+            splices += u.nav().coarseTrunk.aheadSplices;
+            joins += u.nav().coarseTrunk.trunkJoins;
             ServerPlayer body = server.getPlayerList().getPlayer(u.id);
             if (body != null) armies.add(SoldierNavHost.coarseRouteGroup(body));
         }
@@ -668,7 +672,7 @@ public class CityRouteGameTests {
             BotUnit u = NullArmy.units().get(names.get(i));
             ServerPlayer p = u == null ? null : server.getPlayerList().getPlayer(u.id);
             if (p == null) continue;
-            CoarseRoute.Plan un = u.nav().coarse.unreachable;
+            CoarseRoute.Plan un = u.nav().coarseTrunk.coarse.unreachable;
             McBlockGrid g = new McBlockGrid(p, pos -> false, false);
             BlockPos from = spawnQ.get(i)[0], to = spawnQ.get(i)[1];
             long b0 = r.boxesBuilt(), e0 = r.expanded(), t0 = System.nanoTime();

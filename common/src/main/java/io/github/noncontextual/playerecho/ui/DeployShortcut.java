@@ -154,7 +154,7 @@ public final class DeployShortcut {
                 LeaderNotify.actionBar(player, "保存失败或编队已变化，出兵范围未改"); return;
             }
             // 「全部」= 身上每支军队各自的全部编队（panel_tidy_1115「出兵……对身上所有信物的兵一起生效」）
-            for (String f : StrikePanel.alsoAll(player, picked.scope())) {
+            for (String f : BlockPreferencePage.alsoAll(player, picked.scope())) {
                 LeaderArmy other = LeaderArmy.of(f);
                 var roster = SquadOps.roster(other);
                 Set<Integer> all = new TreeSet<>();

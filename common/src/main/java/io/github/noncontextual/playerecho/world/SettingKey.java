@@ -38,7 +38,7 @@ public enum SettingKey {
     TRANSPORT(Group.ARMY, "transport", "transport", "<方式>"),
     CLEAR(Group.ARMY, "clear", null, "true"),
     AUTOMATION(Group.ARMY, "automation", "automation", "<on|off>"),
-    ROLE_SKILL(Group.ARMY, "roleskill", "roleSkills", "<角色:技能> <on|off>"),
+    ROLE_SKILL(Group.ARMY, "roleskill", "memberGrants", "<能力:Bot> <on|off>"),
     TNT_WAVES(Group.TNT, "waves", "waves", "<1–16>"),
     TNT_GAP(Group.TNT, "gap", "gap", "<5–100>"),
     TNT_GATES(Group.TNT, "gates", "gates", "<1–128|half>"),

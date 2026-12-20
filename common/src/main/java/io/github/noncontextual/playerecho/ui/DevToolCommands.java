@@ -43,6 +43,7 @@ public final class DevToolCommands {
                     for (String t : DevTools.TIER_IDS) sb.suggest(t);
                     return sb.buildFuture();
                 }).then(argument("at", StringArgumentType.word()).suggests((c, sb) -> sb.suggest("self").suggest("crosshair").buildFuture())
+                        .executes(ctx -> devSpawn(ctx, true))
                         .then(argument("selection", StringArgumentType.greedyString())
                                 .suggests(BotSelection.suggester(BotSelection.OPTIONS.stream().filter(o -> !o.equals(BotSelection.AT) && !o.equals(BotSelection.TAG)).toList()))
                                 .executes(ctx -> devSpawn(ctx, true)))));
@@ -64,10 +65,11 @@ public final class DevToolCommands {
         if (a == null) return say(ctx, "[PlayerEcho] 没有这个原型（" + String.join(" / ", DevTools.ARCHETYPES.stream().map(DevTools.Archetype::id).toList()) + "）");
         if (!full) return say(ctx, "[PlayerEcho] " + DevTools.spawn(p, a, 1, 0, false, BotSelection.parse(ctx.getSource(), "").options()));
         int tier = java.util.Arrays.asList(DevTools.TIER_IDS).indexOf(StringArgumentType.getString(ctx, "tier"));
-        if (tier < 0) return say(ctx, "[PlayerEcho] 档位只有 " + String.join(" / ", DevTools.TIER_IDS));
+        if (tier < 0) return say(ctx, "[PlayerEcho] 难度写 " + String.join(" / ", DevTools.TIER_IDS));
         String at = StringArgumentType.getString(ctx, "at");
         if (!at.equals("self") && !at.equals("crosshair")) return say(ctx, "[PlayerEcho] 位置写 self 或 crosshair");
-        String text = StringArgumentType.getString(ctx, "selection").trim();
+        // 选项可以不写（help 与 COMMANDS.md 都把它们列成可选）
+        String text = ctx.getNodes().stream().anyMatch(n -> n.getNode().getName().equals("selection")) ? StringArgumentType.getString(ctx, "selection").trim() : "";
         var parsed = BotSelection.parse(ctx.getSource(), text);
         if (parsed.error() != null) return say(ctx, "[PlayerEcho] " + parsed.error());
         if (parsed.options().tag() != null || BotSelection.words(text).stream().anyMatch("at"::equalsIgnoreCase))

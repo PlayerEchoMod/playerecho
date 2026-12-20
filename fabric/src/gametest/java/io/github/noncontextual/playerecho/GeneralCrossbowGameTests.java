@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.brain.core.Ceremony;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -61,13 +65,13 @@ public class GeneralCrossbowGameTests {
                     for(int y=1;y<6;y++)ctx.setBlock(new BlockPos(x,y,z),Blocks.AIR);
                 }
                 ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(13.5,1,12.5)),-90,
-                        NullArmy.Rank.GENERAL,leader.getUUID(),false),"spawn a real General owned by the live leader");
-                name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                        TroopFixture.GENERAL,leader.getUUID(),false),"spawn a real General owned by the live leader");
+                name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
             }
             var unit=NullArmy.units().get(name[0]);var actor=server.getPlayerList().getPlayerByName(name[0]);
             if(phase[0]==1){
                 if(unit==null||actor==null||actor.tickCount<3)return false;
-                ctx.assertTrue(GtFixtures.defaultTroop(unit,NullArmy.Rank.GENERAL),"the selected General retains its troop treatment");
+                ctx.assertTrue(GtFixtures.defaultTroop(unit,TroopFixture.GENERAL),"the selected General retains its troop treatment");
                 actor.releaseUsingItem();actor.getInventory().clearContent();
                 actor.getInventory().setItem(0,GtGear.crossbow(server));
                 actor.getInventory().setItem(1,GtGear.sword(server));
@@ -222,8 +226,8 @@ public class GeneralCrossbowGameTests {
                 if(stage[0]==0){
                     for(int x=2;x<35;x++)for(int z=3;z<30;z++)ctx.setBlock(new BlockPos(x,0,z),Blocks.STONE);
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(12.5,1,12.5)),-90,
-                            NullArmy.Rank.GENERAL,leader.getUUID(),false),"spawn actual crossbow user");
-                    name[0]=NullArmy.lastSpawned;
+                            TroopFixture.GENERAL,leader.getUUID(),false),"spawn actual crossbow user");
+                    name[0]=BotSpawning.lastSpawned;
                     CritFixGameTests.spawn(ctx,foe,new Vec3(26.5,slow?5:1,12.5),90);
                     stage[0]++;return false;
                 }
@@ -231,7 +235,7 @@ public class GeneralCrossbowGameTests {
                 if(target==null || actor==null || unit==null || actor.tickCount<5)return false;
                 if(stage[0]==1){
                     actor.getInventory().clearContent();
-                    ctx.assertTrue(GtFixtures.defaultTroop(unit,NullArmy.Rank.GENERAL),"the selected General retains its troop treatment");
+                    ctx.assertTrue(GtFixtures.defaultTroop(unit,TroopFixture.GENERAL),"the selected General retains its troop treatment");
                     // Set the existing per-soldier risk tolerance at its documented zero endpoint, so a permitted random risk cannot mask a missing check.
                     BrainProbe.of(unit).refuseVolleyRisk();
                     target.getInventory().clearContent();
@@ -314,7 +318,7 @@ public class GeneralCrossbowGameTests {
             int riskHold = probe.legacy("volley.holdFire", Integer.class);
             if (age <= 220 && NullArmy.unitOf(actor).target == target && lastSlot >= 0 && slot != lastSlot
                     && loaded && actor.getMainHandItem().is(Items.NETHERITE_SWORD)
-                    && !BotInput.inReachSeen(actor, target, 3)) distantSwordSwitches++;
+                    && !Sight.inReachSeen(actor, target, 3)) distantSwordSwitches++;
             String stage = closeStart >= 0 ? "melee" : age < 100 ? "static" : crossing ? "boundary" : "interrupt";
             SoldierGameTests.log("XBOW-TRACE t=%d age=%d stage=%s range=%.1f slot=%d->%d item=%s off=%s draw=%d charged=%s used=%d cooldown=%d holdFire=%d visible=%s selectBy=%s selectResult=%s %s",
                     actor.level().getServer().getTickCount(), age, stage, actor.distanceTo(target), lastSlot, slot, actor.getMainHandItem().getItem(),
@@ -372,14 +376,14 @@ public class GeneralCrossbowGameTests {
                     }
                     java.util.Arrays.fill(army.ceremonies, Ceremony.DEFAULT);
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(13.5,1,12.5)),-90,
-                            NullArmy.Rank.GENERAL,leader.getUUID(),false),"spawn a real General owned by the live leader");
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                            TroopFixture.GENERAL,leader.getUUID(),false),"spawn a real General owned by the live leader");
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=server.getPlayerList().getPlayerByName(name[0]);
                 if(phase[0]==1&&(unit==null||actor==null||actor.tickCount<3))return false;
                 ctx.assertTrue(unit!=null&&actor!=null&&actor.isAlive(),"keep the same native General alive");
                 if(phase[0]==1){
-                    ctx.assertTrue(GtFixtures.defaultTroop(unit,NullArmy.Rank.GENERAL),"the selected General retains its troop treatment");
+                    ctx.assertTrue(GtFixtures.defaultTroop(unit,TroopFixture.GENERAL),"the selected General retains its troop treatment");
                     // Initial inventory fixture only. Never install CHARGED_PROJECTILES or alter the actor after observation starts.
                     actor.releaseUsingItem();actor.getInventory().clearContent();
                     unit.habits.profile().set("tier.crossbowVolley", tier);

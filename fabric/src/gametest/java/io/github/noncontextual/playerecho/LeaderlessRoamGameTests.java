@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.brain.core.OrderView;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -50,8 +53,8 @@ public class LeaderlessRoamGameTests {
                         double ang = k * Math.PI * 2 / N;
                         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),
                                 ctx.absoluteVec(new Vec3(centre.x + Math.cos(ang) * 4, 1, centre.z - 6 + Math.sin(ang) * 3)), 0,
-                                NullArmy.Rank.SOLDIER, leader.getUUID(), false, 1, a), "fixture: soldier " + k);
-                        names.add(NullArmy.lastSpawned);
+                                TroopFixture.SOLDIER, leader.getUUID(), false, 1, a), "fixture: soldier " + k);
+                        names.add(BotSpawning.lastSpawned);
                     }
                     CritFixGameTests.command(ctx, "playerecho dev as null army order follow @all");
                     phase[0] = 1;

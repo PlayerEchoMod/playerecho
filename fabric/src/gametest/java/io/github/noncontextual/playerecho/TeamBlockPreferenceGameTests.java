@@ -1,18 +1,21 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.LeaderChoices;
 import io.github.noncontextual.playerecho.ui.PanelFlow;
 import io.github.noncontextual.playerecho.ui.SquadPanel;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.BlockPreferencePage;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.SquadOps;
 import io.github.noncontextual.playerecho.move.Survival;
-import io.github.noncontextual.playerecho.kits.KitFill;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.NullKits;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.world.BlockPreference;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -73,9 +76,9 @@ public class TeamBlockPreferenceGameTests {
             ctx.assertTrue(army.blockPreference==BlockPreference.NETHERRACK&&army.terrain==terrain0,"全选 = the whole army: the default for squads without their own setting");
             for(int n:SquadPanel.list(army,SquadOps.roster(army)))ctx.assertTrue(army.squadBlocks.get(n)==BlockPreference.NETHERRACK,"全选 sets every listed squad and pool: "+n);
             ctx.assertTrue(player.containerMenu instanceof StrikePanel panel&&panel.view()==StrikePanel.View.MAIN,"应用到编队 returns to the main panel");
-            var saved=army.json();
+            var saved=army.file.json();
             ctx.assertTrue("netherrack".equals(WorldState.root().getAsJsonObject(LeaderArmy.KEY).getAsJsonObject("null").get("blockPreference").getAsString()),"selection must update the real saved army document");
-            army.blockPreference=BlockPreference.END_STONE;army.read(saved);
+            army.blockPreference=BlockPreference.END_STONE;army.file.read(saved);
             ctx.assertTrue(army.blockPreference==BlockPreference.NETHERRACK,"army persistence must roundtrip the saved preference");
             player.containerMenu.clicked(blocks,0,ClickType.PICKUP,player);
             assertChoices(ctx,player,1);
@@ -127,11 +130,11 @@ public class TeamBlockPreferenceGameTests {
 
     /** P-83（design/block_preference.md §3–4）：将军领到的 kit 只有黑曜石（封顶 128），偏好按军衔默认 = 黑曜石，真放出来的是黑曜石；全军偏好不压过它 */
     @GameTest(environment="fakesoldiers-gametest:ac_block_preference_general",structure="fakesoldiers-gametest:arena",maxTicks=400)
-    public void generalCarriesAndPlacesObsidianByRankDefault(GameTestHelper ctx){
+    public void generalCarriesAndPlacesObsidianByStyleDefault(GameTestHelper ctx){
         reset(ctx,110326);arena(ctx,6);
         // 验证内置默认装备的 128 块上限。
-        KitStore.removeOverride(WorldState.root(),"null:general");WorldState.root().remove(LeaderArmy.ERA_KEY);
-        spawn(ctx,new Vec3(8.5,1,12.5),-90,NullArmy.Rank.GENERAL,null);
+        KitStore.removeOverride(WorldState.root(),"troop:null_general.spoke");WorldState.root().remove(LeaderArmy.PRESET_KEY);
+        spawn(ctx,new Vec3(8.5,1,12.5),-90,TroopFixture.GENERAL,null);
         UUID[] actor={null};long[] at={-1};
         BlockPos target=new BlockPos(10,1,12);
         ctx.failIfEver(()->{
@@ -144,9 +147,9 @@ public class TeamBlockPreferenceGameTests {
             if(!p.connection.hasClientLoaded()||HostFetch.of(p).busy())return;
             var inv=p.getInventory();
             if(at[0]<0){
-                ctx.assertTrue(NullArmy.unitOf(p).rank==NullArmy.Rank.GENERAL,"fixture must be a general");
-                ctx.assertTrue(inv.countItem(Items.OBSIDIAN)==KitFill.END_STONE_MAX&&inv.countItem(Items.END_STONE)==0,
-                        "general kit must carry obsidian capped at "+KitFill.END_STONE_MAX+" and no end stone: obsidian="+inv.countItem(Items.OBSIDIAN)+" end_stone="+inv.countItem(Items.END_STONE));
+                ctx.assertTrue(TroopFixture.of(NullArmy.unitOf(p))==TroopFixture.GENERAL,"fixture must be a general");
+                ctx.assertTrue(inv.countItem(Items.OBSIDIAN)==128&&inv.countItem(Items.END_STONE)==0,
+                        "general kit must carry obsidian capped at 128 and no end stone: obsidian="+inv.countItem(Items.OBSIDIAN)+" end_stone="+inv.countItem(Items.END_STONE));
                 var army=LeaderArmy.nul();army.blockPreference=BlockPreference.COBBLESTONE;army.terrain=true;
                 inv.setItem(20,new ItemStack(Items.COBBLESTONE,8));
                 ctx.assertTrue(LeaderArmy.blockPreference(p)==BlockPreference.OBSIDIAN,"the general's rank default must beat the army preference: "+LeaderArmy.blockPreference(p));
@@ -155,7 +158,7 @@ public class TeamBlockPreferenceGameTests {
             }
             var input=BotInput.of(p);input.release(p);
             Survival.place(p,ctx.absolutePos(target));
-            BotInput.beforeTick(p);BotInput.afterTick(p);input.release(p);
+            InputTick.beforeTick(p);InputTick.afterTick(p);input.release(p);
             var state=ctx.getLevel().getBlockState(ctx.absolutePos(target));
             if(!state.isAir()){
                 ctx.assertTrue(state.is(net.minecraft.world.level.block.Blocks.OBSIDIAN),"the general placed "+state+" instead of obsidian");
@@ -178,7 +181,7 @@ public class TeamBlockPreferenceGameTests {
         BlockPos target=new BlockPos(13,1,10);
         LeaderPanelGameTests.run(ctx,"gt_block_squad",(player,tick)->{
             var server=ctx.getLevel().getServer();
-            if(tick==3){spawn(ctx,new Vec3(11.5,1,10.5),-90,NullArmy.Rank.SOLDIER,null);return false;}
+            if(tick==3){spawn(ctx,new Vec3(11.5,1,10.5),-90,TroopFixture.SOLDIER,null);return false;}
             if(tick<4)return false;
             if(actor[0]==null){
                 var actors=units(ctx);if(actors.isEmpty())return false;actor[0]=actors.getFirst().getUUID();
@@ -203,7 +206,7 @@ public class TeamBlockPreferenceGameTests {
                     ctx.assertTrue(army.squadBlocks.get(squad[0])==BlockPreference.OBSIDIAN,"the squad choice must be set: "+army.squadBlocks);
                     // stance_v3 §10：最后一步「应用到编队」做完回主面板；再进搭路方块页，预选上次应用到这一队的黑曜石
                     ctx.assertTrue(player.containerMenu instanceof StrikePanel sp&&sp.view()==StrikePanel.View.MAIN,"应用到编队 returns to the main panel");
-                    StrikePanel.openBlockPreference(player);
+                    BlockPreferencePage.openBlockPreference(player);
                     assertChoices(ctx,player,BlockPreference.OBSIDIAN.ordinal());
                     ctx.assertTrue("obsidian".equals(WorldState.root().getAsJsonObject(LeaderArmy.KEY).getAsJsonObject("null")
                             .getAsJsonObject(LeaderArmy.SQUAD_BLOCKS).get(String.valueOf(squad[0])).getAsString()),"the squad choice must be in the saved army document");
@@ -220,7 +223,7 @@ public class TeamBlockPreferenceGameTests {
                     var bag=HostFetch.of(p);bag.observe(p);
                     Survival.place(p,ctx.absolutePos(target));
                     bag.tick(server.getTickCount());
-                    BotInput.beforeTick(p);BotInput.afterTick(p);input.release(p);
+                    InputTick.beforeTick(p);InputTick.afterTick(p);input.release(p);
                     var state=ctx.getLevel().getBlockState(ctx.absolutePos(target));
                     if(state.isAir()){ctx.assertTrue(tick-at[0]<120,"the soldier did not place a block within 120 ticks");return false;}
                     ctx.assertTrue(state.is(net.minecraft.world.level.block.Blocks.OBSIDIAN),"the squad's soldier placed "+state+" instead of obsidian");
@@ -242,7 +245,7 @@ public class TeamBlockPreferenceGameTests {
         });
     }
 
-    /** 选方块页（StrikePanel.openBlockPreference，2 行）：0–3 四种方块单选，点一种直接进选编队页（作者 11-08 晚，没有确认格） */
+    /** 选方块页（BlockPreferencePage.openBlockPreference，2 行）：0–3 四种方块单选，点一种直接进选编队页（作者 11-08 晚，没有确认格） */
     static int armyCell(BlockPreference p){return p.ordinal();}
 
     private static void next(GameTestHelper ctx,ServerPlayer player){
@@ -273,7 +276,7 @@ public class TeamBlockPreferenceGameTests {
 
     private static void placement(GameTestHelper ctx,BlockPreference preference,long seed){
         reset(ctx,seed);arena(ctx,6);
-        spawn(ctx,new Vec3(8.5,1,12.5),-90,NullArmy.Rank.SOLDIER,null);
+        spawn(ctx,new Vec3(8.5,1,12.5),-90,TroopFixture.SOLDIER,null);
         UUID[] actor={null};long[] phaseAt={-1},fetchedAt={-1};int[] phase={0};
         Item preferred=item(preference),fallback=preference==BlockPreference.COBBLESTONE?Items.END_STONE:Items.COBBLESTONE;
         BlockPos[] targets={new BlockPos(10,1,12),new BlockPos(10,1,13),new BlockPos(10,1,11)};
@@ -295,7 +298,7 @@ public class TeamBlockPreferenceGameTests {
                 ctx.assertTrue(LeaderArmy.blockPreference(p)==null&&Survival.blockSlot(p)==NullKits.BLOCK_SLOT,"unassigned bots retain original block selection");
                 army.members.put(key,squad);
                 ctx.assertTrue(LeaderArmy.blockPreference(p)==preference&&Survival.blockSlot(p)==7,"mixed hotbar must choose the army's material over the legacy home block");
-                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)==10,"material preference must not change the total planning budget");
+                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)==10,"material preference must not change the total planning budget");
                 HostFetch.forget(p.getUUID());phaseAt[0]=ctx.getTick();return;
             }
             var input=BotInput.of(p);input.release(p);
@@ -303,12 +306,12 @@ public class TeamBlockPreferenceGameTests {
             Survival.place(p,ctx.absolutePos(targets[phase[0]]));
             bag.tick(server.getTickCount());
             // Isolate the production inventory/placement input path from this held actor's brain.
-            BotInput.beforeTick(p);BotInput.afterTick(p);input.release(p);
+            InputTick.beforeTick(p);InputTick.afterTick(p);input.release(p);
             var state=ctx.getLevel().getBlockState(ctx.absolutePos(targets[phase[0]]));
             if(!state.isAir()){
                 Item expected=phase[0]<2?preferred:fallback;
                 ctx.assertTrue(state.getBlock().asItem()==expected,"native placement used the wrong material in phase "+phase[0]);
-                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)==9-phase[0],"each native placement must consume exactly one real block");
+                ctx.assertTrue(io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)==9-phase[0],"each native placement must consume exactly one real block");
                 if(phase[0]==0){
                     ctx.assertTrue(inv.getItem(7).is(preferred)&&inv.getItem(7).getCount()==1,"first placement must consume the preferred hotbar stack");
                     inv.setItem(20,inv.getItem(7).copy());inv.setItem(7,new ItemStack(Items.STICK));

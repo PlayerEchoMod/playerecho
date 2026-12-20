@@ -2,7 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
-import io.github.noncontextual.playerecho.army.LeaderDispatcher;
+import io.github.noncontextual.playerecho.army.SettingCommands;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.deploy.StrikeStore;
 import com.google.gson.JsonObject;
@@ -57,6 +57,6 @@ class GateHoverIntegrityTest {
         }
         old.addProperty("hoverHeight", "sky");
         assertEquals(StrikeSettings.HoverHeight.STANDARD, StrikeStore.read(root, me, ContentRegistry.NULL).hoverHeight);
-        assertTrue(LeaderDispatcher.GATE_KEYS.contains("hoverHeight") && LeaderDispatcher.GATE_KEYS.contains("density"));
+        assertTrue(SettingCommands.GATE_KEYS.contains("hoverHeight") && SettingCommands.GATE_KEYS.contains("density"));
     }
 }

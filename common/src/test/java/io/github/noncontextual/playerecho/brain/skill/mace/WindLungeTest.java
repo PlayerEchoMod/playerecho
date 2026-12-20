@@ -97,10 +97,7 @@ class WindLungeTest {
         public String id() { return id; }
         public Set<Purpose> purposes() { return Set.of(Purpose.ESCAPE); }
         public boolean ready(SkillContext c) { return ok; }
-        public double suitability(SkillContext c) { return 1; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 6); }
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
-        public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.SUCCESS; }
     }
 
@@ -129,6 +126,7 @@ class WindLungeTest {
                 s.mace.wind = -1;
                 s.inv.selected = s.mace.spear;
                 s.mace.attackCharge = 1;
+                s.self.pitch = 0;
                 s.target().id = 1;
                 s.target().visible = true;
                 h.override("lungeSwap.methodPref.sameTick", 0);
@@ -139,6 +137,8 @@ class WindLungeTest {
                     assertEquals(Status.RUNNING, skill.tick(run, ctx, it -> {}));
                 }
                 s.tick += 6;
+                s.self.onGround = false;
+                if (!wind) s.self.pitch = (float) LungeChase.throttle(s.target().dist, s.mace.lunge, LungeChase.JUMP_AIR - 6);
                 s.target().visible = condition != 1;
                 s.target().remembered = condition == 1;
                 if (condition == 2) s.target().id = 2;

@@ -15,21 +15,22 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * pecho_ui_1214 §8 阵营目录：预设（FactionTemplateLoader.builtins）在前、本人自建在后，46 筛全部 / 预设 / 自建，45 返回。
- * 管理模式 L 进编队列表（预设写个人覆盖，自建改结构），R 预设复制、自建编辑；47 L 复制预设、R 空白阵营，都先铁砧命名。
+ * pecho_ui_1214 §8 阵营目录：预设（FactionTemplateLoader.builtins，含数据包军队的领袖）在前、本人自建在后，46 筛全部 / 预设 / 自建 / 数据包，45 返回。
+ * 管理模式 L 进编队列表（预设写个人覆盖，自建改结构），R 预设复制、自建编辑，Shift + 右键套用（预设的维持在场数写进这支军队的自动化，ontology §9.5）；
+ * 预设格另列军队的能力、门技能、出兵方式、敌对（§3 军队）；47 L 复制预设、R 空白阵营，都先铁砧命名。
  * 选择模式（生成页「阵营预设」）L 回传模板 id、R 只读编队列表，可带一个 47 附加格（切回单个 Bot）。
  */
 public final class FactionPanel extends PanelList<FactionTemplate> {
-    private static final List<String> FILTERS = List.of("filter.all", "filter.preset", "filter.custom");
+    /** 0 全部、1 预设（jar 内置）、2 自建、3 数据包（protocols_1217 §6） */
+    private static final List<String> FILTERS = List.of("filter.all", "filter.preset", "filter.custom", "filter.pack");
 
-    private final BotPanel.Extra extra;
 
     private FactionPanel(int id, Inventory inv, ServerPlayer viewer, State state, PanelPick pick, Runnable back, BotPanel.Extra extra) {
         super(id, inv, viewer, state, pick, back);
         this.extra = extra;
     }
 
-    /** 主面板 31 */
+    /** 主面板 40 军队 */
     public static void open(ServerPlayer p) {
         open(p, () -> EntryPanel.open(p));
     }
@@ -49,30 +50,55 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     }
 
     @Override protected List<FactionTemplate> rows() {
-        int f = state.filter();
-        boolean presetsOnly = pick != null && pick.presetsOnly();
-        var presets = f == 2 ? List.<FactionTemplate>of() : FactionTemplateLoader.builtins().stream()
-                .sorted(Comparator.comparing(FactionTemplate::name).thenComparing(FactionTemplate::id)).toList();
-        var own = f == 1 || presetsOnly ? List.<FactionTemplate>of() : CustomFactions.list(viewer.getUUID()).stream()
-                .sorted(Comparator.comparing(FactionTemplate::name).thenComparing(FactionTemplate::id)).toList();
-        return java.util.stream.Stream.concat(presets.stream(), own.stream()).toList();
+        return rows(viewer.getUUID(), state.filter(), pick != null && pick.presetsOnly(), pick == null);
     }
+
+    static List<FactionTemplate> rows(java.util.UUID owner, int f, boolean presetsOnly) {
+        return rows(owner, f, presetsOnly, false);
+    }
+
+    /** 按军队排；f 同 FILTERS；armies = 也列没有 Bot 领袖的军队（主面板目录，选择模式不列） */
+    static List<FactionTemplate> rows(java.util.UUID owner, int f, boolean presetsOnly, boolean armies) {
+        var catalog = new java.util.ArrayList<>(FactionTemplateLoader.builtins());
+        if (armies) catalog.addAll(FactionTemplateLoader.leaderlessArmies());
+        var presets = f == 2 ? List.<FactionTemplate>of() : catalog.stream()
+                .filter(t -> f == 0 || (f == 3) == FactionTemplateLoader.pack(t))
+                .toList();
+        var own = f == 1 || f == 3 || presetsOnly ? List.<FactionTemplate>of() : CustomFactions.list(owner);
+        return java.util.stream.Stream.concat(presets.stream(), own.stream()).sorted(BY_ARMY).toList();
+    }
+
+    /** 同一支军队的挨着放，里面预设在前、自建在后；没有军队的排最后 */
+    static final Comparator<FactionTemplate> BY_ARMY = Comparator.comparing((FactionTemplate t) -> t.army() == null).thenComparing(FactionTemplateLoader::pack)
+            .thenComparing(t -> t.army() == null ? "" : t.army()).thenComparing(t -> FactionTemplateLoader.builtin(t.id()) == null && !FactionTemplateLoader.armyCard(t))
+            .thenComparing(FactionTemplate::name).thenComparing(FactionTemplate::id);
 
     @Override protected String ref(FactionTemplate t) { return t.id(); }
 
     private boolean custom(FactionTemplate t) {
-        return FactionTemplateLoader.builtin(t.id()) == null;
+        return FactionTemplateLoader.builtin(t.id()) == null && !FactionTemplateLoader.armyCard(t);
+    }
+
+    private String armyName(FactionTemplate t, String otherwise) {
+        return FactionTemplateCards.packName(viewer.getUUID(), io.github.noncontextual.playerecho.army.PackArmies.FACTIONS, t.army(), otherwise);
     }
 
     @Override protected PanelCell card(FactionTemplate t) {
         var shown = t.effective(viewer.getUUID());
         int main = 0, reserve = 0;
         for (var squad : shown.squads()) for (var row : squad.positions()) {
-            if (row.value().reserve()) reserve += row.count();
-            else main += row.count();
+            reserve += row.reserve();
+            main += row.field();
         }
-        return PanelCell.of(icon(viewer, t)).display().hideTooltipParts().name(t.name(), ChatFormatting.AQUA)
-                .about(PanelLore.tr(custom(t) ? "filter.custom" : "filter.preset")).about(Component.literal(t.id()))
+        var cell = PanelCell.of(icon(viewer, t));
+        if (!custom(t) && t.army() != null) {
+            cell.about(Component.literal("军队：" + armyName(t, io.github.noncontextual.playerecho.kits.FactionDefs.name(t.army()))));
+            for (String line : HomeCatalogs.armyLines(t.army())) cell.about(Component.literal(line));
+            if (pick == null && !FactionTemplateLoader.armyCard(t)) cell.shiftRight(PanelLore.tr("faction.apply"));
+        }
+        if (!custom(t)) BotFields.number(cell, t.id());
+        return cell.display().hideTooltipParts().name(armyName(t, t.name()), ChatFormatting.AQUA)
+                .about(PanelLore.tr(custom(t) ? "filter.custom" : "filter.preset"))
                 .kv(PanelLore.tr("faction.count"), Component.literal(Integer.toString(t.squads().size())), PanelCell.Tone.VALUE)
                 .kv(PanelLore.tr("position.main"), Component.literal(Integer.toString(main)), PanelCell.Tone.count(main))
                 .kv(PanelLore.tr("position.reserve"), Component.literal(Integer.toString(reserve)), PanelCell.Tone.count(reserve));
@@ -81,6 +107,7 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     /** 自选图标，否则首队首领头像，再否则白旗 */
     static ItemStack icon(ServerPlayer viewer, FactionTemplate t) {
         if (t.icon() != null) return new ItemStack(PanelCatalog.icon(t.icon(), Items.WHITE_BANNER));
+        if (t.squads().isEmpty()) return new ItemStack(Items.WHITE_BANNER);
         var commander = t.squads().getFirst().commander();
         return commander == null ? new ItemStack(Items.WHITE_BANNER) : FactionTemplateCards.botIcon(viewer, commander.value().bot());
     }
@@ -96,8 +123,14 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     }
 
     @Override protected boolean manage(FactionTemplate t, PanelClick.Click c) {
+        if (FactionTemplateLoader.armyCard(t)) return false;
+        if (c.shift() && c.right() && !custom(t) && t.army() != null) {
+            int n = io.github.noncontextual.playerecho.boss.HumanMaintain.apply(io.github.noncontextual.playerecho.army.LeaderArmy.of(t.army()), t);
+            LeaderNotify.actionBar(viewer, PanelLore.tr("faction.applied", n));
+            return false;
+        }
         if (c.shift() && !c.right()) {
-            var kind = custom(t) ? null : io.github.noncontextual.playerecho.boss.BossSummons.presetKinds().stream()
+            var kind = custom(t) ? null : io.github.noncontextual.playerecho.boss.SummonRequests.presetKinds().stream()
                     .filter(k -> k.id().equals(t.id())).findFirst().orElse(null);
             SummonActions.open(viewer, new SummonPanel.Target(t, kind), here());
             return true;
@@ -108,6 +141,7 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     }
 
     @Override protected void view(FactionTemplate t, Runnable back) {
+        if (FactionTemplateLoader.armyCard(t)) return;
         FactionEditor.view(viewer, t.id(), back);
     }
 
@@ -123,8 +157,6 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     @Override protected List<Component> filters() {
         return FILTERS.stream().map(k -> (Component) PanelLore.tr(k)).toList();
     }
-
-    @Override protected Corner corner() { return Corner.BACK; }
 
     @Override protected Component backTo() {
         return PanelLore.tr(pick == null ? "home.faction.name" : "nav.back");
@@ -159,30 +191,6 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
             if (source == null) here.run();
             else copy(source, here);
         }), here, null);
-        return true;
-    }
-
-    // ---------------- 选择模式的 47 ----------------
-
-    private boolean extraShown() {
-        return pick != null && extra != null;
-    }
-
-    @Override protected void draw() {
-        super.draw();
-        if (!extraShown()) return;
-        var cell = PanelCell.of(extra.icon()).name(extra.name(), ChatFormatting.AQUA);
-        if (extra.about() != null) cell.about(extra.about());
-        inv.setItem(CREATE, cell.left(extra.name()).build());
-    }
-
-    @Override protected PanelClick.Kind kindAt(int slot) {
-        return slot == CREATE && extraShown() ? PanelClick.Kind.ACTION : super.kindAt(slot);
-    }
-
-    @Override protected boolean onClick(int slot, PanelClick.Click c) {
-        if (slot != CREATE || !extraShown()) return super.onClick(slot, c);
-        extra.run().run();
         return true;
     }
 }

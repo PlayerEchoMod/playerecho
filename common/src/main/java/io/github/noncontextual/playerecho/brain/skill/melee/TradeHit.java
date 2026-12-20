@@ -84,13 +84,7 @@ public final class TradeHit extends TechniqueSkill {
             hold(r, weapon, out);
             return Status.RUNNING;
         }
-        r.plannedAttack = c.snap.tick;
-        trackTarget(r, c, out);
-        if (s.usingItem) {
-            hold(r, weapon, out);
-            release(r, out);
-            return Status.RUNNING;
-        }
+        if (!readyToStrike(r, c, weapon, out)) return Status.RUNNING;
         if (!hit(r, c, weapon, out, io.github.noncontextual.playerecho.brain.core.Button.CLICK, AttackAtom.Basis.SEEN, 1)) {
             hold(r, weapon, out);
             return Status.RUNNING;

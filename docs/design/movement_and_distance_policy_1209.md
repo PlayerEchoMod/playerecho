@@ -15,7 +15,7 @@
 - `CombatRole`：各角色 / 意图的标准距离带。
 - `DisengageMode`：战斗拉开的移动方式家族，带 `clearsCrowd()`（一次就能甩开同速围攻）与 `consumesItem()` 两个属性。
 - `Layer`（阶段 2）：MICRO（贴身节拍）/ APPROACH（接近）/ DISENGAGE（拉开）/ TRAVEL（非交战赶路）。
-- `MoveMethod`（阶段 2）：全量移动方式登记表，每项带 `layer()`、`role()`（服务的距离带）、`clearsCrowd()`、`consumesItem()`；DISENGAGE 层另带 `disengageMode()`，属性逐项取自对应 `DisengageMode`，不另写一份。
+- `MoveMethod`（阶段 2，已删：没有运行时读取方）：全量移动方式登记表，每项带 `layer()`、`role()`（服务的距离带）、`clearsCrowd()`、`consumesItem()`；DISENGAGE 层另带 `disengageMode()`，属性逐项取自对应 `DisengageMode`，不另写一份。
 - 距离辅助函数（阶段 2）：`bowComfort(meleeWithin, waitDistance)`、`bowKiteHop(...)`、`CLOSING_MIN` = 0.05。没有 `keepRangeDefault()` / `gaitWalkWithinDefault()`，原因见 §2.4。
 
 ### 2.1 距离带映射表
@@ -48,7 +48,7 @@
 
 ### 2.3 四层全量移动方式登记表（阶段 2）
 
-登记表只是名册与元数据：`MoveMethod` 目前没有运行时读取方，各技能照旧自己决定做不做，登记表的作用是让「有哪些移动方式、属于哪层、服务哪条距离带」只有一个去处，新增做法先在这里登记。`MovementPolicyTest` 逐层核对本表。
+代码里的 `MoveMethod` 登记表已删（没有运行时读取方），下表保留作名册：各技能照旧自己决定做不做，登记表的作用是让「有哪些移动方式、属于哪层、服务哪条距离带」只有一个去处，新增做法先在这里登记。`MovementPolicyTest` 逐层核对本表。
 
 | Layer | MoveMethod | role | clearsCrowd | consumesItem | 现有实现 |
 |---|---|---|---|---|---|
@@ -82,7 +82,7 @@ role 的取法：MICRO 与 APPROACH 层的做法各自服务一个角色的距�
 | `BowShot.drawMove` 舒适距离 | `meleeWithin + habit(keepRange.waitDistance, 3)` | `bowComfort(meleeWithin, habit(keepRange.waitDistance, 3))` | 逐值一致；BowShot 的 habit 缺省仍是 3（见下） |
 | `BowShot.drawMove` 逼近门 | `closing > .05` | `closing > CLOSING_MIN` | 逐值一致 |
 | `BowShot` 拉弓 JUMP | `inWater` | `bowKiteHop(...) && (inWater \|\| 本 tick 后撤)` | 行为扩展，见 §4.2 |
-| `CritTiming.shieldJumpStep` | – | 注释指向 `MoveMethod.SHIELD_JUMP_CRIT` | 无行为变化 |
+| `CritTiming.shieldJumpStep` | – | 登记为 SHIELD_JUMP_CRIT | 无行为变化 |
 
 未收口，原因如下：
 
@@ -139,7 +139,7 @@ role 的取法：MICRO 与 APPROACH 层的做法各自服务一个角色的距�
 2. 起跳：盾举够 `SHIELD_UP = 5` tick（原版盾举起 0.25 s 后才开始挡）且离出手不超过起跳提前量时，举着盾起跳；提前量与值不值得跳仍由 `Footwork.lead / pays` 算。
 3. 空中松盾与出手：松盾时刻 = 起跳 + APEX + N(0, 本兵 crit.shieldJump.sd)，截到 [3, 10] tick；松右键后至少隔 1 tick 才出左键（原版在用物品的 tick 丢弃左键），下落段出手吃暴击。
 
-归位结论：它属于 MICRO 层、服务 MELEE 带，登记为 `MoveMethod.SHIELD_JUMP_CRIT`。它与普通跳劈共用 Footwork 的起跳判据，区别只在起跳前与上升段多了一个「举盾」手部通道，所以不另开移动层，也不进 APPROACH：它的位移量就是普通走近加一跳，不负责跨越距离带。举盾也是用物品，原版移动输入同样 ×0.2（§4.2）。现有实现在 `closeIn` 压近时就已经举着盾，起跳前又要求盾已举够 5 tick，所以起跳时的水平速度只有举盾步行的量级（约 0.04 格 / tick）：这一跳换的是暴击与上升段挡伤，不负责前冲。若实机发现压近太慢被风筝，可改为「触及外不举盾疾跑压近、进触及前 SHIELD_UP tick 再举」，这是行为调整，本轮不做。
+归位结论：它属于 MICRO 层、服务 MELEE 带，登记为 SHIELD_JUMP_CRIT（§ 上表）。它与普通跳劈共用 Footwork 的起跳判据，区别只在起跳前与上升段多了一个「举盾」手部通道，所以不另开移动层，也不进 APPROACH：它的位移量就是普通走近加一跳，不负责跨越距离带。举盾也是用物品，原版移动输入同样 ×0.2（§4.2）。现有实现在 `closeIn` 压近时就已经举着盾，起跳前又要求盾已举够 5 tick，所以起跳时的水平速度只有举盾步行的量级（约 0.04 格 / tick）：这一跳换的是暴击与上升段挡伤，不负责前冲。若实机发现压近太慢被风筝，可改为「触及外不举盾疾跑压近、进触及前 SHIELD_UP tick 再举」，这是行为调整，本轮不做。
 
 ### 4.2 弓 / 弩持械减速与风筝跳
 

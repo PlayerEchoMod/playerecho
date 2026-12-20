@@ -6,6 +6,7 @@
 
 - [../README.md](../README.md)：模组是什么、快速上手、已实现功能、已知问题、许可与权利声明。
 - [../CONTRIBUTING.md](../CONTRIBUTING.md)：构建、测试、提交规则。
+- [DOC_STYLE.md](DOC_STYLE.md)：文档、更新日志、面板文字的写法（学 v2fly，不写空话）。
 
 ## 2. Commands
 
@@ -14,7 +15,7 @@
 ## 3. Panels & army
 
 - [design/panel_rules.md](design/panel_rules.md)：箱子面板通用守则（格子类别、点法、确认格、导航）。
-- [design/offhand_token_1213.md](design/offhand_token_1213.md)：信物放副手时怎么开面板、下令。
+- [design/offhand_token_1213.md](design/offhand_token_1213.md)：信物放副手时怎么下令（右键开面板只认主手）。
 - [design/token_banner_1213.md](design/token_banner_1213.md)：信物盾牌图案自定义。
 - [design/leaderless_roam_1210.md](design/leaderless_roam_1210.md)：首领不在时，跟随首领的编队在首领最后出现处附近自由活动。
 - [design/staggered_spawn.md](design/staggered_spawn.md)：分批生成，避免出兵瞬间卡顿。

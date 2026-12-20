@@ -1,11 +1,12 @@
 package io.github.noncontextual.playerecho.army;
 
+import io.github.noncontextual.playerecho.kits.Ref;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
 import io.github.noncontextual.playerecho.kits.KitIds;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIcons;
 import io.github.noncontextual.playerecho.unit.UnitOrders.Order;
 import io.github.noncontextual.playerecho.unit.UnitOrders.State;
 import io.github.noncontextual.playerecho.unit.UnitOrders.Route;
@@ -23,36 +24,35 @@ import java.util.UUID;
  */
 public final class Squad {
     public static final int BOSS_SQUAD = 27;
-    /** 第 1–27 队；SPECIAL 沿用旧的编号 0（存档里旧的未编队），兵种池接在第 27 队后面：编号 = POOL_BASE + 兵种在阵营 roster 里的下标 */
+    /** 第 1–27 队；SPECIAL 沿用旧的编号 0（存档里旧的未编队），兵种池接在第 27 队后面：编号 = POOL_BASE + 兵种 Bot 在 squad_slots.json pools.&lt;军队&gt; 里的下标 */
     public static final int NUMBERED = StrikeSettings.FILL_SCOPE_MAX, SPECIAL = 0, POOL_BASE = 28, POOL_SOLDIER = 28, POOL_GENERAL = 29, POOL_COMMANDER = 30, POOL_WRAITH = 31;
 
     /**
      * 未编队的一个池：编号、收哪个兵种（null = 单个人物）、命令里的写法（第一个是回执与 token 用的）、显示名、编队箱子里的堆叠数（leader_commands §2.3）。
      * 池只在这张表里登记：加池加一行，编号接着排（不能重用，存档按编号存）
      */
-    public record Pool(int no, UnitRank rank, List<String> aliases, String name, int stack) {}
+    public record Pool(int no, String family, List<String> aliases, String name, int stack) {}
 
-    // Persisted slots. Append new IDs without reordering or reclaiming retired slots.
+    /** 一支军队的兵种池收哪几个兵种 Bot 家族（XXX，如 troop:null_soldier），下标 = 池号 − POOL_BASE；至多 MAX_POOLS 个 */
+    public static final int MAX_POOLS = 8;
+
+    /**
+     * 存档里的人物 / 外援单人队编号（fakesoldiers/squad_slots.json）：编号 → 「person:人物 id」或「aux:账号」，只许追加、不重排、不回收。
+     * 77 起（DATA_BASE）的外援号由 kits/index.json 的 auxiliarySquad 给出
+     */
     private static final int PERSON_BASE = 36;
-    private static final List<String> PERSON_IDS = List.of("slicee", "underscore", "Deputy_Ace", "SargeLAW", "SargeRaxby",
-            "the_Oroboros", "TheG0DofWar", "FerreMC", "Mugm_", "4Blaze", "EmberRat", "TorrinTheTitan");
     public static final int AUXILIARIES = 48;
     private static final int AUXILIARY_BASE = AUXILIARIES + 1;
-    private static final List<String> AUXILIARY_ACCOUNTS = List.of("Boosfer", "eggchan", "FlameFrags", "Fymada", "Horace_Altman",
-            "Jaden_MAN", "JamatoP", "JumperWho", "Leow0ok", "LettuceK", "Lomedy", "ManePear", "Mapicc", "Marlowww",
-            "MinuteTech", "Morr0w", "OrionCat", "ParrotX2", "PearitX2", "PrinceZam", "Purpled", "TheobaldTheBird", "Wemmbu");
-    /**
-     * 36–47、49–71 放满后的新槽，从 72 起按存档顺序追加、不重排（作者 11-20）：「person:id」= 人物单人队，「aux:账号」= 外援单人队。
-     * Purpled、OrionCat、Morr0w 改归 LAW 人物；SpokeIsHere 的 Law 决战时期 kit 不在任何名单上，成了外援
-     */
-    private static final int LATE_BASE = AUXILIARY_BASE + AUXILIARY_ACCOUNTS.size();
-    private static final String LATE_PERSON = "person:", LATE_AUX = "aux:";
-    private static final List<String> LATE_SLOTS = List.of("person:Purpled", "person:OrionCat", "person:Morr0w", "aux:SpokeIsHere", "person:ShoeBilly_");
-    private static final int DATA_BASE = LATE_BASE + LATE_SLOTS.size();
+    private static final String SLOT_PERSON = "person:", SLOT_AUX = "aux:";
+    private static final java.util.SortedMap<Integer, String> SLOT_TABLE = readNumbers();
+    private static final int DATA_BASE = SLOT_TABLE.lastKey() + 1;
     public static final int COUNT = 159;
     private static final String[] DATA_ACCOUNTS = dataAccounts();
     static {
-        if (PERSON_BASE + PERSON_IDS.size() > AUXILIARIES || POOL_BASE + NullArmy.Rank.MAX > PERSON_BASE || LATE_BASE != 72) throw new IllegalStateException("Overlapping squad slots");
+        for (var e : SLOT_TABLE.entrySet())
+            if (e.getKey() < PERSON_BASE || e.getKey() == AUXILIARIES || e.getKey() < AUXILIARIES && !e.getValue().startsWith(SLOT_PERSON))
+                throw new IllegalStateException("Overlapping squad slots: " + e);
+        if (POOL_BASE + MAX_POOLS > PERSON_BASE) throw new IllegalStateException("Overlapping squad slots");
         for (int i = 0; i < DATA_ACCOUNTS.length; i++)
             if (DATA_ACCOUNTS[i] != null && accountSlot(DATA_ACCOUNTS[i]) != DATA_BASE + i) throw new IllegalStateException("Duplicate auxiliary account: " + DATA_ACCOUNTS[i]);
     }
@@ -64,39 +64,102 @@ public final class Squad {
             int i = no - DATA_BASE;
             if (!family.startsWith(KitIds.PERSON) || i < 0 || i >= accounts.length || accounts[i] != null)
                 throw new IllegalStateException("Invalid auxiliary squad " + no + " for " + family);
-            accounts[i] = Kits.personName(family);
+            accounts[i] = KitIcons.personName(family);
         });
         return accounts;
     }
 
-    /** 槽 n 是 72 起的哪一项（带前缀）；不是为 null */
-    private static String late(int n) {
-        return n >= LATE_BASE && n < DATA_BASE ? LATE_SLOTS.get(n - LATE_BASE) : null;
+    private static com.google.gson.JsonObject slotsFile() {
+        try (var in = Squad.class.getResourceAsStream("/fakesoldiers/squad_slots.json")) {
+            if (in == null) throw new IllegalStateException("Missing squad_slots.json");
+            return com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("Cannot read squad_slots.json", ex);
+        }
     }
 
-    private static int lateSlot(String prefix, String name) {
-        for (int i = 0; i < LATE_SLOTS.size(); i++)
-            if (LATE_SLOTS.get(i).startsWith(prefix) && LATE_SLOTS.get(i).substring(prefix.length()).equalsIgnoreCase(name)) return LATE_BASE + i;
+    private static java.util.SortedMap<Integer, String> readNumbers() {
+        var out = new java.util.TreeMap<Integer, String>();
+        for (var e : slotsFile().getAsJsonObject("slots").entrySet()) out.put(Integer.parseInt(e.getKey()), e.getValue().getAsString());
+        return java.util.Collections.unmodifiableSortedMap(out);
+    }
+
+    private static final java.util.Map<String, List<String>> FAMILIES = readFamilies();
+
+    private static java.util.Map<String, List<String>> readFamilies() {
+        var out = new java.util.LinkedHashMap<String, List<String>>();
+        for (var e : slotsFile().getAsJsonObject("pools").entrySet()) {
+            List<String> families = e.getValue().getAsJsonArray().asList().stream().map(com.google.gson.JsonElement::getAsString).toList();
+            if (families.size() > MAX_POOLS) throw new IllegalStateException("Too many pools for " + e.getKey());
+            out.put(e.getKey(), families);
+        }
+        return java.util.Collections.unmodifiableMap(out);
+    }
+
+    /** 军队的兵种池家族表；表里没有的军队 id（自建、个人军、测试）用 NULL 的 */
+    public static List<String> families(String faction) {
+        var own = FAMILIES.get(io.github.noncontextual.playerecho.brain.data.ContentRegistry.configurationKey(faction));
+        return own != null ? own : FAMILIES.get(LeaderArmy.ROOT_KEYED);
+    }
+
+    /** Bot 引用的家族（preset:troop:null_soldier.spoke → troop:null_soldier）；自建 Bot 原样 */
+    public static String family(String botRef) {
+        return KitIds.botFamily(botRef);
+    }
+
+    /** 兵种 Bot 的未编队池：家族在哪支军队的池表里就用那一格（先查 faction 自己的）；都不在为 SPECIAL */
+    public static int troopPool(String faction, String botRef) {
+        String family = family(botRef);
+        int i = families(faction).indexOf(family);
+        if (i >= 0) return POOL_BASE + i;
+        for (var table : FAMILIES.values()) if ((i = table.indexOf(family)) >= 0) return POOL_BASE + i;
+        return SPECIAL;
+    }
+
+    /** 家族的显示名：内置 Bot 里第一位这个家族的名字；没有为家族键 */
+    public static String familyLabel(String family) {
+        for (var e : PresetCatalog.bots().entrySet()) if (family.equals(family(e.getKey()))) return e.getValue().name();
+        return family;
+    }
+
+    /** 家族的代表 Bot（内置里第一位这个家族的）；没有为 null */
+    public static String familyBot(String family) {
+        for (var e : PresetCatalog.bots().entrySet()) if (family.equals(family(e.getKey()))) return e.getKey();
+        return null;
+    }
+
+    /** 编号表里 prefix 那一类、名字为 name（不分大小写）的号；没有为 -1 */
+    private static int slot(String prefix, String name) {
+        for (var e : SLOT_TABLE.entrySet())
+            if (e.getValue().startsWith(prefix) && e.getValue().substring(prefix.length()).equalsIgnoreCase(name)) return e.getKey();
         return -1;
     }
 
+    /** 编号 n 在编号表里是 prefix 那一类时的名字；否则 null */
+    private static String slotName(int n, String prefix) {
+        String v = SLOT_TABLE.get(n);
+        return v != null && v.startsWith(prefix) ? v.substring(prefix.length()) : null;
+    }
+
     public static int personPool(String id) {
-        int i = id == null ? -1 : PERSON_IDS.indexOf(id);
-        if (i >= 0) return PERSON_BASE + i;
-        int late = id == null ? -1 : lateSlot(LATE_PERSON, id);
-        return late < 0 ? SPECIAL : late;
+        int n = id == null ? -1 : slot(SLOT_PERSON, id);
+        return n < 0 ? SPECIAL : n;
     }
 
     public static SquadPersons.Person poolPerson(int n) {
-        if (n >= PERSON_BASE && n < PERSON_BASE + PERSON_IDS.size()) return SquadPersons.byId(PERSON_IDS.get(n - PERSON_BASE));
-        String late = late(n);
-        return late != null && late.startsWith(LATE_PERSON) ? SquadPersons.byId(late.substring(LATE_PERSON.length())) : null;
+        String id = slotName(n, SLOT_PERSON);
+        return id == null ? null : SquadPersons.byId(id);
     }
 
-    static int homePool(String name, UnitRank rank) {
-        var seat = NullArmy.placement(name);
+    /** 兵种以外、没有账号的 Bot（自建 Bot、领袖）回的池：rc.4 按指挥官兵种归池，编号不变 */
+    public static final int OTHER_POOL = POOL_COMMANDER;
+
+    static int homePool(String name, String faction, String bot) {
+        var seat = StagedBots.placement(name);
         if (seat != null && seat.account() != null) return accountPool(seat);
-        return rank == null ? SPECIAL : pool(rank);
+        if (bot == null) return SPECIAL;
+        int pool = seat != null && seat.troop() ? troopPool(faction, bot) : SPECIAL;
+        return pool == SPECIAL ? OTHER_POOL : pool;
     }
 
     public static int accountPool(io.github.noncontextual.playerecho.unit.Placement seat) {
@@ -113,10 +176,8 @@ public final class Squad {
 
     public static int accountSlot(String name) {
         if (name == null) return -1;
-        for (int i = 0; i < AUXILIARY_ACCOUNTS.size(); i++)
-            if (AUXILIARY_ACCOUNTS.get(i).equalsIgnoreCase(name)) return AUXILIARY_BASE + i;
-        int late = lateSlot(LATE_AUX, name);
-        if (late >= 0) return late;
+        int fixed = slot(SLOT_AUX, name);
+        if (fixed >= 0) return fixed;
         for (int i = 0; i < DATA_ACCOUNTS.length; i++)
             if (name.equalsIgnoreCase(DATA_ACCOUNTS[i])) return DATA_BASE + i;
         return -1;
@@ -128,10 +189,7 @@ public final class Squad {
 
     /** 外援队 n 的账号；n 不是外援槽或是退役的槽为 null */
     public static String auxiliaryAccount(int n) {
-        String late = late(n);
-        String name = late != null && late.startsWith(LATE_AUX) ? late.substring(LATE_AUX.length())
-                : n >= AUXILIARY_BASE && n < LATE_BASE ? AUXILIARY_ACCOUNTS.get(n - AUXILIARY_BASE)
-                : n >= DATA_BASE && n < COUNT ? DATA_ACCOUNTS[n - DATA_BASE] : null;
+        String name = n >= DATA_BASE && n < COUNT ? DATA_ACCOUNTS[n - DATA_BASE] : slotName(n, SLOT_AUX);
         return name == null || Auxiliaries.retired(name) ? null : name;
     }
 
@@ -148,27 +206,28 @@ public final class Squad {
         faction = io.github.noncontextual.playerecho.brain.data.ContentRegistry.configurationKey(faction);
         List<Pool> table = POOL_TABLES.get(faction);
         if (table == null) {
-            UnitRank[] roster = NullArmy.Rank.roster(faction);
-            boolean own = roster != NullArmy.Rank.roster(LeaderArmy.ROOT_KEYED);
+            List<String> roster = families(faction);
+            boolean own = roster != families(LeaderArmy.ROOT_KEYED);
             java.util.Set<String> taken = new java.util.HashSet<>();
             if (own) for (Pool p : pools(LeaderArmy.ROOT_KEYED)) taken.addAll(p.aliases());
             List<Pool> out = new ArrayList<>();
-            for (UnitRank r : roster) {
-                String initial = r.key.substring(0, 1);
-                boolean unique = !initial.equals("p") && java.util.Arrays.stream(roster).filter(o -> o.key.startsWith(initial)).count() == 1;
+            String prefix = KitIds.TROOP + (own ? faction : LeaderArmy.ROOT_KEYED) + "_";
+            for (int i = 0; i < roster.size(); i++) {
+                String family = roster.get(i);
+                String key = family.startsWith(prefix) ? family.substring(prefix.length()) : family.substring(family.indexOf(':') + 1);
+                String initial = key.substring(0, 1);
+                boolean unique = !initial.equals("p") && roster.stream().filter(o -> o.startsWith(prefix + initial)).count() == 1;
                 List<String> aliases = new ArrayList<>();
-                // NULL 的写法与改前相同：首字母、显示名，Wraith 另有 0wraith（士兵 / 将军 / 指挥官改前没有 0soldier 这类写法，不加）。
-                // 别的阵营：首字母（能用的话）、整个键、显示名；带空白的显示名不能当写法（命令按空白分词）
-                String byLabel = r.label.chars().anyMatch(Character::isWhitespace) ? null : "0" + r.label;
-                boolean shortAlias = unique || r == NullArmy.Rank.WRAITH;
-                String[] candidates = own ? new String[]{unique ? "0" + initial : null, "0" + r.key, byLabel}
-                        : new String[]{shortAlias ? "0" + initial : "0" + r.key, byLabel, r.label.equalsIgnoreCase(r.key) ? "0" + r.key : null};
+                // NULL：首字母（唯一时；wraith 一族里第一位也给）、整个键；别的军队：首字母（能用的话）或整个键
+                boolean shortAlias = unique || !own && i == roster.indexOf(prefix + io.github.noncontextual.playerecho.world.SettingKey.WRAITH.command);
+                String[] candidates = own ? new String[]{unique ? "0" + initial : null, "0" + key}
+                        : new String[]{shortAlias ? "0" + initial : "0" + key, key.equals(io.github.noncontextual.playerecho.world.SettingKey.WRAITH.command) ? "0" + key : null};
                 for (String a : candidates) if (a != null && !aliases.contains(a) && !taken.contains(a)) aliases.add(a);
-                if (aliases.isEmpty()) aliases.add(String.valueOf(pool(r)));
-                out.add(new Pool(pool(r), r, List.copyOf(aliases), "未编队：" + r.label, out.size() + 1));
+                if (aliases.isEmpty()) aliases.add(String.valueOf(POOL_BASE + i));
+                out.add(new Pool(POOL_BASE + i, family, List.copyOf(aliases), "未编队：" + familyLabel(family), out.size() + 1));
             }
-            List<String> personIds = new ArrayList<>(PERSON_IDS);
-            for (String s : LATE_SLOTS) if (s.startsWith(LATE_PERSON)) personIds.add(s.substring(LATE_PERSON.length()));
+            List<String> personIds = new ArrayList<>();
+            for (String s : SLOT_TABLE.values()) if (s.startsWith(SLOT_PERSON)) personIds.add(s.substring(SLOT_PERSON.length()));
             for (String id : personIds) {
                 var p = SquadPersons.byId(id);
                 if (p != null && p.faction().equals(faction))
@@ -183,7 +242,7 @@ public final class Squad {
         return table;
     }
 
-    /** NULL 军的池表（手上没有军队的入口与测试用；有军队的地方用 pools(阵营)）。写法与改前相同：0s / 0士兵、0g / 0将军、0c / 0指挥官、0w / 0Wraith / 0wraith；人物用 0 + id */
+    /** NULL 军的池表（手上没有军队的入口与测试用；有军队的地方用 pools(阵营)）。写法：0s、0g、0c、0w / 0wraith、0wraith_spear……；人物用 0 + id */
     public static final List<Pool> POOL_LIST = pools(LeaderArmy.ROOT_KEYED);
 
     /** 这个阵营实际有的编队：第 1–27 号，加它自己的兵种池与人物队（它没有的池号是永远没有成员的空编队，选编队、存范围时不带上） */
@@ -209,16 +268,14 @@ public final class Squad {
         return null;
     }
 
-    /** 兵种的池 */
+    /** 池 no 收的兵种 Bot 是 Wraith（起名规则标着 wraith，NameRules.wraith）：这一池的兵用账号名，不走通用兵的名单 */
     public static boolean wraithPool(String faction, int no) {
         int index = no - POOL_BASE;
-        if (index < 0 || index >= NullArmy.Rank.MAX) return false;
-        var ranks = NullArmy.Rank.roster(faction);
-        return index < ranks.length && ranks[index].wraith();
-    }
-
-    public static int pool(UnitRank r) {
-        return POOL_BASE + r.ordinal();
+        var roster = families(faction);
+        if (index < 0 || index >= roster.size()) return false;
+        String bot = familyBot(roster.get(index));
+        var def = bot == null ? null : PresetCatalog.bots().get(bot);
+        return def != null && NameRules.wraith(Ref.id(def.namingRef()));
     }
 
     /**
@@ -226,8 +283,8 @@ public final class Squad {
      * 手上没有军队的代码（Squad.token(n) 不带阵营的那些调用）按 NULL 的表写出来的写法，这样读回来还是同一个编号
      */
     public static int poolOf(String faction, String token) {
-        for (Pool p : pools(faction)) if (p.aliases().contains(token) || p.rank() == null && p.aliases().getFirst().equalsIgnoreCase(token)) return p.no();
-        if (NullArmy.Rank.roster(faction) == NullArmy.Rank.roster(LeaderArmy.ROOT_KEYED)) return -1;
+        for (Pool p : pools(faction)) if (p.aliases().contains(token) || p.family() == null && p.aliases().getFirst().equalsIgnoreCase(token)) return p.no();
+        if (families(faction) == families(LeaderArmy.ROOT_KEYED)) return -1;
         int n = poolOf(LeaderArmy.ROOT_KEYED, token);
         if (n < 0) try {
             n = Integer.parseInt(token);
@@ -286,7 +343,8 @@ public final class Squad {
         String pn = pl != null && o.get("playerName") instanceof com.google.gson.JsonPrimitive n && n.isString() ? n.getAsString() : null;
         return new Order(o.get("type").getAsString(), UnitOrders.Pt.of(o.get("dest"), "leaderOrders.squads.order.dest"), spec.takesRoute() ? r : null,
                 o.has("anchor") && o.get("anchor").isJsonPrimitive() ? o.get("anchor").getAsLong() : 0,
-                leader && pl == null && sq >= 1 && sq <= NUMBERED ? sq : 0, pl, pn);
+                leader && pl == null && sq >= 1 && sq <= NUMBERED ? sq : 0, pl, pn,
+                o.has("radius") && o.get("radius").isJsonPrimitive() ? Math.clamp(o.get("radius").getAsInt(), 0, OrderCommands.MAX_RADIUS) : 0);
     }
 
     public final int no;

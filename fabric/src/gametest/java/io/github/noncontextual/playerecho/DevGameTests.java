@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.ui.DevFixtures;
@@ -19,6 +21,7 @@ import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.TeamFriendlyFire;
 import io.github.noncontextual.playerecho.army.Tokens;
@@ -74,7 +77,7 @@ public class DevGameTests {
                 if(stage[0]==0) {
                     ctx.assertTrue(WorldState.configurationScope().equals("存档隔离"),"GameTest runs pin isolated (-Dplayerecho.configScopeDefault=isolated); the production default (shared, owner 11-18) is ConfigurationScopeTest");
                     ctx.assertTrue(GtFixtures.troop(p.level(),p.position().add(3,0,0),0,
-                            NullArmy.Rank.SOLDIER,p.getUUID(), false),"spawn a real unit before switching settings");
+                            TroopFixture.SOLDIER,p.getUUID(), false),"spawn a real unit before switching settings");
                     stage[0]=1;return false;
                 }
                 var u=NullArmy.units().values().stream().filter(unit->p.getUUID().equals(unit.owner)).findFirst().orElse(null);
@@ -174,6 +177,7 @@ public class DevGameTests {
                                 () -> String.valueOf(obj.apply("devSettings").has("abilities") && obj.apply("devSettings").getAsJsonArray("abilities").contains(new com.google.gson.JsonPrimitive("totemRecall"))), true),
                         new Sw(StrikePanel.Control.JOIN_NOTICE, () -> JoinNotice.enabled, () -> val.apply(obj.apply("devSettings"), "joinNotice"), true),
                         new Sw(StrikePanel.Control.QUIET_JOIN, () -> BotJoinLines.enabled, () -> val.apply(obj.apply("devSettings"), "quietBotJoin"), true),
+                        new Sw(StrikePanel.Control.QUIET_DEATH, () -> BotJoinLines.deathQuiet, () -> val.apply(obj.apply("devSettings"), "quietBotDeath"), true),
                         new Sw(StrikePanel.Control.REPERTOIRE, () -> io.github.noncontextual.playerecho.brain.assign.Repertoire.stored().id(), () -> val.apply(obj.apply(UxSettings.KEY), "repertoire"), false));
                 StrikePanel.openDev(p);
                 StrikePanel.Control[] l = PanelFixtures.layout(StrikePanel.View.DEV);
@@ -299,7 +303,7 @@ public class DevGameTests {
                 if (t0[0] < 0) {
                     t0[0] = ctx.getTick();
                     p.getInventory().clearContent();
-                    ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", Kits.LEADER) == null, "claim NULL and equip the test leader");
+                    ctx.assertTrue(GtFixtures.claim(p, "null", "spoke", "person:SpokeIsHere.null_leader") == null, "claim NULL and equip the test leader");
                     ItemStack totem = p.getOffhandItem().copy();
                     ctx.assertTrue(ArmyFixtures.isValid(totem), "explicit claim supplies the NULL token");
                     p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
@@ -324,8 +328,8 @@ public class DevGameTests {
     private static void cleanup(GameTestHelper ctx, MinecraftServer server, ServerPlayer p, String name, boolean op) {
         p.closeContainer();
         if (op) server.getPlayerList().deop(new NameAndId(p.getGameProfile()));
-        NullArmy.dismissWhere(server, q -> q.level() == ctx.getLevel());
-        NullArmy.dismissFighters(server);
+        Dismissal.dismissWhere(server, q -> q.level() == ctx.getLevel());
+        Dismissal.dismissFighters(server);
         for (String t : DevFixtures.teams(server)) if (t.startsWith("pe_")) server.getScoreboard().removePlayerTeam(server.getScoreboard().getPlayerTeam(t));
         p.getInventory().clearContent();
         CritFixGameTests.kill(ctx, name);
@@ -368,7 +372,7 @@ public class DevGameTests {
         };
         ctx.runAtTickTime(1, () -> guarded.accept(() -> InputSession.debug = true));
         ctx.runAtTickTime(3, () -> guarded.accept(() -> {
-            ctx.assertTrue(io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.debug != null && io.github.noncontextual.playerecho.brain.Brain.fetchLog != null,
+            ctx.assertTrue(io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.debug != null && io.github.noncontextual.playerecho.brain.BrainFetch.fetchLog != null,
                     "debug turned on after start: the brain debug log hooks are wired");
             InputSession.stats = true;
             io.github.noncontextual.playerecho.brain.BrainSystem.lod = !lod0;
@@ -388,7 +392,7 @@ public class DevGameTests {
             InputSession.debug = false;
         }));
         ctx.runAtTickTime(5, () -> guarded.accept(() -> {
-            ctx.assertTrue(io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.debug == null && io.github.noncontextual.playerecho.brain.Brain.fetchLog == null,
+            ctx.assertTrue(io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.debug == null && io.github.noncontextual.playerecho.brain.BrainFetch.fetchLog == null,
                     "debug turned off: the hooks are unwired");
             restore.run();
             ctx.succeed();
@@ -573,10 +577,10 @@ public class DevGameTests {
                     for (ServerPlayer q : in) tiers.append(' ').append(SoldierGameTests.habits(q).num("tier.aim", -1)).append('/').append(SoldierGameTests.habits(q).num("tier.reaction", -1));
                     SoldierGameTests.log("AC-DEV-3: 3 elite soldiers in %s, tier.aim/reaction%s; command %s", team[0], tiers, command[0]);
                     ctx.assertTrue(io.github.noncontextual.playerecho.brain.data.Difficulty.current() == diff0, "AC-DEV-3: global difficulty changed after the join");
-                    ctx.assertTrue(in.size() == 3 && in.stream().allMatch(q -> GtFixtures.defaultTroop(NullArmy.unitOf(q), NullArmy.Rank.SOLDIER))
+                    ctx.assertTrue(in.size() == 3 && in.stream().allMatch(q -> GtFixtures.defaultTroop(NullArmy.unitOf(q), TroopFixture.SOLDIER))
                             && command[0].contains("player default"), "the command names the same default Bot as the panel");
                     var kits = Kits.list(server, p.getUUID());
-                    for (int i = 0; i < kits.size(); i++) if ("law:lawman".equals(kits.get(i).builtin())) lawKit[0] = i;
+                    for (int i = 0; i < kits.size(); i++) if ("troop:law_lawman.lettuce".equals(kits.get(i).builtin())) lawKit[0] = i;
                     ctx.assertTrue(lawKit[0] >= 0, "AC-DEV-3: LAW equipment is available");
                     var d = DevFixtures.settings(p);
                     d.kit = lawKit[0];
@@ -600,7 +604,7 @@ public class DevGameTests {
                     }
                     var changed = NullArmy.unitOf(got);
                     var original = NullArmy.unitOf(unitsIn(server, team[0]).getFirst());
-                    ctx.assertTrue(GtFixtures.defaultTroop(changed, NullArmy.Rank.SOLDIER) && "law:lawman".equals(changed.spec.kit())
+                    ctx.assertTrue(GtFixtures.defaultTroop(changed, TroopFixture.SOLDIER) && "troop:law_lawman.lettuce".equals(changed.spec.kit())
                                     && original.spec.bot().equals(changed.spec.bot()) && original.spec.profile().equals(changed.spec.profile())
                                     && original.spec.proficiency().equals(changed.spec.proficiency()),
                             "changing kit preserves the selected Bot, soldier treatment, style and proficiency");
@@ -618,7 +622,7 @@ public class DevGameTests {
                         ctx.assertTrue(t - mark[0] < 200, "AC-DEV-3: command spawned " + (n - 3) + " / 3 into " + team[0]);
                         return false;
                     }
-                    ctx.assertTrue(n == 6 && unitsIn(server, team[0]).stream().allMatch(q -> GtFixtures.defaultTroop(NullArmy.unitOf(q), NullArmy.Rank.SOLDIER)),
+                    ctx.assertTrue(n == 6 && unitsIn(server, team[0]).stream().allMatch(q -> GtFixtures.defaultTroop(NullArmy.unitOf(q), TroopFixture.SOLDIER)),
                             "panel and command spawned the same Bot and treatment");
                     SoldierGameTests.log("AC-DEV-3: kit " + Kits.list(server, p.getUUID()).get(lawKit[0]).name() + " applied; command '%s' gave 3 more in %s", command[0], team[0]);
                     return true;
@@ -721,7 +725,7 @@ public class DevGameTests {
                     // 前面的编队指令不带进来：本场常驻指令为出兵默认的跟随我
                     LeaderArmy.clearAll();
                     LeaderDispatcher.clearMemory();
-                    for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(6.5 + i, 1, 8.5), 0f, NullArmy.Rank.SOLDIER, p.getUUID());
+                    for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(6.5 + i, 1, 8.5), 0f, TroopFixture.SOLDIER, p.getUUID());
                     stage[0] = 1;
                     mark[0] = t;
                 }
@@ -804,7 +808,7 @@ public class DevGameTests {
                     // 作废的图腾照常攻击
                     Tokens.issue(server, LeaderArmy.nul());
                     ctx.assertTrue(!ArmyFixtures.isValid(p.getMainHandItem()), "fixture: totem should now be invalid");
-                    NullArmy.dismissWhere(server, q -> q.level() == ctx.getLevel());
+                    Dismissal.dismissWhere(server, q -> q.level() == ctx.getLevel());
                     husk[0].setHealth(husk[0].getMaxHealth());
                     husk[0].invulnerableTime = 0;
                     stage[0] = 7;
@@ -887,7 +891,7 @@ public class DevGameTests {
             if (!spawned[0]) {
                 for (int k = 0; k < 10; k++) {
                     double a = k * Math.PI * 2 / 10;
-                    SoldierGameTests.spawn(ctx, new Vec3(40.5 + Math.cos(a) * 6, 1, 40.5 + Math.sin(a) * 6), 0f, k < 6 ? NullArmy.Rank.SOLDIER : NullArmy.Rank.COMMANDER, m.getUUID());
+                    SoldierGameTests.spawn(ctx, new Vec3(40.5 + Math.cos(a) * 6, 1, 40.5 + Math.sin(a) * 6), 0f, k < 6 ? TroopFixture.SOLDIER : TroopFixture.COMMANDER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -896,7 +900,7 @@ public class DevGameTests {
             for (BotUnit u : NullArmy.soldiers()) {
                 ServerPlayer q = server.getPlayerList().getPlayer(u.id);
                 if (q == null) continue;
-                (u.rank == NullArmy.Rank.COMMANDER ? com : sol).add(q);
+                (TroopFixture.of(u) == TroopFixture.COMMANDER ? com : sol).add(q);
             }
             if (t0[0] < 0) {
                 if (sol.size() + com.size() < 10) return;
@@ -973,7 +977,7 @@ public class DevGameTests {
                 for (int k = 0; k < 40; k++) {
                     double a = k * Math.PI * 2 / 40;
                     SoldierGameTests.spawn(ctx, new Vec3(40.5 + Math.cos(a) * 8, 1, 40.5 + Math.sin(a) * 8), 0f,
-                            k < CommanderLetters.MAX ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, m.getUUID());
+                            k < CommanderLetters.MAX ? TroopFixture.COMMANDER : TroopFixture.SOLDIER, m.getUUID());
                 }
                 for (int k = 0; k < 10; k++) {
                     double a = k * Math.PI * 2 / 10;

@@ -90,6 +90,8 @@ class DataReloadTest {
         ContentRegistry before = ContentRegistry.get();
         Files.createDirectories(dir.resolve("factions"));
         Files.writeString(dir.resolve("factions/extra.json"), resource("factions/cinder.json"), StandardCharsets.UTF_8);
+        Files.createDirectories(dir.resolve("layers"));
+        Files.writeString(dir.resolve("layers/extra.json"), resource("layers/cinder.json"), StandardCharsets.UTF_8);
         var errors = DataReload.reload(ContentRegistry.overlay(dir, ContentRegistry.classpath()));
         assertTrue(errors.stream().anyMatch(e -> e.contains("阵营集合")), errors.toString());
         assertSame(before, ContentRegistry.get());

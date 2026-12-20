@@ -5,18 +5,14 @@ import io.github.noncontextual.playerecho.brain.core.Arbiter;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.UseAtom;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldReact;
 
-import java.util.Set;
 
 /**
  * 常态举盾（docs/SKILLS.md §5.2 PARALLEL、§7.2 H，共用段 = 旧 guard() 的举盾半边）：触及内、对手朝向我且在预举距离内、
@@ -46,7 +42,6 @@ public final class ShieldUse implements Skill {
     public ShieldUse(io.github.noncontextual.playerecho.brain.core.Rng own) {
         this.own = own;
     }
-    private static final Range NONE = new Range(0, 0);
     /** §5.2：升 REFLEX 的距离与推算冷却下限 */
     static final double THREAT_DIST = 3.0;
     static final float THREAT_COOLDOWN = 0.9f;
@@ -59,28 +54,8 @@ public final class ShieldUse implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
-    }
-
-    @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
     }
 
     @Override
@@ -125,7 +100,8 @@ public final class ShieldUse implements Skill {
             boolean keep = !fresh;
             // 档 3（作者 11-16「对方冷却快满时，档 3 先举盾挡下这一刀再还手」）：按看到的挥手节奏预判它下一刀在 PRE_RAISE tick 内，
             // 新举也升自保、按到预判那一刀之后 2 tick（盾要举满 5 tick 才挡，晚于这个窗口再举就挡不住）；它挥出去后预判重置、自保结束，出手技能照常还手
-            boolean counterReady = fresh && s.self.attackProgress >= 0.9f && t.inReach;
+            boolean counterReady = s.self.attackProgress >= 0.9f && t.inReach && (fresh || counterWindow(s, t));
+            if (counterReady && !fresh) r.param(REFLEX_UNTIL, -1);
             int soon = !counterReady && io.github.noncontextual.playerecho.brain.skill.Proficiency.tier(c.habit, "shieldUse") >= 3 ? swingIn(t) : -1;
             if (soon >= 0 && soon <= PRE_RAISE && t.visible && t.dist < THREAT_DIST) {
                 r.param(REFLEX_UNTIL, Math.max(r.has(REFLEX_UNTIL) ? r.param(REFLEX_UNTIL) : 0, s.tick + soon + 2));
@@ -181,13 +157,15 @@ public final class ShieldUse implements Skill {
         return soon >= 0 && soon <= PRE_RAISE;
     }
 
+    /** 挡完一刀的还手空当：盾已按满 SHIELD_DELAY，对手下一刀不是马上到，按它的节奏也至少还有 SHIELD_DELAY tick；这时盾降回常态，出手计划可以松盾 */
+    static boolean counterWindow(Snapshot s, Snapshot.EnemyView t) {
+        if (!s.self.usingItem || s.self.useTicks < Arbiter.SHIELD_DELAY || imminent(t)) return false;
+        int soon = swingIn(t);
+        return soon < 0 || soon >= Arbiter.SHIELD_DELAY;
+    }
+
     /** 对手 3 格内、看得见、推算冷却将满：它的下一剑马上要来 */
     static boolean imminent(Snapshot.EnemyView t) {
         return t.visible && t.dist < THREAT_DIST && t.estCooldown >= THREAT_COOLDOWN && t.estCooldown < 1f;
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 }

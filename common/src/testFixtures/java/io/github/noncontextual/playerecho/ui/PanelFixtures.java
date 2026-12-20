@@ -10,12 +10,14 @@ import java.util.UUID;
 public final class PanelFixtures {
     private PanelFixtures() {}
 
-    public static String kitAt(KitEraPage subject, int slot) { return slot >= 0 && slot < subject.visible.size() ? subject.visible.get(slot) : null; }
+    public static String kitAt(KitEraPage subject, int slot) { return subject.at(slot) >= 0 ? subject.visible.get(subject.at(slot)) : null; }
 
-    public static Kits.Category categoryAt(KitPanel subject, int slot) {
+    public static String groupAt(KitPanel subject, int slot) {
         var row = subject.shownAt(slot);
-        return row == null || row.entry() == null ? null : row.entry().category();
+        return row == null ? null : row.group();
     }
+
+    public static int filterCount() { return PanelCatalog.FILTER_KEYS.size(); }
 
     public static int kitAt(KitPanel subject, int slot) {
         return kitAt(subject, slot, Kits.list(subject.viewer.level().getServer(), subject.viewer.getUUID()));
@@ -24,6 +26,27 @@ public final class PanelFixtures {
     public static int kitAt(KitPanel subject, int slot, List<Kits.Kit> kits) {
         var row = subject.shownAt(slot);
         return row == null ? -1 : Kits.indexOf(kits, row.kit());
+    }
+
+    /** 按当前权限与内容重画（夹具改了权限之后用） */
+    public static void redraw(PanelList<?> subject) { subject.draw(); }
+
+    /** 这一格是总览里的折叠格（点了展开那一组） */
+    public static <E> boolean folded(PanelList<E> subject, int slot) {
+        E row = subject.shownAt(slot);
+        return row != null && subject.folded.containsKey(subject.ref(row));
+    }
+
+    /** 列表面板这一格的条目引用（空格为 null） */
+    public static <E> String shownRef(PanelList<E> subject, int slot) {
+        E row = subject.shownAt(slot);
+        return row == null ? null : subject.ref(row);
+    }
+
+    /** 这一格显示的内置 kit id（自建、空格为 null） */
+    public static String shownBuiltin(KitPanel subject, int slot) {
+        var row = subject.shownAt(slot);
+        return row == null || row.kit() == null ? null : row.kit().builtin();
     }
 
     /** Kit 目录按 45 条一页切开（只用页数与每页下标） */
@@ -104,8 +127,18 @@ public final class PanelFixtures {
     }
 
     public static StrikePanel.Control movementControl(String id) {
-        for (StrikePanel.Control control : StrikePanel.MOVEMENT_CONTROLS) if (id.equals(StrikePanel.movementId(control))) return control;
-        throw new IllegalArgumentException("Unknown movement: " + id);
+        return switch (id) {
+            case "follow" -> StrikePanel.Control.MOVE_FOLLOW;
+            case "patrol" -> StrikePanel.Control.MOVE_PATROL;
+            default -> StrikePanel.Control.MOVE_AREA;
+        };
+    }
+
+    /** 区域半径页里第一个这种站法的格序 */
+    public static int areaChoice(String id) {
+        for (int i = 0; i < StrikeOrderPage.AREA_RADII.length; i++)
+            if (io.github.noncontextual.playerecho.army.OrderCommands.areaType(StrikeOrderPage.AREA_RADII[i]).equals(id)) return i;
+        return -1;
     }
 
     public static List<LeaderArmy> panelArmies(StrikePanel subject) {

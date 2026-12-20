@@ -3,20 +3,17 @@ package io.github.noncontextual.playerecho.brain.skill.sustain;
 import io.github.noncontextual.playerecho.brain.core.HealingFood;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Selector;
 import io.github.noncontextual.playerecho.brain.core.Situation;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
-import java.util.Set;
 
 /**
  * 情境层的 LOW 分支与进食槽（docs/SKILLS.md §6.1、§6.3、§4.7 Eat），挂成常驻技能。
@@ -59,7 +56,6 @@ public final class Sustain implements Skill {
         public void heal(boolean inHeal, float health, float absorption, int apples) {}
     };
 
-    private static final Range NONE = new Range(0, 0);
     private static final String HEAL_KEY = "eat:heal", FEED_KEY = "eat:feed", BUFF_KEY = "eat:buff";
 
     private final Eat eat;
@@ -101,11 +97,6 @@ public final class Sustain implements Skill {
         return "sustain";
     }
 
-    @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
     /** 回血需要的候选（v3_contracts §6 M5-A）：吃金苹果是直接回血的做法；与喷治疗、拉开再吃同一层，按期望血量差比（UTIL1211 第 3 步之四） */
     @Override
     public io.github.noncontextual.playerecho.brain.core.Need serves() {
@@ -135,28 +126,8 @@ public final class Sustain implements Skill {
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         throw new UnsupportedOperationException("Sustain is mounted, not started");
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 本 tick 进食接管（近战段不跑） */
@@ -170,6 +141,10 @@ public final class Sustain implements Skill {
      */
     public boolean active(long now) {
         return active && now - lastTick <= 1;
+    }
+
+    public boolean healing(long now) {
+        return active(now) && run != null && run.purpose == Purpose.HEAL;
     }
 
     /**
@@ -195,16 +170,11 @@ public final class Sustain implements Skill {
      * 承诺锁（N3 §2.2）：在吃时 = 习惯 commit.eat（进食没有档键，熟练度系数 1）× 进度系数，开吃时一半、吃过一半起满。没在吃为 0
      */
     /** 剩余进入打断线以内的承诺：大于任何需要权重之差 */
-    static final double FINISH_LOCK = 10;
+    static final double FINISH_LOCK = io.github.noncontextual.playerecho.brain.core.Commitment.EAT_FINISH;
 
     @Override
     public double commitment(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
-        Snapshot.SelfView self = c.snap.self;
-        if (run == null || !self.usingItem) return 0;
-        // 进食打断线并进承诺锁（11-05 晚，AC-C6-16）：剩余 ≤ 生效打断线（k × commit.eat，D3）就吃完——承诺压过一切需要切换（只有预测致死绕过）
-        if (self.useLeft <= Eat.line(c, self.activeItem)) return FINISH_LOCK;
-        double half = Math.max(1, (self.useTicks + self.useLeft) / 2.0);
-        return io.github.noncontextual.playerecho.brain.core.Commitment.of(c.habit, "eat", null) * (0.5 + 0.5 * Math.min(1, self.useTicks / half));
+        return run == null ? 0 : io.github.noncontextual.playerecho.brain.core.Commitment.eat(c.snap.self, c.habit);
     }
 
     /**
@@ -339,10 +309,14 @@ public final class Sustain implements Skill {
         return eat.ready(new SkillContext(c.snap, c.prof, c.habit, Purpose.HEAL, c.rng, c.regOrder, c.fails));
     }
 
-    /** 换副手序列进行中（选格之后、F 之前）不开吃：按下捆是 MAIN，会一直抢掉 EquipmentNormalizer 的 F（开发服实测的活锁），同旧 startEating 的 slotLock 判断 */
+    /**
+     * 换副手序列进行中（选格之后、F 之前）不开吃：按下捆是 MAIN，会一直抢掉 EquipmentNormalizer 的 F（开发服实测的活锁），同旧 startEating 的 slotLock 判断。
+     * 只管开吃：已经开了的这一口不因别人留下的锁放下（锁要 2 tick 才过期；丢药被本技能挂起时留下的锁曾让「开吃 → 放下 → 丢药切格 → 再开吃」每 tick 循环，
+     * Wraith 攥着药水站住不动，GameTest ac_ground_sword_wraith）
+     */
     private boolean ready(SkillContext c, Purpose p) {
         bind(c);
-        return c.snap.inv.slotLock == 0 && !cooldowns.cooling(key(p), c.snap.tick)
+        return (c.snap.inv.slotLock == 0 || run != null && run.purpose == p) && !cooldowns.cooling(key(p), c.snap.tick)
                 && eat.ready(new SkillContext(c.snap, c.prof, c.habit, p, c.rng, c.regOrder, c.fails));
     }
 

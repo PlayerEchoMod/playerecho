@@ -56,6 +56,12 @@ public final class ConstraintChain {
         return true;
     }
 
+    /** 挡下它的第一条约束的名字，没有为 null（诊断） */
+    public String refusedBy(Seen e, boolean retained) {
+        for (Rule r : scope) if (r.active() && !r.allows(e, retained)) return r.id();
+        return null;
+    }
+
     public boolean acquirable(Seen e) {
         for (Rule r : acquire) if (r.active() && !r.allows(e, false)) return false;
         return true;

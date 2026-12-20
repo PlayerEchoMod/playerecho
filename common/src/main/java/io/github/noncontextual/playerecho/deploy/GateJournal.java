@@ -46,7 +46,7 @@ public final class GateJournal {
                 else row.addProperty("saved", true);
             }
         }
-        if (removed) WorldState.save();
+        if (removed) WorldState.saveSoon();
         return removed;
     }
 
@@ -81,13 +81,14 @@ public final class GateJournal {
             added.put(id, row);
         }
         if (added.isEmpty()) return true;
-        Map<String, com.google.gson.JsonElement> replaced = new LinkedHashMap<>();
-        added.keySet().forEach(id -> { if (all.has(id)) replaced.put(id, all.get(id)); });
+        return commit(all, added);
+    }
+
+    /** 记录比方块先落盘：这一 tick 末尾写，方块要等区块存盘。存档不可写就不开门 */
+    private static boolean commit(JsonObject all, Map<String, JsonObject> added) {
+        if (!WorldState.saveSoon()) return false;
         added.forEach(all::add);
-        if (WorldState.save()) return true;
-        added.keySet().forEach(all::remove);
-        replaced.forEach(all::add);
-        return false;
+        return true;
     }
 
     public static void closeChunk(ServerLevel world, net.minecraft.world.level.ChunkPos chunk) {
@@ -114,13 +115,7 @@ public final class GateJournal {
             row.add("after", BlockState.CODEC.encodeStart(JsonOps.INSTANCE, entry.getValue()).getOrThrow());
             added.put(id, row);
         }
-        Map<String, com.google.gson.JsonElement> replaced = new LinkedHashMap<>();
-        added.keySet().forEach(id -> { if (all.has(id)) replaced.put(id, all.get(id)); });
-        added.forEach(all::add);
-        if (WorldState.save()) return true;
-        added.keySet().forEach(all::remove);
-        replaced.forEach(all::add);
-        return false;
+        return commit(all, added);
     }
 
     public static void close(ServerLevel world, BlockPos position) { close(records(), key(world, position)); }

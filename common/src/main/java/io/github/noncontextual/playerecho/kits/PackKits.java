@@ -1,11 +1,15 @@
 package io.github.noncontextual.playerecho.kits;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
-import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.kits.KitProtocol.Diagnostic;
 import io.github.noncontextual.playerecho.kits.KitProtocol.KitDef;
+import io.github.noncontextual.playerecho.weapons.MobOrbital;
+import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
+import io.github.noncontextual.playerecho.weapons.WolfCannon;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 
@@ -17,7 +21,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 
-/** 服务端资源重载时编译。运行中的 Bot 只持有入队时复制的 Loadout。 */
+/** 服务端资源重载时编译，由 PackDefs 与 Bot 层一起整轮发布。运行中的 Bot 只持有入队时复制的 Loadout。 */
 final class PackKits {
     private PackKits() {}
 
@@ -49,34 +53,37 @@ final class PackKits {
         }
     }
 
-    static Map<String, Entry> load(MinecraftServer server) {
+    /** 整轮：任一文件有错则 problems 非空，调用方不发布 */
+    static KitPacks.PackRound load(MinecraftServer server) {
         var rules = new TreeMap<String, KitProtocol.Rules>();
         var kits = new TreeMap<String, KitDef>();
-        read(server, "kit_rules", (key, raw) -> rules.put(key, KitProtocol.decodeRules(raw)));
-        read(server, "kits", (key, raw) -> {
-            if (Kits.allBuiltinIds().contains(key)) throw new Diagnostic("CONFLICT", key, "与内置套装重名");
-            kits.put(key, KitProtocol.decodeKit(raw, true));
-        });
+        var problems = new ArrayList<String>();
+        read(server, problems, "kit_rules", (key, raw) -> rules.put(key, KitProtocol.decodeRules(raw)));
+        read(server, problems, "kits", (key, raw) -> kits.put(key, KitProtocol.decodeKit(raw, true)));
         var result = new TreeMap<String, Entry>();
         for (String id : kits.keySet()) {
             try {
                 KitDef def = KitProtocol.resolve(id, key -> key.startsWith("preset:") ? preset(server, key.substring(7)) : kits.get(key), rules::get);
-                var items = decode(server, def.items(), KitProtocol.INV_SLOTS, "$.items");
-                var ender = decode(server, def.ender(), KitProtocol.ENDER_SLOTS, "$.ender");
-                if (def.icon() != null) stack(server, def.icon(), "$.icon");
+                Entry entry = entry(server, def);
                 for (int i = 0; i < def.modifiers().size(); i++) {
                     var m = def.modifiers().get(i);
                     if (m.has("set")) stack(server, m.getAsJsonObject("set"), "$.modifiers[" + i + "].set");
                 }
-                result.put(id, new Entry(def, items, ender));
+                result.put(id, entry);
             } catch (RuntimeException e) {
-                ModLog.dataFailure(id, e);
+                problems.add("data/" + id.replaceFirst(":", "/playerecho/kits/") + ".json " + e.getMessage());
             }
         }
-        return Collections.unmodifiableMap(result);
+        return new KitPacks.PackRound(Collections.unmodifiableMap(result), problems);
     }
 
-    private static void read(MinecraftServer server, String kind, BiConsumer<String, JsonObject> accept) {
+    /** 解一套继承展开后的 kit，有坏物品就抛 */
+    static Entry entry(MinecraftServer server, KitDef def) {
+        if (def.icon() != null) stack(server, def.icon(), "$.icon");
+        return new Entry(def, decode(server, def.items(), KitProtocol.INV_SLOTS, "$.items"), decode(server, def.ender(), KitProtocol.ENDER_SLOTS, "$.ender"));
+    }
+
+    private static void read(MinecraftServer server, List<String> problems, String kind, BiConsumer<String, JsonObject> accept) {
         String prefix = "playerecho/" + kind;
         var resources = server.getResourceManager().listResources(prefix, id -> id.getPath().endsWith(".json"));
         resources.forEach((id, resource) -> {
@@ -85,19 +92,19 @@ final class PackKits {
             try (var reader = resource.openAsReader()) {
                 if (key.startsWith("preset:")) throw new Diagnostic("SCOPE", key, "保留命名空间");
                 KitProtocol.checkKitRef(key, true, true);
-                accept.accept(key, KitProtocol.read(reader));
+                accept.accept(key, io.github.noncontextual.playerecho.world.Migration.pack(kind, "data/" + id.getNamespace() + "/" + path, KitProtocol.read(reader)));
             } catch (IOException | RuntimeException e) {
-                ModLog.dataFailure(id.toString(), new IllegalArgumentException(e.getMessage(), e));
+                problems.add(resource.sourcePackId() + " data/" + id.getNamespace() + "/" + path + " " + e.getMessage());
             }
         });
     }
 
     private static KitDef preset(MinecraftServer server, String id) {
-        if (!Kits.allBuiltinIds().contains(id) || Kits.isTokenOnlyKit(id)) return null;
+        if (!Kits.allBuiltinIds().contains(id) || KitIssue.isTokenOnlyKit(id)) return null;
         var items = Kits.builtinDefault(server, id);
         if (items == null) return null;
-        return new KitDef(Kits.builtinName(id), null, sparse(server, items), sparse(server, Kits.builtinEnder(server, id)),
-                List.of(), List.of(), null, null, null, List.of());
+        return new KitDef(BuiltinKits.row(id).def().header(), null, sparse(server, items), sparse(server, Kits.builtinEnder(server, id)),
+                List.of(), List.of(), null, List.of());
     }
 
     private static Map<Integer, JsonObject> sparse(MinecraftServer server, List<ItemStack> stacks) {
@@ -116,10 +123,38 @@ final class PackKits {
     }
 
     static ItemStack stack(MinecraftServer server, JsonObject raw, String path) {
-        var result = ItemStack.CODEC.parse(Kits.ops(server), raw);
+        var result = ItemStack.CODEC.parse(Kits.ops(server), tools(server, raw, path));
         var stack = result.getOrThrow(why -> new Diagnostic(raw.has("components") ? "COMPONENT" : "ITEM", path, why));
         if (stack.isEmpty() || stack.getCount() > stack.getMaxStackSize()) throw new Diagnostic("ITEM", path, "物品为空或超过堆叠上限");
         if (ItemCaps.token.test(stack)) throw new Diagnostic("TOKEN", path, "普通套装不能包含信物");
         return stack;
+    }
+
+    /** 物品位置写 {"tool": …} 的换成本模组的道具（潜影盒里的也换） */
+    private static JsonElement tools(MinecraftServer server, JsonElement e, String path) {
+        if (e instanceof JsonArray a) {
+            var out = new JsonArray();
+            a.forEach(x -> out.add(tools(server, x, path)));
+            return out;
+        }
+        if (!(e instanceof JsonObject o)) return e;
+        if (!KitProtocol.tool(o)) {
+            var out = new JsonObject();
+            o.entrySet().forEach(x -> out.add(x.getKey(), tools(server, x.getValue(), path)));
+            return out;
+        }
+        KitProtocol.checkTool(o, path);
+        String army = o.has("army") ? o.get("army").getAsString() : null;
+        if (army != null && !io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds().contains(army))
+            throw new Diagnostic("ITEM", path + ".army", "没有这支军队：" + army);
+        ItemStack made = switch (o.get("tool").getAsString()) {
+            case "stab" -> OrbitalCannon.rod(OrbitalCannon.STAB);
+            case "nuke" -> OrbitalCannon.rod(OrbitalCannon.NUKE);
+            case "wolf_cannon" -> WolfCannon.rod(o.has("count") ? o.get("count").getAsInt() : WolfCannon.DEFAULT_COUNT);
+            case "mob_orbital" -> MobOrbital.rod();
+            case "pearl_rod" -> SpokeSupplies.rod();
+            default -> army == null ? SpokeSupplies.horn() : SpokeSupplies.horn(army);
+        };
+        return ItemStack.CODEC.encodeStart(Kits.ops(server), made).getOrThrow();
     }
 }

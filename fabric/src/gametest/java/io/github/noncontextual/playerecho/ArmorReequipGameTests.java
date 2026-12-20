@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -39,7 +41,7 @@ public class ArmorReequipGameTests {
     public void ac_armor_reequip_when_safe(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 9121);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] t0 = {-1};
         int[] txnBase = {0};
@@ -78,7 +80,7 @@ public class ArmorReequipGameTests {
     public void ac_armor_reequip_waits_for_the_enemy(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 9122);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         Husk[] target = {null};
         long[] t0 = {-1}, gone = {-1};
@@ -130,7 +132,7 @@ public class ArmorReequipGameTests {
     public void ac_armor_reequip_keeps_the_elytra(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 9123);
         SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(12.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] t0 = {-1}, on = {-1};
         ctx.failIfEver(() -> {

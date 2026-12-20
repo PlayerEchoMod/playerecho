@@ -1,10 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -62,7 +64,7 @@ public class X1CarrierGameTests {
                     var near=ctx.absoluteVec(new Vec3(110.5,1,120.5));
                     leader.teleportTo(world,near.x,near.y,near.z,Set.of(),0,0,false);
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(110.5,1,130.5)),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn an ordinary soldier (direct flight escape is weapon-independent)");
+                            TroopFixture.SOLDIER,leader.getUUID(),false),"spawn an ordinary soldier (direct flight escape is weapon-independent)");
                     phase[0]=1;return false;
                 }
                 var unit=unit(leader);if(unit==null)return false;var actor=server.getPlayerList().getPlayer(unit.id);if(actor==null||actor.tickCount<3)return false;
@@ -144,7 +146,7 @@ public class X1CarrierGameTests {
                     var follow=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","follow").at("all"));
                     ctx.assertTrue(follow.ok(),"FOLLOW accepted: "+follow.text());
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(22.5,1,10.5)),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn soldier");
+                            TroopFixture.SOLDIER,leader.getUUID(),false),"spawn soldier");
                     phase[0]=1;return false;
                 }
                 var unit=unit(leader);if(unit==null)return false;var actor=server.getPlayerList().getPlayer(unit.id);if(actor==null||actor.tickCount<10)return false;
@@ -209,20 +211,20 @@ public class X1CarrierGameTests {
                     var follow=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","follow").at("all"));
                     ctx.assertTrue(follow.ok(),"FOLLOW accepted: "+follow.text());
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(14.5,1,10.5)),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn soldier");
+                            TroopFixture.SOLDIER,leader.getUUID(),false),"spawn soldier");
                     phase[0]=1;return false;
                 }
                 var unit=unit(leader);if(unit==null)return false;var actor=server.getPlayerList().getPlayer(unit.id);if(actor==null||actor.tickCount<20)return false;
                 if(phase[0]==1){
                     unit.habits.profile().override("idle.style","stand");
-                    var host=BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class);oldHost[0]=host;
+                    var host=BrainProbe.of(unit).legacy("shadow",Soldier.class);oldHost[0]=host;
                     Brain.faultHook=(h,id)->h==host&&java.util.Arrays.asList("follow","wander","stand").contains(id)&&fired[0]++==0;
                     faultAt[0]=tick;phase[0]=2;return false;
                 }
                 ctx.assertTrue(registered(unit),"one exception does not unregister the unit");
                 if(phase[0]==2){
                     ctx.assertTrue(tick-faultAt[0]<40,"the fault hook never fired");
-                    if(fired[0]==0||BrainProbe.of(unit).legacy("shadow",SoldierHost.Soldier.class)==oldHost[0])return false;
+                    if(fired[0]==0||BrainProbe.of(unit).legacy("shadow",Soldier.class)==oldHost[0])return false;
                     ctx.assertTrue(fired[0]==1,"exactly one injected exception");
                     ctx.assertTrue(BrainSystem.hostName(unit.id)!=null,"a brain is still registered for the unit");
                     Brain.faultHook=null;

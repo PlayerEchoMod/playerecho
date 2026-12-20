@@ -100,7 +100,7 @@ class IdleFollowFlightTest {
     /** 宿主接线：终点按 anchorTrip 定（起飞中不改），到站后（followLive 为假、没在飞）跟随终点不进 M0 */
     @Test
     void hostWiresBothJudgements() throws Exception {
-        String shadow = Files.readString(java.nio.file.Path.of("common/src/main/java/io/github/noncontextual/playerecho/unit/SoldierHost.java"));
+        String shadow = Files.readString(java.nio.file.Path.of("common/src/main/java/io/github/noncontextual/playerecho/unit/FlightIntake.java")).replace("host.", "");
         assertTrue(shadow.contains("if (!mace.lift.active()) m0Anchor = io.github.noncontextual.playerecho.brain.control.route.MoveIntent.anchorTrip(goal.source(), leader, goal.at(), s.self.pos);"));
         assertTrue(shadow.contains("MoveIntent.aimsAtAnchor(goal.source()) && !followOn && !mace.lift.active()) goal = null;"));
         assertTrue(shadow.contains("boolean followOn = order != null && io.github.noncontextual.playerecho.brain.control.route.MoveIntent.followLive(order.move(), cmd.wantsLift());"));

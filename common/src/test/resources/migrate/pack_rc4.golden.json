@@ -1,0 +1,106 @@
+{
+  "data/oldpack/playerecho/kits/base.json": {
+    "format": 1,
+    "name": "Old base",
+    "base": "preset:troop:null_soldier.spoke",
+    "include": [
+      "preset:troop:law_grunt.lettuce",
+      "preset:person:Wemmbu.kingdoms",
+      "preset:troop:null_soldier.jamato"
+    ],
+    "items": []
+  },
+  "data/oldpack/playerecho/bots/guard.json": {
+    "format": 1,
+    "name": "Guard",
+    "naming": "preset:alnum",
+    "kit": {
+      "preset:troop:null_soldier.spoke": 2,
+      "preset:troop:mafia_iron.ashswagg": 1
+    },
+    "skin": "preset:alnum",
+    "playerecho:": {
+      "style": "preset:troop:null_soldier.spoke",
+      "proficiency": "preset:troop:null_wraith"
+    }
+  },
+  "data/oldpack/playerecho/bots/scout.json": {
+    "format": 1,
+    "name": "Scout",
+    "naming": "preset:alnum",
+    "kit": "preset:troop:cinder_captain.saparata",
+    "skin": "preset:alnum",
+    "playerecho:": {
+      "style": "preset:troop:null_wraith_spear",
+      "proficiency": "preset:troop:null_commander"
+    }
+  },
+  "data/oldpack/playerecho/styles/calm.json": {
+    "format": 1,
+    "name": "Calm",
+    "playerecho:": {
+      "base": "preset:troop:law_grunt",
+      "habits": {}
+    }
+  },
+  "data/oldpack/playerecho/bots/wraithling.json": {
+    "format": 1,
+    "name": "Wraithling",
+    "naming": "preset:troop:null_wraith.canon_spoke",
+    "kit": "preset:troop:null_wraith.spoke",
+    "skin": "preset:account",
+    "playerecho:": {
+      "style": "preset:neutral",
+      "proficiency": "preset:neutral"
+    }
+  },
+  "data/oldpack/playerecho/name_rules/oldpool.json": {
+    "format": 1,
+    "name": "Old Wraith pool",
+    "rule": {
+      "gen": "pool",
+      "names": {
+        "dist": "categorical",
+        "p": {
+          "umplex": 1,
+          "azitka": 1,
+          "Brethgar": 1,
+          "Milasch": 1,
+          "CrimsonStake": 1,
+          "fyggle": 1,
+          "Veleden": 1,
+          "Gronekia": 1,
+          "Azeect": 1,
+          "Zyynko": 1,
+          "Qmbler": 1,
+          "Fymbr": 1,
+          "Vylpy": 1,
+          "Unourky": 1,
+          "Sporvick": 1,
+          "Rundlle": 1,
+          "Hembri": 1,
+          "Juvreni": 1,
+          "thukuirgil": 1,
+          "Flompth": 1,
+          "Eppin": 1,
+          "Uvilo": 1,
+          "oogryn": 1,
+          "Lupotinmous": 1,
+          "Punglerrr": 1,
+          "Nitenly": 1
+        }
+      }
+    }
+  },
+  "data/oldpack/playerecho/bots/current.json": {
+    "format": 1,
+    "name": "Current",
+    "naming": "preset:alnum",
+    "kit": "preset:troop:null_soldier.spoke",
+    "skin": "preset:alnum",
+    "playerecho:": {
+      "style": "preset:troop:null_soldier",
+      "proficiency": "preset:troop:null_soldier"
+    }
+  }
+}

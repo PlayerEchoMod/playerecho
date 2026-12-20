@@ -1,0 +1,293 @@
+{
+ "format": "1.0.0",
+ "shared": true,
+ "settings": {
+  "ux": {
+   "difficulty": "perfect",
+   "repertoire": "canon",
+   "mspt": {
+    "enabled": false,
+    "high": 45.0,
+    "low": 35.0,
+    "seconds": 5
+   }
+  },
+  "unitCap": 700,
+  "deathSound": true,
+  "leaderOrders": {
+   "null": {
+    "terrain": false,
+    "blockPreference": "end_stone"
+   },
+   "cinder": {
+    "terrain": true,
+    "blockPreference": "end_stone"
+   },
+   "law": {
+    "terrain": true,
+    "blockPreference": "end_stone"
+   },
+   "mafia": {
+    "terrain": true,
+    "blockPreference": "end_stone"
+   },
+   "nether": {
+    "terrain": true,
+    "blockPreference": "end_stone"
+   },
+   "dev:00000000-0000-4000-8000-000000000001": {
+    "terrain": true,
+    "blockPreference": "end_stone"
+   },
+   "sub:00000000-0000-4000-8000-000000000001/jamatop/1": {
+    "terrain": true,
+    "blockPreference": "end_stone"
+   }
+  },
+  "strikeSettings": {
+   "00000000-0000-4000-8000-000000000001": {
+    "kind": "CROSSHAIR",
+    "targetPlayer": null,
+    "targetName": null,
+    "shape": "square",
+    "gates": 1,
+    "layers": 1,
+    "interval": 1,
+    "placement": "SURFACE",
+    "density": "NORMAL",
+    "hoverHeight": "LOW",
+    "closeOrder": "ALL",
+    "closeInterval": 4,
+    "deploy": "SURGE",
+    "deployWave": 1,
+    "deployGap": 20,
+    "transport": "GATE",
+    "gateDelivery": {
+     "deploy": "SURGE",
+     "wave": 1,
+     "gap": 20
+    },
+    "pearlDelivery": {
+     "deploy": "SURGE",
+     "wave": 1,
+     "gap": 20
+    },
+    "fillScope": -1,
+    "ceremonySquads": "all",
+    "actionSquads": "all"
+   },
+   "00000000-0000-4000-8000-000000000029": {
+    "kind": "SELF",
+    "targetPlayer": null,
+    "targetName": null,
+    "shape": "circle",
+    "gates": 128,
+    "layers": 1,
+    "interval": 1,
+    "placement": "SURFACE",
+    "density": null,
+    "hoverHeight": null,
+    "closeOrder": null,
+    "closeInterval": null,
+    "deploy": "BATCH",
+    "deployWave": 1,
+    "deployGap": 20,
+    "transport": "PEARL",
+    "gateDelivery": {
+     "deploy": "BATCH",
+     "wave": 1,
+     "gap": 20
+    },
+    "pearlDelivery": {
+     "deploy": "BATCH",
+     "wave": 1,
+     "gap": 20
+    },
+    "fillScope": -1,
+    "ceremonySquads": null,
+    "actionSquads": null
+   }
+  },
+  "panelPresets": {
+   "00000000-0000-4000-8000-000000000001": {
+    "null": {
+     "generation": {
+      "1": {
+       "soldiers": 20,
+       "generals": 3,
+       "commanders": 3,
+       "wraith": 3,
+       "slicee": true,
+       "underscore": true,
+       "counts": {
+        "wraith_spear": 3,
+        "wraith_cart": 3
+       }
+      },
+      "2": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false,
+       "counts": {
+        "wraith_cart": 3
+       }
+      },
+      "9": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false
+      },
+      "8": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false
+      },
+      "7": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false
+      },
+      "6": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false
+      },
+      "5": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false,
+       "counts": {
+        "wraith_cart": 6
+       }
+      },
+      "3": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 2,
+       "slicee": false,
+       "underscore": false,
+       "counts": {
+        "wraith_cart": 6,
+        "wraith_spear": 2
+       }
+      },
+      "4": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": true,
+       "underscore": true,
+       "counts": {
+        "wraith_cart": 30
+       }
+      }
+     },
+     "ceremony": {
+      "1": {
+       "armor": "off"
+      },
+      "2": {
+       "armor": "on"
+      }
+     },
+     "cannon": {
+      "1": {
+       "pattern": "hemisphere",
+       "counts": {
+        "disc": 1400,
+        "hemisphere": 1296,
+        "multiround": 6250
+       },
+       "kind": "CROSSHAIR"
+      },
+      "2": {
+       "pattern": "multiround",
+       "counts": {
+        "disc": 1400,
+        "hemisphere": 1296,
+        "multiround": 6250
+       },
+       "kind": "CROSSHAIR"
+      }
+     },
+     "tnt": {
+      "1": {
+       "waves": 4,
+       "gap": 20,
+       "gates": 0,
+       "carts": 1,
+       "launch": 0.2,
+       "spread": 10,
+       "batch": 0
+      }
+     }
+    },
+    "law": {
+     "generation": {
+      "1": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false,
+       "counts": {
+        "lawman": 40,
+        "high_lawman": 10,
+        "elite": 10,
+        "elytramacer": 10,
+        "commander": 10
+       },
+       "persons": [
+        "Deputy_Ace",
+        "SargeLAW",
+        "SargeRaxby",
+        "the_Oroboros",
+        "TheG0DofWar",
+        "Purpled",
+        "OrionCat",
+        "Morr0w"
+       ]
+      }
+     }
+    },
+    "dev:00000000-0000-4000-8000-000000000001": {
+     "generation": {
+      "9": {
+       "soldiers": 0,
+       "generals": 0,
+       "commanders": 0,
+       "wraith": 0,
+       "slicee": false,
+       "underscore": false,
+       "counts": {
+        "null:wraith_cart": 1,
+        "person:Jaden_MAN": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

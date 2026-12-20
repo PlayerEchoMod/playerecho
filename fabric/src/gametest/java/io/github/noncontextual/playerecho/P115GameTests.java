@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.perception.LosCache;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -33,7 +35,7 @@ public class P115GameTests {
         GtFixtures.enemyTeam("gt_law", true);
         String target = "GtP115";
         Vec3 post = new Vec3(20.95, 1, 40.5);
-        SoldierGameTests.spawn(ctx, post, -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, post, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] spawned = {false};
         long[] start = {-1};

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -54,7 +56,7 @@ public class ElytraWalkTakeoffGameTests {
         for (int x = x0; x < x0 + n; x++) for (int z = z0; z < z0 + n; z++) ctx.setBlock(new BlockPos(x, ROOF_Y, z), Blocks.GLASS);
         var target = SoldierGameTests.dummy(ctx, FOE);
         target.setSilent(true);
-        SoldierGameTests.spawnHeld(ctx, AT, -90, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawnHeld(ctx, AT, -90, TroopFixture.COMMANDER, null);
         ServerPlayer[] bot = {null};
         boolean[] configured = {false}, done = {false}, wasGliding = {false};
         long[] start = {0}, walkAt = {-1}, reachedAt = {-1}, takeoffAt = {-1}, smashAt = {-1}, leftCore = {-1};

@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.StrikeJob;
@@ -146,7 +149,7 @@ public class BlastDefenceGameTests {
     static void single(GameTestHelper ctx, Single c, Consumer<Group[]> done) {
         SoldierGameTests.reset(ctx, c.seed);
         SoldierGameTests.arena(ctx, 24);
-        SoldierGameTests.spawn(ctx, c.home, c.yaw, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, c.home, c.yaw, TroopFixture.SOLDIER, null);
         listen();
         ServerPlayer[] bot = {null};
         Group[] g = {new Group(false), new Group(true)};
@@ -382,8 +385,8 @@ public class BlastDefenceGameTests {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             Vec3 at = centre.add((i % 4) * 1.5 - 2.25, 0, (i / 4) * 1.5 - 0.75);
-            SoldierGameTests.spawn(ctx, at, yaw, NullArmy.Rank.SOLDIER, null);
-            names.add(NullArmy.lastSpawned);
+            SoldierGameTests.spawn(ctx, at, yaw, TroopFixture.SOLDIER, null);
+            names.add(BotSpawning.lastSpawned);
         }
         return names;
     }
@@ -566,8 +569,8 @@ public class BlastDefenceGameTests {
                 job[0] = StrikeJob.create(ctx.getLevel(), ctx.absolutePos(new BlockPos(C, TOP + 13, C)), s, leader.getUUID(), null, "gametest", Rng.seeded(4041));
                 for (int i = 0; i < 4; i++) {
                     ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(C - 2 + i + 0.5, TOP + 1, C + 0.5)), 0,
-                            NullArmy.Rank.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "soldier " + i);
-                    names.add(NullArmy.lastSpawned);
+                            TroopFixture.SOLDIER, leader.getUUID(), false, Squad.POOL_SOLDIER), "soldier " + i);
+                    names.add(BotSpawning.lastSpawned);
                 }
                 return false;
             }
@@ -587,7 +590,7 @@ public class BlastDefenceGameTests {
                         p.teleportTo(ctx.getLevel(), at.x, at.y, at.z, Set.of(), 0, 0, false);
                         hp0[i] = p.getHealth();
                     }
-                    var stand = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "stand").at("0s"));
+                    var stand = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "area", "0").at("0s"));
                     ctx.assertTrue(stand.ok(), "stand order: " + stand.text());
                     TntPlan.Settings t = NullStrike.settings(leader).tnt;
                     t.waves = 2; t.gap = 20; t.gates = 4; t.carts = 1; t.speed = TntPlan.SPEED_AUTO; t.spread = 10;

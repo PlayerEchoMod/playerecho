@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.move.FlightRoutes;
@@ -45,7 +47,7 @@ public class DirectFlightEscapeGameTests {
         var near = ctx.absoluteVec(home.add(3, 0, 0));
         var far = ctx.absoluteVec(home.add(18, 0, 0));
         var enemy = SoldierGameTests.dummy(ctx, home.add(18, 0, 0));
-        SoldierGameTests.spawn(ctx, home, -90, NullArmy.Rank.WRAITH, null);
+        SoldierGameTests.spawn(ctx, home, -90, TroopFixture.WRAITH, null);
         int[] rounds = {0}, nextTrial = {0}, airborne = {0}, quietFlights = {0};
         ServerPlayer[] subject = {null};
         ctx.failIfEver(() -> {
@@ -230,7 +232,7 @@ public class DirectFlightEscapeGameTests {
                     var near=ctx.absoluteVec(new Vec3(110.5,1,120.5));
                     leader.teleportTo(world,near.x,near.y,near.z,java.util.Set.of(),0,0,false);
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(110.5,1,130.5)),0,
-                            NullArmy.Rank.SOLDIER,leader.getUUID(),false),"spawn an ordinary soldier, not a role or mace specialist");
+                            TroopFixture.SOLDIER,leader.getUUID(),false),"spawn an ordinary soldier, not a role or mace specialist");
                     phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().values().stream().filter(u->leader.getUUID().equals(u.owner)).findFirst().orElse(null);
@@ -313,7 +315,7 @@ public class DirectFlightEscapeGameTests {
                     }
                     ModLog.LOG.info("[air-meal-frame] t={} tick={} glide={} owner={} closing={} failed={} method={} rocket={} pending={} eatAt={} helperAte={} actualUsing={} actualActive={} actualUseTicks={} actualUseLeft={} hand={} slot={} healSlot={} snapUsing={} snapConsumable={} snapActive={} snapUseTicks={} snapUseLeft={} snapAte={} invBusy={} cursor={} lock={} reportUse={} consumed={} LOOK={} MOVE={} input={} why={}",
                             tick-started[0],snap.tick,actor.isFallFlying(),escape.busy(),control.recovering(),BrainProbe.of(unit).legacy("shadow.mace.directFlight.failed",Boolean.class),flight.method(),BrainProbe.of(unit).legacy("shadow.mace.directFlight.flight.rocket",Boolean.class),request.pending(),BrainProbe.of(unit).legacy("shadow.mace.directFlight.flight.eatAt",Long.class),BrainProbe.of(unit).legacy("shadow.mace.directFlight.flight.ate",Boolean.class),
-                            actor.isUsingItem(),io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.id(actor.getUseItem()),actor.getTicksUsingItem(),actor.getUseItemRemainingTicks(),actor.getMainHandItem().getItem(),actor.getInventory().getSelectedSlot(),snap.inv.slotOf(ItemIds.HEAL),
+                            actor.isUsingItem(),io.github.noncontextual.playerecho.brain.perception.ItemFacts.id(actor.getUseItem()),actor.getTicksUsingItem(),actor.getUseItemRemainingTicks(),actor.getMainHandItem().getItem(),actor.getInventory().getSelectedSlot(),snap.inv.slotOf(ItemIds.HEAL),
                             snap.self.usingItem,snap.self.activeConsumable,snap.self.activeItem,snap.self.useTicks,snap.self.useLeft,snap.self.ate,snap.mace.inventoryBusy,snap.inv.cursorEmpty,snap.inv.slotLock,report.use,report.consumed,in.lookBy,in.moveBy,in.frame(),io.github.noncontextual.playerecho.brain.BrainSystem.why(unit.id));
                 }
                 previousGlide[0]=actor.isFallFlying();previousOwner[0]=escape.busy();

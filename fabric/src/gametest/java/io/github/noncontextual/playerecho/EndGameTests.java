@@ -1,19 +1,20 @@
 package io.github.noncontextual.playerecho;
 
+import io.github.noncontextual.playerecho.unit.Soldier;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
 import io.github.noncontextual.playerecho.ui.StrikeInteractions;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.DragonStance;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.EndRing;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InventoryInput;
@@ -65,7 +66,7 @@ public class EndGameTests {
     }
 
     /** 一组：rank、物品（格号 → 物品，null = 原 kit 不动）、习惯钉法、回合数 */
-    private record Group(String name, UnitRank rank, Map<Integer, ItemStack> items, Consumer<io.github.noncontextual.playerecho.brain.data.ResolvedProfile> habits, int trials) {}
+    private record Group(String name, TroopFixture rank, Map<Integer, ItemStack> items, Consumer<io.github.noncontextual.playerecho.brain.data.ResolvedProfile> habits, int trials) {}
 
     private static Map<Integer, ItemStack> items(Object... kv) {
         Map<Integer, ItemStack> m = new HashMap<>();
@@ -115,15 +116,15 @@ public class EndGameTests {
             h.override("aim.sensitivity", 0.45);
         };
         List<Group> groups = List.of(
-                new Group("elytra", NullArmy.Rank.SOLDIER, items(7, new ItemStack(Items.ELYTRA), 8, new ItemStack(Items.FIREWORK_ROCKET, 8)),
-                        t3.andThen(h -> {h.override("voidRescue.unit.elytra", 1.0);h.override("voidRescue.unit.pearl", 0.0);}), 6),
-                new Group("commander", NullArmy.Rank.COMMANDER, null,
-                        t3.andThen(h -> {h.override("voidRescue.unit.elytra", 1.0);h.override("voidRescue.unit.pearl", 0.0);}), 30),
-                new Group("pearl", NullArmy.Rank.SOLDIER, items(8, new ItemStack(Items.ENDER_PEARL, 8)),
+                new Group("elytra", TroopFixture.SOLDIER, items(7, new ItemStack(Items.ELYTRA), 8, new ItemStack(Items.FIREWORK_ROCKET, 8)),
+                        t3.andThen(h -> {h.override("voidRescue.unit.elytra", 1.0);h.override("voidRescue.unit.pearl", 0.0);h.override("voidRescue.disabled", "pearl");}), 6),
+                new Group("commander", TroopFixture.COMMANDER, null,
+                        t3.andThen(h -> {h.override("voidRescue.unit.elytra", 1.0);h.override("voidRescue.unit.pearl", 0.0);h.override("voidRescue.disabled", "pearl");}), 30),
+                new Group("pearl", TroopFixture.SOLDIER, items(8, new ItemStack(Items.ENDER_PEARL, 8)),
                         t3.andThen(h -> {h.override("voidRescue.unit.elytra", 1.0);h.override("voidRescue.unit.pearl", 1.0);}), 30),
-                new Group("elytraNoRockets", NullArmy.Rank.SOLDIER, items(7, new ItemStack(Items.ELYTRA), 8, new ItemStack(Items.ENDER_PEARL, 8)),
+                new Group("elytraNoRockets", TroopFixture.SOLDIER, items(7, new ItemStack(Items.ELYTRA), 8, new ItemStack(Items.ENDER_PEARL, 8)),
                         t3.andThen(h -> {h.override("voidRescue.unit.elytra", 1.0);h.override("voidRescue.unit.pearl", 1.0);}), 6),
-                new Group("control", NullArmy.Rank.SOLDIER, items(), t3, 3));
+                new Group("control", TroopFixture.SOLDIER, items(), t3, 3));
         Map<String, List<Trial>> res = new HashMap<>();
         int[] g = {0}, trial = {-1};
         long[] spawnedAt = {-1}, at = {-1}, pushAt = {-1}, landedAt = {-1}, seenAt = {-1};
@@ -238,7 +239,7 @@ public class EndGameTests {
                 }
                 trial[0]++;
                 if (trial[0] >= gr.trials) {
-                    NullArmy.dismissWhere(w.getServer(), q -> q.level() == w);
+                    Dismissal.dismissWhere(w.getServer(), q -> q.level() == w);
                     bot[0] = null;
                     spawnedAt[0] = -1;
                     if (++g[0] < groups.size()) return;
@@ -302,23 +303,23 @@ public class EndGameTests {
 
     private static double[] voidAim(ServerPlayer p) {
         MacePack h = MacePack.LIVE.get(p.getUUID());
-        if (h != null) return h.descend == null ? null : h.descend.voidAimDebug;
+        if (h != null) return h.descend == null ? null : h.descend.voidCrossing.voidAimDebug;
         BotUnit u = NullArmy.unitOf(p);
-        return u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null || BrainProbe.of(u).legacy("shadow.descend",io.github.noncontextual.playerecho.brain.skill.mobility.Descend.class) == null ? null : BrainProbe.of(u).legacy("shadow.descend.voidAimDebug",double[].class);
+        return u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null || BrainProbe.of(u).legacy("shadow.descend",io.github.noncontextual.playerecho.brain.skill.mobility.Descend.class) == null ? null : BrainProbe.of(u).legacy("shadow.descend.voidCrossing.voidAimDebug",double[].class);
     }
 
     private static String descend(ServerPlayer p) {
         MacePack h = MacePack.LIVE.get(p.getUUID());
         if (h != null) return h.descend == null ? "-" : h.descend.voidState();
         BotUnit u = NullArmy.unitOf(p);
-        return u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null || BrainProbe.of(u).legacy("shadow.descend",io.github.noncontextual.playerecho.brain.skill.mobility.Descend.class) == null ? "-" : BrainProbe.of(u).legacy("shadow.descend.voidState()",String.class);
+        return u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null || BrainProbe.of(u).legacy("shadow.descend",io.github.noncontextual.playerecho.brain.skill.mobility.Descend.class) == null ? "-" : BrainProbe.of(u).legacy("shadow.descend.voidState()",String.class);
     }
 
     private static io.github.noncontextual.playerecho.brain.core.DescendView descendView(ServerPlayer p) {
         MacePack h = MacePack.LIVE.get(p.getUUID());
         if (h != null) return h.snap == null ? null : h.snap.descend;
         BotUnit u = NullArmy.unitOf(p);
-        return u == null || BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) == null || BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) == null ? null : BrainProbe.of(u).legacy("shadow.snap.descend",io.github.noncontextual.playerecho.brain.core.DescendView.class);
+        return u == null || BrainProbe.of(u).legacy("shadow",Soldier.class) == null || BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class) == null ? null : BrainProbe.of(u).legacy("shadow.snap.descend",io.github.noncontextual.playerecho.brain.core.DescendView.class);
     }
 
     private static List<String> events(ServerPlayer p, int from) {
@@ -405,7 +406,7 @@ public class EndGameTests {
                         // 后面的 AC-END-7 只看兵打不打得到龙：结束攻击，改用开发者的追猎直接设
                         for (Squad sq : LeaderArmy.nul().squads) LeaderArmy.nul().revert(server, sq);
                         SoldierGameTests.log("AC-END-6: attack-packet lock and sight lock (%.0f blocks) both resolve to the dragon", Math.sqrt(p.distanceToSqr(d)));
-                        for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(8.5 + i, 1, 6.5), 0f, NullArmy.Rank.SOLDIER, p.getUUID());
+                        for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(8.5 + i, 1, 6.5), 0f, TroopFixture.SOLDIER, p.getUUID());
                         stage[0] = 2;
                         mark[0] = now;
                     }
@@ -464,7 +465,7 @@ public class EndGameTests {
         ender.setSilent(true);
         ender.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1024);
         ender.setHealth(1024f);
-        for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(8.5, 1, 10.5 + 2 * i), -90f, NullArmy.Rank.SOLDIER, null);
+        for (int i = 0; i < 3; i++) SoldierGameTests.spawn(ctx, new Vec3(8.5, 1, 10.5 + 2 * i), -90f, TroopFixture.SOLDIER, null);
         int[] stage = {0};
         long[] mark = {-1};
         int[] targeted = {0};
@@ -547,7 +548,7 @@ public class EndGameTests {
                 if (bot[0] == null) {
                     if (mark[0] < 0) {
                         GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(("ac_end_14_t" + t).hashCode()))));
-                        SoldierGameTests.spawn(ctx, new Vec3(5.5, MEM_TOP, 15.5), -90f, NullArmy.Rank.SOLDIER, null);
+                        SoldierGameTests.spawn(ctx, new Vec3(5.5, MEM_TOP, 15.5), -90f, TroopFixture.SOLDIER, null);
                         mark[0] = now;
                         return;
                     }
@@ -562,6 +563,7 @@ public class EndGameTests {
                     h.override("aim.sensitivity", 0.45);
                     h.override("voidRescue.unit.elytra", 1.0);
                     h.override("voidRescue.unit.pearl", 0.0);
+                    h.override("voidRescue.disabled", "pearl");
                     BotInput.of(bot[0]).aim = null;
                     if (!respawn[0]) trial[0] = 0;
                     respawn[0] = false;
@@ -623,14 +625,14 @@ public class EndGameTests {
                         // 死了（撞平台侧面）：这一回合记失败，同一档换一名兵接着跑剩下的回合
                         if (!p.isAlive()) {
                             deaths[g[0]]++;
-                            NullArmy.dismissWhere(w.getServer(), q -> q.level() == w);
+                            Dismissal.dismissWhere(w.getServer(), q -> q.level() == w);
                             bot[0] = null;
                             mark[0] = -1;
                             respawn[0] = true;
                         }
                         if (++trial[0] < MEM_TRIALS) return;
                         lines.add(String.format(Locale.ROOT, "tier %d %d/%d (line %d, memory goal used %d, landed on an edge cell %d, landed hurt %d, died %d)", t, ok[g[0]], MEM_TRIALS, need[g[0]], memUsed[g[0]], edges[g[0]], hurt[g[0]], deaths[g[0]]));
-                        NullArmy.dismissWhere(w.getServer(), q -> q.level() == w);
+                        Dismissal.dismissWhere(w.getServer(), q -> q.level() == w);
                         bot[0] = null;
                         mark[0] = -1;
                         // 上一档最后一回合死了时 respawn 还留着：不清的话下一档沿用 trial = 10，只跑 1 回合
@@ -704,6 +706,9 @@ public class EndGameTests {
         double[] sweep = {-24, 0.8};
         // [run][碗内, 碗沿, 外侧, 甩飞, 掉落, 龙掉血 × 10, 接管]
         long[][] tally = new long[4][7];
+        // 避难提交了移动之后，移动键实际归谁（unit-ticks，按档）：bowlRefuge = 真在走，其余 = 被别的技能拿走
+        List<Map<String, Integer>> refugeMoveBy = new ArrayList<>();
+        for (int r = 0; r < 4; r++) refugeMoveBy.add(new java.util.TreeMap<>());
         Map<java.util.UUID, Double> lastHv = new HashMap<>();
         boolean[] done = {false};
         ctx.failIfEver(() -> {
@@ -736,7 +741,7 @@ public class EndGameTests {
                         d.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
                         d.setSilent(true);
                         dragon[0] = d;
-                        for (Vec3 st : starts) SoldierGameTests.spawn(ctx, st, 0f, NullArmy.Rank.SOLDIER, null);
+                        for (Vec3 st : starts) SoldierGameTests.spawn(ctx, st, 0f, TroopFixture.SOLDIER, null);
                         mark[0] = now;
                         return;
                     }
@@ -758,7 +763,10 @@ public class EndGameTests {
                     Vec3 rel = ctx.relativeVec(q.position());
                     double hd = Math.hypot(rel.x - (BOWL_X + 0.5), rel.z - (BOWL_Z + 0.5));
                     var hu = NullArmy.unitOf(q);
-                    if (hu != null && BrainProbe.of(hu).legacy("shadow",SoldierHost.Soldier.class) != null && BrainProbe.of(hu).legacy("shadow.bowl.active()",Boolean.class)) tl[6]++;
+                    if (hu != null && BrainProbe.of(hu).legacy("shadow",Soldier.class) != null && BrainProbe.of(hu).legacy("shadow.bowl.active()",Boolean.class)) {
+                        tl[6]++;
+                        refugeMoveBy.get(run[0]).merge(String.valueOf(io.github.noncontextual.playerecho.input.BotInput.of(q).moveBy), 1, Integer::sum);
+                    }
                     if (hd <= 2.5 && rel.y < BOWL_Y + 0.5) tl[0]++;
                     else if (hd <= 3.6) tl[1]++;
                     else tl[2]++;
@@ -776,8 +784,8 @@ public class EndGameTests {
                 }
                 tl[5] = (long) ((1024f - dragon[0].getHealth()) * 10);
                 if (now - mark[0] < BOWL_RUN) return;
-                SoldierGameTests.log("AC-END-15 %s: unit-ticks bowl %d rim %d outside %d, launches %d, void falls %d, dragon damage %.1f, refuge-active unit-ticks %d",
-                        names[run[0]], tl[0], tl[1], tl[2], tl[3], tl[4], tl[5] / 10.0, tl[6]);
+                SoldierGameTests.log("AC-END-15 %s: unit-ticks bowl %d rim %d outside %d, launches %d, void falls %d, dragon damage %.1f, refuge-active unit-ticks %d, move keys while active %s",
+                        names[run[0]], tl[0], tl[1], tl[2], tl[3], tl[4], tl[5] / 10.0, tl[6], refugeMoveBy.get(run[0]));
                 if (++run[0] < 4) {
                     io.github.noncontextual.playerecho.brain.skill.mobility.BowlRefuge.ENABLED = run[0] % 2 == 1;
                     for (int i = 0; i < us.size(); i++) {
@@ -903,7 +911,7 @@ public class EndGameTests {
                         d.setFightOrigin(origin);
                         d.setSilent(true);
                         dragon[0] = d;
-                        for (Vec3 st : starts) SoldierGameTests.spawn(ctx, st, 0f, NullArmy.Rank.SOLDIER, leader.getUUID());
+                        for (Vec3 st : starts) SoldierGameTests.spawn(ctx, st, 0f, TroopFixture.SOLDIER, leader.getUUID());
                         mark[0] = now;
                         return;
                     }
@@ -959,9 +967,9 @@ public class EndGameTests {
                         SoldierGameTests.log("AC-END-16 STATE run=%d t=%d bot=%s pos=%s footY=%.4f ground=%s vy=%.4f site=%s standY=%s raw=%s view=%s seq=%d held=%s hunt=%s standing=%s holding=%s defend=%s target=%s need=%s command=%s primary=%s owner=%s branch=%s exactTrip=%s goal=%s asked=%s reuseGoal=%s adoptedSource=%s path=%s searches=%d ringCell=%s ringSince=%s entryDest=%s entryTick=%s entryKey=%s",
                                 run[0], t, q.getUUID(), ctx.relativeVec(q.position()), q.getY(), q.onGround(), q.getDeltaMovement().y,
                                 site, site == null ? null : site.stand(), u.order(), u.view.anchor(), u.view.seq(), u.command.held(), u.command.hunt(),
-                                u.standing(), u.holdingCell(), u.combatDefendOnly(), u.target == null ? null : u.target.getUUID(), probe.need(), probe.command(),
+                                u.holdSpot.standing(), u.holdSpot.holdingCell(), u.combatScope.combatDefendOnly(), u.target == null ? null : u.target.getUUID(), probe.need(), probe.command(),
                                 probe.primarySkill(), BotInput.of(q).moveBy, u.followBranch, BotInput.of(q).climbTrip, u.nav().goal(), u.nav().asked(), u.nav().reuseGoal(), u.nav().adoptedSource(), u.nav().pathKind(), u.nav().searches,
-                                probe.legacy("ringCell", BlockPos.class), probe.legacy("ringSince", Integer.class), entryDest, entryTick, entryKey);
+                                probe.legacy("buildSites.ringCell", BlockPos.class), probe.legacy("buildSites.ringSince", Integer.class), entryDest, entryTick, entryKey);
                     }
                 }
                 if (run[0] == 0) {
@@ -1048,8 +1056,8 @@ public class EndGameTests {
                 new Vec3(BOWL_X + 2.5, BOWL_Y + 1, BOWL_Z + 5.5), new Vec3(BOWL_X + 2.5, BOWL_Y + 1, BOWL_Z - 4.5),
                 new Vec3(BOWL_X - 3.5, BOWL_Y + 1, BOWL_Z + 0.5), new Vec3(BOWL_X - 2.5, BOWL_Y + 1, BOWL_Z + 4.5),
                 new Vec3(BOWL_X - 2.5, BOWL_Y + 1, BOWL_Z - 3.5), new Vec3(BOWL_X - 4.5, BOWL_Y + 1, BOWL_Z + 2.5)};
-        UnitRank[] ranks = {NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER,
-                NullArmy.Rank.COMMANDER, NullArmy.Rank.COMMANDER};
+        TroopFixture[] ranks = {TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER,
+                TroopFixture.COMMANDER, TroopFixture.COMMANDER};
         String[] names = {"off", "on"};
         EnderDragon[] dragon = {null};
         int[] run = {-1};
@@ -1217,7 +1225,7 @@ public class EndGameTests {
                         d.setHealth(1024f);
                         d.setSilent(true);
                         dragon[0] = d;
-                        for (int k = 0; k < 6; k++) SoldierGameTests.spawn(ctx, new Vec3(3.5 + (k % 3) * 2, top + 1, 38.5 + (k / 3) * 3), 270f, NullArmy.Rank.SOLDIER, m.getUUID());
+                        for (int k = 0; k < 6; k++) SoldierGameTests.spawn(ctx, new Vec3(3.5 + (k % 3) * 2, top + 1, 38.5 + (k / 3) * 3), 270f, TroopFixture.SOLDIER, m.getUUID());
                         mark[0] = now;
                         return;
                     }
@@ -1333,7 +1341,7 @@ public class EndGameTests {
                 if (bot[0] == null || !bot[0].isAlive() || bot[0].isRemoved()) {
                     if (mark[0] < 0 || stage[0] != -1) {
                         GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(("ac_end_19_" + trial[0]).hashCode()))));
-                        SoldierGameTests.spawn(ctx, new Vec3(5.5, MEM_TOP, 15.5), 90f, NullArmy.Rank.COMMANDER, null);
+                        SoldierGameTests.spawn(ctx, new Vec3(5.5, MEM_TOP, 15.5), 90f, TroopFixture.COMMANDER, null);
                         mark[0] = now;
                         stage[0] = -1;
                         bot[0] = null;
@@ -1469,7 +1477,7 @@ public class EndGameTests {
                                     ev.length() == 0 ? "none" : ev);
                         }
                         if (out.equals("void") || out.equals("died")) {
-                            NullArmy.dismissWhere(w.getServer(), q -> q.level() == w);
+                            Dismissal.dismissWhere(w.getServer(), q -> q.level() == w);
                             bot[0] = null;
                             mark[0] = -1;
                             stage[0] = 0;
@@ -1535,7 +1543,7 @@ public class EndGameTests {
                 if (bot[0] == null || bot[0].isRemoved()) {
                     if (stage[0] != -1) {
                         GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(("ac_end_19b_" + trial[0]).hashCode()))));
-                        SoldierGameTests.spawn(ctx, new Vec3(20.5, top, 20.5), 90f, NullArmy.Rank.COMMANDER, null);
+                        SoldierGameTests.spawn(ctx, new Vec3(20.5, top, 20.5), 90f, TroopFixture.COMMANDER, null);
                         mark[0] = now;
                         stage[0] = -1;
                         return;
@@ -1598,7 +1606,7 @@ public class EndGameTests {
                         if (!out.equals("ok")) fails.add(String.format(Locale.ROOT, "trial %d kind %d tier %d %s at %s", trial[0], kind, tier, out, ctx.relativeVec(p.position())));
                         if (NET_TRACE || !out.equals("ok")) SoldierGameTests.log("AC-END-19 overworld trial %d kind %d tier %d -> %s after %d ticks at %s", trial[0], kind, tier, out, t, ctx.relativeVec(p.position()));
                         if (!out.equals("ok")) {
-                            NullArmy.dismissWhere(w.getServer(), q -> q.level() == w);
+                            Dismissal.dismissWhere(w.getServer(), q -> q.level() == w);
                             bot[0] = null;
                         }
                         stage[0] = 0;
@@ -1628,8 +1636,8 @@ public class EndGameTests {
         EnderDragon dragon = ctx.spawn(EntityType.ENDER_DRAGON, new Vec3(30.5, 34, 30.5));
         dragon.getPhaseManager().setPhase(EnderDragonPhase.HOVERING);
         dragon.setSilent(true);
-        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 10.5), -45, NullArmy.Rank.SOLDIER, null);
-        SoldierGameTests.spawn(ctx, new Vec3(14.5, 1, 10.5), -45, NullArmy.Rank.COMMANDER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 10.5), -45, TroopFixture.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(14.5, 1, 10.5), -45, TroopFixture.COMMANDER, null);
         long[] start = {-1};
         int[] phase = {0}, samples = {0}, resumed = {0};
         ctx.failIfEver(() -> {

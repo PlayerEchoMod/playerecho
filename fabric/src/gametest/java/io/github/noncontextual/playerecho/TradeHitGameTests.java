@@ -1,8 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.brain.core.Range;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,7 +54,7 @@ public class TradeHitGameTests {
         GtFixtures.enemyTeam("gt_law", true);
         String target = on ? "GtTradeHit" : "GtTradeOff";
         String tag = on ? "AC-SWORD-D2" : "AC-SWORD-D2 control (tradeHit off)";
-        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new Vec3(30.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         boolean[] targetSpawned = {false};
         long[] start = {-1};
@@ -108,7 +110,7 @@ public class TradeHitGameTests {
             }
             if (p.hurtTime > lastHurt[0] && p.getLastHurtByMob() == t) {
                 hits[0]++;
-                if (p.getAttackStrengthScale(0.5f) >= cdTarget[0] && BotInput.inReachSeen(p, t, Range.MELEE_REACH)) samples.add(age);
+                if (p.getAttackStrengthScale(0.5f) >= cdTarget[0] && Sight.inReachSeen(p, t, Range.MELEE_REACH)) samples.add(age);
             }
             lastHurt[0] = p.hurtTime;
             if (t.hurtTime > lastTargetHurt[0] && t.getLastHurtByMob() == p) landed.add(age);

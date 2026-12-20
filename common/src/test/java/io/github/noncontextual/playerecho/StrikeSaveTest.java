@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.NullArmy;
@@ -23,14 +25,14 @@ class StrikeSaveTest {
     @Test void consumedGenerationInputCannotReturnAfterReload() {
         JsonObject root = new JsonObject();
         StrikeSettings settings = new StrikeSettings();
-        settings.setCount(NullArmy.Rank.SOLDIER, 12);
+        settings.setCount(TroopFixture.SOLDIER.bot, 12);
         settings.toggle(Positions.named("slicee"), true);
         settings.deploy = StrikeSettings.Deploy.SURGE;
         settings.transport = StrikeSettings.Transport.PEARL;
         settings.clearGeneration();
         StrikeStore.write(root, PLAYER, ContentRegistry.NULL, settings);
         StrikeSettings back = StrikeStore.read(JsonParser.parseString(root.toString()).getAsJsonObject(), PLAYER, ContentRegistry.NULL);
-        assertEquals(0, back.count(NullArmy.Rank.SOLDIER) + back.count(NullArmy.Rank.GENERAL) + back.count(NullArmy.Rank.COMMANDER) + back.count(NullArmy.Rank.WRAITH));
+        assertEquals(0, back.count(TroopFixture.SOLDIER.bot) + back.count(TroopFixture.GENERAL.bot) + back.count(TroopFixture.COMMANDER.bot) + back.count(TroopFixture.WRAITH.bot));
         assertFalse((back.quantity("slicee") > 0));
         assertEquals(-1, back.fillScope);
         assertEquals(StrikeSettings.Deploy.SURGE, back.deploy);

@@ -17,7 +17,6 @@ class FlightContinuationMountTest {
         return new Skill() {
             public String id(){return id;} public Set<Purpose> purposes(){return Set.of();}
             public boolean ready(SkillContext c){return true;} public double suitability(SkillContext c){return 1;}
-            public Range effectiveRange(SkillContext c){return new Range(0,0);}
             public SkillRun start(SkillContext c){throw new UnsupportedOperationException();}
             public Interruptibility interruptibility(SkillRun r){return Interruptibility.NEVER;}
             public Status tick(SkillRun r,SkillContext c,IntentSink out){return step.tick(r,c,out);}

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.deploy.DeploymentFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
@@ -38,7 +40,7 @@ public class DeployRecoveryGameTests {
                 if (tick < 3) return false;
                 ctx.assertTrue(Staging.platform(owner) == null, "real staging platform");
                 for (int i = 0; i < 2; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                        NullArmy.Rank.SOLDIER, owner.getUUID(), true, 4), "real staged unit");
+                        TroopFixture.SOLDIER, owner.getUUID(), true, 4), "real staged unit");
                 phase[0] = 1; return false;
             }
             var roster = units(owner);
@@ -98,7 +100,7 @@ public class DeployRecoveryGameTests {
                 if (tick == 0) StealthApproachGameTests.clearResidue(ctx);
                 if (tick < 3) return false;
                 for (int i = 0; i < 2; i++) ctx.assertTrue(GtFixtures.troop(GtStaging.world(owner), GtStaging.cell(owner), 0,
-                        NullArmy.Rank.SOLDIER, owner.getUUID(), true, 4), "real staged unit");
+                        TroopFixture.SOLDIER, owner.getUUID(), true, 4), "real staged unit");
                 phase[0] = 1; return false;
             }
             var roster = units(owner);

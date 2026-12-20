@@ -34,10 +34,10 @@ class SimpleTargetPolicyTest {
     }
     @Test void validCurrentNeverRunsAcquisitionAndInvalidCurrentUsesTheDistanceWinner() {
         var policy=new SimpleTargetPolicy(80);
-        policy.selectNearest(0,NONE,i->false,()->new SimpleTargetPolicy.Choice(7,SimpleTargetPolicy.Source.HIT_BY));
-        for(int tick=1;tick<=400;tick++)assertEquals(7,policy.selectNearest(tick,NONE,i->i==7,()->{throw new AssertionError("valid target reconsidered");}));
+        selectNearest(policy,0,NONE,i->false,()->new SimpleTargetPolicy.Choice(7,SimpleTargetPolicy.Source.HIT_BY));
+        for(int tick=1;tick<=400;tick++)assertEquals(7,selectNearest(policy,tick,NONE,i->i==7,()->{throw new AssertionError("valid target reconsidered");}));
         assertEquals(SimpleTargetPolicy.Source.RETAINED,policy.source());
-        assertEquals(2,policy.selectNearest(401,NONE,i->false,()->new SimpleTargetPolicy.Choice(2,SimpleTargetPolicy.Source.NEAREST)));
+        assertEquals(2,selectNearest(policy,401,NONE,i->false,()->new SimpleTargetPolicy.Choice(2,SimpleTargetPolicy.Source.NEAREST)));
         assertEquals(SimpleTargetPolicy.Source.NEAREST,policy.lastAcquiredSource());assertEquals(401,policy.lastAcquiredTick());
     }
     @Test void restrictedAirGraceHasExactBoundaryAndResetsOnRecoveryOrIdentityChange() {
@@ -49,10 +49,10 @@ class SimpleTargetPolicyTest {
     }
     private static int holdCurrent(SimpleTargetPolicy policy,long tick,boolean valid,boolean restricted) {
         boolean retain=policy.airHold.retain(valid?policy.current():-1,tick,restricted);
-        return policy.selectNearest(tick,NONE,id->retain,()->new SimpleTargetPolicy.Choice(-1,SimpleTargetPolicy.Source.NONE));
+        return selectNearest(policy,tick,NONE,id->retain,()->new SimpleTargetPolicy.Choice(-1,SimpleTargetPolicy.Source.NONE));
     }
     private static void acquire(SimpleTargetPolicy policy,long tick,int id) {
-        policy.selectNearest(tick,NONE,i->false,()->new SimpleTargetPolicy.Choice(id,SimpleTargetPolicy.Source.NEAREST));
+        selectNearest(policy,tick,NONE,i->false,()->new SimpleTargetPolicy.Choice(id,SimpleTargetPolicy.Source.NEAREST));
     }
     @Test void actualPolicyKeepsRestrictedCurrentFor99TicksThenDropsAt100() {
         var p=new SimpleTargetPolicy(80);acquire(p,0,7);
@@ -68,7 +68,7 @@ class SimpleTargetPolicyTest {
         assertEquals(7,holdCurrent(p,210,true,true));
         assertEquals(-1,holdCurrent(p,211,false,true),"invalid/dead targets get no grace");
         acquire(p,212,7);assertEquals(7,holdCurrent(p,213,true,true));
-        assertEquals(7,p.selectNearest(312,()->7,i->{throw new AssertionError("explicit consulted retain");},()->{throw new AssertionError("explicit acquired");}));
+        assertEquals(7,selectNearest(p,312,()->7,i->{throw new AssertionError("explicit consulted retain");},()->{throw new AssertionError("explicit acquired");}));
         assertEquals(7,holdCurrent(p,313,true,true));assertEquals(7,holdCurrent(p,412,true,true));
         // Even without a gap or identity change, acquisition is a new episode, not retained combat.
         acquire(p,413,7);assertEquals(7,holdCurrent(p,414,true,true));assertEquals(7,holdCurrent(p,513,true,true));
@@ -76,10 +76,10 @@ class SimpleTargetPolicyTest {
     }
     @Test void unreachableExclusionExpiresAndRelocationCannotCarryAnOldEntityIdentity() {
         var policy=new SimpleTargetPolicy(80);
-        policy.selectNearest(10,NONE,i->false,()->new SimpleTargetPolicy.Choice(7,SimpleTargetPolicy.Source.NEAREST));policy.rejectCurrent(20);
+        selectNearest(policy,10,NONE,i->false,()->new SimpleTargetPolicy.Choice(7,SimpleTargetPolicy.Source.NEAREST));policy.rejectCurrent(20);
         assertTrue(policy.marked(7,99));assertFalse(policy.marked(7,100));
         policy.relocated();assertEquals(-1,policy.current());assertFalse(policy.marked(7,21));
-        assertEquals(-1,policy.selectNearest(22,NONE,i->true,()->new SimpleTargetPolicy.Choice(-1,SimpleTargetPolicy.Source.NONE)));
+        assertEquals(-1,selectNearest(policy,22,NONE,i->true,()->new SimpleTargetPolicy.Choice(-1,SimpleTargetPolicy.Source.NONE)));
     }
     @Test void scanKeepsTheNearestFourInStableDistanceThenIdentityOrderWithoutSortingAllCandidates() {
         var scan=new SimpleTargetPolicy.Scan();scan.begin(100);
@@ -134,5 +134,10 @@ class SimpleTargetPolicyTest {
         for(int tick=0;tick<20;tick++)assertEquals(SimpleTargetPolicy.scanRadius(tick,3,144),SimpleTargetPolicy.scanRadius(tick+20,3,144));
         assertEquals(0,SimpleTargetPolicy.scanRadius(0,0,Double.NaN));
         assertEquals(8,SimpleTargetPolicy.scanRadius(0,0,8));
+    }
+
+    static int selectNearest(SimpleTargetPolicy policy,long tick,java.util.function.IntSupplier explicit,java.util.function.IntPredicate retained,java.util.function.Supplier<SimpleTargetPolicy.Choice> acquisition) {
+        int current=policy.current();
+        return policy.commit(tick,SimpleTargetPolicy.chooseNearest(explicit,()->current>=0&&retained.test(current)?current:-1,acquisition),null);
     }
 }

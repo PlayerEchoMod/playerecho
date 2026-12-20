@@ -2,11 +2,10 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.unit.SoldierEquipment;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
-import io.github.noncontextual.playerecho.kits.KitFill;
-import io.github.noncontextual.playerecho.kits.KitStacks;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.input.InputTable;
 import io.github.noncontextual.playerecho.world.WorldState;
 import com.google.gson.JsonElement;
@@ -71,18 +70,17 @@ public class CombatRocketGameTests {
     public void sevenStarCombatDefaultsPreserveFlightSuppliesAndUserOverrides(GameTestHelper ctx) {
         var server=ctx.getLevel().getServer();
         combat(ctx,GtGear.blackRockets(13),13,"factory");
-        combat(ctx,KitFind.first(Kits.builtinDefault(server,Kits.LEADER),s->s.is(Items.FIREWORK_ROCKET)&&!s.getOrDefault(DataComponents.FIREWORKS,new Fireworks(1,List.of())).explosions().isEmpty()),64,"null:leader combat rockets");
-        for(String id:List.of("null:general","null:general.jamato")){
+        combat(ctx,KitFind.first(Kits.builtinDefault(server,"person:SpokeIsHere.null_leader"),s->s.is(Items.FIREWORK_ROCKET)&&!s.getOrDefault(DataComponents.FIREWORKS,new Fireworks(1,List.of())).explosions().isEmpty()),64,"null:leader combat rockets");
+        for(String id:List.of("troop:null_general.spoke","troop:null_general.jamato")){
             var items=Kits.builtinDefault(server,id);
             combat(ctx,items.get(7),64,id+"/7");combat(ctx,items.get(40),64,id+"/40");
         }
         flight(ctx,GtGear.elytraRockets(17),"flight factory");
         ctx.assertTrue(GtGear.elytraRockets(17).getCount()==17,"flight factory must preserve requested count");
-        for(String id:List.of("null:commander","null:commander.jamato",GtFixtures.SLICEE.kit()))
+        for(String id:List.of("troop:null_commander.spoke","troop:null_commander.jamato",GtFixtures.SLICEE.kit()))
             ctx.assertTrue(flightSupplies(ctx,Kits.builtinDefault(server,id),id)>0,"actual commander and slicee defaults must still supply flight rockets: "+id);
-        String wraith = "null:wraith";
-        var supplied=Kits.empty();KitFill.roles(new KitStacks(server),wraith,supplied);
-        ctx.assertTrue(flightSupplies(ctx,supplied,wraith)==192,"KitFill.roles must retain 192 unstarred flight-three rockets including boxed reserves: "+wraith);
+        String wraith = "troop:null_wraith.spoke";
+        ctx.assertTrue(flightSupplies(ctx,Kits.builtinDefault(server,wraith),wraith)==192,"Wraith must carry 192 unstarred flight-three rockets including boxed reserves: "+wraith);
         preserveOverride(ctx);
         SoldierGameTests.log("AC-COMBAT-ROCKETS factory plus five saved default stacks have seven black large-ball stars without fade/flight one; flight supplies unchanged; user override retained");
         ctx.succeed();
@@ -108,7 +106,7 @@ public class CombatRocketGameTests {
             new MaceProbe().fill(mace,player,ItemStack.EMPTY,false);
             new DescendProbe().fill(descend,player,true,null,false,ctx.getLevel().getServer().getTickCount());
             ctx.assertTrue(mace.firework<0&&mace.fireworks==0&&descend.fireworks==0&&descend.fireworkSlot<0&&"no rockets".equals(ElytraNet.missing(player)),"star-only inventories must not claim propulsion capability");
-            combat(ctx,Kits.builtinDefault(ctx.getLevel().getServer(),"null:general").get(40),64,"crossbow offhand ammunition remains seven-star");
+            combat(ctx,Kits.builtinDefault(ctx.getLevel().getServer(),"troop:null_general.spoke").get(40),64,"crossbow offhand ammunition remains seven-star");
             SoldierGameTests.log("AC-COMBAT-FLIGHT real mixed-inventory probes select/count unstarred rockets; one/seven-star-only inventory has no propulsion");
             return true;
         });
@@ -147,7 +145,7 @@ public class CombatRocketGameTests {
         });
     }
     private static void flush(net.minecraft.server.level.ServerPlayer player) {
-        BotInput.beforeTick(player);BotInput.afterTick(player);
+        InputTick.beforeTick(player);InputTick.afterTick(player);
         // Match InputGameTests: this isolated input pass must not be consumed again by natural ticking.
         try{
             var stamp=InputTable.Entry.class.getDeclaredField("stamp");stamp.setAccessible(true);
@@ -183,12 +181,12 @@ public class CombatRocketGameTests {
         custom.set(DataComponents.CUSTOM_NAME,Component.literal("player custom one-star rocket").withStyle(s->s.withItalic(false)));
         var raw=new ArrayList<JsonElement>(Collections.nCopies(Kits.SIZE,JsonNull.INSTANCE));
         raw.set(7,ItemStack.CODEC.encodeStart(Kits.ops(server),custom).getOrThrow());
-        KitStore.putOverride(root,"null:general",raw);
+        KitStore.putOverride(root,"troop:null_general.spoke",raw);
         var before=root.get(KitStore.KEY).deepCopy();
         var other=WorldState.players().read(java.util.UUID.randomUUID());
-        combat(ctx,Kits.effective(server,"null:general",other).get(7),64,"another owner retains the default");
-        combat(ctx,Kits.builtinDefault(server,"null:general").get(7),64,"default behind override");
-        ctx.assertTrue(ItemStack.matches(custom,Kits.effective(server,"null:general",root).get(7)),"existing custom rocket components and count must override the updated builtin");
+        combat(ctx,Kits.effective(server,"troop:null_general.spoke",other).get(7),64,"another owner retains the default");
+        combat(ctx,Kits.builtinDefault(server,"troop:null_general.spoke").get(7),64,"default behind override");
+        ctx.assertTrue(ItemStack.matches(custom,Kits.effective(server,"troop:null_general.spoke",root).get(7)),"existing custom rocket components and count must override the updated builtin");
         ctx.assertTrue(before.equals(root.get(KitStore.KEY)),"reading new defaults must not migrate or rewrite player overrides");
     }
     @GameTest(environment="fakesoldiers-gametest:ac_combat_rocket_damage",structure="fakesoldiers-gametest:arena_open",maxTicks=400)

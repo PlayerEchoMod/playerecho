@@ -33,12 +33,13 @@ class PlayerEntriesTest {
         PresetCatalog.bots().forEach((id, bot) -> assertNull(EntryStore.problem(root, EntryStore.BOTS, 0, bot), id));
         PresetCatalog.styles().forEach((id, style) -> assertNotNull(RosterFixtures.tree(style), id));
         PresetCatalog.proficiencies().forEach((id, def) -> assertNotNull(def.base(), id));
-        assertFalse(PresetCatalog.styles().containsKey("preset:person:JamatoP"));
-        assertFalse(PresetCatalog.bots().containsKey("preset:tier:mace"));
-        for (String name : List.of("JamatoP", "SpokeIsHere", "FlameFrags")) {
-            var bot = PresetCatalog.bots().get("preset:person:" + name);
-            assertTrue(PresetCatalog.styles().get(bot.style()).profile().endsWith("soldier"));
+        assertTrue(PresetCatalog.styles().containsKey("preset:person:JamatoP"));
+        assertFalse(PresetCatalog.bots().containsKey("preset:mctiers:mace.standard"));
+        for (var e : Map.of("JamatoP", "preset:troop:null_soldier.jamato", "SpokeIsHere", "preset:troop:null_soldier.spoke").entrySet()) {
+            var bot = PresetCatalog.bots().get("preset:person:" + e.getKey());
+            assertEquals(PresetCatalog.profile(e.getValue()).layers(), PresetCatalog.profile(bot.styleRef().id()).layers(), e.getKey() + " plays on the NULL soldier layer of its era");
         }
+        assertEquals(List.of("defaults"), PresetCatalog.profile(PresetCatalog.bots().get("preset:person:FlameFrags.law_war").styleRef().id()).chain);
     }
 
     @Test
@@ -54,17 +55,17 @@ class PlayerEntriesTest {
     @Test
     void presetStyleValidatesOverridesAndDrawsHabitsAtSpawn() {
         var row = JsonParser.parseString("""
-                {"profile":["soldier"], "habits":{"offhand.totemAt":{"dist":"uniform","lo":6,"hi":7}}}
+                {"habits":{"offhand.totemAt":{"dist":"uniform","lo":6,"hi":7}}}
                 """).getAsJsonObject();
-        var preset = PresetCatalog.style(row);
+        var preset = PresetCatalog.style("preset:neutral", row);
         var rng = Rng.seeded(42);
         assertNotEquals(preset.draw(rng).habits(), preset.draw(rng).habits());
         row.add("habits", JsonParser.parseString("{\"tier.base\":1}"));
-        assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style(row));
+        assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style("preset:neutral", row));
         row.remove("habits");
         for (String bad : List.of("{\"engage\":1}", "{\"approach.elytraDive\":-1}", "{\"chase.elytraDive\":\"1\"}")) {
             row.add("prefs", JsonParser.parseString(bad));
-            assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style(row), bad);
+            assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style("preset:neutral", row), bad);
         }
     }
 
@@ -93,7 +94,7 @@ class PlayerEntriesTest {
 
     @Test
     void customStyleOverridesHabitsAndMultipliesPrefs() {
-        String base = "preset:null:soldier";
+        String base = "preset:troop:null_soldier.spoke";
         ResolvedProfile rp = RosterFixtures.tree(PresetCatalog.styles().get(base));
         String group = null, how = null;
         for (String g : ContentRegistry.get().defaultsBlock("prefs").keySet()) {
@@ -112,9 +113,9 @@ class PlayerEntriesTest {
         habits.put("offhand.totemAt", JsonParser.parseString("{\"dist\":\"uniform\",\"lo\":6,\"hi\":6.5}"));
         var first = new Styles.Style("first", "minecraft:iron_sword", base, habits, Map.of(group + "." + how, 2.0), java.util.List.of());
         var second = new Styles.Style("second", null, "custom:1", Map.of(), Map.of(group + "." + how, 1.5), java.util.List.of());
-        Map<Integer, Styles.Style> saved = Map.of(1, first, 2, second);
+        Map<String, Styles.Style> saved = Map.of("custom:1", first, "custom:2", second);
         Styles.Resolved r = Styles.resolve("custom:2", Rng.seeded(3), saved::get);
-        assertEquals(PresetCatalog.styles().get(base).profile(), r.profile());
+        assertEquals(base, r.root());
         assertEquals(1.0, r.habits().get("invisibility.renew"));
         assertEquals("totem", r.habits().get("offhand.default"));
         double at = (Double) r.habits().get("offhand.totemAt");
@@ -126,14 +127,14 @@ class PlayerEntriesTest {
         assertNull(Styles.resolve("custom:1", Rng.seeded(3), no -> loop), "a base cycle stops");
         assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, base, Map.of("tier.base", new JsonPrimitive(1)), Map.of(), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, base, Map.of(), Map.of("engage", 1.0), java.util.List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, "null:soldier", Map.of(), Map.of(), java.util.List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, "soldier", Map.of(), Map.of(), java.util.List.of()));
     }
 
     /** (c) 自建存档往返；编号同自建 kit（删除不回收、手改存档也不撞号）；被 Bot 引用的打法 / 熟练度删不掉并回引用数 */
     @Test
     void customEntriesRoundTripAndRefuseDeletingWhatBotsUse() {
         JsonObject root = new JsonObject();
-        String preset = "preset:null:soldier";
+        String preset = "preset:troop:null_soldier.spoke";
         var style = new Styles.Style("隐身锤手", "minecraft:mace", preset, Map.of("invisibility.renew", new JsonPrimitive(1)), Map.of(), java.util.List.of());
         var prof = new Proficiencies.Proficiency("三档", null, new JsonPrimitive(3), 0, Map.of());
         assertEquals(1, EntryStore.add(root, EntryStore.STYLES, style));
@@ -193,16 +194,16 @@ class PlayerEntriesTest {
 
     @Test
     void botsBecomePlayers() {
-        var bot = PresetCatalog.bots().get("preset:null:soldier");
+        var bot = PresetCatalog.bots().get("preset:troop:null_soldier.spoke");
         Players.Player preset = BotEntries.toPlayer(bot);
-        assertEquals("preset:null:soldier", preset.style());
-        assertEquals(preset.style(), preset.proficiency());
-        assertEquals(List.of("null:soldier"), preset.kit().labels());
+        assertEquals("preset:troop:null_soldier.spoke", preset.style());
+        assertEquals("preset:troop:null_soldier", preset.proficiency());
+        assertEquals(List.of("troop:null_soldier.spoke"), preset.kit().labels());
         assertEquals(List.of("null"), preset.skin().labels());
-        assertEquals(NameRules.DEFAULT, preset.naming());
+        assertEquals(PresetCatalog.PRESET + NameRules.DEFAULT, preset.naming(), "preset: naming stays a built-in ref");
         for (String name : new String[]{null, "bad name"})
-            assertThrows(IllegalArgumentException.class, () -> new BotEntries.Bot("x", name, null, bot.kit(), bot.skin(), bot.style(), bot.proficiency()));
-        assertThrows(IllegalArgumentException.class, () -> new BotEntries.Bot("x", "Hero", "preset:alnum", bot.kit(), bot.skin(), bot.style(), bot.proficiency()));
+            assertThrows(IllegalArgumentException.class, () -> new BotEntries.Bot("x", name, null, bot.kit(), bot.skin(), bot.styleRef().id(), bot.proficiencyRef().id()));
+        assertThrows(IllegalArgumentException.class, () -> new BotEntries.Bot("x", "Hero", "preset:alnum", bot.kit(), bot.skin(), bot.styleRef().id(), bot.proficiencyRef().id()));
     }
 
     @Test
@@ -210,15 +211,15 @@ class PlayerEntriesTest {
         String key = "spacing.hitDistance";
         assertFalse(RosterFixtures.habitKeys().contains(key));
         var row = JsonParser.parseString("""
-                {"profile":["soldier"], "habits":{"spacing.hitDistance":2.25, "mace.swapLead":"afterJump",
+                {"habits":{"spacing.hitDistance":2.25, "mace.swapLead":"afterJump",
                   "spacing.hitTolerance":0.3, "strafe.keepDistance.0":2.5, "view.fov":95}}
                 """).getAsJsonObject();
-        var preset = PresetCatalog.style(row);
+        var preset = PresetCatalog.style("preset:neutral", row);
         assertEquals(2.25, preset.habits().get(key));
         var style = new Styles.Style("gym", null, Players.DEFAULT_BOT, EntryStore.styleHabits(row), Map.of(), List.of());
         var p = Players.player(null, Players.DEFAULT_BOT).select(Players.DEFAULT_BOT, "GymTest", null, null, "custom:1", null, 2);
         var spec = RosterFixtures.resolve(p, entries(EntryStore.STYLES, style), n -> false, s -> false);
-        var profile = io.github.noncontextual.playerecho.unit.UnitSpec.resolveHabits(spec, new java.util.UUID(1, 2), 3, null).profile();
+        var profile = Players.resolveHabits(spec, new java.util.UUID(1, 2), 3, null).profile();
         assertEquals(2.25, profile.need(key));
         assertEquals(0.3, profile.need("spacing.hitTolerance"));
         assertEquals(2.5, profile.need("strafe.keepDistance.0"));
@@ -226,7 +227,7 @@ class PlayerEntriesTest {
         assertEquals("afterJump", profile.str("mace.swapLead", null));
         for (String bad : List.of("spacing", "spacing.typo", "spacing.hitDistance.perUnit.mu", "spacing.hitDistance.status")) {
             row.getAsJsonObject("habits").addProperty(bad, 1);
-            assertTrue(assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style(row)).getMessage().contains(bad));
+            assertTrue(assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style("preset:neutral", row)).getMessage().contains(bad));
             assertTrue(assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, Players.DEFAULT_BOT,
                     EntryStore.styleHabits(row), Map.of(), List.of())).getMessage().contains(bad));
             row.getAsJsonObject("habits").remove(bad);

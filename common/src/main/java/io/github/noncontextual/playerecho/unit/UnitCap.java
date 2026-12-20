@@ -4,8 +4,8 @@ import io.github.noncontextual.playerecho.world.WorldState;
 import com.google.gson.JsonObject;
 
 /**
- * NULL 在场上限（`/playerecho set unitcap`，docs/COMMANDS.md §4，AC-NAME-6）：按存档存进 playerecho.json 的 unitCap，
- * 范围 [1, NullArmy.MAX_UNITS]，只能往下调；缺键 = MAX_UNITS。硬上限 11-01 由 50 改 100（作者「顺手把 null 总上限改为 100，远期目标是 700 不卡」），
+ * NULL 在场上限（`/playerecho config unitcap`，docs/COMMANDS.md §4，AC-NAME-6）：按存档存进 playerecho.json 的 unitCap，
+ * 范围 [1, BotSpawning.MAX_UNITS]，只能往下调；缺键 = MAX_UNITS。硬上限 11-01 由 50 改 100（作者「顺手把 null 总上限改为 100，远期目标是 700 不卡」），
  * 11-06 夜改 700（作者：压测场景 100 对 100 超上限，选 700）
  */
 public final class UnitCap {

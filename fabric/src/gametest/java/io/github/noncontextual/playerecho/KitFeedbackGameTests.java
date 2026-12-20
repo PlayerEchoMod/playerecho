@@ -12,6 +12,7 @@ import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.access.Perm;
@@ -83,7 +84,7 @@ public class KitFeedbackGameTests {
                 }
                 if (tick == 60) {
                     var kits = Kits.list(server, player.getUUID());
-                    soldier[0] = java.util.stream.IntStream.range(0, kits.size()).filter(i -> "null:soldier".equals(kits.get(i).builtin())).findFirst().orElseThrow();
+                    soldier[0] = java.util.stream.IntStream.range(0, kits.size()).filter(i -> "troop:null_soldier.spoke".equals(kits.get(i).builtin())).findFirst().orElseThrow();
                     KitEditor.open(player, soldier[0]); editorClick(player, "清空");
                 }
                 if (tick == 66) editorClick(player, tr("nav.save"));
@@ -95,18 +96,18 @@ public class KitFeedbackGameTests {
                 if (tick == 78) {
                     var items = Kits.empty(); items.set(0, new ItemStack(Items.IRON_AXE));
                     items.set(9, new ItemStack(Items.GOLDEN_APPLE)); items.set(10, new ItemStack(Items.BREAD)); items.set(11, new ItemStack(Items.COBBLESTONE));
-                    ctx.assertTrue(Kits.botWarnings("null:soldier", items).isEmpty(), "an axe and loose backpack supplies must not be described as missing abilities");
+                    ctx.assertTrue(KitIssue.botWarnings("troop:null_soldier.spoke", items).isEmpty(), "an axe and loose backpack supplies must not be described as missing abilities");
                     items.set(9, ItemStack.EMPTY); items.set(40, new ItemStack(Items.GOLDEN_APPLE));
-                    ctx.assertTrue(Kits.botWarnings("null:soldier", items).isEmpty(), "offhand supplies must not be described as absent");
+                    ctx.assertTrue(KitIssue.botWarnings("troop:null_soldier.spoke", items).isEmpty(), "offhand supplies must not be described as absent");
                     // v3_contracts §9：兵会自己把背包里的武器拿上快捷栏，武器按整个背包查
                     items.set(0, ItemStack.EMPTY); items.set(20, new ItemStack(Items.IRON_AXE));
-                    ctx.assertTrue(Kits.botWarnings("null:soldier", items).isEmpty(), "a weapon in the backpack is not missing: " + Kits.botWarnings("null:soldier", items));
+                    ctx.assertTrue(KitIssue.botWarnings("troop:null_soldier.spoke", items).isEmpty(), "a weapon in the backpack is not missing: " + KitIssue.botWarnings("troop:null_soldier.spoke", items));
                     var general = Kits.empty(); general.set(21, new ItemStack(Items.CROSSBOW)); general.set(22, new ItemStack(Items.IRON_SWORD));
-                    ctx.assertTrue(Kits.botWarnings("null:general", general).stream().noneMatch(w -> w.contains("弩") || w.contains("近战")),
-                            "a general's backpack crossbow and sword count: " + Kits.botWarnings("null:general", general));
+                    ctx.assertTrue(KitIssue.botWarnings("troop:null_general.spoke", general).stream().noneMatch(w -> w.contains("弩") || w.contains("近战")),
+                            "a general's backpack crossbow and sword count: " + KitIssue.botWarnings("troop:null_general.spoke", general));
                     items.set(9, new ItemStack(Items.GOLDEN_APPLE)); items.set(40, ItemStack.EMPTY);
                     items.set(0, new ItemStack(Items.CROSSBOW)); items.set(1, new ItemStack(Items.IRON_AXE)); items.set(12, new ItemStack(Items.FIREWORK_ROCKET));
-                    ctx.assertTrue(Kits.botWarnings("null:general", items).isEmpty(), "backpack fireworks are available ammunition reserves");
+                    ctx.assertTrue(KitIssue.botWarnings("troop:null_general.spoke", items).isEmpty(), "backpack fireworks are available ammunition reserves");
                     items.set(0, new ItemStack(Items.IRON_AXE)); KitEditor.open(player, soldier[0]);
                     for (int i = 0; i < items.size(); i++) player.containerMenu.getSlot(i).setByPlayer(items.get(i).copy());
                     editorClick(player, tr("nav.save"));
@@ -215,7 +216,7 @@ public class KitFeedbackGameTests {
     }
 
     private static int lawman(List<Kits.Kit> kits) {
-        return java.util.stream.IntStream.range(0, kits.size()).filter(i -> "law:lawman".equals(kits.get(i).builtin())).findFirst().orElseThrow();
+        return java.util.stream.IntStream.range(0, kits.size()).filter(i -> "troop:law_lawman.lettuce".equals(kits.get(i).builtin())).findFirst().orElseThrow();
     }
 
     private static ItemStack claimMarker() {
@@ -233,14 +234,30 @@ public class KitFeedbackGameTests {
         return before.size() == after.size() && java.util.stream.IntStream.range(0, before.size()).allMatch(i -> ItemStack.matches(before.get(i), after.get(i)));
     }
 
+    /** 翻页只给管理员（pecho_ui_1214 §1）：非管理员夹具临时提权翻到那一页，格子上的点按仍按原身份判 */
     private static int kitSlot(ServerPlayer player, int index) {
-        KitPanel.open(player);
-        var panel = (KitPanel) player.containerMenu;
-        for (int page = 0; page < panel.pages(); page++) {
-            for (int slot = 0; slot < KitPanel.PER_PAGE; slot++) if (PanelFixtures.kitAt(panel, slot) == index) return slot;
-            panel.clicked(KitPanel.NEXT, 0, ClickType.PICKUP, player);
+        boolean wasOp = Perm.op(player);
+        if (!wasOp) CommandGameTests.op(player, true);
+        try {
+            KitPanel.open(player);
+            var panel = (KitPanel) player.containerMenu;
+            var shown = new java.util.ArrayList<String>();
+            for (int page = 0; page < panel.pages(); page++) {
+                for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) {
+                    if (PanelFixtures.kitAt(panel, slot) == index) return slot;
+                    String id = PanelFixtures.shownBuiltin(panel, slot);
+                    if (id != null) shown.add(id);
+                }
+                panel.clicked(KitPanel.NEXT, 0, ClickType.PICKUP, player);
+            }
+            var kits = Kits.list(player.level().getServer(), player.getUUID());
+            throw new IllegalStateException("kit must be visible in the list: " + index + " " + kits.get(index).builtin() + " shown " + shown);
+        } finally {
+            if (!wasOp) {
+                CommandGameTests.op(player, false);
+                if (player.containerMenu instanceof KitPanel panel) PanelFixtures.redraw(panel);
+            }
         }
-        throw new IllegalStateException("kit must be visible in the list: " + index);
     }
 
     private static void editorClick(ServerPlayer player, String label) {
@@ -253,7 +270,7 @@ public class KitFeedbackGameTests {
         KitPanel.open(player);
         for (int page = 0; page < ((KitPanel) player.containerMenu).pages(); page++) {
             var panel = (KitPanel) player.containerMenu;
-            for (int slot = 0; slot < KitPanel.PER_PAGE; slot++) if (PanelFixtures.kitAt(panel, slot) == index)
+            for (int slot = 0; slot < io.github.noncontextual.playerecho.ui.PanelClick.LIST; slot++) if (PanelFixtures.kitAt(panel, slot) == index)
                 return LoreAsserts.lines(panel.getSlot(slot).getItem());
             panel.clicked(KitPanel.NEXT, 0, ClickType.PICKUP, player);
         }

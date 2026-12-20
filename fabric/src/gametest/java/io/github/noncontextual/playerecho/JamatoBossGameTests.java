@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import io.github.noncontextual.playerecho.boss.BossFixtures;
 import io.github.noncontextual.playerecho.boss.AutoSkills;
@@ -8,9 +10,13 @@ import io.github.noncontextual.playerecho.boss.JamatoBoss;
 import io.github.noncontextual.playerecho.army.Hostility;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.LeaderTokens;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.deploy.GateBatches;
+import io.github.noncontextual.playerecho.deploy.GateSkills;
 import io.github.noncontextual.playerecho.deploy.GateWave;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
@@ -149,8 +155,8 @@ public class JamatoBossGameTests {
             ctx.assertTrue(sent >= 28, "22 soldiers + 5 generals + _________ came out, no commanders: " + sent);
             // 预备队：召唤时一次生成（出场 28 + reserve 15）+ JamatoP 本人；打起来以后不再生成
             ctx.assertTrue(b.reserve.isEmpty() && units(b.army) <= b.reserveTotal + 1 && units(b.army) >= b.reserveTotal - 1,
-                    "the whole reserve was spawned at summon: " + units(b.army) + " of " + (b.reserveTotal + 1));
-            ctx.assertTrue(b.troopGates == (int) JamatoBoss.data().entry().num("gates", 10), "the soldiers came out of 10 scattered gates: " + b.troopGates);
+                    "field plus the staged target were spawned at summon (ontology §9.1): " + units(b.army) + " of " + (b.reserveTotal + 1));
+            ctx.assertTrue(b.troopGates == (int) JamatoBoss.data().entry().num("gates", 10), "the soldiers came out of the gateSkills gates: " + b.troopGates);
             ctx.assertTrue(!GateBatches.autos(b.army).isEmpty() && GateBatches.autos(b.army).stream().allMatch(GateBatches.Batch::kept), "the entrance gates stay as a network (gate_network_1210 §1.1)");
             boolean placeBefore = BossBlockRule.PLACE.enabled, digBefore = BossBlockRule.DIG.enabled;
             try {
@@ -181,7 +187,7 @@ public class JamatoBossGameTests {
     public void onGrasslandTheTroopGatesOpenToo(GameTestHelper ctx) {
         run(ctx, 800, true, (boss, b, t) -> {
             int sent = deployed(b.army) - 1;
-            ctx.assertTrue(b.troopGates == (int) JamatoBoss.data().entry().num("gates", 10), "on grass the soldiers came out of 10 scattered gates: " + b.troopGates);
+            ctx.assertTrue(b.troopGates == (int) JamatoBoss.data().entry().num("gates", 10), "on grass the soldiers came out of the gateSkills gates: " + b.troopGates);
             ctx.assertTrue(sent >= 28, "22 soldiers + 5 generals + _________ came out on grass: " + sent);
             return true;
         });
@@ -248,7 +254,7 @@ public class JamatoBossGameTests {
                 foe.snapTo(perch[0]);
                 foe.setDeltaMovement(Vec3.ZERO);
                 int count = BossFixtures.fired(b.driver, AutoSkills.SUPPRESS);
-                double raidMin = data.recipes().stream().filter(r -> AutoSkills.RAID.equals(r.ability())).findFirst().orElseThrow().num("min", 20);
+                double raidMin = BossFixtures.raidMin();
                 double dy = foe.getY() - boss.getY(), distanceSquared = foe.distanceToSqr(boss);
                 boolean visible = boss.hasLineOfSight(foe), ordinary = !foe.isCreative() && !foe.isSpectator();
                 if (!visible) {
@@ -308,7 +314,7 @@ public class JamatoBossGameTests {
         });
     }
 
-    /** UNIFY1211 §2：远程开门 = 首领身后一批 + 目标身边一批，都进门网；首领或兵借门过去 */
+    /** 突袭（ontology §9.2 重设计）：不出兵，两侧各开一批门进门网；兵借门一跳拉近到索敌目标 12 格以上就算借到 */
     @GameTest(environment = "fakesoldiers-gametest:ac_boss_jamatop_relay", structure = "fakesoldiers-gametest:arena_open", maxTicks = 3600)
     public void aRaidRelaysSoldiersThroughTheGateNetwork(GameTestHelper ctx) {
         String foe = "gt_relay_foe";
@@ -339,7 +345,7 @@ public class JamatoBossGameTests {
                 if ((t - at[0]) % 100 == 0) SoldierGameTests.log("RELAY-DIAG t=%d current=%s target=%s dist=%.1f fired=%s ready=%s restUntil=%d quiet=%d phase=%s",
                         t, b.driver.current, b.driver.target, f.distanceTo(boss), b.driver.fired, b.driver.ready, b.driver.restUntil, b.driver.quietUntil, b.phase);
                 ctx.assertTrue(t - at[0] < 1500, "a raid within 1500 ticks of a foe kept 20+ blocks away");
-                if (BossFixtures.fired(b.driver, AutoSkills.RAID) == 0) return false;
+                if (BossFixtures.gateFired(b.army, GateSkills.Skill.RAID) == 0) return false;
                 raidAt[0] = t;
                 pin[0] = f.position();
                 SoldierGameTests.log("RELAY raid at=%d boss=%s foe=%s", t, boss.position(), f.position());
@@ -354,7 +360,7 @@ public class JamatoBossGameTests {
             for (ServerPlayer p : movers) {
                 if (!p.isAlive()) continue;
                 Vec3 was = last.put(p.getUUID(), p.position());
-                if (was != null && was.distanceTo(p.position()) > 12 && p.distanceTo(f) < 12) {
+                if (was != null && was.distanceTo(p.position()) > 12 && was.distanceTo(f.position()) - p.distanceTo(f) > 12) {
                     rides[0]++;
                     SoldierGameTests.log("RELAY ride t=%d %s %s -> %s foeDist=%.1f", t, p.getGameProfile().name(), was, p.position(), p.distanceTo(f));
                 }
@@ -381,17 +387,14 @@ public class JamatoBossGameTests {
             if (held != null) held.setInvulnerable(true);
             if (popped[0] < 0) {
                 ctx.assertTrue(first[0] >= 0 || t - at[0] < 600, "a raid or a reinforcement within 600 ticks of a foe 30 blocks away");
-                if (BossFixtures.fired(b.driver, AutoSkills.RAID) + BossFixtures.fired(b.driver, AutoSkills.REINFORCE) == 0) return false;
-                ctx.assertTrue(units(b.army) <= b.reserveTotal + 1 && NullArmy.stagedPending(b.army, null) == 0, "no soldier is spawned during the fight: " + units(b.army));
+                if (BossFixtures.gateFired(b.army, GateSkills.Skill.RAID) == 0) return false;
                 if (first[0] < 0) {
                     first[0] = t;
-                    // 30 格外：突袭先于增援判
-                    ctx.assertTrue(BossFixtures.fired(b.driver, AutoSkills.RAID) == 1 && BossFixtures.fired(b.driver, AutoSkills.REINFORCE) == 0, "a far target draws the raid first");
+                    ctx.assertTrue(BossFixtures.gateFired(b.army, GateSkills.Skill.RAID) == 1, "a far target draws one raid (two batches of exit gates, nobody spawned)");
                 }
-                // 共用出兵间隔：15 秒内不再开第二波（增援 / 突袭 / 弹出波）
-                if (t - first[0] < JamatoBoss.data().waveGap()) {
-                    ctx.assertTrue(BossFixtures.fired(b.driver, AutoSkills.RAID) + BossFixtures.fired(b.driver, AutoSkills.REINFORCE) + BossFixtures.fired(b.driver, AutoSkills.POP_WAVE) == 1,
-                            "no second gate wave inside the shared waveGap");
+                // 突袭冷却 1 分钟（ontology §9.2）
+                if (t - first[0] < io.github.noncontextual.playerecho.deploy.GateSkills.RAID_COOLDOWN) {
+                    ctx.assertTrue(BossFixtures.gateFired(b.army, GateSkills.Skill.RAID) == 1, "no second raid inside its cooldown");
                     return false;
                 }
                 // 一枚普通图腾弹掉 → 图腾弹出波（6 扇门）；等它放出来再弹信物
@@ -405,7 +408,7 @@ public class JamatoBossGameTests {
                     hit[0] = t;
                     return false;
                 }
-                if (BossFixtures.fired(b.driver, AutoSkills.POP_WAVE) == 0) {
+                if (BossFixtures.gateFired(b.army, GateSkills.Skill.POP_WAVE) == 0) {
                     ctx.assertTrue(t - hit[0] < 40, "an ordinary totem pop opened the pop wave within 2 seconds");
                     return false;
                 }
@@ -419,7 +422,7 @@ public class JamatoBossGameTests {
                 ctx.assertTrue(f != null, "the foe is online");
                 Tokens.Plan plan = Tokens.plan(f, LeaderArmy.nul());
                 ctx.assertTrue(plan.branch() == Tokens.Branch.REFUSED && plan.line().contains("JamatoP"), "while he leads NULL nobody else can claim it, and it says he has it: " + plan.line());
-                NullArmy.tokenPopped(boss, token);
+                LeaderTokens.tokenPopped(boss, token);
                 popped[0] = t;
                 return false;
             }
@@ -619,13 +622,14 @@ public class JamatoBossGameTests {
     /** 敌人钉在原地、无敌（不在线为 null） */
     /**
      * 作者 11-19「JamatoP 本人也一直追」：唯一的敌人站在 36 格外、高 8 格的平台上（原作战欲望 reach 24 / dy 6 都不追）。
-     * 他锁定它以后 200 tick 内水平方向至少走近 8 格，他那一队攻击着它；之后技能照放（任一配方放过）
+     * 他锁定它以后 200 tick 内水平方向至少走近 8 格，他那一队攻击着它；之后技能照放（锁定后任一配方或门技能又放过一次）。
+     * §9 起门技能归 GateSkillRunner（不在 driver.fired 里），凋零炮首次锁定 2.5 分钟后才放；锁定后能放的是突袭（目标远、冷却 1200 tick），所以窗口放到 1300 tick
      */
-    @GameTest(environment = "fakesoldiers-gametest:ac_boss_lock_chase", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2400)
+    @GameTest(environment = "fakesoldiers-gametest:ac_boss_lock_chase", structure = "fakesoldiers-gametest:arena_open", maxTicks = 3000)
     public void heChasesAFarHighEnemyAndStillCasts(GameTestHelper ctx) {
         String foeName = "gt_boss_far";
         Vec3 foeRel = new Vec3(40.5, 9, 76.5);
-        int[] at = {-1}, lockAt = {-1}, walked = {-1};
+        int[] at = {-1}, lockAt = {-1}, walked = {-1}, base = {0};
         double[] start = {Double.NaN};
         Runnable restore = () -> CritFixGameTests.kill(ctx, foeName);
         run(ctx, 900, (boss, b, t) -> {
@@ -653,9 +657,10 @@ public class JamatoBossGameTests {
                     ctx.assertTrue(flat > 24 && dy > JamatoBoss.data().desireDy(), "it starts beyond the old reach 24 and above desire.dy: flat " + flat + " dy " + dy);
                     lockAt[0] = t;
                     start[0] = flat;
+                    base[0] = skillsFired(b);
                     return false;
                 }
-                int fired = b.driver.fired.values().stream().mapToInt(Integer::intValue).sum();
+                int fired = skillsFired(b);
                 if (walked[0] < 0) {
                     if (t - lockAt[0] < 200) return false;
                     SoldierGameTests.log("BOSS-CHASE start=%.1f now=%.1f dy=%.1f attacking=%s locked=%s fired=%d", start[0], flat, dy, b.attacking, NullArmy.unitOf(boss).lockedOn, fired);
@@ -664,10 +669,11 @@ public class JamatoBossGameTests {
                     ctx.assertTrue(flat <= start[0] - 8, "he walked toward it: " + start[0] + " -> " + flat);
                     walked[0] = t;
                 }
-                if (fired == 0) {
-                    ctx.assertTrue(t - lockAt[0] < 900, "his skills still fire while he chases: " + b.driver.fired);
+                if (fired <= base[0]) {
+                    ctx.assertTrue(t - lockAt[0] < 1300, "his skills still fire while he chases: recipes " + b.driver.fired + " gate skills " + gateSkills(b) + " (at lock " + base[0] + ")");
                     return false;
                 }
+                SoldierGameTests.log("BOSS-CHASE fired after lock: recipes %s gate skills %s", b.driver.fired, gateSkills(b));
                 restore.run();
                 return true;
             } catch (RuntimeException | AssertionError failure) {
@@ -718,9 +724,7 @@ public class JamatoBossGameTests {
                     BossBlockRule.DIG.enabled = false;
                     // 柱脚用例只测从地面起飞上柱。突袭会把出口门建在柱顶目标旁。
                     if (foot != null) {
-                        var recipes = JamatoBoss.data().recipes();
-                        for (int i = 0; i < recipes.size(); i++)
-                            if (AutoSkills.RAID.equals(recipes.get(i).ability())) b.driver.ready.put(i, Integer.MAX_VALUE);
+                        BossFixtures.holdRaid(b.army);
                     }
                     for (int x = 75; x <= 77; x++) for (int z = 75; z <= 77; z++) for (int y = 1; y <= 9; y++)
                         ctx.setBlock(new net.minecraft.core.BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.OBSIDIAN);
@@ -937,7 +941,10 @@ public class JamatoBossGameTests {
                 if (h0[0] < 0) {
                     // 先确认 X 锁着 A 再开打
                     if (cur != a.getId()) {
-                        ctx.assertTrue(t - eAt[0] < 200, "X targets the locked A before the hits: " + cur);
+                        ctx.assertTrue(t - eAt[0] < 200, "X targets the locked A before the hits: " + cur + " (A " + a.getId() + ", E " + e.getId()
+                                + ", lock " + BrainProbe.legacyOf(x[0], "bossLockNow", Object.class) + " A uuid " + a.getUUID() + ", mode " + x[0].lockReact
+                                + ", dist A " + String.format(java.util.Locale.ROOT, "%.1f", xp.distanceTo(a)) + " E " + String.format(java.util.Locale.ROOT, "%.1f", xp.distanceTo(e))
+                                + ", sight A " + io.github.noncontextual.playerecho.brain.perception.LosCache.explain(xp, a) + ", group " + b.driver.group + ")");
                         return false;
                     }
                     e.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
@@ -1015,6 +1022,17 @@ public class JamatoBossGameTests {
             if (d < bd) { bd = d; best = u; }
         }
         return best;
+    }
+
+    /** 他放过的技能总数：配方（AutoSkills）+ 门技能（GateSkillRunner，ontology §9.2） */
+    private static int skillsFired(JamatoBoss.Boss b) {
+        return b.driver.fired.values().stream().mapToInt(Integer::intValue).sum() + gateSkills(b).values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    private static java.util.Map<String, Integer> gateSkills(JamatoBoss.Boss b) {
+        var out = new java.util.LinkedHashMap<String, Integer>();
+        for (var skill : GateSkills.Skill.values()) out.put(skill.key, BossFixtures.gateFired(b.army, skill));
+        return out;
     }
 
     static ServerPlayer pin(net.minecraft.server.MinecraftServer server, String name, Vec3 abs) {
@@ -1103,18 +1121,21 @@ public class JamatoBossGameTests {
     }
 
     /**
-     * 防空门（作者 11-21 R3「JamatoP 没有防空门让指挥官增援」，boss_jamatop_1116「11-21 试玩」）：室内净高 17 格（y = 18 封顶），敌方假人穿鞘翅、不拿锤，
-     * 在他头顶 12 格绕半径 4 格的圈滑翔 → 在他上方开一座浮空门、出一名指挥官。现行代码已经这样（5eef5300 通过），这一项守住它
+     * 防空门（ontology §9.2 antiAir）：室内净高 17 格（y = 18 封顶），敌方假人穿鞘翅、不拿锤，在他头顶 12 格绕半径 4 格的圈滑翔 →
+     * 在推算落点上方开一座浮空门，不出 Bot，开 ANTI_AIR_OPEN（10 秒）后关。突袭（§9.2：目标一远就开门）先按住，免得场上的兵借门两秒打死滑翔者
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_boss_anti_air_glide", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1800)
-    public void aGliderCirclingOverHimIndoorsMeetsAGateAndACommander(GameTestHelper ctx) {
+    public void aGliderCirclingOverHimIndoorsMeetsAnAntiAirGate(GameTestHelper ctx) {
         String foe = "gt_boss_glide";
-        int[] at = {-1}, commanders = {0};
+        int[] at = {-1};
+        boolean[] seen = {false};
+        AntiAirCheck check = new AntiAirCheck();
         Vec3[] centre = {null};
         run(ctx, 900, (boss, b, t) -> {
             var server = ctx.getLevel().getServer();
             ServerPlayer p = server.getPlayerList().getPlayerByName(foe);
             if (at[0] < 0) {
+                BossFixtures.holdRaid(b.army);
                 Vec3 rel = ctx.relativeVec(boss.position());
                 for (int x = 0; x < 80; x++) for (int z = 0; z < 80; z++)
                     ctx.setBlock(new net.minecraft.core.BlockPos(x, 18, z), net.minecraft.world.level.block.Blocks.STONE);
@@ -1123,43 +1144,36 @@ public class JamatoBossGameTests {
                 at[0] = t;
                 return false;
             }
-            if (p == null || p.tickCount < 2) {
-                ctx.assertTrue(t - at[0] < 100, "the gliding foe came online");
-                return false;
+            if (!foeOnline(ctx, p, seen, t - at[0], "gliding")) return false;
+            if (p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).getItem() != Items.ELYTRA) {
+                p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FIREWORK_ROCKET));
+                b.driver.target = p.getUUID();
+                b.driver.current = p.getUUID();
             }
-            if (BossFixtures.fired(b.driver, AutoSkills.ANTI_MACE) == 0) {
-                if (p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).getItem() != Items.ELYTRA) {
-                    p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
-                    p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FIREWORK_ROCKET));
-                    b.driver.target = p.getUUID();
-                    b.driver.current = p.getUUID();
-                    for (BotUnit u : NullArmy.units().values()) if (LeaderArmy.ofUnit(u) == b.army && reserveCommander(u) && !u.command.held()) commanders[0]++;
-                }
-                double a = (t - at[0]) * 0.25;
-                p.snapTo(centre[0].add(Math.cos(a) * 4, 0, Math.sin(a) * 4));
-                p.setDeltaMovement(-Math.sin(a), 0, Math.cos(a));
-                p.setOnGround(false);
-                p.startFallFlying();
-                ctx.assertTrue(!ItemCaps.mace(p.getMainHandItem()), "the glider holds no mace");
-                ctx.assertTrue(t - at[0] < 400, "an anti-air gate opened for the glider circling overhead (gliding=" + p.isFallFlying() + ")");
-                return false;
-            }
-            int now = 0;
-            for (BotUnit u : NullArmy.units().values()) if (LeaderArmy.ofUnit(u) == b.army && reserveCommander(u) && !u.command.held()) now++;
-            ctx.assertTrue(t - at[0] < 700, "a commander came out of the anti-air gate");
-            if (now <= commanders[0]) return false;
+            double a = (t - at[0]) * 0.25;
+            p.snapTo(centre[0].add(Math.cos(a) * 4, 0, Math.sin(a) * 4));
+            p.setDeltaMovement(-Math.sin(a), 0, Math.cos(a));
+            p.setOnGround(false);
+            p.startFallFlying();
+            ctx.assertTrue(!ItemCaps.mace(p.getMainHandItem()), "the glider holds no mace");
+            if (!check.opened()) ctx.assertTrue(t - at[0] < 400, "an anti-air gate opened for the glider circling overhead (gliding=" + p.isFallFlying() + ")");
+            if (!check.step(ctx, boss, b, t)) return false;
             CritFixGameTests.kill(ctx, foe);
             return true;
         });
     }
 
-    /** 敌方假人在 boss 头顶 height 格拿锤落下；roof ≥ 0 时出手前在 y = roof 封顶（室内） */
+    /** 敌方假人在 boss 头顶 height 格拿锤落下；roof ≥ 0 时出手前在 y = roof 封顶（室内）：落地前开出防空门，不出 Bot，10 秒后关（ontology §9.2） */
     private static void maceDrop(GameTestHelper ctx, String foe, int height, int roof) {
-        int[] at = {-1}, gates = {0}, commanders = {0};
+        int[] at = {-1};
+        boolean[] seen = {false};
+        AntiAirCheck check = new AntiAirCheck();
         run(ctx, 900, (boss, b, t) -> {
             var server = ctx.getLevel().getServer();
             ServerPlayer p = server.getPlayerList().getPlayerByName(foe);
             if (at[0] < 0) {
+                BossFixtures.holdRaid(b.army);
                 Vec3 rel = ctx.relativeVec(boss.position());
                 if (roof >= 0) for (int x = 0; x < 80; x++) for (int z = 0; z < 80; z++)
                     ctx.setBlock(new net.minecraft.core.BlockPos(x, roof, z), net.minecraft.world.level.block.Blocks.STONE);
@@ -1167,28 +1181,75 @@ public class JamatoBossGameTests {
                 at[0] = t;
                 return false;
             }
-            if (p == null || p.tickCount < 2) {
-                ctx.assertTrue(t - at[0] < 100, "the mace foe came online");
-                return false;
+            if (!foeOnline(ctx, p, seen, t - at[0], "mace")) return false;
+            if (!ItemCaps.mace(p.getMainHandItem())) {
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MACE));
+                b.driver.target = p.getUUID();
+                b.driver.current = p.getUUID();
             }
-            if (BossFixtures.fired(b.driver, AutoSkills.ANTI_MACE) == 0) {
-                if (!ItemCaps.mace(p.getMainHandItem())) {
-                    p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MACE));
-                    b.driver.target = p.getUUID();
-                    b.driver.current = p.getUUID();
-                    gates[0] = GateBatches.autos(b.army).size();
-                    for (BotUnit u : NullArmy.units().values()) if (LeaderArmy.ofUnit(u) == b.army && reserveCommander(u) && !u.command.held()) commanders[0]++;
-                }
-                ctx.assertTrue(!p.onGround() || t - at[0] < 4, "a gate opened on his way down before he landed");
-                return false;
-            }
-            int now = 0;
-            for (BotUnit u : NullArmy.units().values()) if (LeaderArmy.ofUnit(u) == b.army && reserveCommander(u) && !u.command.held()) now++;
-            ctx.assertTrue(t - at[0] < 500, "a commander came out of the anti-mace gate");
-            if (now <= commanders[0]) return false;
+            if (!check.opened()) ctx.assertTrue(!p.onGround() || t - at[0] < 4, "a gate opened on his way down before he landed");
+            if (!check.step(ctx, boss, b, t)) return false;
             CritFixGameTests.kill(ctx, foe);
             return true;
         });
+    }
+
+    /**
+     * 敌方假人上线并保持活着到检查结束：场上的兵会正当地打他（§9.2 门不出兵，但在场的兵照常索敌），测试只看门，所以每 tick 无敌 + 满血。
+     * 没上线与上线后没了分开报（后者 = 被打死或掉线，不是登录超时）
+     */
+    private static boolean foeOnline(GameTestHelper ctx, ServerPlayer p, boolean[] seen, int since, String what) {
+        if (p == null) {
+            ctx.assertTrue(!seen[0], "the " + what + " foe was online and is gone before the check (killed or disconnected)");
+            ctx.assertTrue(since < 100, "the " + what + " foe came online");
+            return false;
+        }
+        seen[0] = true;
+        p.setInvulnerable(true);
+        p.setHealth(p.getMaxHealth());
+        return p.tickCount >= 2;
+    }
+
+    /** 防空门的三件事：开在推算落点附近（他身边 NEAR 格内的落点上方，门本身再偏几格）、门里不出 Bot、开 ANTI_AIR_OPEN 后关 */
+    private static final class AntiAirCheck {
+        int opened = -1, fired = -1;
+        boolean midway;
+
+        boolean opened() { return fired >= 0; }
+
+        /** true = 检查完 */
+        boolean step(GameTestHelper ctx, ServerPlayer boss, JamatoBoss.Boss b, int t) {
+            var stands = BossFixtures.antiAirStands(b.army);
+            if (opened < 0) {
+                if (fired < 0) {
+                    if (BossFixtures.gateFired(b.army, GateSkills.Skill.ANTI_AIR) == 0) return false;
+                    fired = t;
+                }
+                // 门框按 tick 搭起来：开门那一刻还没有落脚点
+                if (stands.isEmpty()) {
+                    ctx.assertTrue(t - fired < 60, "the anti-air gate that fired stands within 60 ticks");
+                    return false;
+                }
+                for (var s : stands)
+                    ctx.assertTrue(Math.hypot(s.getX() + 0.5 - boss.getX(), s.getZ() + 0.5 - boss.getZ()) <= 10,
+                            "the anti-air gate stands near the predicted impact by him: gate " + s.toShortString() + " boss " + boss.blockPosition().toShortString());
+                opened = t;
+                return false;
+            }
+            int open = GateSkills.ANTI_AIR_OPEN;
+            if (t - fired < open - 10) {
+                ctx.assertTrue(BossFixtures.antiAirSpawned(b.army) == 0, "the anti-air gate sends no Bot");
+                return false;
+            }
+            if (!midway) {
+                ctx.assertTrue(!stands.isEmpty() && BossFixtures.antiAirSpawned(b.army) == 0, "the anti-air gate stays open almost " + open + " ticks and sent no Bot");
+                midway = true;
+            }
+            if (t - fired < open + 20) return false;
+            ctx.assertTrue(stands.isEmpty(), "the anti-air gate closed about " + open + " ticks after opening: still " + stands);
+            ctx.assertTrue(BossFixtures.gateFired(b.army, GateSkills.Skill.ANTI_AIR) == 1, "no second anti-air gate within the cooldown: " + BossFixtures.gateFired(b.army, GateSkills.Skill.ANTI_AIR));
+            return true;
+        }
     }
 
     /**
@@ -1237,13 +1298,13 @@ public class JamatoBossGameTests {
         var opponent = LeaderArmy.of("gt_boss_opponents");
         String observerName = "gt_jam_view", nearName = "gt_jam_near";
         io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
-        var original = army.json();
-        var originalOpponent = opponent.json();
+        var original = army.file.json();
+        var originalOpponent = opponent.file.json();
         CritFixGameTests.spawn(ctx, observerName, new Vec3(8.5, 1, 8.5), 0);
         CritFixGameTests.spawn(ctx, nearName, new Vec3(10.5, 1, 8.5), 0);
         ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(20.5, 1, 8.5)), 0,
-                NullArmy.Rank.SOLDIER, null, false, 1, opponent), "spawn opposing army soldier");
-        String soldierName = NullArmy.lastSpawned;
+                TroopFixture.SOLDIER, null, false, 1, opponent), "spawn opposing army soldier");
+        String soldierName = BotSpawning.lastSpawned;
         boolean[] done = {false};
         ctx.failIfEver(() -> {
             if (done[0]) return;
@@ -1268,7 +1329,7 @@ public class JamatoBossGameTests {
                 ctx.assertTrue(BossSummons.jamato() == null, "reject allied Carpet player");
                 army.allies.remove(near.getUUID());
                 var originalPrimary = java.util.UUID.randomUUID();
-                army.primary.computeIfAbsent(1, ignored -> new java.util.LinkedHashSet<>()).add(originalPrimary);
+                army.primaryPick.primary.computeIfAbsent(1, ignored -> new java.util.LinkedHashSet<>()).add(originalPrimary);
                 army.activeTargets.add("minecraft:zombie");
                 String result = BossFixtures.spawn(server, world, at, 0, target, observer);
                 var b = BossSummons.jamato();
@@ -1318,11 +1379,11 @@ public class JamatoBossGameTests {
                 throw new java.io.UncheckedIOException(ex);
             } finally {
                 io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
-                NullArmy.sendOff(server, soldierName);
+                Dismissal.sendOff(server, soldierName);
                 CritFixGameTests.kill(ctx, observerName);
                 CritFixGameTests.kill(ctx, nearName);
-                army.read(original);
-                opponent.read(originalOpponent);
+                army.file.read(original);
+                opponent.file.read(originalOpponent);
                 WorldState.save();
             }
             ctx.succeed();
@@ -1335,7 +1396,7 @@ public class JamatoBossGameTests {
         var server = ctx.getLevel().getServer();
         String holder = "gt_boss_holder";
         io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
-        String eraBefore = LeaderArmy.nul().era().id();
+        String eraBefore = LeaderArmy.nul().preset().id();
         CritFixGameTests.spawn(ctx, holder, new Vec3(10.5, 1, 10.5), 0);
         int[] t = {0};
         boolean[] done = {false};
@@ -1349,7 +1410,7 @@ public class JamatoBossGameTests {
                 if (awaitingPlayer[0]) {
                     var army = LeaderArmy.nul();
                     if (!p.getUUID().equals(army.leader) || !p.getUUID().equals(Tokens.holder(army.faction))) return;
-                    var savedArmy = army.json();
+                    var savedArmy = army.file.json();
                     boolean placeBefore = BossBlockRule.PLACE.enabled, digBefore = BossBlockRule.DIG.enabled;
                     try {
                         // 同一支 NULL 军现在由玩家的有效信物接管。用一名成员核验行动权限。
@@ -1360,7 +1421,7 @@ public class JamatoBossGameTests {
                         BossBlockRule.DIG.enabled = false;
                         ctx.assertTrue(LeaderArmy.placeAllowed("gt_postboss") && LeaderArmy.digAllowed("gt_postboss"), "the new player leader's Bot can place and dig");
                     } finally {
-                        army.read(savedArmy);
+                        army.file.read(savedArmy);
                         BossBlockRule.PLACE.enabled = placeBefore;
                         BossBlockRule.DIG.enabled = digBefore;
                         p.getInventory().clearContent();
@@ -1381,11 +1442,11 @@ public class JamatoBossGameTests {
                 io.github.noncontextual.playerecho.army.GtArmies.releaseHolder(p.getUUID());
                 LeaderArmy.nul().leader = null;
                 String ok = BossFixtures.spawn(server, ctx.getLevel(), ctx.absoluteVec(new Vec3(10.5, 1, 10.5)), 0, null, p);
-                ctx.assertTrue(ok.startsWith("JamatoP") && LeaderArmy.nul().era().id().equals("jamato"), "control: with the token put away the boss comes and NULL turns jamato: " + ok);
+                ctx.assertTrue(ok.startsWith("JamatoP") && LeaderArmy.nul().preset().id().equals("jamatop"), "control: with the token put away the boss comes and NULL turns jamato: " + ok);
                 ctx.assertTrue(BossSummons.jamato().driver.target == null && p.getUUID().equals(BossSummons.jamato().player), "summoner positions the entrance without a targeting lock");
                 var army = LeaderArmy.nul();
                 var other = LeaderArmy.of("gt_boss_opponents");
-                var savedOther = other.json();
+                var savedOther = other.file.json();
                 boolean placeBefore = BossBlockRule.PLACE.enabled, digBefore = BossBlockRule.DIG.enabled;
                 try {
                     other.members.put(holder, 1);
@@ -1395,12 +1456,12 @@ public class JamatoBossGameTests {
                     BossBlockRule.DIG.enabled = false;
                     ctx.assertTrue(LeaderArmy.placeAllowed(p) && LeaderArmy.digAllowed(p), "player side retains both permissions during the fight");
                     io.github.noncontextual.playerecho.boss.BossSummons.remove("jamatop", server);
-                    ctx.assertTrue(BossSummons.jamato() == null && Tokens.holder(LeaderArmy.ROOT_KEYED) == null && army.era().id().equals(eraBefore),
+                    ctx.assertTrue(BossSummons.jamato() == null && Tokens.holder(LeaderArmy.ROOT_KEYED) == null && army.preset().id().equals(eraBefore),
                             "remove frees the NULL army and puts its era back");
                     p.setItemInHand(InteractionHand.MAIN_HAND, Tokens.claim(p, army, true, false).token());
                     awaitingPlayer[0] = true;
                 } finally {
-                    other.read(savedOther);
+                    other.file.read(savedOther);
                     BossBlockRule.PLACE.enabled = placeBefore;
                     BossBlockRule.DIG.enabled = digBefore;
                 }
@@ -1434,72 +1495,94 @@ public class JamatoBossGameTests {
 
     // ---------------- replay_fix_1121 §B（o11/replay-fix-b） ----------------
 
-    private static boolean reserveCommander(BotUnit unit) {
-        var seat = unit.spec.placement();
-        return seat.reserve() && seat.address() != null && "r2".equals(seat.address().row())
-                && GtFixtures.defaultTroop(unit, NullArmy.Rank.COMMANDER);
-    }
-
-    /** B2：整局总数（出场 + 预备队，打起来不生成）= 将军 5、指挥官 3 */
+    /**
+     * B2：整局总数 = 编制 count（将军 5、指挥官 3）。§9（ontology §9.1、§9.4）起总数是军队这一行能出的命数，不是开场全部生成：
+     * 开场在场 = field，待命 = min(总数 − 在场, ⌈1.5 × field⌉ − field)，阵亡才从剩余里补。所以这里核：编制行的总数是 5 / 3，
+     * 打起来后 300 tick 内出现过的不同的命：将军 5（field = count）、指挥官 = field + 待命（1 + 1 = 2），任何一行都不超过总数
+     */
     @GameTest(environment = "fakesoldiers-gametest:ac_rfb_boss_totals", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1400)
     public void rfbWholeFightTotalsAreFiveGeneralsThreeCommanders(GameTestHelper ctx) {
+        int[] from = {-1};
+        String[] keys = {"soldier", "general", "commander"};
+        @SuppressWarnings("unchecked") java.util.Set<String>[] seen = new java.util.Set[]{new java.util.HashSet<>(), new java.util.HashSet<>(), new java.util.HashSet<>()};
         run(ctx, 900, (boss, b, t) -> {
+            var rows = io.github.noncontextual.playerecho.boss.BossSummons.spec("jamatop").plan().positions();
+            int[] count = new int[3], expect = new int[3];
+            for (var row : rows) for (int i = 0; i < 3; i++) if (keys[i].equals(TroopFixture.key(row))) {
+                count[i] += row.count();
+                int field = row.field(), staged = Math.max(0, Math.min(row.count() - field, (int) Math.ceil(1.5 * field) - field));
+                expect[i] += field + staged;
+            }
+            if (from[0] < 0) {
+                ctx.assertTrue(count[1] == 5 && count[2] == 3, "the JamatoP squad's totals are generals 5 / commanders 3: " + count[1] + " / " + count[2]);
+                from[0] = t;
+            }
             var lives = new java.util.HashSet<String>();
-            int[] n = new int[3];
-            String[] keys = {"soldier", "general", "commander"};
             for (BotUnit u : NullArmy.units().values()) {
                 if (u.standalone() || LeaderArmy.ofUnit(u) != b.army || !u.spec.placement().troop()) continue;
-                ctx.assertTrue(lives.add(u.incarnation) && GtFixtures.defaultTroop(u, u.rank)
-                        && (u.rank != NullArmy.Rank.COMMANDER || reserveCommander(u)), "count each configured troop life once");
-                for (int i = 0; i < 3; i++) if (keys[i].equals(u.rank.key)) n[i]++;
+                ctx.assertTrue(lives.add(u.incarnation) && GtFixtures.defaultTroop(u, TroopFixture.of(u)), "count each configured troop life once: " + u.spec);
+                for (int i = 0; i < 3; i++) if (keys[i].equals(TroopFixture.of(u).key)) seen[i].add(u.incarnation);
             }
-            SoldierGameTests.log("RFB-B2 totals soldier=%d general=%d commander=%d reserveTotal=%d", n[0], n[1], n[2], b.reserveTotal);
-            ctx.assertTrue(n[1] == 5 && n[2] == 3, "whole-fight totals generals 5 / commanders 3: " + n[1] + " / " + n[2]);
+            for (int i = 0; i < 3; i++) ctx.assertTrue(seen[i].size() <= count[i], keys[i] + " lives never exceed the row total " + count[i] + ": " + seen[i].size());
+            if (t - from[0] < 300) return false;
+            SoldierGameTests.log("RFB-B2 lives soldier=%d general=%d commander=%d (totals %s, field+staged %s)", seen[0].size(), seen[1].size(), seen[2].size(),
+                    java.util.Arrays.toString(count), java.util.Arrays.toString(expect));
+            ctx.assertTrue(seen[1].size() == expect[1] && seen[2].size() == expect[2],
+                    "generals / commanders out or standing by: " + seen[1].size() + " / " + seen[2].size() + ", want field + staged " + expect[1] + " / " + expect[2]);
             return true;
         });
     }
 
-    /** B2（录像 r2 13:55:33）：开着门、还没出兵的波占下的待命兵，别的波不能再算；出兵时这一波调到的就是它占下的 */
+    /**
+     * B2（录像 r2 13:55:33）：开着门、还没出兵的波占下的待命兵，别的波不能再算；出兵时这一波调到的就是它占下的。
+     * §9（ontology）后编制没有单独的预备行（rc.4 的 r1 并进 m1：count 34 / field 22），待命 = m1 行里 held 的兵（维持待命数按 §9.4 公式）
+     */
     @GameTest(environment = "fakesoldiers-gametest:ac_rfb_boss_claim", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1800)
     public void rfbAWaveClaimsItsStandbyUntilItDeploys(GameTestHelper ctx) {
         GateWave[] w = {null};
         int[] want = {-1};
         var claimed = new java.util.LinkedHashMap<String, String>();
         run(ctx, 900, (boss, b, t) -> {
-            if (w[0] == null) {
-                var rows = io.github.noncontextual.playerecho.boss.BossSummons.spec("jamatop").squad().positions();
-                var names = b.army.standbyNames(rows, java.util.Map.of("r1", 99), null);
-                for (String name : names) {
-                    var unit = NullArmy.units().get(name);
-                    var seat = unit.spec.placement();
-                    ctx.assertTrue(seat.reserve() && "r1".equals(seat.address().row())
-                            && GtFixtures.defaultTroop(unit, NullArmy.Rank.SOLDIER)
-                            && seat.address().instance().equals(NullArmy.unitOf(boss).spec.placement().address().instance()),
-                            "only soldiers from this summon’s reserve row can join the wave");
-                    claimed.put(name, unit.incarnation);
-                }
-                want[0] = names.size();
-                ctx.assertTrue(want[0] > 0, "standby soldiers in the pool at FIGHT: " + want[0]);
-                StrikeSettings s = GateWave.batchSettings(StrikeSettings.Placement.SURFACE, 2);
-                w[0] = GateWave.open(ctx.getLevel().getServer(), b.army, boss, java.util.List.of(boss.blockPosition().offset(6, 0, 0)), java.util.List.of(s),
-                        names, 0, "rfb", 20, Integer.MAX_VALUE);
-                ctx.assertTrue(w[0] != null && names.stream().allMatch(GateWave::selected)
-                        && claimed.values().stream().distinct().count() == want[0], "the wave claims each original life once");
-                int left = b.army.standbyNames(rows, java.util.Map.of("r1", 99), null).size();
-                SoldierGameTests.log("RFB-B2 claim want=%d left=%d", want[0], left);
-                ctx.assertTrue(left == 0, "a second wave sees no free soldier while the first one is opening: " + left);
-                return false;
+            if (w[0] != null) return deployed(ctx, w[0], want[0], claimed, b, t);
+            java.util.UUID instance = NullArmy.unitOf(boss).spec.placement().address().instance();
+            java.util.function.Supplier<java.util.List<String>> standby = () -> io.github.noncontextual.playerecho.army.LeaderArmy.claimHeld(java.util.Map.of("m1", 99),
+                    NullArmy.units().keySet(), (row, name) -> {
+                        var seat = NullArmy.units().get(name).spec.placement();
+                        return LeaderArmy.ofUnit(NullArmy.units().get(name)) == b.army && seat.address() != null
+                                && row.equals(io.github.noncontextual.playerecho.unit.Position.baseId(seat.address().row()));
+                    });
+            var names = standby.get();
+            for (String name : names) {
+                var unit = NullArmy.units().get(name);
+                ctx.assertTrue(unit.command.held() && GtFixtures.defaultTroop(unit, TroopFixture.SOLDIER) && instance.equals(unit.spec.placement().address().instance()),
+                        "only held soldiers from this summon's soldier row can join the wave: " + name + " " + unit.spec);
+                claimed.put(name, unit.incarnation);
             }
-            if (w[0].gates == 0 && GateWave.live().contains(w[0])) {
-                ctx.assertTrue(t < 1500, "the test wave stages");
-                return false;
-            }
-            SoldierGameTests.log("RFB-B2 staged gates=%d sent=%d want=%d", w[0].gates, w[0].sent, want[0]);
-            claimed.forEach((name, life) -> ctx.assertTrue(life.equals(b.army.life(name))
-                    && !Squad.isPool(b.army.squadOf(name)), "the wave pulled the same life out of reserve: " + name));
-            ctx.assertTrue(w[0].sent == want[0], "the wave deploys what it claimed: " + w[0].sent + " of " + want[0]);
-            return true;
+            want[0] = names.size();
+            ctx.assertTrue(want[0] > 0, "standby soldiers of the m1 row at FIGHT: " + want[0]);
+            StrikeSettings s = GateWave.batchSettings(StrikeSettings.Placement.SURFACE, 2);
+            w[0] = GateWave.open(ctx.getLevel().getServer(), b.army, boss, java.util.List.of(boss.blockPosition().offset(6, 0, 0)), java.util.List.of(s),
+                    names, 0, "rfb", 20, Integer.MAX_VALUE);
+            ctx.assertTrue(w[0] != null && names.stream().allMatch(GateWave::selected)
+                    && claimed.values().stream().distinct().count() == want[0], "the wave claims each original life once");
+            int left = standby.get().size();
+            SoldierGameTests.log("RFB-B2 claim want=%d left=%d", want[0], left);
+            ctx.assertTrue(left == 0, "a second wave sees no free soldier while the first one is opening: " + left);
+            return false;
         });
+    }
+
+    /** 这一波出完兵：调走的就是它占下的那几条命，一名不差 */
+    private static boolean deployed(GameTestHelper ctx, GateWave w, int want, java.util.Map<String, String> claimed, JamatoBoss.Boss b, int t) {
+        if (w.gates == 0 && GateWave.live().contains(w)) {
+            ctx.assertTrue(t < 1500, "the test wave stages");
+            return false;
+        }
+        SoldierGameTests.log("RFB-B2 staged gates=%d sent=%d want=%d", w.gates, w.sent, want);
+        claimed.forEach((name, life) -> ctx.assertTrue(life.equals(b.army.life(name))
+                && !Squad.isPool(b.army.squadOf(name)), "the wave pulled the same life out of reserve: " + name));
+        ctx.assertTrue(w.sent == want, "the wave deploys what it claimed: " + w.sent + " of " + want);
+        return true;
     }
 
     /**
@@ -1590,12 +1673,12 @@ public class JamatoBossGameTests {
         var o = u.order();
         sb.append(" order=").append(o == null ? "-" : o.mode() + (o.move() ? "+" : "") + (o.dest() == null ? "@-" : String.format("@%.0f,%.0f,%.0f", o.dest().x(), o.dest().y(), o.dest().z())));
         sb.append(" ret=").append(b.returns() == null ? "-" : b.returns().active() + "/" + b.returns().reason());
-        sb.append(" homing=").append(u.command.homing()).append(" cant=").append(u.command.cantReturn()).append(" retryAt=").append(u.command.retryAt()).append(" retries=").append(u.command.returnRetries());
+        sb.append(" homing=").append(u.command.homing()).append(" cant=").append(u.command.returnTries.cantReturn()).append(" retryAt=").append(u.command.retryAt()).append(" retries=").append(u.command.returnRetries());
         var g = io.github.noncontextual.playerecho.brain.control.route.Goals.goalOf(u);
         sb.append(" goal=").append(g == null ? "-" : g.source() + String.format("@%.0f,%.0f,%.0f", g.at().x(), g.at().y(), g.at().z())).append(" setAt=").append(u.goals.setAt());
         sb.append(" m0=").append(probe(b, "shadow.m0Purpose")).append(" far=").append(probe(b, "shadow.far()")).append(" light=").append(probe(b, "shadow.light()"));
         sb.append(" decided=").append(probe(b, "brain.snap().tick")).append(" fb=").append(probe(b, "followBranch"));
-        sb.append(" lift=").append(probe(b, "shadow.mace.lift.state()")).append(" yielded=").append(probe(b, "shadow.travel.yielded()")).append(" dest=").append(probe(b, "shadow.m0Dest"))
+        sb.append(" lift=").append(probe(b, "shadow.mace.lift.state()")).append(" yielded=").append(probe(b, "shadow.flightIntake.travel.yielded()")).append(" dest=").append(probe(b, "shadow.m0Dest"))
                 .append(" net=").append(ElytraNet.active(p)).append(" ground=").append(p.onGround()).append(" glide=").append(p.isFallFlying());
         return sb.toString();
     }
@@ -1774,15 +1857,15 @@ public class JamatoBossGameTests {
                                     inv.countItem(net.minecraft.world.item.Items.SPLASH_POTION));
                         }
                         if (invis == IDLE_SCOPE) {
-                            if (u.rank != NullArmy.Rank.GENERAL) continue;
+                            if (TroopFixture.of(u) != TroopFixture.GENERAL) continue;
                             GtScope.pin(u, IDLE_SCOPE_RADIUS);
                         }
                         if (invis == 0 && (rescue ? !(inv.contains(st -> st.is(net.minecraft.world.item.Items.MACE)) && inv.contains(st -> st.is(net.minecraft.world.item.Items.ELYTRA))
-                                && inv.contains(st -> st.is(net.minecraft.world.item.Items.FIREWORK_ROCKET))) : u.rank != NullArmy.Rank.GENERAL)) continue;
+                                && inv.contains(st -> st.is(net.minecraft.world.item.Items.FIREWORK_ROCKET))) : TroopFixture.of(u) != TroopFixture.GENERAL)) continue;
                         // W5R-T4：FollowLift 在起飞 / 等起手时击飞，它自己开翼飞回陆地，不进 ElytraNet（part_07.log:1721-1748）；等它空闲再挑
                         if (knock) {
                             BrainProbe kb = BrainProbe.of(u);
-                            if (!"idle".equals(probe(kb, "shadow.mace.lift.state()")) || !"false".equals(probe(kb, "shadow.travel.pendingLift()"))) continue;
+                            if (!"idle".equals(probe(kb, "shadow.mace.lift.state()")) || !"false".equals(probe(kb, "shadow.flightIntake.travel.pendingLift()"))) continue;
                         }
                         who[0] = u;
                         Vec3 to = ctx.absoluteVec(invis == IDLE_SUPPLY ? new Vec3(52.5, 1, 40.5) : knock ? new Vec3(IDLE_FAR_X + 9.5, 1, 39.5) : rescue ? new Vec3(IDLE_FAR_X + 24.5, 26, 39.5) : new Vec3(IDLE_FAR_X - 0.5, 1, 39.5));
@@ -1836,7 +1919,7 @@ public class JamatoBossGameTests {
                     ctx.assertTrue(netAt[0] >= 0 || age < 200, "ElytraNet takes over the knocked soldier");
                     if (netAt[0] >= 0 && !net) {
                         BrainProbe kb = BrainProbe.of(who[0]);
-                        boolean armed = "idle".equals(probe(kb, "shadow.mace.lift.state()")) && "false".equals(probe(kb, "shadow.travel.yielded()"))
+                        boolean armed = "idle".equals(probe(kb, "shadow.mace.lift.state()")) && "false".equals(probe(kb, "shadow.flightIntake.travel.yielded()"))
                                 && !"null".equals(probe(kb, "shadow.m0Purpose"));
                         SoldierGameTests.log("W4-IDLE %s landed+%d %s", tag, age - pinAt[0], idleLine(p, who[0]));
                         if (armed) {

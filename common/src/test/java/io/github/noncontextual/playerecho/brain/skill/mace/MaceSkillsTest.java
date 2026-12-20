@@ -166,12 +166,12 @@ public class MaceSkillsTest {
         s.mace.spear=4;
         double[] w=AirStrike.holdWeights(h);double pe=w[0]/(w[0]+w[3]);
         Rng rng=Rng.seeded(11);int n=20000,k=0;
-        for(int i=0;i<n;i++)if(AirStrike.chooseSpearFall(s.mace,3,false,h,rng))k++;
+        for(int i=0;i<n;i++)if(spearFall(s.mace,3,false,h,rng))k++;
         double p=k/(double)n,se=Math.sqrt(pe*(1-pe)/n);
         assertEquals(pe,p,4*se,"spear share "+p);
-        for(int i=0;i<2000;i++){assertFalse(AirStrike.chooseSpearFall(s.mace,1,false,h,rng));assertFalse(AirStrike.chooseSpearFall(s.mace,3,true,h,rng));}
+        for(int i=0;i<2000;i++){assertFalse(spearFall(s.mace,1,false,h,rng));assertFalse(spearFall(s.mace,3,true,h,rng));}
         s.mace.spear=-1;
-        for(int i=0;i<2000;i++)assertFalse(AirStrike.chooseSpearFall(s.mace,3,false,h,rng));
+        for(int i=0;i<2000;i++)assertFalse(spearFall(s.mace,3,false,h,rng));
     }
     int heldAt(int slot){for(Intent i:out)if(i.get(Channel.HOTBAR) instanceof HotbarSlot hs && hs.slot()==slot)return 1;return 0;}
     /** AC-SF-1：选中长矛的段，风弹段离地后 3–5 tick、弹起段 6–9 tick 才切长矛，之前不切 */
@@ -388,6 +388,9 @@ public class MaceSkillsTest {
         s.mace.fed=false;assertFalse(lunge.ready(ctx));s.mace.fed=true;s.mace.spearAllyAhead=true;assertFalse(lunge.ready(ctx));s.mace.spearAllyAhead=false;
         s.mace.lunge=0;assertFalse(lunge.ready(ctx));s.mace.lunge=3;h.override("lungeSwap.methodPref.sameTick",1);
         h.override("tier.quickSwap",1);var r=lunge.start(ctx);lunge.tick(r,ctx,out::add);assertEquals(0,attacks());
+        h.override("tier.quickSwap",3);r=lunge.start(ctx);s.self.yaw=0;s.self.pitch=(float)LungeChase.throttle(LungeChase.intercept(s,s.target(),3).horizontalLength(),3,LungeChase.JUMP_AIR);out.clear();lunge.tick(r,ctx,out::add);assertEquals(0,attacks());
+        assertTrue(out.stream().anyMatch(i->Boolean.TRUE.equals(i.get(Channel.JUMP))),"jumps before it stabs");
+        s.self.onGround=false;
         out.clear();h.override("tier.quickSwap",3);r=lunge.start(ctx);s.mace.attackCharge=.99f;lunge.tick(r,ctx,out::add);assertEquals(0,attacks());
         s.mace.attackCharge=1;lunge.tick(r,ctx,out::add);assertEquals(1,attacks());
         s.tick=1;s.report.lungeImpulse=1.374;assertEquals(Status.RUNNING,lunge.tick(r,ctx,out::add));
@@ -397,7 +400,7 @@ public class MaceSkillsTest {
     @Test void swapAndSwingAreSeparateAndViewUsesAim() {
         falling();s.mace.elytraHotbar=3;s.mace.chestHotbar=4;s.mace.wearingElytra=true;s.self.gliding=true;
         s.self.pos=new Vec3(0,4,0);s.self.eye=new Vec3(0,4.4,0);s.target().pos=new Vec3(0,0,0);s.target().eye=new Vec3(0,1.62,0);s.target().dist=3;
-        h.override("dive.swapDist",8);var dive=air;var run=air.beginFromGlide(air.entry(MaceAir.Lift.ELYTRA),ctx);
+        h.override("dive.swapDist",8);h.override("firework.mace",0);s.self.pitch=85;var dive=air;var run=air.beginFromGlide(air.entry(MaceAir.Lift.ELYTRA),ctx);
         dive.tick(run,ctx,out::add);
         assertTrue(out.stream().anyMatch(i->i.get(Channel.MOUSE_R)==Button.CLICK));assertEquals(0,attacks());
         s.tick=1;s.mace.wearingElytra=false;s.self.gliding=false;
@@ -494,30 +497,6 @@ public class MaceSkillsTest {
         s.mace.backpackFlex=4;s.mace.pearl=5;s.mace.elytraHotbar=8;s.mace.spear=-1;s.mace.spearInv=9;
         s.inv.slots.put(ItemIds.HEAL,2);
         s.inv.slots.put(ItemIds.TOTEM,6);
-    }
-    @Test void tierOneFireworkTopsUpFlatFlightInsteadOfWaitingForClimb() {
-        flatFlight(1);
-    }
-    @Test void lowGlideDoesNotClimbEvenWithExpertFireworkTier() {
-        flatFlight(3);
-    }
-    private void flatFlight(int fireworkTier) {
-        h.override("tier.glide",1);h.override("tier.firework",fireworkTier);h.override("tier.windThrow",3);h.override("dive.takeoff","wind");
-        s.self.pitch=90;s.mace.chestHotbar=3;s.mace.elytraHotbar=-1;s.mace.wearingElytra=true;
-        s.target().pos=new Vec3(0,0,30);s.target().eye=new Vec3(0,1.62,30);s.target().dist=30;s.target().inReach=false;s.target().crosshair=false;
-        var dive=air;var run=air.entry(MaceAir.Lift.ELYTRA).start(ctx);boolean wind=false,rocket=false;
-        for(int tick=0;tick<40;tick++){
-            s.tick=tick;
-            if(wind){s.self.onGround=false;s.self.gliding=true;s.self.vel=new Vec3(0,.2,.1);s.self.pos=new Vec3(0,12,0);s.self.eye=new Vec3(0,12.4,0);s.mace.wearingElytra=true;s.self.pitch=0;}
-            out.clear();dive.tick(run,ctx,out::add);
-            if(out.stream().anyMatch(i->new HotbarSlot(6).equals(i.get(Channel.HOTBAR)) && i.get(Channel.MOUSE_R)==Button.CLICK)){wind=true;s.report.consumed="minecraft:wind_charge";}
-            if(out.stream().anyMatch(i->new HotbarSlot(7).equals(i.get(Channel.HOTBAR)) && i.get(Channel.MOUSE_R)==Button.CLICK)){
-                assertFalse(rocket,"must wait for the existing boost to finish");rocket=true;s.self.fireworkBoostLeft=1;
-                assertTrue(out.stream().anyMatch(i->i.get(Channel.LOOK) instanceof Aim a && Math.abs(a.at().y()-s.self.eye.y())<1e-9));
-            }
-        }
-        assertTrue(wind);assertTrue(rocket);s.mace.firework=-1;s.self.fireworkBoostLeft=0;
-        dive.tick(run,ctx,out::add);assertEquals("dive",dive.elytraPhase());
     }
     @Test void spamStyleWaitsForCrosshairThenClicksAtHumanRate() {
         falling();s.target().crosshair=false;s.target().dist=2.5;h.override("strike.style","spam");h.override("strike.spamGap",2);
@@ -801,17 +780,18 @@ public class MaceSkillsTest {
         s.self.onGround = false;
         s.self.vel = new Vec3(0, 1.47, 0);
         assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
-        assertEquals("open", flight.phase());
+        assertEquals("fly", flight.phase());
         s.report.consumed = null;
         s.tick += 5;
         s.mace.wearingElytra = true;
         s.mace.chestHotbar = 3;
         s.self.gliding = true;
         s.self.pitch = 52;
-        s.self.pos = new Vec3(0, 6.6, 0);
-        s.self.eye = new Vec3(0, 7, 0);
+        s.self.pos = new Vec3(0, 4.6, 0);
+        s.self.eye = new Vec3(0, 5, 0);
+        s.self.vel = new Vec3(0, 0.2, 0);
         assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
-        assertEquals(ElytraFlight.Variant.STEEP, flight.variant());
+        assertEquals("climb", flight.phase());
         s.targets.clear();
         s.self.pitch = 25;
         return flight;
@@ -868,7 +848,6 @@ public class MaceSkillsTest {
         s.tick++;
         s.self.fireworkBoostLeft = 15;
         flight.tick(run, ctx, out::add);
-        assertEquals("toggle", flight.phase());
         s.mace.wearingElytra = s.self.gliding = false;
         s.self.vel = Vec3.ZERO;
         s.tick++;
@@ -876,10 +855,113 @@ public class MaceSkillsTest {
         assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
         assertTrue(out.stream().anyMatch(i -> i.get(Channel.LOOK) instanceof Aim a && a.at().y() < s.self.eye.y()));
         s.targets.clear();
-        s.tick += 21;
+        s.self.vel = new Vec3(0, -0.6, 0);
+        s.tick++;
         out.clear();
         assertEquals(ElytraFlight.Out.RECOVER, flight.tick(run, ctx, out::add));
         assertFalse(out.stream().anyMatch(i -> i.has(Channel.LOOK)));
+    }
+
+    /** 顶点切甲：只「记得」不算看见。索敌扫视、看见才下砸；看见过（连砸）后短暂失视照记忆位置下砸 */
+    @Test void skyReconSweepsAtApexUntilSeenWhileConfirmedChainKeepsDiving() {
+        var flight = reconAtApex();
+        var run = owner();
+        double toTarget = Ballistics.yawTo(s.self.eye, s.target().pos);
+        s.tick++;
+        out.clear();
+        assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+        assertTrue(Math.abs(Angles.signedDiff(lookYaw(), toTarget)) > 30, "recon at apex sweeps instead of diving at the remembered spot");
+        s.target().visible = true;
+        s.tick++;
+        out.clear();
+        flight.tick(run, ctx, out::add);
+        assertEquals(0, Angles.signedDiff(lookYaw(), toTarget), 5, "seen again: turns to dive at it");
+        s.target().visible = false;
+        s.self.yaw = 90;
+        s.tick++;
+        out.clear();
+        flight.tick(run, ctx, out::add);
+        assertEquals(0, Angles.signedDiff(lookYaw(), toTarget), 5, "confirmed chain keeps diving at a briefly hidden target");
+    }
+
+    /** 切甲按预判顶点触发、此刻还在低处往上冲：一路扫视到真顶点，不在低处直接放弃 */
+    @Test void skyReconToggledLowKeepsSweepingThroughTheRealApex() {
+        var flight = reconAtApex();
+        var run = owner();
+        s.self.pos = new Vec3(0, 4, 0);
+        s.self.vel = new Vec3(0, 1.3, 0);
+        double toTarget = Ballistics.yawTo(s.self.eye, s.target().pos);
+        int sweeps = 0;
+        for (int k = 0; k < 60 && s.self.vel.y() > -0.3; k++) {
+            s.self.eye = s.self.pos.add(new Vec3(0, 1.62, 0));
+            s.tick++;
+            out.clear();
+            assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add), "gave up at y=" + s.self.pos.y() + " vy=" + s.self.vel.y());
+            assertTrue(Math.abs(Angles.signedDiff(lookYaw(), toTarget)) > 30, "dived at the remembered spot at y=" + s.self.pos.y());
+            sweeps++;
+            s.self.pos = s.self.pos.add(new Vec3(0, s.self.vel.y(), 0));
+            s.self.vel = new Vec3(0, Ballistics.nextFallVy(s.self.vel.y()), 0);
+        }
+        assertTrue(s.self.vel.y() <= -0.3 && s.self.pos.y() > 12, "swept past the apex: " + sweeps + " ticks, y=" + s.self.pos.y());
+    }
+
+    /** 确认绑在人上：看见过 A，换成只记得位置的 B 仍要先看见 B */
+    @Test void skyReconConfirmationDoesNotCarryToANewTarget() {
+        var flight = reconAtApex();
+        var run = owner();
+        s.target().visible = true;
+        s.tick++;
+        flight.tick(run, ctx, out::add);
+        var b = new Snapshot.EnemyView();
+        b.id = 2;
+        b.remembered = true;
+        b.pos = new Vec3(15, 0, 0);
+        b.eye = new Vec3(15, 1.62, 0);
+        s.targets.clear();
+        s.targets.add(b);
+        s.self.yaw = 90;
+        s.tick++;
+        out.clear();
+        assertEquals(ElytraFlight.Out.RUNNING, flight.tick(run, ctx, out::add));
+        assertTrue(Math.abs(Angles.signedDiff(lookYaw(), Ballistics.yawTo(s.self.eye, b.pos))) > 30, "new target only remembered: sweep, not dive");
+    }
+
+    private ElytraFlight reconAtApex() {
+        h.override("firework.mace", 1);
+        h.override("dive.takeoff", "ground");
+        s.mace.wearingElytra = true;
+        s.mace.chestHotbar = 2;
+        s.mace.fireworks = 16;
+        s.mace.groundY = 0;
+        s.target().visible = false;
+        s.target().remembered = true;
+        s.target().pos = new Vec3(0, 0, 15);
+        s.target().eye = new Vec3(0, 1.62, 15);
+        var flight = new ElytraFlight(tiers);
+        var run = owner();
+        flight.beginRecon(ctx);
+        s.self.onGround = false;
+        s.self.gliding = true;
+        s.self.pitch = -85;
+        s.self.yaw = 90;
+        s.self.pos = new Vec3(0, 20, 0);
+        s.self.eye = new Vec3(0, 21.62, 0);
+        s.self.vel = new Vec3(0, 1, 0);
+        s.tick++;
+        flight.tick(run, ctx, out::add);
+        s.tick++;
+        s.self.fireworkBoostLeft = 15;
+        flight.tick(run, ctx, out::add);
+        s.mace.wearingElytra = s.self.gliding = false;
+        s.mace.elytraHotbar = 2;
+        s.mace.elytraUsable = true;
+        s.self.vel = Vec3.ZERO;
+        return flight;
+    }
+
+    private double lookYaw() {
+        Aim a = (Aim) out.stream().filter(i -> i.has(Channel.LOOK)).reduce((x, y) -> y).orElseThrow().get(Channel.LOOK);
+        return Ballistics.yawTo(s.self.eye, a.at());
     }
 
     @Test void skyReconInitiatesSteepLiftWhenTargetLostAndSweepsDownward() {
@@ -913,4 +995,6 @@ public class MaceSkillsTest {
         assertTrue(slot.airRunning(), "失视且具制空条件时应主动发起高空索敌拉升");
         assertEquals(1, slot.picks().getOrDefault("skyRecon", 0), "应记录 skyRecon 起飞");
     }
+
+    private static boolean spearFall(io.github.noncontextual.playerecho.brain.core.MaceView m,int swapTier,boolean holdMace,io.github.noncontextual.playerecho.brain.data.HabitView h,Rng rng){int s=AirStrike.chooseFallHold(m,swapTier,holdMace,h,rng);return s>=0&&s==m.spear;}
 }

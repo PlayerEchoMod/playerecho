@@ -49,7 +49,7 @@ class FreeRoamTest {
     @Test
     void habitSpreadNarrows() throws Exception {
         double h = 0.3;
-        ContentRegistry tight = PatchedRegistry.load("factions/null.json", o -> o.addProperty("habitSpread", h));
+        ContentRegistry tight = PatchedRegistry.load("layers/null.json", o -> o.addProperty("habitSpread", h));
         double s = 0, s2 = 0;
         int n = 2000;
         for (int i = 0; i < n; i++) {

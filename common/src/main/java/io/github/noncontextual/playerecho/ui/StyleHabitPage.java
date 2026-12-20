@@ -21,12 +21,12 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 
 /**
- * pecho_ui_1214 §5 习惯页（嵌套草稿 = 本打法自己的 habits 覆盖）：0–10 短表按 style_habits.json 顺序，L 下一值（Shift 数值步长 ×10），
- * R 进函数页（§10 按字段收窄：开关为伯努利，枚举为类别，其余为协议 §3.1 的固定、均匀、经验）；11–41 其余已存覆盖只读，每页 31 条，短表不翻走；46 水桶去掉最后点中键的覆盖（还原整条分布）。
+ * pecho_ui_1214 §5 习惯页（嵌套草稿 = 本打法自己的 habits 覆盖）：内容区前 11 项是短表按 style_habits.json 顺序，L 下一值（Shift 数值步长 ×10），
+ * R 进函数页（§10 按字段收窄：开关为伯努利，枚举为类别，其余为协议 §3.1 的固定、均匀、经验）；第 3、4 行是其余已存覆盖，只读，每页 14 条，短表不翻走；46 水桶去掉最后点中键的覆盖（还原整条分布）。
  * 点分布先以底层同键的固定值或快捷值首项为起点；数值到界停，开关与枚举同侧一次。原数据超出快捷范围的保留到显式修改。
  */
 final class StyleHabitPage extends PanelEditor<Map<String, JsonElement>> {
-    static final int OTHER = 11, PER_PAGE = 31, INHERIT = 46;
+    static final int OTHER = 14, PER_PAGE = 14, INHERIT = 46;
 
     /** 短表一格：max 为上界（无界 = POSITIVE_INFINITY），step 为 UI 步长，labels 非空为枚举，unit 为 habit.&lt;单位&gt; 键 */
     record Quick(String key, String name, ItemStack icon, double max, double step, List<String> labels, String unit) {
@@ -73,7 +73,7 @@ final class StyleHabitPage extends PanelEditor<Map<String, JsonElement>> {
     static StyleEditor.Found current(StyleEditor.Chain chain, Map<String, JsonElement> own, String key) {
         if (chain.preset() != null) {
             Object v = chain.preset().habits().get(key);
-            return v != null ? new StyleEditor.Found(v, chain.top()) : new StyleEditor.Found(chain.archive().habit(key), chain.profile());
+            return v != null ? new StyleEditor.Found(v, chain.top()) : new StyleEditor.Found(chain.archive().habit(key), chain.root());
         }
         if (own != null && own.containsKey(key)) return new StyleEditor.Found(own.get(key), chain.top());
         return chain.inherited(key);
@@ -97,12 +97,12 @@ final class StyleHabitPage extends PanelEditor<Map<String, JsonElement>> {
 
     @Override
     protected void content() {
-        for (int i = 0; i < QUICK.size(); i++) inv.setItem(i, quick(QUICK.get(i)).build());
+        for (int i = 0; i < QUICK.size(); i++) inv.setItem(PanelClick.cell(i), quick(QUICK.get(i)).build());
         List<String> others = others();
         for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < others.size(); i++) {
             String key = others.get(page * PER_PAGE + i);
             Object v = top().get(key);
-            inv.setItem(OTHER + i, PanelCell.of(Items.PAPER).name(Component.literal(key), ChatFormatting.WHITE)
+            inv.setItem(PanelClick.cell(OTHER + i), PanelCell.of(Items.PAPER).name(Component.literal(key), ChatFormatting.WHITE)
                     .kv(PanelLore.tr(StyleEditor.fixed(v) ? "style.fixed" : "style.dist"), Component.literal(StyleEditor.show(v)), PanelCell.Tone.VALUE)
                     .about(PanelLore.tr("edit.readonly")).build());
         }
@@ -118,7 +118,7 @@ final class StyleHabitPage extends PanelEditor<Map<String, JsonElement>> {
         boolean own = chain.preset() == null && draft.value().containsKey(q.key());
         PanelCell cell = PanelCell.of(q.icon().copy()).name(PanelLore.tr("habit." + q.name()), ChatFormatting.AQUA)
                 .mark(PanelLore.tr(own ? "edit.changed" : "edit.inherit")).glint(own)
-                .kv(PanelLore.tr("edit.source", now.source()))
+                .kv(PanelLore.tr("edit.source", BotFields.name(viewer.getUUID(), io.github.noncontextual.playerecho.army.EntryStore.STYLES, now.source())))
                 .kv(PanelLore.tr(StyleEditor.fixed(now.value()) ? "style.fixed" : "style.dist"), withUnit(q, now.value()), PanelCell.Tone.VALUE);
         if (chain.preset() == null) cell.kv(PanelLore.tr("edit.inherit"), withUnit(q, chain.inherited(q.key()).value()), PanelCell.Tone.VALUE);
         if (draft.readOnly()) return cell;
@@ -140,20 +140,22 @@ final class StyleHabitPage extends PanelEditor<Map<String, JsonElement>> {
     @Override
     protected PanelClick.Kind contentKind(int slot) {
         if (draft.readOnly()) return null;
-        if (slot < QUICK.size()) return PanelClick.Kind.EDITABLE;
+        int at = PanelClick.index(slot);
+        if (at >= 0 && at < QUICK.size()) return PanelClick.Kind.EDITABLE;
         return slot == INHERIT && last != null ? PanelClick.Kind.ACTION : null;
     }
 
     @Override
     protected boolean onContent(int slot, PanelClick.Click c) {
-        if (slot < QUICK.size() && c.right()) {
-            function(QUICK.get(slot));
+        int at = PanelClick.index(slot);
+        if (at >= 0 && c.right()) {
+            function(QUICK.get(at));
             return true;
         }
         Map<String, JsonElement> next = new TreeMap<>(draft.value());
         if (slot == INHERIT) next.remove(last);
         else {
-            Quick q = QUICK.get(slot);
+            Quick q = QUICK.get(at);
             next.put(q.key(), step(q, draft.value().get(q.key()), chain.inherited(q.key()).value(), c));
             last = q.key();
         }
@@ -203,7 +205,7 @@ final class StyleHabitPage extends PanelEditor<Map<String, JsonElement>> {
         return out;
     }
 
-    private static JsonElement toStored(Quick q, JsonElement v) {
+    static JsonElement toStored(Quick q, JsonElement v) {
         if (!q.toggle() || !(v instanceof JsonObject o) || !(o.get("p") instanceof JsonPrimitive p)) return v;
         double one = p.getAsDouble();
         if (one == 0 || one == 1) return DistForm.num(one);

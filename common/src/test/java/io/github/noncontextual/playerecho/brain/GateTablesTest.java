@@ -56,6 +56,7 @@ class GateTablesTest {
         static boolean triggered(Decl x, Interrupt r, Facts f) {
             Decl p = SkillClaims.of(r.preempting());
             if (p == null) return false;
+            if (r.when() != null && !r.when().eval(f)) return false;
             for (Holds h : SkillClaims.holds()) if (h.skill().equals(p.skill()) && f.is(h.fact()) && !ignoredByLine(x, h, f, true)) return true;
             return r.event() != null && r.event().eval(f);
         }

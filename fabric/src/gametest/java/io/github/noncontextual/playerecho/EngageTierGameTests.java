@@ -1,8 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.Brain;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
@@ -70,7 +72,7 @@ public class EngageTierGameTests {
 
     /** 这名兵的大脑 → 它的 UUID（recorder 回调里认兵） */
     private static UUID idOf(Brain b) {
-        return b.host() instanceof SoldierHost.Soldier s ? s.unit().id : null;
+        return b.host() instanceof Soldier s ? s.unit().id : null;
     }
 
     /** 首领每 tick 沿 dir 挪 speed 格（传送；假人没有 AI），到 stop 为止 */
@@ -117,7 +119,7 @@ public class EngageTierGameTests {
                         if (lead.tickCount < 2) return;
                         for (int k = 0; k < n; k++)
                             // 都在场地里（原来 2.5 − k%5 有一列在 x = −1.5，测试框外没铺地，那 4 名一直站在起点不跟，开关关时也一样；red_ledger 第二轮）
-                            spawn(ctx, new Vec3(3.5 - (k % 5) * 0.75, 1, 37.5 + (k / 5) * 2), -90f, NullArmy.Rank.SOLDIER, lead.getUUID());
+                            spawn(ctx, new Vec3(3.5 - (k % 5) * 0.75, 1, 37.5 + (k / 5) * 2), -90f, TroopFixture.SOLDIER, lead.getUUID());
                         phase[0] = 1;
                     }
                     case 1 -> {
@@ -220,7 +222,7 @@ public class EngageTierGameTests {
                 switch (phase[0]) {
                     case 0 -> {
                         if (lead.tickCount < 2) return;
-                        spawn(ctx, new Vec3(10.5, 1, 3.5), 0f, NullArmy.Rank.SOLDIER, lead.getUUID());
+                        spawn(ctx, new Vec3(10.5, 1, 3.5), 0f, TroopFixture.SOLDIER, lead.getUUID());
                         phase[0] = 1;
                     }
                     case 1 -> {
@@ -335,8 +337,8 @@ public class EngageTierGameTests {
             try {
                 switch (phase[0]) {
                     case 0 -> {
-                        spawn(ctx, new Vec3(37.5, 1, 40.5), -90f, NullArmy.Rank.SOLDIER, null);
-                        spawn(ctx, new Vec3(43.5, 1, 40.5), 90f, NullArmy.Rank.SOLDIER, null);
+                        spawn(ctx, new Vec3(37.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
+                        spawn(ctx, new Vec3(43.5, 1, 40.5), 90f, TroopFixture.SOLDIER, null);
                         phase[0] = 1;
                     }
                     case 1 -> {

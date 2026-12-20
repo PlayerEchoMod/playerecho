@@ -5,10 +5,13 @@ import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.deploy.GtGates;
 import io.github.noncontextual.playerecho.ui.PanelTitle;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
+import io.github.noncontextual.playerecho.ui.StrikeDrafts;
 import io.github.noncontextual.playerecho.army.GenerationDraft;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.army.SquadPersons;
 import io.github.noncontextual.playerecho.army.Tokens;
@@ -21,7 +24,7 @@ import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.deploy.TntDeployment;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.weapons.TntBombard;
 import io.github.noncontextual.playerecho.platform.CommandResult;
@@ -57,7 +60,7 @@ import java.util.TreeMap;
  */
 public class NetherPairsGameTests {
     private static final String NETHER = "nether";
-    private static final GtFixtures.Account BLAZE = new GtFixtures.Account("4Blaze", "preset:person:4Blaze");
+    private static final GtFixtures.Account BLAZE = new GtFixtures.Account("4Blaze", "preset:person:4Blaze.nether");
     private static final int GATES = 2;
 
     private static StrikeSettings gateSettings(int gates, StrikeSettings.Placement placement) {
@@ -129,8 +132,8 @@ public class NetherPairsGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_deploy_pairs_null", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2000)
     public void nullGatesCanSendSoldiersOutInPairs(GameTestHelper ctx) {
         MinecraftServer server = ctx.getLevel().getServer();
-        UnitRank[] ranks = {NullArmy.Rank.COMMANDER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER,
-                NullArmy.Rank.SOLDIER, NullArmy.Rank.SOLDIER};
+        TroopFixture[] ranks = {TroopFixture.COMMANDER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER, TroopFixture.SOLDIER,
+                TroopFixture.SOLDIER, TroopFixture.SOLDIER};
         int[] stage = {0};
         StrikeJob[] job = {null};
         Map<String, Exit> exits = new HashMap<>();
@@ -148,7 +151,7 @@ public class NetherPairsGameTests {
                         h.clicked(mode, 0, ClickType.PICKUP, p);
                         ctx.assertTrue(cadence(h).equals("出兵节奏=分批 → 单波"), "one left click: " + cadence(h));
                         h.clicked(mode, 0, ClickType.PICKUP, p);
-                        ctx.assertTrue(cadence(h).equals("出兵节奏=分批 → 成对") && StrikePanel.draftSettings(p).deploy == StrikeSettings.Deploy.PAIRS,
+                        ctx.assertTrue(cadence(h).equals("出兵节奏=分批 → 成对") && StrikeDrafts.draftSettings(p).deploy == StrikeSettings.Deploy.PAIRS,
                                 "two left clicks reach the third cadence: " + cadence(h));
                         ctx.assertTrue(filler(h, PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.DEPLOY_WAVE))
                                 && filler(h, PanelFixtures.slot(StrikePanel.View.DEPLOYMENT, StrikePanel.Control.DEPLOY_GAP)), "pairs draws neither the wave size nor the wave gap");
@@ -176,7 +179,7 @@ public class NetherPairsGameTests {
                         units.addAll(LeaderOrderGameTests.units(server));
                         ctx.assertTrue(units.size() == ranks.length, "units " + units.size());
                         for (ServerPlayer u : units) u.addTag(StrikeJob.DEPLOY_TAG);
-                        ctx.assertTrue(job[0].deploy(server, null) == null && job[0].plan.pairs(), "the round runs in pairs: " + job[0].plan);
+                        ctx.assertTrue(job[0].deploying.deploy(server, null) == null && job[0].plan.pairs(), "the round runs in pairs: " + job[0].plan);
                         stage[0] = 2;
                     }
                     case 2 -> {
@@ -206,7 +209,7 @@ public class NetherPairsGameTests {
                         NullStrike.settings(p).deploy = StrikeSettings.Deploy.BATCH;
                         exits.clear();
                         for (ServerPlayer u : units) u.addTag(StrikeJob.DEPLOY_TAG);
-                        ctx.assertTrue(job[0].deploy(server, null) == null && job[0].plan.batch(), "control: the same ring in batches: " + job[0].plan);
+                        ctx.assertTrue(job[0].deploying.deploy(server, null) == null && job[0].plan.batch(), "control: the same ring in batches: " + job[0].plan);
                         stage[0] = 3;
                     }
                     case 3 -> {
@@ -284,7 +287,7 @@ public class NetherPairsGameTests {
                         first.addAll(units.subList(0, 2));
                         second.addAll(units.subList(2, 4));
                         for (ServerPlayer u : first) u.addTag(StrikeJob.DEPLOY_TAG);
-                        ctx.assertTrue(job[0].deploy(server, null) == null && job[0].plan.pairs(), "the round runs in pairs: " + job[0].plan);
+                        ctx.assertTrue(job[0].deploying.deploy(server, null) == null && job[0].plan.pairs(), "the round runs in pairs: " + job[0].plan);
                         stage[0] = 2;
                     }
                     case 2, 4 -> {
@@ -334,7 +337,7 @@ public class NetherPairsGameTests {
                         if (!job[0].all) return false;
                         ctx.assertTrue(job[0].opened == 1 && GtGates.pairStep(job[0], 0, 0) == null && GtGates.pairStep(job[0], 0, 1) == null, "control: a hovering gate has no point two blocks out");
                         for (ServerPlayer u : second) u.addTag(StrikeJob.DEPLOY_TAG);
-                        ctx.assertTrue(job[0].deploy(server, null) == null && job[0].plan.pairs(), "control: the hovering gate runs in pairs too: " + job[0].plan);
+                        ctx.assertTrue(job[0].deploying.deploy(server, null) == null && job[0].plan.pairs(), "control: the hovering gate runs in pairs too: " + job[0].plan);
                         stage[0] = 4;
                     }
                     default -> {
@@ -353,7 +356,7 @@ public class NetherPairsGameTests {
         LeaderArmy a = LeaderArmy.byId(NETHER);
         if (a != null) {
             StealthDeployment.disbanded(server, a.faction);
-            NullArmy.dismissAll(server, a);
+            Dismissal.dismissAll(server, a);
         }
         if (leader != null) {
             io.github.noncontextual.playerecho.army.GtArmies.releaseHolder(leader.getUUID());
@@ -414,9 +417,9 @@ public class NetherPairsGameTests {
                 }
                 if (tick - at[0] < 5) return false;
                 ctx.assertTrue(leader.getUUID().equals(nk.leader) && leader.getUUID().equals(a.leader), "fixture: he leads both armies");
-                for (FactionDefs.Feature f : FactionDefs.Feature.values())
-                    ctx.assertTrue(FactionDefs.declares(NETHER, f) == (f == FactionDefs.Feature.NETHER_GATE || f == FactionDefs.Feature.TNT_MINECART), "by data the faction has the gate and the minecart only: " + f);
-                for (String ability : List.of("witherCannon", "totemRecall", "spokeNight", "deathSound")) ctx.assertTrue(!FactionDefs.ability(NETHER, ability), "no faction ability " + ability);
+                for (String f : io.github.noncontextual.playerecho.kits.Abilities.PER_LEADER)
+                    ctx.assertTrue(io.github.noncontextual.playerecho.kits.Abilities.offered(NETHER, f) == (f.equals(io.github.noncontextual.playerecho.kits.Abilities.NETHER_GATE) || f.equals(io.github.noncontextual.playerecho.kits.Abilities.TNT_MINECART)), "by data the faction has the gate and the minecart only: " + f);
+                for (String ability : List.of("witherCannon", "totemRecall", "spokeNight", "deathSound")) ctx.assertTrue(!io.github.noncontextual.playerecho.kits.Abilities.factionAbilities(NETHER).contains(ability), "no faction ability " + ability);
                 StrikePanel.open(leader, nk);
                 ctx.assertTrue(leader.containerMenu instanceof StrikePanel, "the panel opened");
                 StrikePanel p = (StrikePanel) leader.containerMenu;
@@ -449,10 +452,11 @@ public class NetherPairsGameTests {
                 StrikePanel.open(leader, nk);
                 StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
                 StrikePanel g = (StrikePanel) leader.containerMenu;
-                UnitRank[] roster = NullArmy.Rank.roster(NETHER);
+                TroopFixture[] roster = TroopFixture.roster(NETHER);
                 var persons = SquadPersons.of(NETHER);
                 ctx.assertTrue(roster.length == 1 && PanelFixtures.cells(g)[StrikePanel.RANK_ROW] == StrikePanel.Control.RANK && PanelFixtures.cells(g)[StrikePanel.RANK_ROW + 1] != StrikePanel.Control.RANK
-                        && g.getSlot(StrikePanel.RANK_ROW).getItem().getHoverName().getString().startsWith("下界士兵"), "one rank cell: " + g.getSlot(StrikePanel.RANK_ROW).getItem().getHoverName().getString());
+                        && g.getSlot(StrikePanel.RANK_ROW).getItem().getHoverName().getString().startsWith(roster[0].label),
+                        "one troop cell, named after its Bot (" + roster[0].label + "): " + g.getSlot(StrikePanel.RANK_ROW).getItem().getHoverName().getString());
                 ctx.assertTrue(persons.size() == 5, "five persons: " + persons.size());
                 for (int i = 0; i < 5; i++) ctx.assertTrue(PanelFixtures.cells(g)[StrikePanel.POSITION_ROW + i] == StrikePanel.Control.POSITION
                         && g.getSlot(StrikePanel.POSITION_ROW + i).getItem().getHoverName().getString().contains(persons.get(i).name()), "person cell " + i + " is " + persons.get(i).name());
@@ -492,10 +496,11 @@ public class NetherPairsGameTests {
                 LeaderArmy nk = LeaderArmy.of(NETHER);
                 switch (stage[0]) {
                     case 0 -> {
-                        FactionDefs.Era owner = FactionDefs.leaderKitOwner("nether:ClownPierce");
-                        ctx.assertTrue(owner != null && NETHER.equals(owner.faction()) && "clown".equals(owner.id()), "nether:ClownPierce is the Nether Kingdom's leader kit by data");
+                        FactionDefs.Leader owner = FactionDefs.leaderKitOwner("person:ClownPierce.nether_leader");
+                        ctx.assertTrue(owner != null && NETHER.equals(owner.faction()) && "clownpierce".equals(owner.id()),
+                                "person:ClownPierce.nether_leader is the Nether Kingdom's leader kit by data: " + (owner == null ? null : owner.faction() + "/" + owner.id()));
                         nullUnits.addAll(LeaderOrderGameTests.units(server));
-                        String no = GtFixtures.claim(p, "nether", null, "nether:ClownPierce");
+                        String no = GtFixtures.claim(p, "nether", null, "person:ClownPierce.nether_leader");
                         ctx.assertTrue(no == null, "claiming the leader kit succeeds: " + no);
                         at[0] = t;
                         stage[0] = 1;
@@ -506,7 +511,7 @@ public class NetherPairsGameTests {
                                 "he leads the Nether Kingdom, its shield is in the off hand, and he still carries the NULL totem: " + p.getOffhandItem());
                         StrikeSettings s = NullStrike.settings(p, nk);
                         s.clearGeneration();
-                        s.setCount(NullArmy.Rank.roster(NETHER)[0], 4);
+                        s.setCount(TroopFixture.roster(NETHER)[0].bot, 4);
                         s.toggle(BLAZE.row(), true);
                         String said = GenerationDraft.stageNew(p, s, s, nk).text();
                         ctx.assertTrue(said.contains("已生成 5 名"), "the army stages five: " + said);
@@ -515,11 +520,11 @@ public class NetherPairsGameTests {
                     }
                     case 2 -> {
                         List<BotUnit> mine = unitsOf(nk);
-                        if (mine.size() < 5 || NullArmy.joining() > 0 || mine.stream().anyMatch(u -> server.getPlayerList().getPlayer(u.id) == null || server.getPlayerList().getPlayer(u.id).tickCount < 10)) {
+                        if (mine.size() < 5 || BotSpawning.joining() > 0 || mine.stream().anyMatch(u -> server.getPlayerList().getPlayer(u.id) == null || server.getPlayerList().getPlayer(u.id).tickCount < 10)) {
                             ctx.assertTrue(t - at[0] < 600, "the soldiers never came online: " + mine.size());
                             return false;
                         }
-                        UnitRank soldier = NullArmy.Rank.roster(NETHER)[0];
+                        TroopFixture soldier = TroopFixture.roster(NETHER)[0];
                         int plain = 0;
                         for (BotUnit u : mine) {
                             ServerPlayer q = server.getPlayerList().getPlayer(u.id);
@@ -529,11 +534,11 @@ public class NetherPairsGameTests {
                             ctx.assertTrue(head.is(Items.NETHERITE_HELMET) && !find(q, Items.NETHERITE_SWORD).isEmpty() && !find(q, Items.SHIELD).isEmpty() && !find(q, Items.NETHERRACK).isEmpty(), what);
                             if (u.spec.placement().troop()) {
                                 plain++;
-                                ctx.assertTrue(u.rank == soldier && trim(head).equals("silence/redstone")
-                                        && Integer.valueOf(Squad.pool(soldier)).equals(nk.members.get(q.getName().getString().toLowerCase(Locale.ROOT))), what + " pool " + nk.members.get(q.getName().getString().toLowerCase(Locale.ROOT)));
+                                ctx.assertTrue(TroopFixture.of(u) == soldier && trim(head).equals("silence/redstone")
+                                        && Integer.valueOf(TroopFixture.pool(soldier)).equals(nk.members.get(q.getName().getString().toLowerCase(Locale.ROOT))), what + " pool " + nk.members.get(q.getName().getString().toLowerCase(Locale.ROOT)));
                             } else ctx.assertTrue(BLAZE.bot().equals(u.spec.bot()) && q.getName().getString().equals(BLAZE.nick()) && trim(head).equals("silence/gold"), what);
                         }
-                        ctx.assertTrue(plain == 4 && Squad.pool(soldier) == 28, "four Nether soldiers in pool 28 and one person");
+                        ctx.assertTrue(plain == 4 && TroopFixture.pool(soldier) == 28, "four Nether soldiers in pool 28 and one person");
                         job[0] = StrikeJob.create(ctx.getLevel(), ctx.absolutePos(new BlockPos(40, 1, 58)), gateSettings(GATES, StrikeSettings.Placement.SURFACE), p.getUUID(), null, "gametest", Rng.seeded(6104));
                         job[0].army = nk;
                         stage[0] = 3;
@@ -542,7 +547,7 @@ public class NetherPairsGameTests {
                         // 门还一座都没开就下令出兵（「门全开后开始」）：成对的每门记录要跟着门数长
                         ctx.assertTrue(!job[0].all && job[0].opened == 0, "fixture: the order is given before any gate is open");
                         for (ServerPlayer u : nullUnits) u.addTag(StrikeJob.DEPLOY_TAG);
-                        ctx.assertTrue(job[0].deploy(server, null) == null, "deploy refused");
+                        ctx.assertTrue(job[0].deploying.deploy(server, null) == null, "deploy refused");
                         // 作者 11-15「clown 也可以三种出兵」：没存过设置时缺省成对
                         ctx.assertTrue(job[0].plan.pairs() && NullStrike.settings(p, nk).deploy == StrikeSettings.Deploy.PAIRS && job[0].requested == 5,
                                 "a fresh Nether Kingdom setting deploys in pairs; five to send: " + job[0].plan + " " + job[0].requested);
@@ -607,7 +612,7 @@ public class NetherPairsGameTests {
                     case 1 -> {
                         if (t - at[0] < 5) return false;
                         ctx.assertTrue(p.getUUID().equals(nk.leader), "fixture: he leads the Nether Kingdom");
-                        ctx.assertTrue(FactionDefs.Feature.TNT_MINECART.refusal(nk.era()) == null && !FactionDefs.era("law", null).has(FactionDefs.Feature.TNT_MINECART),
+                        ctx.assertTrue(io.github.noncontextual.playerecho.kits.Abilities.token(nk.preset()).refusal(io.github.noncontextual.playerecho.kits.Abilities.TNT_MINECART) == null && !io.github.noncontextual.playerecho.kits.Abilities.token(io.github.noncontextual.playerecho.army.TroopFixture.era("law", null)).allows(io.github.noncontextual.playerecho.kits.Abilities.TNT_MINECART),
                                 "the Nether Kingdom's era has the minecart; control: LAW's has not");
                         job[0] = StrikeJob.create(ctx.getLevel(), ctx.absolutePos(new BlockPos(40, 1, 58)), gateSettings(GATES, StrikeSettings.Placement.AIR), p.getUUID(), null, "gametest", Rng.seeded(6105));
                         job[0].army = nk;

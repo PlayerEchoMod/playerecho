@@ -5,7 +5,7 @@ import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import io.github.noncontextual.playerecho.brain.skill.melee.MeleeSkill;
 import io.github.noncontextual.playerecho.brain.skill.reflex.OffhandHome;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -26,7 +26,7 @@ public final class SoldierHands {
     static int weaponSlot(ServerPlayer p, HabitView habit) {
         String[] sel = new String[9];
         for (int h = 0; h < 9; h++) {
-            String cls = SnapshotBuilder.itemClass(p.getInventory().getItem(h));
+            String cls = ItemFacts.itemClass(p.getInventory().getItem(h));
             sel[h] = cls == null ? null : "#" + cls;
         }
         return weaponSlot(sel, habit);
@@ -194,10 +194,10 @@ public final class SoldierHands {
         if (p.isUsingItem() && ItemCaps.shield(p.getUseItem())) BotInput.proposeStopUse(p, "soldier");
     }
 
-    /** 雨天/涉水且具备副手激流偏好（Wraith 三叉戟重锤、Jaden_MAN）并同时携带重锤与激流三叉戟时，副手常驻激流三叉戟 */
+    /** 雨天/涉水且具备副手激流偏好（Wraith 三叉戟重锤、Jaden_MAN 的打法写 offhand.riptide）并同时携带重锤与激流三叉戟时，副手常驻激流三叉戟 */
     static boolean wantsOffhandRiptide(ServerPlayer p, io.github.noncontextual.playerecho.brain.data.HabitView habits) {
         if (!p.isInWaterOrRain()) return false;
-        boolean pref = habits.required("offhand.riptide") > 0 || "Jaden_MAN".equalsIgnoreCase(p.getScoreboardName());
+        boolean pref = habits.required("offhand.riptide") > 0;
         if (!pref || BotInput.hotbar(p, ItemCaps::mace) < 0) return false;
         return ItemCaps.riptideTrident(p.getOffhandItem())
                 || BotInput.hotbar(p, ItemCaps::riptideTrident) >= 0

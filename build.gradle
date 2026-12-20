@@ -2,3 +2,11 @@ plugins {
     id 'fabric-loom' version "${loom_version}" apply false
     id 'net.neoforged.moddev' version '2.0.141' apply false
 }
+
+// 可复现构建：同一提交两次构建出的 jar 逐字节相同，发布附的 SHA256SUMS.txt 才能被别人复核
+subprojects {
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+}

@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.core;
 
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,8 +21,12 @@ public final class CallOut {
         }
     }
 
-    /** 听到的一次喊话：攻击者、喊话时它的位置、听到的绝对 tick */
-    public record Heard(int attacker, Vec3 at, long due) {}
+    /** 听到的一次喊话：敌人、喊话时它的位置、听到的绝对 tick；sighted = 队友看见它报的位置，没有人挨打 */
+    public record Heard(int attacker, Vec3 at, long due, boolean sighted) {
+        public Heard(int attacker, Vec3 at, long due) {
+            this(attacker, at, due, false);
+        }
+    }
 
     public record Draft(CallOut caller, int attacker, Vec3 at, long tick, Long previous,
                         List<Listener> recipients, Dist delay) {
@@ -44,19 +47,37 @@ public final class CallOut {
         }
     }
 
-    private final List<Heard> inbox = new ArrayList<>();
-    private final Map<Integer, Long> shouted = new HashMap<>();
+    final List<Heard> inbox = new ArrayList<>();
+    private final Map<Integer, Long> shouted = new HashMap<>(), reported = new HashMap<>();
 
-    /** 排进收件箱；同一个攻击者已在排队时保留更早的那次 */
+    /** 看见敌人报位置：同一敌人 cooldown tick 内不重报；每名接收者抽自己的延迟后听到。返回投给了几名 */
+    public int report(long tick, int enemy, Vec3 at, List<Listener> listeners, int cooldown) {
+        MtGuard.check("CallOut.report");
+        if (!mayReport(enemy, tick, cooldown)) return 0;
+        reported.put(enemy, tick);
+        for (Listener l : listeners) l.inbox().schedule(new Heard(enemy, at, tick + Math.max(1, Math.round(l.delay().sample(l.rng()))), true));
+        return listeners.size();
+    }
+
+    public boolean mayReport(int enemy, long tick, int cooldown) {
+        Long last = reported.get(enemy);
+        return last == null || tick - last >= cooldown;
+    }
+
+    /** 排进收件箱；同一个攻击者已在排队时保留更早的那次，呼救顶掉报位置 */
     public void schedule(int attacker, Vec3 at, long due) {
+        schedule(new Heard(attacker, at, due));
+    }
+
+    private void schedule(Heard call) {
         MtGuard.check("CallOut.schedule");
         for (int i = 0; i < inbox.size(); i++) {
             Heard h = inbox.get(i);
-            if (h.attacker() != attacker) continue;
-            if (due < h.due()) inbox.set(i, new Heard(attacker, at, due));
+            if (h.attacker() != call.attacker()) continue;
+            if (h.sighted() && !call.sighted() || h.sighted() == call.sighted() && call.due() < h.due()) inbox.set(i, call);
             return;
         }
-        inbox.add(new Heard(attacker, at, due));
+        inbox.add(call);
     }
 
     /** 本 tick 听到的喊话（到期的里最早排到的那次），没有为 null；到期的全部移出 */
@@ -72,13 +93,6 @@ public final class CallOut {
         return best;
     }
 
-    /** 最早一次喊话到期的 tick（适配器在这一 tick 把降频的兵叫醒），没有为 Long.MAX_VALUE */
-    public long nextDue() {
-        long d = Long.MAX_VALUE;
-        for (Heard h : inbox) d = Math.min(d, h.due());
-        return d;
-    }
-
     /** 冷却（同一攻击者 cooldown tick）外才能喊；适配器先查这个再枚举接收者 */
     public boolean mayShout(int attacker, long tick, int cooldown) {
         Long last = shouted.get(attacker);
@@ -91,7 +105,7 @@ public final class CallOut {
 
     public void relocated() {
         MtGuard.check("CallOut.relocated");
-        inbox.clear(); shouted.clear();
+        inbox.clear(); shouted.clear(); reported.clear();
     }
 
     /**

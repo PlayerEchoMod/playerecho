@@ -5,7 +5,6 @@ import com.google.gson.JsonPrimitive;
 import io.github.noncontextual.playerecho.army.EntryStore;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.PresetCatalog;
-import io.github.noncontextual.playerecho.army.Roster;
 import io.github.noncontextual.playerecho.army.Styles;
 import io.github.noncontextual.playerecho.brain.data.DistJson;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
@@ -44,19 +43,19 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
         static Chain of(UUID owner, Shown s) {
             if (s.own() == null) {
                 Styles.Resolved preset = PresetCatalog.styles().get(s.ref());
-                return new Chain(s.ref(), preset, List.of(), Roster.resolved(preset.profile()));
+                return new Chain(s.ref(), preset, List.of(), PresetCatalog.profile(preset.root()));
             }
             var entries = Players.entries(owner);
-            var below = Styles.chain(s.own().base(), n -> entries.style(PresetCatalog.CUSTOM + n));
-            return new Chain(s.ref() == null ? s.own().name() : s.ref(), null, below, below == null ? null : Roster.resolved(below.getLast().preset().profile()));
+            var below = Styles.chain(s.own().base(), entries::style);
+            return new Chain(s.ref() == null ? s.own().name() : s.ref(), null, below, below == null ? null : PresetCatalog.profile(below.getLast().preset().root()));
         }
 
         boolean broken() {
             return archive == null;
         }
 
-        String profile() {
-            return preset != null ? preset.profile() : below.getLast().preset().profile();
+        String root() {
+            return preset != null ? preset.root() : below.getLast().preset().root();
         }
 
         /** 最上层之下这个习惯的值与来源（层 ref，都没写为档案） */
@@ -65,7 +64,7 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
                 Object v = l.custom() != null ? l.custom().habits().get(key) : l.preset().habits().get(key);
                 if (v != null) return new Found(v, l.ref());
             }
-            return new Found(archive().habit(key), profile());
+            return new Found(archive().habit(key), root());
         }
 
         /** 各层偏好倍率，最上层在前（top 为最上层自己的表） */
@@ -91,7 +90,7 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
 
     /** 只读详情；copy = 53 可「复制为自建」（管理目录的 L），选择器的 R 不给 */
     static void view(ServerPlayer p, String ref, boolean copy, Runnable back) {
-        Shown s = new Shown(ref, PresetCatalog.customNo(ref) > 0 ? Players.entries(p.getUUID()).style(ref) : null);
+        Shown s = new Shown(ref, PresetCatalog.styles().containsKey(ref) ? null : Players.style(p.getUUID(), ref));
         if (s.own() == null && !PresetCatalog.styles().containsKey(ref)) {
             back.run();
             return;
@@ -106,7 +105,7 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
     static void edit(ServerPlayer p, String ref, Runnable back) {
         UUID owner = p.getUUID();
         int no = PresetCatalog.customNo(ref);
-        Styles.Style saved = Players.entries(owner).style(ref);
+        Styles.Style saved = no > 0 ? Players.entries(owner).style(ref) : null;
         if (saved == null) {
             back.run();
             return;
@@ -132,7 +131,7 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
 
     private static String name(Shown s) {
         if (s.own() != null) return s.own().name();
-        for (PresetCatalog.Entry e : PresetCatalog.presets(EntryStore.STYLES)) if (e.ref().equals(s.ref())) return e.name();
+        for (PresetCatalog.Entry e : PresetCatalog.presets(EntryStore.STYLES)) if (e.key().id().equals(s.ref())) return e.name();
         return s.ref();
     }
 
@@ -161,11 +160,11 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
 
         PanelCell base = PanelCell.of(Items.BOOK).name(PanelLore.tr("style.base"), ChatFormatting.AQUA);
         if (own() != null) {
-            base.about(Component.literal(own().base()));
-            for (Styles.Layer l : chain.below()) base.kv(PanelLore.tr("edit.source", l.ref()));
+            base.about(BotFields.name(viewer.getUUID(), EntryStore.STYLES, own().base()));
+            for (Styles.Layer l : chain.below()) base.kv(PanelLore.tr("edit.source", BotFields.name(viewer.getUUID(), EntryStore.STYLES, l.ref())));
             base.left(PanelLore.tr("hint.view", PanelLore.tr("style.base")));
         }
-        base.kv(PanelLore.tr("style.root", chain.profile()));
+        base.kv(PanelLore.tr("style.root", BotFields.name(viewer.getUUID(), EntryStore.STYLES, chain.root())));
         inv.setItem(BASE, base.build());
 
         Map<String, Double> prefs = own() == null ? chain.preset().prefs() : own().prefs();
@@ -264,7 +263,7 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
 
     @Override
     protected List<Component> help() {
-        List<Component> out = new ArrayList<>(List.of(Component.literal(draft.value().ref() == null ? name() : draft.value().ref())));
+        List<Component> out = new ArrayList<>(List.of(Component.literal(name())));
         out.addAll(usage());
         return out;
     }

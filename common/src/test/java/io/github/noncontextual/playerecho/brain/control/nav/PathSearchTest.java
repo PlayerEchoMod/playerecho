@@ -861,7 +861,7 @@ class PathSearchTest {
     void wideSearchFindsExitBehindStartBeyondDefaultMargin() {
         Grid g = new Grid().box(-40, 0, -2, 2, 3, -2, Cell.SOLID)
                 .box(-40, 0, 2, 2, 3, 2, Cell.SOLID).box(2, 0, -2, 2, 3, 2, Cell.SOLID);
-        NavParams normal = P.withMargin(24);
+        NavParams normal = margin(24);
         Goal goal = new Goal(8, 0, 0, 0);
         PathSearch s = new PathSearch(g, normal, 0, 0, 0, goal, false);
         while (s.status() == Status.RUNNING) s.step(200);
@@ -882,7 +882,7 @@ class PathSearchTest {
             int h = x <= 21 ? x - 9 : 12 - (x - 21);
             if (h > 0) g.box(x, 0, -100, x, h - 1, 100, Cell.SOLID);
         }
-        NavParams normal = P.withMargin(24);
+        NavParams normal = margin(24);
         Goal goal = new Goal(38, 0, 0, 0);
         PathSearch s = new PathSearch(g, normal, 0, 0, 0, goal, false);
         while (s.status() == Status.RUNNING) s.step(200);
@@ -1121,5 +1121,11 @@ class PathSearchTest {
         assertFalse(PathSearch.directLine(g, P, 7.04, 0, 0.5, 9.5, 0, 0.5));
         assertFalse(PathSearch.directBody(g, P, 7.04, 0, 0.5, 9.5, 0, 0.5));
         assertTrue(PathSearch.directLine(g, P, 8.2, 0, 0.5, 9.5, 0, 0.5), "on the far side the line is still direct");
+    }
+
+    private static NavParams margin(int margin) {
+        return new NavParams(P.nodesPerTick(), P.minGrant(), P.searchNodes(), margin, P.marginY(), P.heuristicWeight(), P.maxFall(), P.maxFallWater(), P.riskFall(),
+                P.maxBreakTicks(), P.breakPenalty(), P.placePenalty(), P.doorTicks(), P.directMax(), P.directEvery(), P.repathEvery(), P.goalMoved(), P.deviation(), P.stuckTicks(),
+                P.progressMin(), P.giveUpTicks(), P.reservedWait(), P.tickNanos());
     }
 }

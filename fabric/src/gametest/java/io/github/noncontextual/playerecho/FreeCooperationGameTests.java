@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.ui.PanelFixtures;
 import io.github.noncontextual.playerecho.ui.DevTools;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.world.WorldState;
@@ -44,7 +47,7 @@ public class FreeCooperationGameTests {
         ctx.failIfEver(()->{
             var master=server.getPlayerList().getPlayerByName(owner);if(master==null)return;
             if(names.isEmpty()) {
-                for(int i=0;i<3;i++){spawn(ctx,new Vec3(23.5+i,1,24.5),0,NullArmy.Rank.SOLDIER,master.getUUID());names.add(NullArmy.lastSpawned);}return;
+                for(int i=0;i<3;i++){spawn(ctx,new Vec3(23.5+i,1,24.5),0,TroopFixture.SOLDIER,master.getUUID());names.add(BotSpawning.lastSpawned);}return;
             }
             if(started[0]<0) {
                 for(String name:names){var p=server.getPlayerList().getPlayerByName(name);if(p==null||p.tickCount<3)return;}

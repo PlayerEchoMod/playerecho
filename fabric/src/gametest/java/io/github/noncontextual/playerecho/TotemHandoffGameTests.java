@@ -105,7 +105,7 @@ public class TotemHandoffGameTests {
                                 "a former holder who takes the token back is the holder again and back on the team; the one who gave it up is out");
                         Tokens.ensureLeaderTeam(server, next, LeaderArmy.nul());
                         ctx.assertTrue(next.getTeam() == null, "control: the portal/leader team helper never enrols someone who is not the holder");
-                        String result = ArmyKits.claim(player, Kits.spawnKit(server, Kits.LEADER_JAMATO, player.getUUID()));
+                        String result = ArmyKits.claim(player, Kits.spawnKit(server, "person:JamatoP.null_leader", player.getUUID()));
                         ctx.assertTrue(result == null && Tokens.carries(player, LeaderArmy.ROOT_KEYED)
                                 && next.getTeam() == null, "equipment cannot transfer leadership or enrol the former holder");
                         stage[0] = 5;

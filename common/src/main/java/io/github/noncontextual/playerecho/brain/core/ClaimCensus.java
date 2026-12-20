@@ -25,8 +25,8 @@ public final class ClaimCensus {
         Bot b = null;
         for (Intent it : intents) {
             if (it.synthetic || it.channels().isEmpty() || granted.contains(it)) continue;
-            String win = "rule";
-            for (Intent g : granted)
+            String win = "rule:" + it.denyReason;
+            if ("busy".equals(it.denyReason)) for (Intent g : granted)
                 if (!java.util.Collections.disjoint(g.channels(), it.channels())) {
                     win = id.apply(g);
                     break;

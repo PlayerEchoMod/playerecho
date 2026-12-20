@@ -46,11 +46,11 @@ class PortalRingTest {
     void widthCountsFullLayersPerSegment() {
         Set<Long> placed = new HashSet<>();
         PortalRing.Solid s = solid(placed);
-        assertEquals(0, PortalRing.maxWidth(s));
+        assertEquals(0, maxWidth(s));
         for (int[] c : PortalRing.CELLS) if (PortalRing.segment(c[0], c[1]) == 0 && PortalRing.r(c[0], c[1]) <= 6.5) placed.add(key(c[0], c[1]));
         assertEquals(3, PortalRing.segmentWidth(0, s));
         assertEquals(0, PortalRing.segmentWidth(1, s));
-        assertEquals(3, PortalRing.maxWidth(s));
+        assertEquals(3, maxWidth(s));
         assertTrue(PortalRing.missing(0, s) > 0, "layer 4 still open");
         for (int[] c : PortalRing.CELLS) if (PortalRing.segment(c[0], c[1]) == 0) placed.add(key(c[0], c[1]));
         assertEquals(PortalRing.WIDTH, PortalRing.segmentWidth(0, s));
@@ -128,7 +128,7 @@ class PortalRingTest {
                 owners.add(o);
             }
             assertEquals(held, owners.size(), "one arc per unit at tick " + tick);
-            if (wideAt < 0 && PortalRing.maxWidth(s) >= PortalRing.MIN_WIDTH) wideAt = tick;
+            if (wideAt < 0 && maxWidth(s) >= PortalRing.MIN_WIDTH) wideAt = tick;
             if (placed.size() == PortalRing.CELLS.size()) doneAt = tick;
         }
         assertTrue(doneAt >= 0, "ring finished, placed " + placed.size() + " / " + PortalRing.CELLS.size());
@@ -164,5 +164,10 @@ class PortalRingTest {
         double[] in = PortalRing.clamp(2, 1, 6.5);
         assertEquals(2, in[0], 1e-9, "inside stays put");
         assertEquals(60, Angles.absDiffWithOffset(330, 30), 1e-9);
+    }
+
+    /** 各段宽度里最大的 */
+    private static int maxWidth(PortalRing.Solid solid) {
+        return java.util.stream.IntStream.range(0, PortalRing.SEGMENTS).map(s -> PortalRing.segmentWidth(s, solid)).max().orElse(0);
     }
 }

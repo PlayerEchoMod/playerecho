@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "港务队",
+  "token": {"item": {"id": "minecraft:shield", "name": "港务队信物"}, "open": "sneakUse", "voidOnPop": false, "onLeaderDeath": "drop"},
+  "abilities": ["netherGate", {"id": "tntMinecart", "cooldown": 1200}],
+  "gateSkills": {"use": ["refill", "raid"], "deploy": "pairs", "gates": 4},
+  "leaderKits": ["preset:troop:null_general.spoke"],
+  "leaders": [
+    {"bot": "harbor:captain", "squads": ["harbor:pier"], "entrance": {"mode": "portal", "front": 5}, "aliases": ["HarborCaptain", "Harbor"]}
+  ],
+  "targetRadius": 64,
+  "enemies": {"mobs": ["minecraft:spider"]}
+}

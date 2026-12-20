@@ -1,21 +1,22 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.ArmyFixtures;
-import io.github.noncontextual.playerecho.army.Positions;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.ui.StrikePanel;
 import io.github.noncontextual.playerecho.boss.BossSummons;
 import io.github.noncontextual.playerecho.boss.JamatoBoss;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.deploy.GateBatches;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.kits.KitFill;
-import io.github.noncontextual.playerecho.kits.KitStacks;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.platform.Hooks;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -47,8 +48,8 @@ import java.util.stream.Collectors;
 
 public class MafiaGameTests {
     private static java.util.Map<String, Integer> troops(BossSummons.Spec spec) {
-        return spec.squad().positions().stream().filter(p -> !p.value().reserve() && p.troop() != null)
-                .collect(java.util.stream.Collectors.toMap(p -> p.troop(), p -> p.count(), Integer::sum));
+        return spec.squad().positions().stream().filter(p -> !p.reserveOnly() && io.github.noncontextual.playerecho.army.TroopFixture.key(p) != null)
+                .collect(java.util.stream.Collectors.toMap(p -> io.github.noncontextual.playerecho.army.TroopFixture.key(p), p -> p.count(), Integer::sum));
     }
 
     private static final List<EquipmentSlot> ARMOUR = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
@@ -56,7 +57,7 @@ public class MafiaGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_mafia", structure = "fakesoldiers-gametest:arena", maxTicks = 900)
     public void theAshswaggSummonHasOnlyTroopsAndTheRodVoidsOnlyTheOwnersMafia(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx, 112901);
-        NullArmy.JOINS_PER_TICK = Math.max(1, NullArmy.JOINS_PER_TICK);
+        BotSpawning.JOINS_PER_TICK = Math.max(1, BotSpawning.JOINS_PER_TICK);
         CritFixGameTests.floor(ctx);
         var world = ctx.getLevel();
         var server = world.getServer();
@@ -70,12 +71,12 @@ public class MafiaGameTests {
         ctx.assertTrue(boss != null, "the summon registry resolves the Mafia alias");
         var spec = BossSummons.spec("ashswagg");
         for (var row : spec.squad().positions()) {
-            String tier = row.troop();
-            var choice = Players.player(null, Positions.ref(row, spec.period())).kit();
+            String tier = io.github.noncontextual.playerecho.army.TroopFixture.key(row);
+            var choice = Players.player(null, row.bot()).kit();
             ctx.assertTrue(choice.fixed(), "fixed equipment for " + row.id());
             String id = choice.labels().getFirst();
             var items = Kits.builtinDefault(server, id);
-            ctx.assertTrue(KitFill.used(new KitStacks(server), items) == KitFill.MAX_USED, tier + " reserves five main slots");
+            ctx.assertTrue(items.subList(0, 36).stream().filter(s -> !s.isEmpty()).count() == KitFind.MAX_USED, tier + " reserves five main slots");
             ctx.assertTrue(items.stream().anyMatch(s -> s.is(Items.DARK_OAK_LOG) && s.getCount() == 64), tier + " has a building stack");
             ctx.assertTrue(items.stream().anyMatch(s -> s.is(Items.ELYTRA) && !s.getEnchantments().isEmpty()), tier + " has an enchanted elytra");
             ctx.assertTrue(items.stream().anyMatch(SnapshotBuilder::longInvisibility), tier + " carries a long invisibility splash potion");
@@ -126,16 +127,16 @@ public class MafiaGameTests {
                 if (!bodies.stream().allMatch(MafiaGameTests::armoured)) return;
                 ctx.assertTrue(bodies.stream().allMatch(body -> body.hasEffect(MobEffects.INVISIBILITY)),
                         "the Boss troops remain invisible after equipping armour");
-                ctx.assertTrue(troops.size() == expected && troops.stream().allMatch(u -> GtFixtures.defaultTroop(u, u.rank))
+                ctx.assertTrue(troops.size() == expected && troops.stream().allMatch(u -> GtFixtures.defaultTroop(u, TroopFixture.of(u)))
                         && troops.stream().map(u -> u.incarnation).distinct().count() == expected
                         && troops.stream().map(u -> u.spec.placement().address()).distinct().count() == expected,
                         "the Boss deploys exactly its configured rank units");
                 for (var row : spec.squad().positions()) {
                     long filled = troops.stream().map(u -> u.spec.placement()).filter(p -> row.id().equals(p.address().row())
-                            && p.matches(row, Positions.ref(row, spec.period()), owner.getUUID())).count();
+                            && p.matches(row, row.bot(), owner.getUUID(), false)).count();
                     ctx.assertTrue(filled == row.count(), "Mafia row " + row.id() + " filled exactly once per slot");
                 }
-                var counts = troops.stream().collect(Collectors.groupingBy(u -> u.rank.key, Collectors.summingInt(u -> 1)));
+                var counts = troops.stream().collect(Collectors.groupingBy(u -> TroopFixture.of(u).key, Collectors.summingInt(u -> 1)));
                 ctx.assertTrue(counts.equals(troops(spec)), "Boss troop mix matches the roster: " + counts);
                 ctx.assertTrue(!Tokens.claim(owner, mafia, true, false).done(), "the active Boss army cannot be claimed");
                 ctx.assertTrue(boss.remove(source, replies::add) == expected, "removal sends away exactly the Boss troops: " + replies);
@@ -155,16 +156,16 @@ public class MafiaGameTests {
                 ItemStack rod = items.getFirst();
                 inventory.clearContent();
                 owner.setItemInHand(InteractionHand.MAIN_HAND, rod);
-                ctx.assertTrue(GtFixtures.troop(world, at.add(4, 0, 0), 0, NullArmy.Rank.byKey(mafia.faction, "untrimmed"),
+                ctx.assertTrue(GtFixtures.troop(world, at.add(4, 0, 0), 0, TroopFixture.byKey(mafia.faction, "untrimmed"),
                         owner.getUUID(), false, -1, mafia), "an active Mafia unit spawns");
                 Vec3 reserveAt = new Vec3(8.5, 160, 8.5);
                 reserveWorld.getChunk(BlockPos.containing(reserveAt));
                 reserveWorld.setBlockAndUpdate(reserveFloor, Blocks.STONE.defaultBlockState());
-                ctx.assertTrue(GtFixtures.troop(reserveWorld, reserveAt, 0, NullArmy.Rank.byKey(mafia.faction, "diamond"),
+                ctx.assertTrue(GtFixtures.troop(reserveWorld, reserveAt, 0, TroopFixture.byKey(mafia.faction, "diamond"),
                         owner.getUUID(), true, -1, mafia), "a Mafia reserve spawns in another dimension");
-                ctx.assertTrue(GtFixtures.troop(world, at.add(8, 0, 0), 0, NullArmy.Rank.SOLDIER,
+                ctx.assertTrue(GtFixtures.troop(world, at.add(8, 0, 0), 0, TroopFixture.SOLDIER,
                         owner.getUUID(), false, -1, nul), "the same player's NULL unit spawns");
-                ctx.assertTrue(GtFixtures.troop(world, at.add(8, 0, 4), 0, NullArmy.Rank.byKey("law", "lawman"),
+                ctx.assertTrue(GtFixtures.troop(world, at.add(8, 0, 4), 0, TroopFixture.byKey("law", "lawman"),
                         other.getUUID(), false, -1, law), "another player's LAW unit spawns");
                 phase[0]++;
                 return;
@@ -175,16 +176,16 @@ public class MafiaGameTests {
                 for (var unit : ours) {
                     ServerPlayer body = server.getPlayerList().getPlayer(unit.id);
                     ctx.assertTrue(body.getOffhandItem().is(Items.SHIELD) && !body.getOffhandItem().getEnchantments().isEmpty(),
-                            "Bot wears the kit's enchanted shield: " + unit.rank.key);
+                            "Bot wears the kit's enchanted shield: " + TroopFixture.of(unit).key);
                     for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
                         ItemStack armour = body.getItemBySlot(slot);
-                        ctx.assertTrue(!armour.getEnchantments().isEmpty(), "Bot armour is enchanted: " + unit.rank.key + " " + armour);
-                        if (slot == EquipmentSlot.CHEST) assertChestTrim(ctx, unit.rank.key, armour);
+                        ctx.assertTrue(!armour.getEnchantments().isEmpty(), "Bot armour is enchanted: " + TroopFixture.of(unit).key + " " + armour);
+                        if (slot == EquipmentSlot.CHEST) assertChestTrim(ctx, TroopFixture.of(unit).key, armour);
                         else ctx.assertTrue(!armour.has(DataComponents.TRIM), "only Mafia chestplates can have a trim");
                     }
                     ctx.assertTrue(body.getInventory().getNonEquipmentItems().stream().noneMatch(item -> item.is(Items.TOTEM_OF_UNDYING)),
                             "the live kit includes no totems");
-                    if (unit.rank.key.equals("untrimmed")) victim[0] = body;
+                    if (TroopFixture.of(unit).key.equals("untrimmed")) victim[0] = body;
                     else {
                         ctx.assertTrue(unit.command.held() && body.level() != world, "the diamond Bot is a cross-dimension reserve");
                         survivors.add(body);
@@ -196,7 +197,7 @@ public class MafiaGameTests {
                 survivors.add(otherArmy);
 
                 owner.setShiftKeyDown(true);
-                ctx.assertTrue(use(owner) == InteractionResult.SUCCESS && owner.containerMenu instanceof StrikePanel,
+                ctx.assertTrue(use(owner) == InteractionResult.CONSUME && owner.containerMenu instanceof StrikePanel,
                         "sneak-right-click opens the existing leader panel");
                 ctx.assertTrue(NullArmy.strength(mafia) == 2, "opening the menu leaves the army in place");
                 owner.closeContainer();
@@ -245,13 +246,13 @@ public class MafiaGameTests {
                         "the Mafia reserve, the same owner's NULL unit, and the other owner's LAW unit remain");
                 ctx.assertTrue(mafia.faction.equals(Tokens.validArmy(owner.getMainHandItem())), "the rod remains usable");
                 var reserve = survivors.getFirst();
-                NullArmy.dismissAll(server, nul);
-                NullArmy.dismissAll(server, law);
+                Dismissal.dismissAll(server, nul);
+                Dismissal.dismissAll(server, law);
                 ctx.assertTrue(Staging.returnToPlatform(reserve, owner), "the reserve moves to the normal standby site for its launch");
                 int squad = mafia.squadOf(reserve.getScoreboardName().toLowerCase(java.util.Locale.ROOT));
                 ctx.assertTrue(StealthDeployment.prepareBatch(owner, mafia.faction, Set.of(squad)).startsWith("已分配"), "the Mafia reserve can be assigned");
                 owner.setShiftKeyDown(true);
-                ctx.assertTrue(use(owner) == InteractionResult.SUCCESS, "the token opens the deployment panel");
+                ctx.assertTrue(use(owner) == InteractionResult.CONSUME, "the token opens the deployment panel");
                 owner.setShiftKeyDown(false);
                 SummonV2GameTests.clickNamed(ctx, owner, "出兵");
                 ctx.assertTrue(StealthDeployment.active(owner), "the token panel launches the same stealth batch");
@@ -272,9 +273,9 @@ public class MafiaGameTests {
                 return;
             }
             if (!armoured(reserve)) return;
-            NullArmy.dismissAll(server, mafia);
-            NullArmy.dismissAll(server, nul);
-            NullArmy.dismissAll(server, law);
+            Dismissal.dismissAll(server, mafia);
+            Dismissal.dismissAll(server, nul);
+            Dismissal.dismissAll(server, law);
             reserveWorld.setBlockAndUpdate(reserveFloor, previousFloor);
             io.github.noncontextual.playerecho.army.GtArmies.releaseHolder(owner.getUUID());
             GtBots.kill(server, owner.getScoreboardName());
@@ -316,8 +317,8 @@ public class MafiaGameTests {
         Vec3 at = ctx.absoluteVec(new Vec3(12.5, 1, 12.5));
         var owner = GtBots.spawn(server, "gt_mafia_splash", at.add(0, 0, 6), 0, 0, world.dimension().identifier());
         owner.setGameMode(GameType.CREATIVE);
-        var rank = NullArmy.Rank.byKey(mafia.faction, "untrimmed");
-        var choice = Players.player(owner.getUUID(), mafia.era().defaultBot(rank.key)).kit();
+        var rank = TroopFixture.byKey(mafia.faction, "untrimmed");
+        var choice = Players.player(owner.getUUID(), io.github.noncontextual.playerecho.army.TroopFixture.bot(mafia.preset(), rank.key)).kit();
         ctx.assertTrue(choice.fixed(), "the untrimmed Bot has fixed equipment");
         var kit = Kits.builtinDefault(server, choice.labels().getFirst());
         long before = kit.stream().filter(SnapshotBuilder::longInvisibility).count();
@@ -339,7 +340,7 @@ public class MafiaGameTests {
             ctx.assertTrue(threw[0], "the Bot throws its own long invisibility projectile before gaining the effect");
             long remaining = player.getInventory().getNonEquipmentItems().stream().filter(SnapshotBuilder::longInvisibility).count();
             ctx.assertTrue(remaining == before - 1, "one bottle is consumed from the issued kit");
-            NullArmy.dismissAll(server, mafia);
+            Dismissal.dismissAll(server, mafia);
             GtBots.kill(server, owner.getScoreboardName());
             ctx.succeed();
         });

@@ -1,8 +1,9 @@
 package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.UnitRank;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.dev.PerfTicks;
 import io.github.noncontextual.playerecho.dev.StateProfRecorder;
 import io.github.noncontextual.playerecho.dev.TickProf;
@@ -91,8 +92,8 @@ public class StateProfGameTests {
     }
 
     /** 指挥官最多 26 名（A–Z）：超出 20 名的出士兵 */
-    private static UnitRank rank(int k) {
-        return k < 20 ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER;
+    private static TroopFixture rank(int k) {
+        return k < 20 ? TroopFixture.COMMANDER : TroopFixture.SOLDIER;
     }
 
     /** 结束或失败：记录器关、尸壳与 Carpet 假人清掉、本世界的兵解散（失败时不把夹具留给后面的测试） */
@@ -103,12 +104,12 @@ public class StateProfGameTests {
         for (Husk f : foes) f.discard();
         MinecraftServer server = ctx.getLevel().getServer();
         if (server.getPlayerList().getPlayerByName(owner) != null) GtBots.kill(server, owner);
-        NullArmy.dismissWhere(server, q -> q.level() == ctx.getLevel());
+        Dismissal.dismissWhere(server, q -> q.level() == ctx.getLevel());
     }
 
     /**
      * AC-PERF-STATE-1：12 名指挥官对 4 只尸壳，LOD 开（有跳过的兵），上线 100 tick 后手动开 300 tick 再关：CSV 与 JSON 都在，
-     * K 行兵·tick 总数 = T 行 运行 + 跳过 之和，T 行 tick 数之和 = 300；K 行 motion 为 glide / airfight 的兵·tick = T 行 air 之和；role 全是 commander
+     * K 行兵·tick 总数 = T 行 运行 + 跳过 之和，T 行 tick 数之和 = 300；K 行 motion 为 glide / airfight 的兵·tick = T 行 air 之和；role 全是指挥官的 Bot
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_stateprof_1", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1400)
     public void ac_stateprof_1_file(GameTestHelper ctx) {
@@ -158,7 +159,7 @@ public class StateProfGameTests {
             ctx.assertTrue(kRun == tRun, "K run " + kRun + " != T run " + tRun);
             ctx.assertTrue(tTicks == 300, "T ticks " + tTicks + " != 300");
             ctx.assertTrue(kAir == tAir, "K glide+airfight " + kAir + " != T air " + tAir);
-            ctx.assertTrue(noRole == 0 && role.keySet().stream().allMatch(r -> r.equals("commander")), "role from the host: " + role);
+            ctx.assertTrue(noRole == 0 && role.keySet().stream().allMatch(r -> r.equals(TroopFixture.COMMANDER.bot)), "role from the host: " + role);
             ctx.assertTrue(java.util.Set.of("ground", "jump", "glide", "airfight").containsAll(motion.keySet()), "motion values " + motion);
             return true;
         });

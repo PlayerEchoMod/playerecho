@@ -23,7 +23,7 @@ public final class TntDeployment {
     public static StrikeJob selectedJob(ServerPlayer leader, GateArmy army, TntPlan.Settings settings) {
         if (settings.batch == TntPlan.BATCH_AUTO) return NullStrike.jobOf(army);
         GateBatches.Batch selected = GateBatches.manual(leader.getUUID(), army, settings.batch);
-        return selected == null || selected.job.finished || selected.job.closing ? null : selected.job;
+        return selected == null || selected.job.finished || selected.job.closingDown.closing ? null : selected.job;
     }
 
     public static String blockedReason(ServerPlayer leader, StrikeJob job, TntPlan.Settings settings) {

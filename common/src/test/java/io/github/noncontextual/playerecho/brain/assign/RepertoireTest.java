@@ -26,6 +26,29 @@ class RepertoireTest {
         }
     }
 
+    private static io.github.noncontextual.playerecho.brain.data.ResolvedProfile atZero(HabitDraw.Result drawn) {
+        var tree = drawn.profile().habitTree();
+        var tier = new com.google.gson.JsonObject();
+        tier.addProperty("base", 3.5);
+        tree.add("tier", tier);
+        return drawn.profile().withHabits(tree);
+    }
+
+    /** 等级 0 也照「原剧」的招式限制；「全技能」下完全体才没有偏好 */
+    @Test void canonHoldsAtTierZero() throws Exception {
+        var reg = ContentRegistry.load(ContentRegistry.classpath());
+        for (String rank : java.util.List.of("commander", "slicee")) for (int seed = 0; seed < 20; seed++) {
+            var canon = atZero(draw(Repertoire.apply(reg.unit("null", rank), "null", rank, Repertoire.of("canon")), seed));
+            var full = atZero(draw(Repertoire.apply(reg.unit("null", rank), "null", rank, Repertoire.of("full")), seed));
+            assertTrue(canon.required("mace.opener.windJump") > 5 * canon.required("mace.opener.elytra"), rank + " " + seed);
+            assertEquals(1, full.required("mace.opener.elytra"));
+            for (String k : java.util.List.of("mace.opener.pearlWind", "dive.boost.use", "elytra.steepScale", "firework.afterLift")) {
+                assertEquals(0, canon.required(k), k);
+                assertTrue(full.required(k) > 0, k);
+            }
+        }
+    }
+
     @Test void namedOverlayChangesOpenersWithoutChangingAnyLevel() throws Exception {
         var reg = ContentRegistry.load(ContentRegistry.classpath());
         var old = Difficulty.current();
@@ -41,7 +64,6 @@ class RepertoireTest {
                     assertEquals(2 * fullRatio, canonRatio, 1e-12);
                     assertEquals(0, canon.profile().num("mace.opener.pearlWind", -1));
                     assertEquals(0, canon.profile().num("dive.boost.use", -1));
-                    assertEquals(0, canon.profile().num("firework.chainDown", -1));
                     assertTrue(full.profile().num("dive.boost.use", 0) > 0);
                     for (var entry : full.drawn().entrySet()) if (entry.getKey().startsWith("tier."))
                         assertEquals(entry.getValue(), canon.drawn().get(entry.getKey()), level + " " + entry.getKey());

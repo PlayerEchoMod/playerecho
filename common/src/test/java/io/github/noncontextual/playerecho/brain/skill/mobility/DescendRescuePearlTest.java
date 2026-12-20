@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.mobility;
 
+import io.github.noncontextual.playerecho.brain.core.FallRescue;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import org.junit.jupiter.api.Test;
 
@@ -17,12 +18,12 @@ class DescendRescuePearlTest {
     void sevenHpSoldierPearlsBackFromTheVoid() {
         Snapshot s = hp(7);
         assertTrue(s.self.hp - Descend.pearlDamage(s.descend) < 6, "before: the 6-HP floor refused this rescue");
-        assertTrue(Descend.rescuePearlHp(s, s.descend));
+        assertTrue(FallRescue.pearlHp(s));
     }
 
     @Test
     void onlyACertainDeathFromThePearlRefuses() {
-        assertTrue(Descend.rescuePearlHp(hp(5.5f), hp(5.5f).descend));
-        assertFalse(Descend.rescuePearlHp(hp(5), hp(5).descend), "5 damage at 5 HP kills");
+        assertTrue(FallRescue.pearlHp(hp(5.5f)));
+        assertFalse(FallRescue.pearlHp(hp(5)), "5 damage at 5 HP kills");
     }
 }

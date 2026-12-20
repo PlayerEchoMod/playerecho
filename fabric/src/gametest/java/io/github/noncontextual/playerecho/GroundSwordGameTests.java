@@ -1,7 +1,11 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.kits.KitStore;
@@ -57,7 +61,7 @@ public class GroundSwordGameTests {
     private static void run(GameTestHelper ctx,boolean wraith) {
         register();var root=WorldState.root();var saved=root.has(KitStore.KEY)?root.get(KitStore.KEY).deepCopy():null;
         Runnable restore=()->{if(saved==null)root.remove(KitStore.KEY);else root.add(KitStore.KEY,saved.deepCopy());};
-        String kit=wraith?"null:wraith":GtFixtures.UNDERSCORE.kit();String[] name={null};int[] phase={0},began={0};
+        String kit=wraith?"troop:null_wraith.spoke":GtFixtures.UNDERSCORE.kit();String[] name={null};int[] phase={0},began={0};
         Husk[] target={null};Probe[] probe={null};ItemStack[] mace={null},sword={null};UUID[] originalId={null};String[] originalLife={null};
         LeaderPanelGameTests.run(ctx,wraith?"gt_sword_wraith":"gt_sword_under",(leader,tick)->{
             var server=ctx.getLevel().getServer();
@@ -65,13 +69,13 @@ public class GroundSwordGameTests {
                 ctx.assertTrue(tick<850,"ordinary melee fixture did not land its real sword hits phase="+phase[0]+" hits="+(probe[0]==null?0:probe[0].hits));
                 if(phase[0]==0) {
                     if(tick<3)return false;KitStore.removeOverride(root,kit);
-                    boolean spawned=wraith?GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,12.5)),-90,NullArmy.Rank.WRAITH,leader.getUUID(),false,4)
+                    boolean spawned=wraith?GtFixtures.troop(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,12.5)),-90,TroopFixture.WRAITH,leader.getUUID(),false,4)
                             :GtFixtures.spawn(ctx.getLevel(),ctx.absoluteVec(new Vec3(10.5,1,12.5)),-90,GtFixtures.UNDERSCORE,leader.getUUID(),false,4);
-                    ctx.assertTrue(spawned,"spawn actual dispatched default character");name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                    ctx.assertTrue(spawned,"spawn actual dispatched default character");name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var unit=NullArmy.units().get(name[0]);var actor=unit==null?null:server.getPlayerList().getPlayer(unit.id);
                 if(actor==null||actor.tickCount<4)return false;
-                ctx.assertTrue(actor.isAlive()&&!BrainProbe.of(unit).legacy("command.held()",Boolean.class)&&(wraith?GtFixtures.defaultTroop(unit, NullArmy.Rank.WRAITH):GtFixtures.UNDERSCORE.bot().equals(unit.spec.bot())),"original dispatched role must remain alive with its normal Brain");
+                ctx.assertTrue(actor.isAlive()&&!BrainProbe.of(unit).legacy("command.held()",Boolean.class)&&(wraith?GtFixtures.defaultTroop(unit, TroopFixture.WRAITH):GtFixtures.UNDERSCORE.bot().equals(unit.spec.bot())),"original dispatched role must remain alive with its normal Brain");
                 if(phase[0]==1) {
                     if(tick<80||!actor.connection.hasClientLoaded()||HostFetch.of(actor).busy()||InventoryInput.inventoryOpen(actor)||BrainProbe.of(unit).legacy("shadow.mace.loadout.active()",Boolean.class))return false;
                     mace[0]=find(actor,Items.MACE).copy();sword[0]=find(actor,Items.NETHERITE_SWORD).copy();
@@ -90,11 +94,11 @@ public class GroundSwordGameTests {
                     for(String candidate:List.of("riptideMace","elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","pearlWind:approach","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))
                         h.overridePref("mace",candidate,candidate.equals("groundMelee")?1:candidate.equals("pursue")?1e-9:0);
                     target[0]=SoldierGameTests.dummy(ctx,new Vec3(12.5,1,12.5));target[0].getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
-                    probe[0]=new Probe(actor);ACTIVE.put(target[0].getUUID(),probe[0]);originalId[0]=actor.getUUID();originalLife[0]=NullArmy.life(name[0]);
+                    probe[0]=new Probe(actor);ACTIVE.put(target[0].getUUID(),probe[0]);originalId[0]=actor.getUUID();originalLife[0]=StagedBots.life(name[0]);
                     LeaderArmy.nul().attack(List.of(LeaderArmy.nul().squads[4]),target[0],server.getTickCount(), true);began[0]=tick;phase[0]=2;return false;
                 }
                 if((tick-began[0])%40==0||tick-began[0]>=650)diagnose(ctx,kit,tick,began[0],actor,unit,target[0],probe[0]);
-                ctx.assertTrue(originalId[0].equals(actor.getUUID())&&originalLife[0].equals(NullArmy.life(name[0])),"melee choice must not replace or re-kit the character");
+                ctx.assertTrue(originalId[0].equals(actor.getUUID())&&originalLife[0].equals(StagedBots.life(name[0])),"melee choice must not replace or re-kit the character");
                 ctx.assertTrue(probe[0].wrong==0&&probe[0].smashes==0,"ordinary ground branch must only land sword attacks; actual last="+probe[0].last+" wrong="+probe[0].wrong+" smashes="+probe[0].smashes);
                 if(probe[0].hits<2){ctx.assertTrue(tick-began[0]<650,"ordinary default character must actually damage its commanded target");return false;}
                 ctx.assertTrue(probe[0].swords==probe[0].hits&&target[0].getHealth()<target[0].getMaxHealth(),"native AFTER_DAMAGE, not the final hand pose, must identify actual sword hits");

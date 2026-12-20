@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.dev.ItemSourceTrace;
@@ -100,7 +102,7 @@ public class PickupCommandedGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(top)) > 1e-4) m.snapTo(ctx.absoluteVec(top));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(seed))));
-                spawn(ctx, new Vec3(47.5, 1, 40.5), 90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(47.5, 1, 40.5), 90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -134,10 +136,10 @@ public class PickupCommandedGameTests {
             if (arrived[0] < 0 && fy == ly && p.onGround() && Math.hypot(p.getX() - m.getX(), p.getZ() - m.getZ()) <= 3) arrived[0] = t;
             int picked = BrainProbe.of(u).legacy("shadow.pickup.pickups()", Integer.class);
             if (t % 50 == 0) log("%s t=%d need=%s primary=%s mainTicks=%d pickups=%d blocks=%d switches=%d arrived=%d at=%s", ac, t, need, b.primarySkill(),
-                    mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p), switches[0], arrived[0], ctx.relativeVec(p.position()));
+                    mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p), switches[0], arrived[0], ctx.relativeVec(p.position()));
             boolean done = low ? mainTicks[0] > 0 && picked > 0 : arrived[0] >= 0;
             if (done || t >= 900) {
-                log("%s end t=%d arrivedAt=%d mainTicks=%d pickups=%d blocks=%d needSwitches=%d", ac, t, arrived[0], mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p), switches[0]);
+                log("%s end t=%d arrivedAt=%d mainTicks=%d pickups=%d blocks=%d needSwitches=%d", ac, t, arrived[0], mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p), switches[0]);
                 String fail = low ? (done ? null : ac + ": did not pick up in 900 ticks (mainTicks " + mainTicks[0] + ", pickups " + picked + ")")
                         : mainTicks[0] != 0 ? ac + ": pickupNeeded was the main skill for " + mainTicks[0] + " ticks while following with enough blocks"
                         : arrived[0] < 0 ? ac + ": did not reach the leader's level in 900 ticks" : null;
@@ -176,7 +178,7 @@ public class PickupCommandedGameTests {
             if (m.position().distanceToSqr(ctx.absoluteVec(at)) > 1e-4) m.snapTo(ctx.absoluteVec(at));
             if (!spawned[0]) {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(seed))));
-                spawn(ctx, new Vec3(43.5, 1, 40.5), 90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                spawn(ctx, new Vec3(43.5, 1, 40.5), 90f, TroopFixture.SOLDIER, m.getUUID());
                 spawned[0] = true;
                 return;
             }
@@ -218,9 +220,9 @@ public class PickupCommandedGameTests {
             long t = ctx.getTick() - t0[0];
             if ("pickupNeeded".equals(b.primarySkill()) && b.need() == Need.SUPPLY) mainTicks[0]++;
             int picked = b.legacy("shadow.pickup.pickups()", Integer.class);
-            if (t % 50 == 0) log("%s t=%d need=%s primary=%s mainTicks=%d pickups=%d blocks=%d", ac, t, b.need(), b.primarySkill(), mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));
+            if (t % 50 == 0) log("%s t=%d need=%s primary=%s mainTicks=%d pickups=%d blocks=%d", ac, t, b.need(), b.primarySkill(), mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));
             if (mainTicks[0] > 0 && picked > 0 || t >= 400) {
-                log("%s end t=%d mainTicks=%d pickups=%d blocks=%d", ac, t, mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));
+                log("%s end t=%d mainTicks=%d pickups=%d blocks=%d", ac, t, mainTicks[0], picked, io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));
                 GtFixtures.killMaster(ctx, leader);
                 if (picked == 0 || mainTicks[0] == 0) {
                     failed[0] = ac + ": idle soldier with 40 blocks did not pick up in 400 ticks (mainTicks " + mainTicks[0] + ", pickups " + picked + ")";
@@ -259,7 +261,7 @@ public class PickupCommandedGameTests {
                 GlobalRng.set(Rng.of(new Random(SoldierGameTests.salted(41204))));
                 for (int k = 0; k < n; k++) {
                     double a = k * Math.PI * 2 / n;
-                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 7, 1, 40.5 + Math.sin(a) * 7), 0f, NullArmy.Rank.SOLDIER, m.getUUID());
+                    spawn(ctx, new Vec3(40.5 + Math.cos(a) * 7, 1, 40.5 + Math.sin(a) * 7), 0f, TroopFixture.SOLDIER, m.getUUID());
                 }
                 spawned[0] = true;
                 return;
@@ -282,7 +284,7 @@ public class PickupCommandedGameTests {
                 BrainProbe b = BrainProbe.of(u);
                 if ("pickupNeeded".equals(b.primarySkill()) && b.need() == Need.SUPPLY) mainTicks[0]++;
                 picked += b.legacy("shadow.pickup.pickups()", Integer.class);
-                blocks += io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(q);
+                blocks += io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q);
                 if (Mth.floor(q.getY() + 0.01) == Mth.floor(m.getY() + 0.01) && q.onGround()) top13++;
             }
             if (t % 200 == 0) log("PICKUP-DROP-SOURCE t=%d units=%d atTop=%d pickupMainUnitTicks=%d pickups=%d blocksHeld=%d", t, us.size(), top13, mainTicks[0], picked, blocks);

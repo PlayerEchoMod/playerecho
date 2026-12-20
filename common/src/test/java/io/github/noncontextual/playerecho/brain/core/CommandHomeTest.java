@@ -190,10 +190,10 @@ class CommandHomeTest {
             if (!o.move() && o.mode() == CommandLayer.Mode.FOLLOW) settled = t;
         }
         assertTrue(settled > CommandLayer.FAR_GIVE_UP, "far soldier settled by stall at t=" + settled);
-        assertTrue(c.cantReturn(), "cap reached: holds and reports it cannot return");
+        assertTrue(c.returnTries.cantReturn(), "cap reached: holds and reports it cannot return");
         assertNotNull(c.stuckAt());
         for (long t = 0; t < 5; t++) c.update(3000 + t, FormationKind.ENCIRCLE, L, at(20, 0), W, self, false, P);
-        assertFalse(c.cantReturn(), "leader moved: re-follow clears the hold");
+        assertFalse(c.returnTries.cantReturn(), "leader moved: re-follow clears the hold");
     }
 
     /** 近处（离站位 ≤ FAR_K × followRadius）走不过去照旧：GIVE_UP（100）tick 没走近就地站定，不报回不来（AC-HOME / AC-BRIDGE 依赖） */
@@ -209,7 +209,7 @@ class CommandHomeTest {
             if (!o.move() && o.mode() == CommandLayer.Mode.FOLLOW) settled = t;
         }
         assertTrue(settled > 0 && settled <= 110, "near stall settles at GIVE_UP, got " + settled);
-        assertFalse(c.cantReturn());
+        assertFalse(c.returnTries.cantReturn());
     }
 
     /** AC-RET-1 平地的根因：交战前在跟随（homing），追了很久（&gt; FAR_GIVE_UP）跑到远处击杀，失去目标后要进归队去走，不能按交战前的停滞计时当场站定 */
@@ -232,7 +232,7 @@ class CommandHomeTest {
         o = c.update(t + 1, FormationKind.ENCIRCLE, L, at(0, 0), W, self, false, P);
         assertEquals(CommandLayer.Mode.REGROUP, o.mode(), "far kill after a long chase starts a regroup");
         assertNull(c.stuckAt(), "no settle on the first regroup tick");
-        assertFalse(c.cantReturn());
+        assertFalse(c.returnTries.cantReturn());
     }
 
     /**

@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.unit.ElytraNet;
 import io.github.noncontextual.playerecho.unit.MacePack;
@@ -34,8 +37,8 @@ public class MaceLossGameTests {
                 leader.teleportTo(world,leaderAt.x,leaderAt.y,leaderAt.z,java.util.Set.of(),90,0,false);
                 ctx.assertTrue(Staging.platform(leader)==null,"prepare the real staging platform");
                 ctx.assertTrue(GtFixtures.troop(GtStaging.world(leader),GtStaging.cell(leader),-90,
-                        NullArmy.Rank.COMMANDER,leader.getUUID(),true,1),"spawn the actual armed commander");
-                name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                        TroopFixture.COMMANDER,leader.getUUID(),true,1),"spawn the actual armed commander");
+                name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
             }
             var unit=NullArmy.units().get(name[0]);var actor=server.getPlayerList().getPlayerByName(name[0]);
             if(unit==null||actor==null)return false;
@@ -57,7 +60,7 @@ public class MaceLossGameTests {
                 life[0]=unit.incarnation;
                 SoldierGameTests.log("AC-MACE-LOSS setup seedEpoch=%d uuid=%s life=%s",unit.seedEpoch,actor.getUUID(),life[0]);
                 ctx.assertTrue(!ElytraNet.active(actor) && !io.github.noncontextual.playerecho.input.BotInput.of(actor).netActive, "standby must not start flight rescue before deployment");
-                ctx.assertTrue(NullArmy.release(server,name[0],world,ctx.absoluteVec(new Vec3(20.5,60,40.5)),-90,null),"initial native deployment");
+                ctx.assertTrue(BotSpawning.release(server,name[0],world,ctx.absoluteVec(new Vec3(20.5,60,40.5)),-90,null),"initial native deployment");
                 previous[0]=actor.position();phase[0]=2;return false;
             }
             ctx.assertTrue(actor.isAlive()&&unit.incarnation.equals(life[0]),"retain the original living incarnation");

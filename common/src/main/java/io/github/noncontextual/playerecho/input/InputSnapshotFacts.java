@@ -18,12 +18,12 @@ public final class InputSnapshotFacts {
 
         @Override
         public boolean crosshairInteractive(ServerPlayer p) {
-            return BotInput.crosshairInteractive(p);
+            return Sight.crosshairInteractive(p);
         }
 
         @Override
         public boolean crosshairInteractive(ServerPlayer p, BlockHitResult hit) {
-            return BotInput.crosshairInteractive(p, hit);
+            return Sight.crosshairInteractive(p, hit);
         }
 
         @Override
@@ -33,7 +33,7 @@ public final class InputSnapshotFacts {
 
         @Override
         public boolean glideStalled(ServerPlayer p) {
-            return BotInput.motionFact(p).glideStalled();
+            return InputTick.motionFact(p).glideStalled();
         }
 
         @Override

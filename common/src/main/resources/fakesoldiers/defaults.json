@@ -14,8 +14,8 @@
     "halfPeriod": 2, "autoPeriod": 4
   },
   "hearing": {
-    "status": "听觉总开关（docs/design/hearing_off.md）：作者 11-12「听觉全部关掉先」，默认 false = 兵不听声音、SoundTape 不记；JVM -Dplayerecho.hearing=true|false 覆盖；听觉各参数在 habits.hearing",
-    "enabled": false
+    "status": "听觉总开关（docs/design/hearing_off.md §8）：作者 12-16「听觉默认打开，确保性能没问题」，默认 true（11-12 曾关）；false = 兵不听声音、SoundTape 不记；JVM -Dplayerecho.hearing=true|false 覆盖；听觉各参数在 habits.hearing",
+    "enabled": true
   },
   "tierKeys": ["keepRange", "hitSelect", "pCrit", "backstab", "kbDisplacement", "hitBait", "axeBreak", "aim", "reaction",
     "jumpCrit", "sprintReset", "swing", "jumpReset", "strafe", "shieldUse", "pursuit", "airSteer",
@@ -413,7 +413,7 @@
       "orientTicks": {"dist": "uniform", "lo": 8, "hi": 20, "int": true, "status": "推理：只凭声音取到目标时先站住朝声音看 0.4–1 s 再过去"}
     },
     "hearing": {
-      "status": "听觉参数；开不开看顶层 hearing.enabled（11-12 起默认关）",
+      "status": "听觉参数；开不开看顶层 hearing.enabled（12-16 起默认开）",
       "minGain": {"value": 0.02, "status": "推理：原版线性衰减后响度低于 2% 听不到（脚步音量 0.15 → 约 14 格）"},
       "sureGain": {"value": 0.1, "status": "推理：响度到 10% 一定注意到，之下注意到的概率 = 响度 / 0.1（战斗中嘈杂）"},
       "bearingSd": {"value": 6, "status": "推理：立体声的方位误差标准差 6° 起"},
@@ -567,13 +567,15 @@
     "fallRescue": {
       "w": {"steer": 0.35, "water": 0.25, "block": 0.15, "wind": 0.12, "elytra": 0.08, "pearl": 0.05},
       "sigma": 0.5,
-      "status": "作者可改：失足下落预测摔伤 ≥ 当前血量 10% 时的自救做法基础权重 w（docs/AC.md AC-FALL-4..7、AC-WEIGHT-1..3）。每兵出兵时各做法再乘一个对数正态倍数（中位 1、sigma 如上；assign/DescendDraw 用另一条随机流抽，写成 fallRescue.unit.<做法>，不改别的习惯的抽签）；选的时候去掉身上没有 / 此刻用不了的做法再归一。steer = 空中按 WASD 拐进附近的水，water = 落地前放水桶再收回，block = 落地前在落点放史莱姆块 / 干草块 / 蜘蛛网，wind = 落地前朝下扔风弹，elytra = 空中穿鞘翅滑翔，pearl = 朝下扔珍珠。基础权重按代价从低到高排（不花东西、不掉血的在前），AI 助手代定 10-28，待作者定"
+      "band": 1,
+      "evidence": "作者 12-16「其实有好多个人习惯都应该改成效用函数」",
+      "status": "失足下落预测摔伤 ≥ 当前血量 10% 时选自救做法（docs/design/fall_rescue.md §5，AC-FALL-4..7、AC-WEIGHT-1..3）：先按效用（生命点：成的概率 × 剩下的伤 + 没成 × 照摔 + 耗材边际价）去掉比最好的差 band 以上的，剩下的近似平手才按 w × 每兵倍数（中位 1、sigma 如上；assign/DescendDraw 另一条随机流抽，写成 fallRescue.unit.<做法>）破平手。band = 近似平手的宽度（生命点），作者可改，AI 助手代定 12-16（同 MaceDefence 防锤 1 HP）；也管虚空自救。w 只破平手，基础值 AI 助手代定 10-28；w 为 0 = 平手时不选它，不否决唯一能用或明显最好的做法（主模型按作者 12-16 定）；要整个关掉一种做法用字符串 fallRescue.disabled（逗号分隔的做法名，场景测试 / 作者配置用）。steer = 空中按 WASD 拐进附近的水，water = 落地前放水桶再收回，block = 落地前在落点放史莱姆块 / 干草块 / 蜘蛛网（哪一种按效用逐种比），wind = 落地前朝下扔风弹，elytra = 空中穿鞘翅滑翔，pearl = 按探针解出的弹道扔珍珠"
     },
     "voidRescue": {
       "w": {"elytra": 0.6, "pearl": 0.4},
       "sigma": 0.5,
       "evidence": "作者 10-30「很多被扫飞但是没有用珍珠自救掉进了虚空」「我觉得用鞘翅的起码要会飞上来自救吧」",
-      "status": "作者可改：虚空坠落（AC-END-1）时两种做法都可用的基础权重 w（docs/AC.md AC-END-2）。每兵出兵时各乘一个对数正态倍数（中位 1、sigma 如上；assign/DescendDraw 同一条随机流在 fallRescue 之后追加，写成 voidRescue.unit.<做法>）；选的时候去掉此刻用不了的（鞘翅：烟花不够又滑不回去；珍珠：解不出落在可站地面顶面的弹道）再归一。基础权重 AI 助手代定 10-30（鞘翅加烟花飞回去不掉血，珍珠掉 5 血），待作者定"
+      "status": "虚空坠落（AC-END-1、AC-END-2）选鞘翅还是珍珠：先按效用去掉比最好的差 fallRescue.band 以上的（掉下去 = 死，按整条命算；鞘翅耗飞回去要的烟花、成的概率看本兵穿上 + 展开赶不赶得在掉到底之前，珍珠耗珍珠 + 珍珠伤，珍珠成的概率看本兵瞄准误差对落点窗口；docs/design/fall_rescue.md §5），剩下的近似平手才按 w × 每兵倍数（中位 1、sigma 如上；assign/DescendDraw 同一条随机流在 fallRescue 之后追加，写成 voidRescue.unit.<做法>）破平手。w 只破平手，基础值 AI 助手代定 10-30；w 为 0 = 平手时不选它，不否决唯一能用或明显最好的做法（主模型按作者 12-16 定）；要整个关掉用字符串 voidRescue.disabled（逗号分隔）"
     },
     "airEat": {
       "glide": 0.8,
@@ -967,6 +969,8 @@
     "firework": {"mace": 1},
     "mace": {
       "riptideBias": 1.0,
+      "rocketBias": 1.0,
+      "canon": 0,
       "spearBias": 1.0,
       "draw": {
         "status": "pearlWind.use 退役（一套大脑 S4，design/one_brain.md §3）：珍珠风弹的份额改由开局表 prefs.maceOpener.pearlWind 给；habits 里这一项只占随机流的位置（后面各项的抽值不变），没有代码读",
@@ -1517,6 +1521,7 @@
     "escapeCourse.side": 0,
     "escapeExtraTrigger.hitsInRow": null,
     "escapePearl.use": null,
+    "fallRescue.band": null,
     "file.stillPatience": null,
     "file.stillSpeed": null,
     "firework.afterLift": 0.14,

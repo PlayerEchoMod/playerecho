@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.OrderFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderGreeting;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -42,8 +45,8 @@ public class LeaderGreetingGameTests {
             if(!spawned[0]){
                 // Follow radius is pinned below; these are real independent actors, never moved by the fixture.
                 Vec3 start=ctx.relativeVec(leader.position());
-                spawn(ctx,start.add(0,0,2),180,NullArmy.Rank.SOLDIER,leader.getUUID());
-                spawn(ctx,start.add(0,0,2.8),180,NullArmy.Rank.SOLDIER,leader.getUUID());
+                spawn(ctx,start.add(0,0,2),180,TroopFixture.SOLDIER,leader.getUUID());
+                spawn(ctx,start.add(0,0,2.8),180,TroopFixture.SOLDIER,leader.getUUID());
                 spawned[0]=true;return false;
             }
             if(near[0]==null){
@@ -64,8 +67,8 @@ public class LeaderGreetingGameTests {
                 var nether=server.getLevel(Level.NETHER);ctx.assertTrue(nether!=null,"scope fixture needs a real second dimension");
                 BlockPos floor=new BlockPos(200,200,200);nether.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
                 ctx.assertTrue(GtFixtures.troop(nether,new Vec3(200.5,201,200.5),0,
-                        NullArmy.Rank.SOLDIER,leader.getUUID(),true),"cross-world fixture must actually spawn");
-                otherName[0]=NullArmy.lastSpawned;phaseAt[0]=tick;return false;
+                        TroopFixture.SOLDIER,leader.getUUID(),true),"cross-world fixture must actually spawn");
+                otherName[0]=BotSpawning.lastSpawned;phaseAt[0]=tick;return false;
             }
             var a=server.getPlayerList().getPlayer(near[0]);var b=server.getPlayerList().getPlayer(far[0]);
             ctx.assertTrue(a!=null&&b!=null,"both greeting candidates remain online");

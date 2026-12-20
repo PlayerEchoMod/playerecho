@@ -7,14 +7,12 @@ import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
 import io.github.noncontextual.playerecho.brain.data.SkillDef;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -344,24 +342,12 @@ class TradeHitTest {
             return c.target() != null;
         }
 
-        public double suitability(SkillContext c) {
-            return 1;
-        }
-
-        public Range effectiveRange(SkillContext c) {
-            return new Range(0, 3);
-        }
-
         public SkillRun start(SkillContext c) {
             return new SkillRun(this, Purpose.ATTACK, Band.MAIN, c.regOrder, c.snap.tick, null);
         }
 
         public Status tick(SkillRun r, SkillContext c, IntentSink out) {
             return Status.RUNNING;
-        }
-
-        public Interruptibility interruptibility(SkillRun r) {
-            return Interruptibility.ANY;
         }
     }
 }

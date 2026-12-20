@@ -103,6 +103,18 @@ public record RouteParams(double placePenalty, double breakPenalty, int webCutTi
     private static final EnumMap<Situation, Double> KEEP_WEIGHT = new EnumMap<>(Map.of(
             Situation.DISENGAGE, 0.0, Situation.CHASE, 0.5, Situation.FOLLOW, 1.0, Situation.TRAVEL, 1.0));
 
+    /** 追敌珍珠：对手身边这么多格内有别的敌人就不扔 */
+    public static final double CHASE_PEARL_MATES = 8;
+
+    /** 追敌时扔不扔珍珠（P1217b）：看得见的主目标在吃东西，它 CHASE_PEARL_MATES 格内没有别的看得见的敌人 */
+    public static boolean chasePearl(io.github.noncontextual.playerecho.brain.core.Snapshot s) {
+        var t = s.target();
+        if (t == null || !t.visible || !t.eating) return false;
+        for (var e : s.visibleEnemies())
+            if (e.id != t.id && e.pos.sub(t.pos).length() <= CHASE_PEARL_MATES) return false;
+        return true;
+    }
+
     /** B3-2：用途 → 道具「留作脱身」的保留权重（乘 routeScore.json keep.pearl） */
     public static double keepWeight(Situation purpose) {
         return KEEP_WEIGHT.get(purpose);

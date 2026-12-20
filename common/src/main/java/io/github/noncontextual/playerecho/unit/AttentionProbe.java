@@ -96,14 +96,14 @@ public final class AttentionProbe {
         return v;
     }
 
-    private static boolean friend(SoldierHost.Soldier h, Player q) {
+    private static boolean friend(Soldier h, Player q) {
         BotUnit u = h.unit();
         if (BotUnit.relations.friendly(h.p, u, q)) return true;
         return side(q).equals(u.owner != null ? u.owner : NO_OWNER);
     }
 
     /** 本 tick 的档与原因；见类注释 */
-    static Reason probe(SoldierHost.Soldier h, long tick, int phase, boolean busy, boolean airSkill) {
+    static Reason probe(Soldier h, long tick, int phase, boolean busy, boolean airSkill) {
         ServerPlayer p = h.p;
         if (p == null || !(p.level() instanceof ServerLevel w)) return Reason.ACTION;
         Attention.Params k = params();
@@ -149,7 +149,7 @@ public final class AttentionProbe {
             f.tvz = t.getZ() - t.zo;
         }
         f.commandSig = commandSig(u.view);
-        f.callout = u.listeningCallout();
+        f.callout = u.calloutAnswer.listeningCallout();
         Player m = h.master;
         if (m != null && m.isAlive() && WorldScope.same(m, w)) {
             f.leader = true;
@@ -196,7 +196,7 @@ public final class AttentionProbe {
     }
 
     /** 索引里的一名玩家（PlayerIndex.query 的回调，每名兵一个、建宿主时建） */
-    static void scanOne(SoldierHost.Soldier h, LivingEntity e) {
+    static void scanOne(Soldier h, LivingEntity e) {
         ServerPlayer p = h.p;
         if (e == p || !(e instanceof Player q) || !h.unit().vision.of(p, q, Seen.SCAN_TTL, false)) return;
         Attention.Facts f = h.attnFacts;

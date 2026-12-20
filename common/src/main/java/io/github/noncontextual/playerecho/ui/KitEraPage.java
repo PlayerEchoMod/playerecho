@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.army.ArmyKits;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.kits.KitFamilies;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.access.Perm;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -24,7 +25,7 @@ public final class KitEraPage extends PanelMenu {
     private final Kits.Kit custom;
     private final List<String> ids;
     private final Runnable back;
-    private final Kits.Kit[] shown = new Kits.Kit[PanelClick.LIST];
+    private final Kits.Kit[] shown = new Kits.Kit[PanelClick.GRID];
     List<String> visible;
     private int page, pages;
 
@@ -51,38 +52,43 @@ public final class KitEraPage extends PanelMenu {
     }
 
     public static int pages(int size) {
-        return Math.max(1, (size + PanelClick.LIST - 1) / PanelClick.LIST);
+        return Math.max(1, (size + PanelClick.GRID - 1) / PanelClick.GRID);
     }
 
     public static <T> List<T> slice(List<T> all, int page) {
-        int start = Math.clamp(page, 0, pages(all.size()) - 1) * PanelClick.LIST;
-        return all.subList(start, Math.min(start + PanelClick.LIST, all.size()));
+        int start = Math.clamp(page, 0, pages(all.size()) - 1) * PanelClick.GRID;
+        return all.subList(start, Math.min(start + PanelClick.GRID, all.size()));
     }
 
     public int page() { return page; }
 
     @Override public PanelClick.Kind kindAt(int slot) {
-        if (slot < visible.size()) return PanelClick.Kind.EDITABLE;
+        if (at(slot) >= 0) return PanelClick.Kind.EDITABLE;
         if (slot == PanelClick.BACK || slot == PanelClick.PREV || slot == PanelClick.NEXT) return PanelClick.Kind.ENTRY;
         if (slot == PanelClick.CONFIRM) return PanelClick.Kind.INFO;
         return null;
     }
 
+    /** 这一格是本页第几套；空格、外圈和底行为 −1 */
+    int at(int slot) {
+        int i = PanelClick.index(slot);
+        return i < visible.size() ? i : -1;
+    }
+
     private boolean editable(Kits.Kit kit) {
-        return kit != null && Perm.op(viewer) && !kit.isPack() && !Kits.isTokenOnlyKit(kit.builtin());
+        return kit != null && Perm.op(viewer) && !kit.isPack() && !KitIssue.isTokenOnlyKit(kit.builtin());
     }
 
+    /** 仅发信物的首领 kit 在这里能领（只发信物，kit_token_oneclick_1216）；是否发得出写在格子的「信物」一行 */
     static String claimProblem(ServerPlayer player, Kits.Kit kit) {
-        if (!Perm.kitClaim(player)) return Perm.KIT_DENIED;
-        if (Kits.isTokenOnlyKit(kit.builtin())) return ArmyKits.TOKEN_ONLY;
-        return null;
+        return Perm.kitClaim(player) ? null : Perm.KIT_DENIED;
     }
 
-    String problem(int slot) {
-        String key = visible.get(slot);
+    String problem(int i) {
+        String key = visible.get(i);
         String invalid = Kits.eraProblem(viewer.level().getServer(), key);
         if (invalid != null) return invalid;
-        Kits.Kit kit = shown[slot];
+        Kits.Kit kit = shown[i];
         if (kit == null) return custom == null ? "这套装备不可用" : "这套自建 kit 已删除";
         return claimProblem(viewer, kit);
     }
@@ -93,7 +99,7 @@ public final class KitEraPage extends PanelMenu {
             return true;
         }
         if (slot == PanelClick.CONFIRM) {
-            LeaderNotify.actionBar(viewer, "只读：" + (custom == null ? Kits.builtinName(family) : custom.name()) + "（共 " + ids.size() + " 套时期）");
+            LeaderNotify.actionBar(viewer, "只能查看：" + (custom == null ? Kits.builtinName(family, io.github.noncontextual.playerecho.kits.Header.language(viewer.getUUID())) : custom.name()) + "（共 " + ids.size() + " 套时期）");
             return false;
         }
         if (slot == PanelClick.PREV || slot == PanelClick.NEXT) {
@@ -101,12 +107,13 @@ public final class KitEraPage extends PanelMenu {
             else page = PanelClick.turnPage(page, pages, slot);
             return false;
         }
-        String key = visible.get(slot);
+        int i = at(slot);
+        String key = visible.get(i);
         Kits.Kit kit = load(key);
-        String problem = problem(slot);
+        String problem = problem(i);
         if (click.right() && editable(kit) && Kits.eraProblem(viewer.level().getServer(), kit.builtin()) == null) problem = null;
         if (!getCarried().isEmpty()) problem = "鼠标上有物品，请先放回背包";
-        if (problem == null && (kit == null || shown[slot] == null || !Kits.sameListing(shown[slot], kit))) problem = "这套装备已更新，请重新选择";
+        if (problem == null && (kit == null || shown[i] == null || !Kits.sameListing(shown[i], kit))) problem = "这套装备已更新，请重新选择";
         if (problem != null) {
             LeaderNotify.actionBar(viewer, StrikePanel.unavailable(problem));
             return false;
@@ -120,16 +127,16 @@ public final class KitEraPage extends PanelMenu {
             });
             return true;
         }
-        String refused = ArmyKits.claim(viewer, kit);
-        if (refused != null) {
-            LeaderNotify.actionBar(viewer, refused);
+        var claimed = ArmyKits.claimWithToken(viewer, kit);
+        if (claimed.refused() != null) {
+            LeaderNotify.actionBar(viewer, claimed.refused());
             return false;
         }
-        String receipt = Kits.claimReceipt(kit);
+        String receipt = claimed.receipt();
         String claimFamily = KitFamilies.family(kit.builtin());
         if (KitFamilies.personFamily(claimFamily)) {
             if (Kits.rememberEra(viewer.getUUID(), claimFamily, key)) page = 0;
-            else receipt += "，默认时期保存失败";
+            else receipt += "。没有记住这次选择的时期，下次仍用原来的时期";
         }
         LeaderNotify.actionBar(viewer, receipt);
         return false;
@@ -153,20 +160,20 @@ public final class KitEraPage extends PanelMenu {
         for (int slot = 0; slot < PanelClick.SIZE; slot++) display.setItem(slot, StrikePanel.filler());
         String current = "";
         if (custom == null) {
-            var armyEra = ArmyKits.armyEra(viewer);
+            var armyEra = ArmyKits.armyPreset(viewer);
         current = KitFamilies.claimCurrent(family, ids, armyEra, viewer.getUUID());
         }
         pages = pages(ids.size());
         page = Math.clamp(page, 0, pages - 1);
         visible = slice(KitFamilies.ordered(ids, current), page);
-        for (int slot = 0; slot < visible.size(); slot++) {
-            String key = visible.get(slot);
-            Kits.Kit kit = shown[slot] = load(key);
+        for (int i = 0; i < visible.size(); i++) {
+            String key = visible.get(i);
+            Kits.Kit kit = shown[i] = load(key);
             String period = custom == null ? KitFamilies.period(key) : "默认";
-            String problem = problem(slot);
+            String problem = problem(i);
             boolean edit = editable(kit) && Kits.eraProblem(server, key) == null;
             boolean blocked = problem != null && !edit;
-            String name = family != null && family.startsWith("null:wraith") ? Kits.builtinName(family) + "：" + period : period;
+            String name = family != null && family.startsWith("troop:null_wraith") ? Kits.builtinName(KitFamilies.defaultKit(family), io.github.noncontextual.playerecho.kits.Header.language(viewer.getUUID())) + "：" + period : period;
             PanelCell cell = (blocked ? PanelCell.of(Items.GRAY_STAINED_GLASS_PANE) : PanelCell.of(Kits.eraIcon(server, kit)).display())
                     .name(name, blocked ? ChatFormatting.GRAY : ChatFormatting.AQUA)
                     .unavailable(blocked ? problem : null);
@@ -175,13 +182,14 @@ public final class KitEraPage extends PanelMenu {
             cell.kv("来源", custom == null ? KitFamilies.source(key) : "自建", PanelCell.Tone.PLAIN)
                     .kv("当前", key.equals(current) ? "是" : "否", PanelCell.Tone.of(key.equals(current)));
             if (kit != null) cell.kv("物品", kit.items().stream().filter(stack -> !stack.isEmpty()).count() + " 件", PanelCell.Tone.PLAIN);
+            KitPanel.tokenLine(cell, viewer, problem == null ? kit : null);
             if (problem == null) cell.left("领取");
             if (edit) cell.right("编辑背包（管理员）").shiftRight("编辑末影箱（管理员）");
-            display.setItem(slot, cell.build());
+            display.setItem(PanelClick.cell(i), cell.build());
         }
         PanelClick.renderPages(display, PanelClick.ROWS, page, pages);
         display.setItem(PanelClick.BACK, PanelClick.backCell("回到上一层").build());
-        display.setItem(PanelClick.CONFIRM, PanelClick.infoCell(Component.literal(custom == null ? Kits.builtinName(family) : custom.name()))
+        display.setItem(PanelClick.CONFIRM, PanelClick.infoCell(Component.literal(custom == null ? Kits.builtinName(family, io.github.noncontextual.playerecho.kits.Header.language(viewer.getUUID())) : custom.name()))
                 .kv("时期", ids.size() + " 套", PanelCell.Tone.PLAIN).build());
     }
 }

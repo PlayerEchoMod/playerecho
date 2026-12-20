@@ -12,6 +12,9 @@ import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.kits.KitRandom;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
+import io.github.noncontextual.playerecho.kits.KitDrafts;
+import io.github.noncontextual.playerecho.kits.KitPacks;
 import io.github.noncontextual.playerecho.world.WorldState;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,10 +39,10 @@ import net.minecraft.world.item.component.ItemLore;
  * 放进来的东西归草稿；其余是面板格：E0 之外 41 / 31 说明、44 随机方案（L 选方案、R 编辑当前方案）、46 用我的装备、47 清空、48 归档标签（仅自建）。
  * 图标、改名、归档都回填同一份草稿，53 一次写入本区；45 / Esc 不保存，按原版转移记账退还放进来的、收回拿走的。去铁砧、方案页、选项表前背包区不能有未保存的改动。
  * 内置与 Dev 存个人覆盖，42、43 锁定，51 撤销本区覆盖；自建背包页 51 删条目（§2.3），末影箱页 51 取消箱定义。末影箱没设时原样保存仍是没设，点过「清空」才存空箱。
- * Dev（Kits.DEV_LEADER）的 40 格是锁定的信物展示，禁放禁取，存档里永远为空；44、48 不开。信物放进别的格不存，保存后退还。
+ * Dev（KitPacks.DEV_LEADER）的 40 格是锁定的信物展示，禁放禁取，存档里永远为空；44、48 不开。信物放进别的格不存，保存后退还。
  * 背包页 Shift + 右键一格进单格设置（§4.4 第 2 层，{@link KitCellPage}）；设过的格画出来多一行金色「已单独设置」，拿放和回填草稿前先换回原物。
  */
-public final class KitEditor extends PanelEditor<Kits.Draft> {
+public final class KitEditor extends PanelEditor<KitDrafts.Draft> {
     private static final int OFFHAND = 40, LABEL = 41, ENDER_LABEL = 31, RANDOM = 44, MINE = 46, CLEAR = 47, ARCHIVE = 48;
     private static final String[] ROW5 = {"头盔", "胸甲", "护腿", "靴子", "副手"};
     private static final String FAILED = "未保存：无法写入存档，请稍后重试";
@@ -71,11 +74,11 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
     private final ItemStack[] shown = new ItemStack[Kits.SIZE], plain = new ItemStack[Kits.SIZE];
     private boolean armed, closed;
 
-    private KitEditor(int id, Inventory inv, ServerPlayer viewer, PanelDraft<Kits.Draft> draft, String ref, boolean ender, Session session) {
+    private KitEditor(int id, Inventory inv, ServerPlayer viewer, PanelDraft<KitDrafts.Draft> draft, String ref, boolean ender, Session session) {
         super(id, inv, viewer, draft, 0);
         this.ref = ref;
         this.ender = ender;
-        this.dev = Kits.DEV_LEADER.equals(ref);
+        this.dev = KitPacks.DEV_LEADER.equals(ref);
         this.custom = ref == null || ref.startsWith(PresetCatalog.CUSTOM);
         this.size = ender ? Kits.ENDER_SIZE : Kits.SIZE;
         this.session = session;
@@ -102,34 +105,34 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
 
     /** 目录 / 时期页的 R、Shift 右键：编辑一套已存在的（ender = 末影箱页）；back = 返回去处 */
     public static void open(ServerPlayer p, Kits.Kit kit, boolean ender, Runnable back) {
-        if (Kits.isTokenOnlyKit(kit.builtin())) {
+        if (KitIssue.isTokenOnlyKit(kit.builtin())) {
             LeaderNotify.actionBar(p, ArmyKits.TOKEN_ONLY);
             return;
         }
         MinecraftServer server = p.level().getServer();
         UUID owner = p.getUUID();
         String ref = Kits.spawnRef(kit);
-        Kits.Draft saved = Kits.draft(server, owner, kit);
+        KitDrafts.Draft saved = KitDrafts.draft(server, owner, kit);
         if (saved == null) {
             back.run();
             return;
         }
         Session session = new Session();
-        Function<Kits.Draft, String> remove = kit.isBuiltin() || ender ? d -> Kits.reset(server, owner, ref, ender) ? null : FAILED
+        Function<KitDrafts.Draft, String> remove = kit.isBuiltin() || ender ? d -> KitDrafts.reset(server, owner, ref, ender) ? null : FAILED
                 : d -> EntryStore.delete(owner, EntryStore.KITS, kit.no());
-        display(p, ref, ender, PanelDraft.edit(saved, () -> Kits.draft(server, owner, kit), d -> {
-            if (!Kits.save(server, owner, ref, ender, d)) return FAILED;
+        display(p, ref, ender, PanelDraft.edit(saved, () -> KitDrafts.draft(server, owner, kit), d -> {
+            if (!KitDrafts.save(server, owner, ref, ender, d)) return FAILED;
             session.committed = true;
             return null;
         }, remove, back), session);
     }
 
     /** 目录 47：start 是命名后的空白或复制来的草稿，首次保存才分配编号；取消不留任何东西 */
-    static void create(ServerPlayer p, Kits.Draft start, Runnable back) {
+    static void create(ServerPlayer p, KitDrafts.Draft start, Runnable back) {
         Session session = new Session();
         MinecraftServer server = p.level().getServer();
         display(p, null, false, PanelDraft.create(start, d -> {
-            if (Kits.create(server, p.getUUID(), d) == 0) return FAILED;
+            if (KitDrafts.create(server, p.getUUID(), d) == 0) return FAILED;
             session.committed = true;
             return null;
         }, back), session);
@@ -137,9 +140,14 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
 
     /** 选择模式 R：只读详情 */
     static void view(ServerPlayer p, Kits.Kit kit, Runnable back) {
-        Kits.Draft value = kit == null ? null : Kits.draft(p.level().getServer(), p.getUUID(), kit);
+        KitDrafts.Draft value = kit == null ? null : KitDrafts.draft(p.level().getServer(), p.getUUID(), kit);
         if (value == null) back.run();
         else display(p, Kits.spawnRef(kit), false, PanelDraft.view(value, null, back), new Session());
+    }
+
+    /** 分享码导入前的只读预览 */
+    static void view(ServerPlayer p, KitDrafts.Draft draft, Runnable back) {
+        display(p, null, false, PanelDraft.view(draft, null, back), new Session());
     }
 
     /** 指令（/playerecho kit edit / ender）：按 Kits.list 的下标，返回 Kit 目录 */
@@ -156,7 +164,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
         open(p, kits.get(index), ender, () -> KitPanel.open(p));
     }
 
-    private static void display(ServerPlayer p, String ref, boolean ender, PanelDraft<Kits.Draft> draft, Session session) {
+    private static void display(ServerPlayer p, String ref, boolean ender, PanelDraft<KitDrafts.Draft> draft, Session session) {
         show(p, Component.literal(ender ? PanelTitle.KIT_ENDER : PanelTitle.KIT_ITEMS), (id, inv) -> new KitEditor(id, inv, p, draft, ref, ender, session));
     }
 
@@ -261,7 +269,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
         else from.setChanged();
     }
 
-    private List<ItemStack> section(Kits.Draft d) {
+    private List<ItemStack> section(KitDrafts.Draft d) {
         return ender ? d.ender() : d.items();
     }
 
@@ -287,7 +295,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
         undecorate();
         List<ItemStack> now = new ArrayList<>(size);
         for (int i = 0; i < size; i++) now.add(area(i) ? inv.getItem(i).copy() : ItemStack.EMPTY);
-        Kits.Draft d = draft.value();
+        KitDrafts.Draft d = draft.value();
         if (!ender) draft.set(d.withItems(now));
         else if (d.ender() != null || now.stream().anyMatch(s -> !s.isEmpty())) draft.set(d.withEnder(now));
     }
@@ -352,7 +360,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
 
     @Override
     protected void content() {
-        Kits.Draft d = draft.value();
+        KitDrafts.Draft d = draft.value();
         List<ItemStack> items = section(d);
         java.util.Arrays.fill(shown, null);
         for (int i = 0; i < size; i++) {
@@ -369,7 +377,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
         boolean edit = !draft.readOnly();
         if (ender) {
             inv.setItem(ENDER_LABEL, StrikePanel.cell(Items.ENDER_CHEST, "↑ 末影箱 27 格", ChatFormatting.GRAY)
-                    .intro(d.ender() == null ? "当前未设：放东西或点「清空」再保存才会设" : "领取时整箱替换玩家末影箱").build());
+                    .intro(d.ender() == null ? "没有设置。放入物品或点击「清空」，再保存，就会设置末影箱" : "领取 Kit 时，替换玩家的整个末影箱").build());
         } else {
             if (dev) inv.setItem(OFFHAND, PanelCell.of(Items.TOTEM_OF_UNDYING).name(PanelLore.tr("kit.dev"), ChatFormatting.AQUA).about(PanelLore.tr("kit.locked")).build());
             List<ItemStack> main = items.subList(0, 36);
@@ -411,10 +419,22 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
         return cell.left(PanelLore.tr("plan.choose")).right(PanelLore.tr("plan.edit")).build();
     }
 
-    private ItemStack archiveCell(Kits.Archive a) {
+    /** 自建 kit 的归档类别名（只显示，不再参与目录筛选：ontology §2.1 筛选按内置键分组） */
+    static Component archiveName(Kits.Category c) {
+        return PanelLore.tr("filter." + switch (c) {
+            case LEADER -> "leader";
+            case TROOP -> "troop";
+            case FREAK -> "freak";
+            case PERSON -> "person";
+            case TIER -> "tier";
+            case CUSTOM -> "custom";
+        });
+    }
+
+    private ItemStack archiveCell(KitDrafts.Archive a) {
         List<String> factions = a == null ? List.of() : a.factions().stream().map(KitEditor::factionName).toList();
         return PanelCell.of(Items.WRITABLE_BOOK).name(PanelLore.tr("kit.archive"), ChatFormatting.AQUA)
-                .kv(PanelLore.tr("nav.filter"), a == null || a.category() == null ? PanelLore.tr("filter.none") : KitPanel.filterName(a.category()), PanelCell.Tone.VALUE)
+                .kv(PanelLore.tr("nav.filter"), a == null || a.category() == null ? PanelLore.tr("filter.none") : archiveName(a.category()), PanelCell.Tone.VALUE)
                 .kv(PanelLore.tr("nav.faction"), factions.isEmpty() ? PanelLore.tr("filter.none") : Component.literal(String.join("、", factions)), PanelCell.Tone.VALUE)
                 .left(PanelLore.tr("hint.select", PanelLore.tr("nav.filter"))).right(PanelLore.tr("hint.select", PanelLore.tr("nav.faction"))).build();
     }
@@ -437,7 +457,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
 
     @Override
     protected boolean onContent(int slot, PanelClick.Click c) {
-        Kits.Draft d = draft.value();
+        KitDrafts.Draft d = draft.value();
         switch (slot) {
             case MINE -> {
                 returnTokens();
@@ -487,11 +507,11 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
     }
 
     private void archive(Kits.Category category, List<String> factions) {
-        draft.set(draft.value().withArchive(category == null && factions.isEmpty() ? null : new Kits.Archive(category, factions)));
+        draft.set(draft.value().withArchive(category == null && factions.isEmpty() ? null : new KitDrafts.Archive(category, factions)));
     }
 
     private List<PanelOptions.Option> categoryOptions(Runnable back) {
-        Kits.Archive a = draft.value().archive();
+        KitDrafts.Archive a = draft.value().archive();
         Kits.Category now = a == null ? null : a.category();
         List<String> factions = a == null ? List.of() : a.factions();
         List<PanelOptions.Option> out = new ArrayList<>();
@@ -499,9 +519,9 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
             archive(null, factions);
             back.run();
         }));
-        for (Kits.Category c : KitPanel.FILTERS) {
-            if (c == null || c == Kits.Category.CUSTOM) continue;
-            out.add(new PanelOptions.Option(c.name(), PanelCell.of(Items.PAPER).name(KitPanel.filterName(c), KitPanel.nameColor(c)), c == now, () -> {
+        for (Kits.Category c : Kits.Category.values()) {
+            if (c == Kits.Category.CUSTOM) continue;
+            out.add(new PanelOptions.Option(c.name(), PanelCell.of(Items.PAPER).name(archiveName(c), ChatFormatting.WHITE), c == now, () -> {
                 archive(c, factions);
                 back.run();
             }));
@@ -510,7 +530,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
     }
 
     private List<PanelOptions.Option> factionOptions(Runnable back) {
-        Kits.Archive a = draft.value().archive();
+        KitDrafts.Archive a = draft.value().archive();
         List<String> now = a == null ? List.of() : a.factions();
         List<PanelOptions.Option> out = new ArrayList<>();
         for (String f : LeaderDispatcher.factions()) {
@@ -533,7 +553,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
 
     @Override
     protected ItemStack shownIcon() {
-        Kits.Draft d = draft.value();
+        KitDrafts.Draft d = draft.value();
         return new Kits.Kit(d.name(), d.items(), d.ender(), null, null, false, 0, d.icon()).icon(viewer.level().getServer());
     }
 
@@ -568,7 +588,7 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
 
     @Override
     protected List<Component> deleteLore() {
-        if (!drops()) return List.of(PanelLore.desc(ender ? "撤销末影箱的个人改动，或取消箱定义" : "撤销背包的个人改动，换回默认"));
+        if (!drops()) return List.of(PanelLore.desc(ender ? "撤销你对末影箱的修改，或者让这套 Kit 不再设置末影箱" : "撤销你对背包的修改，恢复默认装备"));
         EntryStore.Usage u = EntryStore.usage(viewer.getUUID(), EntryStore.KITS, PresetCatalog.customNo(ref));
         List<Component> out = new ArrayList<>(List.of(PanelLore.desc(draft.value().name() + "（" + ref + "）")));
         if (u.bots() > 0) out.add(PanelLore.tr("used.bot", u.bots()));
@@ -593,11 +613,11 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
 
     @Override
     protected List<Component> help() {
-        List<Component> out = new ArrayList<>(List.of(PanelLore.desc("拖入或拖出物品来编辑，53 保存本区并返回"), PanelLore.desc("背包和末影箱分开保存"),
-                PanelLore.desc("首领信物不存进 Kit，保存后退还")));
+        List<Component> out = new ArrayList<>(List.of(PanelLore.desc("拖入或拖出物品来修改。点「保存」后返回"), PanelLore.desc("背包和末影箱需要分别保存"),
+                PanelLore.desc("首领信物不会存进 Kit，保存后还给你")));
         if (dev) out.add(PanelLore.tr("kit.locked"));
         else if (!ender && !draft.readOnly()) out.add(PanelLore.tr("kitb.cell.help"));
-        if (ref == null) out.add(PanelLore.desc("新建的 Kit 首次保存才分配编号"));
+        if (ref == null) out.add(PanelLore.desc("新建的 Kit 在第一次保存后才会出现在列表里"));
         return out;
     }
 
@@ -606,6 +626,6 @@ public final class KitEditor extends PanelEditor<Kits.Draft> {
         int free = 0;
         for (int i = 0; i < Math.min(36, items.size()); i++) if (items.get(i).isEmpty()) free++;
         int need = io.github.noncontextual.playerecho.brain.core.Snapshot.InventoryView.RESERVE;
-        return free >= need ? null : "隐身出兵 / 脱甲需要背包留 " + need + " 格（现在空 " + free + " 格）";
+        return free >= need ? null : "背包空格不足：隐身出兵时要脱下盔甲，需要 " + need + " 个空格，现在有 " + free + " 个";
     }
 }

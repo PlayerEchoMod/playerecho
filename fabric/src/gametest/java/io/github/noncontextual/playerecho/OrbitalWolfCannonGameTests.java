@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.ui.SpecialItemText;
 import io.github.noncontextual.playerecho.ui.SpecialItemsCatalog;
 import io.github.noncontextual.playerecho.ui.StrikeInteractions;
 import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.CannonRods;
 import io.github.noncontextual.playerecho.army.ArmyWeapons;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.Tokens;
@@ -59,6 +60,9 @@ public class OrbitalWolfCannonGameTests {
                 }
                 var boss = server.getPlayerList().getPlayerByName("FlameFrags");
                 if (boss != null && boss.tickCount >= 15 && !equipped[0]) {
+                    // C21：Bot 与真人同一条方块命中，瞄向空中（射程内没有方块）不放；瞄地上的目标有方块
+                    ctx.assertTrue(CannonRods.aimedBlock(boss, boss.position().add(0, 60, 0), WolfCannon.RANGE) == null, "a Bot aiming at open sky has no block to fire at");
+                    ctx.assertTrue(target.onGround() && CannonRods.aimedBlock(boss, target.position(), WolfCannon.RANGE) != null, "a Bot aiming at a grounded target hits a block");
                     var inv = boss.getInventory();
                     for (int i = 0; i < 36; i++) if (WolfCannon.isRod(inv.getItem(i))) inv.setItem(i, ItemStack.EMPTY);
                     inv.setItem(17, WolfCannon.rod(1));
@@ -438,7 +442,7 @@ public class OrbitalWolfCannonGameTests {
         ctx.assertTrue(rods == 3, "the kit rods are not listed again as named items: " + rods + " cannon entries");
         ctx.assertTrue(entries.stream().noneMatch(e -> e.icon().getHoverName().getString().equals(OrbitalCannon.KIT_BOX_NAME)), "the Wemmbu cannon box is not listed as a named item");
 
-        List<ItemStack> we = Kits.builtinDefault(server, Kits.WEMMBU), weEnder = Kits.builtinEnder(server, Kits.WEMMBU);
+        List<ItemStack> we = Kits.builtinDefault(server, "person:Wemmbu.kingdoms"), weEnder = Kits.builtinEnder(server, "person:Wemmbu.kingdoms");
         int[] loose = modes(we, 0, 41), mainLoose = modes(we, 0, 36);
         ctx.assertTrue(mainLoose[0] == OrbitalCannon.KIT_STAB && mainLoose[1] == OrbitalCannon.KIT_NUKE && loose[0] == mainLoose[0] && loose[1] == mainLoose[1],
                 "Wemmbu: 3 Stab + 3 Nuke loose in main 0–35, got main " + mainLoose[0] + "/" + mainLoose[1] + " all " + loose[0] + "/" + loose[1]);
@@ -454,10 +458,10 @@ public class OrbitalWolfCannonGameTests {
                 "Wemmbu box: 27 rods, 14 Stab + 13 Nuke, got " + inside.size() + " / " + boxed[0] + " / " + boxed[1]);
         ctx.assertTrue(boxes.get(0).get(DataComponents.CUSTOM_NAME) == null, "Wemmbu box has no custom name");
 
-        List<ItemStack> ff = Kits.builtinDefault(server, Kits.FLAMEFRAGS);
+        List<ItemStack> ff = Kits.builtinDefault(server, "person:FlameFrags.law_war");
         int[] ffAll = modes(ff, 0, 41), ffMain = modes(ff, 9, 36);
         ctx.assertTrue(ffAll[2] == 1 && ffMain[2] == 1 && ffAll[0] + ffAll[1] == 0, "FlameFrags: one Wolf Cannon in the backpack, got " + ffAll[2] + " (backpack " + ffMain[2] + ")");
-        ctx.assertTrue(Kits.builtinVersion(Kits.WEMMBU) >= 7 && Kits.builtinVersion(Kits.FLAMEFRAGS) >= 7, "both kits bumped so untouched saves refresh");
+        ctx.assertTrue(Kits.builtinVersion("person:Wemmbu.kingdoms") >= 7 && Kits.builtinVersion("person:FlameFrags.law_war") >= 7, "both kits bumped so untouched saves refresh");
         long ffFree = ff.subList(0, 36).stream().filter(ItemStack::isEmpty).count();
         SoldierGameTests.log("AC-CANNON-KITS catalog 6-8 ok; Wemmbu main %d/%d + box 14/13, main free %d; FlameFrags wolf 1, main free %d",
                 mainLoose[0], mainLoose[1], weFree, ffFree);

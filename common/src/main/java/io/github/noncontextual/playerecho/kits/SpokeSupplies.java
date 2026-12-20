@@ -3,7 +3,6 @@ package io.github.noncontextual.playerecho.kits;
 import io.github.noncontextual.playerecho.world.DeploymentRod;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
-import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -57,20 +56,6 @@ public final class SpokeSupplies {
     private static Object instrument(ItemStack horn) {
         var c = horn.get(DataComponents.INSTRUMENT);
         return c == null ? null : c.instrument().key().orElse(null);
-    }
-
-    /**
-     * 首领 kit 里放这支军队的号角（时期带号角的）：已有带标记的号角不动；kit 里有同音色的原版号角就地换成带标记的那支，没有同音色的换第一支原版号角；
-     * kit 里没有号角才放进主背包第一个空格（作者 11-17：LettuceK 原有一支沉思号角，另塞一支 = 两支）
-     */
-    public static void placeHorn(List<ItemStack> items, String army) {
-        if (items.stream().anyMatch(SpokeSupplies::markedHorn)) return;
-        ItemStack horn = horn(army);
-        int at = -1;
-        for (int i = 0; i < items.size() && at < 0; i++) if (sameInstrument(items.get(i), horn)) at = i;
-        for (int i = 0; i < items.size() && at < 0; i++) if (items.get(i).is(Items.GOAT_HORN)) at = i;
-        for (int i = 9; i < 36 && at < 0; i++) if (items.get(i).isEmpty()) at = i;
-        if (at >= 0) items.set(at, horn);
     }
 
     public static ItemStack horn() {

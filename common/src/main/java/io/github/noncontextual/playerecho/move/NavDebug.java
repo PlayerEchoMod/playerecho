@@ -27,9 +27,9 @@ final class NavDebug {
 
     /** GameTest 失败归因：名额模式、等候点、本 tick 目的地 */
     static String climb(Navigator n) {
-        var waitAt = n.waitAt;
+        var waitAt = n.climb.waitAt;
         var lastDest = n.lastDest;
-        return n.climbMode + " waitAt=" + (waitAt == null ? "-" : String.format(java.util.Locale.ROOT, "%.1f,%.1f,%.1f", waitAt.x, waitAt.y, waitAt.z))
+        return n.climb.mode + " waitAt=" + (waitAt == null ? "-" : String.format(java.util.Locale.ROOT, "%.1f,%.1f,%.1f", waitAt.x, waitAt.y, waitAt.z))
                 + " dest=" + (lastDest == null ? "-" : String.format(java.util.Locale.ROOT, "%.1f,%.1f,%.1f", lastDest.x, lastDest.y, lastDest.z));
     }
 
@@ -69,9 +69,9 @@ final class NavDebug {
     static String pillar(Navigator n, int now) {
         PlanState plan = n.plan;
         PathFollow follow = plan.follow;
-        String gaveUp = n.unreachableAt <= Integer.MIN_VALUE / 4 ? "-" : String.valueOf((long) now - n.unreachableAt);
+        String gaveUp = n.fails.unreachableAt <= Integer.MIN_VALUE / 4 ? "-" : String.valueOf((long) now - n.fails.unreachableAt);
         String wait = plan.giveUpUntil <= Integer.MIN_VALUE / 4 ? "-" : String.valueOf((long) plan.giveUpUntil - now);
-        return "fails=" + n.pillarFails + "@" + (n.pillarFailAt == null ? "-" : n.pillarFailAt.toShortString()) + " gaveUp=" + gaveUp + " wait=" + wait
+        return "fails=" + n.fails.pillarFails + "@" + (n.fails.pillarFailAt == null ? "-" : n.fails.pillarFailAt.toShortString()) + " gaveUp=" + gaveUp + " wait=" + wait
                 + " queued=" + n.queued(now) + " search=" + (plan.search != null) + " direct=" + plan.direct + " failMem=" + plan.fails.count() + " trig=" + trig(n)
                 + " follow=" + (follow.path() == null ? "-" : follow.index() + "/" + follow.path().size() + " next="
                 + (follow.index() + 1 < follow.path().size() ? follow.path().get(follow.index() + 1) : "-"));

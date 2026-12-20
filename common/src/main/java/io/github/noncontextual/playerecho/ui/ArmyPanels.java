@@ -30,7 +30,7 @@ public final class ArmyPanels implements LeaderDispatcher.Presentation {
             else if (player.containerMenu instanceof SquadPanel panel) panel.refresh();
     }
 
-    @Override public void eraChanged(MinecraftServer server) {
+    @Override public void presetChanged(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers())
             if (player.containerMenu instanceof StrikePanel panel) panel.refresh();
             else if (player.containerMenu instanceof SpecialItemsPanel panel) panel.refresh();

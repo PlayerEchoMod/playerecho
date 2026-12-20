@@ -16,7 +16,6 @@ import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -50,11 +49,6 @@ public abstract class MeleeSkill implements Skill {
     @Override
     public double suitability(SkillContext c) {
         return ready(c) ? 1 : 0;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return REACH;
     }
 
     /** 抽本次出手的 k（§7.2 C 下方）：本兵有 attack.clickK.&lt;武器&gt; 时按它抽，否则不抽（按 cooldownTarget 出手，共用段原写法） */
@@ -145,11 +139,6 @@ public abstract class MeleeSkill implements Skill {
     protected static int ticksToClick(SkillRun r, SkillContext c) {
         if (!r.has(K)) return ticksToReady(c);
         return (int) r.param(K) - (c.self().sinceSwing + 1);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 普通近战优先现有剑；没有剑的锤兵保留原类别偏好和缺货回退。空战锤击另由空战控制器选锤。 */

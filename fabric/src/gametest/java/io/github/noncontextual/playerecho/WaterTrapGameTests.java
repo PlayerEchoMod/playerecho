@@ -1,7 +1,9 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -253,7 +255,7 @@ public class WaterTrapGameTests {
             }
             if (m.position().distanceToSqr(m0) > 1e-4) m.snapTo(m0);
             if (st[0] == 0) {
-                for (Rec r : recs) spawn(ctx, r.spec.at, -90f, NullArmy.Rank.SOLDIER, m.getUUID());
+                for (Rec r : recs) spawn(ctx, r.spec.at, -90f, TroopFixture.SOLDIER, m.getUUID());
                 st[0] = 1;
                 return;
             }
@@ -299,7 +301,7 @@ public class WaterTrapGameTests {
                 ServerPlayer q = null;
                 for (ServerPlayer u : us) if (u.getUUID().equals(r.id)) q = u;
                 if (q == null) continue;
-                if (!blocks && r.dryAt < 0) ctx.assertTrue(SnapshotBuilder.blockCount(q) == 0, "the dig fixture must stay without building blocks until dry");
+                if (!blocks && r.dryAt < 0) ctx.assertTrue(ItemFacts.blockCount(q) == 0, "the dig fixture must stay without building blocks until dry");
                 if (q.isInWater()) {
                     r.wetTicks++;
                     if (r.wetAt < 0) r.wetAt = t;

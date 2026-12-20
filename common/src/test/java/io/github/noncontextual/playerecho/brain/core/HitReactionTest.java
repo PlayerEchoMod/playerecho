@@ -39,12 +39,4 @@ class HitReactionTest {
         h.hit(-1,0,0);assertEquals(-1,h.deliver(5,false,i->true));
         h.hit(9,0,0);h.clear();assertEquals(-1,h.deliver(5,false,i->true));
     }
-    @Test void xhairSwitchFollowsTheOldFarRuleThenTheDeltaTable() {
-        java.util.function.DoubleUnaryOperator table=d->d>=2?0.61:d>=0.5?0.27:0.05;
-        assertEquals(TargetSelector.FAR_SWITCH,HitReaction.xhairSwitch(8,2,6,table),"old target outside hitRadius, struck one inside");
-        assertEquals(0.61,HitReaction.xhairSwitch(5,2.5,6,table),1e-12);
-        assertEquals(0.27,HitReaction.xhairSwitch(3,2,6,table),1e-12);
-        assertEquals(0.05,HitReaction.xhairSwitch(2,3,6,table),1e-12);
-        assertEquals(0.27,HitReaction.xhairSwitch(8,7,6,table),1e-12,"both outside hitRadius: table on delta 1");
-    }
 }

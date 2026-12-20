@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -49,7 +51,7 @@ public class FlightTriggerGameTests {
                 if (flyer) ctx.assertTrue(GtFixtures.spawn(world, ctx.absoluteVec(START), 90,
                         GtFixtures.UNDERSCORE, leader.getUUID(), false, -1), "spawn underscore through its real person path");
                 else ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(START), 90,
-                        NullArmy.Rank.COMMANDER, leader.getUUID(), false), "spawn an ordinary commander");
+                        TroopFixture.COMMANDER, leader.getUUID(), false), "spawn an ordinary commander");
                 phase[0] = 1; return false;
             }
             if (leader.distanceToSqr(destination) > .0001) leader.snapTo(destination);
@@ -75,7 +77,7 @@ public class FlightTriggerGameTests {
             }
             int age = tick - t0[0];
             var cmd = BrainProbe.of(unit).legacy("command",io.github.noncontextual.playerecho.brain.core.CommandLayer.class);
-            stuckSeen[0] |= cmd.wantsLift() || cmd.cantReturn();
+            stuckSeen[0] |= cmd.wantsLift() || cmd.returnTries.cantReturn();
             if (tookOff[0] < 0 && actor.isFallFlying()) tookOff[0] = age;
             if (age % 10 == 0) SoldierGameTests.log("AC-C7 %s t%d pos=%s ground=%s glide=%s lift=%s stuck=%s order=%s",
                     flyer ? "underscore" : "commander", age, ctx.relativeVec(actor.position()), actor.onGround(), actor.isFallFlying(),

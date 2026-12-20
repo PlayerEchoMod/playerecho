@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.PerfNoTrack;
 import io.github.noncontextual.playerecho.gtmixin.WaypointTrackersAccessor;
@@ -34,7 +36,7 @@ public class LocatorBarGameTests {
         kill(server);
         Vec3 at = ctx.absoluteVec(new Vec3(20.5, 1, 20.5));
         GtBots.spawn(server, RX, at, 0, 0, ctx.getLevel().dimension().identifier());
-        spawn(ctx, new Vec3(12.5, 1, 12.5), 0f, NullArmy.Rank.SOLDIER, null);
+        spawn(ctx, new Vec3(12.5, 1, 12.5), 0f, TroopFixture.SOLDIER, null);
         boolean[] done = {false};
         ctx.failIfEver(() -> {
             if (done[0]) return;

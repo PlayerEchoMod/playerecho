@@ -6,6 +6,7 @@ import io.github.noncontextual.playerecho.brain.control.route.ExecLog;
 import io.github.noncontextual.playerecho.brain.control.route.MoveIntentShadow;
 import io.github.noncontextual.playerecho.brain.mech.BowlProbe;
 import io.github.noncontextual.playerecho.brain.mech.DescendProbe;
+import io.github.noncontextual.playerecho.brain.mech.PearlLanding;
 import io.github.noncontextual.playerecho.brain.mt.Mt;
 import io.github.noncontextual.playerecho.brain.perception.HearingSwitch;
 import io.github.noncontextual.playerecho.deploy.DeploymentReservations;
@@ -42,6 +43,7 @@ import io.github.noncontextual.playerecho.input.Hands;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.dev.HumanStats;
 import io.github.noncontextual.playerecho.kits.Kits;
+import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.army.LeaderClick;
 import io.github.noncontextual.playerecho.move.LeaderDeck;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
@@ -57,6 +59,7 @@ import io.github.noncontextual.playerecho.army.NullIds;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.boss.AutoSkills;
 import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.FactionTemplateLoader;
 import io.github.noncontextual.playerecho.boss.JamatoBoss;
 import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
 import io.github.noncontextual.playerecho.deploy.PearlDeployment;
@@ -117,6 +120,10 @@ public final class RuntimeState {
         OWNERS.add(new Owner(name, Phase.STARTED, s -> c.run()));
     }
 
+    private static void started(String name, Consumer<MinecraftServer> c) {
+        OWNERS.add(new Owner(name, Phase.STARTED, c));
+    }
+
     private static void reloaded(String name, Runnable c) {
         OWNERS.add(new Owner(name, Phase.RELOADED, s -> c.run()));
     }
@@ -146,6 +153,7 @@ public final class RuntimeState {
         processLifetime(ArmyBossFacts.class);
         processLifetime(EquipmentEscrow.class);
         processLifetime(FactionDefs.class);
+        processLifetime(FactionTemplateLoader.class);
         processLifetime(Survival.class);
         processLifetime(io.github.noncontextual.playerecho.brain.core.ModLog.class);
 
@@ -158,14 +166,22 @@ public final class RuntimeState {
         stopping("Staging", Staging::runtimeStopping);
         stopping("TntBombard", TntBombard::runtimeStopping);
         stopping("ExplosiveIndex", s -> io.github.noncontextual.playerecho.brain.perception.ExplosiveIndex.clear());
+        stopping("Pickables", s -> io.github.noncontextual.playerecho.brain.perception.Pickables.clear());
         stopping("OrbitalCannon", OrbitalCannon::runtimeStopping);
         stopping("SelfPlayTrace", s -> io.github.noncontextual.playerecho.dev.SelfPlayTrace.close());
         // ---- 停服后：顺序同 R6 前的挂载顺序（模块各自的在前，PlayerEcho 那一大段在后） ----
         stopped("TotemRecall", TotemRecall::runtimeStopped);
         stopped("WorldState", WorldState::runtimeStopped);
-        OWNERS.add(new Owner("Kits", Phase.STARTED, Kits::reloadPacks));
-        OWNERS.add(new Owner("Kits", Phase.RELOADED, Kits::reloadPacks));
-        stopped("Kits", Kits::runtimeStopped);
+        stopped("BotSaves", io.github.noncontextual.playerecho.world.BotSaves::close);
+        stopped("Migration", s -> io.github.noncontextual.playerecho.world.Migration.worldClosed());
+        stopped("Kits", KitIssue::runtimeStopped);
+        // before PackDefs: datapack PNG skins are handed to the live signer
+        OWNERS.add(new Owner("SignedSkins", Phase.STARTED, io.github.noncontextual.playerecho.world.SignedSkins::started));
+        OWNERS.add(new Owner("PackDefs", Phase.STARTED, server -> io.github.noncontextual.playerecho.army.PackDefs.reload(server,
+                FactionTemplateLoader.reservedAliases())));
+        OWNERS.add(new Owner("PackDefs", Phase.RELOADED, server -> io.github.noncontextual.playerecho.army.PackDefs.reload(server,
+                FactionTemplateLoader.reservedAliases())));
+        stopped("PackDefs", io.github.noncontextual.playerecho.army.PackDefs::clear);
         stopped("Staging", Staging::runtimeStopped);
         stopped("PearlRodPanel", PearlRodPanel::runtimeStopped);
         stopped("PearlDeployment", PearlDeployment::runtimeStopped);
@@ -176,6 +192,8 @@ public final class RuntimeState {
         stopped("HornControl", HornControl::runtimeStopped);
         stopped("LawFightPatches", LawFightPatches::runtimeStopped);
         stopped("MapSupplies", MapSupplies::clear);
+        stopped("SkinLibrary", io.github.noncontextual.playerecho.world.SkinLibrary::clear);
+        stopped("SignedSkins", io.github.noncontextual.playerecho.world.SignedSkins::stopped);
         stopped("InvPrint", s -> io.github.noncontextual.playerecho.brain.mech.InvPrint.dump("server stopped"));
         stopped("HolderProbe", s -> io.github.noncontextual.playerecho.brain.HolderProbe.dump("server stopped"));
         stopped("TapeRecorder", TapeRecorder::stop);
@@ -198,6 +216,8 @@ public final class RuntimeState {
         stopped("LeaderDeck", LeaderDeck::clear);
         stopped("WitherCannon", WitherCannon::clear);
         stopped("UnderscoreCannon", io.github.noncontextual.playerecho.boss.UnderscoreCannon::clear);
+        stopped("CannonRods", io.github.noncontextual.playerecho.boss.CannonRods::clear);
+        stopped("GateSkillRunner", io.github.noncontextual.playerecho.boss.GateSkillRunner::clear);
         stopped("HostFetch", HostFetch::clear);
         stopped("Hands", Hands::clear);
         stopped("PvpSpar", PvpSpar::clear);
@@ -223,7 +243,7 @@ public final class RuntimeState {
         stopped("SquadPanel", SquadPanel::clear);
         stopped("StrikePanel", StrikePanel::clearRuntime);
         stopped("BowlProbe", BowlProbe::clear);
-        stopped("DescendProbe", DescendProbe::clear);
+        stopped("DescendProbe", PearlLanding::clear);
         stopped("MoveIntentShadow", () -> MoveIntentShadow.clear());
         stopped("ExecLog", ExecLog::reset);
         stopped("FlightPlanAdmission", FlightPlanAdmission::clear);
@@ -233,6 +253,8 @@ public final class RuntimeState {
         stopped("SpokeNight", SpokeNight::clearRuntime);
         stopped("DeathSound", DeathSound::clearRuntime);
         stopped("OnlineSkins", io.github.noncontextual.playerecho.world.OnlineSkins::clearRuntime);
+        started("AccountSkins", io.github.noncontextual.playerecho.world.AccountSkins::start);
+        stopped("AccountSkins", io.github.noncontextual.playerecho.world.AccountSkins::clearRuntime);
         stopped("CarpetFall", CarpetFall::clearRuntime);
         stopped("Mt", Mt::clearRuntime);
         stopped("WorkerChunks", io.github.noncontextual.playerecho.brain.mt.WorkerChunks::clearRuntime);
@@ -259,6 +281,7 @@ public final class RuntimeState {
         reloaded("ReachCache", ReachCache::clear);
 
         managedBy("TokenBanners", "Tokens"); // TOKBANNER1213
+        managedBy("BuiltinKits", "Kits");
         managedBy("AutoSkills", "NullStrike");
         managedBy("BossSummons", "NullStrike");
         managedBy("SummonStaging", "NullStrike");
@@ -300,6 +323,18 @@ public final class RuntimeState {
         managedBy("JoinNotice", "DevTools");
         managedBy("BotJoinLines", "DevTools");
         managedBy("Attention", "AttentionProbe");
+        managedBy("ArmyHostility", "LeaderArmy");
+        managedBy("BotSpawning", "NullArmy");
+        managedBy("LeaderCalls", "NullArmy");
+        managedBy("LeaderTokens", "NullArmy");
+        managedBy("PearlLanding", "DescendProbe");
+        managedBy("VoidLanding", "DescendProbe");
+        managedBy("Mouse", "BotInput");
+        managedBy("Sight", "BotInput");
+        managedBy("KitPacks", "Kits");
+        managedBy("ClimbQueue", "Navigator");
+        managedBy("BlockPreferencePage", "StrikePanel");
+        managedBy("StrikeDrafts", "StrikePanel");
     }
 
     static void install() {

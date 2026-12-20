@@ -3,8 +3,11 @@ package io.github.noncontextual.playerecho.ui;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderNotify;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.Dismissal;
 import io.github.noncontextual.playerecho.army.Tokens;
 import io.github.noncontextual.playerecho.boss.BossSummons;
+import io.github.noncontextual.playerecho.boss.SummonRequests;
+import io.github.noncontextual.playerecho.boss.SummonOutlook;
 import io.github.noncontextual.playerecho.boss.FactionTemplateLoader;
 import io.github.noncontextual.playerecho.boss.JamatoBoss;
 import io.github.noncontextual.playerecho.brain.data.Difficulty;
@@ -65,10 +68,9 @@ public final class SummonActions extends PanelMenu {
 
     /** 这一格做不了的原因；null = 能做 */
     private Component problem(int slot) {
-        if (slot == SIDE) return target.raw().solo() ? PanelLore.tr("summon.solo_enemy") : null;
-        if (slot == ROLEPLAY) return target.raw().solo() ? PanelLore.tr("summon.solo_enemy") : text(Tokens.devProblem(viewer));
-        if (slot == SUMMON) return text(join ? BossSummons.joinProblem(viewer, target.raw())
-                : target.custom() ? BossSummons.customProblem(viewer, target.raw()) : role().summonProblem());
+        if (slot == ROLEPLAY) return text(Tokens.devProblem(viewer));
+        if (slot == SUMMON) return text(join ? SummonRequests.joinProblem(viewer, target.raw())
+                : target.custom() ? SummonRequests.customProblem(viewer, target.raw()) : role().summonProblem());
         if (join) return PanelLore.tr("summon.join_locked");
         if (target.custom()) return slot != REMOVE ? PanelLore.tr("summon.preset_only")
                 : BossSummons.isActive(target.raw().id()) ? null : PanelLore.tr("summon.absent");
@@ -86,7 +88,7 @@ public final class SummonActions extends PanelMenu {
 
     @Override protected void draw() {
         for (int i = 0; i < ROWS * 9; i++) inv.setItem(i, StrikePanel.filler());
-        var look = BossSummons.outlook(target.raw(), viewer, join);
+        var look = SummonOutlook.outlook(target.raw(), viewer, join);
         shown = look.added();
         Component added = PanelLore.tr("summon.people", shown);
         var head = PanelCell.of(FactionTemplateCards.icon(viewer, look.template())).display().hideTooltipParts()
@@ -118,12 +120,12 @@ public final class SummonActions extends PanelMenu {
         inv.setItem(SIDE, side.build());
         var rpNo = problem(ROLEPLAY);
         var rp = PanelCell.of(rpNo == null ? Items.GOLDEN_HELMET : Items.GRAY_STAINED_GLASS_PANE)
-                .name(Component.literal("扮演该阵营首领"), rpNo == null ? ChatFormatting.GOLD : ChatFormatting.GRAY)
-                .about(Component.literal("一键领取首领信物与装备，并将编队并入个人军"));
+                .name(Component.literal("亲自担任首领"), rpNo == null ? ChatFormatting.GOLD : ChatFormatting.GRAY)
+                .about(Component.literal("领取首领的信物和装备，由你指挥这支军队"));
         String lkit = target.raw().leaderKit();
-        if (lkit != null) rp.kv(Component.literal("首领装备"), Component.literal(lkit), PanelCell.Tone.VALUE);
+        if (lkit != null) rp.kv(Component.literal("首领装备"), Component.literal(BotFields.kitName(viewer.level().getServer(), viewer.getUUID(), lkit)), PanelCell.Tone.VALUE);
         if (rpNo != null) rp.unavailable(rpNo);
-        else rp.left(Component.literal("以此阵营身份上场"));
+        else rp.left(Component.literal("担任首领"));
         inv.setItem(ROLEPLAY, rp.build());
     }
 
@@ -184,7 +186,7 @@ public final class SummonActions extends PanelMenu {
                 return false;
             }
             case SUMMON, TAKEOVER -> {
-                if (BossSummons.outlook(target.raw(), viewer, join).added() != shown) {
+                if (SummonOutlook.outlook(target.raw(), viewer, join).added() != shown) {
                     LeaderNotify.actionBar(viewer, PanelLore.tr("summon.updated"));
                     return false;
                 }
@@ -196,7 +198,7 @@ public final class SummonActions extends PanelMenu {
                 reopen(receipt);
             }, stay);
             case REMNANTS -> confirm(viewer, PanelLore.tr("summon.remnants"), summary(role().remnants()), () -> problem(REMNANTS), () -> {
-                int n = NullArmy.disband(viewer.level().getServer(), role().army(), true);
+                int n = Dismissal.disband(viewer.level().getServer(), role().army(), true);
                 WorldState.markDirty();
                 done(n);
             }, stay);
@@ -231,8 +233,8 @@ public final class SummonActions extends PanelMenu {
         // 并入同敌军一样按 id 重读自建阵营：开着这页时它可能被删或改过
         var current = !target.custom() ? target.raw() : io.github.noncontextual.playerecho.boss.CustomFactions.list(viewer.getUUID()).stream()
                 .filter(row -> row.id().equals(target.raw().id())).findFirst().orElse(null);
-        BossSummons.Receipt r = join ? current == null ? new BossSummons.Receipt(0, 0, 0, "阵营已删除") : BossSummons.join(viewer, current, said::add)
-                : target.custom() ? BossSummons.summonCustom(viewer, target.raw().id(), said::add)
+        SummonRequests.Receipt r = join ? current == null ? new SummonRequests.Receipt(0, 0, 0, "阵营已删除") : SummonRequests.join(viewer, current, said::add)
+                : target.custom() ? SummonRequests.summonCustom(viewer, target.raw().id(), said::add)
                 : BossSummons.preset(target.kind().id(), viewer.createCommandSourceStack(), viewer.position(), null, fresh, said::add);
         if (r.problem() != null && !said.contains(r.problem())) said.add(r.problem());
         var lines = new ArrayList<Component>();
@@ -255,8 +257,7 @@ public final class SummonActions extends PanelMenu {
         var lines = new ArrayList<Component>();
         String ref = current.leaderKit();
         if (ref != null && !ref.isBlank()) {
-            String key = ref.startsWith(io.github.noncontextual.playerecho.army.PresetCatalog.PRESET)
-                    ? ref.substring(io.github.noncontextual.playerecho.army.PresetCatalog.PRESET.length()) : ref;
+            String key = io.github.noncontextual.playerecho.kits.KitPacks.kitId(ref);
             var kit = io.github.noncontextual.playerecho.kits.Kits.spawnKit(viewer.level().getServer(), key, viewer.getUUID());
             if (kit != null) {
                 String kitErr = io.github.noncontextual.playerecho.army.ArmyKits.claim(viewer, kit);
@@ -268,7 +269,7 @@ public final class SummonActions extends PanelMenu {
             if (Tokens.claimDev(viewer)) lines.add(Component.literal("已领取 " + Tokens.devName(viewer.getScoreboardName())));
         }
         var said = new ArrayList<String>();
-        BossSummons.Receipt r = BossSummons.join(viewer, current, said::add);
+        SummonRequests.Receipt r = SummonRequests.join(viewer, current, said::add);
         if (r.problem() == null && r.squads() > 0) {
             var army = LeaderArmy.byId(personal);
             if (army != null) army.represent(current.permissions(current.squads().getFirst()));
@@ -341,48 +342,45 @@ public final class SummonActions extends PanelMenu {
     }
 
     /** 预设一个角色此刻的状态：目录卡片与操作页同一份 */
-    record Role(JamatoBoss.Summonable kind, boolean active, boolean solo, boolean otherLeader, LeaderArmy army, int remnants, boolean held, java.util.UUID owner) {
+    record Role(JamatoBoss.Summonable kind, boolean active, boolean otherLeader, LeaderArmy army, int remnants, boolean held, java.util.UUID owner) {
         static Role of(ServerPlayer viewer, JamatoBoss.Summonable k) {
             boolean active = BossSummons.isActive(k.id());
             var spec = BossSummons.spec(k.id());
-            boolean solo = spec.solo();
-            LeaderArmy army = solo ? null : LeaderArmy.of(spec.army());
+            LeaderArmy army = LeaderArmy.of(spec.army());
             boolean otherLeader = !active && army != null && BossSummons.leads(army);
-            int remnants = solo || otherLeader ? 0 : NullArmy.strength(army);
+            int remnants = otherLeader ? 0 : NullArmy.strength(army);
             boolean held = army != null && Tokens.carriedBy(viewer.level().getServer(), army) != null;
-            return new Role(k, active, solo, otherLeader, army, remnants, held, viewer.getUUID());
+            return new Role(k, active, otherLeader, army, remnants, held, viewer.getUUID());
         }
 
         private String capProblem() {
-            var view = BossSummons.inspect(FactionTemplateLoader.builtin(kind.id()), army, owner, null);
-            return view.available() == 0 && remnants + (solo ? 0 : 1) < view.template().size() ? "Bot 数量已达上限" : null;
+            var view = SummonOutlook.inspect(FactionTemplateLoader.builtin(kind.id()), army, owner, null);
+            return view.available() == 0 && remnants + 1 < view.template().size() ? "Bot 数量已达上限" : null;
         }
 
         String summonProblem() {
             if (SummonPanel.presetsProblem() != null) return SummonPanel.presetsProblem();
             if (active) return "已在场";
-            if (otherLeader) return "同阵营已有首领在场";
-            if (held) return "该阵营的信物由玩家持有";
-            if (remnants > 0) return "残部在场（" + remnants + " 名），可接管并补齐或撤下后完整召唤";
+            if (otherLeader) return "这支军队已有首领在场";
+            if (held) return "这支军队的信物在玩家手里";
+            if (remnants > 0) return "还有 " + remnants + " 名残部在场。请先选择保留残部或移除残部";
             return capProblem();
         }
 
         String takeoverProblem() {
             if (SummonPanel.presetsProblem() != null) return SummonPanel.presetsProblem();
-            if (solo) return "独立角色没有残部";
             if (active) return "已在场";
-            if (otherLeader) return "同阵营已有首领在场";
-            if (held) return "该阵营的信物由玩家持有";
+            if (otherLeader) return "这支军队已有首领在场";
+            if (held) return "这支军队的信物在玩家手里";
             if (remnants == 0) return "没有残部在场";
             return capProblem();
         }
 
         String remnantsProblem() {
-            if (solo) return "独立角色没有残部";
-            if (active) return "首领在场：残部随首领，用「撤下该角色」";
-            if (otherLeader) return "同阵营已有首领在场";
+            if (active) return "首领还在场，请使用「移除这个首领或整支军队」";
+            if (otherLeader) return "这支军队已有首领在场";
             if (remnants == 0) return "没有残部在场";
-            return held ? "该阵营的信物在玩家手里，残部归他统领" : null;
+            return held ? "这支军队的信物在玩家手里，残部由那名玩家指挥" : null;
         }
 
         String removeProblem() {

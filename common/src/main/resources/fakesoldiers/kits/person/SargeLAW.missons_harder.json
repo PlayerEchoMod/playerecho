@@ -1,0 +1,15 @@
+{
+ "format": 1,
+ "name": "SargeLAW（Missons Harder）",
+ "era": "Missons Harder",
+ "items": {
+  "0": {"id":"minecraft:writable_book","count":1,"components":{"minecraft:custom_name":"B-1"}},
+  "1": {"id":"minecraft:writable_book","count":1,"components":{"minecraft:custom_name":"B-2"}},
+  "2": {"id":"minecraft:writable_book","count":1,"components":{"minecraft:custom_name":"B-3"}},
+  "3": {"id":"minecraft:writable_book","count":1,"components":{"minecraft:custom_name":"B-4"}},
+  "4": {"id":"minecraft:writable_book","count":1,"components":{"minecraft:custom_name":"B-5"}},
+  "8": {"id":"minecraft:mace","count":1,"components":{"minecraft:damage":380,"minecraft:enchantments":{"minecraft:wind_burst":1,"minecraft:mending":1,"minecraft:unbreaking":3,"minecraft:breach":4,"minecraft:fire_aspect":2}}},
+  "9": {"id":"minecraft:cobblestone","count":64}
+ },
+ "ender": {}
+}

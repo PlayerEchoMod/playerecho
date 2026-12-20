@@ -1,9 +1,10 @@
 package io.github.noncontextual.playerecho.move;
+import io.github.noncontextual.playerecho.brain.mech.DescendProbe;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.InputTick;
 import io.github.noncontextual.playerecho.brain.core.Dbg;
-import io.github.noncontextual.playerecho.input.InputHazard;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.input.LedgeGuard;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -15,7 +16,6 @@ import io.github.noncontextual.playerecho.brain.control.route.coarse.CoarseLeg;
 import io.github.noncontextual.playerecho.brain.control.route.coarse.CoarseRoute;
 import io.github.noncontextual.playerecho.brain.control.nav.Cell;
 import io.github.noncontextual.playerecho.brain.control.nav.ClimbGeometry;
-import io.github.noncontextual.playerecho.brain.control.route.ClimbSlotTable;
 import io.github.noncontextual.playerecho.brain.control.nav.CombatNav;
 import io.github.noncontextual.playerecho.brain.control.nav.NavProf;
 import io.github.noncontextual.playerecho.brain.control.nav.Gait;
@@ -27,11 +27,9 @@ import io.github.noncontextual.playerecho.brain.data.NavParams;
 import io.github.noncontextual.playerecho.brain.control.nav.Path;
 import io.github.noncontextual.playerecho.brain.control.nav.PathFollow;
 import io.github.noncontextual.playerecho.brain.control.nav.PathSearch;
-import io.github.noncontextual.playerecho.brain.control.nav.RelayTiers;
 import io.github.noncontextual.playerecho.brain.control.nav.Retarget;
 import io.github.noncontextual.playerecho.brain.control.nav.Swim;
 import io.github.noncontextual.playerecho.brain.control.nav.SwimSurface;
-import io.github.noncontextual.playerecho.brain.control.nav.WaterExit;
 import io.github.noncontextual.playerecho.brain.control.nav.WalkRejoin;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
 import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
@@ -44,10 +42,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
 /**
  * 每兵一份的走路调度（docs/NAVIGATION.md §3、§5、§6）：直线能走就照旧 walkTo；否则分 tick 跑 A*（第一阶段只走路，
@@ -92,14 +87,14 @@ public final class Navigator {
         }
     }
 
-    private final Host host;
+    final Host host;
 
     /** 当前注册表的调参（reload 后跟着换，AG1128 R6） */
-    private static NavParams P() {
+    static NavParams P() {
         return NullTuning.get().nav;
     }
     /** 当前注册表的调参（reload 后跟着换，AG1128 R6） */
-    private static NullTuning TUNE() {
+    static NullTuning TUNE() {
         return NullTuning.get();
     }
     /** [nav] state 调试行：状态没变的只每 200 tick 打一行（TODO 4zal） */
@@ -120,28 +115,30 @@ public final class Navigator {
     /** 测试钩子（gametest mixin @Shadow 按名绑定）：共享路下次可借的 tick */
     int sharedRetryAt() { return shared.retryAt(); }
 
-    private final int phase;
+    final int phase;
     /** 错相用的原始相位（directEvery 以外的周期：接足迹） */
     private final int rawPhase;
     /** 诊断：起过几次 A* 规划（续搜、第二阶段、侧路不另算）、接上足迹几次 */
     public int searches, trailJoins;
     /** 规划状态（PLAN，arch_split_0806 §2.4 第 3 步）：改路径只经 plan.adopt / plan.invalidate */
     public final PlanState plan = new PlanState();
+    final StepFailures fails = new StepFailures(plan, () -> atomFails);
+    public final ClimbQueue climb;
     public final OffPathDiag offPath = new OffPathDiag();
     /** = plan.follow（同一对象，读路径用；gametest @Shadow 与反射按名绑定 follow） */
-    private final PathFollow follow = plan.follow;
+    final PathFollow follow = plan.follow;
     private final RoadWork roadWork;
     private final WaterExitTakeover waterExit;
     /** R2 首领足迹（TrailFollow）：换路经 plan.adopt；释放垫柱认领、"想下去"作废、接上计数回到本类 */
     /** O11 M0 影子开关（MoveIntentShadow.ON 的本地别名） */
-    private static final boolean MI_ON = io.github.noncontextual.playerecho.brain.control.route.MoveIntentShadow.ON;
+    static final boolean MI_ON = io.github.noncontextual.playerecho.brain.control.route.MoveIntentShadow.ON;
     /** O11 M0 地面决策（GroundIntent）：比价 / 直走卡住 / 没路的「选、守、记失败、报到不了」都归它；每兵一个，第一次 moveTo 时建 */
     final GroundIntent m0 = new GroundIntent();
 
     private final TrailFollow trails = new TrailFollow(plan, new TrailFollow.Host() {
         @Override
         public void releaseClaim(ServerPlayer p) {
-            Navigator.this.releaseClaim(p);
+            fails.releaseClaim(p);
         }
 
         @Override
@@ -172,7 +169,7 @@ public final class Navigator {
 
             @Override
             public void releaseClaim(ServerPlayer p) {
-                Navigator.this.releaseClaim(p);
+                fails.releaseClaim(p);
             }
 
             @Override
@@ -183,21 +180,21 @@ public final class Navigator {
     }
     private double directBest = Double.POSITIVE_INFINITY;
     /** 最近一次在做改地形动作（挖 / 搭 / 垫）的 tick：宿主的"目标够不着"计时把它当作进展 */
-    private int editTick = Integer.MIN_VALUE / 2;
+    int editTick = Integer.MIN_VALUE / 2;
     /** 最近一次挖（路径上的挖步骤、卡住挖出）的 tick */
-    private int mineTick = Integer.MIN_VALUE / 2;
+    int mineTick = Integer.MIN_VALUE / 2;
     /** 直走段卡住判据（R4-2）：身体水平位移，目标半径内不计数 */
     private final io.github.noncontextual.playerecho.brain.control.nav.DirectStuck directStuck = new io.github.noncontextual.playerecho.brain.control.nav.DirectStuck();
     /** 路径做完后还没到站位、直线走不近（被扫掠带偏、直线被危险格拦住）：几 tick 没进展就按精确站位重找（AC-IDLE-16） */
     private int doneStall;
     private double doneBest = Double.POSITIVE_INFINITY;
     private boolean forceStrict;
-    /** "想下去"（docs/DESCEND.md §3）最近一次置位的 tick 与当时的目的地 */
-    private Vec3 descendGoal;
+    /** 想不想往下走、往下跳的信号 */
+    public final DescendWish descendWish = new DescendWish(this);
     int descendAt = Integer.MIN_VALUE;
     Vec3 lastDest;
     /** 跳下规则（docs/NAVIGATION.md §3.4）：宿主每 tick 给的紧急信号（a 低血逃跑且敌人在 6 格内、b 站在边上 20 tick 内挨过近战且对方还在触及内）、身上有没有能用的下高处做法 */
-    private boolean emergencySignal, descendTool = true;
+    boolean emergencySignal, descendTool = true;
     private static final io.github.noncontextual.playerecho.brain.data.PerRegistry<com.google.gson.JsonObject> JUMP =
             new io.github.noncontextual.playerecho.brain.data.PerRegistry<>(r -> r.skill("descend").json.getAsJsonObject("jump"));
     private static final io.github.noncontextual.playerecho.brain.data.PerRegistry<io.github.noncontextual.playerecho.brain.core.FallModel.JumpRule> RULE_NOW =
@@ -207,7 +204,7 @@ public final class Navigator {
                         j.get("damageFrac").getAsDouble(), j.get("emergencyHpAfter").getAsDouble(), j.get("emergencyHpAfterTotem").getAsDouble());
             });
 
-    private static io.github.noncontextual.playerecho.brain.core.FallModel.JumpRule rule() {
+    static io.github.noncontextual.playerecho.brain.core.FallModel.JumpRule rule() {
         return RULE_NOW.get();
     }
 
@@ -215,15 +212,15 @@ public final class Navigator {
         return JUMP.get().get("stuckTicks").getAsInt();
     }
     /** 每兵的改地形风格（habits.build，docs/research/baritone_notes.md §2）：放 / 爬 / 挖的罚分倍率、离边多远开始潜行、跳下规则的伤害上限 */
-    private Moves.Style style = Moves.Style.NONE;
+    Moves.Style style = Moves.Style.NONE;
     private double sneakFrom = 0.8;
-    private io.github.noncontextual.playerecho.brain.core.FallModel.JumpRule rule = rule();
+    io.github.noncontextual.playerecho.brain.core.FallModel.JumpRule rule = rule();
 
     /** 步态 / 追击输入（GAIT 块，arch_split_0806 §2.4 第 2 步） */
     private final GaitControl gaitCtl = new GaitControl();
     private boolean carrot;
     /** 本次 moveTo 是跟随首领（4o①：够不着首领时也可以垫 / 搭 / 挖）；editOk = 本 tick 允许第二阶段与带改地形的路径 */
-    private boolean leaderTrip, editOk;
+    boolean leaderTrip, editOk;
     private int terrainMask = -1;
     /** 跳坑起跳前朝向与起跳方向的最大偏差（度，babel_fixes_1105.md §1） */
     static final double LEAP_ALIGN = 15;
@@ -280,12 +277,7 @@ public final class Navigator {
     public Navigator(int phase, Host host) {
         this.host = host;
         roadWork = new RoadWork(host);
-        waterExit = new WaterExitTakeover(plan, host, swim, new WaterExitTakeover.Actions() {
-            @Override
-            public io.github.noncontextual.playerecho.brain.core.PlaceAtom placeAtom(BlockPos at, ServerPlayer p) {
-                return Navigator.this.placeAtom(at, p);
-            }
-
+        waterExit = new WaterExitTakeover(plan, host, swim, fails, new WaterExitTakeover.Actions() {
             @Override
             public io.github.noncontextual.playerecho.brain.core.AtomFailMemory digFailures() {
                 return atomFails;
@@ -302,11 +294,11 @@ public final class Navigator {
             }
         });
         shared = createShared();
+        climb = new ClimbQueue(plan, host, () -> atomFails, this::walkTry);
         queue = createQueue();
         side = new SideRoute(plan, queue, host, () -> atomFails);
         steps = createSteps();
-        webCutter = new WebCutter(now -> editTick = mineTick = now, host, () -> atomFails);
-        unsticker = createUnsticker();
+        clutter = new WebAndClutter(this);
         plan.ground = m0;
         this.phase = Math.floorMod(phase, P().directEvery());
         this.rawPhase = phase;
@@ -362,19 +354,14 @@ public final class Navigator {
         trails.offer(t);
     }
 
-    /**
-     * 卡住兜底（D，作者 11-08，NAVIGATION §6）：在往目的地走（追打目标或按命令赶路）却找不到路 / 没有进展满每兵的延迟（habits build.stuckDigTicks，
-     * 3–5 秒）就朝目的地挖开一步（Unstick.digToward）。锤兵交战中也做（第二阶段不改地形的那条规矩只管规划），「地形破坏」关着不做
-     */
-    private final io.github.noncontextual.playerecho.brain.control.nav.StuckWatch stuckWatch = new io.github.noncontextual.playerecho.brain.control.nav.StuckWatch(80);
     /** 宿主这一次 moveTo 允许卡住兜底（BotUnit.move：不在门边站位里、没被托管装备）；只管这一次 */
-    private boolean stuckDigOk;
+    boolean stuckDigOk;
     /** 挖开一步走进去以后，给寻路这么多 tick 从新开的口找路，还没走开就接着挖 */
     public static final int STUCK_DIG_CHAIN = 20;
     /** 兜底上一步结束时的 editTick（W5-4）：卡住判据的「在改地形」不算这一步自己挖的 */
-    private int stuckEdit = Integer.MIN_VALUE;
+    int stuckEdit = Integer.MIN_VALUE;
     /** 上一次规划追空中目标时投到兵那一层的终点（W5 P1-4）；没投影为 null */
-    private PathSearch.Goal airAsked;
+    PathSearch.Goal airAsked;
 
     /** 卡住兜底量进展、朝哪挖（W5 P1-4）：导航在追的点 = 空中目标的投影点，否则目的地 */
     public static Vec3 stuckAim(Vec3 dest, PathSearch.Goal airAsked) {
@@ -382,16 +369,12 @@ public final class Navigator {
     }
 
     public Navigator stuckDigTicks(int ticks) {
-        stuckWatch.delay(ticks);
+        stuckDigging.stuckWatch.delay(ticks);
         return this;
     }
 
     public int stuckDigTicks() {
-        return stuckWatch.delay();
-    }
-
-    public void stuckDig(boolean ok) {
-        stuckDigOk = ok;
+        return stuckDigging.stuckWatch.delay();
     }
 
     /** 宿主跟随首领时每次 moveTo 前：这一次允许改地形（4o①，作者 10-27「难以抵达首领时搭路」）；只管这一次 moveTo */
@@ -600,7 +583,7 @@ public final class Navigator {
     }
 
     /** PlanState.hasEdits（gametest ReplanConstructionMixin @Shadow 按名绑定本方法） */
-    private static boolean hasEdits(Path path) {
+    static boolean hasEdits(Path path) {
         return PlanState.hasEdits(path);
     }
 
@@ -635,7 +618,7 @@ public final class Navigator {
 
     public PathSearch.Goal asked() { return plan.asked; }
 
-    public PathSearch.Goal reuseGoal() { return reuseGoal; }
+    public PathSearch.Goal reuseGoal() { return rejoin.editGoal(); }
 
     public PlanState.Source adoptedSource() { return plan.adoptedSource; }
 
@@ -860,7 +843,7 @@ public final class Navigator {
         BotInput in = BotInput.of(p);
         in.navHandAt = p.level().getServer().getTickCount();
         in.navExitWork = waterExit.handWork();
-        in.navDigging = unsticker.digging();
+        in.navDigging = clutter.unsticker.digging();
         in.navEdits = !plan.direct && BotInput.editsAfter(follow.path(), follow.index());
     }
 
@@ -900,7 +883,7 @@ public final class Navigator {
             return;
         }
         try {
-            climbWaiting = false;
+            climb.begin(budgetOwner);
             // 爬回去（docs/design/climb_back.md）：跟随首领往高处去的一段由 ColumnClimb 整体管（先找走得上去的路，没有就选一根列垫上去 / 做不到就在台下等），
             // 不进 N4 名额与第二阶段的回退链
             // 只管知道首领在哪的跟随（首领格或足迹）：进门 / 搭环 / 等龙这类只给目的地的行程没有台面可言，照旧走 N4 与回退链（复核 F5）
@@ -908,17 +891,18 @@ public final class Navigator {
                     && host.terrainAllowed(p) && !host.inFlight(p);
             ColumnClimb.Directive cd = column.drive(p, dest, colScope, host.placeAllowed(p), trails.peek(), leaderCell, P().maxFall(),
                     colScope && plan.waitingOnMoveHold(m0, now) && m0.holding(dest, now),
-                    () -> new McBlockGrid(p, pos -> host.protectsBlock(p.level(), pos), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p)), now);
+                    () -> new McBlockGrid(p, pos -> host.protectsBlock(p.level(), pos), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p)), now);
             columnMode = cd.mode();
             if (columnMode != ColumnClimb.Mode.OFF) columnAt = now;
             Vec3 use = dest;
             if (columnMode == ColumnClimb.Mode.OFF) {
-                use = NAV_CLIMB_SLOTS ? climbGate(p, dest, target, edits, now) : dest;
+                use = ClimbQueue.ON ? climb.gate(p, dest, target == null && leaderTrip && edits, leaderCell, now) : dest;
+                if (climb.waitingOnRing()) leaderTrip = exactTrip = false;
                 // 跟随 / 等候 / 阵位的目的地不落在水里（goal invariant）：投到最近的干地；列脚由 ColumnClimb 自己验过是干地
                 if (target == null) use = waterExit.dryGoal(p, use, now);
             }
             if (columnMode != ColumnClimb.Mode.OFF) {
-                leaveClimb(p.getUUID());
+                climb.leave(p.getUUID());
                 // 首领旁边那格（命令层的精确站位）要等站上台面那一层再按它走：爬的这一段按台面找路 / 去列脚 / 垫柱
                 exactTrip = false;
                 if (columnMode == ColumnClimb.Mode.PROBE && column.reprobing()) plan.noDirectUntil = now + 20;
@@ -933,7 +917,7 @@ public final class Navigator {
                 // 做不到 / 排队等列：站着等，朝首领看。命令层按「在排队」不收工、不换去闲逛（站在台下等得看得出来）；做不到时宿主给首领发一次提示，会飞的试飞
                 if (plan.search != null || follow.path() != null) plan.invalidate(PlanState.Reason.DISENGAGE);
                 BotInput.proposeFace(p, "nav", dest.add(0, 1.0, 0));
-            } else tick(p, st, use, sprint, target, edits && !climbWaiting, now);
+            } else tick(p, st, use, sprint, target, edits && !climb.waiting(), now);
             if (trace.enabled()) {
                 traceMoveAt = now;
                 traceTarget = target != null;
@@ -969,7 +953,7 @@ public final class Navigator {
         carrot = false;
         boolean mayEdit = target != null || leaderTrip;
         boolean exactNow = leaderTrip && exactTrip;
-        LeaderTrail trail = trails.take(target == null && !exactNow && !climbWaiting && columnMode != ColumnClimb.Mode.GO && !(columnMode == ColumnClimb.Mode.PROBE && column.reprobing()));
+        LeaderTrail trail = trails.take(target == null && !exactNow && !climb.waiting() && columnMode != ColumnClimb.Mode.GO && !(columnMode == ColumnClimb.Mode.PROBE && column.reprobing()));
         queue.climbTrip(exactNow);
         leaderTrip = false;
         exactTrip = false;
@@ -978,7 +962,7 @@ public final class Navigator {
         if (terrainMask != -1 && terrainMask != permissions) plan.invalidate(PlanState.Reason.TERRAIN_PERMISSIONS, now);
         terrainMask = permissions;
         // W5 r5 只走路：粗层在算 / 被限额挡下 / 未评估时这名兵不改地形、不卡住兜底挖（同一个条件，两处用）
-        boolean walkOnly = columnMode == ColumnClimb.Mode.PROBE || CoarseLeg.ON && coarse.walkOnly();
+        boolean walkOnly = columnMode == ColumnClimb.Mode.PROBE || CoarseLeg.ON && coarseTrunk.coarse.walkOnly();
         // W5 P0-3：editAllowed = 权限 / 场合允许改地形；walkOnly 只挡改地形的搜索（editOk），已采用的改地形路照走
         boolean editAllowed = NavGeometry.editAllowed(edits, permissions, mayEdit || runner.running(now));
         editOk = !walkOnly && editAllowed;
@@ -1006,41 +990,35 @@ public final class Navigator {
         trackPlaced(p, w, now);
         // 普通搜索也按这名兵此刻的伤害模型判每一步下落（平时规则，二审 #2）；D1：队友刚垫 / 搭的块不挖
         final Vec3 bridgeToward = dest;
-        McBlockGrid g = new McBlockGrid(p, AllyBlocks.guard(host, p, pos -> host.protectsBlock(w, pos), now, "nav:keepAlly:plan"), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p))
-                .jumpRule(fallModel(p), rule, p.getHealth(), false, totem(p))
+        McBlockGrid g = new McBlockGrid(p, AllyBlocks.guard(host, p, pos -> host.protectsBlock(w, pos), now, "nav:keepAlly:plan"), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p))
+                .jumpRule(DescendWish.fallModel(p), rule, p.getHealth(), false, DescendWish.totem(p))
                 .failedEdges(plan.fails, now).cutWebs(editOk)
                 .failedDigs(c -> atomFails != null && atomFails.blocked(io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.DIG, c, now))
-                .swim(swim.caps(p)).straightOverVoid(() -> !mateBuildingNear(p, bridgeToward, now)).laneSpread(LANE_BASE * crowd);
-        if (stuckDig(g, p, dest, (target != null || mayEdit) && !walkOnly, now)) return;
+                .swim(swim.caps(p)).straightOverVoid(() -> !mateBuildingNear(p, bridgeToward, now)).laneSpread(LANE_BASE * climb.crowd);
+        if (stuckDigging.stuckDig(g, p, dest, (target != null || mayEdit) && !walkOnly, now)) return;
         boolean roadAllowed=editOk && target==null && !exactNow && !bridging(now);
         if (road(p,dest,roadAllowed,false,now)) return;
         if (exactNow) BotInput.of(p).climbTrip = true;
         if (exactNow && leaderCell != null) {
             g.wall(leaderCell.getX(), leaderCell.getY(), leaderCell.getZ());
             // 只在自己那一列垫（奇数格，各兵不同列、两两不共边），目标格在旁边就从柱顶搭过去
-            int[] cols = climbK < 0 ? null : ClimbGeometry.climbPlan(g, leaderCell.getX(), leaderCell.getY(), leaderCell.getZ(), climbK, platformR, Mth.floor(p.getY() + 0.01));
+            int[] cols = climbK < 0 ? null : ClimbGeometry.climbPlan(g, leaderCell.getX(), leaderCell.getY(), leaderCell.getZ(), climbK, climb.platformR(), Mth.floor(p.getY() + 0.01));
             // 柱子列只在它的目标格就是这次的目的地时才钉死：命令层选格那一 tick 与这一 tick 首领的格 / 可用格不同时（LOD 隔几 tick 才更新命令层），
             // 钉着别的计划的柱子列会让目的地不可达（审计 D4），改按奇偶格垫
             if (cols != null && (cols[2] != Mth.floor(dest.x) || cols[3] != Mth.floor(dest.z))) cols = null;
             if (cols != null) g.onlyPillar(cols[0], cols[1]);
             else g.pillarParity(leaderCell.getX(), leaderCell.getZ());
         }
-        if (plan.pillarBanned(atomFails, p.level(), badPillar, now)) g.noPillar(badPillar.asLong());
+        if (plan.pillarBanned(atomFails, p.level(), fails.badPillar, now)) g.noPillar(fails.badPillar.asLong());
         // 垫柱点认领（AI 助手 11-01，AC-BRIDGE-14；TR1208 F2）：要垫柱、能改地形时别人认领的列加代价；自己认领了就只在那一列垫（认领后不换）
         boolean climbTrip = columnMode == ColumnClimb.Mode.OFF && !exactNow && editOk && host.placeAllowed(p) && PillarClaims.trip(follow.path(), dest.y - p.getY());
         UUID meId = p.getUUID();
         String claimWorld = WorldScope.id(p);
         if (!climbTrip) {
-            if (pillarClaim != Long.MIN_VALUE) {
-                PillarClaims.release(meId);
-                pillarClaim = Long.MIN_VALUE;
-            }
+            fails.releaseClaim(p);
         } else {
             if (now >= ignoreClaimsUntil) g.othersPillars(col -> PillarClaims.takenByOther(claimWorld, meId, col, now));
-            if (pillarClaim != Long.MIN_VALUE) {
-                PillarClaims.claim(claimWorld, meId, pillarClaim, now);
-                g.onlyPillar((int) (pillarClaim >> 32), (int) pillarClaim);
-            }
+            fails.holdClaim(g, p, now);
         }
         // BF1130（docs/design/climb_back.md §2）
         if (columnMode == ColumnClimb.Mode.GO && !column.ascending()) {
@@ -1086,9 +1064,9 @@ public final class Navigator {
         airAsked = airWant;
         PathSearch.Goal asked = airGoal ? airWant : base;
         // O11 M4 粗路线（W5-1 默认开，-Dplayerecho.coarseRoute=false 回退）：要不要只由 CoarseLeg.engage 定（W5-5a 追击同样接入）；路线到手先比价（W5-0b），跟路线时细搜索去沿线往前的路标
-        int[] coarseAt = CoarseLeg.ON ? coarse.steer(sx, sy, sz, asked.x(), asked.y(), asked.z(), !exactNow ? CoarseRoute.of(p.level()) : null, host.coarseGroup(p),
+        int[] coarseAt = CoarseLeg.ON ? coarseTrunk.coarse.steer(sx, sy, sz, asked.x(), asked.y(), asked.z(), !exactNow ? CoarseRoute.of(p.level()) : null, host.coarseGroup(p),
                 target != null, g, now) : null;
-        if (CoarseLeg.ON && coarse.fresh()) coarseAt = coarseVerdict(g, p, sx, sy, sz, mayEdit && edits, coarseAt, now);
+        if (CoarseLeg.ON && coarseTrunk.coarse.fresh()) coarseAt = coarseTrunk.coarseVerdict(g, p, sx, sy, sz, mayEdit && edits, coarseAt, now);
         if (MI_ON && coarseAt != null) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.COARSE_LEG, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.SWITCH, "steer");
         PathSearch.Goal want = coarseAt != null ? new PathSearch.Goal(coarseAt[0], coarseAt[1], coarseAt[2], 2) : asked;
         if (airGoal) io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:combat:airGoal");
@@ -1182,8 +1160,8 @@ public final class Navigator {
             if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.COMBAT_NAV, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.KEEP, "airHold");
         }
         // O11 对照（baritone_study_1120 §1.2，-Dplayerecho.unboxedSearch）：只走路的半截路剩不到 UNBOXED_AHEAD 步（≈ 150 tick 疾跑）时，从这段终点起搜下一段，搜完接在后面，不走到头再停下来搜
-        Path.Step aheadEnd = PathSearch.UNBOXED && plan.search == null && aheadSearch == null && follow.path() != null && !follow.path().complete()
-                && !hasEdits(follow.path()) && follow.remaining() > 3 && follow.remaining() <= UNBOXED_AHEAD && now - plan.lastSearch >= P().repathEvery()
+        Path.Step aheadEnd = PathSearch.UNBOXED && plan.search == null && coarseTrunk.aheadSearch == null && follow.path() != null && !follow.path().complete()
+                && !hasEdits(follow.path()) && follow.remaining() > 3 && follow.remaining() <= CoarseTrunk.UNBOXED_AHEAD && now - plan.lastSearch >= P().repathEvery()
                 ? follow.path().steps().get(follow.path().size() - 1) : null;
         boolean partialEnd = follow.path() != null && !follow.path().complete() && follow.remaining() <= 3 && now - plan.lastSearch >= P().repathEvery() || aheadEnd != null;
         // 垫高 / 搭路跳在半空时不换路：起点格按半空投影，新路径接不上正在做的这一步，换了会从柱顶走下去
@@ -1195,7 +1173,7 @@ public final class Navigator {
         // R2：追敌、跟随首领时目标挪了不按固定间隔重找，旧路（不改地形的）走完一半再换
         boolean lazy = follow.path() != null && CombatNav.lazyKeep(target != null, trail != null, hasEdits(follow.path()), follow.index(), follow.path().size());
         if (MI_ON && lazy && moved) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.COMBAT_NAV, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.KEEP, "lazyKeep");
-        if (digRecheck(g, p, sx, sy, sz, want, now)) {
+        if (stuckDigging.digRecheck(g, p, sx, sy, sz, want, now)) {
             plan.replan = true;
             if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.NAVIGATOR, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.SWITCH, "digRecheck");
         }
@@ -1213,14 +1191,14 @@ public final class Navigator {
         Retarget.Action act = plan.search == null || midEdit || trailWait ? Retarget.Action.NONE
                 : Retarget.decide(Retarget.on, target != null, moved, plan.search.goal(), plan.search == tickBuilt && plan.search.expanded() == 0, want, now - plan.lastSearch, sx, sy, sz, P().repathEvery(), P().goalMoved());
         // W5-7：在算搜索的起点过期（身体位移走路解释不了，或已不在它要接的路上）→ 按当前位置重起
-        if (plan.search != searchBorn) {
-            searchBorn = plan.search;
-            searchBornAt = now;
-            searchBornX = p.getX();
-            searchBornZ = p.getZ();
+        if (plan.search != coarseTrunk.searchBorn) {
+            coarseTrunk.searchBorn = plan.search;
+            coarseTrunk.searchBornAt = now;
+            coarseTrunk.searchBornX = p.getX();
+            coarseTrunk.searchBornZ = p.getZ();
         }
         if (act != Retarget.Action.RETARGET && plan.search != null && !midEdit && !trailWait && plan.search.status() == PathSearch.Status.RUNNING
-                && PathSearch.staleStart(Math.hypot(p.getX() - searchBornX, p.getZ() - searchBornZ), now - searchBornAt, plan.search == aheadSearch && follow.path() != aheadOf)) {
+                && PathSearch.staleStart(Math.hypot(p.getX() - coarseTrunk.searchBornX, p.getZ() - coarseTrunk.searchBornZ), now - coarseTrunk.searchBornAt, plan.search == coarseTrunk.aheadSearch && follow.path() != coarseTrunk.aheadOf)) {
             act = Retarget.Action.REPLACE;
             if (trace.enabled()) trace.event(p, now, "X staleStart " + plan.search.expanded());
         }
@@ -1244,17 +1222,19 @@ public final class Navigator {
                 : act == Retarget.Action.REPLACE || act == Retarget.Action.RETARGET);
 
         // N3（nav_backoff.md §3）：没有战斗目标时，被挤离了带改地形的完整路就接回去，不从头再搜
-        if (startNow && plan.search == null && target == null && !emergencySignal && NAV_REUSE && columnMode == ColumnClimb.Mode.OFF && reuse(g, p, sx, sy, sz, want, now)) {
+        if (startNow && plan.search == null && target == null && !emergencySignal && NAV_REUSE && columnMode == ColumnClimb.Mode.OFF
+                && rejoin.edit(g, p, sx, sy, sz, want, editOk && host.terrainAllowed(p), style, now)) {
             startNow = false;
             if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.WALK_REJOIN, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.SWITCH, "reuse");
         }
         // R1 a：没有战斗目标时，被挤离了走路路（完整或半截）就从脚下接回原路前面最近的一格
-        if (startNow && plan.search == null && target == null && !emergencySignal && WalkRejoin.ON && walkRejoin(g, p, sx, sy, sz, want, asked, now)) {
+        if (startNow && plan.search == null && target == null && !emergencySignal && WalkRejoin.ON && rejoin.walk(g, p, sx, sy, sz, want, asked, style, now)) {
             startNow = false;
+            walkRejoins++;
             if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.WALK_REJOIN, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.SWITCH, "rejoin");
         }
         // R1 b：同一处的搜索刚以半截路收场（20 tick 内、目标 4 格内、起点 8 格内）：不起整条搜索，照手上的半截路（没有就照直线）走
-        if (startNow && plan.search == null && r1 && WalkRejoin.throttled(capGoal, capX, capY, capZ, capAt, want, sx, sy, sz, now)) {
+        if (startNow && plan.search == null && r1 && rejoin.throttled(want, sx, sy, sz, now)) {
             startNow = false;
             walkThrottles++;
             io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:walkRejoin:throttle");
@@ -1268,7 +1248,7 @@ public final class Navigator {
             if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.COMBAT_NAV, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.KEEP, "airUnreach");
         }
         // C4（combat_nav.md §6）：追敌的完整路刚到手就被挤离路头 / 路头已过时：从兵脚下接回原路前面最近的一格，不整条重搜
-        if (startNow && plan.search == null && target != null && !emergencySignal && CombatNav.CHASE_REJOIN && chaseRejoin(g, p, sx, sy, sz, want, now)) {
+        if (startNow && plan.search == null && target != null && !emergencySignal && CombatNav.CHASE_REJOIN && rejoin.chase(g, p, sx, sy, sz, want, editOk, style, now)) {
             startNow = false;
             if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.COMBAT_NAV, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.SWITCH, "chaseRejoin");
         }
@@ -1285,7 +1265,7 @@ public final class Navigator {
         }
         if (startNow && borrowed(NAV_SHARED && shared.borrow(g, p, sx, sy, sz, asked, target, exactNow, now))) startNow = false;
         // w5r/l2：复用（reuse / walkRejoin / shared.borrow）先于粗路线主干路
-        if (startNow && plan.search == null && target == null && CoarseLeg.ON && CoarseLeg.TRUNK && coarseTrunk(g, p, sx, sy, sz, want, asked, now)) startNow = false;
+        if (startNow && plan.search == null && target == null && CoarseLeg.ON && CoarseLeg.TRUNK && coarseTrunk.coarseTrunk(g, p, sx, sy, sz, want, asked, now)) startNow = false;
 
         if (startNow) startSearch(g, p, sx, sy, sz, want, target, editOk, exactNow, act, aheadEnd, partialEnd, now);
         advanceSearch(g, p, sx, sy, sz, want, target, exactNow, edits, now);
@@ -1316,8 +1296,8 @@ public final class Navigator {
         boolean ahead = aheadEnd != null && unstarted == null && !plan.replan;
         plan.search = ahead ? new PathSearch(g, P(), aheadEnd.x(), aheadEnd.y(), aheadEnd.z(), want, false, style)
                 : new PathSearch(g, exactNow ? P().withMaxFall(1) : columnMode == ColumnClimb.Mode.PROBE ? P().detour() : P(), sx, sy, sz, want, editFirst, style);
-        aheadSearch = ahead ? plan.search : null;
-        aheadOf = ahead ? follow.path() : null;
+        coarseTrunk.aheadSearch = ahead ? plan.search : null;
+        coarseTrunk.aheadOf = ahead ? follow.path() : null;
         tickBuilt = plan.search;
         if (unstarted != null) {
             altered = plan.search;
@@ -1409,11 +1389,7 @@ public final class Navigator {
             // 垫高看门狗要求重找（40 tick 脚高没升，AC-STUCK-3）：这一格 PILLAR_BAN tick 内不再垫、换一条路，同一处记一次垫柱失败（end_campaign §2.1b）
             boolean pillarStuck = d.action == PathFollow.Action.PILLAR;
             Path stuckPath = follow.path();
-            if (d.why == 1) {
-                devPath = stuckPath;
-                devIdx = follow.index();
-                devAt = now;
-            }
+            if (d.why == 1) rejoin.lost(stuckPath, follow.index(), now);
             if (InputSession.debug) {
                 Path fp = follow.path();
                 Path.Step a = fp.get(follow.index()), b = fp.get(Math.min(fp.size() - 1, follow.index() + 1));
@@ -1437,29 +1413,26 @@ public final class Navigator {
                 }
             }
             // Q1 c（nav_batch3 §4）：持名额者在前 LANE_STEPS 步内被挤开（N3 接回；名额的进展计时不因此重置）
-            if (d.why == 1 && follow.index() <= LANE_STEPS && ClimbSlots.TABLE.holds(p.getUUID())) {
-                holderShoves++;
-                io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:holderShove");
-            }
+            if (d.why == 1) climb.shoved(p, follow.index());
             // 足迹上这一步走不通（不是被挤偏）：下次直接起 A*，不再接同一段足迹
             trails.watchdog(stuckPath, d.why, now);
             plan.invalidate(PlanState.Reason.WATCHDOG, now, d.why);
-            if (pillarStuck) pillarFailed(p, new BlockPos(d.ax, d.ay, d.az), false, now);
+            if (pillarStuck) fails.pillarFailed(p, new BlockPos(d.ax, d.ay, d.az), false, now);
             else {
                 // 搭路看门狗（放不下：有人 / 盔甲架站着、不可替换格）：放掉桥头认领，后面的兵不再等这个桥头（S3-1 B1）
                 if (d.why == 3 && d.action == PathFollow.Action.BRIDGE) {
                     BridgeQueue.release(p.getUUID());
                     // 看门狗就是放块原子的外部耐心：(PLACE, 格) 与失败格（placeCellFailed）两边都写
-                    placeAtom(new BlockPos(d.ax, d.ay, d.az), p).fail("stuck", now);
+                    fails.placing(new BlockPos(d.ax, d.ay, d.az), p).fail("stuck", now);
                     // 连续搭路时卡住的可能是后面一步的块：失败边记在要放 (ax, ay, az) 的那一步上
-                    int k = editStep(stuckPath, follow.index(), Moves.pack(d.ax, d.ay, d.az));
+                    int k = StepFailures.editStep(stuckPath, follow.index(), Moves.pack(d.ax, d.ay, d.az));
                     if (k > 0) {
                         failHere = stuckPath.get(k - 1);
                         failNext = stuckPath.get(k);
                     }
                 }
                 // 偏离（被推开）不是这一步走不通，不记失败边，只计数
-                stepFailed(p, d.why == 1 ? null : failHere, failNext, now);
+                fails.stepFailed(p, d.why == 1 ? null : failHere, failNext, now);
             }
             if (justEdited(p, dest, now)) BotInput.proposeFace(p, "nav", dest.add(0, 1.0, 0));
             else stride(g, p, dest, sprint, false, null, 0);
@@ -1514,8 +1487,8 @@ public final class Navigator {
         doneBest = Double.POSITIVE_INFINITY;
         BotInput in = BotInput.of(p);
         // 血量按当前算：路上挨了打、吸收没了、前一跳已经摔过，后面的落差就不再放行（PathFollow 卡住后会重找）
-        in.fallLimit = plan.pathFall > 0 ? Math.min(plan.pathFall, jumpLimit(p, plan.pathEmergency)) : 0;
-        boolean df0 = digFace(p, now);
+        in.fallLimit = plan.pathFall > 0 ? Math.min(plan.pathFall, descendWish.jumpLimit(p, plan.pathEmergency)) : 0;
+        boolean df0 = fails.digFace(p, now);
         if (io.github.noncontextual.playerecho.brain.core.DebugCat.INPUT.on) ModLog.LOG.info("[r3l5-df] {} t{} digFace={}", p.getName().getString(), now, df0);
         if (!df0) return;
         try {
@@ -1523,7 +1496,7 @@ public final class Navigator {
             steps.execute(g, p, st, w, d, sprint, now);
         } finally {
             pathStride = false;
-            // 下一 tick HEAD 按实际朝向复查危险时沿用这一 tick 放行的落差（B1b，BotInput.head）。只给声明了离开的那一步（ledge_guard §2）：
+            // 下一 tick HEAD 按实际朝向复查危险时沿用这一 tick 放行的落差（B1b，InputTick.head）。只给声明了离开的那一步（ledge_guard §2）：
             // 原来跳下搜索出的路整条每 tick 都带着 pathFall，路上一处下落让整段路的靠边保护都关掉
             in.approvedFall = in.lastApprovedFall = in.leg == LedgeGuard.Leg.LEAVE ? in.fallLimit : 0;
             in.fallLimit = 0;
@@ -1570,7 +1543,7 @@ public final class Navigator {
     private void descendAfter(ServerPlayer p, int sx, int sy, int sz, PathSearch.Goal want, Path route, int now) {
         double horizontal = Math.hypot(want.x() - sx, want.z() - sz);
         // O11 第 2 批由 M0 移动意图的候选比较取代，暂不合并（docs/design/movement_fit_o11.md §2.7 M0）
-        if (want.y() < sy - Math.max(P().maxFall(), jumpLimit(p, false)) && io.github.noncontextual.playerecho.brain.control.route.RouteParams.descendDetour(route.size(), horizontal)) wantDescend(p, now);
+        if (want.y() < sy - Math.max(P().maxFall(), descendWish.jumpLimit(p, false)) && io.github.noncontextual.playerecho.brain.control.route.RouteParams.descendDetour(route.size(), horizontal)) descendWish.wantDescend(p, now);
         else descendAt = Integer.MIN_VALUE;
     }
 
@@ -1590,57 +1563,57 @@ public final class Navigator {
         if (InputSession.debug && s.edits() && s.status() == PathSearch.Status.EXHAUSTED && s.expanded() <= 1)
             ModLog.LOG.info("[nav] {} phase2 start-only: pos={} onGround={} {}", p.getName().getString(), p.position(), p.onGround(), s.explainStart());
         if (InputSession.debug) ModLog.LOG.info("[nav] {} resolve now={} runTick={} path={} edits={}", p.getName().getString(), now, runner.lastTick(), follow.path() != null, follow.path() != null && hasEdits(follow.path()));
-        if (s == aheadSearch) {
+        if (s == coarseTrunk.aheadSearch) {
             // 提前规划的下一段：当前路没换过、下一段有进展就接在当前路后面；否则丢掉（走到头时照常再搜）
-            aheadSearch = null;
+            coarseTrunk.aheadSearch = null;
             Path cur = follow.path(), next = s.path();
-            if (cur != null && cur == aheadOf && s.progressed() && !hasEdits(next) && next.size() > 1) {
+            if (cur != null && cur == coarseTrunk.aheadOf && s.progressed() && !hasEdits(next) && next.size() > 1) {
                 java.util.List<Path.Step> steps = new java.util.ArrayList<>(cur.steps().subList(follow.index(), cur.size()));
                 steps.addAll(next.steps().subList(1, next.size()));
                 plan.adopt(new Path(steps, next.complete()), PlanState.Source.RESOLVE, s.goal(), null, now);
-                aheadSplices++;
+                coarseTrunk.aheadSplices++;
             }
-            aheadOf = null;
+            coarseTrunk.aheadOf = null;
             return;
         }
         Path result = s.path();
         boolean compared = false;
-        if (s == cmpSearch) {
+        if (s == stuckDigging.cmpSearch) {
             // 比价的第二阶段搜索跑完：完整且比走路的路便宜才用挖 / 搭的路，否则用走路的
-            boolean dig = m0.digVerdict(cmpWalk, s, result, now);
+            boolean dig = m0.digVerdict(stuckDigging.cmpWalk, s, result, now);
             if (io.github.noncontextual.playerecho.brain.control.route.RouteScorer.SHADOW)
-                ShadowHost.navCompare(p, "nav.digCompare", dig, cmpWalkPath, remainingWalk(cmpWalkPath, 0),
-                        result, remainingWalk(result, 0), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));
+                ShadowHost.navCompare(p, "nav.digCompare", dig, stuckDigging.cmpWalkPath, remainingWalk(stuckDigging.cmpWalkPath, 0),
+                        result, remainingWalk(result, 0), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));
             if (InputSession.debug) ModLog.LOG.info("[nav] {} dig compare: walk {} steps cost={} vs edit {} {} cost={} -> {}", p.getName().getString(),
-                    cmpWalkPath.size(), String.format(java.util.Locale.ROOT, "%.1f", cmpWalk.cost()), s.status(), result.size(),
+                    stuckDigging.cmpWalkPath.size(), String.format(java.util.Locale.ROOT, "%.1f", stuckDigging.cmpWalk.cost()), s.status(), result.size(),
                     String.format(java.util.Locale.ROOT, "%.1f", s.cost()), dig ? "dig" : "walk");
             if (!dig) {
-                s = cmpWalk;
-                result = cmpWalkPath;
+                s = stuckDigging.cmpWalk;
+                result = stuckDigging.cmpWalkPath;
             }
             compared = true;
         }
-        cmpSearch = cmpWalk = null;
-        cmpWalkPath = null;
-        if (s == upWalk) {
+        stuckDigging.cmpSearch = stuckDigging.cmpWalk = null;
+        stuckDigging.cmpWalkPath = null;
+        if (s == stuckDigging.upWalk) {
             // F1 反向比价跑完：M0 裁决（只走路的路完整且代价更低就走，否则用存着的改地形路；输家进失败记忆，同一处 TTL 内不再比）
-            boolean walk = m0.upVerdict(upEdit, upEditPath, s, result, now);
+            boolean walk = m0.upVerdict(stuckDigging.upEdit, stuckDigging.upEditPath, s, result, now);
             if (io.github.noncontextual.playerecho.brain.control.route.RouteScorer.SHADOW)
                 ShadowHost.navCompare(p, "nav.upCompare", !walk, result, remainingWalk(result, 0),
-                        upEditPath, remainingWalk(upEditPath, 0), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p));
+                        stuckDigging.upEditPath, remainingWalk(stuckDigging.upEditPath, 0), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p));
             if (InputSession.debug) ModLog.LOG.info("[nav] {} up compare: edit {} steps cost={} vs walk {} {} cost={} -> {}", p.getName().getString(),
-                    upEditPath.size(), String.format(java.util.Locale.ROOT, "%.1f", upEdit.cost()), s.status(), result.size(),
+                    stuckDigging.upEditPath.size(), String.format(java.util.Locale.ROOT, "%.1f", stuckDigging.upEdit.cost()), s.status(), result.size(),
                     String.format(java.util.Locale.ROOT, "%.1f", s.cost()), walk ? "walk" : "edit");
             if (walk) plan.climbEditFor = null;
             else {
-                s = upEdit;
-                result = upEditPath;
+                s = stuckDigging.upEdit;
+                result = stuckDigging.upEditPath;
             }
             compared = true;
         }
-        upWalk = upEdit = null;
-        upEditPath = null;
-        if (!compared && initialMixed && upCompare(g, p, s, result, sx, sy, sz, now)) return;
+        stuckDigging.upWalk = stuckDigging.upEdit = null;
+        stuckDigging.upEditPath = null;
+        if (!compared && initialMixed && stuckDigging.upCompare(g, p, s, result, sx, sy, sz, now)) return;
         // 爬回去的 PROBE（ColumnClimb）：只认完整的走路路（已有的楼梯 / 梯子 / 藤蔓）；没找到就交回 ColumnClimb 选列，不跑回退链、不比挖路
         if (columnMode == ColumnClimb.Mode.PROBE && target == null && !s.edits()) {
             // 找到的路比垫上去慢太多（远处的梯子 / 楼梯）按没找到算：照样交回选列
@@ -1654,11 +1627,11 @@ public final class Navigator {
         // R1 b（nav_batch3 §1）：没有战斗目标的搜索撞节点上限只到半截：记下这一处（目标、起点、tick），20 tick 内同一处不再起整条搜索
         if (target == null && s.status() == PathSearch.Status.PARTIAL) markCap(s, result, now);
         // 快速合并规划没到终点时仍找远路；缺方块不能把远处已有的梯子 / 楼梯当作不存在。
-        boolean holder = NAV_CLIMB_SLOTS && target == null && climbMode == ClimbMode.NONE && ClimbSlots.TABLE.holds(p.getUUID());
+        boolean holder = target == null && climb.holder(p);
         // AI 助手代定（red_ledger §7，AC-CLIMB-LANE-1）：持有者从等候圈出发、第一条往上搭的搜索撞节点上限，半截路已经朝柱子走近 ≥ CLIMB_PARTIAL_GAIN 格：
         // 不是「搭不上去」，照半截路走近了再找（不让名额、不跑放宽搜索、不计 N5 的失败）；没走近的半截路与没路照 N5
         boolean approach = holder && initialMixed && s.status() == PathSearch.Status.PARTIAL && !result.complete()
-                && Math.hypot(sx - s.goal().x(), sz - s.goal().z()) - Math.hypot(result.last().x() - s.goal().x(), result.last().z() - s.goal().z()) >= CLIMB_PARTIAL_GAIN;
+                && Math.hypot(sx - s.goal().x(), sz - s.goal().z()) - Math.hypot(result.last().x() - s.goal().x(), result.last().z() - s.goal().z()) >= ClimbQueue.CLIMB_PARTIAL_GAIN;
         if (approach) {
             io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:partialApproach");
             if (trace.enabled()) trace.event(p, now, "C partialApproach");
@@ -1666,11 +1639,11 @@ public final class Navigator {
         if(initialMixed&&!result.complete()&&!approach){
             // N5（nav_backoff.md §8）：持搭上去名额的兵往上搭的搜索没到终点（撞上限 / 没路）：让出名额、转等，不跑放宽搜索
             // 没人在等时第一次照旧（同一处偶尔一次没到不改行为，≤ climbSlots 的一组和改前一样，AC-CLIMB-SLOTS-2），连着第二次才让
-            if (holder) failedClimbChains++;
+            if (holder) climb.failedChains++;
             // AI 助手代定（red_ledger §8，AC-CLIMB-LANE-1）：持有者已在柱子 CLIMB_DEEP_NEAR 格内、往上搭的搜索是撞节点上限（不是没路）、这是头一次：
             // 不让名额，原地用 4 倍节点再找一次带改地形的路（六根柱子挤在一起时 4000 个节点常差一点：同一圈别的兵 18–3367 个找到）。只这一次，再不成照 N5 让
-            if (holder && failedClimbChains == 1 && s.status() == PathSearch.Status.PARTIAL && editOk && host.terrainAllowed(p)
-                    && Math.hypot(sx - s.goal().x(), sz - s.goal().z()) <= CLIMB_DEEP_NEAR) {
+            if (holder && climb.failedChains == 1 && s.status() == PathSearch.Status.PARTIAL && editOk && host.terrainAllowed(p)
+                    && Math.hypot(sx - s.goal().x(), sz - s.goal().z()) <= ClimbQueue.CLIMB_DEEP_NEAR) {
                 io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:holderDeep");
                 if (trace.enabled()) trace.event(p, now, "C holderDeep");
                 plan.searchWide = true; plan.searchFall = 0; plan.searchEmergency = false;
@@ -1678,13 +1651,13 @@ public final class Navigator {
                 started(p, "fallback:holderDeep", sx, sy, sz, now);
                 return;
             }
-            if (holder && (failedClimbChains >= 2 || ClimbSlots.TABLE.othersWaiting(p.getUUID(), now)) && ClimbSlots.TABLE.yieldSlot(p.getUUID(), now)) {
-                climbYields++;
+            if (holder && (climb.failedChains >= 2 || ClimbSlots.TABLE.othersWaiting(p.getUUID(), now)) && ClimbSlots.TABLE.yieldSlot(p.getUUID(), now)) {
+                climb.yields++;
                 io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:yieldChain");
                 if (trace.enabled()) trace.event(p, now, "C yieldChain " + s.status());
                 return;
             }
-            wideFallbacks++;
+            climb.wideFallbacks++;
             plan.searchWide=true;plan.searchFall=0;plan.searchEmergency=false;
             plan.search=new PathSearch(g,P().detour(),sx,sy,sz,s.goal(),false,style);
             started(p, "fallback:mixedWide", sx, sy, sz, now);
@@ -1701,12 +1674,7 @@ public final class Navigator {
             started(p, "fallback:shortPartialEdit", sx, sy, sz, now);
             return;
         }
-        Path.Step firstPillar = s.progressed() && !starved && s.edits() && pillarClaim == Long.MIN_VALUE ? PillarClaims.firstPillar(result) : null;
-        if (firstPillar != null && !PillarClaims.takenByOther(WorldScope.id(p), p.getUUID(), PillarClaims.column(firstPillar.x(), firstPillar.z()), now)) {
-            // 第一条带垫柱的路：认领它第一个垫柱步所在的列（TR1208 F2：不再要求目标高出 maxFall）
-            pillarClaim = PillarClaims.column(firstPillar.x(), firstPillar.z());
-            PillarClaims.claim(WorldScope.id(p), p.getUUID(), pillarClaim, now);
-        }
+        if (s.progressed() && !starved && s.edits()) fails.claimFirstPillar(p, result, now);
         if (plan.searchFall == 0 && !plan.searchWide && s.needsDetour()) {
             plan.searchWide = true;
             plan.search = new PathSearch(g, P().detour(), sx, sy, sz, s.goal(), false, style);
@@ -1723,12 +1691,12 @@ public final class Navigator {
         // 搜完了整片能到的地方、半截路停在水里（N21 repro：对岸上不去）：照走只会游到对岸墙下泡着，不接受（不下水，等 / 换别的做法，例如飞）
         // 穿过比搜索盒长的水下通道、停在盒外出口的那一段（swimming.md §3）不是「只通到水里」：走到那里接着搜
         boolean wetEnd = SwimControl.wetDeadEnd(result, s.status()) && !s.outside(result.last().x(), result.last().y(), result.last().z());
-        if (!compared && digCompare(g, p, s, result, sx, sy, sz, now)) return;
+        if (!compared && stuckDigging.digCompare(g, p, s, result, sx, sy, sz, now)) return;
         if (s.progressed() && !starved && !pitPartial && !edgePartial && !wetEnd) {
             // 第一阶段的路也可能带砍网（S3-1 D2）：带改地形步骤的路不共享
             if (NAV_SHARED && target == null && plan.searchFall == 0 && !s.edits() && !hasEdits(result) && !diverOnly(g, result)) shared.publish(p, s, result, now);
             swimPlanned(g, s, result);
-            boolean climb = s.edits() && result.complete() && s.goal().y() - sy > P().maxFall();
+            boolean upward = s.edits() && result.complete() && s.goal().y() - sy > P().maxFall();
             trig(result.complete() ? (s.edits() ? 17 : 18) : 19);
             if (trace.enabled()) trace.event(p, now, "A " + (result.complete() ? (s.edits() ? 17 : 18) : 19));
             Path adopted = result;
@@ -1750,24 +1718,15 @@ public final class Navigator {
             boolean ledge = PlanState.ledgePartial(result.complete(), result.last().y(), sy, s.goal().y(), P().maxFall());
             int stuckWas = plan.stuckSince;
             Vec3 stuckPosWas = plan.stuckPos;
-            plan.adopt(adopted, climb ? PlanState.Source.RESOLVE_CLIMB : PlanState.Source.RESOLVE, s.goal(), null, now);
-            if (target != null && result.complete()) {
-                chasePath = adopted;
-                chaseGoal = s.goal();
-                chaseAt = now;
-            }
+            plan.adopt(adopted, upward ? PlanState.Source.RESOLVE_CLIMB : PlanState.Source.RESOLVE, s.goal(), null, now);
+            if (target != null && result.complete()) rejoin.keepChase(adopted, s.goal(), now);
             if (target == null && result.complete() && hasEdits(result)) {
-                failedClimbChains = 0;
-                reusePath = adopted;
-                reuseGoal = plan.asked != null ? plan.asked : s.goal();
-                reuseAt = now;
+                climb.failedChains = 0;
+                rejoin.keepEdit(adopted, plan.asked != null ? plan.asked : s.goal(), now);
             }
             // R1：没有战斗目标的走路路（完整或半截）记下来，被挤开时接回；半截路同时记一处限流
             if (target == null && !hasEdits(adopted)) {
-                walkPath = adopted;
-                walkGoal = s.goal();
-                walkAsked = plan.asked != null ? plan.asked : s.goal();
-                walkAt = now;
+                rejoin.keepWalk(adopted, s.goal(), plan.asked != null ? plan.asked : s.goal(), now);
                 if (!result.complete()) markCap(s, result, now);
             }
             if (ledge) plan.holdStuck(now, p.position(), stuckWas, stuckPosWas);
@@ -1775,14 +1734,14 @@ public final class Navigator {
             double h = Math.hypot(s.goal().x() - sx, s.goal().z() - sz);
             // O11 第 2 批由 M0 移动意图的候选比较取代，暂不合并（docs/design/movement_fit_o11.md §2.7 M0）
             if (target == null && result.complete() && result.size() > io.github.noncontextual.playerecho.brain.control.route.RouteParams.RELAY_DETOUR * h) relayMissAt = now;
-            if (ledge || s.goal().y() < sy - Math.max(P().maxFall(), jumpLimit(p, false)) && io.github.noncontextual.playerecho.brain.control.route.RouteParams.descendDetour(result.size(), h)) wantDescend(p, now);
+            if (ledge || s.goal().y() < sy - Math.max(P().maxFall(), descendWish.jumpLimit(p, false)) && io.github.noncontextual.playerecho.brain.control.route.RouteParams.descendDetour(result.size(), h)) descendWish.wantDescend(p, now);
             // 找到了安全的路（完整的，或把高差缩进正常下落的半截路，不是绕远路）：之前的"想下去"作废
             else descendAt = Integer.MIN_VALUE;
             return;
         }
         if (target == null) relayMissAt = now;
         // O11 M4：只走路的细搜索放宽到 ±72 之后仍没找到能用的路（或往粗路线路标的搜索失败）：不原地重试，要粗路线、改搜沿线的下一个路标；往路标也失败 = 报告这一段走不通、换路（§2.5）
-        int[] coarseAt = CoarseLeg.ON && plan.searchFall == 0 && !s.edits() && coarse.active() ? coarse.failed(CoarseRoute.of(p.level()), host.coarseGroup(p), sx, sy, sz, g, now) : null;
+        int[] coarseAt = CoarseLeg.ON && plan.searchFall == 0 && !s.edits() && coarseTrunk.coarse.active() ? coarseTrunk.coarse.failed(CoarseRoute.of(p.level()), host.coarseGroup(p), sx, sy, sz, g, now) : null;
         if (coarseAt != null) {
             plan.search = new PathSearch(g, P(), sx, sy, sz, new PathSearch.Goal(coarseAt[0], coarseAt[1], coarseAt[2], 2), false, style);
             plan.searchWide = false;
@@ -1792,7 +1751,7 @@ public final class Navigator {
         PathSearch.Goal exact = target == null || targetAt == null || s.goal().strict() ? null : goal(g, targetAt, true);
         // 跳下规则：平时伤害 < 10% 当前血量；紧急（a、b，或困住 ≥ stuckTicks）且没有能用的下高处做法时，落地后留够血就行（NAVIGATION.md §3.4）
         boolean emergency = !descendTool && (emergencySignal || plan.stuckSince != Integer.MIN_VALUE && now - plan.stuckSince >= stuckTicks());
-        int fall = s.edits() || plan.searchFall > 0 ? 0 : jumpLimit(p, emergency);
+        int fall = s.edits() || plan.searchFall > 0 ? 0 : descendWish.jumpLimit(p, emergency);
         if (exact != null && exact.strict()) {
             plan.search = new PathSearch(plan.searchFall > 0 ? jumpGrid(p, plan.searchEmergency) : g, plan.searchFall > 0 ? P().withMaxFall(plan.searchFall) : P(), sx, sy, sz, exact, false, style);
             started(p, "fallback:exactTarget", sx, sy, sz, now);
@@ -1808,7 +1767,7 @@ public final class Navigator {
             plan.search = new PathSearch(g, P(), sx, sy, sz, s.goal(), true, style);
             plan.searchFall = 0;
             started(p, "fallback:edit", sx, sy, sz, now);
-        } else if (CoarseLeg.ON && coarse.walkOnly()) {
+        } else if (CoarseLeg.ON && coarseTrunk.coarse.walkOnly()) {
             // W5 r4：粗层还没出确定结果（在算 / 被限额挡下 / 未评估）：只走路的回退链走完不报到不了、不原地等，下一 tick 接着（粗层结果出来再定挖不挖）
             plan.replan = true;
         } else {
@@ -1826,34 +1785,10 @@ public final class Navigator {
         m0.holdUntil = plan.giveUpUntil;
         if (trace.enabled()) trace.event(p, now, "W nopath");
         // 目标在下方超过 maxFall：想下去（DESCEND.md §3 第 1 条）
-        if (goal.y() < sy - P().maxFall()) wantDescend(p, now);
-        releaseClaim(p);
-        noPathClimb(p, goal, sy, now);
+        if (goal.y() < sy - P().maxFall()) descendWish.wantDescend(p, now);
+        fails.releaseClaim(p);
+        stuckDigging.noPathClimb(p, goal, sy, now);
         if (InputSession.debug) ModLog.LOG.info("[nav] {} no path, wait {} ticks", p.getName().getString(), GroundIntent.holdTicks());
-    }
-
-    /** 卡住兜底（D）：返回 true = 这一 tick 在朝目的地挖 / 走进挖开的格（不再寻路、走路） */
-    private boolean stuckDig(McBlockGrid g, ServerPlayer p, Vec3 dest, boolean going, int now) {
-        boolean ok = stuckDigOk && going && host.digAllowed(p);
-        stuckDigOk = false;
-        if (unsticker.forcedActive()) {
-            // 兜底起的这一步还在做：命令技能 / 打法这一 tick 没先调 unstick 时由这里接着做
-            if (!ok) return false;
-            return unsticker.ranThisTick(now) || unsticker.unstick(p, stuckAim(dest, airAsked));
-        }
-        Vec3 aim = stuckAim(dest, airAsked);
-        double dx = aim.x - p.getX(), dy = aim.y - p.getY(), dz = aim.z - p.getZ(), dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (unsticker.takeForcedEnd()) stuckEdit = stepOpened(m0, stuckWatch, p.getX(), p.getZ(), dist, now, editTick);
-        // 在往还没到的目的地走：着地、离目的地 3 格以外（近战触及），不在改地形（兜底自己这一步不算）/ 倒退搭路 / 排队 / 爬梯
-        boolean active = ok && p.onGround() && !p.isPassenger() && dist > 3 && !editingElse(now, editTick, stuckEdit) && !bridging(now) && !queued(now) && !climbing(now);
-        if (!stuckWatch.tick(p.getX(), p.getZ(), dist, active, now)) return false;
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} stuck {} ticks (dist {}), dig toward {}", p.getName().getString(), stuckWatch.delay(),
-                String.format(java.util.Locale.ROOT, "%.1f", dist), aim);
-        boolean dug = unsticker.digToward(p, g, aim, now);
-        // 挖不开（四面都是硬名单 / 没有要挖的）：从现在重新计时，不每 tick 再找
-        stuckWatch.anchor(p.getX(), p.getZ(), dist, now);
-        if (dug) plan.invalidate(PlanState.Reason.UNSTICK);
-        return dug;
     }
 
     /** 兜底挖开的一步刚结束（W5-4，W5.md「W5 L2b 落地」）：到不了的记忆作废、STUCK_DIG_CHAIN tick 后接着挖；返回这一步的 editTick */
@@ -1868,25 +1803,6 @@ public final class Navigator {
         return now - editTick <= 40 && editTick != ownEdit;
     }
 
-    /**
-     * 挖 / 绕比价的复查（A，11-08 GameTest：出兵当 tick 第一次规划时镐还没到手，挖直线估价是 +∞，走路的路采用后追敌的"旧路走完一半再换"一直不重找，
-     * 兵照着绕 20 格的路走向缺口）：跟着一条只走路的完整路时每 CMP_RECHECK tick（按兵错峰）算一次从脚下起的挖直线估价，
-     * 比剩下这段路的走路耗时（Navigator.remainingWalk，只计疾跑 / 斜走 / 跳上，偏低）还便宜就要求重找，重找的走路结果照常进比价。
-     * 同一目标（2 格内）比输过（M0 失败记忆）不复查
-     */
-    private boolean digRecheck(McBlockGrid g, ServerPlayer p, int sx, int sy, int sz, PathSearch.Goal want, int now) {
-        Path fp = follow.path();
-        if (fp == null || !fp.complete() || hasEdits(fp) || plan.search != null || plan.replan || !editOk || !host.terrainAllowed(p)) return false;
-        if ((now + phase) % CMP_RECHECK != 0) return false;
-        if (m0.digQuiet(want, P().goalMoved(), now)) return false;
-        double rest = remainingWalk(fp, follow.index());
-        double est = g.readOnly(() -> PathSearch.digLine(g, P(), style, sx, sy, sz, want));
-        if (!m0.digWorth(want, rest, est, now)) return false;
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} dig recheck: rest of walk {} > dig line {}, replan", p.getName().getString(),
-                String.format(java.util.Locale.ROOT, "%.1f", rest), String.format(java.util.Locale.ROOT, "%.1f", est));
-        return true;
-    }
-
     static final int CMP_RECHECK = 10;
 
     /** 路径从第 index 步到终点的走路耗时下界：平走疾跑、斜走 √2 倍、上 1 格按起跳 */
@@ -1894,98 +1810,11 @@ public final class Navigator {
         return io.github.noncontextual.playerecho.brain.control.route.Primitives.walkTicks(path, index);
     }
 
-    /** 走路的完整路比挖直线的估价贵：存起来、起比价的第二阶段搜索（返回 true，这次 resolve 结束）。改地形不允许、在跳下搜索里、刚比输过同一处时不比 */
-    private boolean digCompare(McBlockGrid g, ServerPlayer p, PathSearch s, Path result, int sx, int sy, int sz, int now) {
-        if (s.edits() || !result.complete() || plan.searchFall > 0 || !editOk || !host.terrainAllowed(p)) return false;
-        if (m0.digQuiet(s.goal(), P().goalMoved(), now)) return false;
-        PathSearch.Goal goal = s.goal();
-        double est = g.readOnly(() -> PathSearch.digLine(g, P(), style, sx, sy, sz, goal));
-        if (!m0.digWorth(goal, s.cost(), est, now)) return false;
-        cmpWalk = s;
-        cmpWalkPath = result;
-        cmpSearch = plan.search = new PathSearch(g, P(), sx, sy, sz, goal, true, style);
-        plan.searchFall = 0;
-        started(p, "fallback:digCompare", sx, sy, sz, now);
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} dig compare start: walk {} steps cost={} > dig line {}", p.getName().getString(), result.size(),
-                String.format(java.util.Locale.ROOT, "%.1f", s.cost()), String.format(java.util.Locale.ROOT, "%.1f", est));
-        return true;
-    }
-
-    /**
-     * F1（docs/research/replay_city_hill_1120.md §4.1，作者 11-20「阶梯式挖穿山……不合理」）：目标高出 maxFall、第一条就是改地形搜索（editFirst）
-     * 且拿到了带挖 / 放的完整路时，存起来、再起一条只走路的搜索（同一份节点额度），跑完按同一 s.cost() 取便宜的。
-     * 改地形搜索的启发 × 13.5 近似贪心，找到的路可以比走路贵几倍（city 录像：挖台阶 1693 对走坡 492），原来只有「先有走路」时才比
-     */
-    private boolean upCompare(McBlockGrid g, ServerPlayer p, PathSearch s, Path result, int sx, int sy, int sz, int now) {
-        // 精确目标（搭上首领旁边那格，exactNow 用 maxFall 1）不比：只走路的那条按 maxFall 3 会往别人柱顶上跳（AC-EDGE-1）
-        if (!s.edits() || s.goal().strict() || !result.complete() || !hasEdits(result) || s.goal().y() - sy <= P().maxFall()) return false;
-        if (m0.upQuiet(s.goal(), now)) return false;
-        upEdit = s;
-        upEditPath = result;
-        upWalk = plan.search = new PathSearch(g, P(), sx, sy, sz, s.goal(), false, style);
-        plan.searchFall = 0;
-        started(p, "fallback:upCompare", sx, sy, sz, now);
-        return true;
-    }
-
-    private void wantDescend(ServerPlayer p, int now) {
-        descendAt = now;
-        if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.NAVIGATOR, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.GIVE_UP, "descendWanted");
-        descendGoal = lastDest;
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} wants to descend to {}", p.getName().getString(),
-                descendGoal == null ? "-" : descendGoal.toString());
-    }
-
-    /** 寻路器想下去（找不到安全的路、目标在下方；或绕远路下山）且还在原处：给 Descend（docs/DESCEND.md §3） */
-    public boolean descendWanted(int now, ServerPlayer p) {
-        // 现在要去的地方也还在下方（首领回到同一高度、目标上来了就不下去，审计 #7）
-        if (lastDest == null || lastDest.y >= p.getY() - P().maxFall()) return false;
-        // 目标在脚下 DEEP_BELOW 格以外、路还在找：不等搜索跑完就让 Descend 去（作者 11-15 录像回放：离地 150 格的台面上 50 名兵共用搜索额度，一次搜索几千 tick 跑不完，
-        // 搜完之前没人"想下去"，全站着等；真人看一眼脚下就扔珍珠了）。搜出能走的路时 descendAt 照旧作废、Descend 不再开始
-        if (plan.search != null && lastDest.y < p.getY() - DEEP_BELOW) return true;
-        // 「想下去」在没路的等待期间一直有效（等待长度由 M0 定；原来 giveUpTicks 后重找会再记一次）
-        return descendAt != Integer.MIN_VALUE && now - descendAt <= GroundIntent.holdTicks() + 40;
-    }
-
-    static final double DEEP_BELOW = 24;
-
-    public String descendDebug(int now) { return NavDebug.descend(this, now); }
-
-    /** "想下去"时的目的地：现在要去的地方 */
-    public Vec3 descendGoal() {
-        return lastDest != null ? lastDest : descendGoal;
-    }
-
-    /** 宿主每 tick：紧急信号（a / b）与身上有没有能用的下高处做法（Descend 最近一次选做法的结果） */
-    public void dropSignals(boolean emergency, boolean descendTool) {
-        this.emergencySignal = emergency;
-        this.descendTool = descendTool;
-    }
-
-    /** 这名兵此刻的摔落伤害模型：属性取实际值（含装备修饰），附魔保护点数取实际装备，抗性提升取当前效果 */
-    public static io.github.noncontextual.playerecho.brain.core.FallModel fallModel(ServerPlayer p) {
-        ServerLevel w = p.level();
-        var res = p.getEffect(net.minecraft.world.effect.MobEffects.RESISTANCE);
-        return new io.github.noncontextual.playerecho.brain.core.FallModel(p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SAFE_FALL_DISTANCE),
-                p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FALL_DAMAGE_MULTIPLIER),
-                net.minecraft.world.item.enchantment.EnchantmentHelper.getDamageProtection(w, p, w.damageSources().fall()), res == null ? 0 : res.getAmplifier() + 1);
-    }
-
-    /** 副手能挡一次致命摔落：判类只经 ItemCaps（信物不算，D-T6） */
-    public static boolean totem(ServerPlayer p) {
-        return ItemCaps.totem(p.getOffhandItem());
-    }
-
-    /** 普通落点上按跳下规则肯跳的最大高度（血量 = 当前血量，不算吸收），最多 riskFall 格 */
-    int jumpLimit(ServerPlayer p, boolean emergency) {
-        return fallModel(p).maxDistance(rule.budget(p.getHealth(), emergency, totem(p)), P().riskFall());
-    }
-
     /** 困住时的跳下搜索用的网格：每一步下落按落点与跳下规则判 */
     private McBlockGrid jumpGrid(ServerPlayer p, boolean emergency) {
         ServerLevel w = p.level();
-        return new McBlockGrid(p, AllyBlocks.guard(host, p, pos -> host.protectsBlock(w, pos), w.getServer().getTickCount(), "nav:keepAlly:plan"), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p))
-                .jumpRule(fallModel(p), rule, p.getHealth(), emergency, totem(p))
+        return new McBlockGrid(p, AllyBlocks.guard(host, p, pos -> host.protectsBlock(w, pos), w.getServer().getTickCount(), "nav:keepAlly:plan"), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p))
+                .jumpRule(DescendWish.fallModel(p), rule, p.getHealth(), emergency, DescendWish.totem(p))
                 .failedEdges(plan.fails, w.getServer().getTickCount());
     }
 
@@ -2018,7 +1847,7 @@ public final class Navigator {
 
     /** 轻档排除（perf_1106 P2）：沿路径走、倒退搭路、20 tick 内改过地形（挖 / 搭 / 垫）、修路、脱困计时或挖出中 */
     public boolean busy(int now) {
-        return following() || bridging(now) || editing(now, 20) || roadWork.active() || unsticker.busy();
+        return following() || bridging(now) || editing(now, 20) || roadWork.active() || clutter.unsticker.busy();
     }
 
     /** within tick 内还在挖（朝目标挖墙 / 栏杆、卡住挖出） */
@@ -2026,91 +1855,17 @@ public final class Navigator {
         return now - mineTick <= within;
     }
 
-    /** 最近垫高失败的格（McBlockGrid.noPillar；失败记忆见 PlanState.pillarBanned） */
-    private BlockPos badPillar;
-    static final int PILLAR_BAN = 100;
     /** 往高处去时站位在同一层里挪动这么多格以内不重找（格） */
     static final double CLIMB_GOAL_SLACK = 8;
     /** 高台脚下"不算进展"的部分路：终点离起点水平不超过这么多格 */
     static final double SHORT_PARTIAL = 3;
-    /**
-     * 挖 / 绕比价（A，作者 11-08「绕路远时便宜的挖路要能赢」，NAVIGATION §3.2）：走路搜索找到完整的路、但它比挖直线的估价（PathSearch.digLine）贵时，
-     * 先不采用，起一次第二阶段搜索；跑完时它完整且代价更低就用挖的路，否则用存着的走路的路
-     */
-    private PathSearch cmpSearch, cmpWalk;
-    private Path cmpWalkPath;
-    /** F1 反向比价（upCompare）：在跑的只走路搜索、存着的改地形搜索与路；上次比的目的地、到期 tick、走路赢没赢（赢了期内往那里去不先跑改地形） */
-    private PathSearch upWalk, upEdit;
-    private Path upEditPath;
-    /** 自己认领的垫柱列（PillarClaims.column）；Long.MIN_VALUE = 没有 */
-    private long pillarClaim = Long.MIN_VALUE;
+    /** 走不通时挖开、往上挖、比一比挖和绕哪个快 */
+    public final StuckDig stuckDigging = new StuckDig(this);
 
-    /**
-     * 往高处去时连第二阶段都找不到路（自己那一列头顶被别人搭的块盖住、旁边的列都被认领）：下一次搜索 NO_PATH_IGNORE tick 内不避开别人认领的列；
-     * 同一格连续 PILLAR_GIVE_UP 次找不到路就按"到不了"交给命令层（AC-BRIDGE-14 G1：兵在 y 14 的柱顶上每 40 tick 找一次都没路，站到超时）
-     */
-    private void noPathClimb(ServerPlayer p, PathSearch.Goal gl, int sy, int now) {
-        if (gl.y() - sy <= P().maxFall() || !editOk || !host.placeAllowed(p)) return;
-        ignoreClaimsUntil = now + NO_PATH_IGNORE;
-        BlockPos here = p.blockPosition();
-        if (noPathAt != null && noPathAt.equals(here)) noPathN++;
-        else {
-            noPathAt = here.immutable();
-            noPathN = 1;
-        }
-        if (noPathN < PILLAR_GIVE_UP) return;
-        noPathN = 0;
-        noPathAt = null;
-        unreachableAt = now;
-    }
-
-    private int ignoreClaimsUntil = Integer.MIN_VALUE;
-    private BlockPos noPathAt;
-    private int noPathN;
+    int ignoreClaimsUntil = Integer.MIN_VALUE;
+    BlockPos noPathAt;
+    int noPathN;
     static final int NO_PATH_IGNORE = 100;
-
-    /** 放掉垫柱点认领：这一列垫不了（起跳空间、看门狗）或这一列找不到路 */
-    private void releaseClaim(ServerPlayer p) {
-        if (pillarClaim == Long.MIN_VALUE) return;
-        PillarClaims.release(p.getUUID());
-        pillarClaim = Long.MIN_VALUE;
-    }
-
-    private void banPillar(BlockPos at, int now) {
-        badPillar = at.immutable();
-        plan.pillarPending = now;
-    }
-
-    /** 垫柱失败计数（end_campaign §2.1b）：同一处（水平 1.5 格内、同一脚高）几次失败就交给命令层"到不了" */
-    static final int PILLAR_GIVE_UP = 3;
-    BlockPos pillarFailAt;
-    int pillarFails;
-    /** 最近一次放弃垫柱、交给命令层"到不了"的 tick（宿主每 tick 转给命令层） */
-    int unreachableAt = Integer.MIN_VALUE / 2;
-
-    /**
-     * 一次垫柱失败（起跳空间不够、看门狗 40 tick 没升高）：这一格 PILLAR_BAN 内不再垫、重找；同一处累计 PILLAR_GIVE_UP 次，或 Survival 报
-     * 连续 3 跳没放下（jumps），就放弃这次垫柱（③）：原地站着，命令层按"到不了"驻扎并提示
-     */
-    private void pillarFailed(ServerPlayer p, BlockPos at, boolean jumps, int now) {
-        BlockPos here = p.blockPosition();
-        if (pillarFailAt != null && pillarFailAt.getY() == here.getY()
-                && Math.hypot(pillarFailAt.getX() - here.getX(), pillarFailAt.getZ() - here.getZ()) <= 1.5) pillarFails++;
-        else {
-            pillarFailAt = here.immutable();
-            pillarFails = 1;
-        }
-        banPillar(at, now);
-        releaseClaim(p);
-        plan.invalidate(PlanState.Reason.PILLAR_FAILED, now);
-        if (jumps || pillarFails >= PILLAR_GIVE_UP) {
-            if (InputSession.debug) ModLog.LOG.info("[nav] {} pillar given up at {} (fails {}, jumps {}): can't reach", p.getName().getString(), here.toShortString(), pillarFails, jumps);
-            pillarFails = 0;
-            pillarFailAt = null;
-            unreachableAt = now;
-            plan.invalidate(PlanState.Reason.GIVE_UP, now, p.position(), null);
-        }
-    }
 
     /** 诊断：新搜索的触发次数（0 没路、5 部分路走到头、6 目标挪了；10 + 原因：11 偏离、12 下一步不成立、13 动作看门狗、14 走不近、15 路走完但不完整、16 走完又被带出半径、其余 10 别处）与第二阶段 / 部分路接受次数（9 台脚短部分路改跑第二阶段、17 完整改地形路、18 完整走路、19 部分路） */
     public final int[] trig = new int[20];
@@ -2141,95 +1896,10 @@ public final class Navigator {
         return hit;
     }
 
-    /** 回退链起了一次新搜索（plan.search）：剖析计数与逐兵追查 */
-    /** O11 对照：提前规划下一段的搜索与它要接的那条路；接上的次数（测试读） */
-    private PathSearch aheadSearch;
-    private Path aheadOf;
-    public int aheadSplices;
-    static final int UNBOXED_AHEAD = 42;
+    /** 远路的粗规划：估可不可达、接到主干上 */
+    public final CoarseTrunk coarseTrunk = new CoarseTrunk(this);
 
-    /** O11 M4 粗路线（每兵一份路标进度；路线本身按军共享在 CoarseRoute 里） */
-    public final CoarseLeg coarse = new CoarseLeg();
-
-    public void clearCoarse() {
-        coarse.clear();
-    }
-
-    /** W5-7：在跑的细搜索是哪一个、第一次看到它的 tick 与身体位置（起点过期判定） */
-    private PathSearch searchBorn;
-    private int searchBornAt;
-    private double searchBornX, searchBornZ;
-
-    /** W5-0b：挖直线估价找工具用时时，从兵脚下沿直线最多看几步找第一块要挖的格 */
-    static final int VERDICT_PROBE = 64;
-
-    /**
-     * W5-0b 比价（宿主调 M3，粗层不引 M3）：粗路线剩余步行 tick 对挖直线估计 tick（盒摘要：直线步行 + 估计格数 ×（工具 tick + breakPenalty × style.dig），
-     * 直线经过挖不动的格 / 这名兵不许挖 = +∞）。选挖 = 不跟粗路线（返回 null，细搜索去原终点、可改地形），否则照 steer 给的路标。
-     * 工具 tick 取直线上第一块要挖的格的 breakTicks（事件：每条路线到手一次，≤ 2 × VERDICT_PROBE 次读格）
-     */
-    private int[] coarseVerdict(McBlockGrid g, ServerPlayer p, int sx, int sy, int sz, boolean mayDig, int[] at, int now) {
-        int gx = coarse.goalX(), gy = coarse.goalY(), gz = coarse.goalZ();
-        double digCost = Double.POSITIVE_INFINITY;
-        if (mayDig && host.digAllowed(p) && host.terrainAllowed(p)) {
-            CoarseRoute.DigLine d = CoarseRoute.of(p.level()).digLine(g, sx, sy, sz, gx, gy, gz);
-            int tool = d.hard() ? io.github.noncontextual.playerecho.brain.control.nav.BlockGrid.NO_BREAK : firstDigTicks(g, sx, sy, sz, gx, gy, gz);
-            if (tool != io.github.noncontextual.playerecho.brain.control.nav.BlockGrid.NO_BREAK) digCost = d.length() * Moves.SPRINT + d.solid() * (tool + P().breakPenalty() * style.dig());
-        }
-        CoarseCall c = coarseCall(coarse, digCost, now);
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} coarse verdict {} walk={} dig={}", p.getName().getString(), c.dig() ? "dig" : "detour",
-                String.format(java.util.Locale.ROOT, "%.0f", c.walk()), String.format(java.util.Locale.ROOT, "%.0f", digCost));
-        return c.dig() ? null : at;
-    }
-
-    public record CoarseCall(boolean dig, double walk) {}
-
-    /** 比价并交给 CoarseLeg；walk 在 verdict 之前读（选挖时 verdict 清掉路标，之后再读恒为 +∞） */
-    public static CoarseCall coarseCall(CoarseLeg coarse, double digCost, int now) {
-        double walk = coarse.walkCost();
-        boolean dig = io.github.noncontextual.playerecho.brain.control.route.RouteScorer.detourOrDig(walk, digCost);
-        coarse.verdict(dig, now);
-        return new CoarseCall(dig, walk);
-    }
-
-    /** 从脚下沿直线（脚、头两格）第一块挡身体的格的挖掘 tick；VERDICT_PROBE 步内没有 = 0（近处不用挖）；挖不动 = NO_BREAK */
-    private static int firstDigTicks(McBlockGrid g, int sx, int sy, int sz, int gx, int gy, int gz) {
-        int n = Math.max(Math.abs(gx - sx), Math.abs(gz - sz));
-        for (int i = 1; i <= Math.min(n, VERDICT_PROBE); i++) {
-            int x = sx + Math.round((float) (gx - sx) * i / n), z = sz + Math.round((float) (gz - sz) * i / n), y = sy + Math.round((float) (gy - sy) * i / n);
-            for (int yy = y; yy <= y + 1; yy++)
-                if (!Cell.head(g.cell(x, yy, z)) && !Cell.feet(g.cell(x, yy, z))) return g.breakTicks(x, yy, z);
-        }
-        return 0;
-    }
-
-    /** 接上主干路的次数（测试读） */
-    public int trunkJoins;
-
-    /**
-     * O11 M4 主干路（§2.4，-Dplayerecho.coarseRoute）：手上有粗路线、要起新搜索时先接按军共享的细主干路（CoarseLeg.trunk）；
-     * true = 采用了（或主干路 / 接驳在算，这一 tick 不起自己的搜索）
-     */
-    private boolean coarseTrunk(McBlockGrid g, ServerPlayer p, int sx, int sy, int sz, PathSearch.Goal want, PathSearch.Goal asked, int now) {
-        CoarseLeg.Join j = coarse.trunk(CoarseRoute.of(p.level()), host.coarseGroup(p), g, P(), p.getUUID(), style, sx, sy, sz, p.getX(), p.getZ(), now);
-        if (j == null) return false;
-        if (j.path() == null) return true;
-        plan.searchFall = 0;
-        plan.searchEmergency = false;
-        plan.adopt(j.path(), PlanState.Source.RESOLVE, want, null, now);
-        plan.asked = want;
-        plan.replan = false;
-        plan.replanWhy = 0;
-        plan.searchWide = false;
-        plan.lastSearch = now;
-        trunkJoins++;
-        if (!hasEdits(j.path())) { walkPath = j.path(); walkGoal = want; walkAsked = asked; walkAt = now; }
-        if (MI_ON) ShadowHost.initiated(p, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Initiator.COARSE_LEG, io.github.noncontextual.playerecho.brain.control.route.MoveIntent.Act.SWITCH, "trunk");
-        if (trace.enabled()) trace.event(p, now, "T trunk " + j.path().size());
-        return true;
-    }
-
-    private void started(ServerPlayer p, String why, int sx, int sy, int sz, int now) {
+    void started(ServerPlayer p, String why, int sx, int sy, int sz, int now) {
         io.github.noncontextual.playerecho.brain.control.nav.NavProf.start(plan.search, why, now);
         if (trace.enabled()) trace.start(p, plan.search, why, sx, sy, sz, now, traceCtx(p));
     }
@@ -2255,22 +1925,13 @@ public final class Navigator {
 
     /** 对照（A/B）：-Dplayerecho.navReuse=false 关掉 N3 接回原路（docs/design/nav_backoff.md） */
     public static boolean NAV_REUSE = !"false".equals(SwitchRegistry.property("playerecho.navReuse"));
-    /** N3：原路到手后多久内被挤开还接回去；兵离原路的入口格（第一个改地形步骤的前一格）水平 / 竖直多远以内才接；接头的小搜索最多展开几个节点 */
-    static final int REUSE_TTL = 200, REUSE_R = 24, REUSE_NODES = 256;
-
-    /** N3：最近采纳的那条带改地形的完整路、当时要去的目标格与 tick；路本身走不通（下一步不成立、动作看门狗、走不近、垫 / 放 / 挖失败）时清掉 */
-    private Path reusePath;
-    private PathSearch.Goal reuseGoal;
-    private int reuseAt;
-
     // ---------------- D1 不挖队友刚垫 / 搭的块（docs/design/nav_batch3.md §3） ----------------
 
-    /** D1：上一次看到的路（换了对象就换编号）、这名兵的路编号、下一次换路是接回原路（N3 / C4 / R1 拼出来的，同一条路不换编号） */
+    /** D1：上一次看到的路（换了对象就换编号，接回原路不换）、这名兵的路编号 */
     private Path serialPath;
     /** BF1129 #2：上一次登记搭路计划格时的路 */
     private Path bridgePlanned;
     private int pathSerial;
-    private boolean continuing;
 
     /**
      * D1：换路时更新「在跑的路」编号（接回原路不换）；跟着带放块步骤的路时，当前一步前后 3 步里计划要放的格在世界里已经是实心的，登记为本兵所放
@@ -2305,8 +1966,7 @@ public final class Navigator {
         }
         if (!AllyBlocks.ON) return;
         if (fp != serialPath) {
-            if (fp != null && !continuing) pathSerial++;
-            if (fp != null) continuing = false;
+            if (fp != null && !rejoin.takeContinuing()) pathSerial++;
             serialPath = fp;
             AllyBlocks.active(p.getUUID(), fp == null ? io.github.noncontextual.playerecho.brain.control.route.AllyBlockTable.NO_PATH : pathSerial);
         }
@@ -2315,296 +1975,19 @@ public final class Navigator {
         AllyBlocks.recordPath(host, p, fp, follow.index(), pathSerial, now);
     }
 
-    /** 本兵的寻路随机流（BotUnit 造时给，排在已有各流之后）：N4 等待方位与重试抖动；单测 / 没设时用固定种子 */
-    private Rng navRng = Rng.of(new java.util.SplittableRandom(0x5EA2CL));
-
-    public Navigator navRng(Rng rng) {
-        navRng = rng;
-        return this;
-    }
-
-    // ---------------- N4 搭上去名额（docs/design/nav_backoff.md §6） ----------------
-
-    /** 对照（A/B）：-Dplayerecho.navClimbSlots=false 关掉 N4 */
-    /** 爬回去（ColumnClimb）管的那一段不进 N4（moveTo 里列模式不是 OFF 就不调 climbGate）；N4 只管它管不到的往上：追打、水里起步、只给目的地的行程 */
-    public static boolean NAV_CLIMB_SLOTS = !"false".equals(SwitchRegistry.property("playerecho.navClimbSlots"));
     /** 桥头排队 / 单列过窄道（QueueGate）、借别人的路与走廊（SharedRoutes）：0.8.0 没有，直白模式（PlainNav）关掉；默认开 */
     public static boolean NAV_QUEUE = !"false".equals(SwitchRegistry.property("playerecho.navQueue")), NAV_SHARED = !"false".equals(SwitchRegistry.property("playerecho.navShared"));
-    /** 等的兵站的那一圈：离首领格 RING_R 格；已经在 RING_MIN–RING_MAX 之间就原地站着；只走路的试探最多展开 WALK_TRY_NODES 个节点 */
-    static final double RING_R = 7, RING_MIN = 6, RING_MAX = 10;
-    /** 等候圈按人数放大（brain.core.Crowd，作者 11-13）：宿主每 tick 给倍数 */
-    private double crowd = 1;
-    private int platformR = io.github.noncontextual.playerecho.brain.core.Crowd.PLATFORM_MIN;
-
-    public Navigator crowd(double scale, int platformRadius) {
-        crowd = scale;
-        platformR = platformRadius;
-        return this;
-    }
-
-    public int platformR() { return platformR; }
-
-    private double ringR() { return RING_R * crowd; }
-    private double ringMin() { return RING_MIN * crowd; }
-    private double ringMax() { return RING_MAX * crowd; }
-    static final int WALK_TRY_NODES = 1024;
-    /** GameTest：这名兵跑过几次 mixedWide 放宽搜索、因搭不上去让出过几次名额（N5） */
-    public int wideFallbacks, climbYields;
-    /** N5：持名额时连着几轮往上搭的搜索没到终点（采纳完整的带改地形路清零） */
-    private int failedClimbChains;
-    /** 持有者到了：目的地比脚高不超过这么多格 */
-    static final double CLIMB_ARRIVE_DY = 1.5;
-    /** 持有者撞上限的半截路朝目标水平走近至少这么多格就照着走（red_ledger §7，AI 助手代定） */
     /** 直线走向不动的站位时最后一跳不起：还没验证，默认关（-Dplayerecho.navNoLastHop=true 开）；站位连着 DIRECT_STILL tick 没挪才算不动 */
     static final boolean NAV_NO_LAST_HOP = "true".equalsIgnoreCase(SwitchRegistry.property("playerecho.navNoLastHop"));
     static final int DIRECT_STILL = 20;
     private Vec3 directDest;
     private int directDestAt;
-    static final double CLIMB_PARTIAL_GAIN = 2;
-    /** 持有者离目的地水平这么近、往上搭的搜索撞上限时，原地加深再找一次（red_ledger §8，AI 助手代定） */
-    static final double CLIMB_DEEP_NEAR = 5;
-    /** 同一处两次只走路试探至少隔几 tick（全处共用，见 ClimbSlotTable.probeTurn） */
-    static final int PROBE_EVERY = 20;
-
-    enum ClimbMode { NONE, WAIT, WALK }
-
-    ClimbMode climbMode = ClimbMode.NONE;
-    /** 本 tick 没名额：不许改地形、不跟首领足迹（moveTo 每 tick 先清） */
-    private boolean climbWaiting;
-    Vec3 waitAt;
-    private double waitCx, waitCz, waitTurn;
-
-    /** GameTest：这名兵现在持有搭上去名额 */
-    public boolean climbSlotHeld() {
-        return budgetOwner != null && ClimbSlots.TABLE.holds(budgetOwner);
-    }
-
-    /** GameTest：这名兵没名额（站圈上等，或照只走路的路走） */
-    public boolean climbWaitingNow() {
-        return climbMode != ClimbMode.NONE;
-    }
-
-    /**
-     * N4：往高处去、要改地形时先要名额；拿到了照原样（返回 dest）；没拿到不改地形（climbWaiting），每 climbRetry tick 试一次只走路的路，
-     * 找到就照它走（WALK），否则返回首领格周围一圈上的等候点
-     */
-    private Vec3 climbGate(ServerPlayer p, Vec3 dest, LivingEntity target, boolean edits, int now) {
-        UUID me = p.getUUID();
-        // 持有者到了（离目的地高差 ≤ CLIMB_ARRIVE_DY）才放：柱顶差一两格、还在垫 / 搭最后几块时不放（否则那几块成了没名额的改地形路，AC-CLIMB-SLOTS-1 第一跑同时 14 条）
-        double rise = dest.y - p.getY();
-        boolean need = target == null && leaderTrip && edits && host.terrainAllowed(p) && !host.inFlight(p)
-                && (rise > TUNE().climbSlotMinRise || rise > CLIMB_ARRIVE_DY && ClimbSlots.TABLE.holds(me));
-        if (!need) {
-            if (trace.enabled() && ClimbSlots.TABLE.holds(me)) trace.event(p, now, String.format(java.util.Locale.ROOT, "C release rise=%.1f target=%s trip=%s edits=%s", rise, target != null, leaderTrip, edits));
-            leaveClimb(me);
-            return dest;
-        }
-        Path fp = follow.path();
-        // 走得上去的完整路要真的通到这个目的地的高度：首领刚站上高处时，手上还是去原先地面站位的完整走路路，按它放掉名额，
-        // 没名额的兵照样起带改地形的搜索、跑放宽搜索（red_ledger §7 AC-CLIMB-SLOTS-3：没方块的兵第一次 mixedWide 时不是持有者，N5 不计数）
-        boolean walkPath = fp != null && fp.complete() && !hasEdits(fp) && fp.last().y() >= dest.y - CLIMB_ARRIVE_DY;
-        if (climbMode == ClimbMode.WALK) {
-            if (walkPath || plan.search != null && !plan.search.edits()) {
-                climbWaiting = true;
-                return dest;
-            }
-            // 只走路的路丢了：回去等，不起整条搜索
-            plan.invalidate(PlanState.Reason.DISENGAGE);
-            climbMode = ClimbMode.WAIT;
-            plan.climbReset(atomFails, dest, now);
-        }
-        // 手上是走得上去的完整路：不需要名额，照原样走
-        if (climbMode == ClimbMode.NONE && walkPath) {
-            ClimbSlots.TABLE.release(me);
-            return dest;
-        }
-        double cx = leaderCell != null ? leaderCell.getX() + 0.5 : dest.x, cz = leaderCell != null ? leaderCell.getZ() + 0.5 : dest.z;
-        int ay = leaderCell != null ? leaderCell.getY() : Mth.floor(dest.y);
-        boolean heldBefore = trace.enabled() && ClimbSlots.TABLE.holds(me);
-        boolean held = ClimbSlots.TABLE.request(WorldScope.id(p), Mth.floor(cx), ay, Mth.floor(cz), me, p.position().distanceTo(dest),
-                Mth.floor(p.getY() + 0.01), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p), TUNE().climbSlots, TUNE().climbSlotShare, now);
-        if (trace.enabled() && heldBefore && !held) trace.event(p, now, "C lost " + ClimbSlots.TABLE.lastLoss(me));
-        if (trace.enabled() && !heldBefore && !held && climbMode == ClimbMode.NONE && ClimbSlots.TABLE.lastLoss(me).equals("ttl")) trace.event(p, now, "C lost ttl");
-        if (held) {
-            if (climbMode != ClimbMode.NONE) {
-                climbMode = ClimbMode.NONE;
-                waitAt = null;
-                io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:granted");
-                if (trace.enabled()) trace.event(p, now, "C granted");
-            }
-            // Q1 b（nav_batch3 §4）：登记自己的道（路头到柱子列，最多 LANE_STEPS 步；还没路时是兵到首领格的直线），等的兵让开
-            if (NAV_WAITER_LANE) ClimbSlots.TABLE.lane(me, laneOf(p, cx, cz), now);
-            return dest;
-        }
-        if (climbMode != ClimbMode.WAIT) {
-            // 刚开始等：手上的改地形路 / 搜索作废，马上试一次只走路的路
-            plan.invalidate(PlanState.Reason.DISENGAGE);
-            climbMode = ClimbMode.WAIT;
-            waitAt = null;
-            waitTurn = (navRng.nextDouble() - 0.5) * Math.PI / 2;
-            plan.climbReset(atomFails, dest, now);
-            io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:wait");
-        }
-        // 试探不经 grant、一次用完 WALK_TRY_NODES：本 tick 预算剩的不够整次就等下一 tick（不占这一处的试探轮次）
-        if (plan.climbProbe(atomFails, leaderCell, dest, now) && NavBudget.remaining() >= WALK_TRY_NODES && ClimbSlots.TABLE.probeTurn(me, now, PROBE_EVERY)) {
-            if (plan.climbTried(atomFails, leaderCell, dest, now, TUNE().climbRetry, walkTry(p, dest, now))) {
-                ClimbSlots.TABLE.probeHit(me, now);
-                climbMode = ClimbMode.WALK;
-                climbWaiting = true;
-                return dest;
-            }
-        }
-        double ddx = p.getX() - cx, ddz = p.getZ() - cz, dHere = Math.hypot(ddx, ddz);
-        // 按 tick 数，不按调用次数：交战分档 / LOD 下兵几 tick 才决策一次，原来「连着 20 次决策」在自动驾驶档要 80 tick，
-        // 等的兵在 5 格内站满 20 tick 还没重选（red_ledger 第二轮 AC-CLIMB-LANE-1：4.1 格站 21 tick）
-        if (dHere < WAIT_MIN_R && p.onGround()) {
-            waiterInside++;
-            if (insideFrom == Integer.MIN_VALUE) insideFrom = now;
-            insideRun = now - insideFrom + 1;
-            io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:waiterInside5");
-        } else {
-            insideRun = 0;
-            insideFrom = Integer.MIN_VALUE;
-        }
-        // Q1 a：等的兵连着 INSIDE_REPICK tick 还在 5 格内（被人堆推进来、走不回原来那一点）：重选等候点，从里往外；留出走出 5 格的时间（判据 20 tick）
-        boolean pushedIn = NAV_WAITER_LANE && waitAt != null && insideRun >= INSIDE_REPICK;
-        if (pushedIn) {
-            insideRun = 0;
-            insideFrom = now;
-        }
-        if (waitAt == null || pushedIn || Math.hypot(cx - waitCx, cz - waitCz) > ClimbSlotTable.RADIUS) {
-            waitCx = cx;
-            waitCz = cz;
-            double d = dHere;
-            if (d >= ringMin() && d <= ringMax()) waitAt = p.position();
-            else {
-                // 在 RING_MIN 内开始等的兵沿径向直着往外走（不加随机转角）：加了转角（±45°）的等候点在圈的另一侧，往外的那一段大半是横着走，
-                // 3.8 格处开始等的兵 25 tick 后才出 5 格（red_ledger 第二轮 AC-CLIMB-LANE-1，导航追查 641–682 tick）
-                double a = (d < 0.5 ? Math.floorMod(me.getLeastSignificantBits(), 360) * Math.PI / 180 : Math.atan2(ddz, ddx)) + (d < ringMin() ? 0 : waitTurn);
-                // Q1 a：在 6 格内开始等的兵去 RING_R + 2 那一点（从里往外走、按半径 2 的目标「到了」时停在 7 格以外，不在 5 格边上停）
-                double r = NAV_WAITER_LANE && d < ringMin() ? ringR() + WAIT_OUT : ringR();
-                double wx = cx + r * Math.cos(a), wz = cz + r * Math.sin(a);
-                // Q1 b：新选的圈上等候点避开持有者的道（按 15° 一步左右交替转，兵 UUID 定先往哪边，最多 LANE_TURNS 步）
-                if (NAV_WAITER_LANE) {
-                    double sign = (me.getLeastSignificantBits() & 1) == 0 ? 1 : -1;
-                    for (int j = 1; j <= LANE_TURNS && ClimbSlots.TABLE.laneNear(me, wx, wz, ClimbSlotTable.LANE_HALF, now) != null; j++) {
-                        double turn = sign * ((j + 1) / 2) * (j % 2 == 1 ? 1 : -1) * Math.PI / 12;
-                        wx = cx + r * Math.cos(a + turn);
-                        wz = cz + r * Math.sin(a + turn);
-                        laneRings++;
-                        io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:laneRing");
-                    }
-                }
-                // 站在地面上（被收回名额时可能在半截柱子上：按脚高算等候点会落在半空，走路搜索够不着，N4 第一跑 detour 占节点 34%）
-                waitAt = new Vec3(wx, waitGround(p, wx, wz), wz);
-            }
-        }
-        // Q1 b：兵或等候点在持有者的道上（离道 ≤ LANE_HALF）：等候点挪到垂直于那一段、离道 LANE_HALF + 1 格处，不进 RING_MIN 格内
-        if (NAV_WAITER_LANE) {
-            ClimbSlotTable.LaneHit hit = ClimbSlots.TABLE.laneNear(me, p.getX(), p.getZ(), ClimbSlotTable.LANE_HALF, now);
-            double fx = p.getX(), fz = p.getZ();
-            if (hit == null) {
-                hit = ClimbSlots.TABLE.laneNear(me, waitAt.x, waitAt.z, ClimbSlotTable.LANE_HALF, now);
-                fx = waitAt.x;
-                fz = waitAt.z;
-            }
-            if (hit != null) {
-                double[] to = ClimbSlotTable.aside(hit, fx, fz, ClimbSlotTable.LANE_HALF + 1, (me.getLeastSignificantBits() & 1) == 0);
-                double ox = to[0] - cx, oz = to[1] - cz, od = Math.hypot(ox, oz);
-                if (od < ringMin()) {
-                    double k = od < 1e-3 ? 0 : (ringMin() + 0.5) / od;
-                    to = k == 0 ? new double[]{cx + ringMin() + 0.5, cz} : new double[]{cx + ox * k, cz + oz * k};
-                }
-                if (Math.hypot(to[0] - waitAt.x, to[1] - waitAt.z) > 0.5) {
-                    waitAt = new Vec3(to[0], waitGround(p, to[0], to[1]), to[1]);
-                    laneAsides++;
-                    io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:climb:laneAside");
-                }
-            }
-        }
-        leaderTrip = false;
-        exactTrip = false;
-        climbWaiting = true;
-        climbWaitAt = now;
-        return waitAt;
-    }
-
-    private int climbWaitAt = Integer.MIN_VALUE / 2;
-
-    /** 等候点地面向上 / 向下最多找几格 */
-    static final int WAIT_GROUND_UP = 2, WAIT_GROUND_DOWN = 24;
-
-    /**
-     * 等候点那一列的地面高度：从兵脚下高度往上 WAIT_GROUND_UP 格起往下找第一格能站的（脚下方块有碰撞、脚与头两格没有），找不到用兵脚下高度。
-     * 原来取高度图的顶（MOTION_BLOCKING_NO_LEAVES）：头顶有东西的地方——下界顶的基岩、屋檐 / 洞顶、GameTest 场地顶的屏障——等候点落到头顶上，
-     * 走路搜索够不着（EXHAUSTED → 「no path, wait 40 ticks」），等的兵就站在原地、留在柱子跟前 5 格内（red_ledger 第二轮 AC-CLIMB-SLOTS-1：waitAt y = 7，地面 −57）
-     */
-    static int waitGround(ServerPlayer p, double x, double z) {
-        net.minecraft.world.level.Level w = p.level();
-        int fx = Mth.floor(x), fz = Mth.floor(z), base = Mth.floor(p.getY() + 0.01);
-        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
-        if (!w.hasChunk(fx >> 4, fz >> 4)) return base;
-        for (int y = base + WAIT_GROUND_UP; y >= base - WAIT_GROUND_DOWN; y--) {
-            // 水不是等的地方（water_exit.md §4）：往下碰到水就停在水面那格，由 dryGoal 投到最近的干地（原来按碰撞形状穿过水落到河底）
-            if (w.getFluidState(m.set(fx, y, fz)).is(net.minecraft.tags.FluidTags.WATER)) return y;
-            m.set(fx, y - 1, fz);
-            if (!w.hasChunkAt(m)) break;
-            if (w.getBlockState(m).getCollisionShape(w, m).isEmpty()) continue;
-            m.set(fx, y, fz);
-            if (!w.getBlockState(m).getCollisionShape(w, m).isEmpty()) continue;
-            m.set(fx, y + 1, fz);
-            if (!w.getBlockState(m).getCollisionShape(w, m).isEmpty()) continue;
-            return y;
-        }
-        return base;
-    }
-
-    // ---------------- Q1 等候圈让道（docs/design/nav_batch3.md §4） ----------------
-
-    /** 对照（A/B）：-Dplayerecho.navWaiterLane=false 回到 N4 原来的等候点、不让道 */
-    static final boolean NAV_WAITER_LANE = !"false".equals(SwitchRegistry.property("playerecho.navWaiterLane"));
-    /** 等的兵离首领格水平这么近算「在柱子跟前」（AC-CLIMB-SLOTS-1 的 5 格）；在 6 格内开始等的兵多走出去几格；道取路头往前几步；选圈上点时最多转几步 */
-    static final double WAIT_MIN_R = 5, WAIT_OUT = 2;
-    static final int LANE_STEPS = 8, LANE_TURNS = 12, INSIDE_REPICK = 10;
-    private int insideRun, insideFrom = Integer.MIN_VALUE;
-    /** GameTest / 诊断：等的兵在 5 格内的 tick 数、让道改等候点、选圈上点避道转过、持名额者前几步被挤开（各本兵累计） */
-    public int waiterInside, laneAsides, laneRings, holderShoves;
-
-    /** GameTest：在圈上等名额（不含照只走路的路走的 WALK） */
-    public boolean climbWaitingOnRing() {
-        return climbMode == ClimbMode.WAIT;
-    }
-
-    public String climbDebug() { return NavDebug.climb(this); }
-
-    /**
-     * Q1 b：持有者的道（x0, z0, x1, z1, …）：兵的位置起，手上的路从当前这一步往前最多 LANE_STEPS 步、到第一个改地形步骤（柱子列 / 桥头）为止；
-     * 没有路时是兵到首领格 (cx, cz) 的直线
-     */
-    private double[] laneOf(ServerPlayer p, double cx, double cz) {
-        Path fp = follow.path();
-        if (fp == null || plan.direct) return new double[]{p.getX(), p.getZ(), cx, cz};
-        int entry = io.github.noncontextual.playerecho.brain.control.nav.PathReuse.entry(fp);
-        int last = Math.min(fp.size() - 1, follow.index() + LANE_STEPS);
-        if (entry >= follow.index()) last = Math.min(last, entry);
-        int n = Math.max(1, last - follow.index());
-        double[] xz = new double[2 * (n + 1)];
-        xz[0] = p.getX();
-        xz[1] = p.getZ();
-        for (int k = 1; k <= n; k++) {
-            Path.Step st = fp.get(Math.min(fp.size() - 1, follow.index() + k));
-            xz[2 * k] = st.x() + 0.5;
-            xz[2 * k + 1] = st.z() + 0.5;
-        }
-        return xz;
-    }
-
     /**
      * 在等搭上去名额（最近 40 tick 内调过寻路且在等；降频的兵几 tick 才决策一次）：宿主按「在排队」转给命令层，命令层不按「走不近就地站定」收工（AC-CLIMB-SLOTS-1 第二跑：等的兵在圈上站满停滞时限后
      * 不再跟、不再请求，名额空着，每 300 tick 才随命令层重试来一波）
      */
     public boolean climbQueued(int now) {
-        return climbMode == ClimbMode.WAIT && now - climbWaitAt <= 40 || (column.active() || column.holding()) && now - columnAt <= 40;
+        return climb.queued(now) || (column.active() || column.holding()) && now - columnAt <= 40;
     }
 
     /** 爬回去做不到、在台下站着等（宿主据此给首领发一次「路径丢失」，会飞的试飞） */
@@ -2641,201 +2024,32 @@ public final class Navigator {
         return column.deliberate() && now - columnAt <= 40;
     }
 
-    private void leaveClimb(UUID me) {
-        ClimbSlots.TABLE.release(me);
-        if (climbMode == ClimbMode.NONE) return;
-        climbMode = ClimbMode.NONE;
-        waitAt = null;
-    }
-
-    /** 没名额的兵试一次只走路的路（≤ WALK_TRY_NODES 节点）到原目的地：找到完整的就采纳 */
+    /** 没名额的兵试一次只走路的路（≤ ClimbQueue.WALK_TRY_NODES 节点）到原目的地：找到完整的就采纳 */
     private boolean walkTry(ServerPlayer p, Vec3 dest, int now) {
         ServerLevel w = p.level();
-        McBlockGrid g = new McBlockGrid(p, pos -> host.protectsBlock(w, pos), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p))
-                .jumpRule(fallModel(p), rule, p.getHealth(), false, totem(p)).failedEdges(plan.fails, now);
+        McBlockGrid g = new McBlockGrid(p, pos -> host.protectsBlock(w, pos), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p))
+                .jumpRule(DescendWish.fallModel(p), rule, p.getHealth(), false, DescendWish.totem(p)).failedEdges(plan.fails, now);
         boolean exactNow = leaderTrip && exactTrip;
         PathSearch.Goal want = exactNow ? climbGoal(g, dest) : goal(g, dest, false);
         long start = start(g, p);
         PathSearch s = new PathSearch(g, exactNow ? P().withMaxFall(1) : P(), Moves.unpackX(start), Moves.unpackY(start), Moves.unpackZ(start), want, false, style);
-        int n = s.step(WALK_TRY_NODES);
+        int n = s.step(ClimbQueue.WALK_TRY_NODES);
         NavBudget.spend(p.getUUID(), n);
         if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("nav:climb:walkTryNodes", n);
         boolean ok = s.status() == PathSearch.Status.FOUND && s.path().complete();
         io.github.noncontextual.playerecho.brain.control.nav.NavProf.note(ok ? "nav:climb:walkFound" : "nav:climb:walkMiss");
         if (trace.enabled()) trace.event(p, now, "C walkTry " + (ok ? "found" : s.status()) + " " + n);
         if (!ok) return false;
-        plan.searchFall = 0;
-        plan.searchEmergency = false;
-        plan.adopt(s.path(), PlanState.Source.RESOLVE, want, null, now);
-        plan.asked = want;
-        plan.replan = false;
-        plan.replanWhy = 0;
-        plan.searchWide = false;
-        plan.lastSearch = now;
+        plan.adoptFresh(s.path(), PlanState.Source.RESOLVE, want, want, now);
         return true;
     }
 
-    /**
-     * N3：被挤离（或因直线 / 换目的地丢掉）的带改地形完整路，目标没变、到手不久、兵离它的入口格不远：从脚下到入口格跑一次只走路的小搜索，
-     * 拼上原路其余部分采纳，返回 true（这一 tick 不起整条搜索）；接不上返回 false，照常搜索
-     */
-    private boolean reuse(McBlockGrid g, ServerPlayer p, int sx, int sy, int sz, PathSearch.Goal want, int now) {
-        // 这一小段搜索不经 grant、一次用完 REUSE_NODES：本 tick 预算剩的不够就不接（照常起整条搜索，由预算排队），不让一 tick 的展开数超出 nodesPerTick
-        if (NavBudget.remaining() < REUSE_NODES) return false;
-        Path old = reusePath;
-        if (old == null) return false;
-        if (!plan.reuseMatchesConstruction(reuseGoal, want)) return false;
-        int entry = io.github.noncontextual.playerecho.brain.control.nav.PathReuse.entry(old);
-        Path.Step at = entry < 0 ? null : old.get(entry);
-        String no = now - reuseAt > REUSE_TTL ? "ttl" : plan.brokenAt >= reuseAt ? "broken" : !editOk || !host.terrainAllowed(p) ? "noEdits"
-                : reuseGoal.y() != want.y() || NavGeometry.far(reuseGoal, want) ? "goal" : at == null ? "noEntry"
-                : Math.abs(at.y() - sy) > 1 || Math.max(Math.abs(at.x() - sx), Math.abs(at.z() - sz)) > REUSE_R ? "far" : null;
-        if (no != null) {
-            if (trace.enabled()) trace.event(p, now, "U no " + no);
-            return false;
-        }
-        PathSearch head = new PathSearch(g, P(), sx, sy, sz, new PathSearch.Goal(at.x(), at.y(), at.z(), 0), false, style);
-        int n = head.step(REUSE_NODES);
-        NavBudget.spend(p.getUUID(), n);
-        if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("nav:reuse:nodes", n);
-        if (head.status() != PathSearch.Status.FOUND) {
-            io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:reuse:miss");
-            if (trace.enabled()) trace.event(p, now, "U miss " + head.status() + " " + n);
-            return false;
-        }
-        Path joined = io.github.noncontextual.playerecho.brain.control.nav.PathReuse.splice(head.path(), old, entry);
-        continuing = true;
-        plan.searchFall = 0;
-        plan.searchEmergency = false;
-        plan.adopt(joined, PlanState.Source.RESOLVE_CLIMB, reuseGoal, null, now);
-        plan.asked = want;
-        plan.replan = false;
-        plan.replanWhy = 0;
-        plan.searchWide = false;
-        plan.lastSearch = now;
-        reusePath = joined;
-        io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:reuse:joined");
-        if (trace.enabled()) trace.event(p, now, "U joined " + n + " " + head.path().size() + "+" + (old.size() - entry - 1));
-        return true;
-    }
-
-    /** C4：最近采纳的追敌完整路、它的目标与 tick；最近一次「偏离」丢掉的路、丢时走到第几步、tick */
-    private Path chasePath, devPath;
-    private PathSearch.Goal chaseGoal;
-    private int chaseAt = Integer.MIN_VALUE / 2, devIdx, devAt = Integer.MIN_VALUE / 2;
-
-    /**
-     * C4：上一 tick 刚因偏离丢掉的就是最近采纳的追敌完整路（REJOIN_TTL 内、在前 REJOIN_FIRST 步、路没坏、目标没挪、改地形许可没变）时，
-     * 取原路丢处往前 REJOIN_SPAN 步里离兵最近的一格（PathReuse.nearestAhead），从兵脚下跑一次只走路、最多 REUSE_NODES 节点的小搜索接上去
-     */
-    private boolean chaseRejoin(McBlockGrid g, ServerPlayer p, int sx, int sy, int sz, PathSearch.Goal want, int now) {
-        // 这一小段搜索不经 grant、一次用完 REUSE_NODES：本 tick 预算剩的不够就不接（照常起整条搜索，由预算排队），不让一 tick 的展开数超出 nodesPerTick
-        if (NavBudget.remaining() < REUSE_NODES) return false;
-        Path old = chasePath;
-        if (old == null || devPath != old || now - devAt > 2) return false;
-        String no = now - chaseAt > CombatNav.REJOIN_TTL ? "ttl" : devIdx > CombatNav.REJOIN_FIRST ? "late" : plan.brokenAt >= chaseAt ? "broken"
-                : NavGeometry.far(chaseGoal, want) ? "goal" : hasEdits(old) && !editOk ? "noEdits" : null;
-        int k = no != null ? -1 : io.github.noncontextual.playerecho.brain.control.nav.PathReuse.nearestAhead(old, devIdx, CombatNav.REJOIN_SPAN, p.getX(), p.getZ(), sy, CombatNav.REJOIN_R);
-        if (no == null && k < 0) no = "noStep";
-        if (no != null) {
-            if (trace.enabled()) trace.event(p, now, "U chase no " + no);
-            return false;
-        }
-        Path.Step at = old.get(k);
-        PathSearch head = new PathSearch(g, P(), sx, sy, sz, new PathSearch.Goal(at.x(), at.y(), at.z(), 0), false, style);
-        int n = head.step(REUSE_NODES);
-        NavBudget.spend(p.getUUID(), n);
-        if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("nav:chaseRejoin:nodes", n);
-        Path hp = head.path();
-        if (head.status() != PathSearch.Status.FOUND || !hp.complete() || hp.last().x() != at.x() || hp.last().y() != at.y() || hp.last().z() != at.z()) {
-            io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:chaseRejoin:miss");
-            if (trace.enabled()) trace.event(p, now, "U chase miss " + head.status() + " " + n);
-            return false;
-        }
-        Path joined = io.github.noncontextual.playerecho.brain.control.nav.PathReuse.splice(hp, old, k);
-        continuing = true;
-        plan.searchFall = 0;
-        plan.searchEmergency = false;
-        plan.adopt(joined, PlanState.Source.RESOLVE, chaseGoal, null, now);
-        plan.asked = want;
-        plan.replan = false;
-        plan.replanWhy = 0;
-        plan.searchWide = false;
-        plan.lastSearch = now;
-        chasePath = joined;
-        io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:chaseRejoin:joined");
-        if (trace.enabled()) trace.event(p, now, "U chase joined " + n + " " + hp.size() + "+" + (old.size() - k - 1));
-        return true;
-    }
-
-    // ---------------- R1 走路路接回 / 限流 / 半截路走到头（docs/design/nav_batch3.md §1） ----------------
-
-    /** R1：最近采纳的没有战斗目标的走路路、它的目标（采纳时 / 起搜时要去的）与 tick；最近一次以半截路收场的那一处（目标、起点、tick） */
-    private Path walkPath;
-    private PathSearch.Goal walkGoal, walkAsked, capGoal;
-    private int walkAt = Integer.MIN_VALUE / 2, capX, capY, capZ, capAt = Integer.MIN_VALUE / 2;
-    /** GameTest / 诊断：R1 接回成功、限流挡住、半截路留着的次数 */
+    final RouteRejoin rejoin = new RouteRejoin(plan);
+    /** GameTest / 诊断：走路路接回成功、限流挡住、半截路留着的次数 */
     public int walkRejoins, walkThrottles, walkKeeps;
 
     private void markCap(PathSearch s, Path result, int now) {
-        capGoal = plan.asked != null ? plan.asked : s.goal();
-        Path.Step o = result.get(0);
-        capX = o.x();
-        capY = o.y();
-        capZ = o.z();
-        capAt = now;
-    }
-
-    /**
-     * R1 a：上一 tick 刚因偏离丢掉的就是最近采纳的走路路（TTL 内、路没坏、目标没挪出 4 格）：取原路丢处往前 SPAN 步里离兵最近的一格
-     * （PathReuse.nearestAhead），从兵脚下跑一次只走路、最多 REUSE_NODES 节点的小搜索接上去，拼上原路其余部分采纳
-     */
-    private boolean walkRejoin(McBlockGrid g, ServerPlayer p, int sx, int sy, int sz, PathSearch.Goal want, PathSearch.Goal asked, int now) {
-        // 这一小段搜索不经 grant、一次用完 REUSE_NODES：本 tick 预算剩的不够就不接（照常起整条搜索，由预算排队），不让一 tick 的展开数超出 nodesPerTick
-        if (NavBudget.remaining() < REUSE_NODES) return false;
-        Path old = walkPath;
-        if (old == null || devPath != old || now - devAt > 2) return false;
-        PathSearch.Goal match = plan.reuseMatchesConstruction(walkGoal, asked) && WalkRejoin.sameGoal(walkAsked, asked) ? asked : want;
-        if (!plan.reuseMatchesConstruction(walkGoal, match)) return false;
-        long t0 = io.github.noncontextual.playerecho.brain.core.Prof.t0();
-        try {
-            String no = WalkRejoin.refuse(now, walkAt, plan.brokenAt, walkAsked, match);
-            int k = no != null ? -1 : io.github.noncontextual.playerecho.brain.control.nav.PathReuse.nearestAhead(old, devIdx, WalkRejoin.SPAN, p.getX(), p.getZ(), sy, WalkRejoin.REJOIN_R);
-            if (no == null && k < 0) no = "noStep";
-            if (no != null) {
-                io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:walkRejoin:no:" + no);
-                if (trace.enabled()) trace.event(p, now, "U walk no " + no);
-                return false;
-            }
-            Path.Step at = old.get(k);
-            PathSearch head = new PathSearch(g, P(), sx, sy, sz, new PathSearch.Goal(at.x(), at.y(), at.z(), 0), false, style);
-            int n = head.step(REUSE_NODES);
-            NavBudget.spend(p.getUUID(), n);
-            if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("nav:walkRejoin:nodes", n);
-            Path hp = head.path();
-            if (head.status() != PathSearch.Status.FOUND || !hp.complete() || hp.last().x() != at.x() || hp.last().y() != at.y() || hp.last().z() != at.z()) {
-                io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:walkRejoin:miss");
-                if (trace.enabled()) trace.event(p, now, "U walk miss " + head.status() + " " + n);
-                return false;
-            }
-            Path joined = io.github.noncontextual.playerecho.brain.control.nav.PathReuse.splice(hp, old, k);
-            continuing = true;
-            plan.searchFall = 0;
-            plan.searchEmergency = false;
-            plan.adopt(joined, PlanState.Source.RESOLVE, walkGoal, null, now);
-            plan.asked = want;
-            plan.replan = false;
-            plan.replanWhy = 0;
-            plan.searchWide = false;
-            plan.lastSearch = now;
-            walkPath = joined;
-            walkRejoins++;
-            io.github.noncontextual.playerecho.brain.control.nav.NavProf.note("nav:walkRejoin:joined");
-            if (trace.enabled()) trace.event(p, now, "U walk joined " + n + " " + hp.size() + "+" + (old.size() - k - 1));
-            return true;
-        } finally {
-            io.github.noncontextual.playerecho.brain.core.Prof.lap("nav:walkRejoin", t0);
-        }
+        rejoin.capped(plan.asked != null ? plan.asked : s.goal(), result.get(0), now);
     }
 
     private int traceSnapAt = Integer.MIN_VALUE / 2, traceMoveAt = Integer.MIN_VALUE / 2;
@@ -2894,137 +2108,13 @@ public final class Navigator {
         return fp.complete() ? (e ? "edit" : "walk") : (e ? "partialEdit" : "partial");
     }
 
+    public String climbDebug() { return NavDebug.climb(this); }
+
     public String goalDebug() { return NavDebug.goal(this); }
 
     public String trigDebug() { return NavDebug.trig(this); }
 
     public String pillarDebug(int now) { return NavDebug.pillar(this, now); }
-
-    /** replay_fix_1121 A1 */
-    static final int DIG_FACE_LOOK = 6, DIG_FACE_TTL = 20, DIG_FACE_PATIENCE = 60;
-    private int digWaitAt = Integer.MIN_VALUE / 2, digWaitSince = Integer.MIN_VALUE / 2;
-
-    /** replay_fix_1121 A1 */
-    private boolean digFace(ServerPlayer p, int now) {
-        var r = io.github.noncontextual.playerecho.brain.control.route.Reservations.get();
-        Path fp = follow.path();
-        if (fp != null) for (int i = follow.index() + 1, end = Math.min(fp.size(), i + DIG_FACE_LOOK); i < end; i++) {
-            Path.Step s = fp.get(i);
-            if (s.kind() != Moves.Kind.BREAK || s.edits() == null || s.edits().length == 0) continue;
-            long e = s.edits()[0];
-            var face = io.github.noncontextual.playerecho.brain.control.route.Reservations.Resource.of(io.github.noncontextual.playerecho.brain.control.route.Reservations.Kind.DIG_FACE,
-                    WorldScope.id(p.level()), Moves.unpackX(e), 0, Moves.unpackZ(e));
-            if (r.reserve(face, p.getUUID(), now, DIG_FACE_TTL)) return true;
-            if (now - digWaitAt > 1) digWaitSince = now;
-            digWaitAt = now;
-            if (now - digWaitSince >= DIG_FACE_PATIENCE) plan.invalidate(PlanState.Reason.DIG_FACE, now);
-            return false;
-        }
-        r.release(p.getUUID(), io.github.noncontextual.playerecho.brain.control.route.Reservations.Kind.DIG_FACE);
-        return true;
-    }
-
-    /** 放块原子的耐心（被实体占着 / 点了没出方块的 tick 数）：同 PathFollow.BRIDGE_WATCH，看门狗通常同时到 */
-    static final int PLACE_PATIENCE = 60;
-    /** 当前的放块 / 挖掘原子（atoms_framework §7.3）：一格一个，换格或已结束就新开 */
-    private io.github.noncontextual.playerecho.brain.core.PlaceAtom placeAtom;
-
-    private io.github.noncontextual.playerecho.brain.core.PlaceAtom placeAtom(BlockPos at, ServerPlayer p) {
-        long cell = Moves.pack(at.getX(), at.getY(), at.getZ());
-        if (placeAtom == null || placeAtom.cell() != cell || placeAtom.finished()) {
-            int x = at.getX(), y = at.getY(), z = at.getZ();
-            placeAtom = new io.github.noncontextual.playerecho.brain.core.PlaceAtom(cell, PLACE_PATIENCE, atomFails, TUNE().failEdgeTicks, t -> placeCellFailed(p, x, y, z, t), null);
-        }
-        return placeAtom;
-    }
-
-    /** 放块原子的观察：目标格有不可替换的方块、身上有方块、别的活体碰撞箱占着这一格（掉落物 / 箭不挡放块） */
-    static io.github.noncontextual.playerecho.brain.core.PlaceAtom.View placeView(ServerPlayer p, BlockPos at) {
-        ServerLevel w = p.level();
-        BlockState s = w.getBlockState(at);
-        boolean occupied = !w.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(at), e -> e != p && e.isAlive() && !e.isSpectator()).isEmpty();
-        return new io.github.noncontextual.playerecho.brain.core.PlaceAtom.View(!s.isAir() && !s.canBeReplaced(), io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p) > 0, occupied);
-    }
-
-    /**
-     * 往 (x, y, z) 放块失败的寻路一侧（S3-1 B1）：放不下的是这一格本身（盔甲架 / 人站着）：从哪个方向来都放不下，整格记失败；
-     * 占着它的实体碰撞箱盖到的格一起记（盔甲架高 1.975：垫高一格从上面搭也放不下）
-     */
-    private void placeCellFailed(ServerPlayer p, int x, int y, int z, int now) {
-        plan.fails.failCell(Moves.pack(x, y, z), now + TUNE().failEdgeTicks);
-        var cellBox = new net.minecraft.world.phys.AABB(x, y, z, x + 1, y + 1, z + 1);
-        for (var e : p.level().getEntities(p, cellBox, e -> !e.isSpectator() && e.isAlive())) {
-            var b = e.getBoundingBox();
-            for (int bx = Mth.floor(b.minX); bx <= Mth.floor(b.maxX - 1e-7); bx++)
-                for (int by = Mth.floor(b.minY); by <= Mth.floor(b.maxY - 1e-7); by++)
-                    for (int bz = Mth.floor(b.minZ); bz <= Mth.floor(b.maxZ - 1e-7); bz++)
-                        plan.fails.failCell(Moves.pack(bx, by, bz), now + TUNE().failEdgeTicks);
-        }
-    }
-
-    /** path 里 from 之后第一个要改 cell 这一格的步的下标；没有 -1 */
-    private static int editStep(Path path, int from, long cell) {
-        for (int k = from + 1; path != null && k < path.size(); k++) {
-            long[] e = path.get(k).edits();
-            if (e != null && java.util.Arrays.stream(e).anyMatch(v -> v == cell)) return k;
-        }
-        return -1;
-    }
-
-    /**
-     * 放块原子自己判定失败（耐心到了，失败格已由原子写好）：同搭路看门狗的处理——放掉桥头认领、失败边记在要放这一格的那一步上、重找
-     */
-    private void placeGaveUp(ServerPlayer p, BlockPos at, int now) {
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} place {} failed: {}", p.getName().getString(), at.toShortString(), placeAtom == null ? "-" : placeAtom.result());
-        BridgeQueue.release(p.getUUID());
-        Path fp = follow.path();
-        Path.Step here = null, next = null;
-        if (fp != null) {
-            int i = follow.index();
-            here = fp.get(Math.min(fp.size() - 1, i));
-            next = fp.get(Math.min(fp.size() - 1, i + 1));
-            int k = editStep(fp, i, Moves.pack(at.getX(), at.getY(), at.getZ()));
-            if (k > 0) {
-                here = fp.get(k - 1);
-                next = fp.get(k);
-            }
-        }
-        plan.invalidate(PlanState.Reason.PLACE_GAVE_UP, now);
-        stepFailed(p, here, next, now);
-    }
-
-    /**
-     * 放块原子前提报"刚失败过"（通用失败记忆还没到期，可能是别处写的）：失败格也记一份让规划知道，重找；不计失败次数
-     */
-    private void placeRecentlyFailed(BlockPos at, int now) {
-        plan.fails.failCell(Moves.pack(at.getX(), at.getY(), at.getZ()), now + TUNE().failEdgeTicks);
-        plan.invalidate(PlanState.Reason.PLACE_RECENT, now);
-    }
-
-    /** 放块原子这一 tick 的结局要寻路处理（失败 / 刚失败过）：处理完返回 true，调用方这一 tick 不再做别的 */
-    private boolean placeEnded(ServerPlayer p, BlockPos at, io.github.noncontextual.playerecho.brain.core.PlaceAtom a, int now) {
-        var r = a.result();
-        if (r == null || r.done()) return false;
-        if (r.kind() == io.github.noncontextual.playerecho.brain.core.AtomResult.Kind.FAILED) {
-            placeGaveUp(p, at, now);
-            return true;
-        }
-        if ("failedRecently".equals(r.reason())) {
-            placeRecentlyFailed(at, now);
-            return true;
-        }
-        return false;
-    }
-
-    /** 寻路 MINE 的挖掘原子失败的寻路一侧（S3-1 B2）：现在跟的路上 here → next 这一步记失败边并计一次失败 */
-    private void mineFailed(ServerPlayer p, int now) {
-        Path fp = follow.path();
-        if (fp == null) {
-            stepFailed(p, null, null, now);
-            return;
-        }
-        stepFailed(p, fp.get(follow.index()), fp.get(Math.min(fp.size() - 1, follow.index() + 1)), now);
-    }
 
     /** GameTest：正在挖的格（寻路 MINE 的挖掘原子未结束），没有为 Long.MIN_VALUE */
     public long digging() {
@@ -3033,26 +2123,7 @@ public final class Navigator {
 
     /** GameTest：现在跟的路里有没有要改 cell 这一格的步 */
     public boolean pathEdits(long cell) {
-        return editStep(follow.path(), follow.index() - 1, cell) >= 0;
-    }
-
-    /**
-     * 一次寻路失败（first_principles_1104 S3-1 B0，取代原来只对上行的 climbStuck）：here → next 这一步记失败边（failEdgeTicks 内规划不用；
-     * here 为 null = 只计数）；同一（脚格, 目标）累计 failLimit 次就交给命令层"到不了"（命令层按已有 100/200/400 重试）。上行 / 平地 / 下行一视同仁；
-     * 垫柱失败另走 pillarFailed（badPillar / PillarClaims 不变）
-     */
-    private void stepFailed(ServerPlayer p, Path.Step here, Path.Step next, int now) {
-        plan.failEdge(here, next, now + TUNE().failEdgeTicks);
-        PathSearch.Goal gl = plan.asked != null ? plan.asked : plan.goal;
-        if (gl == null) return;
-        long at = Moves.pack(p.getBlockX(), Mth.floor(p.getY() + 0.01), p.getBlockZ());
-        if (!plan.fails.count(at, gl.x(), gl.y(), gl.z(), P().goalMoved(), TUNE().failLimit)) return;
-        // 上报"到不了"只对往上去的目标（同旧 climbStuck）：命令层收到后原地等首领，平地 / 往下（梯子口贴梯子慢）这样等会永远站着（ac_nav_ladder 11-04）
-        if (gl.y() - p.getY() <= 1.5) return;
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} failed {} times at {} toward {},{},{}: can't reach", p.getName().getString(), TUNE().failLimit,
-                p.blockPosition().toShortString(), gl.x(), gl.y(), gl.z());
-        unreachableAt = now;
-        plan.invalidate(PlanState.Reason.GIVE_UP, now, p.position(), null);
+        return StepFailures.editStep(follow.path(), follow.index() - 1, cell) >= 0;
     }
 
     /**
@@ -3094,7 +2165,7 @@ public final class Navigator {
 
     /** 这几 tick 刚放弃了垫柱（end_campaign §2.1b ③）：宿主转给命令层按"到不了"处理 */
     public boolean unreachable(int now) {
-        return now - unreachableAt <= 2;
+        return fails.unreachable(now);
     }
 
     // ---------------- 桥头排队、窄地单列过（end_campaign §2.1；QueueGate / SideRoute，arch_split_0806 §2.4 第 4 步） ----------------
@@ -3145,7 +2216,7 @@ public final class Navigator {
     }
 
     public boolean waiting(int now) {
-        return queue.waiting(now) || now - digWaitAt <= 1;  // replay_fix_1121 A1
+        return queue.waiting(now) || fails.waitingForFace(now);  // replay_fix_1121 A1
     }
 
     /** 找不到路原地等（PlanState.waitingNoPath）：推进契约算寻路器在等（BotUnit.navWorking） */
@@ -3209,23 +2280,13 @@ public final class Navigator {
     /** 连续倒退搭路开关（AC-BRIDGE-5；GameTest 量改前速率时关掉） */
     public static boolean BRIDGE_RUN = true;
     /** 连续倒退搭路的每兵状态与执行（RUN 块，arch_split_0806 §2.4 第 2 步）；放块原子与失败回写仍在本类 */
-    private final BridgeRun runner = new BridgeRun(new BridgeRun.Placing() {
-        @Override
-        public io.github.noncontextual.playerecho.brain.core.PlaceAtom atom(BlockPos at, ServerPlayer p) {
-            return placeAtom(at, p);
-        }
-
-        @Override
-        public boolean ended(ServerPlayer p, BlockPos at, io.github.noncontextual.playerecho.brain.core.PlaceAtom a, int now) {
-            return placeEnded(p, at, a, now);
-        }
-    });
+    private final BridgeRun runner = new BridgeRun(fails);
 
     /** 路径步骤执行（StepExecutor）：改地形进度时间戳、看路许可、步态走位、放块原子与垫柱 / 挖掘失败的规划一侧回到本类 */
     private final StepExecutor steps;
 
     private StepExecutor createSteps() {
-        return new StepExecutor(plan, queue, runner, new StepExecutor.Host() {
+        return new StepExecutor(plan, fails, queue, runner, new StepExecutor.Host() {
             @Override
             public void markEdit(int now) {
                 editTick = now;
@@ -3259,36 +2320,6 @@ public final class Navigator {
             @Override
             public io.github.noncontextual.playerecho.brain.core.AtomFailMemory atomFails() {
                 return atomFails;
-            }
-
-            @Override
-            public void mineFailed(ServerPlayer p, int now) {
-                Navigator.this.mineFailed(p, now);
-            }
-
-            @Override
-            public io.github.noncontextual.playerecho.brain.core.PlaceAtom placeAtom(BlockPos at, ServerPlayer p) {
-                return Navigator.this.placeAtom(at, p);
-            }
-
-            @Override
-            public boolean placeEnded(ServerPlayer p, BlockPos at, io.github.noncontextual.playerecho.brain.core.PlaceAtom a, int now) {
-                return Navigator.this.placeEnded(p, at, a, now);
-            }
-
-            @Override
-            public void banPillar(BlockPos at, int now) {
-                Navigator.this.banPillar(at, now);
-            }
-
-            @Override
-            public void releaseClaim(ServerPlayer p) {
-                Navigator.this.releaseClaim(p);
-            }
-
-            @Override
-            public void pillarFailed(ServerPlayer p, BlockPos at, boolean jumps, int now) {
-                Navigator.this.pillarFailed(p, at, jumps, now);
             }
         }, host);
     }
@@ -3348,79 +2379,8 @@ public final class Navigator {
     /** 垫高起跳前碰撞箱中心离这一列中心的容差（格）：0.2 = 碰撞箱整个在这一列里 */
     static final double PILLAR_CENTER = 0.2;
 
-    /** 被网住先砍网（WEB 块，arch_split_0806 §2.4 第 2 步）：砍的那一 tick 记改地形 / 挖的进度时间戳 */
-    private final WebCutter webCutter;
-    /** 卡住脱困（DIG 的 digOut / 脱困部分，arch_split_0806 §2.4 第 2 步）：作废路径、写进度时间戳、砍网与失败记忆经 Host 回到本类 */
-    private final Unstick unsticker;
-
-    private Unstick createUnsticker() {
-        return new Unstick(new Unstick.Host() {
-            @Override
-            public boolean cutWeb(ServerPlayer p, McBlockGrid g, int now) {
-                return Navigator.this.cutWeb(p, g, now);
-            }
-
-            @Override
-            public boolean clearAbsentWeb(int now) {
-                return webCutter.clearAbsent(now);
-            }
-
-            @Override
-            public void abandonPath() {
-                plan.invalidate(PlanState.Reason.UNSTICK);
-            }
-
-            @Override
-            public void edited(int now) {
-                editTick = mineTick = now;
-            }
-
-            @Override
-            public io.github.noncontextual.playerecho.brain.core.AtomFailMemory atomFails() {
-                return Navigator.this.atomFails;
-            }
-        }, host);
-    }
-
-    /**
-     * 卡住脱困（AC-STUCK-2，Unstick.unstick）：碰撞箱卡进方块超过 WALL_TICKS 挖掉重叠的方块；四面封死超过 BOX_TICKS 朝 toward 挖开再走进去。
-     * 返回 true = 这一 tick 在脱困（调用方不再走路）
-     */
-    public boolean unstick(ServerPlayer p, Vec3 toward) {
-        return unsticker.unstick(p, toward);
-    }
-
-    public boolean commitClearUnstick(ServerPlayer p) {
-        return unsticker.commitClear(p);
-    }
-
-    public boolean trapped(ServerPlayer p) {
-        return unsticker.trapped(p);
-    }
-
-    /** 被网困住三选一 WebEscape 经 Navigator.webCut 调用：本 tick 在砍网（WebCutter.webCut） */
-    public boolean webCut(ServerPlayer p) {
-        return webCutter.webCut(p);
-    }
-
-    /**
-     * 被网困住（宿主 WebProbe：脚格或头格是网）：脚、头两格记进失败记忆，failEdgeTicks 内规划不走进去（只在那一格还是网时算，砍掉 / 冲掉的不管）。
-     * 没剑的兵扔珍珠出网后，路又穿回同一张网、再困再扔，直到摔死（#13 no_tools，fix/d1-air 报告）。新记上时丢掉接回用的旧路，下一次重找绕开
-     */
-    public void webTrapped(ServerPlayer p, int now) {
-        BlockPos b = p.blockPosition();
-        int until = now + TUNE().failEdgeTicks;
-        boolean fresh = plan.fails.avoidCell(Moves.pack(b.getX(), b.getY(), b.getZ()), until);
-        fresh |= plan.fails.avoidCell(Moves.pack(b.getX(), b.getY() + 1, b.getZ()), until);
-        if (!fresh) return;
-        walkPath = reusePath = chasePath = null;
-        plan.replan = true;
-        if (trace.enabled()) trace.event(p, now, "W webTrapped");
-    }
-
-    private boolean cutWeb(ServerPlayer p, McBlockGrid g, int now) {
-        return webCutter.cut(p, g, now);
-    }
+    /** 被蛛网或杂物困住时脱身 */
+    public final WebAndClutter clutter;
 
     /**
      * 身体碰到传送门方块（刚从门里出来、被击退进去）就先走出来：往 2 格内离身体中心最近、脚头都不在传送门里的可站格走。
@@ -3430,7 +2390,7 @@ public final class Navigator {
     public boolean leavePortal(ServerPlayer p) {
         McBlockGrid g = new McBlockGrid(p, pos -> false, false);
         int x = p.getBlockX(), y = Mth.floor(p.getY() + 0.01), z = p.getBlockZ();
-        if (!InputHazard.inPortal(g, p)) return false;
+        if (!DescendProbe.inPortal(g, p)) return false;
         double best = Double.POSITIVE_INFINITY;
         Vec3 to = null;
         for (int dy = 0; dy >= -1; dy--) {

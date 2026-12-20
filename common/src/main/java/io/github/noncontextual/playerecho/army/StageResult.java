@@ -26,7 +26,7 @@ public record StageResult(String name, Limit limit, int cap, String detail) {
         if (room > NullArmy.MAX_FIGHTERS - cap) return null;
         if (account != null && account.startsWith(UnitSpec.AUXILIARY_PREFIX))
             return new StageResult(null, Limit.PERSONAL, cap, null);
-        String label = person == null ? "重锤手上限" : person.capLabel();
+        String label = person == null ? "重锤手上限" : "人物与重锤手上限";
         Limit limit = switch (label) {
             case "重锤手上限" -> Limit.FIGHTERS;
             case "人物与重锤手上限" -> Limit.PERSONAL;

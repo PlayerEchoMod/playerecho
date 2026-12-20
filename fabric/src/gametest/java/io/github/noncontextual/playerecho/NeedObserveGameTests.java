@@ -1,11 +1,14 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.unit.Soldier;
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.brain.NeedDiagnostics;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.unit.Formation;
 import io.github.noncontextual.playerecho.unit.BotUnit;
-import io.github.noncontextual.playerecho.unit.SoldierHost;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.component.DataComponents;
@@ -51,7 +54,7 @@ public class NeedObserveGameTests {
         for (int i = 0; i < UNITS; i++) {
             double a = i * Math.PI * 2 / UNITS, r = 4 + (i % 3) * 1.5;
             SoldierGameTests.spawn(ctx, new Vec3(40.5 + Math.cos(a) * r, 1, 40.5 + Math.sin(a) * r), 0f,
-                    i % 5 == 0 ? NullArmy.Rank.COMMANDER : NullArmy.Rank.SOLDIER, null);
+                    i % 5 == 0 ? TroopFixture.COMMANDER : TroopFixture.SOLDIER, null);
         }
         String[] law = new String[ENEMIES];
         for (int i = 0; i < ENEMIES; i++) {
@@ -165,8 +168,8 @@ public class NeedObserveGameTests {
                     SoldierGameTests.arena(ctx, 6);
                     for (int i = 0; i < PHASE_UNITS; i++) {
                         ctx.assertTrue(GtFixtures.troop(ctx.getLevel(), ctx.absoluteVec(new Vec3(13.5 + (i % 4) * 1.5, 1, 12.5 + (i / 4) * 2.0)), -90,
-                                NullArmy.Rank.SOLDIER, leader.getUUID(), false, 1), "spawn following soldier " + i);
-                        names.add(NullArmy.lastSpawned);
+                                TroopFixture.SOLDIER, leader.getUUID(), false, 1), "spawn following soldier " + i);
+                        names.add(BotSpawning.lastSpawned);
                     }
                     stage[0] = 1;
                     return false;
@@ -255,7 +258,7 @@ public class NeedObserveGameTests {
                         grp.followSamples++;
                         grp.followMax = Math.max(grp.followMax, d);
                     }
-                    if (now >= 1 && !supplyDone.containsKey(u.id) && BrainProbe.of(u).legacy("shadow",SoldierHost.Soldier.class) != null && BrainProbe.of(u).legacy("shadow.restock",io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.class) != null && !BrainProbe.of(u).legacy("shadow.restock.working()",Boolean.class)
+                    if (now >= 1 && !supplyDone.containsKey(u.id) && BrainProbe.of(u).legacy("shadow",Soldier.class) != null && BrainProbe.of(u).legacy("shadow.restock",io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.class) != null && !BrainProbe.of(u).legacy("shadow.restock.working()",Boolean.class)
                             && a.getInventory().countItem(Items.WIND_CHARGE) >= 64) supplyDone.put(u.id, age - ends[0]);
                     if (now >= 3 && !firstEat.containsKey(u.id) && a.isUsingItem() && a.getUseItem().is(Items.GOLDEN_APPLE))
                         firstEat.put(u.id, age - ends[2]);
@@ -313,7 +316,7 @@ public class NeedObserveGameTests {
                 Vec3 at = ctx.relativeVec(leader.position());
                 Vec3 dest = ctx.absoluteVec(new Vec3(Math.floor(at.x) + 0.5, 1, Math.min(70.5, Math.floor(at.z) + 20.5)));
                 hold[0] = dest;
-                var reply = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "hold",
+                var reply = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), LeaderDispatcher.Action.of("null", "order", "area",
                         SoldierGameTests.plain(dest.x), SoldierGameTests.plain(dest.y), SoldierGameTests.plain(dest.z)).at("1"));
                 SoldierGameTests.log("NEED-PHASE hold order ok=%s %s", reply.ok(), reply.text());
             }

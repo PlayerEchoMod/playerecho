@@ -24,7 +24,7 @@ class ContentRegistryTest {
     private static final Map<String, Double> BLOCKING_WEIGHTS = Map.of("axeBreak", 1.0, "backstab", 0.3, "plainHit", 0.05);
 
     @Test void eraPrefsSitBetweenFactionAndRankForAnyTable() throws Exception {
-        var reg = PatchedRegistry.load("factions/null.json", o -> {
+        var reg = PatchedRegistry.load("layers/null.json", o -> {
             at(o, "prefs").add("heal", JsonParser.parseString("{\"w\":{\"eat:heal\":2}}"));
             at(o, "eras.jamato.prefs").add("heal", JsonParser.parseString("{\"w\":{\"eat:heal\":3}}"));
             at(o, "ranks.soldier").add("prefs", JsonParser.parseString("{\"heal\":{\"w\":{\"eat:heal\":5}}}"));
@@ -38,7 +38,7 @@ class ContentRegistryTest {
         assertEquals(2, reg.unit("null", "general", "spoke").prefs("heal", Map.of()).get("eat:heal"));
         assertEquals(reg.unit("null", "commander", "spoke").prefs("maceOpener", Map.of()).get("windJump") * 0.25,
                 reg.unit("null", "commander", "jamato").prefs("maceOpener", Map.of()).get("windJump"));
-        var mul = PatchedRegistry.load("factions/null.json", o -> {
+        var mul = PatchedRegistry.load("layers/null.json", o -> {
             at(o, "prefs").add("idleFidget", JsonParser.parseString("{\"mul\":{\"frequency\":2}}"));
             at(o, "ranks.soldier").add("prefs", JsonParser.parseString("{\"idleFidget\":{\"mul\":{\"frequency\":3}}}"));
         });
@@ -46,9 +46,9 @@ class ContentRegistryTest {
     }
 
     @Test void eraPrefsUseTheSameValidationAsOtherLayers() {
-        assertRejected("factions/null.json", o -> at(o, "eras.jamato.prefs").add("unknown", new JsonObject()), "eras.jamato.prefs.unknown: unknown situation");
-        assertRejected("factions/null.json", o -> at(o, "eras.jamato.prefs.idleFidget.mul").addProperty("frequency", -1), "eras.jamato.prefs.idleFidget.mul.frequency: weight must");
-        assertRejected("factions/null.json", o -> at(o, "eras.jamato.prefs").add("heal", JsonParser.parseString("{\"set\":{\"eat:heal\":2}}")), "eras.jamato.prefs.heal.set: preferences only take mul");
+        assertRejected("layers/null.json", o -> at(o, "eras.jamato.prefs").add("unknown", new JsonObject()), "eras.jamato.prefs.unknown: unknown situation");
+        assertRejected("layers/null.json", o -> at(o, "eras.jamato.prefs.idleFidget.mul").addProperty("frequency", -1), "eras.jamato.prefs.idleFidget.mul.frequency: weight must");
+        assertRejected("layers/null.json", o -> at(o, "eras.jamato.prefs").add("heal", JsonParser.parseString("{\"set\":{\"eat:heal\":2}}")), "eras.jamato.prefs.heal.set: preferences only take mul");
     }
 
     private static ContentRegistry real() throws Exception {
@@ -148,7 +148,7 @@ class ContentRegistryTest {
         assertEquals(Selector.Renorm.FLAT, flat.unit("null", "soldier").renorm("engage"));
         assertEquals(Selector.Renorm.NESTED, flat.unit("null", null).renorm("chase"));
         // 只写了 mul 的表不算"第一张表"：renorm 与权重都落到下一层，mul 照乘
-        ContentRegistry mulOnly = PatchedRegistry.load("factions/null.json", o -> {
+        ContentRegistry mulOnly = PatchedRegistry.load("layers/null.json", o -> {
             at(o, "prefs").add("engage", JsonParser.parseString("{\"w\":{\"critTiming\":0.6,\"sprintHit\":0.4},\"renorm\":\"flat\"}"));
             at(o, "ranks.soldier").add("prefs", JsonParser.parseString("{\"engage\":{\"mul\":{\"critTiming\":2}}}"));
         });
@@ -167,13 +167,13 @@ class ContentRegistryTest {
         assertEquals(0.05, p.prefs("engage", Map.of("encircleOut", true)).get("plainHit"));
         assertEquals(0.05, p.prefs("engage", Map.of("targetBlocking", true)).get("plainHit"));
         assertTrue(p.prefCandidates("engage").contains("plainHit"), "全局并集里有 plainHit（每兵倍数照抽）");
-        ResolvedProfile z = PatchedRegistry.load("factions/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"mul\":{\"critTiming\":0,\"plainHit\":0}}"))).unit("null", null);
+        ResolvedProfile z = PatchedRegistry.load("layers/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"mul\":{\"critTiming\":0,\"plainHit\":0}}"))).unit("null", null);
         assertEquals(0.0, z.prefs("engage", Map.of()).get("critTiming"));
         assertEquals(0.0, z.prefs("engage", Map.of()).get("plainHit"));
         assertEquals(0.4, z.prefs("engage", Map.of()).get("sprintHit"));
         assertEquals(0.0, z.prefs("engage", Map.of("targetBlocking", true)).get("plainHit"));
         assertFalse(z.prefs("engage", Map.of("targetBlocking", true)).containsKey("critTiming"), "零倍数不变出候选");
-        assertRejected("factions/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"mul\":{\"axeHit\":0}}")), "mul.axeHit: not a candidate");
+        assertRejected("layers/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"mul\":{\"axeHit\":0}}")), "mul.axeHit: not a candidate");
     }
 
     /** sword_092 D6：手上是剑时 engage 份额 sprintHit 0.7 : critTiming 0.3，其余项不变；斧照 w；前面的 when 行（包围外等）照旧优先 */
@@ -244,7 +244,7 @@ class ContentRegistryTest {
     /** 偏好逐层取第一张命中的表（本层命中即停，否则到上一层）；兵种层写了 byWeapon 的剑手不看阵营层的 when */
     @Test
     void whenReplacesWholeTableAndChainFallsThrough() throws Exception {
-        ContentRegistry reg = PatchedRegistry.load("factions/null.json", o -> at(o, "ranks.soldier").add("prefs",
+        ContentRegistry reg = PatchedRegistry.load("layers/null.json", o -> at(o, "ranks.soldier").add("prefs",
                 JsonParser.parseString("{\"engage\":{\"byWeapon\":{\"sword\":{\"critTiming\":0.64,\"sprintHit\":0.36}}}}")));
         ResolvedProfile p = reg.unit("null", "soldier");
         assertEquals(Map.of("critTiming", 0.64, "sprintHit", 0.36), p.prefs("engage", Map.of("weapon", "sword", "targetBlocking", false)));
@@ -257,13 +257,13 @@ class ContentRegistryTest {
     @Test
     void prefsKeyOutsideCandidatesRejected() {
         assertRejected("defaults.json", o -> at(o, "prefs.engage.w").addProperty("axeHit", 1.0), "axeHit: not a candidate");
-        assertRejected("factions/null.json", o -> at(o, "habits.heal").addProperty("shieldInterleave", true), "shieldInterleave: not implemented");
+        assertRejected("layers/null.json", o -> at(o, "habits.heal").addProperty("shieldInterleave", true), "shieldInterleave: not implemented");
         assertRejected("defaults.json", o -> at(o, "prefs").add("phase",
                 JsonParser.parseString("{\"ascend\":{\"w\":{\"maceSmash\":1}}}")), "maceSmash: not a candidate");
-        assertRejected("factions/null.json", o -> at(o, "ranks.commander").add("prefs",
+        assertRejected("layers/null.json", o -> at(o, "ranks.commander").add("prefs",
                 JsonParser.parseString("{\"engage\":{\"w\":{\"axeHit\":1}}}")), "ranks.commander.prefs.engage.w.axeHit");
-        assertRejected("factions/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"w\":{\"axeHit\":1}}")), "axeHit: not a candidate");
-        assertRejected("factions/null.json", o -> at(o, "ranks.commander").add("prefs",
+        assertRejected("layers/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"w\":{\"axeHit\":1}}")), "axeHit: not a candidate");
+        assertRejected("layers/null.json", o -> at(o, "ranks.commander").add("prefs",
                 JsonParser.parseString("{\"maceOpener\":{\"mul\":{\"lunge\":2}}}")), "maceOpener.mul.lunge: not a candidate");
     }
 
@@ -280,13 +280,10 @@ class ContentRegistryTest {
 
     @Test
     void layeredFilesChecked() {
-        assertRejected("factions/null.json", o -> {
-            at(o, "eras.spoke.roster").remove("general");
-            at(o, "eras.jamato.roster").remove("general");
-        }, "ranks.general: missing kit");
-        assertRejected("factions/null.json", o -> at(o, "pyramid").addProperty("0", 0.1), "pyramid.0: tier must be ≥ 1");
+        // 时期的 roster 随兵种表删去（ontology §8 第 4 步）：编制里的 Bot 由 FactionTemplateLoader 校验
+        assertRejected("layers/null.json", o -> at(o, "pyramid").addProperty("0", 0.1), "pyramid.0: tier must be ≥ 1");
         assertRejected("defaults.json", o -> o.addProperty("schema", 2), "defaults.json: schema must be 1");
-        assertRejected("factions/null.json", o -> o.remove("ranks"), "missing ranks");
+        assertRejected("layers/null.json", o -> o.remove("ranks"), "missing ranks");
     }
 
     @Test
@@ -310,19 +307,19 @@ class ContentRegistryTest {
     /** 10-31 审计 #1 #2 #4：零质量按每个难度预设查、全 0 权重拒、未知习惯键 / 错的合并方式报文件与 JSON 路径（AC-PARAM-1①②⑤） */
     @Test
     void lowerLayerOpsAndKeysChecked() {
-        assertRejected("factions/null.json", o -> o.add("tier", JsonParser.parseString("{\"keepRange\":{\"add\":-3}}")), "under difficulty recruit");
-        assertRejected("factions/null.json", o -> o.add("pyramid", JsonParser.parseString("{\"1\":0,\"2\":0,\"3\":0}")), "pyramid: weights sum to 0");
+        assertRejected("layers/null.json", o -> o.add("tier", JsonParser.parseString("{\"keepRange\":{\"add\":-3}}")), "under difficulty recruit");
+        assertRejected("layers/null.json", o -> o.add("pyramid", JsonParser.parseString("{\"1\":0,\"2\":0,\"3\":0}")), "pyramid: weights sum to 0");
         assertRejected("defaults.json", o -> o.add("jitter", JsonParser.parseString("{\"-1\":0,\"0\":0,\"1\":0}")), "jitter: weights sum to 0");
-        assertRejected("factions/null.json", o -> at(o, "habits").add("gapGate", JsonParser.parseString("{\"typo\":123}")), "habits.gapGate.typo: not defined in defaults.json");
-        assertRejected("factions/null.json", o -> at(o, "ranks.soldier").add("tier", JsonParser.parseString("{\"keepRange\":{\"set\":3}}")), "ranks.soldier.tier.keepRange: proficiency only takes");
-        assertRejected("factions/null.json", o -> at(o, "ranks.soldier").add("tier", JsonParser.parseString("{\"nope\":{\"add\":1}}")), "ranks.soldier.tier.nope: not a tier key");
-        assertRejected("factions/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"add\":{\"critTiming\":1}}")), "prefs.engage.add: preferences only take mul");
+        assertRejected("layers/null.json", o -> at(o, "habits").add("gapGate", JsonParser.parseString("{\"typo\":123}")), "habits.gapGate.typo: not defined in defaults.json");
+        assertRejected("layers/null.json", o -> at(o, "ranks.soldier").add("tier", JsonParser.parseString("{\"keepRange\":{\"set\":3}}")), "ranks.soldier.tier.keepRange: proficiency only takes");
+        assertRejected("layers/null.json", o -> at(o, "ranks.soldier").add("tier", JsonParser.parseString("{\"nope\":{\"add\":1}}")), "ranks.soldier.tier.nope: not a tier key");
+        assertRejected("layers/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"add\":{\"critTiming\":1}}")), "prefs.engage.add: preferences only take mul");
     }
 
     /** 10-31 审计 #3：兵种层写一条 perUnit 分布 = 整条替换上层分布，不逐键合并 */
     @Test
     void perUnitDistributionReplacedWhole() throws Exception {
-        ContentRegistry reg = PatchedRegistry.load("factions/null.json", o -> at(o, "ranks.soldier").add("habits",
+        ContentRegistry reg = PatchedRegistry.load("layers/null.json", o -> at(o, "ranks.soldier").add("habits",
                 JsonParser.parseString("{\"offhand\":{\"default\":{\"perUnit\":{\"dist\":\"categorical\",\"p\":{\"shield\":1}}}}}")));
         var t = reg.unit("null", "soldier").habitTree().getAsJsonObject("offhand").getAsJsonObject("default").getAsJsonObject("perUnit").getAsJsonObject("p");
         assertEquals(java.util.Set.of("shield"), t.keySet());

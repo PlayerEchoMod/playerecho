@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.kits.Kits;
@@ -9,7 +12,7 @@ import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.HostFetch;
 import io.github.noncontextual.playerecho.world.WorldState;
 import io.github.noncontextual.playerecho.brain.control.Fetch;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Sustain;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -26,7 +29,7 @@ import java.util.TreeMap;
 
 /**
  * Diagnostic reproduction for TODO 4zal / AC-FEED-PACK-1 (0.8.9 game log docs/research/game_log_1107b.md): a real Wraith spawned through
- * NullArmy.spawn with the builtin Spoke kit (golden carrots in pack slots 17 / 18, hotbar full, hotbar 6 = trident), hungry (food 8,
+ * BotSpawning.spawn with the builtin Spoke kit (golden carrots in pack slots 17 / 18, hotbar full, hotbar 6 = trident), hungry (food 8,
  * saturation 0) and safe. In 0.8.9 every pack->hotbar fetch targeted hotbar 6 and slot 6 never held food. Logs every tick the selected slot,
  * hotbar, Brain prelude / HostFetch fetches (source -> target, requester), the runner's transaction and the eat skill; run with -PgtDebug=1
  * for the [fetch] / [txn] / [eat] lines. Asserts the Wraith eats (food rises) within WATCH ticks; expected red until the fetch cause is fixed.
@@ -47,10 +50,10 @@ public class WraithPackFoodReproGameTests {
 
     private static void run(GameTestHelper ctx, boolean noTrident) {
         var root = WorldState.root();
-        var oldEra = root.has(LeaderArmy.ERA_KEY) ? root.get(LeaderArmy.ERA_KEY).deepCopy() : null;
+        var oldEra = root.has(LeaderArmy.PRESET_KEY) ? root.get(LeaderArmy.PRESET_KEY).deepCopy() : null;
         var oldOverrides = root.has(KitStore.KEY) ? root.get(KitStore.KEY).deepCopy() : null;
         Runnable restore = () -> {
-            if (oldEra == null) root.remove(LeaderArmy.ERA_KEY); else root.add(LeaderArmy.ERA_KEY, oldEra.deepCopy());
+            if (oldEra == null) root.remove(LeaderArmy.PRESET_KEY); else root.add(LeaderArmy.PRESET_KEY, oldEra.deepCopy());
             if (oldOverrides == null) root.remove(KitStore.KEY); else root.add(KitStore.KEY, oldOverrides.deepCopy());
         };
         String tag = noTrident ? "REPRO-FEED-NT" : "REPRO-FEED";
@@ -67,14 +70,14 @@ public class WraithPackFoodReproGameTests {
                 var server = world.getServer();
                 if (phase[0] == 0) {
                     if (tick < 3) return false;
-                    root.addProperty(LeaderArmy.ERA_KEY, "spoke");
-                    KitStore.removeOverride(root, "null:wraith");
-                    ctx.assertTrue(LeaderArmy.nullEra().id().equals("spoke") && NullArmy.Rank.inEra(NullArmy.Rank.WRAITH, LeaderArmy.nullEra()) && KitStore.override(root, "null:wraith", Kits.SIZE) == null,
-                            "fixture must use the default Spoke-era builtin Wraith kit, not a saved custom kit");
-                    SoldierGameTests.log("%s builtin kit %s", tag, layout(Kits.builtinDefault(server, "null:wraith")));
+                    root.addProperty(LeaderArmy.PRESET_KEY,"spokeishere");
+                    KitStore.removeOverride(root, "troop:null_wraith.spoke");
+                    ctx.assertTrue(LeaderArmy.nullPreset().id().equals("spokeishere") && TroopFixture.inEra(TroopFixture.WRAITH, LeaderArmy.nullPreset()) && KitStore.override(root, "troop:null_wraith.spoke", Kits.SIZE) == null,
+                            "fixture must use the builtin troop:null_wraith.spoke kit of the SpokeIsHere squad, not a saved custom kit");
+                    SoldierGameTests.log("%s builtin kit %s", tag, layout(Kits.builtinDefault(server, "troop:null_wraith.spoke")));
                     ctx.assertTrue(GtFixtures.troop(world, leader.position().add(3, 0, 0), -90,
-                            NullArmy.Rank.WRAITH, leader.getUUID(), false, -1), "spawn a real Wraith through the normal army path");
-                    name[0] = NullArmy.lastSpawned;
+                            TroopFixture.WRAITH, leader.getUUID(), false, -1), "spawn a real Wraith through the normal army path");
+                    name[0] = BotSpawning.lastSpawned;
                     phase[0] = 1;
                     return false;
                 }
@@ -84,7 +87,7 @@ public class WraithPackFoodReproGameTests {
                 if (unit == null || actor == null) return false;
                 if (phase[0] == 1) {
                     if (actor.tickCount < SETTLE) return false;
-                    ctx.assertTrue(GtFixtures.defaultTroop(unit, NullArmy.Rank.WRAITH), "fixture actor must be a Wraith");
+                    ctx.assertTrue(GtFixtures.defaultTroop(unit, TroopFixture.WRAITH), "fixture actor must be a Wraith");
                     var inv = actor.getInventory();
                     SoldierGameTests.log("%s %s after spawn settle: %s armor=[%s %s %s %s] offhand=%s", tag, name[0], layout(inventory(actor)),
                             actor.getItemBySlot(EquipmentSlot.HEAD).getItem(), actor.getItemBySlot(EquipmentSlot.CHEST).getItem(),
@@ -116,7 +119,7 @@ public class WraithPackFoodReproGameTests {
                 var in = BotInput.of(actor);
                 if (actor.getInventory().getSelectedSlot() == 6) selectedSix[0]++;
                 // Brain prelude fetches: mount index -> Fetch
-                @SuppressWarnings("unchecked") Map<Integer, Fetch> fetches = probe.legacy("brain.fetches", Map.class);
+                @SuppressWarnings("unchecked") Map<Integer, Fetch> fetches = probe.legacy("brain.fetching.fetches", Map.class);
                 @SuppressWarnings("unchecked") List<SkillRun> runs = probe.legacy("brain.runs", List.class);
                 StringBuilder now = new StringBuilder();
                 for (var e : fetches.entrySet()) {
@@ -144,7 +147,7 @@ public class WraithPackFoodReproGameTests {
                 SoldierGameTests.log("%s t=%d food=%d sat=%.1f sel=%d main=%s using=%s(%d) hot=%s carrots=%s need=%s primary=%s sustain=%s eatRun=%s eatOutcome=%s "
                                 + "fetches=[%s] host=%s txn=%s busy=%s menu=%s cursor=%s selectBy=%s holdBy=%s lastBy=%s net=%s escrow=%s ground=%s pos=%s",
                         tag, elapsed, hunger.getFoodLevel(), hunger.getSaturationLevel(), actor.getInventory().getSelectedSlot(),
-                        SnapshotBuilder.id(actor.getMainHandItem()), actor.isUsingItem() ? SnapshotBuilder.id(actor.getUseItem()) : "-", actor.getTicksUsingItem(),
+                        ItemFacts.id(actor.getMainHandItem()), actor.isUsingItem() ? ItemFacts.id(actor.getUseItem()) : "-", actor.getTicksUsingItem(),
                         hotbar(actor), carrots(actor), probe.need(), probe.primarySkill(), probe.running("sustain"), eatRun, eatOutcome,
                         now.toString().trim(), host, txn, in.txns.busy(),
                         actor.containerMenu == actor.inventoryMenu ? "player" : actor.containerMenu.getClass().getSimpleName(),
@@ -190,7 +193,7 @@ public class WraithPackFoodReproGameTests {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < stacks.size(); i++) {
             ItemStack s = stacks.get(i);
-            if (s != null && !s.isEmpty()) b.append(i).append(':').append(SnapshotBuilder.id(s)).append('x').append(s.getCount()).append(' ');
+            if (s != null && !s.isEmpty()) b.append(i).append(':').append(ItemFacts.id(s)).append('x').append(s.getCount()).append(' ');
         }
         return b.toString().trim();
     }
@@ -199,7 +202,7 @@ public class WraithPackFoodReproGameTests {
         StringBuilder b = new StringBuilder("[");
         for (int i = 0; i < 9; i++) {
             ItemStack s = p.getInventory().getItem(i);
-            b.append(i).append('=').append(s.isEmpty() ? "-" : SnapshotBuilder.id(s).replace("minecraft:", "") + "x" + s.getCount());
+            b.append(i).append('=').append(s.isEmpty() ? "-" : ItemFacts.id(s).replace("minecraft:", "") + "x" + s.getCount());
             if (i < 8) b.append(' ');
         }
         return b.append(']').toString();

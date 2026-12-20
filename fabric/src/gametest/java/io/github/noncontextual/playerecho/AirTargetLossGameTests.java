@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.input.BotInput;
@@ -29,7 +31,7 @@ public class AirTargetLossGameTests {
                     SoldierGameTests.arena(ctx, 45);
                     leader.teleportTo(world, destination.x, destination.y, destination.z, java.util.Set.of(), 90, 0, false);
                     ctx.assertTrue(GtFixtures.troop(world, ctx.absoluteVec(new Vec3(5.5, 1, 40.5)), -90,
-                            NullArmy.Rank.COMMANDER, leader.getUUID(), false), "fixture: spawn a real default commander");
+                            TroopFixture.COMMANDER, leader.getUUID(), false), "fixture: spawn a real default commander");
                     phase[0] = 1;
                     return false;
                 }
@@ -57,8 +59,8 @@ public class AirTargetLossGameTests {
                 var enemy = mace.snap.target();
                 String macro = mace.air.phase();
                 if (phase[0] == 2) {
-                    ctx.assertTrue(target[0].isAlive(), "fixture not triggered: enemy died before gliding takeoff/climb");
-                    boolean takingOff = macro.startsWith("lift.elytra.") || macro.equals("aim.glide.climb");
+                    ctx.assertTrue(target[0].isAlive(), "fixture not triggered: enemy died before a gliding tick with sight of it");
+                    boolean takingOff = macro.startsWith("lift.elytra.") || macro.startsWith("aim.glide.");
                     if (unit.target == target[0] && enemy != null && enemy.id == target[0].getId() && enemy.visible
                             && mace.slot.airRunning() && takingOff && actor.isFallFlying() && !actor.onGround()) {
                         removedAt[0] = tick;

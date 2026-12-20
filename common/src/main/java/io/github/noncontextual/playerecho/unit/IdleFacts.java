@@ -9,7 +9,7 @@ import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.mech.InvPrint;
 import io.github.noncontextual.playerecho.brain.mech.Lean;
 import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
-import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.Crosshair;
 import io.github.noncontextual.playerecho.world.TeamCache;
 import java.util.ArrayList;
@@ -64,7 +64,7 @@ public final class IdleFacts {
 
             @Override
             public Vec3 buildOut(double x, double y, double z) {
-                if (!McBlockGrid.placeAllowed.test(p) || io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.blockCount(p) <= 0) return null;
+                if (!McBlockGrid.placeAllowed.test(p) || io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(p) <= 0) return null;
                 return spotQuery(p, g -> ClimbGeometry.buildCell(g, x, y, z));
             }
 
@@ -180,16 +180,16 @@ public final class IdleFacts {
             m.idle = Math.hypot(e.getX() - e.xo, e.getZ() - e.zo) < 0.15 && !e.swinging && !e.isUsingItem() && e.hurtTime == 0;
             m.noFriendlyFire = TeamCache.teammate(p, e) && p.getTeam() != null && !p.getTeam().isAllowFriendlyFire();
             mt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("mates:fields", mt);
-            m.inReach = BotInput.inReachSeen(p, e, Range.MELEE_REACH);
+            m.inReach = Sight.inReachSeen(p, e, Range.MELEE_REACH);
             mt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("mates:reach", mt);
             if (m.inReach && IdleScan.SORT) {
                 if (!xhDone) {
-                    xh = BotInput.crosshair(p);
+                    xh = Sight.crosshair(p);
                     xhDone = true;
                 }
                 m.crosshair = xh instanceof net.minecraft.world.phys.EntityHitResult eh && Crosshair.hitOwner(eh.getEntity()) == e;
-                if (InvPrint.VERIFY) InvPrint.check("idleCrosshair", m.crosshair == BotInput.aimsAt(p, e), e.getName().getString());
-            } else m.crosshair = m.inReach && BotInput.aimsAt(p, e);
+                if (InvPrint.VERIFY) InvPrint.check("idleCrosshair", m.crosshair == Sight.aimsAt(p, e), e.getName().getString());
+            } else m.crosshair = m.inReach && Sight.aimsAt(p, e);
             io.github.noncontextual.playerecho.brain.core.Prof.lap("mates:aim", mt);
             if (io.github.noncontextual.playerecho.brain.core.Prof.profile && m.inReach) io.github.noncontextual.playerecho.brain.core.Prof.count("mates:aimCalls", 1);
             v.mates.add(m);
@@ -200,7 +200,7 @@ public final class IdleFacts {
     static boolean mate(ServerPlayer p, Player e, Player master, UUID owner) {
         if (Lean.BRAIN) return e != p && e.isAlive() && !e.isSpectator()
                 && notEnemyMember(p, e, BotUnit.relations.friendly(p, master, owner, e));
-        return e != p && e.isAlive() && !e.isSpectator() && !BotUnit.enemyOf(p, e) && BotUnit.relations.friendly(p, master, owner, e);
+        return e != p && e.isAlive() && !e.isSpectator() && !CalloutAnswer.enemyOf(p, e) && BotUnit.relations.friendly(p, master, owner, e);
     }
 
     /**
@@ -208,9 +208,9 @@ public final class IdleFacts {
      * 实体类型字符串）。唯一的副作用在站定的兵身上：Stance.reachable → inReachSeen → seenBox 会登记录像带，这时照旧做一遍、结果不用（逐位相同）
      */
     static boolean notEnemyMember(ServerPlayer p, Entity e, boolean member) {
-        if (member) return !BotUnit.enemyOf(p, e);
+        if (member) return !CalloutAnswer.enemyOf(p, e);
         BotUnit u = BotUnit.directory.player(p);
-        if (u != null && u.standing()) BotUnit.enemyOf(p, e);
+        if (u != null && u.holdSpot.standing()) CalloutAnswer.enemyOf(p, e);
         return false;
     }
 }

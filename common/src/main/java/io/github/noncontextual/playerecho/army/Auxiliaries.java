@@ -27,9 +27,8 @@ public final class Auxiliaries {
         var choices = new LinkedHashMap<String, UnitSpec>();
         PresetCatalog.bots().forEach((ref, bot) -> {
             if (bot.nick() == null || retired(bot.nick()) || Squad.accountSlot(bot.nick()) < 0) return;
-            var spec = Players.preview(ref)
-                    .at(new io.github.noncontextual.playerecho.unit.Placement(null, false, ref, null,
-                            io.github.noncontextual.playerecho.unit.Position.Treatment.aux(UnitSpec.AUXILIARY_PREFIX + ref), false));
+            var spec = Players.preview(ref).at(io.github.noncontextual.playerecho.unit.Placement.of(ref, null, null, false, false,
+                    new io.github.noncontextual.playerecho.unit.Placement.Seat(false, false, UnitSpec.AUXILIARY_PREFIX + ref, null), false));
             choices.put(ref, spec);
         });
         return java.util.Collections.unmodifiableMap(choices);
@@ -39,9 +38,10 @@ public final class Auxiliaries {
         return !Candidates.NAMES.contains(account.toLowerCase(Locale.ROOT));
     }
 
-    public static boolean visible(UnitSpec spec, FactionDefs.Era era) {
+    /** 外援里不出现这位领袖编制里已有的人物（他们走人物位） */
+    public static boolean visible(UnitSpec spec, FactionDefs.Leader preset) {
         var person = SquadPersons.byName(spec.name());
-        return person == null || !era.hasPerson(person.id());
+        return person == null || !preset.hasPerson(person.id());
     }
 
     public static List<UnitSpec> choices() { return Catalog.CHOICES; }
@@ -49,7 +49,7 @@ public final class Auxiliaries {
     public static UnitSpec byBot(String ref) { return Catalog.BOTS.get(ref); }
 
     public static List<UnitSpec> selected(StrikeSettings settings) {
-        return settings.positions.stream().filter(p -> p.count() > 0 && p.aux() != null && p.aux().startsWith(UnitSpec.AUXILIARY_PREFIX) && !p.value().reserve())
+        return settings.positions.stream().filter(p -> p.count() > 0 && p.aux() != null && p.aux().startsWith(UnitSpec.AUXILIARY_PREFIX) && p.field() > 0)
                 .map(p -> byBot(p.aux().substring(UnitSpec.AUXILIARY_PREFIX.length()))).filter(java.util.Objects::nonNull).toList();
     }
 

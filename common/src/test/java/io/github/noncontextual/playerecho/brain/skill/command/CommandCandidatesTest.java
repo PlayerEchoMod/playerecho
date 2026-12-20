@@ -3,7 +3,6 @@ package io.github.noncontextual.playerecho.brain.skill.command;
 import io.github.noncontextual.playerecho.brain.CandidateSets;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Need;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
@@ -33,7 +32,6 @@ class CommandCandidatesTest {
         public Set<Purpose> purposes() { return Set.of(); }
         public boolean ready(SkillContext c) { return true; }
         public double suitability(SkillContext c) { return 1; }
-        public Range effectiveRange(SkillContext c) { return new Range(0, 0); }
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }
         public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }

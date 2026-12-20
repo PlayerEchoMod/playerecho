@@ -7,10 +7,10 @@ import java.util.Locale;
 
 /**
  * 人物表（design/squad_templates.md §2.2）：有固定名、全服唯一、可以进模板人物位的单位。每行 = 规格（UnitSpec：id、固定名、习惯层、kit）、阵营、计数上限；
- * 生成一律走 NullArmy.spawnPerson（NULL 兵、指挥官大脑）。具名角色往这里登记，模板、补兵、唯一性、界面都只认 id 与固定名
+ * 生成一律走 BotSpawning.spawnPerson（NULL 兵、指挥官大脑）。具名角色往这里登记，模板、补兵、唯一性、界面都只认 id 与固定名
  */
 public final class SquadPersons {
-    public record Person(UnitSpec spec, String faction, int cap, String capLabel) {
+    public record Person(UnitSpec spec, String faction, int cap) {
         public String id() {
             return spec.placement().account();
         }
@@ -22,11 +22,9 @@ public final class SquadPersons {
     }
 
     public static final List<Person> ALL = all();
-    public static final UnitSpec SLICEE = required(UnitSpec.SLICEE_ID);
-    public static final UnitSpec UNDERSCORE = required(UnitSpec.UNDERSCORE_ID);
 
     /**
-     * 各阵营文件 persons 里写了规格的人物（design/army_model.md §4.1、S5.1：人物从阵营文件建；NULL 的 slicee / underscore 也在这里，作者 11-20）。
+     * 各军队文件领袖编制里有单人队编号的人物 Bot（FactionDefs.persons；NULL 的 slicee / underscore 也在这里，作者 11-20）。
      * 阵营只在 ContentRegistry 已加载的里面找（同命令树与首领 kit 的枚举）；人物 id 与固定名全服唯一，重复的后一个丢掉
      */
     private static List<Person> all() {
@@ -34,18 +32,12 @@ public final class SquadPersons {
         for (String faction : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds())
             for (FactionDefs.PersonDef d : FactionDefs.persons(faction)) {
                 if (out.stream().anyMatch(p -> p.id().equals(d.id()) || p.name().equalsIgnoreCase(d.name()))) continue;
-                String ref = "preset:person:" + d.name();
-                UnitSpec spec = Players.preview(ref).at(new io.github.noncontextual.playerecho.unit.Placement(null, false, ref, null,
-                            io.github.noncontextual.playerecho.unit.Position.Treatment.aux(d.id()), false));
-                out.add(new Person(spec, faction, NullArmy.MAX_FIGHTERS, d.capLabel()));
+                String ref = d.bot();
+                UnitSpec spec = Players.preview(ref).at(io.github.noncontextual.playerecho.unit.Placement.of(ref, null, null, false, false,
+                        new io.github.noncontextual.playerecho.unit.Placement.Seat(false, false, d.id(), null), false));
+                out.add(new Person(spec, faction, NullArmy.MAX_FIGHTERS));
             }
         return List.copyOf(out);
-    }
-
-    private static UnitSpec required(String id) {
-        Person person = byId(id);
-        if (person == null) throw new IllegalStateException("Missing person in faction files: " + id);
-        return person.spec();
     }
 
     private SquadPersons() {}

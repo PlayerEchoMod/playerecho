@@ -16,8 +16,9 @@ import io.github.noncontextual.playerecho.brain.core.PlaceAtom;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
 import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
-import io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder;
+import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputSession;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.Locale;
@@ -41,7 +42,6 @@ public final class WaterExitTakeover {
     private static int exitBudgetTick = Integer.MIN_VALUE, exitBudgetUsed;
 
     interface Actions {
-        PlaceAtom placeAtom(BlockPos at, ServerPlayer p);
         AtomFailMemory digFailures();
         void swimTo(McBlockGrid grid, ServerPlayer p, Vec3 aim);
         void clearLook();
@@ -51,6 +51,7 @@ public final class WaterExitTakeover {
     private final Navigator.Host host;
     private final SwimControl swim;
     private final Actions actions;
+    private final StepFailures fails;
     private final Long2IntOpenHashMap exitBan = new Long2IntOpenHashMap();
 
     private WaterExit.Exit exit;
@@ -63,7 +64,8 @@ public final class WaterExitTakeover {
     private int dryAt = Integer.MIN_VALUE;
     private Vec3 dryTo;
 
-    WaterExitTakeover(PlanState plan, Navigator.Host host, SwimControl swim, Actions actions) {
+    WaterExitTakeover(PlanState plan, Navigator.Host host, SwimControl swim, StepFailures fails, Actions actions) {
+        this.fails = fails;
         this.plan = plan;
         this.host = host;
         this.swim = swim;
@@ -115,7 +117,7 @@ public final class WaterExitTakeover {
         if (!again) {
             int near = nearest(exit.route(), p);
             long r = exit.route()[near];
-            again = Math.sqrt(sq(Moves.unpackX(r) + 0.5 - p.getX()) + sq(Moves.unpackZ(r) + 0.5 - p.getZ())) > EXIT_OFF_ROUTE;
+            again = Math.sqrt(SwimControl.sq(Moves.unpackX(r) + 0.5 - p.getX()) + SwimControl.sq(Moves.unpackZ(r) + 0.5 - p.getZ())) > EXIT_OFF_ROUTE;
             if (again) againWhy = "offRoute";
         }
         if (again && exitBudget(now)) {
@@ -233,7 +235,7 @@ public final class WaterExitTakeover {
         Swim.Tier t = swim.spec();
         double bonus = SwimControl.oxygen(p);
         double tpb = t.sprintSwim() && SwimControl.canSprint(p) ? Swim.SPRINT_SWIM : Moves.SWIM;
-        boolean place = host.placeAllowed(p) && SnapshotBuilder.blockCount(p) > 0;
+        boolean place = host.placeAllowed(p) && ItemFacts.blockCount(p) > 0;
         int digMax = host.digAllowed(p) ? 5 * NullTuning.get().nav.maxBreakTicks() : 0;
         return new WaterExit.Caps(diver, tpb, AirBudget.ticks(p.getAirSupply(), bonus),
                 AirBudget.planBudget(p.getMaxAirSupply(), bonus, t.margin()), t.margin(), place, digMax, contest(p, now));
@@ -264,7 +266,7 @@ public final class WaterExitTakeover {
     /** 往 work 放块失败过：同前提时按剩余空气定什么时候再试（快淹死时几乎立刻），前提变了立刻可试；别的格不受影响 */
     private boolean placeWorth(ServerPlayer p, long work, int now) {
         AtomFailMemory f = actions.digFailures();
-        return f == null || !f.blocked(AtomFailMemory.Kind.PLACE, work, placePremise(SnapshotBuilder.blockCount(p), p.blockPosition().asLong()), now,
+        return f == null || !f.blocked(AtomFailMemory.Kind.PLACE, work, placePremise(ItemFacts.blockCount(p), p.blockPosition().asLong()), now,
                 io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PLACE, retryCost(p));
     }
 
@@ -304,7 +306,7 @@ public final class WaterExitTakeover {
         boolean ready = MiningInput.selectTool(p, w.getBlockState(at), now) >= 0;
         BotInput.proposeFace(p, "nav", MiningInput.aim(w, at));
         if (!ready) return true;
-        boolean aimed = BotInput.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+        boolean aimed = Sight.crosshair(p) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                 && hit.getBlockPos().equals(at);
         if (exitDigAtom.tick(new DigAtom.View(false, p.isWithinBlockInteractionRange(at, 0), aimed, BotInput.attackLocked(p)), now)) {
             BotInput.proposeHoldAttack(p, "nav");
@@ -348,15 +350,11 @@ public final class WaterExitTakeover {
         }
     }
 
-    private static double sq(double value) {
-        return value * value;
-    }
-
-    private static int nearest(long[] route, ServerPlayer p) {
+    static int nearest(long[] route, ServerPlayer p) {
         int near = 0;
         double nd = Double.MAX_VALUE;
         for (int i = 0; i < route.length; i++) {
-            double d = sq(Moves.unpackX(route[i]) + 0.5 - p.getX()) + sq(Moves.unpackY(route[i]) - p.getY()) + sq(Moves.unpackZ(route[i]) + 0.5 - p.getZ());
+            double d = SwimControl.sq(Moves.unpackX(route[i]) + 0.5 - p.getX()) + SwimControl.sq(Moves.unpackY(route[i]) - p.getY()) + SwimControl.sq(Moves.unpackZ(route[i]) + 0.5 - p.getZ());
             if (d < nd) {
                 nd = d;
                 near = i;
@@ -404,9 +402,9 @@ public final class WaterExitTakeover {
                     BotInput.of(p).proposeForward("exitPlace", 0);
                     swim.released(p);
                     // FAILONE1212b：放块原子按出水的前提与空气代价记、判，和 placeWorth 读同一条记录
-                    var atom = actions.placeAtom(at, p).premised(io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PLACE, retryCost(p));
-                    var view = Navigator.placeView(p, at);
-                    atom.tick(new PlaceAtom.View(view.filled(), view.hasBlock(), view.occupied(), placePremise(SnapshotBuilder.blockCount(p), p.blockPosition().asLong())),
+                    var atom = fails.placing(at, p).premised(io.github.noncontextual.playerecho.brain.control.route.Primitives.RETRY_HALF_PLACE, retryCost(p));
+                    var view = StepFailures.placeView(p, at);
+                    atom.tick(new PlaceAtom.View(view.filled(), view.hasBlock(), view.occupied(), placePremise(ItemFacts.blockCount(p), p.blockPosition().asLong())),
                             now, () -> Survival.place(p, at));
                     if (atom.finished() && !atom.result().done()) exitStale = true;
                     return;

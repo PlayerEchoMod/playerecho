@@ -15,4 +15,27 @@ public final class Commitment {
         if (tierKey == null) return base;
         return base * Math.max(0, Math.min(1, h.num("tier." + tierKey, 3) / 3));
     }
+
+    /** 吃到打断线以内的终锁：大于任何需要权重之差 */
+    public static final double EAT_FINISH = 10;
+
+    /** 进食打断线（EatInterrupt）：k × commit.eat；k 按物品 id 的路径部分查 eatInterrupt.k.&lt;物品&gt;，没写的按 food */
+    public static double eatLine(HabitNumbers h, String item) {
+        return eatK(h, item) * of(h, "eat", null);
+    }
+
+    public static int eatK(HabitNumbers h, String item) {
+        double food = h.required("eatInterrupt.k.food");
+        if (item == null) return (int) food;
+        int colon = item.indexOf(':');
+        return (int) h.num("eatInterrupt.k." + item.substring(colon + 1), food);
+    }
+
+    /** 正在吃的这一口的承诺锁（N3 §2.2）：剩余进入打断线就是终锁，否则 commit.eat × 进度系数（开吃一半、吃过一半起满）；没在用物品为 0 */
+    public static double eat(Snapshot.SelfView self, HabitNumbers h) {
+        if (!self.usingItem) return 0;
+        if (self.useLeft <= eatLine(h, self.activeItem)) return EAT_FINISH;
+        double half = Math.max(1, (self.useTicks + self.useLeft) / 2.0);
+        return of(h, "eat", null) * (0.5 + 0.5 * Math.min(1, self.useTicks / half));
+    }
 }

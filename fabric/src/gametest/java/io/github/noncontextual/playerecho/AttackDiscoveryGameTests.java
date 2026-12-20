@@ -1,9 +1,12 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.army.Squad;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -42,8 +45,8 @@ public class AttackDiscoveryGameTests {
                         ctx.getLevel().getChunk(at);ctx.getLevel().setBlock(at,net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),3);
                     }
                     var at=ctx.absoluteVec(new net.minecraft.world.phys.Vec3(110.5,1,110.5));var lead=ctx.absoluteVec(new net.minecraft.world.phys.Vec3(110.5,1,100.5));leader.teleportTo(ctx.getLevel(),lead.x,lead.y,lead.z,Set.of(),0,0,false);
-                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),at,0,NullArmy.Rank.SOLDIER,leader.getUUID(),false,Squad.POOL_SOLDIER),"actual soldier for discovery boundary");
-                    name[0]=NullArmy.lastSpawned;phase[0]=1;return false;
+                    ctx.assertTrue(GtFixtures.troop(ctx.getLevel(),at,0,TroopFixture.SOLDIER,leader.getUUID(),false,Squad.POOL_SOLDIER),"actual soldier for discovery boundary");
+                    name[0]=BotSpawning.lastSpawned;phase[0]=1;return false;
                 }
                 var u=NullArmy.units().get(name[0]);var actor=u==null?null:server.getPlayerList().getPlayer(u.id);if(actor==null||actor.tickCount<6)return false;
                 long now=server.getTickCount();
@@ -63,7 +66,7 @@ public class AttackDiscoveryGameTests {
                     if(kind==Case.INVISIBLE)ctx.assertTrue(Visibility.hidden(actor,enemy[0])&&!Visibility.detectable(actor,enemy[0]),"actual unarmored invisible body must be undetectable");
                     if(kind==Case.ENGAGING)ctx.assertTrue(Visibility.detectable(actor,enemy[0]),"legitimate tracking control must have real detectable body evidence");
                     var reply=LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader),LeaderDispatcher.Action.of("null","order","attack",enemy[0].getStringUUID()).at("0s"));ctx.assertTrue(reply.ok(),"actual UUID command must commit before discovery: "+reply.text());
-                    var army=LeaderArmy.nul();int pool=Squad.pool(u.rank);var temp=army.squads[pool].state.temp();ctx.assertTrue(temp!=null,"actual command creates persistent temporary task");
+                    var army=LeaderArmy.nul();int pool=TroopFixture.pool(TroopFixture.of(u));var temp=army.squads[pool].state.temp();ctx.assertTrue(temp!=null,"actual command creates persistent temporary task");
                     u.attackTick(actor,army,pool,temp,now);
                     ModLog.LOG.info("[attack-discovery-native] case={} tick={} screen={} detectable={} inRange={} LOS={} seen={} hunt={} distance={}",kind,now,screen(actor,enemy[0],u),Visibility.detectable(actor,enemy[0]),Visibility.inRange(actor,enemy[0]),actor.hasLineOfSight(enemy[0]),UnitFixtures.attackSeen(u),BrainProbe.of(u).legacy("command.hunt()",java.util.UUID.class),actor.distanceTo(enemy[0]));
                     if(kind!=Case.ENGAGING){
@@ -81,7 +84,7 @@ public class AttackDiscoveryGameTests {
                 // Target-only fixture relocation creates an actual off-screen body; this is not actor flight/motion evidence.
                 enemy[0].snapTo(actor.position().add(Math.sin(yaw)*8,0,-Math.cos(yaw)*8));
                 ctx.assertTrue(!screen(actor,enemy[0],u)&&Visibility.detectable(actor,enemy[0])&&actor.hasLineOfSight(enemy[0]),"existing engaging contract is tested with a real off-screen but detectable unobstructed body");
-                var army=LeaderArmy.nul();int pool=Squad.pool(u.rank);var temp=army.squads[pool].state.temp();
+                var army=LeaderArmy.nul();int pool=TroopFixture.pool(TroopFixture.of(u));var temp=army.squads[pool].state.temp();
                 u.attackTick(actor,army,pool,temp,now+1);
                 ctx.assertTrue(UnitFixtures.attackSeen(u)&&enemy[0].getUUID().equals(BrainProbe.of(u).legacy("command.hunt()",java.util.UUID.class)),"brief loss of sight keeps the hunt active");
                 ctx.assertTrue(BrainProbe.of(u).legacy("atkLastSeen",Long.class)==lastSeen&&lastPos.equals(BrainProbe.of(u).legacy("atkBase",net.minecraft.world.phys.Vec3.class)),"off-screen movement must not refresh the sighting or its position");

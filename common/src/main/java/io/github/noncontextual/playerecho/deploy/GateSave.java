@@ -30,7 +30,7 @@ public final class GateSave {
         List<GateBatches.Batch> kept = new ArrayList<>();
         for (GateBatches.Batch b : List.copyOf(GateBatches.all())) {
             StrikeJob j = b.job;
-            if (j.closing || j.finished || !j.all || j.gateCount() == 0 || j.army == null) continue;
+            if (j.closingDown.closing || j.finished || !j.all || j.gateCount() == 0 || j.army == null) continue;
             if (b.auto() && !b.kept()) continue;
             try {
                 JsonArray gates = j.saveGates();

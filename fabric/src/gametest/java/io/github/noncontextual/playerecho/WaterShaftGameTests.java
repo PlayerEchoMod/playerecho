@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -19,7 +21,7 @@ public class WaterShaftGameTests {
                 ctx.setBlock(new BlockPos(11 + dx, y, 11 + dz), Math.abs(dx) > r || Math.abs(dz) > r ? Blocks.STONE : Blocks.WATER);
         }
         var target = SoldierGameTests.dummy(ctx, new net.minecraft.world.phys.Vec3(11.5, 1, 11.5));
-        SoldierGameTests.spawn(ctx, new net.minecraft.world.phys.Vec3(11.5 + r, 10, 11.5), 0f, NullArmy.Rank.SOLDIER, null);
+        SoldierGameTests.spawn(ctx, new net.minecraft.world.phys.Vec3(11.5 + r, 10, 11.5), 0f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};
         long[] found = {-1};
         double[] low = {Double.MAX_VALUE};
@@ -43,7 +45,7 @@ public class WaterShaftGameTests {
                         io.github.noncontextual.playerecho.input.BotInput.of(bot[0]).moveBy));
                 var nav = NullArmy.unitOf(bot[0]).nav();
                 int now = ctx.getLevel().getServer().getTickCount();
-                trace.append(String.format("dest %s unreach %s queued %s descendWanted %s; ", BrainProbe.legacyOf(nav, "lastDest", Object.class), nav.unreachable(now), nav.queued(now), nav.descendWanted(now, bot[0])));
+                trace.append(String.format("dest %s unreach %s queued %s descendWanted %s; ", BrainProbe.legacyOf(nav, "lastDest", Object.class), nav.unreachable(now), nav.queued(now), nav.descendWish.descendWanted(now, bot[0])));
             }
             if (low[0] < 3.5 && target.getHealth() < target.getMaxHealth()) {
                 SoldierGameTests.log("[shaft] reached the bottom and hit the target at t%d, hp %.0f: %s", t, bot[0].getHealth(), trace);

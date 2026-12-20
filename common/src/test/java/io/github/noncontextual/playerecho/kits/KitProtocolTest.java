@@ -35,7 +35,7 @@ class KitProtocolTest {
         var rules = KitProtocol.decodeRules(KitProtocol.read(new StringReader("""
                 {"format":1,"name":"wear","modifiers":[{"slots":[1,"2..8","offhand"],"chance":0.7}]}
                 """)));
-        assertEquals(variant, KitProtocol.decodeKit(KitProtocol.encodeKit(variant), true));
+        assertEquals(variant, KitProtocol.decodeKit(KitFiles.encode(variant), true));
         var defs = Map.of("demo:base", base, "demo:x", variant, "demo:y", kit("\"base\":\"demo:x\",\"ender\":{}"));
         var merged = KitProtocol.resolve("demo:x", defs::get, Map.of("demo:wear", rules)::get);
         assertEquals(List.of("a", "b"), merged.tags());

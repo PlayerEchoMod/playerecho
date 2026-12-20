@@ -106,8 +106,6 @@ public final class TntCart implements FightStyle {
 
     @Override public String id() { return ID; }
     @Override public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
-    @Override public boolean countsForNear() { return false; }
-    @Override public Range effectiveRange(SkillContext c) { return new Range(0, data(c).need("setupRange")); }
     /** CARTLOCK1212：出车一开工整条链锁住（装弩、铺轨、预射、放车、点火、后撤、射车），做完、超时或叫停才释放；顺手装填不锁 */
     @Override public Interruptibility interruptibility(SkillRun r) { return phase != null && !preload ? Interruptibility.NEVER : Interruptibility.ANY; }
     @Override public boolean holdsSelection(SkillContext c) { return phase != null; }
@@ -267,12 +265,7 @@ public final class TntCart implements FightStyle {
             next = s.tick + Math.round(timing * tuning.dist("planRetry").sample(c.rng));
             return false;
         }
-        gap = Math.max(1, (int) Math.round(timing * tuning.dist("gap").sample(c.rng)));
-        cooldown = Math.round(timing * tuning.dist("cooldown").sample(c.rng));
-        after = s.tick;
-        stageTick = s.tick;
-        inspectAt = s.tick + 1;
-        shot = null;
+        startClock(c);
         counterPlan = counter(s);
         phase = crossbow ? Stage.LOAD : Stage.RAIL;
         insta = !crossbow;
@@ -284,6 +277,16 @@ public final class TntCart implements FightStyle {
         deadline = s.tick + Math.round(timing * tuning.need("fallback")) + charge;
         port.event("setup " + phase + (crossbow ? " crossbow" : " bow") + (plan.shielded() ? " step" : " flat"));
         return true;
+    }
+
+    /** 抽这一车的间隔与冷却，从这一 tick 起计时 */
+    private void startClock(SkillContext c) {
+        gap = Math.max(1, (int) Math.round(timing * tuning.dist("gap").sample(c.rng)));
+        cooldown = Math.round(timing * tuning.dist("cooldown").sample(c.rng));
+        after = c.snap.tick;
+        stageTick = c.snap.tick;
+        inspectAt = c.snap.tick + 1;
+        shot = null;
     }
 
     private boolean beginPreload(SkillContext c) {
@@ -314,12 +317,7 @@ public final class TntCart implements FightStyle {
         detonateValue = det.damage();
         crossbow = false;
         insta = false;
-        gap = Math.max(1, (int) Math.round(timing * tuning.dist("gap").sample(c.rng)));
-        cooldown = Math.round(timing * tuning.dist("cooldown").sample(c.rng));
-        after = s.tick;
-        stageTick = s.tick;
-        inspectAt = s.tick + 1;
-        shot = null;
+        startClock(c);
         drawTicks = io.github.noncontextual.playerecho.brain.skill.style.AttackUtility.DETONATE_DRAW;
         phase = Stage.SHOOT;
         started = s.tick;

@@ -1,11 +1,11 @@
 package io.github.noncontextual.playerecho.boss;
 
 import io.github.noncontextual.playerecho.unit.Position;
-import io.github.noncontextual.playerecho.army.Positions;
-import io.github.noncontextual.playerecho.kits.FactionDefs;
 
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.army.StagedBots;
+import io.github.noncontextual.playerecho.army.BotSpawning;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -50,7 +50,7 @@ final class SummonLedger {
     }
 
     SummonLedger(String squad, UUID requester, int squadNumber, int planned) {
-        this(squad, requester, squadNumber, planned, NullArmy::life);
+        this(squad, requester, squadNumber, planned, StagedBots::life);
     }
 
     SummonLedger(String squad, UUID requester, int squadNumber, int planned, java.util.function.Function<String, String> life) {
@@ -65,28 +65,29 @@ final class SummonLedger {
 
     record Slot(Position row, int index, String remnant) {}
 
-    static List<Slot> allocate(List<Position> rows, FactionDefs.Era era, UUID owner,
+    /** rows = 拆开后的行（Position.split）：在场部分与预备部分各自记账，同 rc.4 的主行与预备行 */
+    static List<Slot> allocate(List<Position> rows, UUID owner,
                                Map<String, NullArmy.SummonMember> members, int capacity, int personal) {
-        return allocate(rows, era, owner, members, capacity, personal, Map.of());
+        return allocate(rows, owner, members, capacity, personal, Map.of());
     }
 
-    List<Slot> vacancies(List<Position> rows, FactionDefs.Era era, UUID owner, int capacity, int personal) {
+    List<Slot> vacancies(List<Position> rows, UUID owner, int capacity, int personal) {
         var occupied = new LinkedHashMap<String, java.util.BitSet>();
         bots.forEach((name, bot) -> {
             if (owns(name)) occupied.computeIfAbsent(bot.kind, id -> new java.util.BitSet()).set(bot.index);
         });
-        return allocate(rows, era, owner, Map.of(), capacity, personal, occupied);
+        return allocate(rows, owner, Map.of(), capacity, personal, occupied);
     }
 
-    private static List<Slot> allocate(List<Position> rows, FactionDefs.Era era, UUID owner,
+    private static List<Slot> allocate(List<Position> rows, UUID owner,
                                        Map<String, NullArmy.SummonMember> members, int capacity, int personal,
                                        Map<String, java.util.BitSet> occupied) {
         var slots = new ArrayList<Slot>();
         var used = new java.util.HashSet<String>();
         for (boolean reserve : List.of(false, true)) {
             for (var row : rows) {
-                if (row.leads() || row.value().reserve() != reserve || row.count() == 0) continue;
-                String ref = Positions.ref(row, era);
+                if (row.leads() || row.reserveOnly() != reserve || row.count() == 0) continue;
+                String ref = row.bot();
                 var filled = occupied.getOrDefault(row.id(), new java.util.BitSet());
                 int index = io.github.noncontextual.playerecho.army.Reinforcement.credit(row, ref, owner, members,
                         used, filled, m -> true, (i, name) -> slots.add(new Slot(row, i, name)));
@@ -150,8 +151,8 @@ final class SummonLedger {
         ModLog.LOG.warn("[summon] {} 编队 {} / {} 缺额：{}", squad, squadNumber, member, reason);
     }
 
-    void disbanded(NullArmy.Birth member) {
-        NullArmy.release(member);
+    void disbanded(BotSpawning.Birth member) {
+        BotSpawning.release(member);
         missing(member.name(), "已取消");
     }
 
@@ -165,7 +166,7 @@ final class SummonLedger {
         });
     }
 
-    void report(MinecraftServer server, ArrayDeque<NullArmy.Birth> queue, Map<String, Integer> entrance, boolean allArrive) {
+    void report(MinecraftServer server, ArrayDeque<BotSpawning.Birth> queue, Map<String, Integer> entrance, boolean allArrive) {
         if (reported) return;
         observe();
         while (!queue.isEmpty()) disbanded(queue.remove());

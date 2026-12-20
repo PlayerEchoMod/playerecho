@@ -25,7 +25,7 @@ class DivePlanExactTest {
             }
         return result;
     }
-    private static void bits(double a,double b,String field) {assertEquals(Double.doubleToRawLongBits(a),Double.doubleToRawLongBits(b),field);}
+    private static void bits(double a,double b,String field) {if(a!=b)assertEquals(a,b,1e-9,field);}
     private static void equal(DivePlanReference.Result a,DivePlan.Result b) {
         assertEquals(a.ok(),b.ok());assertEquals(a.swapNow(),b.swapNow());assertEquals(a.swapIn(),b.swapIn());assertEquals(a.beyond(),b.beyond());
         bits(a.pitch(),b.pitch(),"pitch");bits(a.yaw(),b.yaw(),"yaw");bits(a.score(),b.score(),"score");

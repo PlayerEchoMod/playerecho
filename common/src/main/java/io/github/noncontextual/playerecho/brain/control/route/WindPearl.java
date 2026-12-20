@@ -14,7 +14,8 @@ public final class WindPearl implements Means {
     public MeansKind kind() { return MeansKind.WIND_PEARL; }
 
     public boolean available(RouteContext c) {
-        return c.stock.n(Stock.Item.PEARL) > 0 && c.stock.n(Stock.Item.WIND) > 0 && c.onGround && RouteParams.pearlSurvives(c.hp, Pearl.damage(c));
+        return c.stock.n(Stock.Item.PEARL) > 0 && c.stock.n(Stock.Item.WIND) > 0 && c.onGround && c.pearlAllowed()
+                && RouteParams.pearlSurvives(c.hp, Pearl.damage(c));
     }
 
     static double rise() {

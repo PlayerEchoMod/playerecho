@@ -38,6 +38,6 @@ class CommandFlightBuildTest {
             c.edits(c.groundEdits());
             order=c.update(tick,FormationKind.ENCIRCLE,leader,at,"w",Vec3.ZERO,false,new CommandLayer.Params(2.5,0));
         }
-        assertFalse(c.wantsLift());assertFalse(c.cantReturn());assertTrue(order.move());
+        assertFalse(c.wantsLift());assertFalse(c.returnTries.cantReturn());assertTrue(order.move());
     }
 }

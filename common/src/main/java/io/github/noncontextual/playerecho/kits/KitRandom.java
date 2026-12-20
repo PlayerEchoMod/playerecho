@@ -95,6 +95,7 @@ public final class KitRandom {
     private static Table table;
     private static Map<String, Plan> presets;
     private static Map<String, JsonElement> defaults;
+    private static Map<String, String> bindings;
 
     static synchronized Table table() {
         if (table == null) load();
@@ -126,6 +127,12 @@ public final class KitRandom {
             }
             if (!out.containsKey(NONE) || !out.get(NONE).changes().isEmpty()) throw new IllegalArgumentException("presets.none must be empty");
             presets = java.util.Collections.unmodifiableMap(out);
+            Map<String, String> bound = new LinkedHashMap<>();
+            for (var e : root.getAsJsonObject("bindings").entrySet()) {
+                if (!out.containsKey(e.getValue().getAsString())) throw new IllegalArgumentException("bindings." + e.getKey());
+                bound.put(e.getKey(), e.getValue().getAsString());
+            }
+            bindings = java.util.Collections.unmodifiableMap(bound);
         } catch (Exception e) {
             throw new IllegalStateException("kit_random.json", e);
         }
@@ -164,9 +171,17 @@ public final class KitRandom {
         return out;
     }
 
-    /** 这套 kit（Kits.spawnRef）绑定的方案引用；没绑为 null */
+    /** 这套 kit（Kits.spawnRef）绑定的方案引用：玩家绑的优先，没绑用 kit_random.json bindings 里的默认方案；都没有为 null */
     public static String binding(JsonObject root, String ref) {
-        return ref != null && root.get(KEY) instanceof JsonObject all && all.get(ref) instanceof JsonPrimitive plan && plan.isString() ? plan.getAsString() : null;
+        if (ref == null) return null;
+        if (root.get(KEY) instanceof JsonObject all && all.get(ref) instanceof JsonPrimitive plan && plan.isString()) return plan.getAsString();
+        return builtinBindings().get(ref);
+    }
+
+    /** 内置 kit id → 默认方案（kit_random.json bindings） */
+    public static synchronized Map<String, String> builtinBindings() {
+        if (bindings == null) load();
+        return bindings;
     }
 
     /** 这套 kit 实际生效的差异；没绑或方案链断了为空 = 不随机 */

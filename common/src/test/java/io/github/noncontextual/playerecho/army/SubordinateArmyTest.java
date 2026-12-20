@@ -81,7 +81,7 @@ class SubordinateArmyTest {
         LeaderArmy.store(root);
         assertEquals(DEV, root.getAsJsonObject(LeaderArmy.KEY).getAsJsonObject(SUB).get("parent").getAsString());
         assertFalse(root.getAsJsonObject(LeaderArmy.KEY).getAsJsonObject(DEV).has("parent"), "armies without a parent write no key");
-        LeaderArmy.load(JsonParser.parseString(root.toString()).getAsJsonObject());
+        LeaderArmyFile.load(JsonParser.parseString(root.toString()).getAsJsonObject());
         LeaderArmy sub = LeaderArmy.byId(SUB);
         assertSame(LeaderArmy.byId(DEV), sub.root());
         LeaderArmy.orphan(LeaderArmy.byId(DEV));

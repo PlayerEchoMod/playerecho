@@ -9,11 +9,11 @@ import io.github.noncontextual.playerecho.brain.control.nav.RetreatDir;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Blast;
+import io.github.noncontextual.playerecho.brain.core.BurstThreat;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
-import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.UseAtom;
@@ -22,8 +22,6 @@ import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
-import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -33,7 +31,6 @@ import io.github.noncontextual.playerecho.brain.skill.TierTable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntUnaryOperator;
@@ -48,7 +45,7 @@ import java.util.function.Supplier;
 public final class BlastDefence implements Skill {
     public enum Choice { NONE, IGNORE, FREEZE, RUN, COVER, SHIELD, PARTIAL, STAY, WALL }
 
-    /** 挡块用的方块（类别选择器：能搭的整块方块，SnapshotBuilder.itemClass） */
+    /** 挡块用的方块（类别选择器：能搭的整块方块，ItemFacts.itemClass） */
     /** 放一块：切格 + 右键约几 tick（不含转头）；放完离爆炸至少留几 tick */
     static final int WALL_TICKS = 2, WALL_SLACK = 1;
     /** 放了之后至少把伤害降到原来的这么多以下才值得放 */
@@ -59,12 +56,6 @@ public final class BlastDefence implements Skill {
     static final int HORIZON = 100;
     /** 威胁 ≥ 这么多个 = 轰炸：按并集跑，不举盾 */
     static final int BOMBARD = 3;
-    /** 末影水晶旁有敌人时按「随时会炸」估的剩余 tick（AI 助手代定：敌人走到打它要几 tick） */
-    static final int CRYSTAL_ETA = 6;
-    /** 敌人离水晶多近算够得着打它（触及 3 + 走一步） */
-    static final double CRYSTAL_REACH = 4.5;
-    /** 飞行物从身边多近穿过算撞我 */
-    static final double HIT_RADIUS = 1.2;
     /** 跑的路线最长量多远（RetreatDir 一次量 8 格，接力 3 次） */
     static final double RUN_MAX = 24;
     /** 举盾的弧余量（度）、档 3 等到最后一刻的余量（tick），同防锤 */
@@ -81,7 +72,6 @@ public final class BlastDefence implements Skill {
      * 在第一辆落地前跑不完，只作接着去的站位；跑能不能出得去、选不选全力跑（RUN，带疾跑跳）按这一圈判
      */
     public static final double ZONE_CLEAR = 4;
-    private static final Range NONE_RANGE = new Range(0, 0);
 
     /** 测试 / 统计用 */
     public interface Listener {
@@ -156,38 +146,13 @@ public final class BlastDefence implements Skill {
     }
 
     @Override
-    public Set<Purpose> purposes() {
-        return Set.of();
-    }
-
-    @Override
     public boolean ready(SkillContext c) {
         return true;
     }
 
     @Override
-    public double suitability(SkillContext c) {
-        return 1;
-    }
-
-    @Override
-    public Range effectiveRange(SkillContext c) {
-        return NONE_RANGE;
-    }
-
-    @Override
-    public boolean countsForNear() {
-        return false;
-    }
-
-    @Override
     public SkillRun start(SkillContext c) {
         return new SkillRun(this, null, Band.REFLEX, c.regOrder, c.snap.tick, null);
-    }
-
-    @Override
-    public Interruptibility interruptibility(SkillRun r) {
-        return Interruptibility.ANY;
     }
 
     /** 诊断（GameTest）：当前跑的方向 (x, z)；没有为 NaN */
@@ -317,39 +282,16 @@ public final class BlastDefence implements Skill {
             Snapshot.BlastView.Explosive e = live;
             Long saw = seen.get(e.id);
             // 档 ≥ 1（memory > 0）对身旁 6 格内滋滋作响的点燃 TNT / 矿车无需回头看也能感知，避免背后贴脸 TNT 站着硬吃
-            boolean closePrimed = memory > 0 && (e.kind == Blast.Kind.TNT || e.kind == Blast.Kind.TNT_CART)
-                    && e.centre.sub(me.pos).length() <= 6.0;
+            boolean closePrimed = memory > 0 && BurstThreat.heard(s, e);
             if (!e.inView && !closePrimed && (memory <= 0 || saw == null || now - saw > memory)) continue;
             if (!e.inView && !closePrimed) e = lastSeen.getOrDefault(e.id, e);
-            int age = (int) Math.max(0, now - e.frame);
-            Vec3 centre = e.centre;
-            int ticks = e.ticks < 0 ? -1 : e.ticks - age;
-            switch (e.kind) {
-                case CRYSTAL -> {
-                    if (!enemyNear(s, e.pos)) continue;
-                    ticks = CRYSTAL_ETA;
-                }
-                case WITHER_SKULL, FIREBALL, FIREWORK -> {
-                    // 飞行物：从我身边 HIT_RADIUS 内穿过 = 撞我（爆心 = 那时它的位置）；否则爆心 = 宿主推的撞点
-                    Vec3 body = me.pos.add(new Vec3(0, 0.9, 0));
-                    double v2 = e.vel.x() * e.vel.x() + e.vel.y() * e.vel.y() + e.vel.z() * e.vel.z();
-                    if (v2 > 1e-6) {
-                        Vec3 rel = body.sub(e.pos);
-                        double t = (rel.x() * e.vel.x() + rel.y() * e.vel.y() + rel.z() * e.vel.z()) / v2;
-                        if (t > 0 && (e.ticks < 0 || t <= e.ticks + 1)) {
-                            Vec3 at = e.pos.add(e.vel.scale(t));
-                            if (at.sub(body).length() <= (e.kind == Blast.Kind.FIREWORK ? 5 : HIT_RADIUS)) {
-                                centre = at;
-                                ticks = (int) Math.ceil(t) - age;
-                            }
-                        }
-                    }
-                }
-                default -> {}
-            }
+            BurstThreat.Blow blow = BurstThreat.project(s, e, now);
+            if (blow == null) continue;
+            Vec3 centre = blow.centre();
+            int ticks = blow.ticks();
             if (ticks > HORIZON) continue;
             ticks = Math.max(0, ticks);
-            double here = damageAt(e.kind, e.power, e.stars, centre, me.pos, s, true);
+            double here = BurstThreat.damageAt(e.kind, e.power, e.stars, centre, me.pos, s, true);
             if (here < ignore) continue;
             out.add(new Threat(e.id, e.kind, e.pos, centre, noisy(ticks), e.power, here, false, e.stars));
         }
@@ -367,29 +309,6 @@ public final class BlastDefence implements Skill {
     static double zoneRadius(Snapshot s, ProfParams p) {
         Snapshot.BlastView b = s.blast;
         return b.zoneScatter + Blast.safeDistance(b.zonePower, p.need("ignoreHp"), b.difficulty, s.self.armor, s.self.toughness, b.epf, s.self.resistance);
-    }
-
-    /** 看得见的敌人在水晶 CRYSTAL_REACH 格内（够得着打它） */
-    static boolean enemyNear(Snapshot s, Vec3 crystal) {
-        for (Snapshot.EnemyView t : s.targets) if (t.visible && t.pos.sub(crystal).length() <= CRYSTAL_REACH) return true;
-        for (Snapshot.ThreatView t : s.threats) if (t.visible && t.pos.sub(crystal).length() <= CRYSTAL_REACH) return true;
-        for (Snapshot.ThreatView t : s.groundThreats) if (t.visible && t.pos.sub(crystal).length() <= CRYSTAL_REACH) return true;
-        return false;
-    }
-
-    /** 站在 feet 挨的伤害（HP，过自己的甲）；exposure = 要不要问宿主的暴露度（否则按 1） */
-    static double damageAt(Blast.Kind k, double power, int stars, Vec3 centre, Vec3 feet, Snapshot s, boolean exposure) {
-        Snapshot.SelfView me = s.self;
-        Snapshot.BlastView b = s.blast;
-        double d = centre.sub(feet).length();
-        if (k == Blast.Kind.FIREWORK) {
-            double raw = Blast.fireworkRaw(centre.sub(feet.add(new Vec3(0, 0.9, 0))).length(), stars);
-            return raw <= 0 ? 0 : io.github.noncontextual.playerecho.brain.core.DiveForecast.afterArmor(raw, me.armor, me.toughness, 0, b.epf, me.resistance);
-        }
-        if (d > Blast.radius(power)) return 0;
-        double open = Blast.damage(d, power, 1, b.difficulty, me.armor, me.toughness, b.epf, me.resistance);
-        if (!exposure || open <= 0) return open;
-        return Blast.damage(d, power, b.exposure(centre, feet), b.difficulty, me.armor, me.toughness, b.epf, me.resistance);
     }
 
     private int noisy(int ticks) {
@@ -496,7 +415,7 @@ public final class BlastDefence implements Skill {
         if (shieldHas && !zone) {
             shieldYaw = coverYaw(threats, s);
             int turn = turnTo(s, shieldYaw);
-            int lead = slot >= 0 ? MaceDefence.mainLead(turn) : turn + MaceDefence.BLOCK_DELAY + 1;
+            int lead = MaceDefence.lead(turn);
             shieldDamage = 0;
             int covered = Integer.MAX_VALUE;
             for (Threat t : threats) {
@@ -673,7 +592,7 @@ public final class BlastDefence implements Skill {
             return Blast.damage(Math.max(0, d - s.blast.zoneScatter), t.power, 1, s.blast.difficulty, s.self.armor, s.self.toughness, s.blast.epf, s.self.resistance);
         }
         Vec3 far = t.centre.add(at.sub(t.centre).scale(1 + distNoise));
-        return damageAt(t.kind, t.power, t.stars, t.centre, far, s, false);
+        return BurstThreat.damageAt(t.kind, t.power, t.stars, t.centre, far, s, false);
     }
 
     /** 跑 go 格后在本军轰炸区的落点区 + ZONE_CLEAR 之外（距离按本段的距离误差放大 / 缩小） */
@@ -835,7 +754,7 @@ public final class BlastDefence implements Skill {
         double yr = Math.toRadians(shieldYaw);
         Vec3 look = s.self.eye.add(new Vec3(-Math.sin(yr) * 4, 0, Math.cos(yr) * 4));
         int turn = turnTo(s, shieldYaw);
-        int lead = mainShield ? MaceDefence.mainLead(turn) : turn + MaceDefence.BLOCK_DELAY + 1;
+        int lead = MaceDefence.lead(turn);
         boolean raising = s.self.usingItem && ItemIds.SHIELD.equals(s.self.activeItem);
         boolean go = raising || p.need("late") <= 0 || tMin <= lead + SHIELD_SLACK;
         if (!go) {

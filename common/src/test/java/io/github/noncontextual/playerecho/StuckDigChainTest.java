@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.move.GroundIntent;
 import io.github.noncontextual.playerecho.move.Navigator;
+import io.github.noncontextual.playerecho.move.CoarseTrunk;
 import io.github.noncontextual.playerecho.brain.control.nav.BlockGrid;
 import io.github.noncontextual.playerecho.brain.control.nav.Cell;
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
@@ -75,7 +76,7 @@ class StuckDigChainTest {
         CoarseLeg leg = new CoarseLeg();
         for (int t = 0; t < 400 && !leg.fresh(); t++) leg.steer(0, 0, -40, 0, 0, 20, r, "a", false, g, t);
         assertTrue(leg.fresh());
-        Navigator.CoarseCall c = Navigator.coarseCall(leg, 0, 500);
+        CoarseTrunk.CoarseCall c = CoarseTrunk.coarseCall(leg, 0, 500);
         assertTrue(c.dig());
         assertFalse(leg.active(), "verdict dig cleared the waypoints");
         assertTrue(c.walk() > 0 && c.walk() < Double.POSITIVE_INFINITY, "walk read before clear: " + c.walk());

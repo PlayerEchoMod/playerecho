@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho;
 
+
+import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.deploy.PearlRodStorage;
 import io.github.noncontextual.playerecho.kits.KitStore;
@@ -49,8 +51,8 @@ public class TotemReserveGameTests {
                 // 本测的是「副手常态 = 图腾」的补回：习惯钉 totem（作者 10-26：offhand.default=shield → 盾、totem → 图腾），不随出兵抽到 shield（R6-6）
                 if(unit!=null&&!pinned[0]){unit.habits.profile().override("offhand.default","totem");pinned[0]=true;}
                 if(actor==null||actor.tickCount<4)return false;
-                ctx.assertTrue(actor.isAlive()&&unit.rank==NullArmy.Rank.COMMANDER
-                        &&unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(),GtFixtures.UNDERSCORE.bot(),leader.getUUID())&&!BrainProbe.of(unit).legacy("command.held()",Boolean.class),"normal live role must retain its real Brain lifecycle");
+                ctx.assertTrue(actor.isAlive()&&TroopFixture.of(unit)==null
+                        &&unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID(), false)&&!BrainProbe.of(unit).legacy("command.held()",Boolean.class),"normal live role must retain its real Brain lifecycle");
                 if(phase[0]==1) {
                     if(tick<80||!actor.connection.hasClientLoaded()||!ItemCaps.totem(actor.getOffhandItem())
                             ||ItemCaps.totem(actor.getMainHandItem())||InventoryInput.inventoryOpen(actor)||HostFetch.of(actor).busy()||BrainProbe.of(unit).legacy("shadow.mace.loadout.active()",Boolean.class))return false;
@@ -93,7 +95,7 @@ public class TotemReserveGameTests {
     /**
      * B10（群报「下划线副手图腾用掉后不从背包补」）：_________ 连爆两次，每次都由 TotemSwap 从背包主区取原来那一组补进副手（hotbar v2 0a6a199b，TotemSwap.java:13）；
      * 快捷栏一直没有图腾，图腾总数只按爆掉的减。上一项只爆一次。
-     * 11-08 作者「背包要留 5 格」（dc73a94b，KitFill.roles）起备用图腾进备用盒、主包只保住 2 个在手边（快捷栏那个开局 F 进副手，主包剩 1 个）：
+     * 11-08 作者「背包要留 5 格」（dc73a94b）起备用图腾进备用盒、主包只保住 2 个在手边（快捷栏那个开局 F 进副手，主包剩 1 个）：
      * 第 2 下之前主包没有备用图腾时，等兵自己开盒补给（ShulkerRestock）把图腾取回身上再爆，总数照旧只按爆掉的减
      */
     @GameTest(environment="fakesoldiers-gametest:ac_totem_reserve_underscore",structure="fakesoldiers-gametest:arena",maxTicks=1500)
@@ -116,8 +118,8 @@ public class TotemReserveGameTests {
                 // 同上一项：测的是「副手常态 = 图腾」的补回，习惯钉 totem，不随出兵抽到 shield（R6-6）
                 if(unit!=null&&!pinned[0]){unit.habits.profile().override("offhand.default","totem");pinned[0]=true;}
                 if(actor==null||actor.tickCount<4)return false;
-                ctx.assertTrue(actor.isAlive()&&unit.rank==NullArmy.Rank.COMMANDER
-                        &&unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(),GtFixtures.UNDERSCORE.bot(),leader.getUUID()),"the _________ must survive every pop");
+                ctx.assertTrue(actor.isAlive()&&TroopFixture.of(unit)==null
+                        &&unit.spec.placement().matches(GtFixtures.UNDERSCORE.row(), GtFixtures.UNDERSCORE.bot(), leader.getUUID(), false),"the _________ must survive every pop");
                 if(phase[0]==1) {
                     // 爆之前：副手是图腾、背包事务都结束、上一下的无敌帧过了（否则同样 1000 点的第二下被原版吞掉）
                     if(tick<80||!actor.connection.hasClientLoaded()||!ItemCaps.totem(actor.getOffhandItem())||InventoryInput.inventoryOpen(actor)
