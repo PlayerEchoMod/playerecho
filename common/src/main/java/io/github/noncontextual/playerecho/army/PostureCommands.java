@@ -45,7 +45,7 @@ public final class PostureCommands {
                 }
                 army.postureApplied(m);
             }
-            int n = army.force(kind, m, splashMembers(is));
+            int n = army.force(kind, m, splashMembers(is, kind));
             return CommandResult.ok("即时指令 " + kind.label() + "：" + n + " 名（" + SquadSelectors.squadsLabel(army.faction, m) + "）" + (kind == Ceremony.Forced.STEALTH ? "，仪态 盔甲脱 + 主副手空手" : ""));
         }
         Ceremony[] before = army.ceremoniesCopy();
@@ -86,12 +86,19 @@ public final class PostureCommands {
         return CommandResult.ok(done);
     }
 
+    /** 隐身行军预设下，身上剩余隐身 >= 60 秒的兵只脱甲空手、不再重复喷药 */
+    private static final int STEALTH_SKIP_INVIS_TICKS = 1200;
+
     /** 喷隐身分团用的事实：此刻在场的每名兵（小写名）→ 维度、位置、背包里有没有隐身喷溅药 */
-    static java.util.Map<String, io.github.noncontextual.playerecho.brain.core.SplashClusters.Member> splashMembers(LeaderDispatcher.Issuer is) {
+    static java.util.Map<String, io.github.noncontextual.playerecho.brain.core.SplashClusters.Member> splashMembers(LeaderDispatcher.Issuer is, Ceremony.Forced kind) {
         java.util.Map<String, io.github.noncontextual.playerecho.brain.core.SplashClusters.Member> here = new java.util.TreeMap<>();
         for (var e : NullArmy.units().entrySet()) {
             ServerPlayer p = is.server().getPlayerList().getPlayer(e.getValue().id);
             if (p == null || !p.isAlive()) continue;
+            if (kind == Ceremony.Forced.STEALTH) {
+                var eff = p.getEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+                if (eff != null && (eff.isInfiniteDuration() || eff.getDuration() >= STEALTH_SKIP_INVIS_TICKS)) continue;
+            }
             here.put(e.getKey().toLowerCase(java.util.Locale.ROOT), new io.github.noncontextual.playerecho.brain.core.SplashClusters.Member(e.getKey(), WorldScope.id(p),
                     p.getX(), p.getY(), p.getZ(), CeremonyItems.hasInvisibilitySplash(p)));
         }
@@ -106,7 +113,7 @@ public final class PostureCommands {
         for (int i = 0; i + 1 < pairs.size(); i += 2) {
             String key = pairs.get(i), value = pairs.get(i + 1);
             boolean keyRow = Ceremony.KEY_KEYS.contains(key), itemRow = LeaderArmy.EQUIP_ITEM_KEYS.contains(key), lookRow = Ceremony.LOOK_KEYS.contains(key);
-            boolean formationRow = key.equals("formation") || key.equals("spacing");
+            boolean formationRow = key.equals("formation") || key.equals("spacing") || key.equals("columns");
             if (op.equals("equip") ? !keyRow && !itemRow : op.equals("look") ? !lookRow : !keyRow && !itemRow && !lookRow && !formationRow) return false;
             if (itemRow) {
                 e = e.set(key, value);

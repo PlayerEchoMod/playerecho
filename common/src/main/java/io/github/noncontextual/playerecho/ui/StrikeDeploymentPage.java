@@ -97,7 +97,7 @@ public final class StrikeDeploymentPage extends StrikePanel {
     private boolean saveDraft() {
         if (!applyDeployment(StrikeDrafts.draftSettings(viewer))) return false;
         String next = switch (NullStrike.settings(viewer, army).transport) {
-                    case GATE -> "设好出兵范围后，左键主面板的出兵";
+                    case GATE -> "设好出兵范围后，左键首领面板的「出兵」";
                     case PEARL -> "主手持已绑定的投送竿，右键方块投送";
                     case STEALTH -> "先分配待命 Bot，再" + stealthLaunch(army.faction);
         };
@@ -150,13 +150,13 @@ public final class StrikeDeploymentPage extends StrikePanel {
         return switch (t) {
             case GATE -> null;
             case PEARL -> "珍珠方式用已绑定的投送竿右键方块投送，或右键编辑改为地狱门出兵";
-            case STEALTH -> FactionDefs.deployFromTokenPanel(token.faction()) ? null : "隐身方式" + stealthLaunch(token.faction())
+            case STEALTH -> FactionDefs.deployFromTokenPanel(token.faction()) ? null : "隐身方式：" + stealthLaunch(token.faction())
                     + (Abilities.offered(token.faction(), Abilities.NETHER_GATE) ? "，或右键编辑改为地狱门出兵" : "");
         };
     }
 
     private static String stealthLaunch(String faction) {
-        return FactionDefs.deployFromTokenPanel(faction) ? "左键主面板的出兵" : "主手右键" + FactionDefs.horn(faction).label() + "投送";
+        return FactionDefs.deployFromTokenPanel(faction) ? "左键首领面板的「出兵」" : "主手右键" + FactionDefs.horn(faction).label() + "投送";
     }
 
     /** 解除隐身分配（出兵页的入口）：它自己的确认页，确认 = 解除 → 主面板；做什么、多少名写在确认格的说明里（R12、R17） */
@@ -198,9 +198,10 @@ public final class StrikeDeploymentPage extends StrikePanel {
                 put(slot(DEPLOY_L, Control.DEPLOY_GAP), cell(Items.CLOCK, "批次间隔", ChatFormatting.AQUA).count(Math.min(99, s.deployGap)).intro("20 tick = 1 秒"));
             }
         } else {
-            put(slot(DEPLOY_L, Control.STEALTH_TARGET), cell(Items.COMPASS, "隐身投送目标", ChatFormatting.AQUA));
             // 号角叫什么、到位后怎么整备、有没有召来：这支军队的号角数据（阵营文件 deploy.horn）
             FactionDefs.HornDef horn = FactionDefs.horn(f);
+            String targetLabel = horn.ride() instanceof FactionDefs.BurstRide ? "成群投送目标" : horn.ride() != null ? "号角投送目标" : "隐身投送目标";
+            put(slot(DEPLOY_L, Control.STEALTH_TARGET), cell(Items.COMPASS, targetLabel, ChatFormatting.AQUA));
             int ready = StealthDeployment.ready(viewer, army.faction);
             put(slot(DEPLOY_L, Control.STEALTH_CANCEL), cell(Items.SHEARS, "解除分配", ChatFormatting.YELLOW).kv("已分配", ready + " 名", Tone.count(ready))
                     .intro(horn.call() ? "解除后号角恢复召来" : "解除后取消本批投送"));

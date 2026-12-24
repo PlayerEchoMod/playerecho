@@ -5,8 +5,8 @@
     {
       "id": "m1",
       "bot": "preset:troop:law_lawman.lettuce",
-      "count": 30,
-      "field": 14
+      "count": 41,
+      "field": 39
     },
     {
       "id": "m2",
@@ -61,8 +61,8 @@
     {
       "id": "m12",
       "bot": "preset:troop:law_grunt.lettuce",
-      "count": 200,
-      "field": 50
+      "count": 258,
+      "field": 108
     }
   ],
   "after": "attack"

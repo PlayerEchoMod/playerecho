@@ -250,15 +250,17 @@ public final class ShulkerProbe {
             for(int i=0;i<27;i++) if(matches(skill.resource(),menu.getSlot(i).getItem())) {v.takeSlot=i;break;}
         }
         if(v.ownedBox) v.containerRoom=ender ? enderEmpty(p) : empty((ShulkerBoxBlockEntity)placed);
-        if(v.ownedBox && skill.phase()==5 && skill.resource()==ShulkerRestock.STASH) v.deposits=stashSlots(p,v.containerRoom);
-        if(ender && v.ownedBox && skill.phase()==5) v.takes=enderTakes(p);
-        else if(!ender && v.ownedBox && skill.phase()==5 && skill.resource()==EnderSupply.TNT_CART) {
-            int free=0; for(int i=0;i<36;i++) if(p.getInventory().getItem(i).isEmpty()) free++;
+        // 放下的那一 tick 技能还在「放置」，下一步就开箱，要取的清单这时就得给
+        boolean opening=v.ownedBox && (skill.phase()==4 || skill.phase()==5);
+        if(opening && skill.resource()==ShulkerRestock.STASH) v.deposits=stashSlots(p,v.containerRoom);
+        if(ender && opening) v.takes=enderTakes(p);
+        else if(!ender && opening && skill.resource()==EnderSupply.TNT_CART) {
+            int free=freeSlots(p);
             int take=Math.min(4, Math.max(1, free));
             var ops=new java.util.ArrayList<io.github.noncontextual.playerecho.brain.core.InvOp>(take);
             for(int k=0;k<take;k++) ops.add(io.github.noncontextual.playerecho.brain.core.InvOp.takeShulkerResource(EnderSupply.TNT_CART));
             v.takes=java.util.List.copyOf(ops);
-        }
+        } else if(!ender && opening && skill.resource()!=ShulkerRestock.STASH) v.takes=boxTakes(p,(ShulkerBoxBlockEntity)placed);
         v.otherMenu=p.containerMenu!=p.inventoryMenu && !v.menuOwned;
         v.looseResource=loose(p,skill.resource());
         if(job!=null && !v.ownedBox && skill.phase()>=5) {
@@ -424,14 +426,19 @@ public final class ShulkerProbe {
         v.canTouch=hit instanceof BlockHitResult block && block.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK && block.getBlockPos().equals(pos);
         if(menuOn(p,be)) {v.menuOwned=true;v.menuId=p.containerMenu.containerId;}
         v.otherMenu=p.containerMenu!=p.inventoryMenu && !v.menuOwned;
-        if(!v.otherMenu && v.near) v.takes=v.ender ? enderTakes(p) : mapTakes(p,(ShulkerBoxBlockEntity)be);
+        if(!v.otherMenu && v.near) v.takes=v.ender ? enderTakes(p) : boxTakes(p,(ShulkerBoxBlockEntity)be);
         v.containerRoom=v.ender ? enderEmpty(p) : empty((ShulkerBoxBlockEntity)be);
         if(!v.otherMenu && v.near && skill.resource()==ShulkerRestock.STASH) v.deposits=stashSlots(p,v.containerRoom);
     }
 
-    /** 现成潜影盒开箱那一下：每个缺的类取盒里第一组；总组数不超过空格数减背包留的 5 格 */
-    private static java.util.List<io.github.noncontextual.playerecho.brain.core.InvOp> mapTakes(ServerPlayer p,ShulkerBoxBlockEntity box) {
+    private static int freeSlots(ServerPlayer p) {
         int free=0; for(int i=0;i<36;i++) if(p.getInventory().getItem(i).isEmpty()) free++;
+        return free;
+    }
+
+    /** 潜影盒（自己放的、地图里现成的）开箱那一下：每个缺的类取盒里第一组；总组数不超过空格数减背包留的 5 格 */
+    private static java.util.List<io.github.noncontextual.playerecho.brain.core.InvOp> boxTakes(ServerPlayer p,ShulkerBoxBlockEntity box) {
+        int free=freeSlots(p);
         int room=Math.max(1,free-Snapshot.InventoryView.RESERVE), bits=missing(p);
         var ops=new java.util.ArrayList<io.github.noncontextual.playerecho.brain.core.InvOp>();
         for(int kind:SHULKER_KINDS) {
@@ -446,7 +453,7 @@ public final class ShulkerProbe {
     private java.util.List<io.github.noncontextual.playerecho.brain.core.InvOp> enderTakes(ServerPlayer p) {
         int[] kit=kitCounts(p); if(kit==null) return java.util.List.of();
         var chest=p.getEnderChestInventory();
-        int free=0; for(int i=0;i<36;i++) if(p.getInventory().getItem(i).isEmpty()) free++;
+        int free=freeSlots(p);
         var ops=new java.util.ArrayList<io.github.noncontextual.playerecho.brain.core.InvOp>();
         int[] stacks=new int[chest.getContainerSize()];
         for(int kind:ENDER_KINDS) {
@@ -527,7 +534,7 @@ public final class ShulkerProbe {
         if(!stashable) return false;
         var unit=BotUnit.directory.player(p);
         double below=unit==null ? io.github.noncontextual.playerecho.brain.core.HabitNumbers.builtInDefault("supply.stashBelow") : unit.habits.profile().required("supply.stashBelow");
-        int free=0; for(int i=0;i<36;i++) if(p.getInventory().getItem(i).isEmpty()) free++;
+        int free=freeSlots(p);
         return free<=below && !stashSlots(p,1).isEmpty();
     }
 

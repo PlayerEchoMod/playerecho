@@ -44,7 +44,7 @@ class MaceDefDrawTest {
     }
 
     /**
-     * ①全部可行时人群份额与基础权重差 ≤ 0.04；②mainTotemUse：offhand = totem 全 0，其余 P(0) ∈ [0.27, 0.33]；④已有抽值逐项不变；⑤同种子同结果
+     * ①全部可行时人群份额与基础权重差 ≤ 0.04；②mainTotemUse：全体 P(0) ∈ [0.27, 0.33]（不再看 offhand.default）；④已有抽值逐项不变；⑤同种子同结果
      */
     @Test
     void ac_mdef_10_draw() {
@@ -54,7 +54,7 @@ class MaceDefDrawTest {
         Map<String, Double> base = Map.of("sidestep", 0.50, "shield", 0.35, "cover", 0.15);
         Set<String> all = new LinkedHashSet<>(List.of("sidestep", "shield", "cover"));
         double[] share = new double[3];
-        int totemUnits = 0, totemNonZero = 0, others = 0, othersZero = 0;
+        int others = 0, othersZero = 0;
         for (long seed = 0; seed < N; seed++) {
             HabitDraw.Result r = chain(legacy, seed);
             assertEquals(r.drawn(), chain(legacy, seed).drawn(), "same seed same draws");
@@ -72,22 +72,15 @@ class MaceDefDrawTest {
             for (String c : all) share[i++] += w.get(c) / sum / N;
             double use = p.num("maceDef.mainTotemUse", -1);
             assertTrue(use >= 0 && use <= 1);
-            if ("totem".equals(p.str("offhand.default", null))) {
-                totemUnits++;
-                if (use != 0) totemNonZero++;
-            } else {
-                others++;
-                if (use == 0) othersZero++;
-            }
+            others++;
+            if (use == 0) othersZero++;
             double t = p.num("tier.maceDefence", -1);
             assertTrue(t >= 1 && t <= 3, "tier.maceDefence " + t);
         }
-        System.out.printf("AC-MDEF-10 share sidestep/shield/cover = %.3f/%.3f/%.3f totemUnits=%d nonZero=%d others P(0)=%.3f%n",
-                share[0], share[1], share[2], totemUnits, totemNonZero, othersZero / (double) others);
+        System.out.printf("AC-MDEF-10 share sidestep/shield/cover = %.3f/%.3f/%.3f P(0)=%.3f%n",
+                share[0], share[1], share[2], othersZero / (double) others);
         int i = 0;
         for (String c : all) assertEquals(base.get(c), share[i++], 0.04, c + " population share");
-        assertTrue(totemUnits > 0);
-        assertEquals(0, totemNonZero, "offhand=totem units with mainTotemUse > 0");
         double p0 = othersZero / (double) others;
         assertTrue(p0 >= 0.27 && p0 <= 0.33, "P(0) " + p0);
     }

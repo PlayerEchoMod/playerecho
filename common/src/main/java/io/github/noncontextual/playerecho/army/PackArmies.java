@@ -84,7 +84,7 @@ public final class PackArmies {
     }
 
     private static JsonObject squad(JsonObject in) {
-        only(in, "$", "format", "name", "positions", "order", "stance", "after", "entrances");
+        only(in, "$", "format", "name", "positions", "order", "stance", "after", "entrances", "waves");
         JsonObject out = new JsonObject();
         out.addProperty("format", 1);
         out.add("name", in.get("name"));
@@ -102,6 +102,18 @@ public final class PackArmies {
                 entrances.add(e.getKey(), entrance(e.getValue(), path, false));
             }
             if (!entrances.isEmpty()) out.add("entrances", entrances);
+        }
+        if (in.has("waves")) {
+            JsonArray waves = array(in, "waves", "$.waves", true);
+            for (int i = 0; i < waves.size(); i++) {
+                String path = "$.waves[" + i + "]";
+                if (!(waves.get(i) instanceof JsonObject wave) || wave.isEmpty()) throw new Diagnostic("TYPE", path, "须为对象：位置 → 人数或 \"all\"");
+                for (var e : wave.entrySet()) {
+                    if (!ids.contains(e.getKey())) throw new Diagnostic("REF", path + key(e.getKey()), "本编制没有位置 " + e.getKey());
+                    if (!(e.getValue() instanceof JsonPrimitive p && p.isString() && "all".equals(p.getAsString()))) integer(wave, e.getKey(), path + key(e.getKey()), 1, 700, null);
+                }
+            }
+            out.add("waves", waves.deepCopy());
         }
         return out;
     }
@@ -284,7 +296,8 @@ public final class PackArmies {
                 point(object(o, "dest", path + ".dest"), path + ".dest", null);
             }
             case "patrol" -> {
-                only(o, path, "type", "route");
+                only(o, path, "type", "route", "radius");
+                radius(o, path, 1);
                 JsonObject route = object(o, "route", path + ".route");
                 only(route, path + ".route", "world", "loop", "pts");
                 String world = string(route, "world", path + ".route.world", true);

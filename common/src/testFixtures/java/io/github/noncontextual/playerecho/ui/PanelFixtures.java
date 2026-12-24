@@ -134,10 +134,11 @@ public final class PanelFixtures {
         };
     }
 
-    /** 区域半径页里第一个这种站法的格序 */
+    /** 区域半径页里第一个这种站法的格序；巡逻半径页的第一格 = 默认 */
     public static int areaChoice(String id) {
-        for (int i = 0; i < StrikeOrderPage.AREA_RADII.length; i++)
-            if (io.github.noncontextual.playerecho.army.OrderCommands.areaType(StrikeOrderPage.AREA_RADII[i]).equals(id)) return i;
+        if (id.equals("patrol")) return 0;
+        for (int i = 0; i < StrikeOrderPage.RADII.length; i++)
+            if (io.github.noncontextual.playerecho.army.OrderCommands.areaType(StrikeOrderPage.RADII[i]).equals(id)) return i;
         return -1;
     }
 

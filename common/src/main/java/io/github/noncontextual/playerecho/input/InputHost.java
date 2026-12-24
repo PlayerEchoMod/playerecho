@@ -28,6 +28,7 @@ public interface InputHost {
     boolean enemy(ServerPlayer player, Entity other);
     boolean digAllowed(ServerPlayer player);
     boolean placeAllowed(ServerPlayer player);
+    boolean entryRide(ServerPlayer player);
     boolean equipmentHeld(ServerPlayer player);
     boolean splashAllowed(ServerPlayer player, ItemStack stack);
     boolean matchesSupply(int kind, ItemStack stack);

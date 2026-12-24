@@ -8,7 +8,7 @@ import io.github.noncontextual.playerecho.world.WorldState;
 final class SpecialSlots {
     private SpecialSlots() {}
 
-    static int orbital() { return of("珍珠投送钓竿"); }
+    static int orbital() { return of("珍珠投送竿"); }
     static int horn() { return of("NULL 想象号角"); }
     static int fish() { return of("成年鲑鱼"); }
     static int dev() { return of("开发者工具"); }

@@ -223,7 +223,7 @@ public final class LeaderClick {
         beginPick(p, "pos", "area", radius, faction, selector, label, also);
     }
 
-    private static void beginPick(ServerPlayer p, String kind, String order, int radius, String faction, String selector, String label, List<String> also) {
+    public static void beginPick(ServerPlayer p, String kind, String order, int radius, String faction, String selector, String label, List<String> also) {
         long now = p.level().getServer().getTickCount();
         Pick pk = new Pick(kind, order, faction, selector, label, WorldScope.id(p), now);
         pk.also = List.copyOf(also);
@@ -234,7 +234,7 @@ public final class LeaderClick {
 
     static String prompt(Pick pk) {
         return switch (pk.kind) {
-            case "pos" -> "待选点：给 " + pk.label + " 下令：" + LeaderOrderSpec.get().label(OrderCommands.areaType(pk.radius)) + "，半径 " + pk.radius + " 格——左键选点，潜行左键取消";
+            case "pos" -> "待选点：给 " + pk.label + " 下令：区域，半径 " + pk.radius + " 格——左键选点，潜行左键取消";
             case "entity" -> "给 " + pk.label + " 下令：攻击——左键选目标，潜行左键取消";
             default -> "巡逻路点 " + pk.route.size() + "/" + OrderCommands.MAX_WAYPOINTS + " · 左键加点 · 点首点成环 · 潜行左键完成往返";
         };
@@ -320,6 +320,7 @@ public final class LeaderClick {
             args.add(num(q.y()));
             args.add(num(q.z()));
         }
+        if (pk.radius > 0) args.addAll(List.of("radius", String.valueOf(pk.radius)));
         CommandResult r = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(p), new LeaderDispatcher.Action(pk.faction, "order", args, pk.selector));
         for (String f : pk.also) LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(p), new LeaderDispatcher.Action(f, "order", args, "all"));
         if (note != null) LeaderNotify.actionBar(p, note);

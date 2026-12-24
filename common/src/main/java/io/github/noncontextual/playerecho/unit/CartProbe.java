@@ -15,10 +15,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.vehicle.minecart.MinecartTNT;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -49,7 +51,7 @@ final class CartProbe implements TntCart.Port {
 
     @Override public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double power) {
         ServerPlayer p = body.get();
-        if (p == null) return null;
+        if (p == null || !s.canSetCart()) return null;
         // 这两条否决原来不留日志：12-12 util3k Wraith 被选中出车 28 次、零条矿车日志
         if (!placement.placeAllowed()) { event("no plan: placing blocks not allowed"); return null; }
         if (!p.level().getGameRules().get(GameRules.TNT_EXPLODES)) { event("no plan: tnt does not explode"); return null; }
@@ -124,9 +126,17 @@ final class CartProbe implements TntCart.Port {
         return top(trap).sub(enemy).length() <= TntCart.STEP_KILL && railFace(p, trap, eye);
     }
 
+    private static boolean dryCell(Level world, BlockPos cell) {
+        return world.hasChunkAt(cell) && world.getFluidState(cell).isEmpty() && !world.isRainingAt(cell);
+    }
+
+    private static boolean dryPlan(Level world, TntCart.Plan plan) {
+        return dryCell(world, block(plan.rail())) && (plan.fire() == null || dryCell(world, block(plan.fire())));
+    }
+
     private boolean railFace(ServerPlayer p, BlockPos rail, Vec3 eye) {
         var world = p.level();
-        if (!world.hasChunkAt(rail) || !world.mayInteract(p, rail) || !world.getFluidState(rail).isEmpty()
+        if (!dryCell(world, rail) || !world.mayInteract(p, rail)
                 || top(rail).sub(eye).length() > p.blockInteractionRange() - 0.1
                 || !StandShape.sturdyFloor(world, rail) || placement.cell(rail.getX(), rail.getY(), rail.getZ()) != 0) return false;
         Vec3 face = placement.face(rail.getX(), rail.getY(), rail.getZ(), eye);
@@ -135,9 +145,10 @@ final class CartProbe implements TntCart.Port {
 
     @Override public TntCart.Plan adopt(Snapshot s, int cartId) {
         ServerPlayer p = body.get();
-        if (p == null || !p.level().getGameRules().get(GameRules.TNT_EXPLODES)) return null;
+        if (p == null || !s.canFireFlameArrow() || !p.level().getGameRules().get(GameRules.TNT_EXPLODES)) return null;
         // 实体 id 来自 ExplosiveIndex 的 dormant 表（tnt_friendly_avoid_1210 §4），不另扫世界
         if (!(p.level().getEntity(cartId) instanceof MinecartTNT c) || !c.isAlive() || c.isPrimed()) { event("no detonate: cart " + cartId + " gone"); return null; }
+        if (c.isInWaterOrRain()) return null;
         cart = c;
         Vec3 at = vector(c.position());
         return new TntCart.Plan(at, at, at, null, s.self.pos);
@@ -164,7 +175,7 @@ final class CartProbe implements TntCart.Port {
         var world = p.level();
         Vec3 at = top(rail);
         if (at.sub(s.self.eye).length() > p.blockInteractionRange() - 0.1 || Vec3.horizontalDistance(at, s.self.pos) < 1.5) return null;
-        if (!world.hasChunkAt(rail) || !world.mayInteract(p, rail) || !world.getFluidState(rail).isEmpty()) return null;
+        if (!dryCell(world, rail) || !world.mayInteract(p, rail)) return null;
         Vec3 railAim = at;
         if (!plainRail(p, rail)) {
             if (!StandShape.sturdyFloor(world, rail) || placement.cell(rail.getX(), rail.getY(), rail.getZ()) != 0) return null;
@@ -204,7 +215,7 @@ final class CartProbe implements TntCart.Port {
         for (int[] c : TntCart.stepCells(s.self.pos, enemy.pos, crossbow)) {
             if (tries++ >= STEP_TRIES) break;
             BlockPos rail = new BlockPos(c[0], c[1], c[2]);
-            if (!world.hasChunkAt(rail) || top(rail).sub(s.self.eye).length() > p.blockInteractionRange() - 0.1 || !world.getFluidState(rail).isEmpty()) continue;
+            if (top(rail).sub(s.self.eye).length() > p.blockInteractionRange() - 0.1 || !dryCell(world, rail)) continue;
             boolean placeable = plainRail(p, rail) || StandShape.sturdyFloor(world, rail) && placement.cell(rail.getX(), rail.getY(), rail.getZ()) == 0;
             if (placeable && shields(p, rail, s.self.pos)) return stepHit = true;
         }
@@ -250,9 +261,11 @@ final class CartProbe implements TntCart.Port {
                 : (dx >= 0 ? Direction.EAST : Direction.WEST);
         for (Direction d : new Direction[]{primary, secondary}) {
             BlockPos cell = rail.relative(d);
-            if (!world.mayInteract(p, cell) || !StandShape.sturdyFloor(world, cell)) continue;
+            if (!dryCell(world, cell) || !world.mayInteract(p, cell) || !StandShape.sturdyFloor(world, cell)) continue;
             var state = world.getBlockState(cell);
-            if (state.isAir() || state.canBeReplaced() || state.is(BlockTags.FIRE)) return cell;
+            if (!(state.isAir() || state.canBeReplaced() || state.is(BlockTags.FIRE))) continue;
+            var eye = nativeVec(selfPos).add(0, p.getEyeHeight(), 0);
+            if (ignitionShot(p, eye, plannedCart(rail), cell, Ballistics.CROSSBOW_ARROW_SPEED) != null) return cell;
         }
         return null;
     }
@@ -263,11 +276,20 @@ final class CartProbe implements TntCart.Port {
         Vec3 at = stage == TntCart.Stage.FIRE ? plan.fire() : plan.rail();
         BlockPos block = block(at);
         var world = p.level();
+        if (!observeCart && (p.isInWaterOrRain() || !dryPlan(world, plan))) return null;
         if (!world.hasChunkAt(block) || !world.mayInteract(p, block)) { event("place " + stage + " refused: chunk/interact"); return null; }
         if (stage == TntCart.Stage.RAIL && plainRail(p, block)) return new TntCart.Click(at, false, true);
+        if (!observeCart && stage != TntCart.Stage.RAIL) {
+            BlockPos rail = block(plan.rail());
+            if (!plainRail(p, rail)) return null;
+            if (plan.fire() != null) {
+                BlockPos fire = block(plan.fire());
+                if (stage == TntCart.Stage.CART && !world.getBlockState(fire).is(BlockTags.FIRE)) return null;
+                if (ignitionShot(p, p.getEyePosition(), plannedCart(rail), fire, Ballistics.CROSSBOW_ARROW_SPEED) == null) return null;
+            }
+        }
         if (stage == TntCart.Stage.FIRE && world.getBlockState(block).is(BlockTags.FIRE)) return new TntCart.Click(at, false, true);
         if (stage == TntCart.Stage.CART) {
-            if (!plainRail(p, block)) return null;
             if (observeCart) {
                 // gate_network_1210 §11.4：刚落的车常被挤偏、旁边还可能停着别的车；框放宽、取离轨心最近的一辆
                 var centre = net.minecraft.world.phys.Vec3.atBottomCenterOf(block);
@@ -312,47 +334,58 @@ final class CartProbe implements TntCart.Port {
         return p == null ? 25 : net.minecraft.world.item.CrossbowItem.getChargeDuration(p.getInventory().getItem(slot), p);
     }
 
-    @Override public boolean canLoad(int slot) {
-        ServerPlayer p = body.get();
-        return p != null && p.getProjectile(p.getInventory().getItem(slot)).is(ItemTags.ARROWS);
+    private static AABB plannedCart(BlockPos rail) {
+        return EntityType.TNT_MINECART.getDimensions().makeBoundingBox(net.minecraft.world.phys.Vec3.atBottomCenterOf(rail).add(0, 0.0625, 0));
     }
 
-    @Override public Vec3 shot(TntCart.Plan plan, boolean crossbow) {
-        return shot(plan, crossbow, crossbow ? Ballistics.CROSSBOW_ARROW_SPEED : Ballistics.ARROW_SPEED);
+    @Override public boolean preshot(TntCart.Plan plan, double speed) {
+        ServerPlayer p = body.get();
+        if (p == null || p.isInWaterOrRain() || !dryPlan(p.level(), plan) || !plainRail(p, block(plan.rail()))) return false;
+        var muzzle = p.getEyePosition().add(0, -Ballistics.ARROW_EYE_DROP, 0);
+        return ignites(p, muzzle, p.getLookAngle().scale(speed).add(BowSight.launch(p)), plannedCart(block(plan.rail())), null);
     }
 
     @Override public Vec3 shot(TntCart.Plan plan, boolean crossbow, double speed) {
         ServerPlayer p = body.get();
-        if (p == null || !liveCartAt(nativeVec(plan.rail())) || speed <= 0.05) return null;
+        if (p == null || p.isInWaterOrRain() || !liveCartAt(nativeVec(plan.rail())) || cart.isInWaterOrRain() || !dryPlan(p.level(), plan)) return null;
+        BlockPos fire = crossbow ? block(plan.fire()) : null;
+        if (fire != null && !p.level().getBlockState(fire).is(BlockTags.FIRE)) return null;
+        return ignitionShot(p, p.getEyePosition(), cart.getBoundingBox(), fire, speed, crossbow ? net.minecraft.world.phys.Vec3.ZERO : BowSight.launch(p));
+    }
+
+    private static Vec3 ignitionShot(ServerPlayer p, net.minecraft.world.phys.Vec3 eye, AABB box, BlockPos fire, double speed) {
+        return ignitionShot(p, eye, box, fire, speed, net.minecraft.world.phys.Vec3.ZERO);
+    }
+
+    private static Vec3 ignitionShot(ServerPlayer p, net.minecraft.world.phys.Vec3 eye, AABB box, BlockPos fire, double speed, net.minecraft.world.phys.Vec3 mv) {
+        var muzzle = eye.add(0, -Ballistics.ARROW_EYE_DROP, 0);
+        var delta = box.getCenter().subtract(muzzle);
+        double[] at = Ballistics.arrowAim(delta.x, delta.y, delta.z, -mv.x, -mv.y, -mv.z, 0, speed);
+        if (at == null) return null;
+        var aim = nativeVec(Ballistics.direction(at[0], at[1]));
+        return ignites(p, muzzle, aim.scale(speed).add(mv), box, fire) ? vector(eye.add(aim.scale(delta.length()))) : null;
+    }
+
+    private static boolean ignites(ServerPlayer p, net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 velocity,
+                                   AABB box, BlockPos fireCell) {
         var world = p.level();
-        if (crossbow && !world.getBlockState(block(plan.fire())).is(BlockTags.FIRE)) return null;
-        var eye = p.getEyePosition().add(0, -Ballistics.ARROW_EYE_DROP, 0);
-        var target = cart.getBoundingBox().getCenter();
-        var delta = target.subtract(eye);
-        double pitch = Ballistics.arrowPitch(delta.horizontalDistance(), delta.y, speed);
-        if (!Double.isFinite(pitch)) return null;
-        double yaw = Ballistics.yawTo(delta.x, delta.z);
-        Vec3 aim = Ballistics.direction(yaw, pitch);
-        var velocity = nativeVec(aim.scale(speed));
         // 原版箭实体碰撞箱为 0.5×0.5，对火格做 0.2 格包络匹配原版箭穿过火格点燃的判定
-        AABB fire = crossbow ? new AABB(block(plan.fire())).inflate(0.2) : null;
-        boolean burning = !crossbow;
-        var from = eye;
-        // 12 tick 够自己出的车（≤ 16 格）；射爆远处停着的车（tnt_friendly_avoid_1210 §4.2）按距离放长
-        int steps = Math.max(12, (int) Math.ceil(delta.length() / 2) + 4);
+        AABB fire = fireCell == null ? null : new AABB(fireCell).inflate(0.2);
+        boolean burning = fire == null;
+        int steps = Math.max(12, (int) Math.ceil(from.distanceTo(box.getCenter()) / 2) + 4);
         for (int i = 0; i < steps; i++) {
-            if (world.isRainingAt(BlockPos.containing(from))) burning = false;
             var to = from.add(velocity);
-            var cartHit = cart.getBoundingBox().clip(from, to);
-            boolean hit = cartHit.isPresent();
-            if (hit) to = cartHit.orElseThrow();
-            if (MtWorld.raycast(world, new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, p)).getType() != HitResult.Type.MISS) return null;
+            var hit = box.clip(from, to);
+            if (hit.isPresent()) to = hit.get();
+            if (MtWorld.raycast(world, new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, p)).getType() != HitResult.Type.MISS) return false;
+            if (world.isRaining() && BlockGetter.traverseBlocks(from, to, world,
+                    (w, pos) -> w.isRainingAt(pos) ? Boolean.TRUE : null, w -> false)) return false;
             if (fire != null && (fire.contains(from) || fire.clip(from, to).isPresent())) burning = true;
-            if (hit) return burning ? vector(p.getEyePosition().add(nativeVec(aim).scale(delta.length()))) : null;
+            if (hit.isPresent()) return burning;
             from = to;
             velocity = velocity.scale(Ballistics.ARROW_DRAG).add(0, -Ballistics.ARROW_GRAVITY, 0);
         }
-        return null;
+        return false;
     }
 
     @Override public void detonated(Vec3 at, double value) {
@@ -361,9 +394,21 @@ final class CartProbe implements TntCart.Port {
                 p.getScoreboardName(), at.x(), at.y(), at.z(), value, Math.sqrt(p.distanceToSqr(at.x(), at.y(), at.z()))));
     }
 
+    @Override public void stall(String message) {
+        ServerPlayer p = body.get();
+        if (p == null) return;
+        var hit = Sight.crosshair(p);
+        String on = hit instanceof net.minecraft.world.phys.EntityHitResult e ? e.getEntity().getType().toShortString()
+                : hit instanceof BlockHitResult b && hit.getType() == HitResult.Type.BLOCK ? p.level().getBlockState(b.getBlockPos()).getBlock().getDescriptionId() : "nothing";
+        ModLog.LOG.info("[tntCart] {} {} aiming at {}", p.getScoreboardName(), message, on);
+        BotUnit.observer.note(p, "tntCart.stall", message + " aiming at " + on);
+    }
+
     @Override public void event(String message) {
         ServerPlayer p = body.get();
-        if (InputSession.debug && p != null) ModLog.LOG.info("[tntCart] {} {}", p.getScoreboardName(), message);
+        if (p == null) return;
+        if (InputSession.debug) ModLog.LOG.info("[tntCart] {} {}", p.getScoreboardName(), message);
+        BotUnit.observer.note(p, "tntCart", message);
     }
 
     private static boolean plainRail(ServerPlayer p, BlockPos at) {

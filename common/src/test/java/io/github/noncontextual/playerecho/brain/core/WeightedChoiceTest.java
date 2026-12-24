@@ -79,4 +79,40 @@ class WeightedChoiceTest {
         assertEquals(-1, WeightedChoice.pick(new double[]{0, 0}, all(2), Rng.seeded(3)));
         for (double v : WeightedChoice.probabilities(w, new boolean[w.length])) assertEquals(0, v);
     }
+
+    /** 近似平手（作者 12-16）：带外的不选；带内按权重抽；带内权重全 0 取期望值最高的；没有可选的 −1 */
+    @Test
+    void nearTieDropsClearlyWorseOptionsBeforeTheDraw() {
+        double[] v = {-10, -3, -3.6};
+        boolean[] in = {true, true, true};
+        Rng low = seq(0.0), high = seq(0.99);
+        assertEquals(1, WeightedChoice.nearTie(v, new double[]{100, 1, 1}, in, 1, low), "7 below the best: weight 100 does not bring it back");
+        assertEquals(2, WeightedChoice.nearTie(v, new double[]{100, 1, 1}, in, 1, high));
+        assertEquals(1, WeightedChoice.nearTie(v, new double[]{5, 0, 0}, in, 1, low), "tie members all weigh 0: the best value");
+        assertEquals(0, WeightedChoice.nearTie(v, new double[]{1, 0, 0}, new boolean[]{true, false, false}, 1, low), "the only option, however bad");
+        assertEquals(-1, WeightedChoice.nearTie(v, new double[]{1, 1, 1}, new boolean[3], 1, low));
+    }
+
+    /** 偏好 → 使用代价：各做法只看自己的偏好对人群中心的参考值；不低于参考值的不扣，偏好 0 扣满，参考值 ≤ 0 不扣 */
+    @Test
+    void prefCostChargesEachOptionAgainstItsOwnReference() {
+        double[] v = {-5, -5, -5, -5};
+        WeightedChoice.prefCost(v, new boolean[]{true, true, true, true}, new double[]{0.6, 0.5, 0.25, 0}, new double[]{0.5, 0.5, 0.5, 0.5}, 1.5);
+        assertArrayEquals(new double[]{-5, -5, -5.75, -6.5}, v, 1e-12, "above or at the reference: nothing; half: half the cost; zero: the full 1.5");
+        assertEquals(0, WeightedChoice.prefCost(0, 0, 1.5), "no reference: no cost");
+        double[] nan = {Double.NaN};
+        WeightedChoice.prefCost(nan, new boolean[]{true}, new double[]{0}, new double[]{1}, 1.5);
+        assertTrue(Double.isNaN(nan[0]));
+    }
+
+    private static Rng seq(double x) {
+        return new Rng() {
+            public double nextDouble() { return x; }
+            public float nextFloat() { return (float) x; }
+            public int nextInt(int bound) { return 0; }
+            public long nextLong() { return 0; }
+            public boolean nextBoolean() { return false; }
+            public double nextGaussian() { return 0; }
+        };
+    }
 }

@@ -207,7 +207,7 @@ public final class MobOrbital {
         ServerLevel world = player.level();
         if (MsptGuard.throttled()) { notice.accept(player, "服务器保护中，暂不能投放"); return; }
         if (!(player.pick(128, 1, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
-            notice.accept(player, "请对准128格内的方块"); return;
+            notice.accept(player, "请对准128 格内的方块"); return;
         }
         Vec3 origin = Vec3.atBottomCenterOf(hit.getBlockPos().above()).add(0, SkyDrop.HEIGHT, 0);
         BlockPos at = BlockPos.containing(origin);
@@ -235,6 +235,12 @@ public final class MobOrbital {
      * 药水照原版喷溅直接命中（SplashPotionEntity）：不受喷溅影响的生物跳过；持续效果逐项 addStatusEffect（同种由原版取舍：高等级覆盖、低等级长时长藏在下面），
      * 瞬间效果（治疗 / 伤害）生成进世界后再 applyInstantEffect，距离系数 1
      */
+    /** 首领对目标放时的投放点：目标头顶 SkyDrop.HEIGHT 格，不出世界高度 */
+    public static Vec3 above(net.minecraft.world.entity.Entity target) {
+        BlockPos base = target.blockPosition().above();
+        return new Vec3(base.getX() + 0.5, Math.min(base.getY() + SkyDrop.HEIGHT, target.level().getMaxY() - 2), base.getZ() + 0.5);
+    }
+
     /** 可选传入友军记分板队伍名（Boss 召唤释放时把投放生物编入己方队伍，避免监守者屠杀友军） */
     public static int drop(ServerLevel world, Vec3 origin, MobOrbitalConfig c, String teamName) {
         List<String> order = c.sequence();

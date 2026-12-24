@@ -120,9 +120,57 @@ final class WebPlaceProbe implements PlaceProbe {
         return p != null && McBlockGrid.placeAllowed.test(p);
     }
 
+    // roster_sustain_1223
+    private static final io.github.noncontextual.playerecho.brain.control.nav.FluidSearchBudget WATER =
+            new io.github.noncontextual.playerecho.brain.control.nav.FluidSearchBudget();
+    private long lastSearch = io.github.noncontextual.playerecho.brain.control.nav.FluidSearchBudget.NEVER;
+    private static long coverTick;
+    private static int coverUsed;
+
+    @Override
+    public boolean coverBudget() {
+        ServerPlayer p = body.get();
+        if (p == null) return false;
+        long tick = p.level().getServer().getTickCount();
+        synchronized (WebPlaceProbe.class) {
+            if (coverTick != tick) {
+                coverTick = tick;
+                coverUsed = 0;
+            }
+            if (coverUsed >= 2) return false;
+            coverUsed++;
+            return true;
+        }
+    }
+
+    @Override
+    public Vec3 nearbyWater() {
+        ServerPlayer p = body.get();
+        if (p == null || !placeAllowed()) return null;
+        int now = p.level().getServer().getTickCount();
+        synchronized (WATER) {
+            if (!WATER.acquire(p.getUUID(), now, lastSearch)) return null;
+        }
+        lastSearch = now;
+        Vec3 feet = new Vec3(p.getX(), p.getY(), p.getZ());
+        return source(p, feet, new Vec3(p.getX(), p.getEyeY(), p.getZ()), 1, 0);
+    }
+
+    @Override
+    public boolean drainsNow(Vec3 source) {
+        ServerPlayer p = body.get();
+        if (p == null || !placeAllowed()) return false;
+        BlockPos at = BlockPos.containing(source.x(), source.y(), source.z());
+        return p.level().hasChunkAt(at) && p.level().getBlockState(at).is(Blocks.WATER)
+                && at.equals(io.github.noncontextual.playerecho.brain.mech.WebProbe.drainTarget(p));
+    }
+
     @Override
     public Vec3 drainSpot(Vec3 pos, Vec3 eyeAt) {
-        ServerPlayer p = body.get();
+        return source(body.get(), pos, eyeAt, 2, 1);
+    }
+
+    private static Vec3 source(ServerPlayer p, Vec3 pos, Vec3 eyeAt, int radius, int height) {
         if (p == null || pos == null || eyeAt == null) return null;
         ServerLevel w = p.level();
         net.minecraft.world.phys.Vec3 eye = new net.minecraft.world.phys.Vec3(eyeAt.x(), eyeAt.y(), eyeAt.z());
@@ -131,17 +179,20 @@ final class WebPlaceProbe implements PlaceProbe {
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         Vec3 best = null;
         double bestD = Double.POSITIVE_INFINITY;
-        for (int dy = -1; dy <= 1; dy++) {
-            for (int dx = -2; dx <= 2; dx++) {
-                for (int dz = -2; dz <= 2; dz++) {
+        for (int dy = -height; dy <= height; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
                     m.set(bx + dx, by + dy, bz + dz);
                     if (!w.hasChunkAt(m)) continue;
-                    var fs = w.getFluidState(m);
+                    var state = w.getBlockState(m);
+                    if (height == 0 && !state.is(Blocks.WATER)) continue;
+                    var fs = state.getFluidState();
                     if (!fs.isSource() || !fs.is(net.minecraft.tags.FluidTags.WATER)) continue;
                     net.minecraft.world.phys.Vec3 pt = new net.minecraft.world.phys.Vec3(m.getX() + 0.5, m.getY() + 0.5, m.getZ() + 0.5);
                     if (!pt.closerThan(eye, reach)) continue;
                     BlockHitResult hit = io.github.noncontextual.playerecho.brain.mt.MtWorld.raycast(w, new ClipContext(eye, pt, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, p));
                     if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(m)) continue;
+                    if (height == 0) return new Vec3(pt.x, pt.y, pt.z);
                     double dd = pt.distanceToSqr(eye);
                     if (dd < bestD) {
                         bestD = dd;

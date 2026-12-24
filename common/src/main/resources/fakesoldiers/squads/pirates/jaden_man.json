@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "Jaden_MAN",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:pirates_soldier.base",
+      "count": 76,
+      "field": 57
+    }
+  ],
+  "after": "attack"
+}

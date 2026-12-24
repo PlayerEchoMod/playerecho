@@ -113,9 +113,15 @@ public final class Recovery {
         if (expectedDamage(s) < minDamage && !m.wearingElytra) return method;
         // 打斗中（mace_mirror F-A）：直接落下来只掉一点血就不穿鞘翅滑——零摔伤的滑翔要在 10 格高拉起、再慢慢沉 50 多 tick，落点还在 25 格外
         boolean drop = !m.wearingElytra && canDropInFight(s);
+        // SPAR9
+        boolean wind = m.wind >= 0 && !s.self.itemCooldowns.containsKey(ItemIds.WIND) && !Double.isNaN(h);
+        if (only == null && wind && !m.wearingElytra && fight(s) && s.self.vel.y() < 0
+                && dropDamage(s) < s.self.hp + s.self.absorption
+                && dropDamage(s) > io.github.noncontextual.playerecho.brain.skill.style.NeedValue.cost(s, ItemIds.WIND)
+                && Ballistics.windWindow(h, s.self.vel.y()) != null) return method = Method.WIND;
         if (only != Method.WIND && !drop && (m.elytraHotbar >= 0 || m.wearingElytra) && m.elytraUsable && MaceKit.tier(c.habit, "glide") >= 1 && (Double.isNaN(h) || h >= 6)) {
             method = Method.ELYTRA;
-        } else if (only != Method.ELYTRA && m.wind >= 0 && !s.self.itemCooldowns.containsKey(ItemIds.WIND) && !Double.isNaN(h)) {
+        } else if (only != Method.ELYTRA && wind) {
             method = Method.WIND;
         } else if (only == null && m.wearingElytra) {
             // 鞘翅穿着但太低：直接落地后换回
@@ -128,6 +134,12 @@ public final class Recovery {
     public void resumeControl(){resuming=true;plan=null;flared=false;planned=Long.MAX_VALUE;clicked=true;jumpHeld=false;}
 
     /** true = 已落地/入水；换甲已确认、无可执行换甲或地面尝试预算耗尽后交还地面装备控制。 */
+    // SPAR14
+    public boolean canYield(Snapshot s) {
+        return !resuming && method != Method.WIND && !jumpHeld && equipmentReady(s)
+                && (firework == null || !firework.pending());
+    }
+
     public boolean tick(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         MaceView m = s.mace;
@@ -163,16 +175,17 @@ public final class Recovery {
                 MaceKit.keys(r, out, 0, 0, false, false);
                 if (down) return true;
                 double h = m.height(s.self.pos.y());
-                if (planned == Long.MIN_VALUE && s.self.vel.y() < 0 && !Double.isNaN(h)) {
+                if (!clicked && (planned == Long.MIN_VALUE || now >= planned) && s.self.vel.y() < 0 && !Double.isNaN(h)) {
                     int[] w = Ballistics.windWindow(h, s.self.vel.y());
-                    planned = w == null ? Long.MAX_VALUE : now + (w[0] + w[1]) / 2;
+                    planned = w == null ? Long.MIN_VALUE : now + (w[0] == 0 ? 0 : (w[0] + w[1]) / 2);
                 }
                 MaceKit.look(r, out, io.github.noncontextual.playerecho.brain.core.Aim.steady(MaceKit.along(s, s.self.yaw, 90)));
-                // 俯角没到就不扔（转头慢时按窗口时刻扔会斜着出去，4y）；错过窗口也照样等到低头再扔，落地前低头扔仍有缓冲
-                if (!clicked && now >= planned && MaceKit.airWindOk(s)) {
+                // SPAR9
+                if (!clicked && planned != Long.MIN_VALUE && now >= planned && m.wind >= 0
+                        && !s.self.itemCooldowns.containsKey(ItemIds.WIND) && MaceKit.airWindOk(s)) {
                     MaceKit.use(r, out, m.wind);
                     clicked = true;
-                } else {
+                } else if (m.wind >= 0) {
                     MaceKit.select(r, out, m.wind);
                 }
                 return false;

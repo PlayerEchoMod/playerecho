@@ -90,7 +90,7 @@ public final class MaceDefence implements Skill {
     static final int TOTEM_MAX = 60, TOTEM_AFTER = 4;
     /** 推演连续几 tick 无接触算"明显错过" */
     static final int MISS_TICKS = 4;
-    /** 看到他手持锤后多久内，他滑翔时仍按"有锤"算 */
+    // SPAR9
     static final int MACE_MEMORY = 200;
 
     final Dist judge;
@@ -109,11 +109,13 @@ public final class MaceDefence implements Skill {
     double etaNoise, dirX, dirZ;
     Choice choice = Choice.NONE;
     // 0.9.4 F7 主手举盾（design/shield_axe_093.md F7）：这一段的盾在主手；举过、还没切回；举盾前选着的格；这一段结束（或放盾）的 tick
-    boolean mainShield, mainUp;
-    int shieldHome = -1;
-    long shieldOffAt = Long.MAX_VALUE;
-    /** 主手盾在这一段结束后再多举几 tick（同主手图腾的收尾 TOTEM_AFTER），之后切回原格 */
-    static final int SHIELD_AFTER = TOTEM_AFTER;
+    boolean mainShield;
+    final MainHandShield handShield = new MainHandShield();
+    static final int SHIELD_AFTER = MainHandShield.AFTER;
+
+    private static int shieldAfter(Snapshot s) {
+        return s.mace.carries ? 0 : SHIELD_AFTER;
+    }
 
     /** 测试 / 统计用：每次决策与首个动作 */
     public interface Listener {
@@ -171,7 +173,7 @@ public final class MaceDefence implements Skill {
     }
 
     public String traceState(long now) {
-        String air = activeId < 0 && !mainUp ? "-" : choice.name() + (mainUp ? "+M" : "");
+        String air = activeId < 0 && !handShield.up() ? "-" : choice.name() + (handShield.up() ? "+M" : "");
         String gnd = groundDefence.groundId < 0 ? "-" : "g" + (groundDefence.groundShield ? "S" : "B") + (now < groundDefence.groundBackUntil ? "*" : "");
         return air + "/" + gnd;
     }
@@ -195,14 +197,22 @@ public final class MaceDefence implements Skill {
     /** 档 3 按原版水平 ±90° 格挡判转头时留的余量（度） */
     static final double ARC_MARGIN = 15;
 
-    @Override
-    public Status tick(SkillRun run, SkillContext c, IntentSink out) {
-        Snapshot s = c.snap;
+    // CHAIN1223
+    private long observedAt = Long.MIN_VALUE;
+    private Eval current;
+    private ProfParams observedParams;
+    private boolean off;
+
+    public void observe(Snapshot s, HabitView h) {
         long now = s.tick;
-        attention = s.attention;
-        // 全局开关之外再看每兵的 maceDef.off（GameTest 对照组按兵关，不碰别的测试同时在跑的兵；0.8.0 part 11）
-        boolean off = !enabled || c.habit.num("maceDef.off", 0) >= 0.5;
-        ProfParams p = off ? null : params(c.habit);
+        if (observedAt == now) return;
+        observedAt = now;
+        if (web != null && web.expired(now)) forceEnd(s);
+        current = null;
+        s.smashDue = Long.MIN_VALUE;
+        s.smashDamage = 0;
+        off = !enabled || h.num("maceDef.off", 0) >= 0.5;
+        ProfParams p = observedParams = off ? null : params(h);
         boolean glideReset = p != null && p.need("glideReset") > 0;
         for (Snapshot.ThreatView v : s.threats) if (v.visible) watches.computeIfAbsent(v.id, MaceWatch::new).update(v, now, glideReset);
         for (Iterator<MaceWatch> it = watches.values().iterator(); it.hasNext(); ) {
@@ -210,8 +220,24 @@ public final class MaceDefence implements Skill {
             if (w.lastSeen() != now) w.update(unseen(w.id), now, glideReset);
             if (w.lastSeen() != MaceWatch.NEVER && now - w.lastSeen() > 400) it.remove();
         }
+        if (p == null || activeId < 0 || web != null && web.busy()) return;
+        MaceWatch w = watches.get(activeId);
+        if (w == null || w.segment() != activeSeg) return;
+        current = evaluate(w, s, p, h, now);
+        if (now >= decideAt && current != null && current.f.threat() && !current.setup) {
+            s.smashDue = now + eta(current.eta);
+            s.smashDamage = damage(current, s, p);
+        }
+    }
+
+    @Override
+    public Status tick(SkillRun run, SkillContext c, IntentSink out) {
+        Snapshot s = c.snap;
+        long now = s.tick;
+        attention = s.attention;
+        observe(s, c.habit);
+        ProfParams p = observedParams;
         if (p == null) {
-            if (mainUp && shieldOffAt == Long.MAX_VALUE) shieldOffAt = now;
             shieldTail(s, run, out, now);
             clear();
             // 档 < 1（没关掉）：只有最基础的地面后撤（S3-2 D5）
@@ -221,12 +247,13 @@ public final class MaceDefence implements Skill {
         }
         // 自网后视线会丢，锤手也会先落地。已启动的反打只依赖自己的物品、位置和现场方块。
         if (web != null && web.busy()) return continueWeb(run, c, out);
-        Eval best = null;
-        for (MaceWatch w : watches.values()) {
-            Eval e = evaluate(w, s, p, c.habit, now);
-            if (e != null && (best == null || e.eta < best.eta)) best = e;
-        }
+        Eval cur = current;
         if (activeId < 0) {
+            Eval best = null;
+            for (MaceWatch watch : watches.values()) {
+                Eval e = evaluate(watch, s, p, c.habit, now);
+                if (e != null && (best == null || e.eta < best.eta)) best = e;
+            }
             if (best == null) {
                 totemTail(s, run, out, now);
                 shieldTail(s, run, out, now);
@@ -234,29 +261,35 @@ public final class MaceDefence implements Skill {
                 return Status.RUNNING;
             }
             latch(best, s, c.rng, p, now);
+            cur = best;
         }
         MaceWatch w = watches.get(activeId);
-        Eval cur = w == null ? null : evaluate(w, s, p, c.habit, now);
         // 结束：他落地 / 丢了 / 推演连续 MISS_TICKS tick 无接触（明显错过）
         missTicks = cur == null ? missTicks + 1 : 0;
         hurt |= s.self.hp + s.self.absorption < health - HURT;
         health = s.self.hp + s.self.absorption;
         if (cur != null) etaAt = now + cur.eta;
-        if (w == null || w.segment() != activeSeg || now - w.lastSeen() > MaceWatch.LOST_TICKS || decided && missTicks >= MISS_TICKS
-                || !decided && cur == null) {
+        if (w == null || w.segment() != activeSeg || now - w.lastSeen() > MaceWatch.LOST_TICKS || missTicks >= MISS_TICKS) {
             end(now);
             totemTail(s, run, out, now);
             shieldTail(s, run, out, now);
             return Status.RUNNING;
         }
-        if (now < decideAt) {
+        // STEP1223
+        if (now < decideAt || !decided && cur == null) {
             shieldTail(s, run, out, now);
             return Status.RUNNING;
         }
         // 没招的这一段每 tick 重想：他的弹道定下来以后可能就有了
         if (decided && (choice == Choice.NONE || choice == Choice.IGNORE) && !axeSeenInDive && p.need("late") > 0 && cur != null) decided = false;
         fluid = MaceKit.weighs(c.habit);
-        if (decided && fluid && cur != null && ((!going || choice == Choice.SIDESTEP) && !shieldUp && !mainUp && !(web != null && web.busy())
+        if (decided && choice == Choice.SHIELD && !shieldAvailable(s)) {
+            handShield.drop(now);
+            shieldUp = mainShield = false;
+            choice = Choice.NONE;
+            decided = cur == null;
+        }
+        if (decided && fluid && cur != null && ((!going || choice == Choice.SIDESTEP) && !shieldUp && !handShield.up() && !(web != null && web.busy())
                 // 珍珠出手以后还要飞十来 tick：这段时间照样跑开或举盾
                 || going && (choice == Choice.PEARL || choice == Choice.WIND) && stabbed
                 || going && (choice == Choice.LUNGE || choice == Choice.PEARL || choice == Choice.WIND) && !stabbed && now - evadeAt > EVADE_TIMEOUT)) decided = going = false;
@@ -279,12 +312,12 @@ public final class MaceDefence implements Skill {
                 out.submit(Intent.of(run).band(Band.REFLEX).subPriority(1).put(Channel.MOUSE_R, Button.RELEASE));
             }
             // 主手盾：不多举，直接切回
-            if (mainUp) shieldOffAt = now - SHIELD_AFTER;
+            handShield.drop(now);
             axeAt = Long.MAX_VALUE;
         }
         if (web != null && web.busy()) return continueWeb(run, c, out);
         actions.act(cur, s, p, run, out, now);
-        if (!(choice == Choice.SHIELD && mainShield)) shieldTail(s, run, out, now);
+        if (!(choice == Choice.SHIELD && mainShield && shieldUp)) shieldTail(s, run, out, now);
         return Status.RUNNING;
     }
 
@@ -308,13 +341,13 @@ public final class MaceDefence implements Skill {
         if (v == null || w.lastSeen() != now || !v.visible || v.onGround || !w.airborne()) return null;
         // 正在应对的人在空中切出斧（斧停盾 → 再切锤）照样算威胁，盾转侧闪 / 松盾由 r_judge 后的再反应处理
         // 刚用过锤、从头顶掉下来的人也算（手里此刻是矛 / 鞘翅 / 风弹，最后一刻才切锤，作者 11-16 录像 21 次里 21 次）
-        boolean mace = "mace".equals(v.mainHandClass) || v.gliding && w.maceSeenAgo(now) <= MACE_MEMORY || v.maceRecent
+        boolean mace = "mace".equals(v.mainHandClass) || (v.gliding || MaceWatch.velocity(v).y() < 0) && w.maceSeenAgo(now) <= MACE_MEMORY || v.maceRecent
                 || w.id == activeId && "axe".equals(v.mainHandClass);
         if (!mace) return null;
         double dy = v.pos.y() - s.self.pos.y();
-        if (dy < h.num("maceDef.height", 4.5)) return null;
         Vec3 vel = MaceWatch.velocity(v);
         if (p.need("forecast") <= 0) {
+            if (dy < h.num("maceDef.height", 4.5) && !(shieldUp && w.id == activeId && choice == Choice.SHIELD)) return null;
             double hd = Math.hypot(v.pos.x() - s.self.pos.x(), v.pos.z() - s.self.pos.z());
             if (hd > h.num("maceDef.near", 4.5) || vel.y() >= 0) return null;
             return new Eval(w, v, DiveForecast.Forecast.NONE, 0);
@@ -391,10 +424,14 @@ public final class MaceDefence implements Skill {
         double margin = p.need("margin");
         int eta = eta(e.eta);
         // UTIL1211：不管 = 挨这一下（含致死风险）；应对 = 举着 / 躲着的这几 tick 少打出的伤害（同需要层的期望血量差口径）
-        double keep = io.github.noncontextual.playerecho.brain.skill.style.NeedValue.dealt(s) / io.github.noncontextual.playerecho.brain.skill.style.NeedValue.H
-                * ((strikable(e, s) ? Math.max(0, eta) : 0) + SHIELD_AFTER);
         double ignore = forecast ? dmg + io.github.noncontextual.playerecho.brain.skill.style.NeedValue.DEATH
                 * io.github.noncontextual.playerecho.brain.skill.style.NeedValue.death(dmg * Math.max(1, margin), hp) : Double.POSITIVE_INFINITY;
+        if (fluid && forecast) {
+            weigh(e, s, p, c, now, dmg, eta, ignore);
+            return;
+        }
+        double rate = io.github.noncontextual.playerecho.brain.skill.style.NeedValue.dealt(s) / io.github.noncontextual.playerecho.brain.skill.style.NeedValue.H;
+        double keep = waiting(e, s, eta, rate) + rate * shieldAfter(s);
         int select = (int) p.need("select");
         Map<String, Double> feasible = new LinkedHashMap<>();
         Map<String, Double> hurt = new HashMap<>();
@@ -409,11 +446,8 @@ public final class MaceDefence implements Skill {
             listener.decided(now, choice, false, dmg, eta);
             return;
         }
-        if (MaceKit.weighs(h) && forecast) {
-            weigh(e, s, p, c, now, dmg, eta, ignore);
-            return;
-        }
-        boolean main = mainShield(s, e, h, p, now) >= 0 && (select == 2 || eta >= lead(e.setup ? 0 : shieldTurn(s, e, p)));
+        boolean free = shieldAvailable(s);
+        boolean main = free && mainShield(s, e, h, p, now) >= 0 && (select == 2 || eta >= shieldLead(s, e.setup ? 0 : shieldTurn(s, e, p)));
         // 没有可行网路线时保留原主手盾优先规则。
         if (main && feasible.isEmpty()) {
             mainShield = true;
@@ -421,7 +455,7 @@ public final class MaceDefence implements Skill {
             listener.decided(now, choice, false, dmg, eta);
             return;
         }
-        if (main || shieldUsable(s, e, h, p, now, true) && (select == 2 || eta >= lead(e.setup ? 0 : shieldTurn(s, e, p)))) {
+        if (main || free && shieldUsable(s, e, h, p, now, true) && (select == 2 || eta >= shieldLead(s, e.setup ? 0 : shieldTurn(s, e, p)))) {
             feasible.put("shield", 1.0);
             hurt.put("shield", 0.0);
         }
@@ -474,7 +508,7 @@ public final class MaceDefence implements Skill {
     private void weigh(Eval e, Snapshot s, ProfParams p, SkillContext c, long now, double dmg, int eta, double ignore) {
         HabitView h = c.habit;
         double perTick = io.github.noncontextual.playerecho.brain.skill.style.NeedValue.dealt(s) / io.github.noncontextual.playerecho.brain.skill.style.NeedValue.H;
-        double waiting = perTick * (strikable(e, s) ? Math.max(0, eta) : 0);
+        double waiting = waiting(e, s, eta, perTick);
         Map<String, Double> cost = new LinkedHashMap<>();
         Map<String, MaceEvade.Plan> plans = new HashMap<>();
         direction(e, s, c, p);
@@ -484,9 +518,10 @@ public final class MaceDefence implements Skill {
         if (web != null && s.inv.has(ItemIds.COBWEB)) web.offer(e, c, eta, dmg, dx, dz, turnTicks, new LinkedHashMap<>(), cost);
         int turn = e.setup ? 0 : shieldTurn(s, e, p);
         boolean perfect = io.github.noncontextual.playerecho.brain.data.Perfect.on(h);
-        boolean main = mainShield(s, e, h, p, now, false) >= 0 && eta >= lead(turn);
-        if (main || shieldUsable(s, e, h, p, now, false) && eta >= lead(turn))
-            cost.put("shield", risk("shield", axeSeenInDive ? 1 : e.w.axeSeenAgo(now) <= AXE_CARRIED ? SHIELD_BROKEN : 0, now) * ignore + waiting + perTick * SHIELD_AFTER);
+        boolean free = shieldAvailable(s) && eta >= shieldLead(s, turn);
+        boolean main = free && mainShield(s, e, h, p, now, false) >= 0;
+        if (main || free && shieldUsable(s, e, h, p, now, false))
+            cost.put("shield", risk("shield", axeSeenInDive ? 1 : e.w.axeSeenAgo(now) <= AXE_CARRIED ? SHIELD_BROKEN : 0, now) * ignore + waiting + perTick * (main ? shieldAfter(s) : 0));
         MaceEvade.Plan walk = MaceEvade.best(MaceEvade.Way.RUN, s, e, dx, dz, turnTicks);
         // 落点网拦的是他落地以后，这一锤还得靠走开
         if (cost.containsKey("landingWeb")) cost.merge("landingWeb", risk("landingWeb", walk == null ? 1 : walk.risk(), now) * ignore, Double::sum);
@@ -595,9 +630,10 @@ public final class MaceDefence implements Skill {
     }
 
     /** 他落下来之前我打不打得到当前目标：目标就是头顶这个人时打不到，举盾不耽误输出 */
-    private static boolean strikable(Eval e, Snapshot s) {
+    private static double waiting(Eval e, Snapshot s, int eta, double rate) {
         Snapshot.EnemyView t = s.target();
-        return t != null && t.id != e.v.id;
+        if (t == null || t.id == e.v.id) return 0;
+        return Math.max(rate * Math.max(0, eta), io.github.noncontextual.playerecho.brain.skill.style.NeedValue.readyHit(s));
     }
 
     /** 主手图腾：估计致死 ∧ 副手不是图腾 ∧ 快捷栏有图腾 ∧ 每兵 mainTotemUse 掷中（每段下落掷一次）；他可能最后才换锤，没掷之前每 tick 估 */
@@ -651,10 +687,24 @@ public final class MaceDefence implements Skill {
         return last;
     }
 
-    /** 盾可用：副手是盾、不在冷却、没在吃 / 用别的；斧的记忆按档（档 1 只看当前手持） */
+    // SPAR9
+    boolean shieldAvailable(Snapshot s) {
+        if (air.committedThrow()) return false;
+        return !releaseFirst(s) || s.self.activeConsumable && s.smashDue >= s.tick
+                && !io.github.noncontextual.playerecho.brain.skill.style.NeedValue.finishHeal(s, false);
+    }
+
+    static boolean releaseFirst(Snapshot s) {
+        return s.self.usingItem && !ItemIds.SHIELD.equals(s.self.activeItem);
+    }
+
+    static int shieldLead(Snapshot s, int turn) {
+        boolean swap = !ItemIds.SHIELD.equals(s.inv.offhand) && s.inv.selected != s.inv.slotOf(ItemIds.SHIELD);
+        return lead(turn) + (swap ? 1 : 0) + (releaseFirst(s) ? 1 : 0);
+    }
+
     private static boolean shieldUsable(Snapshot s, Eval e, HabitView h, ProfParams p, long now, boolean fearAxe) {
         if (!ItemIds.SHIELD.equals(s.inv.offhand) || s.self.itemCooldowns.containsKey(ItemIds.SHIELD)) return false;
-        if (s.self.usingItem && !ItemIds.SHIELD.equals(s.self.activeItem)) return false;
         if ("axe".equals(e.v.mainHandClass)) return false;
         double mem = p.need("axeMemory");
         return !fearAxe || mem <= 0 || e.w.axeSeenAgo(now) > mem;
@@ -668,7 +718,7 @@ public final class MaceDefence implements Skill {
     }
 
     /**
-     * F7 主手举盾的物品前提（时间由 decide 另判）：副手不是盾、快捷栏有盾且不在冷却、没在用别的物品、他此刻没拿斧且过了本档的斧记忆、
+     * F7 主手举盾的物品前提（时间由 decide 另判）：副手不是盾、快捷栏有盾且不在冷却、他此刻没拿斧且过了本档的斧记忆、
      * 每兵习惯 maceShield.use。成立返回盾格，否则 −1
      */
     static int mainShield(Snapshot s, Eval e, HabitView h, ProfParams p, long now) {
@@ -681,10 +731,17 @@ public final class MaceDefence implements Skill {
         if (!host || ItemIds.SHIELD.equals(s.inv.offhand) || h.required("maceShield.use") < 0.5) return -1;
         int slot = s.inv.slotOf(ItemIds.SHIELD);
         if (slot < 0 || slot > 8 || s.self.itemCooldowns.containsKey(ItemIds.SHIELD)) return -1;
-        if (s.self.usingItem && !ItemIds.SHIELD.equals(s.self.activeItem)) return -1;
         if ("axe".equals(e.v.mainHandClass)) return -1;
         double mem = p.need("axeMemory");
         return !fearAxe || mem <= 0 || e.w.axeSeenAgo(now) > mem ? slot : -1;
+    }
+
+    // MC1223
+    boolean shieldWindow(Snapshot s, Eval e, ProfParams p) {
+        if (e == null) return shieldUp;
+        int window = shieldLead(s, shieldTurn(s, e, p)) + SHIELD_SLACK;
+        shieldUp = p.need("late") <= 0 || eta(e.eta) <= window + (shieldUp ? MISS_TICKS : 0);
+        return shieldUp || !s.mace.carries;
     }
 
     /**
@@ -856,29 +913,9 @@ public final class MaceDefence implements Skill {
         out.submit(Intent.of(run).band(Band.REFLEX).subPriority(-1).put(Channel.HOTBAR, new HotbarSlot(totemHome)));
     }
 
-    /**
-     * F7 主手盾的收尾：这一段结束（或放盾）后再按 SHIELD_AFTER tick，然后切回举盾前选着的格（切到为止，最多 3 tick）；
-     * 举盾时选着的就是盾格的，只松右键
-     */
     private void shieldTail(Snapshot s, SkillRun run, IntentSink out, long now) {
-        if (!mainUp) return;
-        if (shieldOffAt == Long.MAX_VALUE) shieldOffAt = now;
-        int slot = s.inv.slotOf(ItemIds.SHIELD);
-        if (now < shieldOffAt + SHIELD_AFTER && slot >= 0 && slot <= 8 && !s.self.itemCooldowns.containsKey(ItemIds.SHIELD)) {
-            Intent it = Intent.of(run).band(Band.REFLEX).subPriority(1).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_R, Button.HOLD);
-            it.minHold = true;
-            out.submit(it);
-            return;
-        }
-        long since = now - (shieldOffAt + SHIELD_AFTER);
-        if (shieldHome < 0 || s.inv.selected == shieldHome || since > 3) {
-            if (shieldHome < 0) out.submit(Intent.of(run).band(Band.REFLEX).subPriority(-1).put(Channel.MOUSE_R, Button.RELEASE));
-            mainUp = false;
-            shieldHome = -1;
-            shieldOffAt = Long.MAX_VALUE;
-            return;
-        }
-        out.submit(Intent.of(run).band(Band.REFLEX).subPriority(-1).put(Channel.HOTBAR, new HotbarSlot(shieldHome)).put(Channel.MOUSE_R, Button.RELEASE));
+        handShield.release(now, shieldAfter(s));
+        handShield.tail(s, run, out, now);
     }
 
     /** 地面锤击的应对：跳开、举盾 */
@@ -895,8 +932,15 @@ public final class MaceDefence implements Skill {
         choice = Choice.NONE;
         going = false;
         mainShield = false;
-        if (mainUp && shieldOffAt == Long.MAX_VALUE) shieldOffAt = now;
         if (totem) totemOffAt = now;
+    }
+
+    @Override
+    public void forceEnd(Snapshot s) {
+        if (web != null && web.busy()) {
+            web.reset();
+            end(s.tick);
+        }
     }
 
     private void clear() {

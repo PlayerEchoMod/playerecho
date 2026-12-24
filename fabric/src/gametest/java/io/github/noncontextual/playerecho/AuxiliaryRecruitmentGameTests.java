@@ -153,7 +153,8 @@ public class AuxiliaryRecruitmentGameTests {
             var imported=choices.stream().filter(s -> s.bot().equals("preset:person:truoriginal.base")).findFirst().orElseThrow();
             var expected=Set.of(spec.bot(),imported.bot());
             // 账号槽单列，外援页按 Bot 引用选择。
-            var shown=choices.stream().filter(s -> Auxiliaries.visible(s, army.preset())).toList();
+            var names=new java.util.HashSet<String>();
+            var shown=choices.stream().filter(s -> Auxiliaries.visible(s, army.preset()) && names.add(s.name().toLowerCase(Locale.ROOT))).toList();
             int specSlot=shown.indexOf(spec);
             ctx.assertTrue(specSlot>=0,"the auxiliary is listed");
             String key=spec.name().toLowerCase(Locale.ROOT);
@@ -167,7 +168,7 @@ public class AuxiliaryRecruitmentGameTests {
                 ctx.assertTrue(shown.stream().anyMatch(s->s.bot().equals("preset:person:SpokeIsHere.null_leader"))
                         && shown.stream().noneMatch(s->SquadPersons.byName(s.name())!=null),"the roster has its own rows");
                 StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
-                GtFixtures.click(leader, 8);
+                openAuxiliaries(leader);
                 ctx.assertTrue(leader.containerMenu instanceof LeaderChoices,"external characters have a separate page");
                 ctx.assertTrue(leader.containerMenu.getSlot(PanelClick.CONFIRM).getItem().getHoverName().getString().equals(PanelFlow.SUB_OK),
                         "the external selection page visibly offers confirm and return");
@@ -176,8 +177,24 @@ public class AuxiliaryRecruitmentGameTests {
                 GtFixtures.click(leader, PanelClick.CONFIRM);
                 ctx.assertTrue(Auxiliaries.selected(NullStrike.settings(leader,army)).isEmpty(), "back discards the unchecked-in choice");
 
+                // 同一人的几套只占一格：左键选，右键换下一套并保持选中
+                var swight=choices.stream().filter(s -> s.name().equals("Swight")).toList();
+                int swightAt=shown.indexOf(swight.getFirst()), swightCell=PanelClick.cell(swightAt%PanelClick.GRID);
+                ctx.assertTrue(swight.size()==3, "Swight has three kits");
                 StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
-                GtFixtures.click(leader, 8);
+                openAuxiliaries(leader);
+                for(int page=0;page<swightAt/PanelClick.GRID;page++) GtFixtures.click(leader,PanelClick.NEXT);
+                GtFixtures.click(leader, swightCell);
+                GtFixtures.click(leader, swightCell, 1);
+                ctx.assertTrue(leader.containerMenu.getSlot(swightCell).getItem().getHoverName().getString().contains("✔"), "switching the kit keeps him selected");
+                GtFixtures.click(leader, PanelClick.CONFIRM);
+                GtFixtures.click(leader, StrikePanel.GEN_PRESET_ROW + 1, 1);
+                ctx.assertTrue(selectedBots(StrikeStore.fromJson(PanelPresets.read(leader.getUUID(),army.faction,"generation",2))).equals(Set.of(swight.get(1).bot())),
+                        "right click picks his next kit");
+                leader.closeContainer();
+
+                StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
+                openAuxiliaries(leader);
                 GtFixtures.chooseBot(ctx, leader, spec.name());
                 leader.closeContainer();
                 StrikePanel.openView(leader, StrikePanel.View.ARMY);
@@ -185,11 +202,11 @@ public class AuxiliaryRecruitmentGameTests {
                 ctx.assertTrue(Auxiliaries.selected(NullStrike.settings(leader,army)).isEmpty(), "closing the subpage discards its edit");
 
                 StrikePanel.openFeature(leader, StrikePanel.View.ARMY);
-                GtFixtures.click(leader, 8);
+                openAuxiliaries(leader);
                 GtFixtures.chooseBot(ctx, leader, spec.name());
                 GtFixtures.click(leader, PanelClick.CONFIRM);
                 ctx.assertTrue(Auxiliaries.selected(NullStrike.settings(leader,army)).isEmpty(), "subpage confirm changes only its parent draft");
-                GtFixtures.click(leader, 8);
+                openAuxiliaries(leader);
                 for(int page=0;page<specSlot/PanelClick.GRID;page++) GtFixtures.click(leader,PanelClick.NEXT);
                 ctx.assertTrue(leader.containerMenu.getSlot(PanelClick.cell(specSlot%PanelClick.GRID)).getItem().getHoverName().getString().contains("✔"),
                         "reopening reflects the confirmed parent selection");
@@ -242,6 +259,10 @@ public class AuxiliaryRecruitmentGameTests {
         });
     }
 
+    private static void openAuxiliaries(net.minecraft.server.level.ServerPlayer leader) {
+        GtFixtures.click(leader, 8);
+    }
+
     private static Set<String> selectedBots(io.github.noncontextual.playerecho.deploy.StrikeSettings settings) {
         return Auxiliaries.selected(settings).stream().map(s -> s.bot()).collect(java.util.stream.Collectors.toSet());
     }
@@ -277,7 +298,7 @@ public class AuxiliaryRecruitmentGameTests {
                         ctx.assertTrue(card.is(net.minecraft.world.item.Items.PLAYER_HEAD)
                                 && LoreAsserts.kv(card, "生成数量") != null, era + " named position " + account.slot());
                     }
-                    GtFixtures.click(leader, 8);
+                    openAuxiliaries(leader);
                     var cards = auxiliaryCards(leader);
                     var aux = cards.keySet();
                     for (String n : new String[]{"Leow0ok", "Lomedy", "Mapicc", "Marlowww", "LettuceK"})

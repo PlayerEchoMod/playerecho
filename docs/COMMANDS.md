@@ -47,9 +47,9 @@
 | army | `/playerecho army [<阵营>]` | 管理员且持阵营有效信物 | 打开首领面板（同主手持信物右键；写了阵营 = 打开那支军队的面板）；11-06 夜起要管理员，非管理员领袖右键信物开。设计 首领命令设计 |
 | army | `army stance <active\|passive\|ceasefire>` | 持信物 | 交战姿态（`《编队姿态》旧稿` §2；带「姿态 / 命令 / 仪态」的设了一直生效直到改，「即时指令」做一次就完。选项来自 `fakesoldiers/leader_orders.json`）：主动交战 = 主动目标 ∪ 打过我们的 ∪ 首领正在打的 ∪ 首要目标；被动交战 = 只打 打过我们的（首领或本军兵被它伤到）∪ 首领正在打的（首领 5 秒内打中过的）∪ 首要目标，不再主动打敌对怪；停火 = 站着挨打、不还手、不躲不撤、不应呼救，只打首要目标（吃喝 / 图腾照常）。首领先打的不进反击记录 |
 | army | `army target set <玩家…>` / `target clear` | 持信物 | 首要目标（stance_v3 §2）：所选编队猎杀这些玩家（在线、其他队伍；本人、队友、本mod的兵被拒）——没有进行中的攻击时，按 `order attack` 去打离编队最近、同维度、活着的那名，打完 / 换维度回到移动命令再接着找；三档交战姿态下都打（坚守原地的编队不去追，只打够得着的）。设了一直有效，直到改设、清空，或那名玩家真阵亡（不死图腾挡下的不算）/ 下线（即从集合里移除，作者 11-07）。存 `leaderOrders.<阵营>.primary` |
-| army | `army order area [x y z] [半径]` | 持信物 | 守一个区域。不写坐标 = 你脚下，坐标可以写 `~ ~ ~`。半径是 0–128 的整数，单位是格：0 = 站住不动，只打站在原地够得着的敌人，被推开就走回来（不写坐标时每名 Bot 站在自己脚下，写了坐标就先走过去）；1–7 = 在那里列队，追敌离自己的站位不超过半径；8 以上 = 在圈里走动，追敌最多出圈 3 格。不写半径 = 在那里列队，追敌距离由每名 Bot 的习惯决定。走不到时停在原地，并通知一次 |
-| army | `army order follow [<1–27>\|player <玩家>] [radius <半径>]` | 持信物 | 跟随。不写对象 = 跟随你；写编号 = 跟随第 N 队，两队不能互相跟随，那一队空了改回跟随你；`player <玩家>` = 跟随这名玩家，他下线或换维度时 Bot 停在原地，回来接着跟。半径是 4–128 的整数：跟随对象走出这个半径，Bot 才跟上去；追敌也不超过这个半径。不写半径 = 贴身跟随，追敌距离由视距决定 |
-| army | `army order patrol <loop\|line> x1 y1 z1 x2 y2 z2 …` | 持信物 | 巡逻：2–32 个路点、同维度、相邻 ≤ 256 格；loop 首尾相连，line 来回走 |
+| army | `army order area [x y z] [半径]` | 持信物 | 守一个区域。不写坐标 = 你脚下，坐标可以写 `~ ~ ~`。半径是 0–128 的整数，单位是格：0 = 站住不动，只打站在原地够得着的敌人，被推开就走回来（不写坐标时每名 Bot 站在自己脚下，写了坐标就先走过去）；1–7 = 在那里列队，8 以上 = 在圈里走动，敌人进圈就打，追出圈的距离是半径的一半（最少 8 格，最多 16 格）。不写半径 = 在那里列队，追敌距离由每名 Bot 的习惯决定。走不到时停在原地，并通知一次 |
+| army | `army order follow [<1–27>\|player <玩家>] [radius <半径>]` | 持信物 | 跟随。不写对象 = 跟随你；写编号 = 跟随第 N 队，两队不能互相跟随，那一队空了改回跟随你；`player <玩家>` = 跟随这名玩家，他下线或换维度时 Bot 停在原地，回来接着跟。半径是 4–128 的整数：跟随对象走出这个半径，Bot 才跟上去；敌人进圈就打，追敌距离同区域。不写半径 = 贴身跟随，追敌距离由视距决定 |
+| army | `army order patrol <loop\|line> x1 y1 z1 x2 y2 z2 … [radius <半径>]` | 持信物 | 巡逻：2–32 个路点、同维度、相邻 ≤ 256 格；loop 首尾相连，line 来回走。半径是 1–128 的整数，从路线上最近的点算，敌人进圈就打，追敌距离同区域。不写半径 = 追敌距离由每名 Bot 的习惯决定 |
 | army | `army order attack <玩家\|实体 UUID>` / `order attack end` | 持信物 | 攻击（临时指令：兵只知道下令时的位置，看见或听到喊话才打，400 tick 没人看见结束；同一目标 = 刷新位置）/ 结束攻击、回到之前的指令 |
 | army | `army status [@编队]` | 持信物 | 状态（进聊天栏）：各编队成员、交战姿态与移动命令、攻击、反击记录条数；写编队时显示它的巡逻路线 |
 | army | `army stage fill [<编队>]` | 持信物且本阵营声明了出兵方式（NULL） | 生成命令里的填入缺额（同生成页「填入缺额」，11-08）：本军全部（或所写的 `1,3` / `@7`）模板队按缺额先从对应种类的未编队池调，仍缺才生成到末地待命；人物在别的编队只显示不挪；撞上限少生成的留作缺额。模板缺额只能用这条或生成页生成 |
@@ -62,15 +62,16 @@
 | squad | `squad assign <兵名或人物名> <0–27>` | 持信物 | 把兵放进第 n 队（`0` = 它自己种类的未编队池，亲手放入的不参与闲散兵补缺）；移进空编队 = 建手动队，手动队永不补、一变空就撤销 |
 | squad | `squad disband <n>[,<m>…]` | 持信物 | 解散第 1–27 队：成员各回自己种类的未编队池，编队重置为默认、模板绑定清掉 |
 | squad | `squad merge <n>,<n>[,…]` | 持信物 | 合并（第 2 期 11-01）：所选编队的成员都进编号最小的第 1–27 队，它保留姿态与指令；其余第 1–27 队清空并恢复默认，参与的池只清空；写法同编队（`0` = 四池，`0s` 等 = 单个池），少于两项或没有第 1–27 队时拒绝 |
-| squad | `squad ceremony [show]` / `ceremony posture <编队> [<项> <值>]…`（项：装备 `armor on\|off`、`main <物品>`、`off <物品>`、`left\|right none\|hold\|tap`；朝向 `facing default\|plus_x\|plus_z\|minus_x\|minus_z\|leader\|away\|same\|block\|player`、`faceBlock x,y,z`、`facePlayer <uuid> facePlayerName <名>`、`pitch default\|-90…90`；动作 `jump default\|hold\|off`、`crouch default\|tap\|hold\|off`；另收 `formation` / `spacing`）/ `ceremony equip <编队> …`（只收装备与动作的项；旧写法 `hands normal\|empty` 照收）/ `ceremony look <编队> …`（只收朝向的项）/ `ceremony cancel [<编队>]` / `ceremony action <splash\|stealth> <编队>` / `ceremony apply <编队> [<项> <值>]…`（旧写法） | 持信物（根命令只给管理员） | 仪态（`《编队姿态》旧稿` §4–§6，AC-STANCE3-*）：每个编队一份，设了一直生效、直到再改（名字里带「姿态 / 命令 / 仪态」的都是这样），打起来也照设定；posture / equip / look 只改写了的项，没写的项各编队保持原样；左右键互斥。物品 = `default`（照常）\|`empty`（空手）\|一类（`sword` … `tool`，同 `Ceremony.Hold`），兵背包里没有这一类 → 那只手空，主副手要同一件、只有一件时主手优先。cancel = 按键与朝向清回默认（交战姿态不动）。action = 即时指令（做一次就完）：所选编队此刻在场的兵各喷一次隐身（站得近的合用一瓶，团内两两 ≤ 3 格，离团心最近的有药兵扔脚下；单独的按习惯往上 / 往脚下扔），stealth（预设）另把这些编队的仪态设成 盔甲脱 + 主副手空手。编队 `0` 表示全部未编队池。 |
+| squad | `squad ceremony [show]` / `ceremony posture <编队> [<项> <值>]…`（项：装备 `armor on\|off`、`main <物品>`、`off <物品>`、`left\|right none\|hold\|tap`；朝向 `facing default\|plus_x\|plus_z\|minus_x\|minus_z\|leader\|away\|same\|block\|player`、`faceBlock x,y,z`、`facePlayer <uuid> facePlayerName <名>`、`pitch default\|-90…90`；动作 `jump default\|hold\|off`、`crouch default\|tap\|hold\|off`；另收 `formation` / `spacing`）/ `ceremony equip <编队> …`（只收装备与动作的项；旧写法 `hands normal\|empty` 照收）/ `ceremony look <编队> …`（只收朝向的项）/ `ceremony cancel [<编队>]` / `ceremony action <splash\|stealth> <编队>` / `ceremony apply <编队> [<项> <值>]…`（旧写法） | 持信物（根命令只给管理员） | 仪态（`《编队姿态》旧稿` §4–§6，AC-STANCE3-*）：每个编队一份，设了一直生效、直到再改（名字里带「姿态 / 命令 / 仪态」的都是这样），打起来也照设定；跟随首领时，posture 支持 `formation keep\|line\|column\|square\|circle`、`spacing 1–6`、`columns 0–27`。方阵每排人数为 0 时自动，指定时末排居中。posture / equip / look 只改写了的项，没写的项各编队保持原样；左右键互斥。物品 = `default`（照常）\|`empty`（空手）\|一类（`sword` … `tool`，同 `Ceremony.Hold`），兵背包里没有这一类 → 那只手空，主副手要同一件、只有一件时主手优先。cancel = 按键与朝向清回默认（交战姿态不动）。action = 即时指令（做一次就完）：所选编队此刻在场的兵各喷一次隐身（站得近的合用一瓶，团内两两 ≤ 3 格，离团心最近的有药兵扔脚下；单独的按习惯往上 / 往脚下扔），stealth（预设）另把这些编队的仪态设成 盔甲脱 + 主副手空手。编队 `0` 表示全部未编队池。 |
 | army | `army returnstage @<编队>` | 持信物 | 把已出兵的这些编队撤回末地待命（同编队页「撤回待命」） |
 | army | `army unassign` | 持信物 | 解除分配给号角的隐身投送（同面板「解除分配」） |
 | army | `army reclaim <玩家>` | 持信物 | 把隐身投送时收起的旧装备放回这名角色的背包或潜影盒；放不下就不动 |
 | army | `army targets <生物种类\|all> <on\|off>` | 持信物 | 主动目标：被动 / 中立生物里哪些种类当敌人打（同交战设置页；all = 全选 / 全不选） |
 | dev | `dev as <阵营> <army\|squad\|gate\|cannon\|tnt\|config> …` | 管理员 | 不持信物代某阵营领袖下命令（原 `dev leader <阵营> …`；`squad new` 除外；编队不写 = @all），回执带 [dev] |
 | dev | `dev stab <玩家>` | 管理员 | 原 `strike stab` |
-| summon | `/playerecho summon`、`summon <名字> [at <x y z>] [target <玩家>]`、`summon <名字> fresh`、`summon <名字> remove` | 管理员 | 不带名字打开召唤面板；召唤 / 撤下角色（fresh = 不接管残部重新召唤） |
+| summon | `/playerecho summon`、`summon <名字> [at <x y z>] [target <玩家>]`、`summon <名字> fresh`、`summon <名字> remove` | 管理员 | 不带名字打开召唤面板；召唤 / 撤下角色（fresh = 不接管残部重新召唤）。生成敌军 → 选目标 → 敌军编队设置，分队设置跟随阵型、间距、方阵每排人数和已有凋零炮的波次。只影响本次新召唤，补员沿用原设置，退出操作页清空草稿。Agyl 单人队可在召唤面板的预设中选择。 |
 | welcome | `/playerecho welcome` | 管理员 | 再看一遍进入世界提示 |
+| language | `/playerecho language zh` / `en` / `auto` | 管理员 | 选择自己看到的界面语言：中文、英文，或跟随游戏语言（默认）。只影响自己 |
 | give | `give totem [<阵营>] [confirm\|force]` | 管理员 | 领信物（不写阵营 = NULL；confirm = 确认解散有兵的军队后重发，force = 信物在别人身上也强制重发） |
 | unit | `unit list \| dismiss` | 管理员 | 列出 / 解散全服所有阵营的 Bot（原 `army list \| dismiss`；`army dismiss` 现在是阵营动作，只解散这支军队） |
 | unit | `unit spawn <soldier\|general\|commander\|wraith\|slicee\|underscore> [n]` | 管理员 | 开发测试：在执行位置直接生成（不经末地待命）；具名人物全服唯一；指挥官最多 26 名（名字 `____A____`–`____Z____`），字母用完时生成到用完为止，回执写拒绝几名（AC-NAME-12） |
@@ -107,7 +108,7 @@
 | bot | `bot <Bot> attack <目标>` / `follow [<玩家> [<半径>]]` / `area [x y z] [半径]` / `stance <active\|passive\|ceasefire>` / `stop [attack]` / `status` | 管理员 | 下令；`<Bot>` = 名字或选择器（`@a[tag=red]`），只匹配独立 Bot。与领袖命令同一个 Action：attack = 攻击（临时）、follow = 跟随玩家（默认你）、area = 守一个区域（同 `army order area`）、stop = 结束攻击并站在原地、stop attack = 只结束攻击。生成后默认以生成点为中心自由活动；没有下过带半径的指令时，独立 Bot 追敌不设距离上限，丢了目标去最后看见对手的地方附近找；找完或打完就在当时所在处附近自由活动，不回生成点；attack 令结束后照旧回到原来的活动中心 |
 | bot | `bot <Bot> kit <kit>` / `tier <0-5>`（熟练度等级，1 最强，0 = T0 测试中） | 管理员 | 换装（只换背包与末影箱；锤战 kit 只能生成时给）/ 改熟练度 |
 | bot | `bot <Bot> kill [confirm]` | 管理员 | 移除；选中多名要加 confirm |
-| crew | `crew leave` / `crew accept <token>` / `crew deny <token>` | 仅管理员 | 珍珠投送队员登记（design/pearl_crew.md §4）：队员只能是管理员（作者 11-06 夜）；首领在编队页「队员登记」邀请（邀请非管理员当场回「珍珠队员只能是管理员」，不发邀请；名单里不是管理员的行在启动、读名单、发射前删掉），对方聊天栏点 [加入] / [拒绝]（即 accept / deny，60 秒过期）；登记即同意被首领用珍珠炮投送，`leave` 本人退出 |
+| crew | `crew leave` / `crew accept <token>` / `crew deny <token>` | 仅管理员 | 珍珠投送队员登记（design/pearl_crew.md §4）：队员只能是管理员（作者 11-06 夜）；首领在编队页「队员登记」邀请（邀请非管理员当场回「珍珠队员只能是管理员」，不发邀请；名单里不是管理员的行在启动、读名单、发射前删掉），对方聊天栏点 [加入] / [拒绝]（即 accept / deny，60 秒过期）；登记即同意由首领用珍珠投送，`leave` 本人退出 |
 | kit | `/playerecho kit`（= `kit panel`） | 仅管理员 | 打开 kit 列表 |
 | kit | `kit give <类别> <编号>`、`kit give <内置 id>`、`kit give <自建名字>`，后面可加 `<玩家>` | 仅管理员 | 领 kit；写了在线玩家的名字就发给对方（列表左键同样只限管理员，作者 11-06 夜「kit 只给 op」，取代 11-05 的 `set kitclaim` 开关，旧存档的 `kitClaim` 键读档时删掉；含末影箱规则；回执进动作栏；只换装备、不发信物；要信物用 `give totem`，面板左键领首领 kit 会一起发，见 design/kit_token_oneclick_1216.md）。类别内编号（10-31 起，`《阵营 kit》旧稿` §1.2）：类别写 `领袖`/`leader`/`l`、`兵种`/`troop`/`t`、`陌生人与怪胎`/`怪胎`/`freak`/`f`、`自建`/`custom`/`c`，例 `kit give 兵种 4`、`kit give 自建 3`；编号就是列表按钮上的「类别 #编号」。内置 kit 也可写字符串 id（`kit give law:lawman`、`kit give fac:Wemmbu`），id 永不改。自建编号存在存档里、删除不回收，加内置 kit 不影响自建编号 |
 | kit | `kit eras list [家族]`、`kit eras give <家族> <时期>` | 管理员 | 列出家族或某一家族的时期。可用人物名或内置 kit 键查家族。领取支持 `default`、时期后缀或完整键 |
@@ -140,7 +141,7 @@
 | reload | `/playerecho reload` | 管理员 | 重新加载技能 / 风格 / 情境 / 势力数据，见 §5 |
 | dev | `dev`（同 `dev panel`，11-18）、`dev panel`；`give devtool`（原 `dev tool`） | 管理员 | 开发者工具面板 / 领开发者工具物品（主手右键打开），见 §9（0.8.1） |
 | dev | `dev spawn <soldier\|general\|commander\|slicee>`；全写 `dev spawn <原型> <数量 1–20> <current\|recruit\|veteran\|elite\|ace\|perfect\|hacker> <self\|crosshair> [选项…]`（选项同 `bot … spawn`，不收 at / tag：`player <Bot>`、`kit <套装>`、`style`、`proficiency`、`skin`、`tier <1–5>`、`team <队伍>`） | 管理员 | 快速生成 Bot（面板上的「快速生成」已去掉，只剩这条命令）：第三个参数是难度预设，只对这一批抽（不改全局难度；current = 按当前难度；只影响基础等级按分布抽的熟练度，默认四种原型在默认时期都是固定等级 1，不受它影响）；`tier` 另把基础等级钉死（1 最强）；`team` 编入计分板队伍；回显「生成 n / N 名 …（难度 …，kit …，队伍 …）」；见 §9 |
-| dev | `dev spar player <Bot> [kit <套装>] [tier 0–5] [style <打法>] [proficiency <熟练度>] [skin <皮肤>] [wins 1–10]`（wins = 先赢几回合结束，默认 1，平局和超时不计分；其余选项写法同 `bot … spawn`，顺序随意，Tab 补全各选项的值；Bot 写 `preset:<id>` 或 `custom:<编号>`；kit 写法同 bot：MCTiers 短名 `mace\|smp\|nethop\|pot\|sword\|axe\|uhc`、`mctiers <类>`、`eras <家族> <时期>`、编号或 id；tier 1 最强；不收 at / tag / team；例 `dev spar player preset:null:soldier kit sword tier 1`）、`dev spar stop` | 管理员 | 陪练（PvP 评测台，开发清单）：面前 6 格生成所选 Bot（没写的 kit / 熟练度等级 / 打法等沿用这名 Bot 的设置；没写 tier 时用这名 Bot 熟练度里的基础等级：固定等级照用，按分布抽的才看当前难度），上线保护过后给你换成同一套 kit（清掉你原来的背包和装备，kit 带末影箱的连末影箱一起换；结束和 `stop` 都不恢复，只限生存 / 冒险模式），双方满血、饱食度/饱和度均 20，清旧效果并按 kit 药水给开局 buff，然后只锁定你开打；一方死亡 / 5 分钟 / 你离开 96 格或换维度结束，聊天栏给简报（双方伤害、它的命中 / 暴击 / 连击 / 盾挡、珍珠 / 金苹果 / 药水 / 图腾次数与时刻），记录写 `run/bench/spar_*.json`；`stop` 中止。开打起自动记逐 tick 磁带（同名 `.csv`，近战跟踪记录），结束时停，不用先开 debug |
+| dev | `dev spar player <Bot> [kit <套装>] [tier 0–5] [style <打法>] [proficiency <熟练度>] [skin <皮肤>] [wins 1–10]`（wins = 先赢几回合结束，默认 1，平局和超时不计分；其余选项写法同 `bot … spawn`，顺序随意，Tab 补全各选项的值；Bot 写 `preset:<id>` 或 `custom:<编号>`；kit 写法同 bot：MCTiers 短名 `mace\|smp\|nethop\|pot\|sword\|axe\|uhc`、`mctiers <类>`、`eras <家族> <时期>`、编号或 id；tier 1 最强；不收 at / tag / team；例 `dev spar player preset:null:soldier kit sword tier 1`）、`dev spar stop` | 管理员 | 陪练（PvP 评测台，开发清单）：面前 6 格生成所选 Bot（没写的 kit / 熟练度等级 / 打法等沿用这名 Bot 的设置；没写 tier 时用这名 Bot 熟练度里的基础等级：固定等级照用，按分布抽的才看当前难度），上线保护过后给你换成同一套 kit（清掉你原来的背包和装备，kit 带末影箱的连末影箱一起换；结束和 `stop` 都不恢复，只限生存 / 冒险模式），双方满血、饱食度/饱和度均 20，清旧效果并按 kit 药水给开局 buff，然后只锁定你开打；一方死亡、满 5 分钟、离线或双方不在同一维度时结束，同维度内不限制距离，聊天栏给简报（双方伤害、它的命中 / 暴击 / 连击 / 盾挡、珍珠 / 金苹果 / 药水 / 图腾次数与时刻），记录写 `run/bench/spar_*.json`；`stop` 中止。开打起自动记逐 tick 磁带（同名 `.csv`，近战跟踪记录），结束时停，不用先开 debug |
 | dev | `dev debug \| stats \| seenbox [<布尔>]` | 管理员 | 不带布尔 = 切换，带了 = 设成那样。调试日志 / [dbg] 计数 / 准星按插值碰撞箱 三个开关。调试日志按存档存；逐 tick 重复的行（`[fall]`、`[gait-chase]`、`[nav]` state / gate、`[cmd]`）按「兵 × 标签」限频：要紧的字段变了就打，没变的最多每 5 / 40 / 100 / 100 tick 一行，行尾「(+k quiet)」= 中间压掉几行（单刻性能记录 §15 A） |
 | dev | `dev diag [<布尔>]` | 管理员 | 重诊断开关（默认关、不存盘，`-Dplayerecho.debug=audit` 启动即开）：物理审计（`[audit]` 行与审计计数）、跟随起飞判断的逐决策全量（`liftTrace`）。11-12 起这两样不再跟着 `dev debug` 开（单刻性能记录 §15 A） |
 | dev | `dev brain [reset\|lod [<布尔>]]` | 管理员 | brain 汇总 / 清零（含拟人统计）/ LOD 开关 |
@@ -172,7 +173,7 @@ LawFight 的地图修补只匹配原图指定坐标的命令方块原文，Flame
 3. 上一 tick 仲裁授予的全部捆：`技能@BAND[通道…]`，以及本 tick 被拒的捆数。
 4. 目标：快照里的当前目标（名字、距离、看不看得见、是否举盾）；没有目标写"无"。
 5. 为什么是它：追猎目标（hunt）有效时写 hunt；否则读该兵 `TargetSelector` 的上一次获取来源（NEAREST / LEADER / CALLOUT）与距今 tick，和上一次换目标考虑（原因 STRUCK / HIT_BY / PERIODIC / CALLOUT / LEADER / XHAIR / CROWD、Δ、换没换）。
-6. 快捷栏（AC-HOTBAR-1）：主手变化次数、频闪次数（A → B → A 相隔 ≤ 4 tick）、每 1,000 tick 频闪、最多的四对（物品对 + 两次的申请技能）。
+6. 快捷栏：主手变化次数、频闪次数（A → B → A 相隔 ≤ 4 tick）、每 1,000 tick 频闪、最多的四对（物品对 + 两次的申请技能）。
 
 "为什么不打"的分解（本队 / 创造 / 没看见 / 找不到路 / 熟练度不允许这招）没做：这些判定散在各技能的门控里，没有统一记录；usability_study_1029 §5 第 6 条的完整版留在 TODO。
 
@@ -274,7 +275,7 @@ NULL 在场上限（生成时检查，含末地待命和正在上线的），按
 | 移动命令 · 区域 | 主面板 → 区域半径页 → 选编队页 | （点选项 = 下一步） → （点选项 = 下一步） → 「下一步：在世界中点目的地」 | 世界 | 守住选中的地点 |
 | 移动命令 · 跟随 | 主面板 → 跟谁页 → 跟随某编队页 / 跟随某玩家页 → 选编队页 | （点选项 = 下一步） → （点选项 = 下一步） → （点选项 = 下一步） → 「应用到编队」 | 主面板 | 跟随（首领 / 编队 / 玩家） |
 | 移动命令 · 跟随半径 | 跟随半径页 | 没有（点了就记） | 跟谁页 | 只记草稿 |
-| 移动命令 · 巡逻 | 主面板 → 选编队页 | （点选项 = 下一步） → 「下一步：在世界中画路线」 | 世界 | 巡逻 |
+| 移动命令 · 巡逻 | 主面板 → 巡逻半径页 → 选编队页 | （点选项 = 下一步） → （点选项 = 下一步） → 「下一步：在世界中画路线」 | 世界 | 巡逻 |
 | 仪态 | 仪态页 → 选编队页 | 「下一步：选编队」 → 「应用到编队」 | 主面板 | 改过的仪态子属性一起 |
 | 仪态子属性 | 仪态子属性页 → 朝某玩家页 | 没有（点了就记） → 没有（点了就记） | 仪态页 | 只记草稿 |
 | 预设 | 预设页 → 选编队页 | （点选项 = 下一步） → 「应用到编队」 | 主面板 | 所选预设（隐身行军 / 恢复战备）的装备和动作 |

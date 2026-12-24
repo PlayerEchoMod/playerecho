@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho;
 
 
 import io.github.noncontextual.playerecho.army.TroopFixture;
+import io.github.noncontextual.playerecho.bot.Bots;
 import io.github.noncontextual.playerecho.ui.JoinNotice;
 import io.github.noncontextual.playerecho.army.BotJoinLines;
 import io.github.noncontextual.playerecho.army.BotProfiles;
@@ -187,7 +188,9 @@ public class JoinNoticeGameTests {
                         // 默认的一组：进服 / 解散不显示，阵亡显示。战死、/kill、掉进虚空三种
                         BotJoinLines.enabled = true;
                         BotJoinLines.deathQuiet = false;
-                        die(ctx, BotProfiles.online(server, names.get(5)));
+                        var defeated = BotProfiles.online(server, names.get(5));
+                        die(ctx, defeated);
+                        Bots.despawn(defeated); // 陪练在死亡当 tick 收尾
                         BotProfiles.online(server, names.get(6)).kill(ctx.getLevel());
                         var falling = BotProfiles.online(server, names.get(7));
                         falling.teleportTo(falling.getX(), ctx.getLevel().getMinY() - 80, falling.getZ());
@@ -196,7 +199,11 @@ public class JoinNoticeGameTests {
                     }
                     default -> {
                         if (names.subList(5, 8).stream().anyMatch(n -> BotProfiles.online(server, n) != null)) return false;
-                        for (String n : names.subList(5, 8)) ctx.assertTrue(chatLine(n, "left"), "defaults: killed, /kill and the void all show the vanilla left line, missing " + n + " of " + names + ": " + MessageLog.MSGS);
+                        for (String n : names.subList(5, 8)) {
+                            long exits = MessageLog.MSGS.stream().filter(m -> !m.overlay()
+                                    && m.text().toLowerCase(Locale.ROOT).contains(n + " left the game")).count();
+                            ctx.assertTrue(exits == 1, "expected one exit for " + n + ": " + MessageLog.MSGS);
+                        }
                         restore.run();
                         return true;
                     }

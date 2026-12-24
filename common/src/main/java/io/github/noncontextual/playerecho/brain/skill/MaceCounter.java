@@ -5,6 +5,8 @@ public interface MaceCounter {
     /** 自己的空战招已经离地：不抢它的手 */
     boolean flying();
 
+    default boolean committedThrow() { return false; }
+
     /** 现在能起的拉升里最好的一招值多少血（每 40 tick）；rocket 区分用烟花还是风弹、珍珠；起不了为 0 */
     double climbWorth(SkillContext c, boolean rocket);
 

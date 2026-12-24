@@ -59,7 +59,8 @@ public final class ElytraSpear implements Skill {
     private Listener listener = (e, s) -> {};
     private Phase phase = Phase.EQUIP;
     private int tier, passes, quarryId, lastHurt, holdEta;
-    private long started, phaseAt, rocketAt;
+    private long started, phaseAt, rocketAt, seenAt;
+    private Quarry lastClimb;
     private double above, rocketBelow, leadErr, secondPass, lastDist;
     private boolean jumpHeld, quarryThreat, hit;
     /** PREP 的背包事务：结果出来前每 tick 重交（同 ElytraFlight.prep） */
@@ -72,6 +73,10 @@ public final class ElytraSpear implements Skill {
     public ElytraSpear listener(Listener l) {
         listener = l == null ? (e, s) -> {} : l;
         return this;
+    }
+
+    boolean canYieldRecovery(Snapshot s) {
+        return phase == Phase.RECOVER && s.tick - started <= TOTAL_TICKS && recovery.canYield(s);
     }
 
     public String phase() {
@@ -212,6 +217,7 @@ public final class ElytraSpear implements Skill {
         Quarry q = quarry(s, -1);
         quarryId = q == null ? -1 : q.id;
         quarryThreat = q != null && q.threat;
+        lastClimb = null;
         passes = 0;
         hit = false;
         jumpHeld = false;
@@ -267,7 +273,17 @@ public final class ElytraSpear implements Skill {
         if (phase == Phase.RECOVER) return recovery.tick(r, c, out) ? Status.SUCCESS : Status.RUNNING;
         Quarry q = quarry(s, quarryId);
         boolean air = phase.ordinal() >= Phase.CLIMB.ordinal();
-        if (air && (now - started > TOTAL_TICKS || q == null || s.self.onGround || !s.self.gliding && now - phaseAt > 2)) return recover(r, c, out, "end");
+        if (air && (now - started > TOTAL_TICKS || s.self.onGround || !s.self.gliding && now - phaseAt > 2)) return recover(r, c, out, "end");
+        if (air && q == null) {
+            // SPAR13
+            if (phase == Phase.CLIMB && s.self.gliding && lastClimb != null && now - seenAt <= Snapshot.EnemyView.CLIENT_LAG
+                    && s.target() != null && s.target().id == quarryId) {
+                MaceKit.keys(r, out, 0, 0, false, false);
+                lookAt(r, out, s, lastClimb.centre(), halfWidth(tier));
+                return Status.RUNNING;
+            }
+            return recover(r, c, out, "end");
+        }
         return switch (phase) {
             case PREP -> prep(r, c, out);
             case EQUIP -> equip(r, c, out, q);
@@ -381,6 +397,8 @@ public final class ElytraSpear implements Skill {
     private Status climb(SkillRun r, SkillContext c, IntentSink out, Quarry q) {
         Snapshot s = c.snap;
         MaceKit.keys(r, out, 0, 0, false, false);
+        lastClimb = q;
+        seenAt = s.tick;
         Vec3 goal = q.centre().add(new Vec3(0, q.eyeH * 0.45 + above, 0));
         if (s.self.eye.y() >= goal.y()) {
             enter(Phase.APPROACH, s);

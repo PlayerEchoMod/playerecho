@@ -31,10 +31,16 @@ final class BowSight implements DoubleFunction<Snapshot.BowView> {
         s.bowLaunchMovement = Vec3.ZERO;
         if (p.isUsingItem() && (p.getUseItem().is(net.minecraft.world.item.Items.BOW)
                 || io.github.noncontextual.playerecho.brain.mech.ItemCaps.trident(p.getUseItem()))) {
-            var movement = p.getKnownMovement();
-            s.bowLaunchMovement = new Vec3(movement.x, p.onGround() ? 0 : movement.y, movement.z);
+            var movement = launch(p);
+            s.bowLaunchMovement = new Vec3(movement.x, movement.y, movement.z);
         }
         s.bowSight = this;
+    }
+
+    /** 原版 Projectile.shootFromRotation 加到箭和三叉戟上的射手移动（弩不加） */
+    static net.minecraft.world.phys.Vec3 launch(ServerPlayer p) {
+        var mv = p.getKnownMovement();
+        return new net.minecraft.world.phys.Vec3(mv.x, p.onGround() ? 0 : mv.y, mv.z);
     }
 
     @Override public Snapshot.BowView apply(double range) {

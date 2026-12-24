@@ -22,6 +22,7 @@ public final class TridentThrow implements FightStyle {
         this.tiers = tiers;
     }
 
+    @Override public boolean controlsUse() { return true; }
     @Override public String id() { return ID; }
     @Override public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
     @Override public int tier(HabitView habit) { return Proficiency.tier(habit, "aim"); }

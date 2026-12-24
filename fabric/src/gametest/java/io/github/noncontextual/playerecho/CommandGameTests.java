@@ -391,12 +391,15 @@ public class CommandGameTests {
                                   FactionTemplate.Mode leaderMode, FactionTemplate.Mode memberMode) {}
 
     private static final List<PresetBaseline> PRESET_BASELINES = List.of(
-            new PresetBaseline("ashswagg", 14, 14, 0, null, FactionTemplate.Mode.STEALTH),
-            new PresetBaseline("clownpierce", 38, 22, 16, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
-            new PresetBaseline("jamatop", 44, 30, 14, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
-            new PresetBaseline("lettucek", 241, 75, 166, FactionTemplate.Mode.HORN, FactionTemplate.Mode.WITH_LEADER),
-            new PresetBaseline("saparata", 38, 22, 16, FactionTemplate.Mode.INSTANT, FactionTemplate.Mode.AIRDROP),
-            new PresetBaseline("spokeishere", 39, 23, 16, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL));
+            new PresetBaseline("arachn1d", 77, 56, 21, FactionTemplate.Mode.HORN, FactionTemplate.Mode.WITH_LEADER),
+            new PresetBaseline("yungyx", 83, 62, 21, FactionTemplate.Mode.HORN, FactionTemplate.Mode.WITH_LEADER),
+            new PresetBaseline("ashswagg", 44, 44, 0, null, FactionTemplate.Mode.STEALTH),
+            new PresetBaseline("clownpierce", 66, 48, 18, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
+            new PresetBaseline("jamatop", 54, 40, 14, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
+            new PresetBaseline("lettucek", 310, 158, 152, FactionTemplate.Mode.HORN, FactionTemplate.Mode.WITH_LEADER),
+            new PresetBaseline("saparata", 69, 50, 19, FactionTemplate.Mode.INSTANT, FactionTemplate.Mode.AIRDROP),
+            new PresetBaseline("spokeishere", 52, 36, 16, FactionTemplate.Mode.PORTAL, FactionTemplate.Mode.PORTAL),
+            new PresetBaseline("theoathbinder", 78, 58, 20, FactionTemplate.Mode.HORN, FactionTemplate.Mode.WITH_LEADER));
     // Wemmbu、FlameFrags 走 /pecho bot 生成独立 Bot，没有召唤模板（ontology §「原剧领袖」）
 
     @GameTest(environment = "fakesoldiers-gametest:ac_faction_presets_enemy", structure = "fakesoldiers-gametest:arena", maxTicks = 9500)

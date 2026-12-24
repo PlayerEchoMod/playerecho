@@ -75,7 +75,7 @@ class SingleMountKitTest {
         Path log = Path.of("build/arch/s2c_kit_audit.txt");
         Files.createDirectories(log.getParent());
         Files.write(log, report, StandardCharsets.UTF_8);
-        assertEquals(Set.of("troop:cinder_captain.saparata", "troop:mafia_diamond.ashswagg", "person:Mugm_.blissneth", "person:SargeLAW.missons_harder", "person:ShoeBilly_.cinder"), missingTotem);
+        assertEquals(Set.of("troop:cinder_captain.saparata", "troop:mafia_diamond.ashswagg"), missingTotem);
         assertEquals(Set.of("troop:null_wraith.spoke", "troop:null_wraith.pre_null", "troop:null_wraith_spear.spoke", "troop:null_wraith_spear.pre_null"), ranged);
         assertTrue(gear("person:SpokeIsHere.null_leader").ranged());
     }

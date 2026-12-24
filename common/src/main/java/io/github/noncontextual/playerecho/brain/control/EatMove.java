@@ -30,6 +30,10 @@ public final class EatMove {
 
     private int left = -1;
     private int dir;
+    /** 每口抽一次视角偏离对手多少（度，HUM1223）：看着他吃也不正对，背对也不是正背 */
+    static final Dist TOWARD = new Dist.Uniform(10, 60, false), AWAY = new Dist.Uniform(110, 160, false);
+    private double side;
+    private long lookTick = Long.MIN_VALUE / 2;
     /** 本 tick 的只读网格（宿主给；null = 不看地形，直线远离） */
     private final Supplier<BlockGrid> grid;
     private final StepAtom step = new StepAtom();
@@ -59,12 +63,11 @@ public final class EatMove {
         Snapshot.EnemyView t = s.target();
         if (t == null) return false;
         Snapshot.SelfView self = s.self;
-        if (away(h)) {
-            Vec3 e = self.eye;
-            out.submit(Intent.of(owner).put(Channel.LOOK, new Aim(new Vec3(2 * e.x() - t.eye.x(), e.y(), 2 * e.z() - t.eye.z()))));
-        } else {
-            out.submit(Intent.of(owner).put(Channel.LOOK, new Aim(t.eye)));
-        }
+        boolean away = away(h);
+        if (s.tick - lookTick > 1) side = Math.toRadians((away ? AWAY : TOWARD).sample(rng)) * (rng.nextBoolean() ? 1 : -1);
+        lookTick = s.tick;
+        double ex = t.eye.x() - self.eye.x(), ez = t.eye.z() - self.eye.z(), cos = Math.cos(side), sin = Math.sin(side);
+        out.submit(Intent.of(owner).put(Channel.LOOK, new Aim(new Vec3(self.eye.x() + ex * cos - ez * sin, away ? self.eye.y() : t.eye.y(), self.eye.z() + ex * sin + ez * cos))));
         double dx = self.pos.x() - t.pos.x(), dz = self.pos.z() - t.pos.z();
         BlockGrid g = grid == null ? null : grid.get();
         Steer move = switch (mode) {

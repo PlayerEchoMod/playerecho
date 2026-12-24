@@ -347,6 +347,14 @@ public final class PearlPlan {
 
     // ---------------- 网里逃生（用途 WEB_ESCAPE，vexbot_reference §2.4 PEARL） ----------------
 
+    public interface ThrowTiming {
+        int clickGap();
+        int failTicks();
+        double aimTol();
+        int pearlAimPatience();
+        int flight();
+    }
+
     /**
      * 网里逃生珍珠的落点参数（skills/webEscape.json 的 pearl 段）：半径 radius 格、高差 ±dy 格内的可站格；离 prefer 格越近越好，
      * 每格高差扣 dyPenalty，朝背离墙的方向加 wallBonus × 一致度，落点离看得见的敌人不到 6 格时每格扣 enemyPenalty；只对先验分最高的 candidates 个推弹道

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "Mistrul",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:mist_soldier.base",
+      "count": 76,
+      "field": 57
+    }
+  ],
+  "after": "attack"
+}

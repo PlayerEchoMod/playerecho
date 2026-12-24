@@ -148,7 +148,7 @@ public final class AirEscape {
     }
 
     private static boolean handsReady(Snapshot s) {
-        return !s.mace.inventoryBusy && s.inv.cursorEmpty && s.inv.slotLock <= 0 && !s.descend.screenOpen;
+        return s.handsFree();
     }
 
     /** A resource/geometry gate; no weapon, rank or healing-item requirement. */
@@ -416,7 +416,7 @@ public final class AirEscape {
                     return !departing && chooseCourse(c,false,true) ? Out.RUNNING : Out.FAILED;
                 if (!expert && !corridor(s, yaw, cruise(CRUISE), true)) return steer(s, true) ? Out.RUNNING : Out.FAILED;
                 if (expert) out.submit(Intent.of(r).put(Channel.HOTBAR,new HotbarSlot(kit.firework().applyAsInt(s)))
-                        .put(Channel.MOUSE_R,Button.CLICK).plan(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("airEscapeRocket")));
+                        .put(Channel.MOUSE_R,Button.CLICK).plan(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("airEscapeRocket")).motor(Intent.Motor.ESCAPE_BOOST));
                 else use(r, out, kit.firework().applyAsInt(s));
                 firework.submit(now, s.mace.rocketStock, s.mace.fireworkFlight, s.self.fireworkBoostLeft > 0);
             }
@@ -618,7 +618,7 @@ public final class AirEscape {
     private void look(IntentOwner r, IntentSink out, Snapshot s, double yaw, double pitch) {
         Vec3 at = s.self.eye.add(Ballistics.direction(yaw, Math.max(-89.5, Math.min(89.5, pitch))).scale(8));
         var look = Intent.of(r).put(Channel.LOOK, Aim.track(at, 2));
-        if (expert) look.plan(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("airEscapeCourse"));
+        if (expert) look.plan(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("airEscapeCourse")).motor(Intent.Motor.ESCAPE_COURSE);
         out.submit(look);
     }
 

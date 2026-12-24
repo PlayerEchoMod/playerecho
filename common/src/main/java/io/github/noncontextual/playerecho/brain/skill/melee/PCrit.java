@@ -98,6 +98,18 @@ public final class PCrit extends TechniqueSkill {
         return 40;
     }
 
+    /** 他落地那一 tick 我蓄满了、也够得着（HUM1223）：他按空中阻力漂，我在地上按疾跑追、在空中按空中阻力漂 */
+    private boolean landsInReach(Snapshot.SelfView s, Snapshot.EnemyView t) {
+        int land = airLeft(Math.max(0, t.pos.y() - groundY), t.estVel.y());
+        double drift = io.github.noncontextual.playerecho.brain.core.Ballistics.airDrift(land), own = s.onGround ? 0 : drift;
+        double gap = Math.hypot(t.pos.x() + t.estVel.x() * drift - s.pos.x() - s.vel.x() * own, t.pos.z() + t.estVel.z() * drift - s.pos.z() - s.vel.z() * own);
+        if (s.onGround) gap -= RUN * land;
+        return land + 1 >= ticksTo09(s) && gap <= io.github.noncontextual.playerecho.brain.core.Range.MELEE_REACH + HALF_BODY;
+    }
+
+    /** 原版疾跑每 tick 走的格数；玩家碰撞箱半宽 */
+    static final double RUN = 0.28, HALF_BODY = 0.3;
+
     private boolean counterChance(SkillContext c) {
         Snapshot.EnemyView t = c.target();
         return tier(c) >= 3 && !t.onGround && t.hurtTime > 0 && t.visible;
@@ -117,7 +129,7 @@ public final class PCrit extends TechniqueSkill {
             Snapshot.SelfView s = c.self();
             return airLeft(Math.max(0, s.pos.y() - groundY), s.vel.y()) >= ticksTo09(s) + 1 ? 1 : 0;
         }
-        return 1;
+        return landsInReach(c.self(), c.target()) ? 1 : 0;
     }
 
     @Override
@@ -142,7 +154,8 @@ public final class PCrit extends TechniqueSkill {
         if (s.onGround || !critCapable(s)) return Status.FAILURE;
         // 松 W、松疾跑（压过疾跑尾段按回和旧接近段的走路）：服务端疾跑时出手不是暴击
         out.submit(Intent.of(r).subPriority(1).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.SPRINT, false));
-        r.plannedAttack = IntentOwner.NO_PLAN;
+        // 盾举着：下一 tick 就进窗口时报计划，仲裁器提前一 tick 松盾（HUM1223）
+        r.plannedAttack = s.usingItem && s.vel.y() <= 0.08 && s.attackProgress + s.attackPerTick >= 0.9f ? c.snap.tick + 1 : IntentOwner.NO_PLAN;
         boolean window = s.fallDistance > 0 && !s.sprinting && s.attackProgress >= 0.9f;
         if (window && !r.has(READY_AT)) r.param(READY_AT, c.snap.tick);
         if (!window || c.snap.tick < r.param(READY_AT) + r.param(REACT) || !aimed(r, c)) {
@@ -154,7 +167,7 @@ public final class PCrit extends TechniqueSkill {
 
     private Status counter(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot.EnemyView t = c.target();
-        r.plannedAttack = IntentOwner.NO_PLAN;
+        r.plannedAttack = c.self().usingItem && !t.onGround && airLeft(Math.max(0, t.pos.y() - groundY), t.estVel.y()) <= 1 ? c.snap.tick + 1 : IntentOwner.NO_PLAN;
         if (!t.onGround) {
             if (t.hurtTime == 0 && c.snap.tick - r.startTick > 30) return Status.FAILURE;
             // sword_092 D3：等的是落地那一下，对手一直在空中时不压住满蓄力的出手——蓄满、够得着、准星对上连续 counter.maxHold tick 就直接出手

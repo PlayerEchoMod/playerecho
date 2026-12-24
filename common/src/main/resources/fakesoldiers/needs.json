@@ -22,6 +22,16 @@
     "status": "编码子代理 11-04 初值（N2 实施细则只给了键名），待门控 A/B 数据校准",
     "evidence": "N2 门控开时：排进前二的需要判为不可行（没有服务它的挂载可行）后，这么多 tick 内按不可行算、不再重问；候选技能报了「何时再可行」（珍珠冷却结束等，Skill.feasibleAgainAt）时改按报的 tick（brain_v3_target §2.4 M1-c；有候选没报则不晚于这个冷却）；可行的结果另按 4 tick 缓存"
   },
+  "tieBand": {
+    "value": 1,
+    "status": "作者 12-16「其实有好多个人习惯都应该改成效用函数」，协调者定 1 生命点（同 MaceDefence 防锤「受伤比最优多 1 以上先去掉」的先例）",
+    "evidence": "避险 / 回血的主技能选择（CandidateSets.byValue）：期望血量差（窗口 H = 40 tick，生命点）比最优低超过这么多的做法先去掉，剩下的近似平手按偏好 × 档 × 标签抽；在跑的那个放宽到两倍，免得在带边上每拍进出。防连击脱身（EscapeSlot.comboPick）同一条。设计 docs/design/utility_unify_1211.md「近似平手」节"
+  },
+  "prefCost": {
+    "value": 1.5,
+    "status": "AI 代定，待作者调（作者 12-16 对蜘蛛网偏好：「改成给网加一点使用代价。也就是偏好低的不太喜欢用」；协调者建议上限 1.5–2 生命点）",
+    "evidence": "偏好 → 使用代价（WeightedChoice.prefCost，避险 / 回血 / 防连击脱身）：做法的期望血量差先扣 prefCost × max(0, 1 − 偏好 / 这个偏好在人群分布中心上的值)（data.HabitCentre）；熟练度与标签不进代价。不低于参考值的不扣，偏好 0 扣满。扣完再按 tieBand 筛近似平手、带内按权重抽。设计 docs/design/utility_unify_1211.md「近似平手」节"
+  },
   "needs": {
     "avoid": {
       "base": 0,
@@ -37,7 +47,8 @@
       "requires": [
         "lowHealth",
         "lowHp",
-        "armorLow"
+        "armorLow",
+        "maceHealthGap"
       ]
     },
     "fight": {
@@ -66,7 +77,12 @@
       "requires": []
     }
   },
+  "valued": ["enemyNear"],
+  "valuedStatus": "估值（NeedValue 按来伤算）已经算过的标签：参选的战斗需要都有估值时避险不再加它的分，否则照加（utility_unify_1211.md 架构复查）",
   "weights": {
+    "maceHealthGap": {
+      "heal": {"curve": "linear", "x0": 0, "x1": 0.25, "y0": 0, "y1": 0.7}
+    },
     "lowHealth": {
       "heal": 0.7,
       "fight": -0.2

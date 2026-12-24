@@ -226,7 +226,7 @@ public class WitherCannonGameTests {
                 ctx.assertTrue(WitherCannon.last == before && player.containerMenu.getSlot(27).getItem().getHoverName().getString().equals("✔ 预设 1"),
                         "saving and loading the cannon preset only selects the draft");
                 var saved=player.containerMenu.getSlot(27).getItem();String savedLore=LoreAsserts.dump(saved);
-                ctx.assertTrue("载入本页草稿".equals(LoreAsserts.left(saved)) && "保存本页参数".equals(LoreAsserts.right(saved))
+                ctx.assertTrue("载入到本页草稿".equals(LoreAsserts.left(saved)) && "保存本页参数".equals(LoreAsserts.right(saved))
                         && LoreAsserts.kv(saved,"打击中心")!=null && LoreAsserts.kv(saved,"图样")!=null && LoreAsserts.kv(saved,LoreAsserts.kv(saved,"图样")+"弹头数")!=null,"saved cannon preset: "+savedLore);
                 player.containerMenu.clicked(PanelClick.CONFIRM, 0, ClickType.PICKUP, player);
                 v[0] = WitherCannon.last;

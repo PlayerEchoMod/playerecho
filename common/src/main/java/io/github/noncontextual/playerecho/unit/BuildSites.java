@@ -110,7 +110,7 @@ final class BuildSites {
         // 飞上来的收尾还没做完（手里拿着鞘翅等着换回胸甲）时不领补缝的活：补缝要切到方块格，和收尾抢快捷栏（AC-HOTBAR-1 实测 鞘翅 ↔ 末地石 频闪 1 次）
         if (unit.shadow != null && unit.shadow.mace != null && unit.shadow.mace.lift.active()) return false;
         // 手上有往上搭的名额 / 在圈上等名额的兵在垫柱子，不领拓宽的活
-        if (LeaderDeck.WIDE && (unit.nav.climb.held() || unit.nav.climb.waitingOnRing())) return false;
+        if (unit.nav.climb.held() || unit.nav.climb.waitingOnRing()) return false;
         return SoldierNavHost.casualBuild(unit.orderHeard) && LeaderDeck.site(p, unit.master, unit.nav.climb.platformR());
     }
 

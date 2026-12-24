@@ -19,7 +19,8 @@
     {"word": "档 1 / 2 / 3（三档制）", "regex": "三档|档位|第\\s*\\d+\\s*档|档\\s*[：:]?\\s*(\\d|%[ds]|$)", "use": "熟练度等级 1–5（1 最强）；难度写预设名 新兵 / 老兵 / 精锐 / 王牌 / 完全体；开发命令里的内部值写「内部档值」", "source": "作者 12-16 dev 面板复查（玩家 Cerise 按面板上的「档 1/2/3」理解反了强弱）：三档制已退役，对外一律等级 1–5、1 最强（Proficiencies.tierOf：内部档 3 / 2 / 1 = 等级 1 / 3 / 5）；退役词登记见 docs/ENGINEERING_RULES.md 第 8 条", "allow": ["存档", "读档", "归档", "档案", "文档", "换档", "铜档", "铁档", "金档", "钻档"]},
     {"word": "难度 1 … 难度 5", "regex": "难度\\s*[：:]?\\s*[1-5](?!\\d)", "use": "新兵 / 老兵 / 精锐 / 王牌 / 完全体", "source": "作者 12-16：数字难度与熟练度等级方向相反，改回文字名（commit 7562725cd）", "allow": []},
     {"word": "/pecho set", "regex": "(?i)(?<![A-Za-z])(pecho|playerecho)\\s+set(?![A-Za-z])", "use": "/pecho config <键>（如 config unitcap）", "source": "CMDV2-1213 起服务器设置在 config 下，set 已删（CommandTreeTest.currentCommandsAreReachable）；12-16 欢迎语残留", "allow": []},
-    {"word": "dev spar <kit> <档>", "regex": "(?i)dev\\s+spar\\s+(mace|smp|nethop|pot|sword|axe|uhc|<kit>)(?![A-Za-z])", "use": "dev spar player <Bot> [kit <套装>] [tier <等级>]", "source": "陪练改用 bot spawn 同款选项写法（PvpSpar.SELECTION，player 必填）；12-16 欢迎语残留", "allow": []}
+    {"word": "dev spar <kit> <档>", "regex": "(?i)dev\\s+spar\\s+(mace|smp|nethop|pot|sword|axe|uhc|<kit>)(?![A-Za-z])", "use": "dev spar player <Bot> [kit <套装>] [tier <等级>]", "source": "陪练改用 bot spawn 同款选项写法（PvpSpar.SELECTION，player 必填）；12-16 欢迎语残留", "allow": []},
+    {"word": "pref.escape", "regex": "(?<![A-Za-z0-9_])pref\\.(escape|heal|approach|chase|idle)(?![A-Za-z0-9_.])", "use": "偏好页只剩 engage / maceOpener / idleFidget 三组", "source": "UESC1216 删掉的五张偏好表在打法偏好页的组名键；组名的中文词在别处另有正当用法不拦，只拦这五个键", "allow": []}
   ],
   "sources": {
     "java": ["common/src/main/java"],

@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.bot;
 
 import io.netty.channel.ChannelFutureListener;
 import net.minecraft.network.Connection;
+import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.Packet;
@@ -16,6 +17,8 @@ import java.util.Set;
 
 /** 兵的包处理器（p2 §3.1，照 Carpet NetHandlerPlayServerFake）：handle* 全用原版，发出的包丢弃 */
 public class BotListener extends ServerGamePacketListenerImpl {
+    private boolean disconnected;
+
     public BotListener(MinecraftServer server, Connection connection, ServerPlayer player, CommonListenerCookie cookie) {
         super(server, connection, player, cookie);
     }
@@ -27,6 +30,14 @@ public class BotListener extends ServerGamePacketListenerImpl {
     @Override
     public void send(Packet<?> packet, ChannelFutureListener listener) {
         if (packet.isTerminal()) super.send(packet, listener);
+    }
+
+    /** 阵亡与回合清理可能同 tick 排队，重复登录还会立即断开。原版退服清理和广播只能执行一次。 */
+    @Override
+    public void onDisconnect(DisconnectionDetails details) {
+        if (disconnected) return;
+        disconnected = true;
+        super.onDisconnect(details);
     }
 
     @Override

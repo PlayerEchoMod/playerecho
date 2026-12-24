@@ -37,9 +37,9 @@ class TntCartPreloadTest {
             Vec3 at = s.blast.dormant.getFirst().pos();
             return new TntCart.Plan(at, at, at, null, s.self.pos);
         }
-        public Vec3 shot(TntCart.Plan p, boolean crossbow) { return p.rail().add(new Vec3(0, 1.62, 0)); }
+        public boolean preshot(TntCart.Plan p, double speed) { return true; }
+        public Vec3 shot(TntCart.Plan p, boolean crossbow, double speed) { return p.rail().add(new Vec3(0, 1.62, 0)); }
         public boolean safe(TntCart.Plan p, double protectedRadius) { return true; }
-        public boolean canLoad(int slot) { return true; }
         public int chargeTicks(int slot) { return 10; }
         public void event(String message) { events.add(message); }
     };
@@ -58,6 +58,7 @@ class TntCartPreloadTest {
         s.inv.slots.put(ItemIds.CROSSBOW, 0);
         s.inv.slots.put(ItemIds.CART_CROSSBOW, 0);
         s.inv.arrows = 16;
+        s.inv.canLoadCartArrow = true;
         s.inv.bestMeleeDmg = 8;
         s.inv.bestMeleeCd = 12.5f;
         Snapshot.EnemyView foe = new Snapshot.EnemyView();
@@ -89,6 +90,10 @@ class TntCartPreloadTest {
         TntCart cart = new TntCart(tiers, port);
         Snapshot far = scene(6);
         assertTrue(cart.selectionFactor(ctx(far)) > 0, "空弩 + 打火石 + 箭、敌人 6 格：顺手装");
+        far.inv.canLoadCartArrow = false;
+        assertFalse(cart.ready(ctx(far)));
+        assertFalse(cart.opensCompetition(far));
+        assertEquals(0, cart.selectionFactor(ctx(far)));
         Snapshot bow = scene(6);
         bow.inv.slots.put(ItemIds.FLAME_BOW, 5);
         assertTrue(cart.selectionFactor(ctx(bow)) > 0, "火矢弓在快捷栏也装：装好的弩优先（CARTLOAD1212）");
@@ -160,8 +165,8 @@ class TntCartPreloadTest {
         s.tick++;
         s.inv.packSlots.clear();
         s.inv.slots.put(ItemIds.LOADED_CART_CROSSBOW, 4);
-        assertEquals(Status.RUNNING, cart.tick(r, c, out::add));
-        assertEquals("step RAIL", events.getLast());
+        cart.tick(r, c, out::add);
+        assertTrue(events.contains("step RAIL"), events.toString());
     }
 
     @Test

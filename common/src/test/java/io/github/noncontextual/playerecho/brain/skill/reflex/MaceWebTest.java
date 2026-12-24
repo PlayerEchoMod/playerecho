@@ -56,6 +56,14 @@ class MaceWebTest {
     }
 
     @Test void visibleVerticalDiveStartsSelfNetAndFinishesAfterLossOfSight() {
+        verticalDive(0);
+    }
+
+    @Test void existingFootWebNeedsOnlyOneMoreWeb() {
+        verticalDive(1);
+    }
+
+    private void verticalDive(int existing) {
         var h = MaceDefenceTest.soldier(79);
         h.override("tier.maceDefence", 3);
         h.override("webPlay.use", 1);
@@ -71,6 +79,9 @@ class MaceWebTest {
             s.inv.hotbarItems[slot++] = item;
             s.inv.counts.put(item, 2);
         }
+        floor.built = existing;
+        s.web.trapped = s.web.feetWeb = existing > 0;
+        s.inv.counts.put(ItemIds.COBWEB, 2 - existing);
         var c = new SkillContext(s, null, null, h, null, Rng.seeded(79));
         var run = md.start(c);
         Snapshot.ThreatView diver = new Snapshot.ThreatView();
@@ -95,14 +106,15 @@ class MaceWebTest {
                 if (s.inv.selected == 0) {
                     floor.built++;
                     s.inv.counts.put(ItemIds.COBWEB, 2 - floor.built);
-                    s.web.trapped = true;
+                    s.web.trapped = s.web.feetWeb = true;
+                    s.web.headWeb = floor.built == 2;
                     if (floor.built == 2) s.threats.clear();
                 } else {
                     assertEquals(2, floor.built);
                     assertEquals(1, s.inv.selected);
                     s.inv.counts.put(ItemIds.PEARL, 1);
                     s.self.pos = new Vec3(4, 0, 0);
-                    s.web.trapped = false;
+                    s.web.trapped = s.web.feetWeb = s.web.headWeb = false;
                 }
             }
         }
@@ -130,9 +142,9 @@ class MaceWebTest {
             public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double power) { return null; }
             public boolean admit(long tick) { return true; }
             public TntCart.Click place(TntCart.Plan plan, TntCart.Stage stage, boolean observe) { return null; }
-            public Vec3 shot(TntCart.Plan plan, boolean crossbow) { return null; }
+            public boolean preshot(TntCart.Plan plan, double speed) { return true; }
+            public Vec3 shot(TntCart.Plan plan, boolean crossbow, double speed) { return null; }
             public boolean safe(TntCart.Plan plan, double power) { return true; }
-            public boolean canLoad(int slot) { return true; }
             public void event(String message) {}
         });
         PlaceProbe probe = new PlaceProbe() {
@@ -142,6 +154,23 @@ class MaceWebTest {
             public boolean placeAllowed() { return true; }
         };
         return new MaceWeb(probe, () -> floor, floor, cart, WebEscape.Params.of(reg.skill("webEscape").json), h, reg.skill("maceDefence").json);
+    }
+
+    @Test void skippedWebExpiresWithoutAnExecutionTickAndCanBeInterruptedAgain() {
+        var h = MaceDefenceTest.soldier(79);
+        var md = MaceDefenceTest.skill(h, new Dist.Fixed(1), new MaceDefenceTest.Out());
+        md.web(route(h, new Floor()));
+        Snapshot s = MaceDefenceTest.self(0, 0, 0);
+        var c = new SkillContext(s, null, null, h, null, Rng.seeded(79));
+        md.web().start(c, false, 3);
+        assertTrue(md.web().busy());
+        s.tick += 4;
+        md.observe(s, h);
+        assertFalse(md.web().busy());
+        md.web().start(c, false, 3);
+        md.forceEnd(s);
+        assertFalse(md.web().busy());
+        assertNull(md.moveItem(c));
     }
 
     @Test void landingNetRequiresLateralTravelAndPlacementWithoutAPriorHit() {

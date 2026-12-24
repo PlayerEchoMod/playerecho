@@ -108,7 +108,11 @@ public final class Positions {
     public static Position named(String key) {
         var person = SquadPersons.byId(key);
         if (person == null) throw new IllegalArgumentException("未知账号槽：" + key);
-        return Position.bot(person.spec().bot(), 1).rename(key);
+        return named(person);
+    }
+
+    public static Position named(SquadPersons.Person person) {
+        return Position.bot(person.spec().bot(), 1).rename(person.id());
     }
 
     static String botPath(Position p) { return "positions[" + p.id() + "].bot"; }

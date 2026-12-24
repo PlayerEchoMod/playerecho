@@ -722,7 +722,7 @@ public final class FollowLift implements Skill {
 
     static void keys(SkillRun r, IntentSink out, int forward, boolean jump, boolean sneak) {
         out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(forward, 0)).put(Channel.JUMP, jump).put(Channel.SPRINT, false)
-                .put(Channel.SNEAK, sneak).plan(MoveGuard.Plan.flight("followLift")));
+                .put(Channel.SNEAK, sneak).plan(MoveGuard.Plan.flight("followLift")).motor(Intent.Motor.FLIGHT_CONTROL));
     }
 
     static void look(SkillRun r, IntentSink out, Snapshot s, double yaw, double pitch) {
@@ -1256,7 +1256,7 @@ public final class FollowLift implements Skill {
         boolean landing = s.self.gliding;
         if (revoked && s.lift.safety != null) goal = s.lift.safety;
         out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(0, 0)).put(Channel.JUMP, false).put(Channel.SPRINT, false)
-                .put(Channel.SNEAK, s.self.onGround || landing && liftDrop.landingContact(s)).plan(MoveGuard.Plan.flight("followLift")));
+                .put(Channel.SNEAK, s.self.onGround || landing && liftDrop.landingContact(s)).plan(MoveGuard.Plan.flight("followLift")).motor(Intent.Motor.FLIGHT_CONTROL));
         boolean down = s.self.onGround || s.self.inWater;
         if (!down) groundedAt = -1;
         else if (groundedAt < 0) groundedAt = s.tick;

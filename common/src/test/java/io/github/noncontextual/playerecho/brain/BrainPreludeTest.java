@@ -29,7 +29,10 @@ class BrainPreludeTest {
 
     /** 要扔珍珠的技能：珍珠只在背包主区时报它 */
     static final class Thrower implements Skill {
-        int ticks;
+        int ticks, suspends;
+        boolean open = true;
+        public boolean executionOpen() { return open; }
+        public void suspend(SkillRun r, SkillContext c) { suspends++; }
 
         public String id() { return "thrower"; }
         public boolean ready(SkillContext c) { return c.snap.inv.has(PEARL); }
@@ -108,6 +111,33 @@ class BrainPreludeTest {
         brain.tick(2, new long[5], false);
         assertSame(t, fetchGranted(), "the same transaction object is resubmitted until it ends");
         assertEquals(0, skill.ticks);
+    }
+
+    @Test void frozenThenDeniedFetchYieldsAndResumes() {
+        boolean[] gate = {true};
+        host.mounts.set(0, host.mounts.getFirst().gated(() -> gate[0]));
+        brain.replace(host);
+        skill.open = false;
+        brain.tick(1, new long[5], false);
+        assertNull(fetchGranted());
+        assertEquals(0, skill.ticks);
+        skill.open = true;
+        var reflexRun = new SkillRun(skill, null, Band.REFLEX, 10, 2, null);
+        host.reflex = Intent.of(reflexRun).put(Channel.MOUSE_R, io.github.noncontextual.playerecho.brain.core.Button.HOLD);
+        for (int tick = 2; tick < 2 + BrainFetch.FETCH_FAILS; tick++) {
+            brain.tick(tick, new long[5], false);
+            assertNull(fetchGranted());
+        }
+        host.reflex = null;
+        brain.tick(2 + BrainFetch.FETCH_FAILS, new long[5], false);
+        assertEquals(1, skill.ticks);
+        gate[0] = false;
+        brain.tick(6, new long[5], false);
+        brain.tick(7, new long[5], false);
+        assertEquals(1, skill.suspends);
+        gate[0] = true;
+        brain.tick(7 + BrainFetch.FETCH_RETRY, new long[5], false);
+        assertNotNull(fetchGranted());
     }
 
     @Test void aCompletelyStrippedReflexAllowsANewFetchOnTheNextTick() {

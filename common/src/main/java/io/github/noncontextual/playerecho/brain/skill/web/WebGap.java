@@ -47,6 +47,15 @@ public final class WebGap extends GapTechnique {
     private final PlaceProbe probe;
     private final TierTable tiers;
     private final WebPlacer placer = new WebPlacer();
+    private java.util.function.BooleanSupplier defence = () -> false;
+
+    public void defence(java.util.function.BooleanSupplier defence) {
+        this.defence = defence;
+    }
+
+    private boolean interrupted(Snapshot s) {
+        return s.web.trapped || defence.getAsBoolean();
+    }
     private WebPlay.Listener listener = WebPlay.Listener.NONE;
     private int foeId = -1;
     /** 这一 tick 找到的格（means 每 tick 可能问几次，只找一次） */
@@ -128,6 +137,7 @@ public final class WebGap extends GapTechnique {
      */
     @Override
     public boolean feasible(SkillContext c) {
+        if (interrupted(c.snap)) return false;
         if (!running() && (c.snap.tick < nextAt || tier(c.habit) <= 0)) return false;
         return super.feasible(c);
     }
@@ -137,7 +147,19 @@ public final class WebGap extends GapTechnique {
     public boolean feasible(SkillContext c, Need n) {
         if (!super.feasible(c, n)) return false;
         if (running() || n != Need.HEAL) return true;
-        ProfParams p = row(c.habit);
+        return canCover(c.habit);
+    }
+
+    static long reuseAt(Snapshot s, HabitView habit) {
+        return s.tick + (long) Math.max(0, habit == null ? 140 : habit.required("webPlay.cooldown"));
+    }
+
+    public boolean busy() {
+        return running() || placer.busy();
+    }
+
+    boolean canCover(HabitView habit) {
+        ProfParams p = row(habit);
         return p != null && p.need("heal") >= 0.5;
     }
 
@@ -190,7 +212,7 @@ public final class WebGap extends GapTechnique {
 
     @Override
     public String moveItem(SkillContext c) {
-        return placer.moveItem(c.snap);
+        return interrupted(c.snap) ? null : placer.moveItem(c.snap);
     }
 
     @Override
@@ -221,6 +243,12 @@ public final class WebGap extends GapTechnique {
     public Status tick(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         if (placer.state() == WebPlacer.State.IDLE) return Status.FAILURE;
+        if (interrupted(s)) {
+            boolean done = enclosing || placer.placed();
+            if (done) nextAt = reuseAt(s, c.habit);
+            forceEnd(s);
+            return done ? Status.SUCCESS : Status.FAILURE;
+        }
         if (placer.aiming()) {
             boolean seen = false;
             for (Snapshot.EnemyView e : s.targets) if (e.id == foeId && e.visible) seen = true;
@@ -253,7 +281,7 @@ public final class WebGap extends GapTechnique {
         // 头格那张没放上不算这次失败：脚格已经网住了
         boolean done = ok || enclosing;
         enclosing = false;
-        if (done) nextAt = s.tick + (long) Math.max(0, c.habit == null ? 140 : c.habit.required("webPlay.cooldown"));
+        if (done) nextAt = reuseAt(s, c.habit);
         return done ? Status.SUCCESS : Status.FAILURE;
     }
 

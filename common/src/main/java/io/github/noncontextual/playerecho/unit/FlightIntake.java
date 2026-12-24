@@ -233,7 +233,8 @@ public final class FlightIntake {
                 !travelOrder && hard, preferred, flyChosen);
         // 航线怎么排按选中的做法：风弹纯滑翔 → windGlide；沿口滑下 / 烟花短程跳 → 短程跳（只从坑沿 / 栏杆后起飞）；烟花直飞、号角、其余 → 常规航线
         int minLeg = calling ? FlightRoutes.MIN_LEG : windGlide ? FlightRoutes.WIND_GLIDE_LEG : edgeGlide ? FlightRoutes.MIN_LEG_GAP
-                : FlightRoutes.MIN_LEG;
+                : chase && flyChosen && "direct".equals(travel.flightDetail) && dest != null
+                && dest.sub(s.self.pos).horizontalLength() < FlightRoutes.MIN_LEG ? FlightRoutes.MIN_LEG_WATER : FlightRoutes.MIN_LEG;
         boolean track = !chase && liveLeader && following && host.mace.lift.canTrack(s.lift.followLeader) && host.p.isFallFlying()
                 && equipped && !io.github.noncontextual.playerecho.brain.core.FollowFlight.engaged(flight, s.targets);
         // W3-8：偏离事实（只比计划，不读世界）；出了走廊 / 过期交排航线从当前位置重出
@@ -290,7 +291,7 @@ public final class FlightIntake {
         // replay_fix_1121 A4
         Vec3 mouth = travel.mouthGoal(s.self.pos, tick);
         // gate_network_1210 §3：选中自家门 = 途经入口门方块，寻路放行那扇门的门方块
-        Vec3 gateVia = mouth == null ? travel.gateGoal(s.self.pos, tick) : null;
+        Vec3 gateVia = mouth == null ? travel.gateGoal(host.p.isOnPortalCooldown(), tick) : null;
         PortalFollow.ride(host.p, gateVia == null ? null : travel.gate.cells(), gateVia);
         Vec3 via = mouth != null ? mouth : gateVia;
         host.u.goals.via(via != null ? new io.github.noncontextual.playerecho.brain.control.route.Goals.Goal(io.github.noncontextual.playerecho.brain.control.route.Goals.Source.TAKEOFF,

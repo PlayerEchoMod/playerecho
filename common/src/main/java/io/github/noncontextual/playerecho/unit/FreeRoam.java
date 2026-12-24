@@ -96,7 +96,8 @@ public final class FreeRoam {
             Integer y = ground(w, x, z, (int) Math.floor(centre.y()));
             if (y != null) return new UnitOrders.Pt(centre.world(), x, y, z, centre.yaw());
         }
-        return centre;
+        // 中心也没有落脚处（首领在虚空上方离开了本维度）：留在自己脚下，不往那里走
+        return ground(w, centre.x(), centre.z(), (int) Math.floor(centre.y())) != null ? centre : UnitOrders.Pt.at(p, p.getYRot());
     }
 
     /** 中心高度往上 4、往下 8 格内能站的一格（脚下实心、身体两格可通过、不是液体），先往上找高的那格；没有为 null */

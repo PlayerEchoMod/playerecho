@@ -1,27 +1,55 @@
-# PlayerEcho 约束清单（唯一来源）
+# 约束清单
 
-每个代理开工前读这份；交活时逐条写「本次改动涉及哪几条、怎么满足的」。AI 助手写设计稿、过约束闸时对照这份。新约束只加在这里（带作者原话出处），别处只引编号。能写成守卫测试的写进 ArchitectureGuardTest，并在「怎么查」里注明。
+全项目的红线只写在这里，别处只引编号。怎么写代码看写代码手册，流程看 `开发与测试流程`。
+
+- 编号固定，代码注释里在引用，所以按主题分组后不连续。新约束往后加号，写上出处。
+- 「怎么查」写「自动」的由测试或 Gradle 任务拦住，其余要自己对照 diff。
+- 交付时写明这次涉及哪几条、怎么满足的。
+
+## 1. 行为怎么决定
 
 | 号 | 约束 | 出处 | 怎么查 |
 |---|---|---|---|
 | C1 | 存活是唯一硬约束；其余一切取舍进效用（带资源参数），打分器外不写 if 门。物理限制（净空、射程、落差）只有「做不到 / 会死」才判不可行，其余算代价（用时、资源、风险） | 作者 11-20「不应该用带资源参数的效用函数吗」「珍珠门槛这样做会不会又变成 if else」；O11 §2.7、§9；作者 12-06「不要硬性要求，可以偏大的参数来取代硬性要求」：在效用里，存活这类要压过一切的局面也用偏大的权重表达，不另设硬档 / 最少停留之类的门槛 | 设计稿每项答「硬约束还是取舍」；代码审：feasible 里只有不可能 / 致死 |
-| C2 | 每兵每 tick 的路径上不读世界方块 / 实体；要读就按事件、按区域共享缓存、进全服预算；新增读取报「每兵每秒读数 × 300 兵」 | 作者 11-14「注意不要犯性能上的错误」 | 报告里的读数；TickClock 量 |
-| C3 | 行为参数每兵从分布抽、按档缩放；物理量（腾空、推力）不当习惯抽 | feedback_mfs_item_choice_weights；W2 约束闸 | 新常数：是物理 → Primitives；是偏好 → 习惯分布 |
-| C4 | 同一判断只写一处；不存两份状态 / 两份失败记忆 | 全局规矩「同一事实不写两处」 | grep 同义判断；审查代理 |
-| C5 | 需要层只看局面；道具作为手段只进技能可行性（缺什么可以是情境） | 作者 11-05「牢记约束」 | 需要层不读背包 |
-| C6 | 模块归属按 movement_fit_o11 §2.7；依赖方向按 ArchitectureGuardTest.CONTRACT；代理只改本层文件（层表见 开发与测试流程），要改别层就停下报告接口 | O11 §2.7；coding_loop | ArchitectureGuardTest、purity（test 侧 `brainControlCoreSkillStayMcFree` 含 brain/data、assign）；全图反向边棘轮 `wholeGraphBackEdgesOnlyShrink`（基线 common/src/test/resources/arch/back_edges.txt，只准缩）、根包模块登记 `rootFilesHaveAModule`（arch/root_modules.txt）；启动方向 `bootIsCompositionRoot`、单兵方向 `unitDoesNotDependOnDeployment`、`unitDoesNotDependOnArmy`，部署方向 `deploymentDoesNotDependOnArmy`，输入方向 `inputDoesNotDependOnMovement`、开发工具方向 `onlyBootDependsOnDeveloperTools`、武器方向 `weaponsDoNotDependOnKitsArmyOrDeployment`（AG1128 R11d）；界面方向 `onlyBootDependsOnInterface`（AG1128 R11e D5）、Boss 方向 `onlyBootAndUiDependOnBoss`（AG1128 R11e D6）、配装方向 `kitsDoNotDependOnArmyDeploymentOrBoss`（D7）、输入宿主方向 `inputConsumesHostFacts`（D8–D9）、移动方向 `movementConsumesHostFacts`（D8、D10）、物理模块无环 `gameplayModulesAreAcyclic`（D11） |
-| C7 | 代码注释只留 ID 指针，理由写进文档 | 作者 O12「嗯，就这样」 | 审 diff；`ArchitectureGuardTest.reasonCommentsOnlyShrink`（注释行提到作者的逐文件计数，基线 arch/reason_comments.txt，只准减） |
-| C8 | 已删的规则不许回来（40 格必飞、飞行抽签、回退飞、习惯顺序下高处、搭路改飞……）；按距离砍候选 = 变相规则 | O11 删除登记表 #34–#44 | ArchitectureGuardTest 守卫 |
-| C9 | 技能优先级总顺序不变量不得削弱（PriorityLayersTest、SkillClaimsTest）；红灯先查测试守的是不是作者裁决 | 作者 11-08「每次修复前的基础」 | 这两个单测 |
+| C5 | 需要层的标签只看局面；道具作为手段只进技能可行性（缺什么可以是情境）。期望血量差的估值（`NeedValue`）可以看背包 | 作者 11-05「牢记约束」；估值一条是 AI 助手建议，作者 12-24「按你的想法推进」 | `NeedLayer` 不读背包；标签里只有 `buffLow`、`supplyDue` 看身上有没有对应的药（补给到期，自身状态），理由写在 `situations.json` |
+| C9 | 技能优先级总顺序不变量不得削弱（PriorityLayersTest、SkillClaimsTest）；红灯先查测试守的是不是作者裁决 | 作者 11-08「每次修复前的基础」 | 自动：`PriorityLayersTest`、`SkillClaimsTest` |
+| C8 | 已删的规则不许回来（40 格必飞、飞行抽签、回退飞、习惯顺序下高处、搭路改飞……）；按距离砍候选 = 变相规则 | O11 删除登记表 #34–#44 | 部分自动：`ArchitectureGuardTest`；改移动前翻登记表 |
+| C3 | 行为参数每兵从分布抽、按档缩放；物理量（腾空、推力）不当习惯抽 | O11 约束闸 | 新常数：是物理 → Primitives；是偏好 → 习惯分布 |
+| C27 | 行为改动先看真人怎么做，再照着改到最好，再真实化，最后做性能。同等级的 Bot 不能因此变弱。不拿「真人也会失误」解释 bug | 作者 12-18、12-19、11-01 | 设计记录写真人证据，没有就标「推断」 |
 | C10 | 作者裁决优先（§9、各设计稿、boss_jamatop_1116 等），引用前核对原文和适用范围（Boss 锁定 ≠ 真人攻击令）；能用效用比定的不问作者，只问规则数字、要不要有、作者自己的偏好 | 作者 11-21「以后可以交给效用比就别来问我」 | 设计稿标出处 / 「AI 助手按效用定」 |
-| C11 | 设计稿先于代码；派活前过约束闸（含代理修回归时自加的改动） | feedback_design_doc_first；coding_loop 第 1 步 | coding_loop |
-| C12 | 测试口径（唯一出处，别处只引本条）：默认不跑。编译通过就交付，作者实机验收，没测的写「没测」。只在三种情况跑：① 改存档、升级或数据迁移，跑对应测试类一次；② 查 bug 日志不够，跑那一个场景一次；③ 作者说跑，或作者要发正式版，先报时长。新测试只为作者报过的 bug 写，一个 bug 最多一条。作者在玩时什么都不跑 | 作者 11-21「gametests 测越少越好」、12-19「别跑了哥们」「我发现你太喜欢测试了」 | 交活时看 |
 | C13 | 讲作者打法先看录像；解析器看不到就补解析器 | 作者 11-20「我更希望你都能自己解决」 | 报告附录像时间 / tp 坐标 |
-| C14 | 诊断只挂通用 debug 开关，按类别开（如 m0 / nav / pearl），不另开 -D 开关；现存的诊断 -D 开关逐批并进类别（AG1128 R8） | 作者 11-22「为什么不用通用的 debug 呢」；作者 11-28 选择题「并进通用 debug，按类别开」 | `ArchitectureGuardTest.switchesAreRegistered`：src/main 读的 -D / 环境变量键都要登记在 common/src/test/resources/arch/switches.tsv（类别 + 读它的类），新开关要显式加行 |
-| C15 | 不改 build.gradle（例外：AG1128 拆子项目，作者 11-28 选择题「允许，只限拆子项目」，改前出设计稿、改后两个 loader 的 jar 都验）；不写作者的存档 / 实例；提交结尾两行署名 | 治理层规矩 | 审 diff |
-| C16 | 红灯流程：① 先开 debug（GTDEBUG=1，要诊断类别时改用 GTJVM='-Dplayerecho.debug=m0'（= 通用 debug + m0 类别；类别清单 = brain/core/DebugCat，AG1128 R8.6））读失败信息和日志看原因；② 四分类：真回归 / 测试错 / 阈值太紧 / 规则作废（时好时坏的不追）；③ 真回归才定位提交、交回所属层修；测试问题按作者裁决改测试。不先二分、不先改代码 | 作者 11-15「你得看测试有没有出问题呀」、11-22「不应该用 debug 看原因吗」「记住红了的流程了没啊！」 | 分诊报告必须附日志证据和分类 |
-| C17 | 装 jar 只用 `tools/install.sh`（游戏在跑时拒绝装；会清掉别的版本 jar）；装后核对 jar 里有新类、提交号对 | 仓库 开发约定（2026-10-24 实例崩溃） | 交付步骤 |
-| C18 | 东西放哪、用完怎么收按 `工作目录约定`：脚本进仓库 tools/、数据进本地数据目录（不随仓库发布）并登记、每波交付后清分支与工作目录；开工先查现成的工具 / 数据 / 复现测试再新做 | 作者 11-22「经常导致重复工作」「做一个整理和大一统」 | 交付清单第 6 步 |
-| C19 | 测试按段 / 按物品查：不比整串 lore、不写死格位 | OR1126 11-27 测试口径；作者 11-28 选择题「加」 | 棘轮测试冻结今天写死格位 / 整串比较的地方，只准减（AG1128 R10 加） |
-| C20 | 读取存档或数据失败时，经 ModLog.dataFailure 带存档字段、数据路径或文件名按键记录一次。保留既有的拒绝、跳过和恢复合同。world、army、deploy 的 catch 必须有处理动作，返回 null 的 catch 必须记录失败 | AG1128 第 17 轮 | ArchitectureGuardTest.saveParsingCatchesAreExplicit |
+
+## 2. Bot 和玩家一样
+
+| 号 | 约束 | 出处 | 怎么查 |
+|---|---|---|---|
 | C21 | 玩家和 Bot 同一套规则：工具、信物、钓竿、领 kit、技能可用性对两者一样判，Bot 不另开捷径或禁区 | 作者 12-06「玩家和 Bot 同一套规则太重要了」；generation_1206 §0 | 设计稿每项答「玩家怎么做、Bot 怎么做」；代码审：判定里不按 BotPlayer / ServerPlayer 分支（感知与输入层除外） |
+| C22 | Bot 只发真人客户端能发的输入：按键、鼠标、视角。不传送、不直接改速度、不凭空给物品。按键只经仲裁器写出，提交了意图不等于做成了，要看世界里的结果 | `docs/INPUT.md` | 自动：`m5KeysOnlyViaArbiter` 等 m5 守卫、`checkMaceInputs` |
+| C23 | Bot 只知道真人能知道的：看得见的、记得的、听得到的。看不见的敌人只能用记忆里的位置和装备。声音只用来转头和找路，看见了才出手 | `docs/REALISM.md` | 自动：`entitySightOnlyViaLosCache`、`perceptionSightOnlyViaLosCache`；读 `EnemyView` 时审有没有先判 `visible` |
+
+## 3. 代码结构
+
+| 号 | 约束 | 出处 | 怎么查 |
+|---|---|---|---|
+| C4 | 同一判断只写一处；不存两份状态 / 两份失败记忆 | 全局规矩「同一事实不写两处」 | grep 同义判断；审查代理 |
+| C6 | 模块归属和依赖方向按 `ARCHITECTURE.md` 第 2 节：上层引用下层，不许反过来，不许成环。代理只改本层文件，要改别层就停下报告接口 | O11 §2.7 | 自动：`ArchitectureGuardTest`（`wholeGraphBackEdgesOnlyShrink`、`gameplayModulesAreAcyclic` 和各包方向）、`checkBrainPurity` |
+| C25 | Kit、打法、熟练度、阵营、出场方式各管各的。Kit 只是物品，打法在 Bot 上。Java 里不写某个人物或某个阵营的特例，差别写进数据 | 作者 12-13、12-14 | 审 diff：新出现的人名、阵营名字面量 |
+| C26 | 改一层，就把依赖它的一起改好：搜概念名、键名和旧数值，覆盖代码、json、翻译、文档和测试。退役的词当场登记进 `terminology.json` | 作者 12-16「发现哪一层改了以后，别的层还对他有依赖，也能很快改好」 | 部分自动：`TerminologyGateTest`、`docsNameOnlyLiveIdentifiersOnlyShrink` |
+| C24 | 会占住按键或记住状态的动作，写全四样：成功后冷却、失败后冷却、硬超时、退出条件。每 tick 的轮询不许刷新截止时间 | 实机卡死排查（0.9.9 rc.19–rc.30） | 审代码：找不到出口就不合格 |
+| C2 | 每兵每 tick 的路径上不读世界方块 / 实体；要读就按事件、按区域共享缓存、进全服预算；新增读取报「每兵每秒读数 × 300 兵」 | 作者 11-14「注意不要犯性能上的错误」 | 报告里的读数；TickClock 量 |
+| C20 | 读取存档或数据失败时，经 ModLog.dataFailure 带存档字段、数据路径或文件名按键记录一次。保留既有的拒绝、跳过和恢复合同。world、army、deploy 的 catch 必须有处理动作，返回 null 的 catch 必须记录失败 | AG1128 第 17 轮 | 自动：`saveParsingCatchesAreExplicit` |
+| C14 | 诊断只挂通用 debug 开关，按类别开（如 m0 / nav / pearl），不另开 -D 开关；现存的诊断 -D 开关逐批并进类别（AG1128 R8） | 作者 11-22「为什么不用通用的 debug 呢」；作者 11-28 选择题「并进通用 debug，按类别开」 | 自动：`switchesAreRegistered`（`arch/switches.tsv`） |
+| C7 | 代码注释只留 ID 指针，理由写进文档 | 作者 O12「嗯，就这样」 | 自动：`reasonCommentsOnlyShrink`、`historyCommentsOnlyShrink`（只准减）；其余审 diff |
+
+## 4. 流程和测试
+
+| 号 | 约束 | 出处 | 怎么查 |
+|---|---|---|---|
+| C11 | 设计稿先于代码；派活前过约束闸（含代理修回归时自加的改动） | coding_loop「两种流程」 | 审提交里有没有设计记录 |
+| C12 | 测试口径（唯一出处，别处只引本条）：默认不跑。编译通过就交付，作者实机验收，没测的写「没测」。只在三种情况跑：① 改存档、升级或数据迁移，跑对应测试类一次；② 查 bug 日志不够，跑那一个场景一次；③ 作者说跑，或作者要发正式版，先报时长。新测试只为作者报过的 bug 写，一个 bug 最多一条。作者在玩时什么都不跑 | 作者 11-21「gametests 测越少越好」、12-19「别跑了哥们」「我发现你太喜欢测试了」 | 交活时看 |
+| C16 | 红灯流程：① 先开 debug（GTDEBUG=1，要诊断类别时改用 GTJVM='-Dplayerecho.debug=m0'（= 通用 debug + m0 类别；类别清单 = brain/core/DebugCat，AG1128 R8.6））读失败信息和日志看原因；② 四分类：真回归 / 测试错 / 阈值太紧 / 规则作废（时好时坏的不追）；③ 真回归才定位提交、交回所属层修；测试问题按作者裁决改测试。不先二分、不先改代码 | 作者 11-15「你得看测试有没有出问题呀」、11-22「不应该用 debug 看原因吗」「记住红了的流程了没啊！」 | 分诊报告必须附日志证据和分类 |
+| C19 | 测试按段 / 按物品查：不比整串 lore、不写死格位 | OR1126 11-27 测试口径；作者 11-28 选择题「加」 | 自动：`c19SlotLiteralsOnlyShrink`、`c19WholeLoreOnlyShrink` |
+| C15 | 不改 build.gradle（例外：AG1128 拆子项目，作者 11-28 选择题「允许，只限拆子项目」，改前出设计稿、改后两个 loader 的 jar 都验）；不写作者的存档 / 实例；提交结尾两行署名 | 治理层规矩 | 审 diff |
+| C17 | 装 jar 只用 `tools/install.sh`（游戏在跑时拒绝装；会清掉别的版本 jar）；装后核对 jar 里有新类、提交号对 | 2026-10-24 实例崩溃 | 交付步骤 |
+| C18 | 东西放哪、用完怎么收按 `工作目录约定`：脚本进仓库 tools/、数据进本地数据目录（不随仓库发布）并登记、每波交付后清分支与工作目录；开工先查现成的工具 / 数据 / 复现测试再新做 | 作者 11-22「经常导致重复工作」「做一个整理和大一统」 | WORKSPACE「用完就收」 |
+| C28 | 默认不新建文档，改现有的那份。什么时候能新建、放哪、怎么写开头，按 `工作目录约定`「新建文档」 | 作者 12-23「如何约束文档新增」 | 自动：`DocFilesGuardTest`；内容重复靠审 diff |

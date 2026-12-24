@@ -3,7 +3,6 @@ package io.github.noncontextual.playerecho.dev;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InputObserver;
 
-import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
@@ -39,7 +38,7 @@ public final class InputDiagnostics implements InputObserver {
     }
 
     @Override
-    public void headBeforeActions(ServerPlayer player, boolean jump, boolean bySkill, JumpReset.Outcome outcome) {
+    public void headBeforeActions(ServerPlayer player, boolean jump, boolean bySkill, InputObserver.JumpOutcome outcome) {
         HumanStats.headBeforeActions(player, jump, bySkill, outcome);
     }
 

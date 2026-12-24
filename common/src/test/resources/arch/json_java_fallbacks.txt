@@ -7,7 +7,6 @@ brain/skill/escape/AirEscape.java 2
 brain/skill/mace/AirSmash.java 1
 brain/skill/mace/AirStrike.java 2
 brain/skill/mace/EngageSlot.java 2
-brain/skill/mace/FlightContinuation.java 1
 brain/skill/melee/KeepRange.java 1
 brain/skill/ranged/BowShot.java 1
 brain/skill/sustain/Eat.java 1

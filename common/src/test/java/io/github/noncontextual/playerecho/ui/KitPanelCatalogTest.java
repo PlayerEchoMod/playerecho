@@ -39,11 +39,11 @@ class KitPanelCatalogTest {
         var families = KitFamilies.catalog();
         assertEquals(families.size(), entries.size());
         for (var entry : entries) assertEquals(families.get(entry.family()), entry.eras());
-        var person = entries.stream().filter(e -> "person:JamatoP".equals(e.family())).findFirst().orElseThrow();
-        assertTrue(person.eras().containsAll(List.of("person:JamatoP.null_leader", "person:JamatoP.defeated")), person.eras().toString());
+        var person = entries.stream().filter(e -> "person:LettuceK".equals(e.family())).findFirst().orElseThrow();
+        assertTrue(person.eras().containsAll(List.of("person:LettuceK.law_leader", "person:LettuceK.cinder_captain")), person.eras().toString());
         assertEquals("person", person.group());
-        assertEquals("JamatoP", person.name());
-        assertTrue(entries.stream().noneMatch(e -> "person:JamatoP.null_leader".equals(e.family())));
+        assertEquals("LettuceK", person.name());
+        assertTrue(entries.stream().noneMatch(e -> "person:LettuceK.law_leader".equals(e.family())));
     }
     /** 同一个 XXX 的条目在任何目录里都挨着、同一个折叠键 */
     @Test void catalogsKeepOneFamilyTogether() {
@@ -121,9 +121,6 @@ class KitPanelCatalogTest {
             var cards = List.of(new Kits.Kit("builtin", List.of(), null, builtin, null, false), new Kits.Kit(pack, List.of(), null, KitPacks.PACK + pack, null, false));
             assertEquals(0, Kits.resolve(cards, cmd.substring(cmd.indexOf(" kit ") + 5)).index(), "the command picks the built-in");
             assertTrue(new SparPage.Draft("preset:troop:null_soldier.spoke", 1).wins(3).command().contains(" tier 1 wins 3 kit "));
-            assertEquals(3, io.github.noncontextual.playerecho.dev.PvpSpar.wins("player x wins 3 kit sword"));
-            assertEquals(1, io.github.noncontextual.playerecho.dev.PvpSpar.wins("player x kit sword"));
-            assertEquals(0, io.github.noncontextual.playerecho.dev.PvpSpar.wins("player x wins 99"));
             assertTrue(new SparPage.Draft("preset:troop:null_soldier.spoke", 3).command().endsWith(" kit troop:null_soldier.spoke"));
             assertEquals("playerecho dev spar player " + io.github.noncontextual.playerecho.army.Players.DEFAULT_BOT + " tier 0", new SparPage.Draft(null, 3).tier(-1).command(),
                     "the opponent is always a NULL soldier; tier clamps to 0..5");

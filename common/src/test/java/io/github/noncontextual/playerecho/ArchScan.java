@@ -841,8 +841,8 @@ public final class ArchScan {
      * 层序（数大 = 上层，可以引下层）：节点按最长前缀取层。来自摸底 1_layers_deps.md L-T1 (b)：platform/fabric、mixin ＞ 根包 ＞ bot / platform ＞ brain 顶层
      * ＞ perception / mech / mt ＞ mixin 访问器 ＞ skill ＞ control ＞ nav / route ＞ data / assign ＞ core。bot / platform 放在 brain 之上，是因为 L-T2 要砍的正是 brain → bot / platform
      */
-    static final List<Map.Entry<String, Integer>> LAYERS = List.of(Map.entry("platform/fabric", 100), Map.entry("mixin", 100), Map.entry("boot", 100), Map.entry("dev", 100), Map.entry("migrate", 95), Map.entry("root.", 90), Map.entry("input", 90), Map.entry("kits", 90), Map.entry("ui", 90), Map.entry("boss", 90), Map.entry("army", 90), Map.entry("deploy", 90), Map.entry("unit", 90), Map.entry("move", 90),
-            Map.entry("access", 90), Map.entry("world", 90), Map.entry("weapons", 90),
+    static final List<Map.Entry<String, Integer>> LAYERS = List.of(Map.entry("platform/fabric", 100), Map.entry("mixin", 100), Map.entry("boot", 100), Map.entry("dev", 100), Map.entry("migrate", 95), Map.entry("root.", 90), Map.entry("ui", 89), Map.entry("boss", 88), Map.entry("army", 87), Map.entry("deploy", 86), Map.entry("unit", 85), Map.entry("move", 84),
+            Map.entry("kits", 83), Map.entry("input", 82), Map.entry("weapons", 82), Map.entry("access", 81), Map.entry("world", 81),
             Map.entry("bot", 80), Map.entry("platform", 80), Map.entry("brain", 70), Map.entry("brain/perception", 60), Map.entry("brain/mech", 60),
             Map.entry("brain/mt", 60), Map.entry("mixin/acc", 55), Map.entry("brain/skill", 50), Map.entry("brain/control", 40), Map.entry("brain/control/nav", 30),
             Map.entry("brain/control/route", 30), Map.entry("brain/data", 20), Map.entry("brain/assign", 20), Map.entry("brain/core", 10));

@@ -19,7 +19,7 @@ class DescendLandingLossTest {
             var def=ContentRegistry.load(ContentRegistry.classpath()).skill("descend");
             HabitView habits=new HabitView(){
                 public double num(String key,double fallback){return key.startsWith("tier.")?3:key.equals("descend.hesitate")?0:fallback;}
-                public String str(String key,String fallback){return key.equals("descend.order")?"elytra":fallback;}
+                public String str(String key,String fallback){return fallback;}
             };
             d=new Descend(t->def.tier(String.valueOf(t)),new Descend.Listener(){
                 public void started(Descend.Method method,int tier,Snapshot snapshot){starts++;}

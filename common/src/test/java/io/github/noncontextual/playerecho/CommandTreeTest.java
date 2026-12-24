@@ -81,7 +81,7 @@ class CommandTreeTest {
     void acName4HelpListsEveryGroup() {
         Set<String> groups = new LinkedHashSet<>();
         for (CommandNode<CommandSourceStack> c : dispatcher.getRoot().getChild("playerecho").getChildren()) groups.add(c.getName());
-        assertEquals(Set.of("help", "welcome", "army", "squad", "gate", "cannon", "tnt", "config", "give", "summon", "crew", "kit", "unit", "bot", "style", "proficiency", "names", "plan", "faction", "map", "skin", "demo", "reload", "dev"), groups);
+        assertEquals(Set.of("help", "welcome", "language", "army", "squad", "gate", "cannon", "tnt", "config", "give", "summon", "crew", "kit", "unit", "bot", "style", "proficiency", "names", "plan", "faction", "map", "skin", "demo", "reload", "dev"), groups);
         Set<String> listed = new LinkedHashSet<>();
         for (PlayerEchoCommands.HelpEntry e : PlayerEchoCommands.HELP) {
             listed.add(e.group());

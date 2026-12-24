@@ -89,7 +89,7 @@ class PackSkinPngTest {
             assertNull(out.problem(), e.name() + ": " + out.problem());
             sources.add(skin("harbor:s" + i++, out.json()));
         }
-        assertEquals(243, sources.size());
+        assertEquals(254, sources.size());
         var ctx = new PackDefs.Context(id -> false, Set.of(), SharePack::checkSigned, id -> null);
         assertEquals(List.of(), PackDefs.apply(sources, ctx));
         assertEquals(io.github.noncontextual.playerecho.world.SkinBundle.get().textures("ShoeBilly_", null), Players.skin(null, "harbor:s" + indexOf("ShoeBilly_")).signed());

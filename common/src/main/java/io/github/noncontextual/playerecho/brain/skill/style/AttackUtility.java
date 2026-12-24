@@ -229,8 +229,7 @@ public final class AttackUtility {
      * 每辆：BlastCost 净值（可见敌 − λ × 自己）× 弓的命中率；队友只由 Port.safe 判会不会炸死（CARTUNIFY1212）。手段只判做不到（火焰弓与箭）。净值 ≤ 0 的车不是进攻选项（null）
      */
     public static Detonation detonation(Snapshot s) {
-        if (s == null || s.target() == null || s.blast.dormant.isEmpty() || s.inv.arrows <= 0
-                || !s.inv.slots.containsKey(ItemIds.FLAME_BOW) && !s.inv.packSlots.containsKey(ItemIds.FLAME_BOW)) return null;
+        if (s == null || !s.canFireFlameArrow() || s.target() == null || s.blast.dormant.isEmpty()) return null;
         double power = Blast.minecartPower(Ballistics.bowSpeed(DETONATE_DRAW), Blast.U_MEAN);
         var enemies = s.visibleEnemies();
         int n = enemies.size() + 1;

@@ -44,7 +44,7 @@ class KitEraPageTest {
         var armyEra = io.github.noncontextual.playerecho.army.TroopFixture.era("null", "spoke");
         var previous = root.remove(KitStore.ERA_PREFERENCES);
         try {
-            for (String removed : List.of("person:antaggg.antagg_soldier", "person:Flowtives.flowtiveschungie")) {
+            for (String removed : List.of("person:SargeLAW.prison", "person:Swight.diamond")) {
                 String family = KitFamilies.family(removed);
                 var ids = families.get(family);
                 String valid = ids.stream().filter(id -> !id.equals(KitFamilies.defaultKit(family))).findFirst().orElseThrow();
@@ -62,7 +62,7 @@ class KitEraPageTest {
 
     @Test
     void pagesCoverEveryEraAndClampWhenReturning() {
-        var ids = KitFamilies.catalog().get("person:Wemmbu");
+        var ids = java.util.stream.Stream.concat(java.util.stream.Stream.of("person:Wemmbu.kingdoms"), java.util.stream.IntStream.range(0, PanelClick.GRID + 5).mapToObj(i -> "person:Wemmbu.era" + i)).toList();
         var ordered = KitFamilies.ordered(ids, "person:Wemmbu.kingdoms");
         int per = PanelClick.GRID, pages = KitEraPage.pages(ordered.size());
         assertTrue(ordered.size() > per);

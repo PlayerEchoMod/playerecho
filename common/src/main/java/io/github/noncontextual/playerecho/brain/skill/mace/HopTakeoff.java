@@ -50,14 +50,14 @@ final class HopTakeoff {
             if (k % 3 == 0 || lip) lift.listener.event(String.format(Locale.ROOT, "hop %s k=%d at %.2f,%.2f,%.2f hv=%.2f yaw=%.0f sprint=%s busy=%s using=%s wall=%s", lip ? "sprint-jump" : "run-up", k,
                     s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.vel.horizontalLength(), s.self.yaw, s.self.sprinting, s.mace.inventoryBusy, s.self.usingItem, s.self.wallAhead), s);
             out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.JUMP, lip).put(Channel.SPRINT, lift.hopSprint)
-                    .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(FollowLift.HOP_WALK_OFF)));
+                    .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(FollowLift.HOP_WALK_OFF)).motor(Intent.Motor.WALK_OFF));
             MaceKit.select(r, out, FollowLift.hopRocketSlot(s));
             return;
         }
         // 疾跑起跳后还在往上：松开跳、按住前进与疾跑，到跳顶（竖直 ≤ HOP_OPEN_VY）再按跳开翼
         if (lift.hop && lift.hopSprint && !s.self.onGround && s.tick - lift.hopJumpAt <= 12 && s.self.vel.y() > FollowLift.HOP_OPEN_VY) {
             out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.JUMP, false).put(Channel.SPRINT, true)
-                    .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(FollowLift.HOP_WALK_OFF)));
+                    .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(FollowLift.HOP_WALK_OFF)).motor(Intent.Motor.WALK_OFF));
             MaceKit.select(r, out, FollowLift.hopRocketSlot(s));
             return;
         }

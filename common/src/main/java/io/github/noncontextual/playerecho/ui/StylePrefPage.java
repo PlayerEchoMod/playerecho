@@ -16,16 +16,15 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 /**
- * pecho_ui_1214 §5 偏好页（嵌套草稿 = 本打法自己的 prefs 倍率）：内容区前 8 项是组（切到该组首张表），第 9 项情境按 pick 的命中顺序轮换各表，末项「全组」；
+ * pecho_ui_1214 §5 偏好页（嵌套草稿 = 本打法自己的 prefs 倍率）：内容区前 3 项是组（切到该组首张表），第 9 项情境按 pick 的命中顺序轮换各表，末项「全组」；
  * 随后 12 项候选，37–39 三列汇总。每张表 = 首个含它的层的基础权重 × 档案各层 mul / mulAt × 打法各层倍率（全组键与该表键），除以总和；
  * 零总量为「无可选项」，不补做法。自建时候选 L 循环 ×0、×0.5、×1、×2，R 进函数页（只开固定），写本页范围的键（全组 组.做法，
  * 单表 组.表.做法，见 ResolvedProfile.PrefKey），×1 即去掉该键；46 清最后点中候选在本范围的倍率。预览不抽样；share、个体倍数和运行条件可能改变实选。
  */
 final class StylePrefPage extends PanelEditor<Map<String, Double>> {
     static final int CONTEXT = PanelClick.cell(8), FIRST = 9, PER_PAGE = 12, WEIGHT = 37, MUL = 38, RESULT = 39, INHERIT = 46;
-    static final List<String> GROUPS = List.of("engage", "escape", "heal", "approach", "chase", "maceOpener", "idle", "idleFidget");
-    private static final List<Item> ICONS = List.of(Items.IRON_SWORD, Items.FEATHER, Items.GOLDEN_APPLE, Items.LEATHER_BOOTS, Items.RABBIT_FOOT,
-            Items.MACE, Items.CLOCK, Items.NOTE_BLOCK);
+    static final List<String> GROUPS = List.of("engage", "maceOpener", "idleFidget");
+    private static final List<Item> ICONS = List.of(Items.IRON_SWORD, Items.MACE, Items.NOTE_BLOCK);
     private static final double[] CYCLE = {0, 0.5, 1, 2};
 
     /** 一个候选在当前表里的一行：layers = 打法各层（最上层在前）的倍率，只列 ≠ 1 的；全组时 base、result 为 NaN */

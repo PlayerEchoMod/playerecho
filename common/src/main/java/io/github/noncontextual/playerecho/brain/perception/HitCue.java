@@ -49,14 +49,14 @@ public final class HitCue {
     }
 
     public static void flyingPearl(ServerPlayer self, ServerPlayer player, Seen vision, TargetMemory memory, int now) {
+        Entity newest = null;
         for (var pearl : player.getEnderPearls()) {
             if (!memory.newPearl(pearl.getId()) || pearl.isRemoved() || !WorldScope.same(pearl, self) || pearl.getOwner() != player) continue;
-            Vec3 at = pearl.position();
-            double fog = Visibility.fogRange(self);
-            boolean visible = self.distanceToSqr(at) < fog * fog && vision.inCone(self, at)
-                    && Visibility.clear(self, self.getEyePosition(), at);
-            if (visible) memory.pearl(now, player.getId(), pearl.getId(), visible, vec(at), vec(pearl.getDeltaMovement()), self.getY());
+            if (newest == null || pearl.getId() > newest.getId()) newest = pearl;
         }
+        if (newest == null || !LosCache.seesPearl(self, newest, vision)) return;
+        var prediction = LosCache.landing(newest);
+        if (prediction != null) memory.observedPearl(now, player.getId(), newest.getId(), prediction.hit());
     }
 
     private static io.github.noncontextual.playerecho.brain.core.Vec3 vec(Vec3 v) {

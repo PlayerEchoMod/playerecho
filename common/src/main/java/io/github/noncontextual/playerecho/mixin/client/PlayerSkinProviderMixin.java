@@ -2,8 +2,6 @@ package io.github.noncontextual.playerecho.mixin.client;
 
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
-import io.github.noncontextual.playerecho.platform.Platform;
-import io.github.noncontextual.playerecho.world.SkinBundle;
 import io.github.noncontextual.playerecho.world.SignedSkins;
 import io.github.noncontextual.playerecho.world.SkinLibrary;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -38,15 +36,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Bundled and library skins (docs/design/skins_bundle.md). A profile marked with a SkinLibrary skin is drawn from this client's own
- * config/playerecho/skins/<name>.png (SkinLibrary.png check fails = fall through), decoded off the render thread; a changed file gets a new key and
- * the old texture is released. A profile marked with a datapack PNG (SignedSkins.REF) is drawn the same way from config/playerecho/pack_skins/<sha256>.png,
- * which only exists where the server runs in the same game (single player / LAN host); elsewhere it falls through to its signed textures. Otherwise first, a profile name listed in skins.json "overrides" (owner-supplied PNG from
- * tools/skins/overrides; "name@era" first when the profile carries SkinBundle.ERA_PROPERTY) is drawn from that PNG whatever textures the profile carries, with the override's own model; this is the only
- * place the override PNG is drawn; vanilla clients get the override's MineSkin signature from the server when it has one. Otherwise a textures hash that is in
- * skins.json is drawn from its PNG inside the jar. Either way the downloader's local-file branch reads it (same remap as a downloaded skin:
- * legacy 64x32 conversion, alpha strip), so nothing is fetched and the signature is not checked; secure = true so the entity / tab path's
- * requireSecure filter keeps it. Bodies, tab list and heads all come through here.
+ * Library and datapack local PNG skins (docs/design/skins_bundle.md). Bundled account and override skins are no longer
+ * packaged as PNGs inside the jar: the server attaches their signed Mojang / MineSkin textures property from skins.json
+ * and vanilla SkinManager downloads + caches them from textures.minecraft.net.
  */
 @Mixin(SkinManager.class)
 public abstract class PlayerSkinProviderMixin {
@@ -69,26 +61,7 @@ public abstract class PlayerSkinProviderMixin {
         Path packedPng = packed == null ? null : SignedSkins.usablePackPng(packed);
         if (packedPng != null) {
             cir.setReturnValue(fakesoldiers$library(SignedSkins.REF + packed, packedPng));
-            return;
         }
-        SkinBundle.LocalSkin local = SkinBundle.get().profileOverride(profile);
-        if (local != null) {
-            Path png = fakesoldiers$jarPng(local.png());
-            if (png != null) {
-                cir.setReturnValue(fakesoldiers$load("override/" + local.texture(), png, png.toUri().toString(), local.slim()));
-                return;
-            }
-        }
-        SkinBundle.Skin skin = SkinBundle.skinOf(profile);
-        if (skin == null || SkinBundle.get().byHash(skin.textureHash()) == null) return;
-        Path png = fakesoldiers$jarPng(SkinBundle.PNG_DIR + skin.textureHash() + ".png");
-        if (png == null) return;
-        cir.setReturnValue(fakesoldiers$load("bundled/" + skin.textureHash(), png, skin.url(), skin.slim()));
-    }
-
-    @Unique
-    private static Path fakesoldiers$jarPng(String path) {
-        return Platform.I.modFile(path).filter(Files::isRegularFile).orElse(null);
     }
 
     @Unique
@@ -124,12 +97,6 @@ public abstract class PlayerSkinProviderMixin {
         } catch (IOException bad) {
             throw new UncheckedIOException(bad);
         }
-    }
-
-    @Unique
-    private CompletableFuture<Optional<PlayerSkin>> fakesoldiers$load(String key, Path png, String url, boolean slim) {
-        PlayerModelType model = slim ? PlayerModelType.SLIM : PlayerModelType.WIDE;
-        return fakesoldiers$bundled.computeIfAbsent(key + "/" + model.getSerializedName(), k -> fakesoldiers$register(key, png, url, model));
     }
 
     @Unique

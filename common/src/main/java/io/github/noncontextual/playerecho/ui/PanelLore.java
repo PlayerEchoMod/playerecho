@@ -37,6 +37,13 @@ final class PanelLore {
         return Component.translatableWithFallback(full, zh, args);
     }
 
+    /** 拆过的说明行：第一行 → 拆之前的整句，给 {@link English} 用 */
+    private static final Map<Component, Component> WHOLE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
+
+    static Component whole(Component first) {
+        return WHOLE.get(first);
+    }
+
     /** 超过 {@link #WIDTH} 的说明行拆成几行，尽量断在标点或空格后；样式照原样，续行带 {@link #WRAPPED} */
     static java.util.List<Component> wrap(Component line) {
         record Glyph(int cp, net.minecraft.network.chat.Style style) {
@@ -70,6 +77,7 @@ final class PanelLore {
             out.add(from == 0 ? row : row.withStyle(st -> st.withInsertion(WRAPPED)));
             from = to;
         }
+        WHOLE.put(out.getFirst(), line);
         return out;
     }
 

@@ -66,7 +66,7 @@ public final class KitRefs {
         if (head.equals(MCTIERS) && words.size() == 2) out.addAll(McTiers.KITS);
         else if (head.equals(ERAS)) {
             var catalog = KitFamilies.catalog();
-            if (words.size() == 2) out.addAll(catalog.keySet());
+            if (words.size() == 2) out.addAll(KitFamilies.familyNames(catalog));
             else if (words.size() == 3) {
                 String family = KitFamilies.find(catalog, words.get(1));
                 if (family != null) {

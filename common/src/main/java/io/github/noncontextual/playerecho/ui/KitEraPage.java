@@ -89,7 +89,7 @@ public final class KitEraPage extends PanelMenu {
         String invalid = Kits.eraProblem(viewer.level().getServer(), key);
         if (invalid != null) return invalid;
         Kits.Kit kit = shown[i];
-        if (kit == null) return custom == null ? "这套装备不可用" : "这套自建 kit 已删除";
+        if (kit == null) return custom == null ? "这套装备不可用" : "这套自建 Kit 已删除";
         return claimProblem(viewer, kit);
     }
 
@@ -176,6 +176,7 @@ public final class KitEraPage extends PanelMenu {
             String name = family != null && family.startsWith("troop:null_wraith") ? Kits.builtinName(KitFamilies.defaultKit(family), io.github.noncontextual.playerecho.kits.Header.language(viewer.getUUID())) + "：" + period : period;
             PanelCell cell = (blocked ? PanelCell.of(Items.GRAY_STAINED_GLASS_PANE) : PanelCell.of(Kits.eraIcon(server, kit)).display())
                     .name(name, blocked ? ChatFormatting.GRAY : ChatFormatting.AQUA)
+                    .glint(!blocked && key.equals(current))
                     .unavailable(blocked ? problem : null);
             if (blocked) cell.intro(PanelLore.desc(Kits.PERIOD_LINE + period, ChatFormatting.AQUA));
             else cell.period(Kits.PERIOD_LINE + period);

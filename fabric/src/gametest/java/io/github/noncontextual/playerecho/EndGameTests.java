@@ -1191,7 +1191,7 @@ public class EndGameTests {
         long[][] tally = new long[2][3];
         boolean[] done = {false};
         Runnable cleanup = () -> {
-            Navigator.DRAGON_HOLD = !Navigator.NO_DRAGON_HOLD;
+            Navigator.DRAGON_HOLD = true;
             VoidZones.remove(zone);
             if (dragon[0] != null) dragon[0].discard();
             if (server.getPlayerList().getPlayerByName(name) != null) GtBots.kill(server, name);

@@ -9,9 +9,9 @@
     "2": { "method": "cooldownCountdown", "jumpLead": {"dist": "normal", "mu": 8, "sd": 1, "int": true}, "jumpLeadEvidence": "11-16 批 3：11-11 mcbi.top 剑斗起跳到出手众数 作者 8–10 / 真人对手 7–8 / Dryshoe_ 8–9（docs/research/sword_duel_1111.md），原 mu 7 无出处",
            "cooldownDelay": {"dist": "quantiles", "int": true, "lo": 0, "p25": 0, "p50": 1, "p75": 12, "hi": 30, "n": 139, "ends": "lo = p0 = p25（中位不早于满冷却）、hi = p100 = p75 + 1.5 × IQR（Tukey 上界），tier_table_mapping 协调者裁决 #3"},
            "evidence": "作者剑相邻命中间隔 − 满冷却；117/139 来自 08-10 一个录像", "status": "有据：0.7.9 part 4 起作者分布 = 档 2（作者 10-29「最高档不是我的分布」）" },
-    "3": { "method": "cooldownCountdown", "jumpLead": {"dist": "fixed", "v": 7},
+    "3": { "method": "cooldownCountdown", "jumpLead": {"dist": "normal", "mu": 8, "sd": 1, "int": true},
            "cooldownDelay": {"dist": "fixed", "v": 0},
-           "status": "AI 助手代定（0.7.9 part 4）：档 3 > 作者，IQR × 0.6（p75 被盾挡拉长的部分收短），中位不低于 0（不早于满冷却）" }
+           "status": "AI 助手代定（0.7.9 part 4；jumpLead 12-23 起同档 2，HUM1223）：档 3 > 作者，IQR × 0.6（p75 被盾挡拉长的部分收短），中位不低于 0（不早于满冷却）" }
   },
   "signature": { "anchor": "sound:attack.crit by self",
                  "features": { "cooldownDelay": "tick(anchor) - tick(prev swing) - fullCooldown(held)" } },

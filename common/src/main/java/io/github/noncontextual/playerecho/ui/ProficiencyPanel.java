@@ -23,9 +23,13 @@ public final class ProficiencyPanel extends PanelCatalog {
         super(id, inv, viewer, state, pick, back, EntryStore.PROFICIENCIES);
     }
 
-    /** 主面板 15 */
+    /** 高级页熟练度目录 */
     public static void open(ServerPlayer p) {
-        open(p, State.FIRST, null, () -> EntryPanel.open(p));
+        open(p, () -> EntryPanel.openAdvanced(p));
+    }
+
+    public static void open(ServerPlayer p, Runnable back) {
+        open(p, State.FIRST, null, back);
     }
 
     /** 选择模式（Bot 详情的熟练度格）：L 回传完整引用，R 只读详情 */

@@ -48,7 +48,7 @@ BF1130 路径交接。进入 PROBE 时清掉上一段的路线与搜索，包含
 
 - 跟随往上的这一段不进 N4 名额（moveTo 里列模式不是 OFF 就不调 climbGate），也不进第二阶段的回退链（PROBE 下不起 editFirst / climbEditFor / voidAhead，resolve 里 PROBE 的结果不进 shortPartialEdit / detour / jump / edit / 挖路比价）。
   N4 与回退链只留给列模型管不到的往上：追打目标、水里起步、只给目的地的行程。
-- 开关：`-Dplayerecho.columnClimb=false` 回到旧做法（跟随往上也走 N4 + 回退链），供 A/B。
+- 开关：12-24 删了，跟随往上只有这一种做法。
 - 11-15 撤回：藤蔓类（CLIMBABLE 无碰撞）按梯子算的分类改动（会让藤蔓顶上一格算能站，影响全部导航，没有测试；要做另开一条线，在作者地图的藤蔓屋檐上测）。
 
 ## 5. 代价（300 兵）

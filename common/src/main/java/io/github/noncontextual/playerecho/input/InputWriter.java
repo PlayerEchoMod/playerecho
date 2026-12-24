@@ -11,9 +11,9 @@ import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
-import io.github.noncontextual.playerecho.brain.skill.SkillRun;
-import io.github.noncontextual.playerecho.brain.skill.reflex.OffhandSwap;
-import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
+import io.github.noncontextual.playerecho.brain.core.IntentOwner;
+import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
+
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -44,7 +44,7 @@ public final class InputWriter {
 
     public static void write(ServerPlayer p, BotInput in, List<Intent> granted, Map<Intent, List<BotInput.Action>> actions) {
         Steer steer = null;
-        SkillRun dropRun = null, lookRun = null;
+        IntentOwner dropRun = null, lookRun = null;
         in.descendDropPlan = null;
         List<BotInput.Action> orbitRocketActions=List.of(), escapeRocketActions=List.of();
         boolean escapeLook=false;
@@ -55,23 +55,22 @@ public final class InputWriter {
         for (Intent it : granted) {
             // 这一捆写的通道带它的认领（M5 整帧仲裁：通道已由技能认领系统分好，认领排在前面的提议留下）
             in.claim = new IntentClaim(it);
-            boolean orbitRocket=it.plan()!=null&&io.github.noncontextual.playerecho.brain.skill.mace.FlightContinuation.LOITER_ROCKET.equals(it.plan().why());
-            boolean escapeRocket=it.plan()!=null && "airEscapeRocket".equals(it.plan().why());
-            escapeLook |= it.plan()!=null && "airEscapeCourse".equals(it.plan().why()) && it.has(Channel.LOOK);
+            String by = it.owner().inputName();
+            boolean orbitRocket = it.motor() == Intent.Motor.ORBIT_BOOST;
+            boolean escapeRocket = it.motor() == Intent.Motor.ESCAPE_BOOST;
+            escapeLook |= it.motor() == Intent.Motor.ESCAPE_COURSE && it.has(Channel.LOOK);
             int actionStart=orbitRocket||escapeRocket?in.actionCount():0;
             boolean noUse = false;
             // 计划内的离地（end_campaign §2.0）：带移动键 / 跳的那一捆的计划交给输入层的后果检查
             if (it.plan() != null && (it.has(Channel.MOVE_PLANAR) || it.has(Channel.JUMP))) in.leave(it.plan());
-            // 短程跳走下坑沿（FollowLift.HOP_WALK_OFF）：鞘翅已穿好，下一 tick 在空中开翼；悬崖拦截放行（同「决定跳下」，危险格、传送门照拦）
-            if (it.plan() != null && io.github.noncontextual.playerecho.brain.skill.mace.FollowLift.HOP_WALK_OFF.equals(it.plan().why()) && it.has(Channel.MOVE_PLANAR)) in.hopLaunch = true;
+            if (it.motor() == Intent.Motor.WALK_OFF && it.has(Channel.MOVE_PLANAR)) in.hopLaunch = true;
             for (Channel c : it.channels()) {
                 Object v = it.get(c);
                 switch (c) {
                     case MOVE_PLANAR -> {
-                        in.moveBy = it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner());
+                        in.moveBy = by;
                         if (waterFight(p, it)) in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST_NOT, "waterFight");
-                        // 下高处（Descend）走向出口、走下边缘：计划内离开，输入层不替它按靠边潜行（潜行会把出口那几步拖慢，鞘翅起飞时水平速度不够）
-                        if ("descend".equals(in.moveBy)) in.leave(null);
+                        if (it.motor() == Intent.Motor.DESCENT) in.leave(null);
                         if (v instanceof Steer st) {
                             steer = st;
                             steerClaim = (IntentClaim) in.claim;
@@ -80,10 +79,8 @@ public final class InputWriter {
                             in.proposeMove(in.moveBy, d.forward(), 0);
                             in.approvedFall = 4096;
                             in.leave(null);
-                            if (d.forward() == 1 && it.owner() instanceof SkillRun r
-                                    && r.skill.underlying() instanceof io.github.noncontextual.playerecho.brain.skill.mobility.Descend descend
-                                    && descend.active() && "WALK".equals(descend.phaseName()) && it.plan() != null && it.plan().land() != null) {
-                                dropRun = r;
+                            if (d.forward() == 1 && it.motor() == Intent.Motor.CHECKED_DROP && it.plan() != null && it.plan().land() != null) {
+                                dropRun = it.owner();
                                 in.descendDropPlan = it.plan();
                             }
                         } else {
@@ -93,20 +90,25 @@ public final class InputWriter {
                     }
                     case JUMP -> {
                         // 旧路径写的带方向的跳经帧差变成布尔意图：方向从撤回前带回来（BotInput.echoJumpDir）
-                        if ((Boolean) v && in.echoJumpDir != null) in.proposeJump(owner(it), in.echoJumpDir[0], in.echoJumpDir[1]);
-                        else in.propose(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.JUMP, owner(it), (Boolean) v);
-                        if (in.jump && in.jumpBy == null) in.jumpBy = it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner());
-                        if (in.jump && it.owner() instanceof SkillRun r && r.skill.id().equals("jumpReset")) in.jrJump = true;
+                        if ((Boolean) v && in.echoJumpDir != null) in.proposeJump(by, in.echoJumpDir[0], in.echoJumpDir[1]);
+                        else in.propose(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.JUMP, by, (Boolean) v);
+                        if (in.jump && in.jumpBy == null) in.jumpBy = by;
+                        if (in.jump && it.motor() == Intent.Motor.IMPACT_JUMP) in.jrJump = true;
                     }
                     case SPRINT -> {
                         // 水里技能不开关疾跑，疾跑由游泳控制管（design/threat_1201.md §5）
-                        in.propose(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SPRINT, owner(it),
+                        in.propose(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SPRINT, by,
                                 (Boolean) v && !(waterFight(p, it) && p.level().getServer().getTickCount() < in.waterSprintAfter));
                     }
-                    case SNEAK -> in.propose(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK, owner(it), (Boolean) v);
+                    case SNEAK -> {
+                        // EDGE1223：飞行段的潜行是防滑申请，按不按由 LedgeGuard.touchdownClip 看地形定
+                        boolean clip = (Boolean) v && it.plan() != null && it.plan().flight();
+                        if (clip) in.ledge.clipAt = in.stamp;
+                        in.propose(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK, by, (Boolean) v && !clip);
+                    }
                     case LOOK -> {
-                        lookRun = it.owner() instanceof SkillRun r ? r : null;
-                        in.lookBy = it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner());
+                        lookRun = it.owner();
+                        in.lookBy = by;
                         if (v instanceof Aim a) {
                             BotInput.proposeFace(p, in.lookBy, new Vec3(a.at().x(), a.at().y(), a.at().z()), a.tolDeg());
                             in.aimTol = a.tolDeg();
@@ -123,7 +125,6 @@ public final class InputWriter {
                         }
                     }
                     case HOTBAR -> {
-                        String by = it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner());
                         in.selectBy = v instanceof Hotbar && in.holdBy != null ? by + "(" + in.holdBy + ")" : by;
                         if (v instanceof Hotbar h) {
                             in.proposeHotbar(by, h.select(), h.swap(), h.slotLock());
@@ -158,7 +159,7 @@ public final class InputWriter {
                                 in.proposeSelect(by, dk.slot());
                                 BotInput.dropSelected(p, true);
                             }
-                        } else if (v instanceof io.github.noncontextual.playerecho.brain.core.HotbarSlot hs) {
+                        } else if (v instanceof HotbarSlot hs) {
                             // 空闲滚快捷栏 / 换空手：数字键选格，换副手的选格锁内不抢
                             // SHORT1211 §3–4：带锁的已在这一格时续锁；高档压过低档上的锁
                             boolean mine = hs.lock() && p.getInventory().getSelectedSlot() == hs.slot();
@@ -170,7 +171,7 @@ public final class InputWriter {
                                 }
                             }
                             else noUse = p.getInventory().getSelectedSlot() != hs.slot();
-                        } else if (OffhandSwap.F.equals(v)) {
+                        } else if (HotbarSlot.SWAP_HANDS.equals(v)) {
                             in.proposeSwap(by, 1);
                         } else if (v instanceof String cls && cls.startsWith("#")) {
                             hold(p, by, cls.substring(1));
@@ -194,7 +195,7 @@ public final class InputWriter {
                             continue;
                         }
                         if (c == Channel.MOUSE_R && noUse) continue;
-                        if (c == Channel.MOUSE_R && it.chargedItem != null && it.get(Channel.HOTBAR) instanceof io.github.noncontextual.playerecho.brain.core.HotbarSlot slot) {
+                        if (c == Channel.MOUSE_R && it.chargedItem != null && it.get(Channel.HOTBAR) instanceof HotbarSlot slot) {
                             in.drawSlot = slot.slot();
                             in.drawItem = it.chargedItem;
                             in.drawFire = v == Button.RELEASE;
@@ -204,12 +205,12 @@ public final class InputWriter {
                             continue;
                         }
                         if (c == Channel.MOUSE_R && v == Button.CLICK && it.openBlock && !actions.containsKey(it)) {
-                            BotInput.proposeOpenBlock(p, owner(it));
+                            BotInput.proposeOpenBlock(p, by);
                             continue;
                         }
-                        if (c == Channel.MOUSE_R && v == Button.HOLD) BotInput.proposeHoldUse(p, owner(it));
+                        if (c == Channel.MOUSE_R && v == Button.HOLD) BotInput.proposeHoldUse(p, by);
                         if (actions.containsKey(it)) continue;
-                        press(p, owner(it), c, (Button) v, it);
+                        press(p, by, c, (Button) v, it);
                     }
                 }
             }
@@ -224,10 +225,15 @@ public final class InputWriter {
         // B1b：目标朝向经 AimModel 换成本 tick 实际转到的朝向；世界方向的移动按这个朝向量化，所以排在它之后
         in.commitLook(p);
         BotInput.host.guardMotors(p, in, granted, escapeLook, escapeRocketActions, orbitRocketActions);
-        if(in.awaitFlightResume)in.flightResumeWrittenAt=followLiftGranted(granted)?p.level().getServer().getTickCount():Long.MIN_VALUE;
+        if(in.awaitFlightResume)in.flightResumeWrittenAt=flightControlGranted(granted)?p.level().getServer().getTickCount():Long.MIN_VALUE;
         if (steer != null) {
             in.claim = steerClaim;
-            BotInput.proposeSteer(p, in.moveBy, new Vec3(steer.dx(), 0, steer.dz()));
+            if (steer.path()) in.fallLimit = in.approvedFall;
+            try {
+                BotInput.proposeSteer(p, in.moveBy, new Vec3(steer.dx(), 0, steer.dz()));
+            } finally {
+                in.fallLimit = 0;
+            }
             in.claim = null;
         }
     }
@@ -240,10 +246,10 @@ public final class InputWriter {
         }
     }
 
-    public static boolean followLiftGranted(List<Intent> granted) {
+    public static boolean flightControlGranted(List<Intent> granted) {
         for(var move:granted) {
-            if(!(move.owner() instanceof SkillRun run) || !run.skill.id().equals("followLift") || !move.has(Channel.MOVE_PLANAR)
-                    || !move.has(Channel.JUMP) || move.plan()==null || !move.plan().flight() || !"followLift".equals(move.plan().why()))continue;
+            if (move.motor() != Intent.Motor.FLIGHT_CONTROL || !move.has(Channel.MOVE_PLANAR)
+                    || !move.has(Channel.JUMP) || move.plan() == null || !move.plan().flight()) continue;
             for(var look:granted)if(look.owner()==move.owner() && look.has(Channel.LOOK))return true;
         }
         return false;
@@ -303,11 +309,6 @@ public final class InputWriter {
 
     /** 水里由交战技能驱动：不潜行下潜；疾跑击中照打，但掉出疾跑后停留 WATER_SPRINT_DWELL（design/threat_1201.md §5） */
     private static boolean waterFight(ServerPlayer p, Intent it) {
-        return p.isInWater() && it.owner() instanceof SkillRun r && (r.purpose == io.github.noncontextual.playerecho.brain.core.Purpose.ATTACK || r.purpose == io.github.noncontextual.playerecho.brain.core.Purpose.ENGAGE
-                || r.skill.id().startsWith("sprintHit"));
-    }
-
-        private static String owner(Intent it) {
-        return it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner());
+        return p.isInWater() && (it.owner().combatMovement() || it.motor() == Intent.Motor.COMBAT);
     }
 }

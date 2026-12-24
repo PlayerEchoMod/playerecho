@@ -44,6 +44,13 @@ public final class Situations {
         // 带滞回（fix-designs D2，同 lowHealth 的写法）：进了逃逸线要回到 retreatHp.exit 才退出（旧六类 ESCAPE 的 lowE，s.escapeLow）；
         // 改前无滞回，生命在逃逸线上下抖时避险 / 回血的前提一 tick 一翻
         fn("lowHp", (s, c) -> s.escapeLow || s.self.hp + s.self.absorption < c.escapeHp());
+        // SPAR10
+        FNS.put("maceHealthGap", (s, c) -> {
+            if (s.target() == null || !s.target().knownMace || !Double.isFinite(c.healEnter())
+                    || FNS.get("lowHealth").value(s, c) > 0 || FNS.get("lowHp").value(s, c) > 0) return 0;
+            double missing = Math.max(0, s.self.maxHp - s.self.hp) / Math.max(1, s.self.maxHp);
+            return missing * c.healEnter() / Math.max(1, c.healEnter() + s.self.absorption);
+        });
         fn("comboed", (s, c) -> s.self.hitsInRow >= c.comboHits());
         fn("hasTarget", (s, c) -> hasTarget(s));
         fn("targetVisible", (s, c) -> s.target() != null && s.target().visible);

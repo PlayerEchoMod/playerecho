@@ -217,11 +217,20 @@ public final class UnitOrders {
         }
     }
 
+    public record March(UUID commander, Ceremony layout) {}
+
     /**
      * 成对出门后先走到的点（StrikeJob 在出门那一刻查过前方安全才给，design/army_model.md S6.3）与最晚到哪个 tick。
      * 走到 ARRIVE 格内、过了时限、换了维度都算走完；只在内存（兵不跨重启）
      */
-    public record GateStep(Pt at, long until) {
+    public record GateStep(Pt at, long until, Mode mode) {
+        public enum Mode { GATE, RUN, RIPTIDE }
+        public GateStep(Pt at, long until) { this(at, until, Mode.GATE); }
+        public boolean approach() { return mode != Mode.GATE; }
+        public boolean arrived(double distanceSquared) {
+            double reach = io.github.noncontextual.playerecho.brain.core.Ballistics.REACH;
+            return distanceSquared < ARRIVE * ARRIVE || approach() && distanceSquared <= reach * reach;
+        }
         public static final int TICKS = 40;
         public static final double ARRIVE = 0.7;
         /**

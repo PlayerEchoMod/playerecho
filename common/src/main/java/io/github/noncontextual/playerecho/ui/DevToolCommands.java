@@ -62,7 +62,7 @@ public final class DevToolCommands {
     private static int devSpawn(CommandContext<CommandSourceStack> ctx, boolean full) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         var p = ctx.getSource().getPlayerOrException();
         DevTools.Archetype a = DevTools.archetype(StringArgumentType.getString(ctx, "archetype"));
-        if (a == null) return say(ctx, "[PlayerEcho] 没有这个原型（" + String.join(" / ", DevTools.ARCHETYPES.stream().map(DevTools.Archetype::id).toList()) + "）");
+        if (a == null) return say(ctx, "[PlayerEcho] 没有这个兵种（" + String.join(" / ", DevTools.ARCHETYPES.stream().map(DevTools.Archetype::id).toList()) + "）");
         if (!full) return say(ctx, "[PlayerEcho] " + DevTools.spawn(p, a, 1, 0, false, BotSelection.parse(ctx.getSource(), "").options()));
         int tier = java.util.Arrays.asList(DevTools.TIER_IDS).indexOf(StringArgumentType.getString(ctx, "tier"));
         if (tier < 0) return say(ctx, "[PlayerEcho] 难度写 " + String.join(" / ", DevTools.TIER_IDS));

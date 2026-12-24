@@ -59,12 +59,13 @@ public final class StanceFlow {
     }
 
     /** 页：TOP = 顶页；SQUADS = 选编队页；WORLD = 关界面进世界选点；MAIN = 回主面板（流程结束） */
-    public enum Page { MAIN, TOP, PRIMARY, AREA, FOLLOW, FOLLOW_SQUAD, FOLLOW_PLAYER, FOLLOW_RADIUS, SUB, FACING_PLAYER, SQUADS, WORLD }
+    public enum Page { MAIN, TOP, PRIMARY, AREA, PATROL, FOLLOW, FOLLOW_SQUAD, FOLLOW_PLAYER, FOLLOW_RADIUS, SUB, FACING_PLAYER, SQUADS, WORLD }
 
     /** 草稿里的项；仪态九项依次 = 仪态页三组（装备、朝向、动作）的格序 */
     public enum Field {
         STANCE("交战姿态"), PRIMARY("首要目标"), MOVE("移动命令"),
         MAIN("主手物品"), OFF("副手物品"), LEFT("左键动作"), RIGHT("右键动作"), ARMOR("盔甲"), FACING("水平"), PITCH("俯仰"), JUMP("跳"), CROUCH("蹲"),
+        FORMATION("仪态阵型"), SPACING("站位间距"), COLUMNS("每排人数"),
         PRESET("预设"), INSTANT("喷隐身");
 
         public final String label;
@@ -74,7 +75,7 @@ public final class StanceFlow {
         }
     }
 
-    public static final List<Field> POSTURE_FIELDS = List.of(Field.MAIN, Field.OFF, Field.LEFT, Field.RIGHT, Field.ARMOR, Field.FACING, Field.PITCH, Field.JUMP, Field.CROUCH);
+    public static final List<Field> POSTURE_FIELDS = List.of(Field.MAIN, Field.OFF, Field.LEFT, Field.RIGHT, Field.ARMOR, Field.FACING, Field.PITCH, Field.JUMP, Field.CROUCH, Field.FORMATION, Field.SPACING, Field.COLUMNS);
 
     public enum Preset {
         STEALTH("隐身行军", List.of(item("喷隐身", "一次"), item("盔甲", "脱"), item("主手", "空手"), item("副手", "空手"))),
@@ -120,7 +121,7 @@ public final class StanceFlow {
         public final Map<UUID, String> primary = new LinkedHashMap<>();
         String move;
         Follow follow;
-        /** 区域 / 跟随的半径；0 = 没写 */
+        /** 区域 / 跟随 / 巡逻的半径；区域 0 = 站住不动，另两种 0 = 没写 */
         int radius;
         public Ceremony.Equip equip;
         public Ceremony keys;
@@ -171,6 +172,9 @@ public final class StanceFlow {
                 case CROUCH -> keys.crouch().label();
                 case FACING -> keys.facingLabel();
                 case PITCH -> Ceremony.pitchLabel(keys.pitch());
+                case FORMATION -> formationLabel(keys.formation());
+                case SPACING -> keys.spacing() + " 格";
+                case COLUMNS -> columnsLabel(keys.columns());
                 case STANCE -> LeaderOrderSpec.get().label(stance);
                 case PRIMARY -> primaryLabel();
                 case MOVE -> moveLabel();
@@ -181,17 +185,21 @@ public final class StanceFlow {
 
         /** 仪态一项 &lt;项&gt; &lt;值&gt; 对（ceremony posture 的写法） */
         List<String> pairs(Field f) {
+            String key = f.name().toLowerCase(java.util.Locale.ROOT);
             return switch (f) {
-                case MAIN -> List.of("main", Ceremony.token(equip.main()));
-                case OFF -> List.of("off", Ceremony.token(equip.off()));
-                case ARMOR -> List.of("armor", equip.armorOff() ? "off" : "on");
-                case LEFT -> List.of("left", Ceremony.token(keys.left()));
-                case RIGHT -> List.of("right", Ceremony.token(keys.right()));
-                case JUMP -> List.of("jump", Ceremony.token(keys.jump()));
-                case CROUCH -> List.of("crouch", Ceremony.token(keys.crouch()));
-                case PITCH -> List.of("pitch", Ceremony.pitchToken(keys.pitch()));
+                case MAIN -> List.of(key, Ceremony.token(equip.main()));
+                case OFF -> List.of(key, Ceremony.token(equip.off()));
+                case ARMOR -> List.of(key, equip.armorOff() ? "off" : "on");
+                case LEFT -> List.of(key, Ceremony.token(keys.left()));
+                case RIGHT -> List.of(key, Ceremony.token(keys.right()));
+                case JUMP -> List.of(key, Ceremony.token(keys.jump()));
+                case CROUCH -> List.of(key, Ceremony.token(keys.crouch()));
+                case PITCH -> List.of(key, Ceremony.pitchToken(keys.pitch()));
+                case FORMATION -> List.of(key, Ceremony.token(keys.formation()));
+                case SPACING -> List.of(key, Integer.toString(keys.spacing()));
+                case COLUMNS -> List.of(key, Integer.toString(keys.columns()));
                 case FACING -> {
-                    List<String> a = new ArrayList<>(List.of("facing", Ceremony.token(keys.facing())));
+                    List<String> a = new ArrayList<>(List.of(key, Ceremony.token(keys.facing())));
                     if (keys.facing() == Ceremony.Facing.BLOCK && keys.faceBlock() != null)
                         a.addAll(List.of("faceBlock", keys.faceBlock().x() + "," + keys.faceBlock().y() + "," + keys.faceBlock().z()));
                     if (keys.facing() == Ceremony.Facing.PLAYER && keys.facePlayer() != null) {
@@ -348,9 +356,9 @@ public final class StanceFlow {
         return move(OrderCommands.areaType(radius), radius);
     }
 
-    /** 巡逻 → 选编队页 */
-    public Step patrol() {
-        return move("patrol", 0);
+    /** 巡逻半径页选一项 → 选编队页；0 = 没写 */
+    public Step patrol(int radius) {
+        return move("patrol", radius);
     }
 
     private Step move(String id, int radius) {
@@ -433,6 +441,33 @@ public final class StanceFlow {
     void jump(Ceremony.Jump j) {
         d.keys = d.keys.withJump(j);
         d.touched.add(Field.JUMP);
+    }
+
+    static String formationLabel(Ceremony.Formation shape) {
+        return switch (shape) {
+            case KEEP -> "默认站位";
+            case LINE -> "横排";
+            case COLUMN -> "纵列";
+            case SQUARE -> "方阵";
+            case CIRCLE -> "圆阵";
+        };
+    }
+
+    static String columnsLabel(int n) { return n == 0 ? "自动" : Integer.toString(n); }
+
+    void formation(Ceremony.Formation shape) {
+        d.keys = d.keys.withFormation(shape);
+        d.touched.add(Field.FORMATION);
+    }
+
+    void spacing(int n) {
+        d.keys = d.keys.withSpacing(n);
+        d.touched.add(Field.SPACING);
+    }
+
+    void columns(int n) {
+        d.keys = d.keys.withColumns(n);
+        d.touched.add(Field.COLUMNS);
     }
 
     void crouch(Ceremony.Crouch c) {

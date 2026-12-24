@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho;
 
 import io.github.noncontextual.playerecho.world.WorldFixtures;
+import io.github.noncontextual.playerecho.dev.PvpSpar;
 import io.github.noncontextual.playerecho.ui.JoinNotice;
 import io.github.noncontextual.playerecho.unit.UnitCap;
 import io.github.noncontextual.playerecho.world.JoinNoticeStore;
@@ -110,7 +111,7 @@ class JoinNoticeStoreTest {
         assertTrue(t.getAsJsonObject("summon").get("ops").getAsBoolean(), "summon only for operators");
     }
 
-    /** 欢迎语陪练行（ENGINEERING_RULES 第 8 条同步测试）：每条可点的命令都走真命令树（管理员命令源）完整解析；开打那条把选项交给 PvpSpar.check（= 命令执行时的同一套检查），
+    /** 欢迎语陪练行（CONSTRAINTS C26同步测试）：每条可点的命令都走真命令树（管理员命令源）完整解析；开打那条把选项交给 PvpSpar.check（= 命令执行时的同一套检查），
      * 结束那条必须落在字面量 stop 上；kit 与等级范围走占位符，填出来的范围是「小–大」 */
     @Test void sparLineRunsThroughTheRealCommandTree() throws Exception {
         String raw = text().getAsJsonObject("spar").get("text").getAsString();
@@ -166,6 +167,13 @@ class JoinNoticeStoreTest {
                 net.minecraft.world.phys.Vec2.ZERO, null, net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER, "test",
                 net.minecraft.network.chat.Component.literal("test"), null, null);
         var m = java.util.regex.Pattern.compile("\\{(/pecho [^}]*)}").matcher(raw);
+        String spar = "player " + io.github.noncontextual.playerecho.army.Players.DEFAULT_BOT;
+        assertEquals(3, PvpSpar.check(src, spar + " skin wins wins 3 kit sword").wins());
+        var single = PvpSpar.check(src, spar + " skin at kit sword");
+        assertNull(single.error());
+        assertEquals(1, single.wins());
+        for (String invalid : List.of("wins 99", "wins 0", "wins 2 wins 3", "wins", "AT ~ ~ ~", "ffa"))
+            assertNotNull(PvpSpar.check(src, spar + " " + invalid).error(), invalid);
         int starts = 0, stops = 0;
         while (m.find()) {
             String cmd = m.group(1).substring(1);
@@ -178,7 +186,7 @@ class JoinNoticeStoreTest {
             if (last.equals("stop")) stops++;
             else {
                 assertEquals("selection", last, cmd);
-                var checked = io.github.noncontextual.playerecho.dev.PvpSpar.check(src, ctx.getArgument("selection", String.class));
+                var checked = PvpSpar.check(src, ctx.getArgument("selection", String.class));
                 assertNull(checked.error(), cmd);
                 starts++;
             }

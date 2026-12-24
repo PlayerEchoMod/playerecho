@@ -29,9 +29,9 @@ public final class SpecialItemsCatalog {
      * token = 这一格是哪支军队的信物（别的格为 null）：信物不走 issue，走 Tokens.claim——这一格就是「带着的人明确要求重发」的手势
      *（作者 11-15 补充 1；design/army_model.md §2.3）
      */
-    public record Entry(String note, ItemStack icon, Supplier<ItemStack> issue, boolean unique, String token) {
+    public record Entry(String note, ItemStack icon, Supplier<ItemStack> issue, boolean unique, String token, String leader) {
         Entry(String note, ItemStack icon, Supplier<ItemStack> issue, boolean unique) {
-            this(note, icon, issue, unique, null);
+            this(note, icon, issue, unique, null, null);
         }
 
         /** 面板筛选用的分区（{@link #CAT_TOKEN} 等） */
@@ -40,8 +40,25 @@ public final class SpecialItemsCatalog {
         }
     }
 
-    /** 面板分区：0=首领信物，1=特殊道具，2=武器，3=盔甲 */
-    public static final int CAT_TOKEN = 0, CAT_UTILITY = 1, CAT_WEAPON = 2, CAT_ARMOR = 3;
+    /** 面板分区 */
+    /** LEADERTOK1221（panel_1221.md）每位领袖一格：只有一位领袖的军队不写领袖，领到哪格就把军队换成哪位领袖 */
+    private static void leaderTokens(List<Entry> out, net.minecraft.server.MinecraftServer server, String faction) {
+        String label = LeaderArmy.labelOf(faction);
+        List<String> ids = FactionDefs.leaderIds(faction);
+        if (ids.size() <= 1) {
+            String single = ids.isEmpty() ? null : ids.getFirst();
+            out.add(new Entry(label + " 首领信物。重新领取后，现有的 " + label + " 军会解散，原来的信物失效",
+                    Tokens.preview(server, faction), () -> ItemStack.EMPTY, true, faction, single));
+            return;
+        }
+        for (String id : ids) {
+            String who = FactionDefs.leader(faction, id).label();
+            out.add(new Entry(label + " - " + who + " 的首领信物，按 " + who + " 开能力、出编制。重新领取后，现有的 " + label + " 军会解散，原来的信物失效",
+                    Tokens.preview(server, faction), () -> ItemStack.EMPTY, true, faction, id));
+        }
+    }
+
+    public static final int CAT_TOKEN = 0, CAT_UTILITY = 1, CAT_WEAPON = 2, CAT_SHIELD = 3, CAT_ARMOR = 4;
 
     private record Named(String source, ItemStack stack) {}
     private SpecialItemsCatalog() {}
@@ -53,18 +70,17 @@ public final class SpecialItemsCatalog {
         List<Entry> tokens = new ArrayList<>();
         List<Entry> utilities = new ArrayList<>();
         List<Entry> weapons = new ArrayList<>();
+        List<Entry> shields = new ArrayList<>();
         List<Entry> armor = new ArrayList<>();
 
         // 1. 首领信物（NULL 固定在 0 号位，其余阵营按注册顺序紧随其后）
-        tokens.add(new Entry("首领信物。重新领取后，现有的军队会解散，原来的信物失效",
-                Tokens.preview(server), () -> ItemStack.EMPTY, true, LeaderArmy.ROOT_KEYED));
+        leaderTokens(tokens, server, LeaderArmy.ROOT_KEYED);
         List<Entry> factionHorns = new ArrayList<>();
         for (String faction : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds()) {
             if (LeaderArmy.ROOT_KEYED.equals(faction)) continue;
             String label = LeaderArmy.labelOf(faction);
-            tokens.add(new Entry(label + " 首领信物。重新领取后，现有的 " + label + " 军会解散，原来的信物失效",
-                    Tokens.preview(server, faction), () -> ItemStack.EMPTY, true, faction));
-            if (FactionDefs.horn(faction) != FactionDefs.DREAM) {
+            leaderTokens(tokens, server, faction);
+            if (FactionDefs.horn(faction) != FactionDefs.DREAM && !FactionDefs.deployFromTokenPanel(faction)) {
                 FactionDefs.HornDef h = FactionDefs.horn(faction);
                 String desc = h.airdrop()
                         ? label + " " + h.label() + "：让待命的编队从高空降落。没有鞘翅的 Bot 会缓降落地"
@@ -74,7 +90,7 @@ public final class SpecialItemsCatalog {
         }
 
         // 2. 特殊道具（钓竿/轨道炮类 -> 号角类 -> 其他功能道具）
-        utilities.add(new Entry("珍珠投送钓竿：先绑定待命的编队，再右键方块，把编队送到那里", SpokeSupplies.rod(), SpokeSupplies::rod, false));
+        utilities.add(new Entry("珍珠投送竿：先绑定待命的编队，再右键方块，把编队送到那里", SpokeSupplies.rod(), SpokeSupplies::rod, false));
         utilities.add(new Entry("Mob Orbital：左键设置生物和药水效果，右键方块从高空投放", MobOrbital.rod(), MobOrbital::rod, false));
         utilities.add(new Entry("Stab Shot：右键方块发射轨道炮，从上往下垂直炸穿", OrbitalCannon.rod(OrbitalCannon.STAB), () -> OrbitalCannon.rod(OrbitalCannon.STAB), false));
         utilities.add(new Entry("Nuke Shot：右键方块发射轨道炮，按一圈一圈的圆环轰炸", OrbitalCannon.rod(OrbitalCannon.NUKE), () -> OrbitalCannon.rod(OrbitalCannon.NUKE), false));
@@ -84,7 +100,7 @@ public final class SpecialItemsCatalog {
         utilities.add(new Entry("成年鲑鱼。离开水也能存活，不受普通伤害", SpokeSupplies.fish(), SpokeSupplies::fish, false));
         utilities.add(new Entry("开发者工具，仅管理员可用", DevTools.tool(), DevTools::tool, false));
 
-        // 3. 默认具名特殊物品：按 特殊道具 / 武器 / 盔甲 分类，每类内再按细分类别（剑/斧/锤/矛/弓，头/胸/腿/脚/鞘翅/盾）与名称排序
+        // 3. 默认具名特殊物品：按 特殊道具 / 武器 / 盾牌 / 盔甲 分类，每类内再按细分类别（剑/斧/锤/矛/弓，头/胸/腿/脚/鞘翅）与名称排序
         List<Named> named = new ArrayList<>();
         for (String id : Kits.builtinIds(server)) {
             if (Kits.imported(id)) continue; // SPECIAL1212
@@ -102,25 +118,30 @@ public final class SpecialItemsCatalog {
 
         List<Named> namedUtil = new ArrayList<>();
         List<Named> namedWeapon = new ArrayList<>();
+        List<Named> namedShield = new ArrayList<>();
         List<Named> namedArmor = new ArrayList<>();
         for (Named n : named) {
             int cat = category(itemId(n.stack()));
             if (cat == CAT_WEAPON) namedWeapon.add(n);
+            else if (cat == CAT_SHIELD) namedShield.add(n);
             else if (cat == CAT_ARMOR) namedArmor.add(n);
             else namedUtil.add(n);
         }
         namedUtil.sort(byTypeThenName);
         namedWeapon.sort(byTypeThenName);
+        namedShield.sort(byTypeThenName);
         namedArmor.sort(byTypeThenName);
 
         for (Named n : namedUtil) utilities.add(toEntry(n));
         for (Named n : namedWeapon) weapons.add(toEntry(n));
+        for (Named n : namedShield) shields.add(toEntry(n));
         for (Named n : namedArmor) armor.add(toEntry(n));
 
-        List<Entry> entries = new ArrayList<>(tokens.size() + utilities.size() + weapons.size() + armor.size());
+        List<Entry> entries = new ArrayList<>(tokens.size() + utilities.size() + weapons.size() + shields.size() + armor.size());
         entries.addAll(tokens);
         entries.addAll(utilities);
         entries.addAll(weapons);
+        entries.addAll(shields);
         entries.addAll(armor);
         return List.copyOf(entries);
     }
@@ -134,7 +155,7 @@ public final class SpecialItemsCatalog {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
     }
 
-    /** 按物品路径归类：武器 / 盔甲 / 其余归入特殊道具 */
+    /** 按物品路径归类：武器 / 盾牌 / 盔甲 / 其余归入特殊道具 */
     public static int category(String path) {
         if (path == null) return CAT_UTILITY;
         if (path.endsWith("_sword") || path.endsWith("_axe") || "mace".equals(path)
@@ -142,13 +163,13 @@ public final class SpecialItemsCatalog {
             return CAT_WEAPON;
         }
         if (path.endsWith("_helmet") || path.endsWith("_chestplate") || path.endsWith("_leggings")
-                || path.endsWith("_boots") || "elytra".equals(path) || "shield".equals(path)) {
+                || path.endsWith("_boots") || "elytra".equals(path)) {
             return CAT_ARMOR;
         }
-        return CAT_UTILITY;
+        return "shield".equals(path) ? CAT_SHIELD : CAT_UTILITY;
     }
 
-    /** 同栏目内按细分类别排序：武器=剑/斧/锤/矛与三叉戟/弓/弩；盔甲=头/胸/腿/脚/鞘翅/盾；道具=镐/铲/锄/钓竿/号角/其余 */
+    /** 同栏目内按细分类别排序：武器=剑/斧/锤/矛与三叉戟/弓/弩；盔甲=头/胸/腿/脚/鞘翅；道具=镐/铲/锄/钓竿/号角/其余 */
     public static int subOrder(String path) {
         if (path == null) return 99;
         // 武器
@@ -164,7 +185,6 @@ public final class SpecialItemsCatalog {
         if (path.endsWith("_leggings")) return 30;
         if (path.endsWith("_boots")) return 40;
         if ("elytra".equals(path)) return 50;
-        if ("shield".equals(path)) return 60;
         // 特殊道具细分
         if (path.endsWith("_pickaxe")) return 10;
         if (path.endsWith("_shovel")) return 20;

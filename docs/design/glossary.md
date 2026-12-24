@@ -23,7 +23,8 @@
 | 首领 / 首领面板 | 带着信物、指挥军队的玩家；他的面板 | 领袖面板（旧设计稿用语） | 现行面板标题 `PanelTitle.LEADER`、`join_notice.json` |
 | 信物 | 军队归属的凭证：NULL 图腾、LAW / 下界王国的盾 | — | `《军队模型》旧稿`（11-15） |
 | 不可用：<原因> | 按钮现在点了不会生效时悬停说明的第一行（灰标签、黄原因，作者 11-26），点击时动作栏同一句 | 「不可用 原因」（空格）、把原因写在说明末尾、用红色 | 作者 11-17，见 `panel_rules.md` 守则 15；单元 `TerminologyGateTest.unavailableReasonGoesFirstGrayLabelYellowReason` 查旧格式 |
-| 熟练度等级 1–5（1 最强） | Bot 打得多好；内部档 3 / 2 / 1 = 等级 1 / 3 / 5（`Proficiencies.tierOf` / `levelOf`） | 「档 1 / 2 / 3」「档 3」「三档」「档位」「第 1 档」「档：3」「档 %s」（门禁判红；`存档 / 读档 / 归档 / 档案 / 文档 / 换档` 与黑手党 kit 等级名 `铜档 / 铁档 / 金档 / 钻档` 放行；变体样例钉在 `TerminologyGateTest.retiredTermRulesCatchVariantsAndSpareOtherWords`）。开发命令 `unit <Bot> tier` 改的是内部值，写「内部档值」并注明 3 最强 = 等级 1 | 作者 12-16 dev 面板复查：三档制已退役，玩家 Cerise 按面板上的旧「档」读反了强弱；ENGINEERING_RULES 第 8 条登记 |
+| 熟练度等级 1–5（1 最强） | Bot 打得多好；内部档 3 / 2 / 1 = 等级 1 / 3 / 5（`Proficiencies.tierOf` / `levelOf`） | 「档 1 / 2 / 3」「档 3」「三档」「档位」「第 1 档」「档：3」「档 %s」（门禁判红；`存档 / 读档 / 归档 / 档案 / 文档 / 换档` 与黑手党 kit 等级名 `铜档 / 铁档 / 金档 / 钻档` 放行；变体样例钉在 `TerminologyGateTest.retiredTermRulesCatchVariantsAndSpareOtherWords`）。开发命令 `unit <Bot> tier` 改的是内部值，写「内部档值」并注明 3 最强 = 等级 1 | 作者 12-16 dev 面板复查：三档制已退役，玩家 Cerise 按面板上的旧「档」读反了强弱；CONSTRAINTS C26登记 |
 | 新兵 / 老兵 / 精锐 / 王牌 / 完全体（难度） | 难度预设，由弱到强 | 「难度 1 … 难度 5」「难度：1」（门禁判红） | 作者 12-16：数字难度和熟练度等级方向相反，改回文字名（commit 7562725cd） |
 | `/pecho config <键>` | 服务器设置（如 `config unitcap`） | `/pecho set …`（不分大小写、不论斜杠和空格，门禁判红） | CMDV2-1213 删了 `set`；12-16 欢迎语里还残留 `set unitcap` |
 | `/pecho dev spar player <Bot> [kit …] [tier …]` | 陪练写法，同 `bot … spawn` 的选项 | `dev spar <kit> <档>`、`dev spar sword 3`（不分大小写，门禁判红） | 陪练改用选项写法后欢迎语没跟上（12-16） |
+| 偏好页的组：交战 / 重锤起手方式 / 空闲时的小动作 | 打法偏好页（`StylePrefPage`）能改的三组偏好表 | 把「撤离」「治疗」「接近」「追击」「空闲」当偏好组名（这几个词在别处另有正当用法，中文词门禁不拦；五个面板键 `pref.escape` 等由 terminology.json 拦） | 12-16 删掉没有代码读的五张偏好表（作者 12-16「好多个人习惯都应该改成效用函数」，`utility_unify_1211.md`「近似平手」节） |

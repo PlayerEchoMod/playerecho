@@ -48,7 +48,7 @@ public final class ActiveTargets {
         var footer = new ArrayList<LeaderChoices.Choice>();
         for (boolean on : new boolean[]{true, false})
             footer.add(new LeaderChoices.Choice(StrikePanel.cell(on ? Items.LIME_DYE : Items.GRAY_DYE, on ? "全选" : "全不选", ChatFormatting.YELLOW)
-                    .left(on ? "列出的 " + types.size() + " 种全部设为攻击" : "列出的种类全部设为忽略").build(), () -> {
+                    .left(on ? "列出的 " + types.size() + " 种全部设为敌对" : "列出的种类全部设为中立").build(), () -> {
                 var result = StrikePanel.dispatchEach(player, "faction", "targets", "all", on ? "on" : "off");
                 LeaderNotify.actionBar(player, result.text());
                 open(player, 0);

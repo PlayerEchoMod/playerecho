@@ -64,8 +64,12 @@ class ContentRegistryTest {
         }
     }
 
+    /** 路径上缺的对象补成空的（阵营文件 12-16 起没有顶层 prefs） */
     private static JsonObject at(JsonObject o, String path) {
-        for (String seg : path.split("\\.")) o = o.getAsJsonObject(seg);
+        for (String seg : path.split("\\.")) {
+            if (!o.has(seg)) o.add(seg, new JsonObject());
+            o = o.getAsJsonObject(seg);
+        }
         return o;
     }
 
@@ -78,7 +82,7 @@ class ContentRegistryTest {
     void shippedContentLoads() throws Exception {
         ContentRegistry reg = real();
         assertTrue(reg.skills.keySet().containsAll(List.of("critTiming", "sprintHit", "plainHit", "axeBreak", "stunSlam", "eat", "totemSwap", "reaction")));
-        assertEquals(java.util.Set.of(ContentRegistry.NULL, "law", "nether", "cinder", "mafia"), reg.factionIds());
+        assertEquals(java.util.Set.of(ContentRegistry.NULL, "law", "nether", "cinder", "mafia", "cave", "soul", "mist", "pirates", "zam"), reg.factionIds());
         for (String rank : List.of("soldier", "general", "commander", "slicee")) assertNotNull(reg.unit("null", rank));
         assertEquals(List.of("null/commander", "null", "defaults"), reg.unit("null", "commander").chain);
         assertEquals(List.of("null", "defaults"), reg.unit("null", null).chain);
@@ -116,7 +120,7 @@ class ContentRegistryTest {
         assertNotNull(ContentRegistry.class.getResource("/fakesoldiers/defaults.json"));
         assertNull(ContentRegistry.class.getResource("/fakesoldiers/styles.json"));
         assertNull(ContentRegistry.class.getResource("/fakesoldiers/factions.json"));
-        assertEquals(java.util.Set.of("null.json", "law.json", "nether.json", "cinder.json", "mafia.json"), new java.util.HashSet<>(ContentRegistry.classpath().list("factions")));
+        assertEquals(java.util.Set.of("null.json", "law.json", "nether.json", "cinder.json", "mafia.json", "cave.json", "soul.json", "mist.json", "pirates.json", "zam.json"), new java.util.HashSet<>(ContentRegistry.classpath().list("factions")));
     }
 
     /**

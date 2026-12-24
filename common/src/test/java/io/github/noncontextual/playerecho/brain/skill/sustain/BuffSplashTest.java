@@ -171,10 +171,13 @@ class BuffSplashTest {
         assertEquals(Kind.FIRE, pick());
     }
 
-    @Test void strengthOnlyWhenEngagedAndNoEffect() {
+    /** HUM1223：入场前喝，贴着脸不喝；身上还有不喝 */
+    @Test void strengthBeforeEngagingAndNoEffect() {
         enemy(12, true);
         assertEquals(Kind.STRENGTH, pick());
-        snap.targets.get(0).dist = 12.5;
+        snap.targets.get(0).dist = 40.5;
+        assertNotEquals(Kind.STRENGTH, pick());
+        snap.targets.get(0).dist = 1.5;
         assertNotEquals(Kind.STRENGTH, pick());
         snap.targets.get(0).dist = 6;
         snap.buff.strengthTicks = 1;
@@ -221,12 +224,9 @@ class BuffSplashTest {
     @Test void premisesWaitWithoutCountingFailure() {
         enemy(6, true);
         snap.self.onGround = false;
-        snap.self.vel = new Vec3(0, -0.5, 0);
-        assertTrue(tick().isEmpty(), "下落中");
-        assertEquals("falling", skill.blockedBy());
-        snap.self.vel = new Vec3(0, -0.1, 0);
         snap.self.fallDistance = 2;
         assertTrue(tick().isEmpty(), "fallDistance > 1.5");
+        assertEquals("falling", skill.blockedBy());
         snap.self.fallDistance = 0;
         snap.self.gliding = true;
         assertTrue(tick().isEmpty());
@@ -307,6 +307,7 @@ class BuffSplashTest {
 
     @Test void noEffectWritesFailMemoryAndDoesNotRepeatSamePotion() {
         enemy(15, true);
+        snap.buff.strengthTicks = 1800;
         snap.buff.speedTicks = 0;
         snap.inv.selected = 7;
         assertTrue(throwsPotion(tick()));
@@ -319,6 +320,7 @@ class BuffSplashTest {
         while (snap.tick < until - 12) if (throwsPotion(tick())) thrown++;
         assertEquals(0, thrown, "同一种药 60 tick 内不原样再扔");
         snap.targets.get(0).dist = 6;
+        snap.buff.strengthTicks = 0;
         snap.buff.speedTicks = 0;
         snap.inv.selected = 6;
         assertTrue(throwsPotion(tick()), "别的种类照常");
@@ -338,7 +340,7 @@ class BuffSplashTest {
         tick();
         assertTrue(skill.healPending(snap.tick - 1), "要丢治疗：Sustain 让开");
         snap.self.onGround = false;
-        snap.self.vel = new Vec3(0, -0.6, 0);
+        snap.self.fallDistance = 2;
         tick();
         assertFalse(skill.healPending(snap.tick - 1), "前提不成立在等：不挡 Eat");
     }
@@ -538,7 +540,7 @@ class BuffSplashTest {
         assertEquals(8, P.healHp());
         assertEquals(40, P.healHurtWindow());
         assertEquals(200, P.fireRenewBelow());
-        assertEquals(12, P.strengthRange());
+        assertEquals(40, P.strength().range());
         assertEquals(24, P.leaderBeyond());
         assertEquals(80, P.minPitch());
         assertEquals(10, P.effectWindow());

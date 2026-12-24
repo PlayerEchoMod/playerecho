@@ -55,6 +55,16 @@ public final class WebPlay implements Skill {
         Listener NONE = new Listener() {};
     }
 
+    private java.util.function.BooleanSupplier occupied = () -> false;
+
+    public void occupied(java.util.function.BooleanSupplier occupied) {
+        this.occupied = occupied;
+    }
+
+    private boolean yieldHands(Snapshot s) {
+        return s.need != Need.FIGHT || s.web.trapped || s.self.usingItem || occupied.getAsBoolean();
+    }
+
     private final PlaceProbe probe;
     private final Supplier<BlockGrid> grid;
     private final TierTable tiers;
@@ -109,7 +119,7 @@ public final class WebPlay implements Skill {
     /** 招式物品：在瞄准、网只在背包主区 → 统一前奏先取上来 */
     @Override
     public String moveItem(SkillContext c) {
-        return placer.moveItem(c.snap);
+        return yieldHands(c.snap) ? null : placer.moveItem(c.snap);
     }
 
     /** 本兵档参数（tier.webPlace 插值；缺省档 1） */
@@ -124,9 +134,31 @@ public final class WebPlay implements Skill {
     }
 
     @Override
+    public void forceEnd(Snapshot s) {
+        pendingAt = Long.MAX_VALUE;
+        drainTarget = null;
+        judged = hitAt;
+        if (placer.busy()) {
+            listener.ended(s.tick, use, placer.placed(), "interrupted", placer.x(), placer.y(), placer.z());
+            placer.reset();
+            use = null;
+        }
+    }
+
+    @Override
+    public void suspend(SkillRun run, SkillContext c) {
+        if (placer.busy() && placer.placed()) end(c.snap, c);
+        forceEnd(c.snap);
+    }
+
+    @Override
     public Status tick(SkillRun run, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         long now = s.tick;
+        if (yieldHands(s)) {
+            suspend(run, c);
+            return Status.RUNNING;
+        }
         Snapshot.EnemyView t = s.target();
         if (s.report.hitEntity && t != null && s.report.hitId == t.id) {
             hitAt = now;
@@ -353,7 +385,7 @@ public final class WebPlay implements Skill {
                     nextAt = s.tick + SPAM_GAP;
                 } else {
                     burstPlaced = 0;
-                    nextAt = s.tick + (long) Math.max(0, h == null ? 140 : h.required("webPlay.cooldown"));
+                    nextAt = WebGap.reuseAt(s, h);
                 }
             }
         } else {

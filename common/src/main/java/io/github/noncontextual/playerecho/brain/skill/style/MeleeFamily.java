@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
 import io.github.noncontextual.playerecho.brain.core.DragonWait;
+import io.github.noncontextual.playerecho.brain.core.FormationKind;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
@@ -35,12 +36,11 @@ abstract class MeleeFamily extends StyleBase {
 
     /**
      * 近身防抖选择锁（docs/design/unified_attack_utility_1209.md §2.3）：
-     * 仅在近身交战（触及内或 6 格内无矿车突发窗）锁定击退/暴击流，敌人拉远后自动释放，避免并层后死锁远程/矿车
+     * 仅在近身交战（触及内或 6 格内）锁定击退/暴击流，敌人拉远后自动释放，避免并层后死锁远程/矿车
      */
     static boolean holdCloseMelee(Snapshot s) {
         var t = s == null ? null : s.target();
         if (t == null) return false;
-        if (s.inv.hasTntCartKit()) return t.inReach && s.self.attackProgress >= 0.75f;
         return t.inReach || t.dist <= 6.0;
     }
 
@@ -52,9 +52,15 @@ abstract class MeleeFamily extends StyleBase {
 
     abstract boolean skirmish();
 
+    @Override public Motion motion() { return skirmish() ? Motion.DEFAULT : Motion.MELEE; }
+
+    @Override public boolean yieldsHold(Snapshot s) {
+        return s.target() != null && (!s.target().inReach || s.self.attackProgress < 0.75f);
+    }
+
     @Override
     public boolean ready(SkillContext c) {
-        return !c.snap.mace.carries && reachable(c.snap) && skirmish(c.snap) == skirmish();
+        return c.snap.standardMelee() && reachable(c.snap) && skirmish(c.snap) == skirmish();
     }
 
     @Override
@@ -63,7 +69,7 @@ abstract class MeleeFamily extends StyleBase {
             footwork.style(footStyle);
             footwork.observeMelee(c,footStyle);
         }
-        return approach.melee(r, c, this, id(), skirmish());
+        return approach.melee(r, c, this, skirmish());
     }
 
     @Override public Status tick(SkillRun r, SkillContext c, IntentSink out) {
@@ -86,6 +92,6 @@ abstract class MeleeFamily extends StyleBase {
 
     /** 阵型 = 游击（命令参数，v3_contracts §1.3；现写死各自为战，作者 Q1） */
     static boolean skirmish(Snapshot s) {
-        return s.command != null && "skirmish".equalsIgnoreCase(s.command.formation());
+        return s.command != null && FormationKind.SKIRMISH.name().equalsIgnoreCase(s.command.formation());
     }
 }

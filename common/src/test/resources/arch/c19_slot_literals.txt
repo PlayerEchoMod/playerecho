@@ -2,7 +2,7 @@
 # 一行「文件 次数」。变多 = 红（面板格按控件查：StrikePanel.slot(view, Control)、GtFixtures.click(ctx, p, Control, 键)；背包按物品查：KitFind）；只准减。
 AllSpecialItemsGameTests.java 2
 ArmyRecordGameTests.java 1
-AuxiliaryRecruitmentGameTests.java 5
+AuxiliaryRecruitmentGameTests.java 1
 CeremonyPanelGameTests.java 6
 CombatRocketGameTests.java 4
 ContinuationVoidGameTests.java 2

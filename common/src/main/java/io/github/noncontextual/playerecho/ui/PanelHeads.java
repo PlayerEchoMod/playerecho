@@ -19,8 +19,16 @@ public final class PanelHeads {
     static ItemStack bot(ServerPlayer viewer, io.github.noncontextual.playerecho.army.BotEntries.Bot bot) {
         if (bot == null) return new ItemStack(net.minecraft.world.item.Items.PLAYER_HEAD);
         String skinRef = bot.previewSkin();
+        String kit = io.github.noncontextual.playerecho.kits.KitPacks.kitId(bot.previewKit());
+        if (bot.nick() != null && BotFields.accountSkin(bot.skin())) {
+            var cards = SkinCards.get();
+            var account = cards.person(bot.nick(), kit);
+            if (account.skin() != null) return head(bot.nick(), account);
+            var profile = io.github.noncontextual.playerecho.world.SkinBundle.get().headProfile(bot.nick(), account.era());
+            if (profile != null) return head(profile);
+        }
         var look = skinRef == null ? null : io.github.noncontextual.playerecho.army.Players.skin(viewer.getUUID(), skinRef);
-        if (look != null) return head(skinRef, look);
+        if (look != null) return head(skinRef, SkinCards.get().forKit(look, kit));
         ItemStack gear = KitIcons.gearIcon(viewer.level().getServer(), viewer.getUUID(), bot.previewKit());
         return gear != null ? gear : new ItemStack(net.minecraft.world.item.Items.PLAYER_HEAD);
     }
@@ -32,10 +40,14 @@ public final class PanelHeads {
     }
 
     private static ItemStack head(String seed, SkinCards.Look look) {
-        var head = new ItemStack(net.minecraft.world.item.Items.PLAYER_HEAD);
         var profile = new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes(seed.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "Preview");
+        return head(SkinCards.get().apply(profile, look));
+    }
+
+    private static ItemStack head(com.mojang.authlib.GameProfile profile) {
+        var head = new ItemStack(net.minecraft.world.item.Items.PLAYER_HEAD);
         head.set(net.minecraft.core.component.DataComponents.PROFILE,
-                net.minecraft.world.item.component.ResolvableProfile.createResolved(SkinCards.get().apply(profile, look)));
+                net.minecraft.world.item.component.ResolvableProfile.createResolved(profile));
         return head;
     }
 

@@ -25,13 +25,13 @@ public final class SquadPersons {
 
     /**
      * 各军队文件领袖编制里有单人队编号的人物 Bot（FactionDefs.persons；NULL 的 slicee / underscore 也在这里，作者 11-20）。
-     * 阵营只在 ContentRegistry 已加载的里面找（同命令树与首领 kit 的枚举）；人物 id 与固定名全服唯一，重复的后一个丢掉
+     * 阵营只在 ContentRegistry 已加载的里面找（同命令树与首领 kit 的枚举）；unstable_kits_1223
      */
     private static List<Person> all() {
         List<Person> out = new java.util.ArrayList<>();
         for (String faction : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds())
             for (FactionDefs.PersonDef d : FactionDefs.persons(faction)) {
-                if (out.stream().anyMatch(p -> p.id().equals(d.id()) || p.name().equalsIgnoreCase(d.name()))) continue;
+                if (out.stream().anyMatch(p -> p.faction().equals(faction) && (p.id().equals(d.id()) || p.name().equalsIgnoreCase(d.name())))) continue;
                 String ref = d.bot();
                 UnitSpec spec = Players.preview(ref).at(io.github.noncontextual.playerecho.unit.Placement.of(ref, null, null, false, false,
                         new io.github.noncontextual.playerecho.unit.Placement.Seat(false, false, d.id(), null), false));
@@ -41,6 +41,11 @@ public final class SquadPersons {
     }
 
     private SquadPersons() {}
+
+    public static Person byId(String faction, String id) {
+        for (Person p : ALL) if (p.faction().equals(faction) && p.id().equals(id)) return p;
+        return null;
+    }
 
     public static Person byId(String id) {
         for (Person p : ALL) if (p.id().equals(id)) return p;

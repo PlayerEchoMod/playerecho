@@ -66,12 +66,12 @@ public final class MaceAirEscape implements Skill {
     }
 
     @Override
-    public double selectionFactor(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
+    public double value(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
         double t = GapTechnique.WIND_EXPOSURE;
         String wind = io.github.noncontextual.playerecho.brain.core.ItemIds.WIND;
-        return io.github.noncontextual.playerecho.brain.skill.style.NeedValue.factor(c.snap.need == Need.HEAL
+        return c.snap.need == Need.HEAL
                 ? io.github.noncontextual.playerecho.brain.skill.style.NeedValue.gapThenEat(c.snap, t, wind)
-                : io.github.noncontextual.playerecho.brain.skill.style.NeedValue.escape(c.snap, t, wind));
+                : io.github.noncontextual.playerecho.brain.skill.style.NeedValue.escape(c.snap, t, wind);
     }
 
     @Override

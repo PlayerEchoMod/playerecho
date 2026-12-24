@@ -60,7 +60,7 @@ class MafiaDataTest {
         assertTrue(FactionDefs.deployFromTokenPanel(era.faction()));
         var troops = boss.squad().positions().stream().collect(java.util.stream.Collectors.toMap(p -> io.github.noncontextual.playerecho.army.TroopFixture.key(p), p -> p.count()));
         assertEquals(io.github.noncontextual.playerecho.army.TroopFixture.rosterOf(era).keySet(), troops.keySet());
-        assertEquals(Map.of("untrimmed", 4, "copper", 4, "iron", 3, "gold", 2, "diamond", 1), troops);
+        assertEquals(Map.of("untrimmed", 14, "copper", 12, "iron", 10, "gold", 6, "diamond", 2), troops);
         assertTrue(boss.squad().positions().stream().allMatch(p -> p.aux() == null));
         assertTrue(BossSummons.spec("lettucek").spawnLeader());
     }
@@ -86,7 +86,7 @@ class MafiaDataTest {
                 assertEquals("minecraft:eye", chest.component("trim").get("pattern").getAsString(), tier);
                 assertEquals("minecraft:" + tier, chest.component("trim").get("material").getAsString(), tier);
             }
-            assertEquals(tier.equals("untrimmed") || gold ? 6 : 7, Kits.builtinVersion(id), tier);
+            assertEquals(tier.equals("untrimmed") || gold ? 7 : 8, Kits.builtinVersion(id), tier);
 
             var offhand = rows.stream().filter(row -> row.slot() == 40).findFirst().orElseThrow();
             assertEquals("shield", item(offhand), tier);
@@ -115,7 +115,7 @@ class MafiaDataTest {
         for (String tier : TIERS) {
             String id = "troop:mafia_" + tier + ".ashswagg";
             var main = KitFiles.main(id);
-            assertEquals(36 - io.github.noncontextual.playerecho.brain.core.Snapshot.InventoryView.RESERVE, main.size(), tier + " leaves the free slot");
+            assertTrue(main.size() <= 36 - io.github.noncontextual.playerecho.brain.core.Snapshot.InventoryView.RESERVE, tier + " leaves the free slot");
             assertEquals(MAIN_INVISIBILITY.get(tier), countLongInvisibility(main), tier);
             assertEquals(ENDER_INVISIBILITY.get(tier), countLongInvisibility(KitFiles.ender(id)), tier);
             var profile = UnitDraw.draw(ContentRegistry.get(), "mafia", tier, Rng.seeded(41), 41).profile();

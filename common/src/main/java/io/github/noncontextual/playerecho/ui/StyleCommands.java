@@ -198,7 +198,7 @@ final class StyleCommands {
         }
         out.add(2, Map.entry("/playerecho style set <打法> habit <习惯> <值>", "改一项习惯：数字、范围 2-5、按权重 a=2,b=1，default 沿用底打法"));
         out.add(3, Map.entry("/playerecho style set <打法> pref <偏好> <倍率>", "改一种做法的偏好倍率：0 不用，1 或 default 不变，2 加倍"));
-        out.add(Map.entry("/playerecho proficiency set <熟练度> base <等级>", "改基础等级：0–5，1 最强；按权重抽写 1=2,3=1"));
+        out.add(Map.entry("/playerecho proficiency set <熟练度> base <等级>", "改基础等级：0–5，数字越小越强，0 超过 T1；按权重抽写 1=2,3=1"));
         out.add(Map.entry("/playerecho proficiency set <熟练度> all <级数>", "全部技能一起调：-4 到 4，正数变弱"));
         out.add(Map.entry("/playerecho proficiency set <熟练度> skill <技能> <级数>", "只调一项技能：-4 到 4，正数变弱"));
         return out;

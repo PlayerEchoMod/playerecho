@@ -131,7 +131,11 @@ public final class SkinBundle {
 
     /** Minecraft names are case-insensitive */
     public Entry byName(String name) {
-        return name == null ? null : byName.get(name.toLowerCase(Locale.ROOT));
+        if (name == null) return null;
+        Entry exact = byName.get(name.toLowerCase(Locale.ROOT));
+        if (exact != null) return exact;
+        String account = io.github.noncontextual.playerecho.brain.data.PresetAccounts.accountName(name);
+        return byName.get(account.toLowerCase(Locale.ROOT));
     }
 
     /** Override for a profile name (case-insensitive), or null */

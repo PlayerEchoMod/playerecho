@@ -27,7 +27,7 @@ import static io.github.noncontextual.playerecho.platform.CommandBuilders.litera
 
 /**
  * 珍珠投送队员登记（design/pearl_crew.md §4）：存档 nullCrew {uuid: {name, since}}，mod 自存名单。首领在面板邀请在线玩家，
- * 对方在聊天栏点 [加入] 才登记；登记即同意被首领用珍珠炮投送，本人 /playerecho crew leave 或首领在面板移除即退出。
+ * 对方在聊天栏点 [加入] 才登记；登记即同意由首领用珍珠投送，本人 /playerecho crew leave 或首领在面板移除即退出。
  * 队员不指挥任何东西；登记时进 sr_army（兵不打他），退出时若在 sr_army 就移出。
  * 作者 11-06 夜：队员只能是管理员。邀请非管理员当场拒；名单里不是管理员的行（例如已撤销 op）在启动、读名单、发射前校验时删掉并存盘。
  */
@@ -161,7 +161,7 @@ public final class NullCrew {
         if (has(target.getUUID())) { LeaderNotify.actionBar(leader, target.getName().getString() + " 已是队员"); return; }
         String token = invite(leader.getUUID(), target.getUUID(), server.getTickCount());
         String cmd = "/" + io.github.noncontextual.playerecho.platform.CommandBuilders.ROOT + " crew ";
-        target.displayClientMessage(Component.literal("[NULL] " + leader.getName().getString() + " 邀请你登记为珍珠投送队员：登记即同意被首领用珍珠炮投送，随时可用 "
+        target.displayClientMessage(Component.literal("[NULL] " + leader.getName().getString() + " 邀请你登记为珍珠投送队员：登记即同意由首领用珍珠投送，随时可用 "
                         + cmd + "leave 退出（60 秒内有效） ").withStyle(ChatFormatting.GOLD)
                 .append(Component.literal("[加入]").withStyle(st -> st.withColor(ChatFormatting.AQUA)
                         .withClickEvent(new ClickEvent.RunCommand(cmd + "accept " + token))

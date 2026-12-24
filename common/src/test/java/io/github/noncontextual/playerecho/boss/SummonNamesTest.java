@@ -17,7 +17,10 @@ class SummonNamesTest {
 
     @Test void completionListsFullIdsOnly() {
         var names = JamatoBoss.summonNames();
-        assertTrue(names.containsAll(List.of("SpokeIsHere", "JamatoP", "ClownPierce", "LettuceK", "Ashswagg", "Saparata")), names.toString());
+        assertTrue(names.containsAll(List.of("agyl", "_Kenadian_", "Wato1876", "Mistrul", "PrinceZam", "Jaden_MAN")), names.toString());
+        assertFalse(names.contains("Wato"));
+        assertEquals(JamatoBoss.resolve("Wato1876").id(), JamatoBoss.resolve("Wato").id());
+        assertTrue(names.containsAll(List.of("SpokeIsHere", "JamatoP", "ClownPierce", "LettuceK", "ashswagg", "saparata")), names.toString());
         for (String other : List.of("Spoke", "Clown", "Law", "Mafia", "Saps")) {
             assertFalse(names.contains(other), other);
             assertNotNull(JamatoBoss.resolve(other), other);

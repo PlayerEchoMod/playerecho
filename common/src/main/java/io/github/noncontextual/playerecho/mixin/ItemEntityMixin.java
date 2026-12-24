@@ -26,6 +26,6 @@ public abstract class ItemEntityMixin {
     /** 兵捡起了自己军队的信物：记下信物在它身上（拾取事件，一次；不扫兵的背包） */
     @Inject(method = "playerTouch", at = @At("RETURN"))
     private void fakesoldiers$tokenPickedUp(Player player, CallbackInfo ci) {
-        if (TokenItems.guarded((ItemEntity) (Object) this)) TokenItems.pickedUp((ItemEntity) (Object) this, player);
+        TokenItems.pickedUp((ItemEntity) (Object) this, player);
     }
 }

@@ -227,9 +227,10 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
             return Status.RUNNING;
         }
         if (mode == Mode.SELECT) {
-            if (combatReady(s, c)) {
+            GlideChoice choice = GlideChoice.choose(s, c.habit);
+            if (choice != GlideChoice.KEEP) {
                 // Only the settled request may be reset by ElytraFlight's ordinary entry draw.
-                air.resumeFlight(c, started, request); mode = Mode.AIR_COMBAT;
+                air.resumeFlight(c, started, request, choice); mode = Mode.AIR_COMBAT;
             } else {
                 Plan fresh = planner.apply(s); ground = fresh.ground(); lastProbe = s.tick;
                 if (!revoked && s.tick <= deadline && s.self.gliding && fresh.route().size() >= 2
@@ -304,8 +305,8 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         var forecastBudget=new FlightEnvelope.Budget();
         boolean needsPower=s.self.pos.y()<orbit.cruiseY()-1||s.self.vel.horizontalLength()<.65&&s.self.pos.y()<orbit.cruiseY()+2;
         double yaw=Math.abs(Angles.wrapWithOffset(s.self.yaw-course.yaw())),pitch=Math.abs(s.self.pitch-course.pitch());
-        boolean newRocket=needsPower&&!s.self.usingItem&&!request.pending()&&s.self.fireworkBoostLeft<=0&&!s.mace.inventoryBusy
-                &&s.inv.cursorEmpty&&s.inv.slotLock<=0&&!s.descend.screenOpen&&MaceKit.tier(c.habit,"firework")>=1&&yaw<=12&&pitch<=8;
+        boolean newRocket=needsPower&&!s.self.usingItem&&!request.pending()&&s.self.fireworkBoostLeft<=0&&s.handsFree()
+                &&MaceKit.tier(c.habit,"firework")>=1&&yaw<=12&&pitch<=8;
         if(cadence>NetFlightSafety.TICKS||AirEscape.pressured(s)||!course.feasible()||s.self.pos.sub(orbit.anchor()).horizontalLength()>orbit.allowedRadius()+2
                 ||s.mace.firework<0||s.mace.rocketStock<1||!forecastBody(s,course,forecastBudget,newRocket)){
             orbit=null;mode=ground==null?Mode.SAFETY_SEARCH:Mode.GROUND_APPROACH;hold(run,s,out,ground);return Status.RUNNING;
@@ -314,10 +315,10 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         motorProof=new MotorProof(run,s.tick,s.self.pos,s.self.vel,s.self.yaw,s.self.pitch,orbitBoost(s,request),forecastBudget,false,0);
         out.submit(Intent.of(run).put(Channel.LOOK,Aim.steady(course.look().add(new Vec3(0,s.self.eye.y()-s.self.pos.y(),0))))
                 .put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false).put(Channel.SPRINT,false)
-                .put(Channel.SNEAK,false).plan(MoveGuard.Plan.flight(LOITER_BODY)));
+                .put(Channel.SNEAK,false).plan(MoveGuard.Plan.flight(LOITER_BODY)).motor(Intent.Motor.ORBIT_COURSE));
         if(s.self.usingItem){out.submit(Intent.of(run).put(Channel.MOUSE_R,Button.RELEASE));return Status.RUNNING;}
         if(newRocket){
-            out.submit(Intent.of(run).put(Channel.HOTBAR,new HotbarSlot(s.mace.firework)).put(Channel.MOUSE_R,Button.CLICK).plan(MoveGuard.Plan.flight(LOITER_ROCKET)));
+            out.submit(Intent.of(run).put(Channel.HOTBAR,new HotbarSlot(s.mace.firework)).put(Channel.MOUSE_R,Button.CLICK).plan(MoveGuard.Plan.flight(LOITER_ROCKET)).motor(Intent.Motor.ORBIT_BOOST));
             request.submit(s.tick,s.mace.rocketStock,s.mace.fireworkFlight,false);
             motorProof=new MotorProof(run,s.tick,s.self.pos,s.self.vel,s.self.yaw,s.self.pitch,motorProof.boost(),forecastBudget,true,request.submission());
         }
@@ -339,10 +340,7 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
     }
 
     public static boolean combatReady(Snapshot s, SkillContext c) {
-        if (s.combatDefendOnly || s.hpLow || !MaceDive.netReady(s, c.habit) || MaceKit.tier(c.habit, "glide") < 2
-                || s.self.pos.y() - s.target().pos.y() < Math.max(4, c.habit.num("mace.minFall", 1.51)) || !ElytraFlight.diveLands(s)) return false;
-        Vec3 look = Ballistics.direction(s.self.yaw, s.self.pitch), delta = s.target().eye.sub(s.self.eye);
-        return delta.length() > 1e-6 && (look.x()*delta.x()+look.y()*delta.y()+look.z()*delta.z()) / delta.length() >= Math.cos(Math.toRadians(60));
+        return GlideChoice.choose(s, c.habit) != GlideChoice.KEEP;
     }
 
     private static void hold(SkillRun r, Snapshot s, IntentSink out, Vec3 ground) { hold(r,s,out,ground,0); }

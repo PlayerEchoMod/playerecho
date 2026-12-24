@@ -294,29 +294,34 @@ public final class BenchStats {
         return String.format(Locale.ROOT, "%.1fs", ticks / 20.0);
     }
 
-    /** 某类道具：「扔珍珠 2 次（12.3s、30.1s）」；没用过返回 null */
+    /** 某类道具：「扔珍珠 ×2 (12.3s, 30.1s)」；没用过返回 null */
     private static String usesZh(Side s, String verb, String prefix) {
         List<Integer> t = s.ticks(prefix);
         if (t.isEmpty()) return null;
-        StringBuilder sb = new StringBuilder(verb).append(' ').append(s.used(prefix)).append(" 次（");
-        for (int i = 0; i < t.size() && i < 6; i++) sb.append(i == 0 ? "" : "、").append(sec(t.get(i)));
+        StringBuilder sb = new StringBuilder(verb).append(" ×").append(s.used(prefix)).append(" (");
+        for (int i = 0; i < t.size() && i < 6; i++) sb.append(i == 0 ? "" : ", ").append(sec(t.get(i)));
         if (t.size() > 6) sb.append("…");
-        return sb.append('）').toString();
+        return sb.append(')').toString();
+    }
+
+    static String sparResult(Round r) {
+        return switch (r.end) {
+            case "death" -> r.winner == null ? "同归于尽" : r.winner.equals(r.a.role) ? "你赢了本回合" : "Bot 赢了本回合";
+            case "timeout" -> "超时平局";
+            case "dimension" -> "换维度中止";
+            default -> "已中止";
+        };
     }
 
     /** 陪练结束时给玩家看的几行；r.a = 玩家、r.b = bot */
     static List<String> sparSummary(Round r, String kitId, String level) {
         Side me = r.a, it = r.b;
         List<String> out = new ArrayList<>();
-        String head = switch (r.end) {
-            case "death" -> r.winner == null ? "同归于尽" : r.winner.equals(me.role) ? "你赢了" : "它赢了";
-            case "timeout" -> "超时，没分出胜负";
-            default -> "中止";
-        };
-        out.add(String.format(Locale.ROOT, "[陪练] %s %s：%s（用时 %s）", McTiers.kitId(kitId) != null ? "MCTiers · " + McTiers.label(kitId) : "kit " + kitId, level, head, sec(r.ticks)));
-        out.add(String.format(Locale.ROOT, "你造成 %.1f 伤害 / 它造成 %.1f；你命中 %d 次、暴击 %d 次、最长连击 %d、盾挡 %d 次",
+        String head = sparResult(r);
+        out.add(String.format(Locale.ROOT, "[陪练] %s｜%s：%s（用时 %s）", McTiers.kitId(kitId) != null ? "MCTiers · " + McTiers.label(kitId) : "kit " + kitId, level, head, sec(r.ticks)));
+        out.add(String.format(Locale.ROOT, "你造成 %.1f 伤害 / Bot 造成 %.1f；你命中 %d 次、暴击 %d 次、最长连击 %d、盾挡 %d 次",
                 me.dealt, it.dealt, me.landed, me.crits, me.comboMax, me.blocks));
-        out.add(String.format(Locale.ROOT, "它：挥 %d 次命中 %d 次（%d%%）、打在盾上 %d 次、暴击 %d 次、最长连击 %d、盾挡 %d 次、开始逃跑 %d 次、回血 %d 次",
+        out.add(String.format(Locale.ROOT, "Bot：挥 %d 次命中 %d 次（%d%%）、打在盾上 %d 次、暴击 %d 次、最长连击 %d、盾挡 %d 次、开始逃跑 %d 次、回血 %d 次",
                 it.swings, it.landed, it.swings <= 0 ? 0 : Math.round(100.0 * it.landed / it.swings), it.onShield, it.crits, it.comboMax, it.blocks,
                 it.escapes, it.heals));
         List<String> parts = new ArrayList<>();
@@ -326,7 +331,7 @@ public final class BenchStats {
             String s = usesZh(it, k[0], k[1]);
             if (s != null) parts.add(s);
         }
-        out.add(parts.isEmpty() ? "它没用道具" : "它" + String.join("、", parts));
+        out.add(parts.isEmpty() ? "Bot 未使用道具" : "Bot 使用道具：" + String.join(" / ", parts));
         return out;
     }
 

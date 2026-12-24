@@ -63,7 +63,7 @@ class PlayerEntriesTest {
         row.add("habits", JsonParser.parseString("{\"tier.base\":1}"));
         assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style("preset:neutral", row));
         row.remove("habits");
-        for (String bad : List.of("{\"engage\":1}", "{\"approach.elytraDive\":-1}", "{\"chase.elytraDive\":\"1\"}")) {
+        for (String bad : List.of("{\"engage\":1}", "{\"maceOpener.elytra\":-1}", "{\"maceOpener.elytra\":\"1\"}")) {
             row.add("prefs", JsonParser.parseString(bad));
             assertThrows(IllegalArgumentException.class, () -> PresetCatalog.style("preset:neutral", row), bad);
         }
@@ -190,6 +190,41 @@ class PlayerEntriesTest {
         broken.addProperty("styles", 3);
         assertEquals(0, EntryStore.add(broken, EntryStore.STYLES, style), "a corrupt key is not overwritten");
         assertEquals(3, broken.get("styles").getAsInt());
+    }
+
+    /** UESC1216 退役的习惯与偏好组：旧存档读入时只丢这几项，打法本身照读、能派生、重存后不再带、能出兵 */
+    @Test
+    void retiredKeysInAnOldSaveAreDroppedNotTheWholeStyle() {
+        JsonObject root = new JsonObject();
+        String preset = "preset:null:soldier";
+        assertEquals(1, EntryStore.add(root, EntryStore.STYLES, new Styles.Style("旧档", null, preset, Map.of("invisibility.renew", new JsonPrimitive(1)), Map.of(), List.of())));
+        JsonObject row = root.getAsJsonObject("styles").getAsJsonArray(EntryStore.ROWS).get(0).getAsJsonObject();
+        JsonObject habits = row.getAsJsonObject("habits");
+        habits.addProperty("pearl.arc", "low");
+        habits.addProperty("pearl.escapeTarget.away", 0.7);
+        habits.addProperty("descend.order", "elytra,pearl,wind,water");
+        JsonObject prefs = new JsonObject();
+        prefs.addProperty("escape.w.pearlThrow:escape", 2);
+        prefs.addProperty("heal.eat:heal", 0.5);
+        prefs.addProperty("approach.arcApproach", 0.3);
+        row.add("prefs", prefs);
+        JsonObject reread = JsonParser.parseString(new Gson().toJson(root)).getAsJsonObject();
+        var old = EntryFixtures.get(reread, EntryStore.STYLES, 1);
+        assertNotNull(old, "the style loads");
+        assertEquals(Map.of("invisibility.renew", new JsonPrimitive(1)), old.habits());
+        assertEquals(Map.of(), old.prefs());
+        assertEquals(2, EntryStore.add(reread, EntryStore.STYLES, new Styles.Style("派生", null, "custom:1", Map.of(), Map.of(), List.of())), "a derived style still links");
+        assertTrue(EntryStore.set(reread, EntryStore.STYLES, 1, old));
+        JsonObject saved = reread.getAsJsonObject("styles").getAsJsonArray(EntryStore.ROWS).get(0).getAsJsonObject();
+        assertFalse(saved.toString().contains("pearl.arc") || saved.toString().contains("escape.w"), saved.toString());
+        var p = Players.player(null, Players.DEFAULT_BOT).select(Players.DEFAULT_BOT, "OldSave", null, null, "custom:2", null, 2);
+        var spec = RosterFixtures.resolve(p, new Players.Entries(reread), n -> false, s -> false);
+        var profile = Players.resolveHabits(spec, new java.util.UUID(1, 2), 3, null).profile();
+        assertEquals(1, profile.need("invisibility.renew"));
+        assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, preset, Map.of("pearl", new JsonPrimitive(1)), Map.of(), List.of()),
+                "only the retired leaves are tolerated, not a bare group");
+        for (String typo : List.of("descend.typo", "pearl.use", "choiceJitter.items.9"))
+            assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, preset, Map.of(typo, new JsonPrimitive(1)), Map.of(), List.of()), typo);
     }
 
     @Test

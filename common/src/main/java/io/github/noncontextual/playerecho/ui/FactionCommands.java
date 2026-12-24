@@ -380,7 +380,7 @@ final class FactionCommands {
                 Map.entry("/playerecho faction squad <军队> <队号> add <值>", "往编队加一行 Bot；leader 加首领"),
                 Map.entry("/playerecho faction squad <军队> <队号> row <行> count <值>", "改一行的人数；另有 " + BotCommands.NOUN + "、reserve（预备）、entrance（入场方式）、leader、remove"),
                 Map.entry("/playerecho faction squad <军队> <队号> entrance <值>", "改编队的入场方式；另有 era（时期）、after（入场后）、remove"),
-                Map.entry("/playerecho faction skill <军队> <技能> <开关>", "开关自建军队的军队技能"),
+                Map.entry("/playerecho faction skill <军队> <技能> <开关>", "开关自建军队的阵营技能"),
                 Map.entry("/playerecho faction leaderkit <军队> <值>", "换自建军队的首领装备，none 清除"),
                 Map.entry("/playerecho faction rename <军队> <名字>", "给自建军队改名"),
                 Map.entry("/playerecho faction delete <军队>", "删除自建军队；还有配置在用时不删"));

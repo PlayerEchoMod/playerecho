@@ -1,6 +1,12 @@
 package io.github.noncontextual.playerecho.brain.perception;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.mt.MtWorld;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
@@ -60,6 +66,63 @@ public final class LosCache {
     /** 原始 long 键（P3a #5）：键不装箱；语义同原 HashMap<Long, Ray> */
     private static final Long2ObjectOpenHashMap<Ray> CACHE = new Long2ObjectOpenHashMap<>();
     private static long tick = Long.MIN_VALUE;
+    private static final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<Prediction> landings =
+            new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+
+    // MC1223 C2
+    private static boolean takeRay() {
+        io.github.noncontextual.playerecho.brain.core.MtGuard.check("LosCache.takeRay");
+        if (used >= budget) {
+            deferred++;
+            return false;
+        }
+        used++;
+        cast++;
+        return true;
+    }
+
+    static boolean seesPearl(LivingEntity observer, net.minecraft.world.entity.Entity pearl, Seen vision) {
+        var at = pearl.position();
+        double fog = Visibility.fogRange(observer);
+        return observer.distanceToSqr(at) < fog * fog && vision.inCone(observer, at)
+                && takeRay() && Visibility.clear(observer, observer.getEyePosition(), at);
+    }
+
+    record Prediction(Ballistics.PearlLanding hit) {}
+
+    static Prediction landing(Entity pearl) {
+        int id = pearl.getId();
+        var cached = landings.get(id);
+        if (cached != null) {
+            hits++;
+            return cached;
+        }
+        var prediction = predict(pearl);
+        if (prediction != null) landings.put(id, prediction);
+        return prediction;
+    }
+
+    // MC1223 C2
+    private static Prediction predict(Entity pearl) {
+        Vec3 at = pearl.position(), v = pearl.getDeltaMovement();
+        for (int age = 0; age < 48; age += 4) {
+            Vec3 from = at;
+            for (int i = 0; i < 4; i++) {
+                v = v.add(0, -Ballistics.PEARL_GRAVITY, 0).scale(Ballistics.PEARL_DRAG);
+                at = at.add(v);
+            }
+            if (!takeRay()) return null;
+            var hit = MtWorld.raycast(pearl.level(), new ClipContext(from, at, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, pearl));
+            if (hit.getType() == HitResult.Type.BLOCK) {
+                Vec3 end = hit.getLocation();
+                double eta = age + 4 * from.distanceTo(end) / Math.max(1e-6, from.distanceTo(at));
+                return new Prediction(new Ballistics.PearlLanding(
+                        new io.github.noncontextual.playerecho.brain.core.Vec3(end.x, end.y, end.z), eta));
+            }
+        }
+        return new Prediction(null);
+    }
+
     private static int used, deferred, cast, hits, bodyCast;
 
     private LosCache() {}
@@ -69,6 +132,7 @@ public final class LosCache {
         Visibility.tick();
         tick = now;
         used = 0;
+        landings.clear();
         if (now % EXPIRE == 0) CACHE.values().removeIf(r -> now - r.tick > EXPIRE);
     }
 
@@ -175,6 +239,7 @@ public final class LosCache {
 
     public static void clear() {
         CACHE.clear();
+        landings.clear();
         resetStats();
     }
 }

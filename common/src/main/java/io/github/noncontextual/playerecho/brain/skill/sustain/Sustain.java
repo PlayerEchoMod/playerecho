@@ -10,6 +10,7 @@ import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
+import io.github.noncontextual.playerecho.brain.skill.web.MealCover;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
@@ -58,6 +59,19 @@ public final class Sustain implements Skill {
 
     private static final String HEAL_KEY = "eat:heal", FEED_KEY = "eat:feed", BUFF_KEY = "eat:buff";
 
+    private MealCover cover;
+
+    private java.util.function.BooleanSupplier webDefence = () -> false;
+
+    public void cover(MealCover cover, java.util.function.BooleanSupplier webDefence) {
+        this.cover = cover;
+        this.webDefence = webDefence;
+    }
+
+    public boolean selfNet(Snapshot s) {
+        return cover != null && active(s.tick) && cover.protects(s);
+    }
+
     private final Eat eat;
     private final Selector cooldowns = new Selector();
     private final Listener listener;
@@ -105,7 +119,7 @@ public final class Sustain implements Skill {
 
     /**
      * 可行性（只看手段，不看要不要上）：在为回血吃，或此刻能为回血开吃（有回血物不在冷却、没在换副手）。有没有空档不再是门：
-     * 贴脸吃的代价（吃的 32 tick 里挨的）在 selectionFactor 里，与拉开再吃 / 喷治疗比（UTIL1211 第 3 步之四）
+     * 贴脸吃的代价（吃的 32 tick 里挨的）在 value 里，与拉开再吃 / 喷治疗比（UTIL1211 第 3 步之四）
      */
     @Override
     public boolean feasible(SkillContext c) {
@@ -116,8 +130,9 @@ public final class Sustain implements Skill {
     }
 
     @Override
-    public double selectionFactor(SkillContext c) {
-        return io.github.noncontextual.playerecho.brain.skill.style.NeedValue.factor(io.github.noncontextual.playerecho.brain.skill.style.NeedValue.eatHere(c.snap));
+    public double value(SkillContext c) {
+        double direct = io.github.noncontextual.playerecho.brain.skill.style.NeedValue.eatHere(c.snap);
+        return run == null && cover != null ? direct + cover.benefit(c) : direct;
     }
 
     @Override
@@ -174,7 +189,9 @@ public final class Sustain implements Skill {
 
     @Override
     public double commitment(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
-        return run == null ? 0 : io.github.noncontextual.playerecho.brain.core.Commitment.eat(c.snap.self, c.habit);
+        if (run == null || run.purpose == Purpose.HEAL
+                && !io.github.noncontextual.playerecho.brain.skill.style.NeedValue.finishHeal(c.snap, false)) return 0;
+        return io.github.noncontextual.playerecho.brain.core.Commitment.eat(c.snap.self, c.habit);
     }
 
     /**
@@ -184,7 +201,13 @@ public final class Sustain implements Skill {
     @Override
     public void suspend(SkillRun mount, io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
         if (run != null) listener.ended(run.purpose, Eat.Outcome.INTERRUPTED, c.snap.self.hp, -1, -1, dist(c.snap));
+        forceEnd(c.snap);
+    }
+
+    @Override
+    public void forceEnd(Snapshot s) {
         run = null;
+        if (cover != null) cover.reset();
         active = false;
     }
 
@@ -207,9 +230,14 @@ public final class Sustain implements Skill {
     private Status step(SkillRun mount, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         bind(c);
+        if (cover != null) cover.observe(s);
         lastTick = s.tick;
         listener.heal(s.situation == Situation.HEAL, s.self.hp, s.self.absorption, s.inv.count(ItemIds.GOLDEN_APPLE) + s.inv.count(ItemIds.ENCHANTED_APPLE));
         active = false;
+        if (webDefence.getAsBoolean() || io.github.noncontextual.playerecho.brain.skill.style.CombatPriority.retreating(s)) {
+            suspend(mount, c);
+            return Status.RUNNING;
+        }
         boolean dropped = false;
         if (run != null && run.step >= Eat.CONFIRM) {
             Status st = eat.tick(run, ctx, out);
@@ -227,13 +255,19 @@ public final class Sustain implements Skill {
             else if (o == Eat.Outcome.BROKEN && run.purpose == Purpose.FEED) cooldowns.failed(key(run.purpose), s.tick, Math.max(fail, 40));
             dropped = o == Eat.Outcome.INTERRUPTED;
             run = null;
+            if (cover != null) cover.reset();
         }
         Purpose want = dropped ? null : decide(c);
         if (run != null && run.purpose != want) run = null;
+        if (want != Purpose.HEAL && cover != null) cover.reset();
         if (want == null) return Status.RUNNING;
         // 这一口要的东西只在背包主区：由 Brain 的统一前奏先取（moveItem）；前奏取物没做成在退避的 tick 不按一口必然按空的（按下前提 noItem = 进食卡死），
         // 11-07 实机 TODO 4zal：Wraith 食物只在背包，NULL 阵营 failCooldown 0，每 tick 开吃、卡死、打一行 [eat] STUCK，单人 16 分钟 6165 行
         if (run == null && Eat.item(c, want) != null) return Status.RUNNING;
+        if (run == null && want == Purpose.HEAL && cover != null && cover.tick(mount, c, out)) {
+            active = true;
+            return Status.RUNNING;
+        }
         if (run == null) {
             ctx = new SkillContext(s, c.prof, c.habit, want, c.rng, mount.regOrder(), c.fails);
             run = eat.start(ctx);
@@ -245,7 +279,7 @@ public final class Sustain implements Skill {
             // 按下步连续被拒：同进食卡死
             listener.ended(run.purpose, eat.outcome(), s.self.hp, -1, -1, dist(s));
             cooldowns.failed(key(run.purpose), s.tick, stuckCooldown(run.purpose, (int) c.habit.required("select.failCooldown"), stuck(run.purpose)));
-            run = null;
+            forceEnd(s);
         }
         return Status.RUNNING;
     }
@@ -275,9 +309,10 @@ public final class Sustain implements Skill {
     /** 招式物品（hotbar_v2 §2）：没在吃、这一 tick 要开吃（decide 同一判断）而那件只在背包主区 → 它的选择器，交给 Brain 的统一前奏先取上来 */
     @Override
     public String moveItem(SkillContext c) {
-        if (run != null) return null;
+        if (run != null || webDefence.getAsBoolean()) return null;
         Purpose p = decide(c);
-        return p == null ? null : Eat.item(c, p);
+        String food = p == null ? null : Eat.item(c, p);
+        return food == null && p == Purpose.HEAL && cover != null ? cover.item(c) : food;
     }
 
     /** 被选为回血的主技能 → HEAL；否则 topUp（补吸收）与 feed（解饿）里成立的，两个都成立时按食物统一效用比（HealingFood.foodUtility，UTIL1211）；否则 null */

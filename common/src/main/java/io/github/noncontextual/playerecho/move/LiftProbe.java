@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.move;
 
-import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.control.route.Reservations;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
@@ -159,7 +158,7 @@ public final class LiftProbe {
         BlockPos best = null;
         double bestScore = Double.POSITIVE_INFINITY;
         // P4 L1：分散项只看得到 4 格内的登记，先筛掉对所有候选格都 ≥ 4 格的（others.contains 仍用全集）
-        Collection<BlockPos> spreadFrom = nearClaims ? near(others, lc) : others;
+        Collection<BlockPos> spreadFrom = near(others, lc);
         for (Cand cand : platform(w, lc, tick, observed)) {
             BlockPos c = cand.cell();
             double dist = Math.hypot(c.getX() + 0.5 - leader.x(), c.getZ() + 0.5 - leader.z());
@@ -187,13 +186,9 @@ public final class LiftProbe {
     }
 
     /**
-     * P4 L1（perf_p4.md §3.12）：-Dplayerecho.perfLiftNear（默认开）。记分只用 min(离别人落点的最近距离, 4)；离候选格 ≥ 4 格的登记不改变它
-     * （全部 ≥ 4 时原式 = min(某值 ≥ 4, 4) = 4，筛掉后 = min(∞, 4) = 4）。候选格都在首领格切比雪夫 RADIUS 内（platform 只收这些），
-     * 所以某一轴离首领格超过 RADIUS + 4 的登记对每个候选格水平距离都 > 4，可以先筛掉。false = 每个候选格遍历全部登记（改前）
+     * 两轴离首领格都 ≤ RADIUS + 4 的登记（perf_p4.md §3.12）：记分只用 min(离别人落点的最近距离, 4)，候选格都在首领格切比雪夫 RADIUS 内，
+     * 筛掉的登记对每个候选格水平距离都 > 4，不改变记分
      */
-    static boolean nearClaims = !"false".equalsIgnoreCase(SwitchRegistry.property("playerecho.perfLiftNear"));
-
-    /** 两轴离首领格都 ≤ RADIUS + 4 的登记 */
     public static List<BlockPos> near(Collection<BlockPos> others, BlockPos lc) {
         List<BlockPos> out = new ArrayList<>();
         for (BlockPos o : others)

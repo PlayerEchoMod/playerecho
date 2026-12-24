@@ -36,6 +36,38 @@ final class SummonLedger {
         }
     }
 
+    private static final Map<String, BossSummons.Instance> BY_LIFE = new java.util.HashMap<>();
+    private static final Map<UUID, BossSummons.Instance> BY_LEADER = new java.util.HashMap<>();
+    private BossSummons.Instance deployment;
+
+    static BossSummons.Instance commander(UUID id) {
+        return BY_LEADER.get(id);
+    }
+
+    static BossSummons.Instance deployment(String life) {
+        return BY_LIFE.get(life);
+    }
+
+    void bind(BossSummons.Instance instance) {
+        deployment = instance;
+        if (instance.spec.spawnLeader()) BY_LEADER.put(instance.id, instance);
+        for (Bot bot : bots.values()) if (bot.life != null) BY_LIFE.put(bot.life, instance);
+    }
+
+    void unbind() {
+        if (deployment == null) return;
+        for (Bot bot : bots.values()) if (bot.life != null) BY_LIFE.remove(bot.life, deployment);
+        BY_LEADER.remove(deployment.id, deployment);
+        deployment = null;
+    }
+
+    private void register(String name, Bot bot) {
+        var previous = bots.put(name.toLowerCase(Locale.ROOT), bot);
+        if (deployment == null) return;
+        if (previous != null && previous.life != null) BY_LIFE.remove(previous.life, deployment);
+        if (bot.life != null) BY_LIFE.put(bot.life, deployment);
+    }
+
     private final String squad;
     private final UUID requester;
     private final int squadNumber;
@@ -90,7 +122,7 @@ final class SummonLedger {
                 String ref = row.bot();
                 var filled = occupied.getOrDefault(row.id(), new java.util.BitSet());
                 int index = io.github.noncontextual.playerecho.army.Reinforcement.credit(row, ref, owner, members,
-                        used, filled, m -> true, (i, name) -> slots.add(new Slot(row, i, name)));
+                        used, filled, m -> !BY_LIFE.containsKey(m.life()), (i, name) -> slots.add(new Slot(row, i, name)));
                 // 外援也占本次召唤名额，另受账号槽余量限制。接管残部不再扣名额。
                 while (index < row.count() && capacity > 0 && (row.aux() == null || personal > 0)) {
                     slots.add(new Slot(row, index, null));
@@ -105,7 +137,7 @@ final class SummonLedger {
 
     void inherit(Slot slot) {
         String name = slot.remnant();
-        bots.put(name, new Bot(slot.row().id(), slot.index(), life.apply(name), true));
+        register(name, new Bot(slot.row().id(), slot.index(), life.apply(name), true));
     }
 
     List<ServerPlayer> staged(MinecraftServer server, Map<String, Integer> wanted) {
@@ -143,7 +175,7 @@ final class SummonLedger {
 
 
     void accepted(String kind, int index, String name) {
-        bots.put(name.toLowerCase(Locale.ROOT), new Bot(kind, index, life.apply(name), false));
+        register(name, new Bot(kind, index, life.apply(name), false));
     }
 
     void missing(String member, String reason) {
@@ -194,7 +226,7 @@ final class SummonLedger {
                 + "，接管 " + remnants + "，缺额 " + missing + (reasons.isEmpty() ? "" : "（" + reasons + "）");
         ModLog.LOG.info("[summon] {}", message);
         var player = requester == null ? null : server.getPlayerList().getPlayer(requester);
-        if (player != null) player.sendSystemMessage(Component.literal("[PlayerEcho] " + message));
+        if (player != null) io.github.noncontextual.playerecho.army.LeaderNotify.actionBar(player, message);
         reported = true;
     }
 }

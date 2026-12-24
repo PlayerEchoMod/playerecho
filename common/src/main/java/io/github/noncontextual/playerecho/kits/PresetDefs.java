@@ -1,31 +1,37 @@
 package io.github.noncontextual.playerecho.kits;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import io.github.noncontextual.playerecho.brain.data.PresetAccounts;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import java.util.List;
 import java.util.ArrayList;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 
 public final class PresetDefs {
     private PresetDefs() {}
 
     private static final JsonObject DATA = load();
 
+    static String originalId(String id) {
+        return PresetAccounts.originalId(id);
+    }
+
+    public static String accountName(String key) {
+        return PresetAccounts.accountName(key);
+    }
+
+    public static String accountKey(String name) {
+        return PresetAccounts.accountKey(name);
+    }
+
     private static JsonObject load() {
-        try (var in = PresetDefs.class.getResourceAsStream("/fakesoldiers/presets.json")) {
-            JsonObject root = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-            JsonObject styles = root.getAsJsonObject("styles"), whole = new JsonObject();
-            styles.keySet().forEach(id -> whole.add(id, inherited(styles, id, 0)));
-            root.add("styles", whole);
-            return root;
-        } catch (Exception e) {
-            throw new IllegalStateException("presets.json", e);
-        }
+        JsonObject root = PresetAccounts.definitions();
+        JsonObject styles = root.getAsJsonObject("styles"), whole = new JsonObject();
+        styles.keySet().forEach(id -> whole.add(id, inherited(styles, id, 0)));
+        root.add("styles", whole);
+        return root;
     }
 
     private static final String BASE = "base";

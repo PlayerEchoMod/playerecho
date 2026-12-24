@@ -79,6 +79,7 @@ public final class PlayerEchoCommands {
     private static List<HelpEntry> help() {
         List<HelpEntry> l = new ArrayList<>(List.of(
                 new HelpEntry("help", "/playerecho help", "本帮助；help <名词> 只看一组（如 help army）"),
+                new HelpEntry("language", "/playerecho language auto", "选择自己看到的界面语言：zh 中文，en 英文，auto 跟随游戏语言（默认）"),
                 new HelpEntry("army", "/playerecho army", "打开首领面板（持信物）。领袖命令都是 <名词> [<阵营>] <动词> …：阵营不写 = 手上那件信物的军队；尾部 @<编队> 或 @all")));
         for (LeaderCommands.Verb v : LeaderCommands.VERBS)
             l.add(new HelpEntry(v.noun(), v.path(ROOT), v.text() + (v.usage().get().isEmpty() ? "" : "：" + v.verb() + " " + v.usage().get())));
@@ -138,7 +139,7 @@ public final class PlayerEchoCommands {
                 new HelpEntry("dev", "/playerecho dev tape <文件名>", "录磁带（off 停）"),
                 new HelpEntry("dev", "/playerecho dev mace list", "独立重锤手（dismiss 解散）"),
                 new HelpEntry("dev", "/playerecho dev lag <毫秒>", "人为让服务器每 tick 卡这么久（测 MSPT 保护；0 关）"),
-                new HelpEntry("dev", "/playerecho dev endtrial <种子>", "末地测量（AC-END-9，可加分钟数，默认 15）：本服末地布置首领 + 16 名 Bot，逐 tick 记录写 <存档>/endtrial_<种子>.csv"),
+                new HelpEntry("dev", "/playerecho dev endtrial <种子>", "末地测量（可加分钟数，默认 15）：本服末地布置首领 + 16 名 Bot，逐 tick 记录写 <存档>/endtrial_<种子>.csv"),
                 // 帮助末尾指向进入世界提示（join_notice_1117）
                 new HelpEntry("welcome", "/playerecho welcome", "再看一遍进入世界提示")));
         for (var e : BotCommands.help()) l.add(new HelpEntry("bot", e.getKey(), e.getValue()));
@@ -176,7 +177,9 @@ public final class PlayerEchoCommands {
                     var p = ctx.getSource().getPlayerOrException();
                     for (Component t : JoinNotice.welcome(p)) p.displayClientMessage(t, false);
                     return 1;
-                }));
+                }))
+                .then(literal("language").then(language("zh", "界面固定显示中文")).then(language("en", "界面固定显示英文"))
+                        .then(language("auto", "界面语言跟随游戏语言：游戏设为中文时显示中文，其他语言显示英文")));
         for (String noun : LeaderCommands.NOUNS) r.then(LeaderCommands.noun(noun, (p, f) -> { if (f == null) StrikePanel.open(p); else StrikePanel.open(p, LeaderArmy.of(f)); }));
         return r.then(configNode())
                 .then(giveNode())
@@ -198,6 +201,18 @@ public final class PlayerEchoCommands {
                         .then(literal("restore").executes(ctx -> say(ctx, "[PlayerEcho] " + UxOps.demoRestore(ctx.getSource().getPlayerOrException())))))
                 .then(literal("reload").executes(ctx -> reload(ctx, afterReload)))
                 .then(development);
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> language(String id, String done) {
+        return literal(id).executes(ctx -> {
+            var p = ctx.getSource().getPlayerOrException();
+            p.removeTag(English.ZH);
+            p.removeTag(English.EN);
+            if (id.equals("zh")) p.addTag(English.ZH);
+            if (id.equals("en")) p.addTag(English.EN);
+            p.containerMenu.sendAllDataToRemote();
+            return say(ctx, done);
+        });
     }
 
     /** config：服务器级的键在这里，阵营设置键由 LeaderCommands 按 SettingKey 挂（CMDV2-1213） */
@@ -257,7 +272,7 @@ public final class PlayerEchoCommands {
                     ctx.getSource().sendSuccess(() -> Component.literal("[PlayerEcho] 已解散 " + n + " 名"), true);
                     return n;
                 }))
-                // 开发服测试用：在命令执行位置生成，不经末地待命
+                // 开发服测试用：在命令执行位置生成，不经待命区
                 .then(literal("spawn").then(argument("rank", StringArgumentType.word())
                         .suggests((c, b) -> {
                             // 兵种键来自各阵营的 roster（NULL 的四个在前）；兵进执行者那支军队，那支军队没有的键会被拒绝
@@ -531,7 +546,7 @@ public final class PlayerEchoCommands {
         out.add("原因：" + targetWhy(s, mace, server.getTickCount()));
         if (mace != null && s != null) out.addAll(followWhy(p, s, mace));
         out.add(InputGuard.why(BotInput.of(p)));
-        out.add("快捷栏（AC-HOTBAR-1）：" + BotInput.of(p).hotbar.summary());
+        out.add("快捷栏：" + BotInput.of(p).hotbar.summary());
         for (String l : out) src.sendSuccess(() -> Component.literal(l), false);
         return 1;
     }

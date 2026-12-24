@@ -1,5 +1,10 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
+import io.github.noncontextual.playerecho.brain.CandidateSets;
+import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
+import io.github.noncontextual.playerecho.brain.skill.mace.EngageSlot;
+import io.github.noncontextual.playerecho.brain.skill.ranged.BowShot;
+import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
@@ -7,6 +12,7 @@ import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Need;
+import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase;
@@ -39,9 +45,9 @@ class ApproachTest {
 
         public boolean unstick(IntentOwner o) { calls.add("unstick"); return stuck; }
         public boolean ring(IntentOwner o) { calls.add("ring"); return ring; }
-        public Step dragonWait(IntentOwner o, String style) { calls.add("dragon"); return dragon; }
-        public Step melee(IntentOwner o, String style, boolean skirmish, boolean wasEngaged) { calls.add("melee" + (skirmish ? ":skirmish" : "") + (wasEngaged ? ":engaged" : "")); return melee; }
-        public Step crossbow(IntentOwner o, String style, boolean wasEngaged) { calls.add("crossbow"); return crossbow; }
+        public Step dragonWait(IntentOwner o, FightStyle.Motion motionKind) { calls.add("dragon"); return dragon; }
+        public Step melee(IntentOwner o, FightStyle.Motion motionKind, boolean skirmish, boolean wasEngaged) { calls.add("melee" + (skirmish ? ":skirmish" : "") + (wasEngaged ? ":engaged" : "")); return melee; }
+        public Step crossbow(IntentOwner o, FightStyle.Motion motionKind, boolean wasEngaged) { calls.add("crossbow"); return crossbow; }
         public void retreatKeys(IntentOwner o) { calls.add("retreat"); }
         public boolean bridging() { return bridging; }
         public boolean working() { return working; }
@@ -232,13 +238,13 @@ class ApproachTest {
         port.melee = FightPort.Step.stand(Phase.SEEK);
         tick(5, "knockStyle");
         assertEquals(0, slot.commitment(c), "standing: no bridge in progress for this style");
-        approach.full(mount, c, "bow", "bowShot");
+        approach.full(mount, c, new BowShot(null));
         assertEquals(0, slot.commitment(c), "the bow's chase owns the atom now");
     }
 
     @Test
     void crossbowFeasibilityIsItemAndCloseLatchNotRank() {
-        CrossbowStyle.CloseLatch latch = new CrossbowStyle.CloseLatch(5, 8);
+        Range.CloseLatch latch = new Range.CloseLatch(5, 8);
         assertFalse(latch.update(12));
         assertTrue(latch.update(5), "entered the close line");
         assertTrue(latch.update(7.9), "still inside the hysteresis band");
@@ -299,6 +305,36 @@ class ApproachTest {
         assertFalse(CrossbowStyle.keepPosition(snap, 1));
     }
 
+    private boolean keepsStyle(StyleBase running, boolean admitted) {
+        var def = ContentRegistry.get().skill("tntCart");
+        var cart = new TntCart(t -> def.tier(String.valueOf(t)), null);
+        var rival = style("critStyle");
+        boolean[] gate = {false};
+        var choices = new CandidateSets(List.of(
+                new CandidateSets.Entry(running, h, () -> running.ready(c), () -> 0,
+                        () -> running.holdsSelection(c), () -> 1, () -> 0),
+                new CandidateSets.Entry(rival, h, () -> true, () -> 0),
+                new CandidateSets.Entry(cart, h, () -> gate[0] && cart.ready(c), () -> 0)));
+        habit.put("style.tntCart", 1000.0);
+        assertSame(running, choices.choose(Need.FIGHT, snap, h, Rng.seeded(1), running));
+        gate[0] = admitted;
+        return choices.choose(Need.FIGHT, snap, h, Rng.seeded(1), running) == running;
+    }
+
+    @Test void onlyAnAdmittedCartChallengesCloseMeleeBeforeTheNextHit() {
+        var melee = style("knockStyle");
+        e.dist = 4.5;
+        snap.inv.slots.put(ItemIds.RAIL, 2);
+        snap.inv.slots.put(ItemIds.TNT_CART, 3);
+        snap.inv.slots.put(ItemIds.FLAME_BOW, 4);
+        snap.inv.arrows = 16;
+        assertTrue(keepsStyle(melee, false));
+        assertFalse(keepsStyle(melee, true));
+        e.inReach = true;
+        snap.self.attackProgress = 1;
+        assertTrue(keepsStyle(melee, true));
+    }
+
     @Test
     void loadedRocketCanYieldWhenTheCartHasItsOwnFlameBow() {
         var bow = style(CrossbowStyle.ID);
@@ -310,9 +346,10 @@ class ApproachTest {
         snap.inv.packSlots.put(ItemIds.FLAME_BOW, 13);
         snap.inv.arrows = 1;
         assertTrue(bow.ready(c));
-        assertFalse(bow.holdsSelection(c));
+        assertTrue(keepsStyle(bow, false));
+        assertFalse(keepsStyle(bow, true));
         snap.inv.arrows = 0;
-        assertTrue(bow.holdsSelection(c));
+        assertTrue(keepsStyle(bow, true));
     }
 
     @Test
@@ -325,9 +362,10 @@ class ApproachTest {
         snap.inv.slots.put(ItemIds.RAIL, 0);
         snap.inv.packSlots.put(ItemIds.TNT_CART, 12);
         assertTrue(bow.ready(c));
-        assertFalse(bow.holdsSelection(c));
+        assertTrue(keepsStyle(bow, false));
+        assertFalse(keepsStyle(bow, true));
         snap.inv.packSlots.clear();
-        assertTrue(bow.holdsSelection(c));
+        assertTrue(keepsStyle(bow, true));
     }
 
     @Test
@@ -349,16 +387,16 @@ class ApproachTest {
     void bowAndMaceApproachNeverOverrideThePickWithACrossbow() {
         snap.inv.slots.put(ItemIds.CROSSBOW, 2);
         snap.host.shooterTicks = 0;
-        approach.full(mount, c, "bow", "bowShot");
+        approach.full(mount, c, new BowShot(null));
         assertEquals(List.of("unstick", "ring", "melee"), port.calls);
         assertEquals("bowShot", snap.fight.style);
         port.calls.clear();
-        approach.full(mount, c, "slot", "engageSlot");
+        approach.full(mount, c, new EngageSlot(List.of(), null, null, null));
         assertEquals(List.of("unstick", "ring", "melee"), port.calls);
         port.calls.clear();
         e.dragon = true;
         e.pos = new Vec3(4, 10, 0);
-        approach.full(mount, c, "slot", "engageSlot");
+        approach.full(mount, c, new EngageSlot(List.of(), null, null, null));
         assertEquals(List.of("unstick", "ring", "dragon"), port.calls);
     }
 

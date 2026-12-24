@@ -4,6 +4,7 @@ import net.minecraft.core.UUIDUtil;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.unit.Placement;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
+import io.github.noncontextual.playerecho.deploy.EntryRides;
 import io.github.noncontextual.playerecho.deploy.GlideCall;
 import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.PearlDeployment;
@@ -545,8 +546,14 @@ public final class NullArmy {
             if (p != null && p.isAlive() && !p.isRemoved()) {
                 LeaderArmy army = LeaderArmy.ofUnit(u);
                 UUID following = army.leaderOnline ? army.leader : u.standalone() || army.heldBy == null ? u.owner : army.heldBy;
+                u.summonMarch = u.standalone() ? null : ArmyBossFacts.current().march().apply(u, following);
+                if (u.summonMarch != null && u.orderHeard != null) {
+                    var order = u.orderHeard.order();
+                    if (!"follow".equals(order.type()) || order.player() != null || order.squad() > 0) u.summonMarch = null;
+                }
+                if (u.summonMarch != null) following = u.summonMarch.commander();
                 LIVING.put(u.id, army.groupKey(u, following));
-                var k = u.standalone() ? null : LeaderArmyFile.ceremonyFor(p.getName().getString());
+                var k = u.summonMarch != null ? u.summonMarch.layout() : u.standalone() ? null : LeaderArmyFile.ceremonyFor(p.getName().getString());
                 if (k != null && k.formation() != io.github.noncontextual.playerecho.brain.core.Ceremony.Formation.KEEP) LIVING_CEREMONY.put(u.id, following);
             }
         }
@@ -631,7 +638,17 @@ public final class NullArmy {
                 p.setPortalCooldown(20);
             }
             u.nav().offPath.sample(p);
-            BotInput.of(p).release(p);
+            BotInput input = BotInput.of(p);
+            input.release(p);
+            u.mountedFire = EntryRides.mountedFire(p);
+            input.firingSeat = u.mountedFire ? p.getVehicle() : null;
+            if (EntryRides.riding(p)) {
+                u.nav().cancelRoadWork();
+                if (!u.mountedFire) {
+                    EntryRides.drive(p);
+                    return UnitHost.Prep.HOLD;
+                }
+            }
             // Escrowed approach permits native navigation, but never equipment/combat decisions.
             var approach = StealthDeployment.approach(p, u);
             // 旁观模式对账（Staging.spectate）：只有干等的待命兵留在旁观；其余一律生存。已经在旁观的每 tick 只多一次判断，
@@ -649,6 +666,8 @@ public final class NullArmy {
                 return UnitHost.Prep.HOLD;
             }
             UUID lead = u.standalone() ? null : LeaderTokens.leaderOf(u);
+            if (u.summonMarch != null && u.orderHeard != null && u.orderHeard.temp() == null)
+                lead = u.summonMarch.commander();
             Player leaderPlayer = lead == null ? null : server.getPlayerList().getPlayer(lead);
             // 军队有归属人时不退回去跟召唤者：信物在别人身上跟那个人，没人带着时原地等（兵认信物不认人，S2.6）
             Player master = leaderPlayer != null ? leaderPlayer : !u.standalone() && !Tokens.unowned(u.faction()) ? null
@@ -658,8 +677,9 @@ public final class NullArmy {
             // 命令不推送，兵每 tick 读自己已听到的编队状态（leader_commands §4.5、§10.3）；独立重锤手不读编队
             // 成对出门（作者 11-15）：前方安全时先走到门前两格的点，走完才读编队命令；别的兵每 tick 只多这一次判空
             var step = u.gateStep == null ? null : LeaderArmy.ofUnit(u).stepOut(u, name, p, server.getTickCount());
-            u.view = u.standalone() ? standaloneView(u, p, server.getTickCount()) : step != null ? step : LeaderArmy.ofUnit(u).view(u, name, p, master, server.getTickCount());
-            var stealthTarget = approach != null ? approach : StealthDeployment.following(p, u);
+            boolean arriving = step != null && u.gateStep.approach();
+            u.view = u.standalone() && !arriving ? standaloneView(u, p, server.getTickCount()) : step != null ? step : LeaderArmy.ofUnit(u).view(u, name, p, master, server.getTickCount());
+            var stealthTarget = approach != null ? approach : arriving ? null : StealthDeployment.following(p, u);
             if (stealthTarget != null) {
                 u.attackTick(p, LeaderArmy.ofUnit(u), -1, null, server.getTickCount());
                 u.command.roaming(false); u.holdSpot.holdCell = false; u.squadLead = null;
@@ -671,7 +691,7 @@ public final class NullArmy {
             // 跟随指定玩家 = 把那名玩家当首领跟（作者 11-14「跟随指定玩家就像跟随首领」；群友 11-13：对方鞘翅飞开 2–4 个区块就不跟了，
             // 跟随首领却能跟几千格）。原来是「围着一个每 tick 更新的固定点站」，没有跟随首领的那套（远了起飞 / 赶路、跨维度过门、搭上高处）。
             // 那名玩家不在线 / 死了时照旧就地驻扎（LeaderArmy.view0）
-            UUID followed = stealthTarget != null || u.standalone() || !FOLLOW_PLAYER_AS_LEADER ? null : LeaderArmy.ofUnit(u).followedPlayer(u);
+            UUID followed = arriving || stealthTarget != null || u.standalone() || !FOLLOW_PLAYER_AS_LEADER ? null : LeaderArmy.ofUnit(u).followedPlayer(u);
             Player followedPlayer = followed == null ? null : server.getPlayerList().getPlayer(followed);
             if (followedPlayer != null && followedPlayer.isAlive()) {
                 master = followedPlayer;
@@ -772,17 +792,18 @@ public final class NullArmy {
             // 命令入口：兵进召唤者的军队（LeaderArmy.forOwner）。他名下有几支时，进 roster 里有这个兵种键（或人物表里有这名人物）的那一支，
             // 按军队表的顺序取第一支；都没有就照旧按 forOwner 那一支拒绝
             LeaderArmy into = LeaderArmy.forOwner(owner);
-            var person = SquadPersons.byId(rank);
+            boolean named = SquadPersons.byId(rank) != null;
             for (LeaderArmy mine : LeaderArmy.all()) {
                 if (owner == null || !owner.equals(mine.leader) && !owner.equals(mine.holder())) continue;
-                if (person != null ? person.faction().equals(mine.preset().faction()) : StagedBots.troopBot(mine.faction, rank) != null) {
+                if (named ? SquadPersons.byId(mine.preset().faction(), rank) != null : StagedBots.troopBot(mine.faction, rank) != null) {
                     into = mine;
                     break;
                 }
             }
-            String r = person != null ? null : StagedBots.troopBot(into.faction, rank);
+            var person = named ? SquadPersons.byId(into.preset().faction(), rank) : null;
+            String r = named ? null : StagedBots.troopBot(into.faction, rank);
             boolean done = r != null ? BotSpawning.spawn(src, w, pos, 0f, r, owner, null, false, -1, into)
-                    : person != null && BotSpawning.spawnNamed(src, w, pos, 0f, Positions.named(person.id()), owner, false, -1, into);
+                    : person != null && BotSpawning.spawnNamed(src, w, pos, 0f, Positions.named(person), owner, false, -1, into);
             if (done) ok++;
             else if (r != null && BotSpawning.commandersFull(src.getServer()) && Positions.letters(owner, Positions.effectiveRow(owner, Position.bot(r, 1)))) {
                 refused = n - i;

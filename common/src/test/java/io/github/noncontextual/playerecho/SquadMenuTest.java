@@ -70,7 +70,7 @@ class SquadMenuTest {
         r.add(7, S.bot, java.util.UUID.randomUUID().toString(), seat(S)); r.add(1, G.bot, java.util.UUID.randomUUID().toString(), seat(G));
         int auxiliary = Squad.auxiliaryPool("Wemmbu");
         a.members.put("wemmbu", auxiliary);
-        assertEquals(List.of(28, 29, 30, 31, 32, 33, 36, 37, auxiliary, 2, 9, 1, 7), SquadPanel.list(a, r));
+        assertEquals(List.of(28, 29, 30, 31, 32, 33, 36, 37, 159, auxiliary, 2, 9, 1, 7), SquadPanel.list(a, r));
     }
 
     @Test

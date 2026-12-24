@@ -87,7 +87,7 @@ public class StealthApproachGameTests {
                 configure(owner, target);
                 LeaderOrderGameTests.say(owner, "playerecho army order area ~ ~ ~ @all");
                 ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配")
-                        && StealthTrace.start(owner).startsWith("已提交"), "submit specified target approach");
+                        && StealthTrace.start(owner).startsWith("已开始"), "submit specified target approach");
                 started[0] = tick; phase[0] = 2; return false;
             }
             if (phase[0] == 2) {
@@ -199,7 +199,7 @@ public class StealthApproachGameTests {
             if (phase[0] == 1) {
                 configure(owner, target); source[0] = bot.position(); original[0] = Kits.snapshotAll(bot);
                 ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配")
-                        && StealthTrace.start(owner).startsWith("已提交"), "submit approach lifecycle case");
+                        && StealthTrace.start(owner).startsWith("已开始"), "submit approach lifecycle case");
                 phase[0] = 2; return false;
             }
             if (phase[0] == 2) {
@@ -273,7 +273,7 @@ public class StealthApproachGameTests {
                 GtFixtures.disableArrivalBuffs(u);
                 configure(owner, target); source[0] = bot.position(); original[0] = Kits.snapshotAll(bot);
                 ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配")
-                        && StealthTrace.start(owner).startsWith("已提交"), "submit never-settled approach");
+                        && StealthTrace.start(owner).startsWith("已开始"), "submit never-settled approach");
                 phase[0] = 2; return false;
             }
             if (phase[0] == 2) {

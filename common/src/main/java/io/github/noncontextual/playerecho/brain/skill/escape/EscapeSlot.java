@@ -120,23 +120,32 @@ public final class EscapeSlot implements Skill, TechniqueHost {
         return true;
     }
 
-    /** 防连击申请的抽签：士兵珍珠与此刻可行、手门开着的风弹珍珠 / 风弹长矛，按候选集同一权重（偏好 × 档 × 标签）抽；全为 0 时归士兵珍珠 */
+    /**
+     * 防连击申请选哪招：士兵珍珠与此刻做得了（道具、冷却、几何；不看当前需要，被连打时需要多半还是打）、手门开着、东西都在快捷栏的风弹珍珠 / 风弹长矛，同需要层避险一条规则（WeightedChoice.nearTie，UESC1216）——
+     * 期望血量差（暴露 tick × 每 tick 挨的 + 耗材 + 致死）扣掉偏好的使用代价后，比最优低超过近似平手带的去掉，剩下的按偏好 × 档 × 标签抽；档 0 / 标签关掉的不进；都不进时归士兵珍珠
+     */
     private GapTechnique comboPick(SkillContext c) {
         Snapshot s = c.snap;
         GapTechnique soldier = null;
         java.util.List<GapTechnique> opts = new ArrayList<>(3);
         for (Skill k : techniques()) {
             if (k instanceof SoldierPearl g) soldier = g;
-            else if ((k == escape || k == escapeLunge) && free.getAsBoolean() && k.servesNeed(s.need) && ((GapTechnique) k).feasible(c, s.need)) opts.add((GapTechnique) k);
+            else if ((k == escape || k == escapeLunge) && free.getAsBoolean() && ((GapTechnique) k).feasible(c) && k.moveItem(c) == null) opts.add((GapTechnique) k);
         }
         if (soldier != null) opts.add(0, soldier);
-        double[] w = new double[opts.size()];
-        double sum = 0;
-        for (int i = 0; i < w.length; i++) sum += w[i] = io.github.noncontextual.playerecho.brain.skill.Skill.weight(opts.get(i), c.habit, s.needTags);
-        if (sum <= 0) return soldier;
-        double r = c.rng.nextDouble() * sum;
-        for (int i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return opts.get(i);
-        return opts.get(w.length - 1);
+        double[] v = new double[opts.size()], w = new double[opts.size()], pref = new double[opts.size()], ref = new double[opts.size()];
+        boolean[] in = new boolean[opts.size()];
+        for (int i = 0; i < w.length; i++) {
+            GapTechnique g = opts.get(i);
+            in[i] = g.tier(c.habit) > 0 && g.tagWeight(s.needTags) > 0;
+            v[i] = g.value(c);
+            w[i] = Skill.weight(g, c.habit, s.needTags);
+            pref[i] = g.preference(c.habit);
+            ref[i] = g.preference(new io.github.noncontextual.playerecho.brain.data.HabitCentre(c.habit));
+        }
+        io.github.noncontextual.playerecho.brain.core.WeightedChoice.prefCost(v, in, pref, ref, io.github.noncontextual.playerecho.brain.core.NeedLayer.Table.get().prefCost());
+        int pick = io.github.noncontextual.playerecho.brain.core.WeightedChoice.nearTie(v, w, in, io.github.noncontextual.playerecho.brain.core.NeedLayer.Table.get().tieBand(), c.rng);
+        return pick < 0 ? soldier : opts.get(pick);
     }
 
     /** 做法列表（建脑时取一次）：士兵珍珠、锤用法两项、直飞、疾跑击退、出一手、用网拉开，缺的不列 */
@@ -380,6 +389,12 @@ public final class EscapeSlot implements Skill, TechniqueHost {
         @Override
         protected boolean means(SkillContext c) {
             return view.test(c) && inner.ready(c) && inner.suitability(c) > 0;
+        }
+
+        /** 风弹珍珠按这次实际会用到的估值（没风弹时只扔珍珠）；风弹长矛照构造时的暴露与耗材 */
+        @Override
+        protected io.github.noncontextual.playerecho.brain.skill.style.Displacement displacement(Snapshot s) {
+            return inner instanceof WindPearlEscape w ? w.displacement(s) : super.displacement(s);
         }
 
         @Override

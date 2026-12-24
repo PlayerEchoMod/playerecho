@@ -108,7 +108,7 @@ class PackArmiesTest {
         add(s, PackArmies.BOSSES, "harbor:captain", "{\"schema\":5,\"name\":\"x\"}");
         var p = PackFixture.problems(s);
         assertEquals(List.of("harbor data/bot/playerecho/factions/raiders.json $ [SCOPE] 军队的 namespace 不能是 bot、dev、sub（运行时军队 id 前缀）：bot:raiders",
-                "harbor data/harbor/playerecho/bosses/captain.json $ [UNKNOWN] bosses/ 已取消（protocols_1217 §1）：领袖与编制写进 factions/ 的 leaders 与 squads/"), p);
+                "harbor data/harbor/playerecho/bosses/captain.json $ [UNKNOWN] bosses/ 已取消：领袖与编制写进 factions/ 的 leaders 与 squads/"), p);
     }
 
     /** 每个坏文件各报一行；整轮不发布，上一版（这里是示例包）原样保留 */

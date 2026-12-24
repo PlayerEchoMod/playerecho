@@ -126,10 +126,11 @@ public final class SpecialItemText {
     }
 
     static String[] autoHornLines(FactionDefs.HornDef def, int ready, boolean stealth, String target) {
-        String detail = def.airdrop() ? "高空空降（" + def.dropHeight() + " 格 + 缓降，鞘翅除外）" : "分散落点，到位后自己穿甲";
-        if (stealth && ready > 0) return new String[]{"右键 隐身投送（" + ready + " 名）", "目标：" + target, detail};
-        if (ready > 0) return new String[]{"隐身待命：" + ready + " 名", "出兵设置 重新分配后可再次投送"};
-        return new String[]{"右键 隐身投送：未分配", "出兵设置 可分配待命编队"};
+        String detail = def.ride() instanceof FactionDefs.GhastRide ghast ? "骑快乐恶魂入场，每只坐 " + ghast.riders() + " 人" : def.ride() != null ? "吊着蛛丝从上方垂下" : def.airdrop() ? "高空空降（" + def.dropHeight() + " 格 + 缓降，鞘翅除外）" : "分散落点，到位后自己穿甲";
+        String mode = def.ride() != null ? "号角" : "隐身";
+        if (stealth && ready > 0) return new String[]{"右键 " + mode + "投送（" + ready + " 名）", "目标：" + target, detail};
+        if (ready > 0) return new String[]{mode + "待命：" + ready + " 名", "出兵设置 重新分配后可再次投送"};
+        return new String[]{"右键 " + mode + "投送：未分配", "出兵设置 可分配待命编队"};
     }
 
     public static String[] hornLines(int ready, boolean stealth, boolean active, String target) {

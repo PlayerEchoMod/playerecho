@@ -97,7 +97,7 @@ class SustainTest {
         assertEquals("end INTERRUPTED", events.get(events.size() - 1));
     }
 
-    /** N3 §2.1 / M5-A：可行性 = 此刻能为回血开吃（回血物），不看残血、情境与空档（UTIL1211：贴脸吃的代价在 selectionFactor）；可行但没被选中不吃 */
+    /** N3 §2.1 / M5-A：可行性 = 此刻能为回血开吃（回血物），不看残血、情境与空档（UTIL1211：贴脸吃的代价在 value）；可行但没被选中不吃 */
     @Test
     void feasibleMeansCanEatForHealNow() {
         f.enemy(3.0);

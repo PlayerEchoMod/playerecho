@@ -8,7 +8,7 @@
 
 **PlayerEcho** (`playerecho`) is a Minecraft **1.21.11 Fabric** mod that adds human-like bot players powered by a self-hosted `BotPlayer` (no Carpet dependency). Bots fight and move strictly through vanilla client inputs—keys, mouse clicks, hotbar swaps, and look angles—whether you are practicing 1v1 PvP or commanding multi-squad armies.
 
-**Current release**: `0.9.9+mc1.21.11-fabric` · [GitHub Releases](https://github.com/PlayerEchoMod/playerecho/releases) · [Commands](docs/COMMANDS.md) · [Kit Protocol](https://github.com/PlayerEchoMod/protocol) · [Architecture](ARCHITECTURE.md) · [Docs Index](docs/README.md)
+**Current release**: `0.9.10+mc1.21.11-fabric` · [GitHub Releases](https://github.com/PlayerEchoMod/playerecho/releases) · [Commands](docs/COMMANDS.md) · [Kit Protocol](https://github.com/PlayerEchoMod/protocol) · [Architecture](ARCHITECTURE.md) · [Docs Index](docs/README.md)
 
 If you enjoy PlayerEcho, a star on this repository helps other players find it.
 
@@ -45,11 +45,11 @@ Or launch a structured 1v1 PvP spar (auto-equips matching kits, resets health/hu
 **Common spawn / spar parameters** *(any order, Tab-completed)*:
 - `player <preset>` — inherit kit, style, proficiency, and skin from a preset bot (e.g. `preset:person:Wemmbu`, `preset:null:commander`).
 - `kit <kit>` — override equipment (`mctiers sword|mace|nethop|pot|axe|uhc|smp`, `person:Wemmbu`, `eras <family> <era>`, or `custom <n>`).
-- `tier <1–5>` — skill level (`1` strongest, `5` weakest).
+- `tier <0–5>` — skill level (`1` strongest, `5` weakest; `0` has no mistakes or reaction time, in testing).
 - `style <id>` / `proficiency <id>` — override combat style or proficiency (`preset:<id>` or `custom:<n>`).
-- `skin <skin>` — `vanilla`, `null`, `wraith`, built-in character name, or Mojang username *(async lookup in `0.9.10+`, falls back to vanilla offline)*.
+- `skin <skin>` — `vanilla`, `null`, `wraith`, built-in character name, or Mojang username (looked up in the background, vanilla skin when not found).
 - `at <x> <y> <z>` / `tag <tag>` / `team <team>` — spawn position, vanilla entity tag, and vanilla scoreboard team (teammates never fight each other).
-- `ffa` *(in `0.9.10+`)* — free-for-all flag: automatically treats all non-teammate players and bots as hostile on spawn.
+- `ffa` — free-for-all flag: automatically treats all non-teammate players and bots as hostile on spawn.
 
 **Option 2 — Lead an army with the commander panel**
 
@@ -63,8 +63,8 @@ See [`docs/COMMANDS.md`](docs/COMMANDS.md) for the complete command reference.
 ### Core Features
 
 - **Human-like Combat Brain**: One shared brain across all units, differentiated by kits, proficiency levels (`1` strongest to `5` weakest), and per-bot habits. Covers melee (crit timing, sprint reset, shield break, hit-select, strafing), aerial mace & firework spear combat (wind charge lifts, pearl-wind, elytra dives & re-climbs, density/breach swaps, chestplate swaps), shield/blast defense, healing, and pearl/wind escapes.
-- **Squads & Army Control**: Up to 27 squads with independent engagement stance (`active` / `passive` / `ceasefire` + primary targets), movement orders (`area` / `follow` / `patrol`; area and follow take a radius), and ceremony postures; cross-dimension portal following; template squads and reinforcement pools.
-- **Siege & Special Weapons**: NULL Strike gate sieges, Wither Orbital Cannons, TNT Minecart barrages, Pearl Crew transport, Orbital/Wolf Cannon rods, and faction-era kits (NULL, JamatoP, LAW, Cindercrest, Mafia, Wraith, and custom kits).
+- **Squads & Army Control**: Up to 27 squads with independent engagement stance (`active` / `passive` / `ceasefire` + primary targets), movement orders (`area` / `follow` / `patrol`, each with an optional radius), and ceremony postures; cross-dimension portal following; template squads and reinforcement pools.
+- **Siege & Special Weapons**: NULL Strike gate sieges, Wither Orbital Cannons, TNT Minecart barrages, Pearl Crew transport, Orbital/Wolf Cannon rods, ten built-in factions (NULL, Nether Kingdom, LAW, Cindercrest, Mafia, Kingdom of the Caves, Soul Keepers, Mist, Pirates, Zam Empire), and custom factions and kits.
 - **Terrain & Movement**: Pathfinding with bridging, pillaring, digging, ledge protection, safe descent (water/pearl/wind/elytra), and End island combat.
 - **Custom Kits via Datapacks**: Define custom kits and randomized kit rules with data packs—see [PlayerEchoMod/protocol](https://github.com/PlayerEchoMod/protocol) (MIT) for the Kit v1 specification, JSON schemas, examples, and validator.
 - **Upgrading Older Worlds**: If you load a pre-`0.9.9` save (`fakesoldiers.json` or legacy `playerecho.json`), open the developer panel (`/pecho dev`) and click **Migrate Legacy Configs** to safely upgrade world settings, cannon/TNT presets, and player kits (automatic `.bak` / `.legacy.bak` backups are kept).

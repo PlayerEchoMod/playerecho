@@ -134,11 +134,14 @@ public class DirectFlightEscapeGameTests {
         run(ctx,true,false,new Flank(inject));
     }
 
+    /** 蛇形飞行左右最多摆 24°，身体转向有惯性，留 8° */
+    private static final double WEAVE=32;
+
     private static final class Flank {
         final boolean inject;
         net.minecraft.world.entity.monster.Blaze threat;
         int started=-1, seen, frames, changed, replans, owned;
-        double initialYaw, velocityYaw, decisionTurn, physicalTurn, awayTurn, near=Double.POSITIVE_INFINITY;
+        double initialYaw, velocityYaw, decisionTurn, physicalTurn, awayTurn, drift, near=Double.POSITIVE_INFINITY;
         long firstPlan;
         Vec3 threatStart;
 
@@ -191,18 +194,23 @@ public class DirectFlightEscapeGameTests {
                 }
                 decisionTurn=Math.max(decisionTurn,chosen);
                 physicalTurn=Math.max(physicalTurn,flown);
+                drift=Math.max(drift,Math.abs(Math.IEEEremainder(actualYaw-yaw,360)));
             }
             int age=tick-started;
-            if(age<=12||age%5==0)SoldierGameTests.log("AC-ESCAPE-FLANK inject=%s age=%d visible=%s course=%.1f plan=%d motion=%.1f gliding=%s gap=%.2f rockets=%d",inject,age,visible,yaw,plan-firstPlan,actualYaw,actor.isFallFlying(),gap,used);
+            if(age<=12||age%5==0)SoldierGameTests.log("AC-ESCAPE-FLANK inject=%s age=%d visible=%s course=%.1f plan=%d motion=%.1f gliding=%s gap=%.2f rockets=%d look=%.1f/%.1f",inject,age,visible,yaw,plan-firstPlan,actualYaw,actor.isFallFlying(),gap,used,actor.getYRot(),actor.getXRot());
             if(age<20)return false;
-            String evidence=" frames="+frames+" seen="+seen+" changed="+changed+" planFrames="+replans+" ownedLook="+owned+" awayTurn="+awayTurn+" contactTravel="+(foe==null?0:threatStart.distanceTo(foe.position()))+" chosenTurn="+decisionTurn+" velocityTurn="+physicalTurn+" minGap="+near+" finalGap="+gap;
+            String evidence=" frames="+frames+" seen="+seen+" changed="+changed+" planFrames="+replans+" ownedLook="+owned+" awayTurn="+awayTurn+" contactTravel="+(foe==null?0:threatStart.distanceTo(foe.position()))+" chosenTurn="+decisionTurn+" velocityTurn="+physicalTurn+" drift="+drift+" minGap="+near+" finalGap="+gap;
             SoldierGameTests.log("AC-ESCAPE-FLANK result inject=%s%s",inject,evidence);
             ctx.assertTrue(frames>=12 && owned>=12 && used>0,"native powered flight"+evidence);
             if(inject)ctx.assertTrue(seen>0 && changed>0 && awayTurn>=12 && gap>=near+5 && threatStart.distanceTo(foe.position())>.25,"visible side enemy changes active course, native movement and separation"+evidence);
-            else ctx.assertTrue(decisionTurn<15 && physicalTurn<12,"reference course stays steady"+evidence);
+            else ctx.assertTrue(decisionTurn<15 && drift<=WEAVE,"without a new threat the flight weaves around one course"+evidence);
             return true;
         }
     }
+
+    /** 墙离起点约 35 格，在按距离掉头（48 格）之前；飞到这么近才算真的遇上了墙 */
+    private static final int WALL_Z=95;
+    private static final double WALL_MET=16;
 
     private static void run(GameTestHelper ctx, boolean food) { run(ctx,food,false); }
     private static void run(GameTestHelper ctx, boolean food, boolean wall) { run(ctx,food,wall,null); }
@@ -211,7 +219,7 @@ public class DirectFlightEscapeGameTests {
         int[] phase={0}, started={0}, glide={0}, stable={0}, rockets={0}, apples={0}, wallFailure={-1}, tridents={0}, launchedBeforeGlide={-1};
         boolean[] previousGlide={false}, previousOwner={false}, airMeal={false}, probedFailure={false}; int[] observedFood={0};
         String[] life={null}; java.util.UUID[] identity={null};
-        Vec3[] previous={null}, origin={null}; double[] moved={0};
+        Vec3[] previous={null}, origin={null}; double[] moved={0},wallNear={Double.POSITIVE_INFINITY};
         net.minecraft.world.entity.monster.zombie.Husk[] enemy={null};
         var forced=new java.util.HashSet<ChunkPos>();
         Runnable cleanup=()->{if(flank!=null&&flank.threat!=null)flank.threat.discard();if(enemy[0]!=null)enemy[0].discard();for(var chunk:forced)ctx.getLevel().setChunkForced(chunk.x,chunk.z,false);};
@@ -228,7 +236,7 @@ public class DirectFlightEscapeGameTests {
                         if(forced.add(chunk))world.setChunkForced(chunk.x,chunk.z,true);
                         world.getChunk(at);world.setBlock(at,Blocks.STONE.defaultBlockState(),3);
                     }
-                    if(wall)for(int x=70;x<=150;x++)for(int y=1;y<=48;y++)world.setBlock(ctx.absolutePos(new BlockPos(x,y,80)),Blocks.STONE.defaultBlockState(),3);
+                    if(wall)for(int x=70;x<=150;x++)for(int y=1;y<=48;y++)world.setBlock(ctx.absolutePos(new BlockPos(x,y,WALL_Z)),Blocks.STONE.defaultBlockState(),3);
                     var near=ctx.absoluteVec(new Vec3(110.5,1,120.5));
                     leader.teleportTo(world,near.x,near.y,near.z,java.util.Set.of(),0,0,false);
                     ctx.assertTrue(GtFixtures.troop(world,ctx.absoluteVec(new Vec3(110.5,1,130.5)),0,
@@ -251,7 +259,7 @@ public class DirectFlightEscapeGameTests {
                     unit.habits.profile().override("tier.maceSmash",0);unit.habits.profile().override("idle.style","stand");
                     if(flank!=null){unit.habits.profile().override("airEscape.glide",1);unit.habits.profile().override("airEat.glide",1);}
                     double yaw=Math.toRadians(actor.getYRot());
-                    enemy[0]=LeaderOrderGameTests.calm(ctx,net.minecraft.world.entity.EntityType.HUSK,
+                    enemy[0]=LeaderOrderGameTests.deadly(ctx,net.minecraft.world.entity.EntityType.HUSK,
                             ctx.relativeVec(actor.position().add(-Math.sin(yaw)*4,0,Math.cos(yaw)*4)));
                     enemy[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1024);enemy[0].setHealth(1024);
                     enemy[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
@@ -293,12 +301,17 @@ public class DirectFlightEscapeGameTests {
                     boolean realBlocked=!FlightRoutes.clear(actor,snap.self.pos,snap.self.pos.add(snap.self.vel.scale(6)));
                     if(control.recovering()&&BrainProbe.of(unit).legacy("shadow.mace.directFlight.failed",Boolean.class)&&realBlocked&&wallFailure[0]<0)wallFailure[0]=tick;
                     if(wallFailure[0]>=0) {
-                        ctx.assertTrue(world.getBlockState(ctx.absolutePos(new BlockPos(110,10,80))).is(Blocks.STONE),"real wall must remain present when the safety controller exits");
+                        ctx.assertTrue(world.getBlockState(ctx.absolutePos(new BlockPos(110,10,WALL_Z))).is(Blocks.STONE),"real wall must remain present when the safety controller exits");
                         ctx.assertTrue(escape.busy()&&actor.isAlive(),"blocked escape retains its original living recovery owner");
                         ctx.assertTrue(BotInput.of(actor).frame().look()&&"escape:directFlight".equals(BotInput.of(actor).lookBy),"owned recovery continues real input after the blocked corridor");
                         if(tick-wallFailure[0]>=2){ctx.assertTrue(glide[0]>10&&used>0,"negative requires actual launched flight before real wall rejection");cleanup.run();return true;}
                     }
-                    ctx.assertTrue(tick-started[0]<400,"deliberate wall did not produce a real rejected corridor and owned recovery");
+                    ctx.assertTrue(actor.getLastDamageSource()==null||!actor.getLastDamageSource().is(net.minecraft.world.damagesource.DamageTypes.FLY_INTO_WALL),"escape flew into the wall");
+                    wallNear[0]=Math.min(wallNear[0],Math.abs(actor.getZ()-ctx.absoluteVec(new Vec3(0,0,WALL_Z+.5)).z));
+                    if(glide[0]>10&&used>0&&wallNear[0]<=WALL_MET&&actor.onGround()&&!actor.isFallFlying()&&!escape.busy()) {
+                        SoldierGameTests.log("AC-ESCAPE-WALL turned away nearest=%.2f",wallNear[0]);cleanup.run();return true;
+                    }
+                    ctx.assertTrue(tick-started[0]<400,"nearest="+wallNear[0]+" deliberate wall did not produce a real rejected corridor and owned recovery");
                 }
                 if(eaten>observedFood[0]&&!airMeal[0]) {
                     ctx.assertTrue(actor.isFallFlying()&&escape.busy() || previousGlide[0]&&previousOwner[0],

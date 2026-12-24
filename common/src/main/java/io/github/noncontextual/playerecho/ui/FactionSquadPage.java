@@ -139,7 +139,7 @@ final class FactionSquadPage extends PanelEditor<Edit> {
         }
         switch (slot) {
             case ERA -> {
-                if (c.right()) set(new FactionTemplate.Squad(null, s.positions(), s.entrance(), s.entrances(), s.after()));
+                if (c.right()) set(s.withPreset(null));
                 else {
                     PanelOptions.open(viewer, PanelLore.tr("position.era"), this::eras, List.of(), false, () -> reopen(page));
                     return true;

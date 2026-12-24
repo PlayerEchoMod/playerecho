@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.army;
 
+import io.github.noncontextual.playerecho.kits.PresetDefs;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import io.github.noncontextual.playerecho.brain.assign.Repertoire;
@@ -150,7 +151,7 @@ public final class PresetCatalog {
             if (!kits.contains(id)) throw new IllegalArgumentException("presets.json bots." + id + ".kit: no kit " + id);
             out.addProperty("kit", PRESET + id);
         }
-        if (!out.has("nick") && !out.has("naming")) out.addProperty("nick", family.substring(family.indexOf(':') + 1));
+        if (!out.has("nick") && !out.has("naming")) out.addProperty("nick", PresetDefs.accountName(family.substring(family.indexOf(':') + 1)));
         if (!out.has("skin")) out.addProperty("skin", PRESET + SoloBots.ACCOUNT);
         for (var field : List.of(Map.entry("style", styles), Map.entry("proficiency", proficiencies))) {
             if (out.has(field.getKey())) continue;
@@ -188,7 +189,7 @@ public final class PresetCatalog {
         if (t == EntryStore.SKINS) {
             out.add(new Entry(PRESET + SoloBots.VANILLA, SoloBots.VANILLA, null));
             SkinCards.get().skins().forEach(s -> out.add(new Entry(PRESET + s.id(), s.id(), null)));
-            SkinBundle.get().entries().forEach(e -> out.add(new Entry(PRESET + e.name(), e.name(), null)));
+            SkinBundle.get().entries().forEach(e -> out.add(new Entry(PRESET + e.name(), PresetDefs.accountName(e.name()), null)));
         }
         return out;
     }

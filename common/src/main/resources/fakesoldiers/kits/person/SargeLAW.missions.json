@@ -1,7 +1,7 @@
 {
  "format": 1,
- "name": "SargeLAW（Missions）",
- "era": "Missions",
+ "name": "SargeLAW（任务）",
+ "era": "任务",
  "items": {
   "0": {"id":"minecraft:writable_book","count":1,"components":{"minecraft:custom_name":"A-1"}},
   "1": {"id":"minecraft:writable_book","count":1,"components":{"minecraft:custom_name":"A-2"}},

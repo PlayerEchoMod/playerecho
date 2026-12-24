@@ -31,6 +31,21 @@ class DefinitionTest {
                 new JsonPrimitive("preset:vanilla"), style, SOLDIER_PROF);
     }
 
+    @Test void damagedSparPreferenceDoesNotBlockPlayerPresets() throws Exception {
+        var store = new PlayerStore(dir);
+        assertTrue(store.edit(A, d -> add(d, BOTS, bot("known", SOLDIER)) == 1));
+        Path file = dir.resolve(A.toString()).resolve("presets.json");
+        var root = store.require(A);
+        root.addProperty(PlayerStore.LAST_SPAR, false);
+        Files.writeString(file, root.toString());
+        var fresh = new PlayerStore(dir);
+        assertEquals("known", EntryFixtures.get(fresh.require(A), BOTS, 1).name());
+        assertNull(BotSelection.Spar.read(fresh.read(A)));
+        assertEquals(root, json(Files.readString(file)));
+        root.add(PlayerStore.LAST_SPAR, json("{'bot':'custom:1','kit':[],'tier':0,'wins':2.5}"));
+        assertEquals(new BotSelection.Spar("custom:1", null, 0, 1), BotSelection.Spar.read(root));
+    }
+
     @Test void worldSlotsBlockOnlyTheReferencedTypeAndOwner() {
         var world = io.github.noncontextual.playerecho.world.WorldState.root();
         var root = new JsonObject();

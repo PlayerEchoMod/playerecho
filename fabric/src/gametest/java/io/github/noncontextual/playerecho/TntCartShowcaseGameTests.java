@@ -81,7 +81,7 @@ public class TntCartShowcaseGameTests {
         String[] bots = {"preset:person:smokebomb_.base", "preset:person:FlameFrags.law_war", "preset:person:SargeLAW.bot"};
         for (int i = 0; i < names.length; i++) {
             carts.add(names[i]);
-            solo(ctx, bots[i], names[i], i == 1 ? "person:FlameFrags.cart" : null, new Vec3(12.5, 4, 36.5 + i * 8), -90);
+            solo(ctx, bots[i], names[i], i == 1 ? "person:SargeLAW.law" : null, new Vec3(12.5, 4, 36.5 + i * 8), -90);
         }
         for (int i = 0; i < 6; i++) {
             String n = "rushSword" + i;

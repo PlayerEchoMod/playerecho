@@ -158,7 +158,7 @@ class ReflexTest {
     private void want(String item) {
         snap.host.boss = ItemIds.TOTEM.equals(item);
         boolean rockets = FIREWORK.equals(item);
-        snap.primary = rockets ? io.github.noncontextual.playerecho.brain.skill.style.CrossbowStyle.ID : null;
+        snap.usesRocketCrossbow = rockets;
         snap.targets.clear();
         if (rockets) snap.targets.add(new Snapshot.EnemyView());
         if (rockets) snap.inv.slots.put(ItemIds.STAR_ROCKET, 6);
@@ -668,13 +668,13 @@ class ReflexTest {
         EquipmentNormalizer n = armed();
         snap.inv.slots.put(ItemIds.CROSSBOW, 1);
         snap.inv.selected = 4;
-        snap.primary = "crossbowStyle";
+        snap.usesRocketCrossbow = true;
         target(12, "sword");
         assertEquals(ItemIds.CROSSBOW, only(armedTick(n)).get(Channel.HOTBAR));
         snap.targets.clear();
         assertEquals("#sword", only(armedTick(n)).get(Channel.HOTBAR), "no target: melee weapon");
         target(12, "sword");
-        snap.primary = "knockStyle";
+        snap.usesRocketCrossbow = false;
         assertEquals("#sword", only(armedTick(n)).get(Channel.HOTBAR), "melee selected despite a hotbar crossbow: sword");
     }
 

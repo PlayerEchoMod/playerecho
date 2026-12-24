@@ -165,10 +165,10 @@ public final class GateNetwork {
 
     /**
      * §12.1 #3：有门技能的兵（GateAccess.plans）够得着的入口门（全服任意军队的网络门），最近 ENTRIES 扇；预估出口 = 同维度里离 goal 最近（含高差惩罚、先剔过高浮空门）的另一扇。
-     * 只在选路节拍上调（TravelIntent.decide），不按 tick
+     * 只在选路节拍上调（TravelIntent.decide），不按 tick。有传送冷却时一扇也传不了：站在门格里冷却每 tick 续满，得先走出门框
      */
     public static List<io.github.noncontextual.playerecho.brain.control.route.GateOffer> offers(ServerPlayer p, io.github.noncontextual.playerecho.brain.core.Vec3 goal) {
-        if (goal == null || !GateAccess.plans(entrant.apply(p))) return List.of();
+        if (goal == null || p.isOnPortalCooldown() || !GateAccess.plans(entrant.apply(p))) return List.of();
         int now = p.level().getServer().getTickCount();
         GOALS.put(p.getUUID(), new Aim(new Vec3(goal.x(), goal.y(), goal.z()), now));
         Open open = open(p.level(), now);
@@ -238,6 +238,12 @@ public final class GateNetwork {
         Vec3 at = x.job.exitPos(x.gate);
         var cp = new net.minecraft.world.level.ChunkPos(net.minecraft.util.Mth.floor(at.x) >> 4, net.minecraft.util.Mth.floor(at.z) >> 4);
         return !x.job.world.getChunkSource().chunkMap.getPlayers(cp, false).isEmpty();
+    }
+
+    /** 这一格是接入门网的门（进去由 decide 定出口）；关了网络功能或正在关的门按原版走 */
+    public static boolean routes(ServerLevel world, BlockPos pos) {
+        Ref in = at(world, pos);
+        return in != null && in.job.network;
     }
 
     private static Ref at(ServerLevel world, BlockPos pos) {

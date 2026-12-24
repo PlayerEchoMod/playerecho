@@ -181,6 +181,50 @@ public class ChasePathGameTests {
         });
     }
 
+    /** 兵站在一格宽、6 格高的圆石桥上，敌人在桥下：跳下去只掉几点血，10 秒内要下来打，不许在桥上来回走。敌人先站在前方地面让兵锁定，再走到桥下，之后每 60 tick 在桥的正下方和旁边 2 格之间换位置 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_chase_bridge_below", structure = "fakesoldiers-gametest:arena_open", maxTicks = 600)
+    public void ac_chase_bridge_below(GameTestHelper ctx) {
+        reset(ctx, 12201);
+        MinecraftServer server = ctx.getLevel().getServer();
+        killFoe(server);
+        arena(ctx, 16);
+        for (int z = 34; z <= 46; z++) ctx.setBlock(new BlockPos(40, 6, z), Blocks.COBBLESTONE);
+        spawnFoe(ctx, new Vec3(40.5, 1, 52.5), 180f);
+        boolean[] spawned = {false};
+        ServerPlayer[] bot = {null};
+        long[] t0 = {-1};
+        Watch w = new Watch();
+        ctx.failIfEver(() -> {
+            ServerPlayer e = server.getPlayerList().getPlayerByName(FOE);
+            if (e == null) return;
+            // 锁定前站在桥头外面，锁定后每 tick 0.25 格走到桥下
+            double z = t0[0] < 0 ? 52.5 : Math.max(40.5, 52.5 - 0.25 * (ctx.getTick() - t0[0]));
+            Vec3 a = ctx.absoluteVec(new Vec3(z > 40.5 || ctx.getTick() / 60 % 2 == 0 ? 40.5 : 38.5, 1, z));
+            if (e.position().distanceToSqr(a) > 1e-4) e.snapTo(a);
+            if (!spawned[0]) {
+                tough(e);
+                spawn(ctx, new Vec3(40.5, TOP, 37.5), 0f, TroopFixture.SOLDIER, null);
+                spawned[0] = true;
+                return;
+            }
+            if (bot[0] == null && (bot[0] = unit(ctx)) == null) return;
+            ServerPlayer p = bot[0];
+            if (t0[0] < 0) {
+                if (NullArmy.unitOf(p).targeting.current() != e.getId()) return;
+                t0[0] = ctx.getTick();
+            }
+            long t = ctx.getTick() - t0[0];
+            w.tick(ctx, p, t);
+            Vec3 rel = ctx.relativeVec(p.position());
+            boolean down = p.onGround() && rel.y < 2;
+            if (!down && t < 250) return;
+            log("AC-CHASE-BRIDGE-BELOW down %s at t %d hp %.1f at %s%s\n%s", down, t, p.getHealth(), rel, w.log, io.github.noncontextual.playerecho.input.LedgeGuard.recent(p).replace(" || ", "\n  "));
+            killFoe(server);
+            ctx.assertTrue(down, "the soldier stays on the bridge over its enemy");
+            finish(ctx);
+        });
+    }
+
     /**
      * 珍珠追敌照报（作者 11-19「珍珠追敌技能不足」，不必过）：默认 kit 的士兵（有珍珠、方块、镐）追一名钉住 / 逃跑的敌人，-Dplayerecho.gtPearlCase 选情形：
      * gap = 同高、中间一道 8 格宽 20 格深的沟；cliff = 敌人在 12 格高的台上；below = 敌人在 20 格下的低地（兵脚下是悬崖）；flee = 平地上敌人疾跑逃开。

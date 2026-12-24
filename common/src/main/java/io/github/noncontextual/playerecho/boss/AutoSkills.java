@@ -51,6 +51,7 @@ public final class AutoSkills {
     public static final class Driver {
         final LeaderArmy army;
         final boolean boss;
+        WitherCannonPattern.Template cannon;
         /** faction_templates §统一自动化：重炮错开 */
         java.util.function.BooleanSupplier heavyBusy;
         /** 上一次放重炮（凋零炮）的 tick */
@@ -337,7 +338,8 @@ public final class AutoSkills {
             double dist = c.leader().distanceTo(t);
             // 贴脸 12 格内不呼叫轨道炮，防自炸
             if (dist < 12.0) return false;
-            WitherCannonPattern.Template picked = pickTacticalTemplate(dist, t.getY() - c.leader().getY(), t.isFallFlying());
+            WitherCannonPattern.Template picked = c.d().cannon;
+            if (picked == null) picked = pickTacticalTemplate(dist, t.getY() - c.leader().getY(), t.isFallFlying());
             WitherCannon.launchTemplate(c.leader().level(), c.leader(), t.blockPosition(), picked, t.getUUID(), faction, sharedCd);
             c.d().unreachableSince = -1;
             c.d().lastHeavy = c.now();
@@ -345,7 +347,8 @@ public final class AutoSkills {
         }
         if (c.d().unreachableSince < 0 || c.now() - c.d().unreachableSince < r.required("unreachable")) return false;
         String tplId = r.o() != null && r.o().get("template") instanceof com.google.gson.JsonPrimitive p ? p.getAsString() : null;
-        WitherCannonPattern.Template tpl = WitherCannonPattern.builtinTemplate(tplId);
+        WitherCannonPattern.Template tpl = c.d().cannon;
+        if (tpl == null) tpl = WitherCannonPattern.builtinTemplate(tplId);
         if (tpl != null) {
             WitherCannon.launchTemplate(c.leader().level(), c.leader(), t.blockPosition(), tpl, t.getUUID(), faction, sharedCd);
         } else {
@@ -355,8 +358,9 @@ public final class AutoSkills {
             int count = Math.max(1, (int) r.required("count"));
             int height = (int) r.num("heightOffset", 0);
             int diameter = (int) r.num("diameter", pat.defaultDiameter);
-            WitherCannon.launch(c.leader().level(), c.leader(), t.blockPosition(), new WitherCannonPattern.Wave(pat, count, height, diameter, 0));
-            WitherCannon.markFactionCooldown(faction, c.now() + sharedCd);
+            var wave = new WitherCannonPattern.Wave(pat, count, height, diameter, 0);
+            WitherCannon.launchTemplate(c.leader().level(), c.leader(), t.blockPosition(),
+                    new WitherCannonPattern.Template(id, id, null, java.util.List.of(wave)), t.getUUID(), faction, sharedCd);
         }
         c.d().unreachableSince = -1;
         c.d().lastHeavy = c.now();

@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Relations;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
-import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InputObserver;
@@ -193,7 +192,7 @@ public final class SelfPlayTrace {
             ev("S", srv(player), player.getId(), under, item(player.getMainHandItem().getItem()), hit == null ? "-" : hit.getType().name(), "-", "-", "-", "-");
             in.swing(player);
         }
-        public void headBeforeActions(ServerPlayer player, boolean jump, boolean bySkill, JumpReset.Outcome outcome) { in.headBeforeActions(player, jump, bySkill, outcome); }
+        public void headBeforeActions(ServerPlayer player, boolean jump, boolean bySkill, InputObserver.JumpOutcome outcome) { in.headBeforeActions(player, jump, bySkill, outcome); }
         public void headAfterActions(ServerPlayer player, String mainItem) { in.headAfterActions(player, mainItem); }
         public void afterMove(ServerPlayer player) { in.afterMove(player); }
         public void physicsHead(ServerPlayer player, BotInput input) { in.physicsHead(player, input); }

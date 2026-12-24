@@ -40,7 +40,9 @@
     "73": "person:OrionCat",
     "74": "person:Morr0w",
     "75": "aux:SpokeIsHere",
-    "76": "person:ShoeBilly_"
+    "76": "person:ShoeBilly_",
+    "159": "person:NITENLY",
+    "160": "person:Lomedy"
   },
   "_poolsDoc": "未编队池的存档编号（Squad）：pools.<阵营> 第 i 项 = 编号 28 + i 的池，收这个 XXX（兵种 Bot 键去掉 .Y）的兵。只许追加、不重排；表外的兵种 Bot 按军队编制里出现的顺序接在后面（至多 8 个）",
   "pools": {
@@ -65,12 +67,17 @@
       "troop:cinder_soldier",
       "troop:cinder_captain"
     ],
+    "cave": ["troop:cave_soldier"],
+    "soul": ["troop:soul_keeper"],
     "mafia": [
       "troop:mafia_copper",
       "troop:mafia_iron",
       "troop:mafia_gold",
       "troop:mafia_diamond",
       "troop:mafia_untrimmed"
-    ]
+    ],
+    "mist": ["troop:mist_soldier"],
+    "pirates": ["troop:pirates_soldier"],
+    "zam": ["troop:zam_soldier"]
   }
 }

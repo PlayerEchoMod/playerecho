@@ -55,7 +55,7 @@ class ChoiceDrawTest {
                 if (k.startsWith("prefsUnit.")) logs.computeIfAbsent(k, x -> new ArrayList<>()).add(Math.log(e.getValue()));
             }
             ResolvedProfile p = after.profile(), b = before.profile();
-            for (String item : new String[]{"airEscape.glide", "airEscape.pearl", "windLunge.via.wind", "windLunge.via.jump", "pearl.escapeTarget.away", "pearl.escapeTarget.cover", "pearl.escapeTarget.ally"})
+            for (String item : new String[]{"airEscape.glide", "airEscape.pearl", "windLunge.via.wind", "windLunge.via.jump"})
                 logs.computeIfAbsent("item." + item, x -> new ArrayList<>()).add(Math.log(p.num(item, -1) / b.num(item, -1)));
         }
         assertTrue(logs.keySet().stream().anyMatch(k -> k.startsWith("prefsUnit.engage.")), "engage candidates must be drawn");

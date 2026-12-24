@@ -83,13 +83,27 @@ public final class KitFamilies {
 
     public static String find(Map<String, List<String>> catalog, String text) {
         String key = family(text.contains(":") ? text : KitIds.PERSON + text);
-        return catalog.keySet().stream().filter(id -> id.equalsIgnoreCase(key)).findFirst().orElse(null);
+        for (String id : catalog.keySet()) if (id.equalsIgnoreCase(key)) return id;
+        for (String id : catalog.keySet()) if (familyName(id).equalsIgnoreCase(key)) return id;
+        return null;
+    }
+
+    /** 对外显示账号，查询仍接受原家族键。 */
+    private static String familyName(String id) {
+        return personFamily(id) ? KitIds.PERSON + PresetDefs.accountName(id.substring(KitIds.PERSON.length())) : id;
+    }
+
+    public static List<String> familyNames(Map<String, List<String>> catalog) {
+        return catalog.keySet().stream().map(KitFamilies::familyName).toList();
     }
 
     public static String findEra(String family, List<String> ids, String text) {
         String key = "default".equalsIgnoreCase(text) ? defaultKit(family)
                 : text.contains(":") ? text : family + "." + text;
-        return ids.stream().filter(id -> id.equalsIgnoreCase(key)).findFirst().orElse(null);
+        String display = familyName(family);
+        if (key.regionMatches(true, 0, display + ".", 0, display.length() + 1)) key = family + key.substring(display.length());
+        for (String id : ids) if (id.equalsIgnoreCase(key)) return id;
+        return null;
     }
 
     public static String current(String family, List<String> ids, FactionDefs.Leader preset) {

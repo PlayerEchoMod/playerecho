@@ -365,6 +365,73 @@ public final class SummonV2GameTests {
                 .filter(java.util.Objects::nonNull).toList();
     }
 
+    @GameTest(environment = "fakesoldiers-gametest:ac_custom_faction_ally", structure = "fakesoldiers-gametest:arena", maxTicks = 300)
+    public void aCustomArmyCanJoinTheSummonersNull(GameTestHelper ctx) {
+        MinecraftServer server = ctx.getLevel().getServer();
+        String name = "gt_summon_ally";
+        CritFixGameTests.floor(ctx);
+        CritFixGameTests.spawn(ctx, name, new Vec3(12.5, 1, 12.5), 0);
+        String[] ids = new String[2];
+        ctx.failIfEver(() -> {
+            ServerPlayer player = server.getPlayerList().getPlayerByName(name);
+            if (player == null || player.tickCount < 2) return;
+            try {
+                if (!Tokens.carries(player, "null")) {
+                    CommandGameTests.op(player, true);
+                    player.setInvulnerable(true);
+                    ctx.assertTrue(GtFixtures.claim(player, "null", "spoke", "person:SpokeIsHere.null_leader") == null, "lead NULL");
+                    return;
+                }
+                if (!LeaderArmy.nul().ledBy(player.getUUID()) || player.tickCount < 30) return;
+                if (ids[0] == null) {
+                    ctx.assertTrue(io.github.noncontextual.playerecho.army.GtBot.select(null, TroopFixture.SOLDIER.bot, null, null, null, null, 3)
+                            .member(ctx.getLevel(), ctx.absoluteVec(new Vec3(4.5, 1, 4.5)), 0, Position.bot(TroopFixture.SOLDIER.bot, 1), false), "one NULL soldier");
+                    UUID id = UUID.randomUUID();
+                    var template = new FactionTemplate(id.toString(), "同盟测试", FactionDefs.customArmy(id), List.of(),
+                            List.of(FactionTemplateLoader.emptySquad().update(Position.bot("preset:person:Agyl.base", 1))), new com.google.gson.JsonObject(), null);
+                    ctx.assertTrue(CustomFactions.save(player.getUUID(), null, template), "save the one-Bot army");
+                    var saved = CustomFactions.list(player.getUUID()).getFirst();
+                    var receipt = SummonRequests.summonCustom(player, saved.id());
+                    ctx.assertTrue(receipt == null, "summon: " + receipt);
+                    ids[0] = saved.army();
+                    ids[1] = saved.id();
+                    return;
+                }
+                var guests = deployedBots(server, LeaderArmy.byId(ids[0]));
+                var own = deployedBots(server, LeaderArmy.nul());
+                if (guests.isEmpty() || own.isEmpty() || player.tickCount < 80) return;
+                ServerPlayer agyl = guests.getFirst(), soldier = own.getFirst();
+                var seen = new java.util.LinkedHashMap<String, String>();
+                var groups = BossSummons.Alliance.values();
+                for (var pair : List.of(new BossSummons.Alliance[]{groups[0], groups[0]}, new BossSummons.Alliance[]{groups[1], groups[0]},
+                        new BossSummons.Alliance[]{groups[2], groups[2]}, new BossSummons.Alliance[]{groups[2], groups[3]})) {
+                    BossSummons.setAlliance(ids[1], pair[0]);
+                    BossSummons.setAlliance("spokeishere", pair[1]);
+                    seen.put(pair[0] + "/" + pair[1], (MaceKit.isEnemy(agyl, player) ? "1" : "0") + (MaceKit.isEnemy(agyl, soldier) ? "1" : "0")
+                            + (MaceKit.isEnemy(soldier, agyl) ? "1" : "0") + (Relations.of(LeaderArmy.byId(ids[0]), player).hostile() ? "1" : "0")
+                            + (Relations.of(player, agyl).hostile() ? "1" : "0"));
+                }
+                ctx.assertTrue(seen.toString().equals("{FFA/FFA=11111, PLAYER/FFA=00000, RED/RED=00000, RED/BLUE=11111}"),
+                        "hostile flags agyl>player agyl>soldier soldier>agyl army>player player>agyl: " + seen);
+                clearAlly(server, player, ids);
+                CritFixGameTests.kill(ctx, name);
+                ctx.succeed();
+            } catch (RuntimeException failure) {
+                clearAlly(server, player, ids);
+                CritFixGameTests.kill(ctx, name);
+                throw failure;
+            }
+        });
+    }
+
+    private static void clearAlly(MinecraftServer server, ServerPlayer player, String[] ids) {
+        if (ids[1] != null) BossSummons.setAlliance(ids[1], BossSummons.Alliance.FFA);
+        BossSummons.setAlliance("spokeishere", BossSummons.Alliance.FFA);
+        removeArmy(server, ids[0]);
+        Dismissal.disband(server, LeaderArmy.nul());
+        cleanup(server, player);
+    }
+
     private static FactionTemplate fixture(UUID id, String label, int n, String ref) {
         var squad = FactionTemplateLoader.emptySquad().update(Position.bot(MAFIA, n))
                 .update(Position.leader("lead", ref, null, null));

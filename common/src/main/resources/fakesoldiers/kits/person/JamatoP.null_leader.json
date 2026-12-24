@@ -1,7 +1,7 @@
 {
  "format": 1,
  "name": "JamatoP",
- "era": "Null 首领时期",
+ "era": "NULL 首领时期",
  "items": {
   "0": {"id":"minecraft:netherite_sword","count":1,"components":{"minecraft:enchantments":{"minecraft:sharpness":5}}},
   "1": {"id":"minecraft:ender_pearl","count":16},

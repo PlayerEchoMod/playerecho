@@ -25,10 +25,8 @@ import io.github.noncontextual.playerecho.unit.PortalFollow;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.move.BridgeQueue;
 import io.github.noncontextual.playerecho.move.ClimbSlots;
-import io.github.noncontextual.playerecho.move.ColumnClimb;
 import io.github.noncontextual.playerecho.move.LeaderDeck;
 import io.github.noncontextual.playerecho.move.LeaderStands;
-import io.github.noncontextual.playerecho.move.ClimbQueue;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.move.Walk;
 import io.github.noncontextual.playerecho.move.QueueGate;
@@ -225,7 +223,7 @@ public class NavGameTests {
         boolean[] spawned = {false};
         long[] t0 = {-1};
         long[] crowdN = {0}, crowd08 = {0};
-        log(tag + " road x=%d..%d z=%d H=%d stair=%s rise=%d n=%d wide=%s", x0, x0 + LEN, cz, H, stair, RISE, n, LeaderDeck.WIDE);
+        log(tag + " road x=%d..%d z=%d H=%d stair=%s rise=%d n=%d", x0, x0 + LEN, cz, H, stair, RISE, n);
         ctx.failIfEver(() -> {
             ServerPlayer m = server.getPlayerList().getPlayerByName(leader);
             if (m == null) return;
@@ -3983,8 +3981,7 @@ public class NavGameTests {
     }
 
     /**
-     * AC-CLIMB-SLOTS-2：同一夹具只出 6 名（= climbSlots）：全程没有一名兵进入等待（名额当场都给），其余照 AC-CLIMB-SLOTS-1 记数；
-     * -PnavClimbSlots=false 跑同一项给「改前」的数（同一种子，确定性）
+     * AC-CLIMB-SLOTS-2：同一夹具只出 6 名，其余照 AC-CLIMB-SLOTS-1 记数
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_climb_slots_six", structure = "fakesoldiers-gametest:arena_open", maxTicks = 1500)
     public void ac_climb_slots_six_unchanged(GameTestHelper ctx) {
@@ -4014,10 +4011,8 @@ public class NavGameTests {
         GtFixtures.master(ctx, lead, top, 0f);
         boolean[] spawned = {false};
         long[] t0 = {-1};
-        int[] maxEdit = {0}, maxHeld = {0};
+        int[] maxEdit = {0};
         java.util.Map<java.util.UUID, Integer> blocks0 = new java.util.HashMap<>();
-        java.util.Set<java.util.UUID> everHeld = new java.util.HashSet<>();
-        java.util.Map<java.util.UUID, Integer> insideFor = new java.util.HashMap<>();
         String[] failed = {null};
         ctx.failIfEver(() -> {
             if (failed[0] != null) throw error(ctx, "%s", failed[0]);
@@ -4052,47 +4047,19 @@ public class NavGameTests {
             long t = ctx.getTick() - t0[0];
             int now = server.getTickCount();
             Vec3 c = ctx.absoluteVec(new Vec3(40.5, 1, 40.5));
-            for (ServerPlayer q : us) {
-                if (CLIMB_SLOTS_CHECK && NullArmy.unitOf(q).nav().climb.held()) everHeld.add(q.getUUID());
-                // 「等名额」不含 N5 让出后的冷却（nav_backoff §8：没人等时连着两次往上搭没到终点也让出、转等，冷却期内不再起整条搜索；
-                // 柱脚挤的时候两次撞节点上限的持有者照规则让，red_ledger §7 AI 助手代定：≤ climbSlots 的一组只要求名额当场都给）
-                if (CLIMB_SLOTS_CHECK && n <= io.github.noncontextual.playerecho.brain.data.NullTuning.get().climbSlots && !(stripOne && q == us.getFirst()) && NullArmy.unitOf(q).nav().climb.withoutSlot()
-                        && NullArmy.unitOf(q).nav().climb.yields == 0)
-                    throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-2: " + q.getName().getString() + " waits for a slot in a group of " + n + " at t=" + t);
-            }
             if (t % 10 == 0) {
-                int edit = 0, held = 0;
+                int edit = 0;
                 for (ServerPlayer q : us) {
                     var nav = NullArmy.unitOf(q).nav();
                     // 带垫高 / 阶梯步、目的地高出 climbSlotMinRise 以上的路（要名额的那种）
                     if (nav.pathId() instanceof io.github.noncontextual.playerecho.brain.control.nav.Path fp && fp.last().y() - q.getY() > 3
                             && fp.steps().stream().anyMatch(st -> st.kind() == Moves.Kind.PILLAR || st.kind() == Moves.Kind.STAIR)) edit++;
-                    if (CLIMB_SLOTS_CHECK && nav.climb.held()) held++;
-                    if (!CLIMB_SLOTS_CHECK || everHeld.contains(q.getUUID())) continue;
-                    double h = Math.hypot(q.getX() - c.x, q.getZ() - c.z);
-                    // 判据同 AC-CLIMB-LANE-1（nav_batch3.md §4 Q1，晚于本测试）：等的兵被人堆挤进 5 格内允许，连着超过 20 tick 才算站在柱子跟前；
-                    // 原来是 t ≥ 100 的每个采样点都要 ≥ 5，Q1 的「挤进来 → 重选等候点 → 走出去」在采样那一刻碰上就红（red_ledger 第二轮）
-                    int in = q.onGround() && q.getY() < c.y + 2 && h < 5 ? insideFor.getOrDefault(q.getUUID(), 0) + 10 : 0;
-                    insideFor.put(q.getUUID(), in);
-                    if (t >= 100 && in > 20)
-                        throw fail(ctx, failed, lead, String.format(Locale.ROOT, "AC-CLIMB-SLOTS-1: %s without a slot stands %.1f from the column for %d+ ticks at t=%d (%s)", q.getName().getString(), h, in, t,
-                                NullArmy.unitOf(q).nav().climbDebug()));
-                    if (io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q) < blocks0.getOrDefault(q.getUUID(), 0))
-                        throw fail(ctx, failed, lead, String.format(Locale.ROOT, "AC-CLIMB-SLOTS-1: %s placed a block without ever holding a slot (t=%d)", q.getName().getString(), t));
                 }
                 maxEdit[0] = Math.max(maxEdit[0], edit);
-                maxHeld[0] = Math.max(maxHeld[0], held);
-                // 名额上限按人数给（作者 11-13）：max(climbSlots, ⌈climbSlotShare × 这一夹具的兵数⌉)
-                var tune = io.github.noncontextual.playerecho.brain.data.NullTuning.get();
-                int slotCap = Math.max(tune.climbSlots, (int) Math.ceil(tune.climbSlotShare * us.size()));
-                if (CLIMB_SLOTS_CHECK && (held > slotCap || edit > slotCap))
-                    throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-1: " + held + " slots held, " + edit + " climb paths at t=" + t);
-                // 爬回去（ColumnClimb，N4 关着时的默认）：柱脚不靠名额排队，靠每兵认领的列两两不挨着——同时在垫的两根列不共边也不共角
-                if (!CLIMB_SLOTS_CHECK) {
-                    String touch = ColumnClimbProbe.touching(ctx, us, 3, 12.4);
-                    if (touch != null) throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-1 (columns): " + touch + " at t=" + t);
-                }
-                if (t % 100 == 0) log("AC-CLIMB-SLOTS-1 t=%d editPaths=%d held=%d maxEdit=%d maxHeld=%d everHeld=%d", t, edit, held, maxEdit[0], maxHeld[0], everHeld.size());
+                // 爬回去（ColumnClimb）：柱脚不靠名额排队，靠每兵认领的列两两不挨着——同时在垫的两根列不共边也不共角
+                String touch = ColumnClimbProbe.touching(ctx, us, 3, 12.4);
+                if (touch != null) throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-1 (columns): " + touch + " at t=" + t);
+                if (t % 100 == 0) log("AC-CLIMB-SLOTS-1 t=%d editPaths=%d maxEdit=%d", t, edit, maxEdit[0]);
             }
             if (t < 1200) return;
             int near = 0, onTop = 0, used = 0;
@@ -4102,15 +4069,13 @@ public class NavGameTests {
                 if (r.y >= 10 && Math.abs(r.x - 40.5) <= 4.5 && Math.abs(r.z - 40.5) <= 4.5) onTop++;
                 used += Math.max(0, blocks0.getOrDefault(q.getUUID(), 0) - io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(q));
             }
-            log("AC-CLIMB-SLOTS-1 end: near8=%d onTopOrWithin3Below=%d blocksUsed=%d maxEditPaths=%d maxHeld=%d everHeld=%d check=%s", near, onTop, used, maxEdit[0], maxHeld[0], everHeld.size(), CLIMB_SLOTS_CHECK);
+            log("AC-CLIMB-SLOTS-1 end: near8=%d onTopOrWithin3Below=%d blocksUsed=%d maxEditPaths=%d", near, onTop, used, maxEdit[0]);
             if (stripOne) {
                 var nav = NullArmy.unitOf(us.getFirst()).nav();
                 log("AC-CLIMB-SLOTS-3 unreachable %s: blocks=%d wideFallbacks=%d climbYields=%d searches=%d", us.getFirst().getName().getString(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(us.getFirst()),
                         nav.climb.wideFallbacks, nav.climb.yields, nav.searches);
-                if (CLIMB_SLOTS_CHECK && (nav.climb.wideFallbacks > 1 || nav.climb.yields == 0))
-                    throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-3: the soldier without blocks ran " + nav.climb.wideFallbacks + " wide fallbacks, yielded " + nav.climb.yields + " times");
                 // 爬回去：没块的那名一次判做不到（不跑回退链），除非借别人的柱子走上去了
-                if (ColumnClimb.ON && (nav.climb.wideFallbacks > 1 || nav.columnClimb().infeasible == 0 && us.getFirst().position().distanceTo(m.position()) > 8))
+                if (nav.climb.wideFallbacks > 1 || nav.columnClimb().infeasible == 0 && us.getFirst().position().distanceTo(m.position()) > 8)
                     throw fail(ctx, failed, lead, "AC-CLIMB-SLOTS-3 (columns): the soldier without blocks ran " + nav.climb.wideFallbacks + " wide fallbacks, infeasible " + nav.columnClimb().infeasible
                             + ", " + nav.columnDebug());
             }
@@ -4228,8 +4193,4 @@ public class NavGameTests {
             }
         });
     }
-
-    /** 分支起点上测基线、或 -PnavClimbSlots=false 时为 false：只出数 */
-    /** N4 名额的判据只在跟随往上走 N4 时判（爬回去 ColumnClimb 开着时跟随的攀爬不进 N4，判列与身体不挨着） */
-    static final boolean CLIMB_SLOTS_CHECK = ClimbQueue.ON && !ColumnClimb.ON;
 }

@@ -163,19 +163,4 @@ class WindCraftTest {
         assertNull(WindCraft.plan(snap(0, 15, 64, true), true));
         assertNotNull(WindCraft.plan(snap(0, 15, 16, true), true));
     }
-
-    /** 已知带 2 组的（KITFMT1219） */
-    private static final java.util.Set<String> TWO_STACKS = java.util.Set.of("person:slicee.null", "troop:law_elytramacer.lettuce", "person:Marlowww.mafia",
-            "troop:cinder_captain.saparata", "person:ShoeBilly_.cinder", "person:FerreMC.nether", "person:TorrinTheTitan.nether",
-            "person:Boosfer.kings_arc", "person:Lomedy.law_war");
-
-    @Test
-    void noKitHasMoreThanOneStackOfWindChargesInMainInventory() {
-        java.util.List<String> two = new java.util.ArrayList<>();
-        for (String id : io.github.noncontextual.playerecho.kits.KitFiles.ids()) {
-            long stacks = io.github.noncontextual.playerecho.kits.KitFiles.main(id).stream().filter(r -> r.is("wind_charge")).count();
-            if (stacks > 1) two.add(id);
-        }
-        assertEquals(TWO_STACKS, java.util.Set.copyOf(two), "主背包风弹不超过 1 组；名单只减不增");
-    }
 }

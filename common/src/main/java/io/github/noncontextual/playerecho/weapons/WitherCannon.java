@@ -45,7 +45,8 @@ public final class WitherCannon {
         public final ServerLevel world;
         public final WitherCannonPattern.Pattern pattern;
         public final Vec3 centre;
-        public final double baseY;
+        public double baseY;
+        private int remaining;
         public final int fired;
         public int spawned, expired;
         public final List<Vec3> spawns = new ArrayList<>(), impacts = new ArrayList<>();
@@ -57,10 +58,11 @@ public final class WitherCannon {
             this.centre = centre;
             this.baseY = baseY;
             this.fired = fired;
+            remaining = fired;
         }
 
         public boolean done() {
-            return impacts.size() + expired >= spawned;
+            return remaining == 0 && impacts.size() + expired >= spawned;
         }
     }
 
@@ -77,6 +79,7 @@ public final class WitherCannon {
         final TargetKind kind;
         final UUID targetPlayer, targetEntity;
         final List<WitherCannonPattern.Wave> waves;
+        Volley current;
         int nextIndex;
         int fireAtTick;
 
@@ -98,6 +101,17 @@ public final class WitherCannon {
     }
 
     private static final Map<UUID, Flight> FLIGHTS = new HashMap<>();
+    private static final int PER_TICK = 256, MAX_IN_FLIGHT = 4096;
+    private static int budgetTick = Integer.MIN_VALUE, available;
+
+    private static int budget(int now) {
+        if (budgetTick != now) {
+            budgetTick = now;
+            available = PER_TICK;
+        }
+        return Math.min(available, MAX_IN_FLIGHT - FLIGHTS.size());
+    }
+
     private static final List<Salvo> SALVOS = new ArrayList<>();
     /** 同阵营/队伍共享凋零炮冷却（Spoke 与 _________ 等同队角色不重叠齐射） */
     private static final Map<String, Integer> FACTION_COOLDOWN_UNTIL = new HashMap<>();
@@ -109,6 +123,7 @@ public final class WitherCannon {
 
     public static void clear() {
         FLIGHTS.clear();
+        budgetTick = Integer.MIN_VALUE;
         SALVOS.clear();
         FACTION_COOLDOWN_UNTIL.clear();
         last = null;
@@ -138,7 +153,9 @@ public final class WitherCannon {
         if (owner == null) return 0;
         int removed = 0;
         for (Iterator<Salvo> it = SALVOS.iterator(); it.hasNext(); ) {
-            if (owner.equals(it.next().owner)) {
+            Salvo s = it.next();
+            if (owner.equals(s.owner)) {
+                if (s.current != null) s.current.remaining = 0;
                 it.remove();
                 removed++;
             }
@@ -183,6 +200,7 @@ public final class WitherCannon {
     /** 开火；返回给首领看的回执，成功以「凋零轨道炮：」开头 */
     public static CommandResult fire(ServerPlayer leader, WitherCannonPattern.Settings s) {
         MinecraftServer server = leader.level().getServer();
+        if (salvoActive(leader.getUUID())) return CommandResult.no("凋零轨道炮（连发中）");
         s.clamp();
         ServerLevel world = leader.level();
         BlockPos centre;
@@ -219,9 +237,9 @@ public final class WitherCannon {
                 leader.getName().getString(), waves.getFirst().pattern().id, waves.size(), first.fired,
                 world.dimension().identifier(), centre.toShortString(), first.baseY, first.spawned);
         if (waves.size() == 1) {
-            return CommandResult.ok("凋零轨道炮：" + waves.getFirst().pattern().label + " " + first.spawned + " 发 → " + name);
+            return CommandResult.ok("凋零轨道炮：" + waves.getFirst().pattern().label + " " + first.fired + " 发 → " + name);
         }
-        return CommandResult.ok("凋零轨道炮：" + waves.size() + " 波连发已启动（首波 " + first.spawned + " 发） → " + name);
+        return CommandResult.ok("凋零轨道炮：" + waves.size() + " 波连发已启动（首波 " + first.fired + " 发） → " + name);
     }
 
     /** 发射模板（供 Boss 自动化与统一入口调用）：立即发第 1 波，剩余波次入 Salvo 队列；全部释放完毕后才开始算全军共享 CD */
@@ -241,33 +259,55 @@ public final class WitherCannon {
                                     UUID targetPlayer, UUID targetEntity, List<WitherCannonPattern.Wave> waves,
                                     String faction, int postCooldownTicks) {
         int now = world.getServer().getTickCount();
-        Volley first = launch(world, owner, centre, waves.getFirst());
-        int idx = 1;
-        // 0-tick 连续叠加波次：同刻立即发射
-        while (idx < waves.size() && waves.get(idx).delayTicks() == 0) {
-            launch(world, owner, centre, waves.get(idx));
-            idx++;
-        }
-        if (idx < waves.size()) {
-            SALVOS.add(new Salvo(owner.getUUID(), faction, postCooldownTicks, world, centre, tracking, kind, targetPlayer, targetEntity,
-                    List.copyOf(waves), idx, now + waves.get(idx).delayTicks()));
-        } else if (faction != null && postCooldownTicks > 0) {
-            markFactionCooldown(faction, now + postCooldownTicks);
-        }
+        var s = new Salvo(owner.getUUID(), faction, postCooldownTicks, world, centre, tracking, kind, targetPlayer, targetEntity,
+                List.copyOf(waves), 0, now);
+        Volley first = s.current = begin(world, owner, centre, waves.getFirst());
+        if (!advance(s, world, owner, centre, now)) SALVOS.add(s);
         return first;
     }
 
-    /** 兼容旧签名（既有测试与调用方零改动） */
+    private static Volley begin(ServerLevel world, ServerPlayer owner, BlockPos centre, WitherCannonPattern.Wave wave) {
+        return new Volley(owner.getUUID(), world, wave.pattern(), Vec3.atBottomCenterOf(centre), Double.NaN, wave.count());
+    }
+
+    private static boolean advance(Salvo s, ServerLevel world, ServerPlayer owner, BlockPos centre, int now) {
+        boolean resumed = s.current != null && s.current.remaining < s.current.fired;
+        while (s.nextIndex < s.waves.size() && now >= s.fireAtTick && budget(now) > 0) {
+            var wave = s.waves.get(s.nextIndex);
+            if (s.current == null) s.current = begin(world, owner, centre, wave);
+            Volley v = s.current;
+            int count = Math.min(v.remaining, budget(now));
+            available -= count;
+            v.remaining -= count;
+            batch(v, owner, new WitherCannonPattern.Wave(wave.pattern(), count, wave.heightOffset(), wave.diameter(), 0));
+            if (v.remaining > 0) return false;
+            s.current = null;
+            if (++s.nextIndex == s.waves.size()) {
+                if (s.faction != null && s.postCooldownTicks > 0) markFactionCooldown(s.faction, now + s.postCooldownTicks);
+                return true;
+            }
+            s.fireAtTick = now + s.waves.get(s.nextIndex).delayTicks();
+            if (resumed && s.tracking == WitherCannonPattern.Tracking.RETRACK) break;
+        }
+        return false;
+    }
+
     public static Volley launch(ServerLevel world, ServerPlayer owner, BlockPos centre, WitherCannonPattern.Pattern pattern, int count) {
         return launch(world, owner, centre, WitherCannonPattern.Wave.of(pattern, count));
     }
 
-    /** 生成一整波（同一 tick，支持独立高度抬升与圆盘直径） */
     public static Volley launch(ServerLevel world, ServerPlayer owner, BlockPos centre, WitherCannonPattern.Wave wave) {
+        return fireWaves(world, owner, centre, WitherCannonPattern.Tracking.LOCK_FIRST, TargetKind.SELF, null, null, List.of(wave), null, 0);
+    }
+
+    private static void batch(Volley v, ServerPlayer owner, WitherCannonPattern.Wave wave) {
+        var world = v.world;
+        var centre = BlockPos.containing(v.centre);
         List<WitherCannonPattern.Shot> shots = WitherCannonPattern.scattered(wave, java.util.concurrent.ThreadLocalRandom.current());
         double cx = centre.getX() + 0.5, cz = centre.getZ() + 0.5;
         double base = baseHeight(world, centre, shots, wave.heightOffset());
-        Volley v = new Volley(owner.getUUID(), world, wave.pattern(), new Vec3(cx, centre.getY(), cz), base, shots.size());
+        boolean first = Double.isNaN(v.baseY);
+        if (first) v.baseY = base;
         double speed = WitherCannonPattern.SPEED, accel = WitherCannonPattern.accelerationFor(speed, WitherCannonPattern.DRAG_CHARGED);
         int born = world.getServer().getTickCount();
         for (WitherCannonPattern.Shot shot : shots) {
@@ -284,9 +324,8 @@ public final class WitherCannon {
             v.spawns.add(at);
             FLIGHTS.put(skull.getUUID(), new Flight(v, born));
         }
-        world.playSound(null, cx, base, cz, SoundEvents.WITHER_SHOOT, SoundSource.HOSTILE, 4f, 0.6f);
+        if (first) world.playSound(null, cx, base, cz, SoundEvents.WITHER_SHOOT, SoundSource.HOSTILE, 4f, 0.6f);
         last = v;
-        return v;
     }
 
     static double baseHeight(ServerLevel world, BlockPos centre, List<WitherCannonPattern.Shot> shots) {
@@ -347,13 +386,14 @@ public final class WitherCannon {
             Salvo s = it.next();
             ServerPlayer owner = server.getPlayerList().getPlayer(s.owner);
             if (owner == null || !owner.isAlive()) {
+                if (s.current != null) s.current.remaining = 0;
                 it.remove();
                 continue;
             }
-            if (now < s.fireAtTick) continue;
+            if (now < s.fireAtTick || budget(now) <= 0) continue;
             ServerLevel world = s.initialWorld;
             BlockPos centre = s.initialCentre;
-            if (s.tracking == WitherCannonPattern.Tracking.RETRACK) {
+            if (s.current == null && s.tracking == WitherCannonPattern.Tracking.RETRACK) {
                 if (s.kind == TargetKind.PLAYER) {
                     ServerPlayer t = s.targetPlayer == null ? null : server.getPlayerList().getPlayer(s.targetPlayer);
                     if (t == null || !t.isAlive()) { it.remove(); continue; }
@@ -375,19 +415,9 @@ public final class WitherCannon {
                     }
                 }
             }
-            while (s.nextIndex < s.waves.size() && now >= s.fireAtTick) {
-                launch(world, owner, centre, s.waves.get(s.nextIndex));
-                s.nextIndex++;
-                if (s.nextIndex < s.waves.size()) {
-                    s.fireAtTick = now + s.waves.get(s.nextIndex).delayTicks();
-                    if (s.waves.get(s.nextIndex).delayTicks() > 0) break;
-                }
-            }
-            if (s.nextIndex >= s.waves.size()) {
-                if (s.faction != null && s.postCooldownTicks > 0) markFactionCooldown(s.faction, now + s.postCooldownTicks);
-                it.remove();
-            }
+            if (advance(s, world, owner, centre, now)) it.remove();
         }
+        if (SALVOS.size() > 1) java.util.Collections.rotate(SALVOS, -1);
     }
 
     public static String targetLabel(MinecraftServer server, WitherCannonPattern.Settings s) {

@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "name": "洞穴王国",
+  "nameEn": "Kingdom of the Caves",
+  "_doc": "两个时期 = 两位领袖：arachn1d_ 在位（先王）与 yungyx 在位（现任）。人物与装备的来源、待确认项见 docs/design/cave_kingdom_1220.md。吊着蛛丝入场：deploy.horn.silk 的 height = 从多高垂下（格，洞里从洞顶），speed = 平均每 tick 几格。字段说明见 factions/cinder.json",
+  "deployMode": "stealth",
+  "token": {
+    "item": {
+      "id": "minecraft:shield",
+      "name": "",
+      "banner": {
+        "base": "black",
+        "patterns": [
+          {
+            "pattern": "minecraft:cross",
+            "color": "white"
+          },
+          {
+            "pattern": "minecraft:straight_cross",
+            "color": "white"
+          },
+          {
+            "pattern": "minecraft:triangle_top",
+            "color": "black"
+          },
+          {
+            "pattern": "minecraft:triangle_bottom",
+            "color": "black"
+          },
+          {
+            "pattern": "minecraft:flow",
+            "color": "white"
+          }
+        ]
+      },
+      "enchantments": {
+        "minecraft:unbreaking": 3,
+        "minecraft:mending": 1
+      },
+      "strip": [],
+      "glint": null,
+      "rarity": null,
+      "unbreakable": true,
+      "lore": [
+        "主手 潜行 + 右键 首领面板",
+        "主手潜行 + 右键己方 Bot 查看信息",
+        "左键 执行已选命令"
+      ]
+    },
+    "open": "sneakUse",
+    "voidOnPop": false,
+    "onLeaderDeath": "drop"
+  },
+  "abilities": [
+    "horn"
+  ],
+  "leaderKits": [
+    "person:Arachn1d.player",
+    "person:yungyx.player"
+  ],
+  "targetRadius": 96,
+  "leaders": [
+    {
+      "bot": "preset:person:yungyx.player",
+      "squads": [
+        "preset:cave/yungyx"
+      ],
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 0,
+        "mode": "horn",
+        "front": 6
+      },
+      "aliases": [
+        "yungyx",
+        "Yungy",
+        "Caves"
+      ]
+    },
+    {
+      "id": "arachn1d",
+      "bot": "preset:person:Arachn1d.player",
+      "squads": [
+        "preset:cave/arachn1d"
+      ],
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 0,
+        "mode": "horn",
+        "front": 6
+      },
+      "aliases": [
+        "arachn1d_",
+        "Arachn1d",
+        "Arachnid"
+      ]
+    }
+  ],
+  "deploy": {
+    "horn": {
+      "variant": "cave",
+      "panelDeploy": true,
+      "sites": {
+        "spacing": 2,
+        "rings": 2
+      },
+      "invisibilityTicks": 0,
+      "reveal": "auto",
+      "call": false,
+      "burst": {
+        "radius": 3,
+        "perTick": 10
+      }
+    },
+    "troops": {
+      "path": "horn",
+      "invisibilityTicks": 0,
+      "mode": "withLeader"
+    }
+  }
+}

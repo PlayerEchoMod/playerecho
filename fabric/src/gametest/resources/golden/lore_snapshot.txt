@@ -99,7 +99,7 @@
 0 iron_sword | {gold}难度 / {gray}只影响之后生成的 Bot /  / {gray}当前：{aqua}老兵 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}选择难度
 1 mace | {aqua}打法 / {gray}只影响之后生成的 NULL 指挥官与 _slicee / {gray}独立于难度档位 /  / {gray}当前：{aqua}原剧 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
 2 totem_of_undying | {aqua}Spoke 滞留图腾 / {gray}原剧只有 JamatoP 时期有 /  / {gray}当前：{gold}关 / {gray}开：{aqua}Spoke 时期也有 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
-3 feather | {aqua}地图假人摔伤 / {gray}当前：{gold}关 / {gray}开：{aqua}地图假人吃摔伤、失去放宽暴击 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+3 feather | {aqua}地图假人摔伤 / {gray}当前：{gold}关 / {gray}开：{aqua}Carpet 假人会摔伤，暴击条件与原版相同 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
 4 iron_pickaxe | {aqua}Boss 战 Bot 方块破坏 / {gray}控制 Boss 战中 Boss 及其 Bot 的放置与挖掘权限 /  / {gray}放置：{white}开 / {gray}挖掘：{white}开 / {gray}范围：{aqua}Boss 及其 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开 Boss 战 Bot 方块破坏设置
 8 written_book * | {gold}鸣谢 / {gray}珍珠炮： / {gray}  B站 Elenisil-星辰月（UnstableSMP Null Technology 数据包） / {gray}凋零轨道炮（数目与图样参考）： / {gray}  BWC – Blue Wither Cannon（圆盘 1400 / 黄金角） / {gray}  Orbital witherskull Cannon v1.3（半径 24） / {gray}  Orbital Strike Cannon Datapack & Mod（Shanahan_7，半球 1296） / {gray}  Wither Skull Cannon multiround（sudhankar321，多轮 6250） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}在聊天栏列出
 9 gray_stained_glass | {aqua}光效 / {gray}当前：{gold}关 / {gray}开：{aqua}晴朗午夜与深蓝夜空 / {gray}关：{aqua}恢复原时间、天气与配色 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
@@ -110,7 +110,7 @@
 27 written_book * | {aqua}道具说明 / {gray}特殊物品悬停时的说明 /  / {gray}当前：{white}开 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
 28 oak_sign * | {aqua}进入世界提示 / {gray}每人每个版本第一次进世界时在聊天栏发一次 /  / {gray}当前：{white}开 / {gray}范围：{aqua}全服 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
 36 clock | {aqua}MSPT 保护 / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
-37 spyglass | {aqua}调试 / {gray}调试日志（重复行限频）；物理审计要 /playerecho dev diag /  / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+37 spyglass | {aqua}调试 / {gray}调试日志（重复行限频）；物理诊断用 /playerecho dev diag /  / {gray}当前：{gold}关 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
 38 writable_book | {aqua}配置 / {gray}当前：{aqua}存档隔离 / {gray}默认：{aqua}存档共享 / {gray}共享：{aqua}沿用本实例的共享设置 / {gray}隔离：{aqua}恢复本存档原有设置 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
 ## VIEW DIFFICULTY StrikePanel
 0 wooden_sword | {yellow}新兵（recruit） / {gray}档 1 / 2 / 3 = 85% / 15% / 0% /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}设为这一档
@@ -180,7 +180,7 @@
 53 nether_star * | {green}开炮 / {gray}按当前草稿发射 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}保存参数并开炮
 ## VIEW BOSS_BLOCKS StrikePanel
 0 cobblestone * | {aqua}放置 / {gray}控制 Boss 战中 Bot 是否允许放置方块 /  / {gray}当前：{white}开 / {gray}开：{aqua}按编队权限放置方块 / {gray}关：{aqua}禁止放置方块 / {gray}范围：{aqua}Boss 及其 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
-1 iron_pickaxe * | {aqua}挖掘 / {gray}控制 Boss 战中 Bot 是否允许挖掘方块 /  / {gray}当前：{white}开 / {gray}开：{aqua}按编队权限挖掘方块 / {gray}关：{aqua}停止挖掘方块 / {gray}范围：{aqua}Boss 及其 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
+1 iron_pickaxe * | {aqua}挖掘 / {gray}控制 Boss 战中 Bot 是否允许挖掘方块 /  / {gray}当前：{white}开 / {gray}开：{aqua}按编队权限挖掘方块 / {gray}关：{aqua}禁止挖掘方块 / {gray}范围：{aqua}Boss 及其 Bot /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}切换 / {aqua}▶ {white}右键点击{dark_gray} - {gray}切换
 45 oak_door | {yellow}返回：开发者工具 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到开发者工具
 ## hostility LeaderChoices
 0 barrier | {gray}没有可设的项
@@ -324,7 +324,7 @@
 1 shield | - / {gray}Cindercrest 首领信物；重新领取会解散现有的 Cindercrest 军、现有信物失效 /  / {gray}当前状态：{yellow}本次 发 Cindercrest 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
 2 shield | - / {gray}LAW 首领信物；重新领取会解散现有的 LAW 军、现有信物失效 /  / {gray}当前状态：{yellow}本次 发 LAW 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
 3 shield | - / {gray}下界王国 首领信物；重新领取会解散现有的 下界王国 军、现有信物失效 /  / {gray}当前状态：{yellow}本次 发 下界王国 信物 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
-4 fishing_rod | {-}Ender Pearl Orbital / {gray}珍珠投送钓竿：绑定待命编队后右键方块投送 /  / {gray}归属：{aqua}属于 NULL 军（你带着它的信物） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
+4 fishing_rod | {-}Ender Pearl Orbital / {gray}珍珠投送竿：绑定待命编队后右键方块投送 /  / {gray}归属：{aqua}属于 NULL 军（你带着它的信物） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
 5 fishing_rod | {-}Mob Orbital / {gray}Mob Orbital：左键设置生物与药水效果，右键方块高空投放 /  / {gray}归属：{aqua}属于 NULL 军（你带着它的信物） /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
 6 fishing_rod | {-}Stab Shot / {gray}Stab Shot：右键方块呼叫垂直穿刺轨道炮 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
 7 fishing_rod | {-}Nuke Shot / {gray}Nuke Shot：右键方块呼叫同心环核爆轨道炮 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}领取 1 个
@@ -410,9 +410,9 @@ player_head | {gold}Wemmbu / {gray}独立角色 /  / {gray}阵营：{white}独�
 4 player_head | {white}未编队：_slicee / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}分类：{aqua}人物 / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
 5 player_head | {white}未编队：_________ / {gray}尚未编入固定编队的待命与在场 Bot /  / {gray}分类：{aqua}人物 / {gray}人数：{white}0 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 / {gray}空闲：{white}0 / {gray}非空闲：{white}0 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
 6 filled_map | {aqua}第 1 队 / {gray}固定编队成员与当前状态 /  / {gray}分类：{aqua}模板队 / {gray}模板：{aqua}快照模板 / {gray}人数：{aqua}0/3 / {gray}缺额：{aqua}将军 1 / {gray}缺额：{aqua}士兵 2 / {gray}交战姿态：{aqua}主动交战 / {gray}首要目标：{white}无 / {gray}移动命令：{aqua}跟随首领 / {gray}仪态：{aqua}默认 / {gray}搭路方块：{aqua}末地石（默认） / {gray}地形破坏：{aqua}允许（跟随全军） / {gray}滞留图腾：{gold}关闭 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
-7 emerald | {aqua}＋ 新建队伍 / {gray}类型：{aqua}模板队或普通队 / {gray}空编号：{aqua}26 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建
+7 emerald | {aqua}＋ 新建编队 / {gray}类型：{aqua}模板队或普通队 / {gray}空编号：{aqua}26 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}新建
 45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到首领面板
-46 player_head | {aqua}队员登记 / {gray}登记的玩家 可被珍珠炮投送 /  / {gray}已登记：{white}0 人 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
+46 player_head | {aqua}队员登记 / {gray}登记的玩家可以由首领用珍珠投送 /  / {gray}已登记：{white}0 人 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
 48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
 49 paper | {white}第 1 / 1 页
 50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
@@ -423,7 +423,7 @@ player_head | {gold}Wemmbu / {gray}独立角色 /  / {gray}阵营：{white}独�
 48 gray_dye | {gray}◀ 上一页 / {gray}只有一页 / {gray}第 1 / 1 页
 49 paper | {white}第 1 / 1 页
 50 gray_dye | {gray}下一页 ▶ / {gray}只有一页 / {gray}第 1 / 1 页
-52 knowledge_book | {aqua}说明 / {gray}仅查看 / {gray}登记即同意被首领用珍珠炮投送 / {gray}队员不指挥 Bot，进 sr_army 后 Bot 不打他 / {gray}本人退出 /playerecho crew leave
+52 knowledge_book | {aqua}说明 / {gray}仅查看 / {gray}登记即同意由首领用珍珠投送 / {gray}队员不指挥 Bot；加入 sr_army 队伍后，Bot 不会攻击他 / {gray}本人退出 /playerecho crew leave
 ## squadOrders1 LeaderChoices
 0 target | {aqua}交战姿态 / {gray}当前：{aqua}主动交战 / {gray}范围：{aqua}第 1 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
 1 iron_pickaxe | {aqua}地形破坏 / {gray}控制该编队的挖掘与放置方块权限 /  / {gray}挖掘：{white}允许{dark_gray} ｜ {gray}放置：{white}允许 / {gray}来源：{aqua}跟随全军 / {gray}范围：{aqua}第 1 队 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}打开
@@ -477,8 +477,8 @@ player_head | {gold}Wemmbu / {gray}独立角色 /  / {gray}阵营：{white}独�
 43 trader_llama_spawn_egg | {aqua}Trader Llama / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
 44 tropical_fish_spawn_egg | {aqua}Tropical Fish / {gray}当前：{aqua}中立 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}往下切（中立 ↔ 敌对） / {aqua}▶ {white}右键点击{dark_gray} - {gray}往回切
 45 oak_door | {yellow}返回 / {yellow}▶ {white}左键点击{dark_gray} - {gray}回到上一层
-46 lime_dye | {yellow}全选 / {yellow}▶ {white}左键点击{dark_gray} - {gray}列出的 46 种全部设为攻击
-47 gray_dye | {yellow}全不选 / {yellow}▶ {white}左键点击{dark_gray} - {gray}列出的种类全部设为忽略
+46 lime_dye | {yellow}全选 / {yellow}▶ {white}左键点击{dark_gray} - {gray}列出的 46 种全部设为敌对
+47 gray_dye | {yellow}全不选 / {yellow}▶ {white}左键点击{dark_gray} - {gray}列出的种类全部设为中立
 48 arrow | {yellow}◀ 上一页 / {gray}第 1 / 2 页 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}上一页
 49 paper | {white}第 1 / 2 页
 50 spectral_arrow | {yellow}下一页 ▶ / {gray}第 1 / 2 页 /  / {yellow}▶ {white}左键点击{dark_gray} - {gray}下一页

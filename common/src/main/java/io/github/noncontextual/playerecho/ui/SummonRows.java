@@ -33,7 +33,19 @@ final class SummonRows extends PanelList<SummonOutlook.Line> {
     }
 
     @Override protected List<SummonOutlook.Line> rows() {
-        return SummonOutlook.outlook(raw, viewer, join).lines();
+        var lines = SummonOutlook.outlook(raw, viewer, join).lines();
+        if (state.filter() == 0) return lines;
+        return lines.stream().filter(l -> switch (state.filter()) {
+            case 1 -> l.row().leads();
+            case 2 -> !l.row().reserveOnly();
+            case 3 -> l.row().reserveOnly();
+            default -> true;
+        }).toList();
+    }
+
+    @Override protected List<Component> filters() {
+        return List.of(PanelLore.tr("filter.all"), PanelLore.tr("filter.leader"),
+                PanelLore.tr("position.main"), PanelLore.tr("position.reserve"));
     }
 
     @Override protected String ref(SummonOutlook.Line l) {

@@ -35,7 +35,7 @@ import java.util.List;
 
 /**
  * first_principles_1104 S2-6（invTxn 原子，atoms_framework §2）验收：真兵、真原生输入。
- * 档 3（最好的兵，inv.stepGap = 0）补隐身取药、补给盒开→取→关都在一 tick 内开关，tick 末从来看不到界面；
+ * 档 3（最好的兵，inv.stepGap = 0）补隐身取药、都在一 tick 内开关，tick 末从来看不到界面；
  * 低档 stepGap &gt; 0 时相邻两步按抽样间隔；误开别人的界面当 tick 关掉，被挡的右键下一 tick 潜行接上。
  * 每个测试用自己的 test_environment（同环境的测试会同批并行、互相干扰）。
  */
@@ -82,7 +82,7 @@ public class InvTxnGameTests {
     }
 
     @GameTest(environment="fakesoldiers-gametest:ac_invtxn_box",structure="fakesoldiers-gametest:arena_open",maxTicks=800)
-    public void tierThreeSupplyBoxOpenTakeCloseWithinOneTick(GameTestHelper ctx) {
+    public void tierThreeSupplyBoxTakesHumanTime(GameTestHelper ctx) {
         SoldierGameTests.reset(ctx,110381);SoldierGameTests.bestBot();
         int[] stage={0},boxSeen={0};
         boolean terrain=TerrainFixture.enabled;
@@ -112,10 +112,10 @@ public class InvTxnGameTests {
                 }
                 var input=BotInput.of(actor);
                 if(actor.containerMenu instanceof ShulkerBoxMenu)boxSeen[0]++;
-                ctx.assertTrue(boxSeen[0]==0,"tier-3 open-take-close must not leave the box menu open at any tick end");
                 if(input.containerTxnsDone>0&&actor.getInventory().countItem(Items.WIND_CHARGE)==64){
-                    ctx.assertTrue(actor.containerMenu==actor.inventoryMenu&&actor.containerMenu.getCarried().isEmpty(),"closed with an empty cursor in the same tick");
-                    SoldierGameTests.log("S2-6 box taken in one tick at t=%d txnTicks=%d",tick,input.txnTicks);
+                    ctx.assertTrue(actor.containerMenu==actor.inventoryMenu&&actor.containerMenu.getCarried().isEmpty(),"closed with an empty cursor");
+                    ctx.assertTrue(boxSeen[0]>=6&&boxSeen[0]<=16,"the box stays open long enough to look, click and leave: "+boxSeen[0]+" ticks");
+                    SoldierGameTests.log("S2-6 box open for %d ticks, taken at t=%d",boxSeen[0],tick);
                     TerrainFixture.enabled=terrain;return true;
                 }
                 ctx.assertTrue(tick<700,"supply box transfer did not happen: phase="+(BrainProbe.of(row.getValue()).legacy("shadow.restock",io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.class)==null?-1:BrainProbe.of(row.getValue()).legacy("shadow.restock.phase()",Integer.class)));

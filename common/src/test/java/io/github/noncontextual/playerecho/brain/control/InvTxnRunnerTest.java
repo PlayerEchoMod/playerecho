@@ -124,6 +124,23 @@ class InvTxnRunnerTest {
         assertTrue(t.result().done());
     }
 
+    @Test void containerPaceLooksFirstThenClicksThenLeaves() {
+        m.slots[9] = "carrot"; m.slots[10] = "apple";
+        var t = InvTxn.player(InvOp.pickup(9), InvOp.pickup(39));
+        var pace = new InvTxnRunner.Pace(5, 2, 3);
+        long[] at = new long[3];
+        r.grant(t, 0);
+        for (long now = 1; now <= 20 && !t.finished(); now++) {
+            int before = m.log.size();
+            r.step(m, now, pace);
+            if (m.log.size() > before && before > 0) at[before - 1] = now;
+            r.grant(t, now);
+        }
+        assertEquals(List.of("open", "PICKUP:9", "PICKUP:39", "close"), m.log);
+        assertArrayEquals(new long[]{6, 8, 11}, at, "opened at 1: look 5, click 2, leave 3");
+        assertTrue(t.result().done());
+    }
+
     @Test void menuReplacedMidTransactionLosesThePremiseAndCloses() {
         m.slots[9] = "carrot";
         var t = InvTxn.player(InvOp.pickup(9), InvOp.pickup(39));

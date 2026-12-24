@@ -59,6 +59,7 @@ class OffhandHomeTest {
         t.dist = 20;
         s.targets.add(t);
         s.primary = CrossbowStyle.ID;
+        s.usesRocketCrossbow = true;
     }
 
     private static String home(Snapshot s, String habit) {
@@ -186,20 +187,48 @@ class OffhandHomeTest {
         assertEquals(ItemIds.TOTEM, home(s, "shield"), "active air skill keeps totem in offhand");
     }
 
-    @Test void groundDuelUsesShieldValueEvenWithPearls() {
+    private static Snapshot duel(int swords) {
         var s = kit();
         s.mace.column = true;
         s.mace.pearl = 5;
         s.self.hp = 20;
+        s.self.maxHp = 20;
         s.self.armor = 20;
-        var enemy = new Snapshot.EnemyView();
-        enemy.visible = true;
-        enemy.dist = 2;
-        enemy.mainHandClass = "sword";
-        s.targets.add(enemy);
-        assertEquals(ItemIds.SHIELD, home(s, "totem"));
-        s.self.itemCooldowns.put(ItemIds.SHIELD, 1);
-        assertEquals(ItemIds.TOTEM, home(s, "shield"));
+        for (int i = 0; i < swords; i++) {
+            var enemy = new Snapshot.EnemyView();
+            enemy.id = i + 1;
+            enemy.visible = true;
+            enemy.dist = 2;
+            enemy.facingDot = 1;
+            enemy.mainHandClass = "sword";
+            s.targets.add(enemy);
+        }
+        return s;
+    }
+
+    /** UESC1216 副手：效用选盾 / 图腾，习惯 offhand.default 是使用代价——另一件要比习惯那件高出代价 + 近似平手带才换 */
+    @Test void shieldOrTotemByValueWithTheHabitAsACost() {
+        double margin = io.github.noncontextual.playerecho.brain.core.NeedLayer.Table.get().prefCost() + io.github.noncontextual.playerecho.brain.core.NeedLayer.Table.get().tieBand();
+        var idle = duel(0);
+        assertArrayEquals(new double[]{0, 0}, OffhandHome.values(idle), 1e-12);
+        assertEquals(ItemIds.TOTEM, home(idle, "totem"), "nobody around: the habit");
+        assertEquals(ItemIds.SHIELD, home(idle, "shield"));
+        var away = duel(1);
+        away.targets.getFirst().facingDot = 0;
+        double[] u = OffhandHome.values(away);
+        assertTrue(u[0] > u[1] && u[0] - u[1] < margin, java.util.Arrays.toString(u));
+        assertEquals(ItemIds.TOTEM, home(away, "totem"), "the shield is ahead but not by the habit's cost plus the band");
+        var one = duel(1);
+        u = OffhandHome.values(one);
+        assertTrue(u[0] - u[1] > margin, java.util.Arrays.toString(u));
+        assertEquals(ItemIds.SHIELD, home(one, "totem"), "a sword in reach at full health: blocking is worth more than the habit's cost");
+        one.self.itemCooldowns.put(ItemIds.SHIELD, 1);
+        assertEquals(ItemIds.TOTEM, home(one, "totem"), "disabled shield blocks nothing");
+        assertEquals(ItemIds.SHIELD, home(one, "shield"), "the totem barely helps at full health: the shield habit stays");
+        var low = duel(1);
+        low.self.hp = 4;
+        low.self.armor = 0;
+        assertEquals(ItemIds.TOTEM, home(low, "shield"), "near death the totem is worth far more than the habit's cost");
     }
 
     @Test void failedChestAndOffhandInputsYieldForTwentyTicks() {

@@ -32,16 +32,14 @@ final class DefenceActions {
             case SHIELD -> {
                 int slot = defence.mainShield ? s.inv.slotOf(ItemIds.SHIELD) : -1;
                 boolean usable = !s.self.itemCooldowns.containsKey(ItemIds.SHIELD) && (defence.mainShield ? slot >= 0 && slot <= 8 : ItemIds.SHIELD.equals(s.inv.offhand));
-                if (!usable && defence.mainShield) {
-                    // 主手盾没了（被换走 / 进冷却）：这一段不再举，收尾切回
+                if (!usable) {
                     defence.choice = MaceDefence.Choice.NONE;
-                    if (defence.mainUp) defence.shieldOffAt = now - MaceDefence.SHIELD_AFTER;
+                    defence.shieldUp = false;
+                    defence.handShield.drop(now);
+                    return;
                 }
-                if (usable) {
+                if (defence.shieldWindow(s, cur, p)) {
                     Vec3 eye = v.pos.add(new Vec3(0, v.eyeHeight, 0));
-                    // 档 3（late）：先盯住他，ETA 到 lead + 余量才举，举起后一直举到这段结束
-                    if (!defence.shieldUp && (p.need("late") <= 0 || cur == null || s.self.usingItem && ItemIds.SHIELD.equals(s.self.activeItem)
-                            || defence.eta(cur.eta()) <= MaceDefence.lead(defence.shieldTurn(s, cur, p)) + MaceDefence.SHIELD_SLACK)) defence.shieldUp = true;
                     // 档 3（shieldArc）：偏航朝预测接触时他的水平位置（原版按来源位置判 ±90°，他落到头顶略过时在身后），俯仰微抬；低档盯他的眼睛
                     Aim look;
                     if (p.need("shieldArc") > 0 && cur != null) {
@@ -50,21 +48,19 @@ final class DefenceActions {
                     } else {
                         look = Aim.track(eye, Aim.angularRadius(0.3, Math.max(0.5, eye.sub(s.self.eye).length())));
                     }
-                    Intent it = Intent.of(run).band(Band.REFLEX).subPriority(1).put(Channel.LOOK, look);
-                    if (defence.shieldUp) {
-                        if (defence.mainShield) {
-                            // 同一 tick 选盾格 + 按右键（输入层先选格后右键）
-                            if (!defence.mainUp) {
-                                defence.mainUp = true;
-                                defence.shieldHome = s.inv.selected == slot ? -1 : s.inv.selected;
-                            }
-                            defence.shieldOffAt = Long.MAX_VALUE;
-                            it.put(Channel.HOTBAR, new HotbarSlot(slot));
+                    Intent it;
+                    if (defence.shieldUp && MaceDefence.releaseFirst(s)) {
+                        it = Intent.of(run).band(Band.REFLEX).subPriority(1).put(Channel.MOUSE_R, Button.RELEASE);
+                    } else if (defence.shieldUp && defence.mainShield) {
+                        it = defence.handShield.hold(s, run, slot);
+                    } else {
+                        it = Intent.of(run).band(Band.REFLEX).subPriority(1);
+                        if (defence.shieldUp) {
+                            it.put(Channel.MOUSE_R, Button.HOLD);
+                            it.minHold = true;
                         }
-                        it.put(Channel.MOUSE_R, Button.HOLD);
-                        it.minHold = true;
                     }
-                    out.submit(it);
+                    out.submit(it.put(Channel.LOOK, look));
                     first(now);
                 }
             }

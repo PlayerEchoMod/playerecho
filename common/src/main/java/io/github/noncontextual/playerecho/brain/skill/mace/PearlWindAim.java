@@ -1,6 +1,12 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.skill.MaceKit;
+import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
+import io.github.noncontextual.playerecho.brain.data.HabitView;
+import io.github.noncontextual.playerecho.brain.skill.Proficiency;
+import io.github.noncontextual.playerecho.brain.skill.flight.TravelGlide;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 
@@ -21,6 +27,16 @@ final class PearlWindAim {
 
     private PearlWindAim() {}
 
+    // CHAIN1223
+    static int preparation(Snapshot s, Plan p) {
+        double error = MaceKit.aimError(s, p.yaw(), p.pitch());
+        return TravelGlide.turn(s.lift.flightTurnTicks, 1, error);
+    }
+
+    static int liftTicks(Snapshot s, Plan p) {
+        return preparation(s, p) + p.meet().tick();
+    }
+
     /** 扔出去的初速；着地时不继承竖直速度 */
     static Vec3 launch(Snapshot s, double yaw, double pitch) {
         return Ballistics.direction(yaw, pitch).scale(Ballistics.PEARL_SPEED).add(motion(s));
@@ -31,6 +47,26 @@ final class PearlWindAim {
         return s.self.onGround ? new Vec3(m.x(), 0, m.z()) : m;
     }
 
+    // MC1223
+    static Vec3 refine(Vec3 from, Vec3 speed, Vec3 seen, int age) {
+        if (seen == null || age <= 0 || age > 12) return speed;
+        Vec3 expected = from, velocity = speed;
+        double gain = 0;
+        for (int i = 0; i < age; i++) {
+            velocity = step(velocity);
+            expected = expected.add(velocity);
+            gain = (gain + 1) * Ballistics.PEARL_DRAG;
+        }
+        Vec3 correction = seen.sub(expected).scale(1 / gain);
+        double residual = seen.sub(expected).length();
+        if (residual >= velocity.length() / 2) return speed;
+        return speed.add(correction);
+    }
+
+    private static Vec3 step(Vec3 v) {
+        return new Vec3(v.x() * Ballistics.PEARL_DRAG, Ballistics.nextPearlVy(v.y()), v.z() * Ballistics.PEARL_DRAG);
+    }
+
     static Vec3 origin(Vec3 eye) {
         return eye.sub(new Vec3(0, Ballistics.PEARL_EYE_DROP, 0));
     }
@@ -39,7 +75,7 @@ final class PearlWindAim {
     static Meet meet(Vec3 from, Vec3 speed, int gap, Vec3 eye, Vec3 vel) {
         Vec3 p = from, v = speed;
         for (int t = 1; t <= LAST; t++) {
-            v = new Vec3(v.x() * Ballistics.PEARL_DRAG, Ballistics.nextPearlVy(v.y()), v.z() * Ballistics.PEARL_DRAG);
+            v = step(v);
             Vec3 n = p.add(v);
             int m = t - gap - 1;
             if (m > 0) {
@@ -47,8 +83,9 @@ final class PearlWindAim {
                 double a = p.sub(base).length() - Ballistics.WIND_SPEED * m, b = n.sub(base).length() - Ballistics.WIND_SPEED * m;
                 if (a <= 0 && b >= 0 || a >= 0 && b <= 0 || Math.abs(b) < HALF / 2) {
                     double f = Math.abs(a - b) < 1e-9 ? 1 : Math.max(0, Math.min(1, a / (a - b)));
-                    Vec3 d = p.add(v.scale(f)).sub(base);
-                    return new Meet(Ballistics.yawTo(d.x(), d.z()), Ballistics.pitchTo(d.x(), d.y(), d.z()), t, p);
+                    Vec3 contact = p.add(v.scale(f));
+                    Vec3 d = contact.sub(base);
+                    return new Meet(Ballistics.yawTo(d.x(), d.z()), Ballistics.pitchTo(d.x(), d.y(), d.z()), t, contact);
                 }
             }
             p = n;
@@ -86,7 +123,22 @@ final class PearlWindAim {
         return best(s, e) == null ? "noPlan" : "ok";
     }
 
+    // SPAR12
+    static double control(HabitView h) {
+        int tier = Proficiency.optionTier(h, MaceAir.Lift.PEARL_ANGLED.key);
+        return ContentRegistry.get().skill("mace").tier(Integer.toString(tier)).need("pearlThrow.angledControl");
+    }
+
+    static double angleFactor(double pitch, double control) {
+        double tilt = Math.min(1, Math.abs(90 + pitch) / (90 + PearlLift.ANGLED_PITCH));
+        return tilt == 0 ? 1 : control / (control + (1 - control) * tilt * tilt);
+    }
+
     static Plan best(Snapshot s, Snapshot.EnemyView e) {
+        return best(s, e, 1);
+    }
+
+    static Plan best(Snapshot s, Snapshot.EnemyView e, double control) {
         Vec3 goal = e == null ? s.self.pos : e.pos;
         double yaw = e == null ? s.self.yaw : Ballistics.yawTo(goal.x() - s.self.pos.x(), goal.z() - s.self.pos.z());
         Plan best = null;
@@ -94,13 +146,13 @@ final class PearlWindAim {
         int steep = Math.hypot(motion(s).x(), motion(s).z()) > 0.3 ? -80 : -90;
         for (int pitch = steep; pitch <= -30; pitch += 5)
             for (int gap = 1; gap <= 5; gap++) {
-                Plan p = weigh(s, e, yaw, pitch, gap);
+                Plan p = weigh(s, e, yaw, pitch, gap, control);
                 if (p != null && (best == null || p.score > best.score)) best = p;
             }
         return best;
     }
 
-    static Plan weigh(Snapshot s, Snapshot.EnemyView e, double yaw, double pitch, int gap) {
+    static Plan weigh(Snapshot s, Snapshot.EnemyView e, double yaw, double pitch, int gap, double control) {
         Vec3 eye = s.self.eye, vel = motion(s);
         Vec3 from = origin(eye), speed = launch(s, yaw, pitch);
         for (int i = 0; i < gap; i++) {
@@ -120,18 +172,25 @@ final class PearlWindAim {
         double land = 1, height = up;
         int fall = 10;
         if (e != null) {
-            height = m.at.y() - e.pos.y();
-            if (height < 4) return null;
             LiftReach.Drop p = LiftReach.drop(s, e, m.at, vel, m.tick);
+            height = m.at.y() - p.targetY();
+            if (height <= Ballistics.SMASH_MIN_FALL) return null;
             fall = p.fall();
             land = p.sure();
+            if (e != s.target() && e.pearlFlight != null) {
+                long left = e.pearlFlight.arrival() - s.tick;
+                double miss = Vec3.horizontalDistance(m.at, e.pos);
+                double off = Math.max(0, left - m.tick - fall) + Math.max(0, m.tick - left);
+                land *= Ballistics.REACH / (Ballistics.REACH + miss) * (m.tick + fall) / (m.tick + fall + off);
+            }
         }
         double smash = Ballistics.MACE_ATTACK + Ballistics.maceBonus(height, s.mace.density);
         // 扔完珍珠头还要转过去多少：每多等一 tick 剩下的误差约为上一 tick 的 0.28
         double turn = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, dot(Ballistics.direction(yaw, pitch), Ballistics.direction(m.yaw, m.pitch))))));
-        double hit = hit(m, gap, 0.2 + turn * Math.pow(0.28, gap));
-        double score = hit * land * smash * 40 / (gap + m.tick + fall);
-        return score <= 0 ? null : new Plan(yaw, pitch, gap, score, hit * land, height, gap + m.tick + fall, m);
+        double hit = hit(m, gap, 0.2 + turn * Math.pow(0.28, gap)) * angleFactor(pitch, control);
+        int ticks = m.tick + fall;
+        double score = hit * land * smash * NeedValue.H / ticks;
+        return score <= 0 ? null : new Plan(yaw, pitch, gap, score, hit * land, height, ticks, m);
     }
 
     private static double dot(Vec3 a, Vec3 b) {

@@ -283,12 +283,12 @@ public final class EquipmentEscrow {
     public static String reclaim(ServerPlayer leader, ServerPlayer player) {
         var eligible = recovery(player).stream().filter(r -> authorized(leader, player, r)).toList();
         if (eligible.isEmpty()) return "没有可回收的旧装备";
-        if (held(player)) return "角色仍在显装，请稍后回收";
+        if (held(player)) return "这名 Bot 的装备还由隐身投送保管，请稍后回收";
         var planned = new ArrayList<ItemStack>();
         for (int slot = 0; slot < 36; slot++) planned.add(player.getInventory().getItem(slot));
         int count = 0;
         for (Recovery recovery : eligible) for (Entry entry : recovery.gear().items()) {
-            if (!pack(planned, entry.stack(), player.getInventory().getSelectedSlot())) return "角色背包与潜影盒空间不足，旧装备仍保留待回收";
+            if (!pack(planned, entry.stack(), player.getInventory().getSelectedSlot())) return "Bot 的背包和潜影盒放不下，旧装备仍保留，等你回收";
             count++;
         }
         for (int slot = 0; slot < 36; slot++) player.getInventory().setItem(slot, planned.get(slot));

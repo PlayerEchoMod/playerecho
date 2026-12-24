@@ -1248,8 +1248,8 @@ public class PanelGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_ux_panel", structure = "fakesoldiers-gametest:arena", maxTicks = 300)
     public void ac_ux_2_4_tooltips(GameTestHelper ctx) {
         withLeader(ctx, "gt_ux_tips", p -> {
-            ctx.assertTrue(tooltipProblems(List.of("移动命令：驻扎", "左键：选编队，再在世界中选点")).isEmpty(), "movement titles are operation names");
-            ctx.assertTrue(!tooltipProblems(List.of("驻扎", "命令：/pecho leader null order area")).isEmpty(), "command disclosure in lore must still be rejected");
+            ctx.assertTrue(tooltipProblems(List.of("移动命令：区域", "左键：选编队，再在世界中选点")).isEmpty(), "movement titles are operation names");
+            ctx.assertTrue(!tooltipProblems(List.of("区域", "命令：/pecho leader null order area")).isEmpty(), "command disclosure in lore must still be rejected");
             MinecraftServer server = p.level().getServer();
             var opEntry = new net.minecraft.server.players.NameAndId(p.getGameProfile());
             StringBuilder dump = new StringBuilder();
@@ -1642,7 +1642,7 @@ public class PanelGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_kit_era_page", structure = "fakesoldiers-gametest:arena", maxTicks = 300)
     public void person_era_claim_sets_default(GameTestHelper ctx) {
         withLeader(ctx, "gt_era_default", p -> {
-            String family = "person:underscore", alternative = "person:underscore.vexbot";
+            String family = "person:SargeLAW", alternative = "person:SargeLAW.bot";
             var root = WorldState.root();
             var original = root.get(KitStore.ERA_PREFERENCES);
             var snapshot = original == null ? null : original.deepCopy();
@@ -1657,8 +1657,8 @@ public class PanelGameTests {
                 var shield = p.getOffhandItem();
                 String armyEra = LeaderArmy.nullPreset().id();
                 var layers = shield.get(DataComponents.BANNER_PATTERNS);
-                ctx.assertTrue(shield.is(Items.SHIELD) && layers != null && layers.layers().size() == 11,
-                        "the builtin default must give the NULL banner shield in the offhand");
+                ctx.assertTrue(shield.is(Items.SHIELD) && layers != null && layers.layers().size() == 1,
+                        "the builtin default must give the LAW banner shield in the offhand");
                 panel.clicked(card, RIGHT, ClickType.PICKUP, p);
                 var eras = (KitEraPage) p.containerMenu;
                 eras.clicked(GtFixtures.eraSlot(ctx, eras, alternative), LEFT, ClickType.PICKUP, p);
@@ -1803,7 +1803,7 @@ public class PanelGameTests {
             ctx.assertTrue(p.containerMenu instanceof KitPanel, "AC-KIT-4: kit list did not open");
             KitPanel kp = (KitPanel) p.containerMenu;
             var ordered = Kits.order(kits, null);
-            int want = PanelFixtures.layout(kits, ordered).size();
+            int want = Math.ceilDiv(ordered.size() + 1, io.github.noncontextual.playerecho.ui.PanelClick.GRID); // 第一格是首领套
             ctx.assertTrue(kp.pages() == want, "AC-KIT-4: " + kp.pages() + " pages for " + kits.size() + " kits, expected " + want);
             List<Integer> seen = new ArrayList<>();
             var categories = new java.util.HashMap<String, Integer>();

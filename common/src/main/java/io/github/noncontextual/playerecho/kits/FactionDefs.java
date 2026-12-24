@@ -54,12 +54,33 @@ public final class FactionDefs {
      * invisibilityTicks = 号角入场单的隐身时长。
      */
     public record HornDef(String variant, String label, String instrument, int spacing, int rings, String reveal, boolean call,
-                   int dropHeight, int slowFallTicks, int invisibilityTicks) {
+                   int dropHeight, int slowFallTicks, int invisibilityTicks, EntryRide ride) {
+        public HornDef(String variant, String label, String instrument, int spacing, int rings, String reveal, boolean call,
+                       int dropHeight, int slowFallTicks, int invisibilityTicks) {
+            this(variant, label, instrument, spacing, rings, reveal, call, dropHeight, slowFallTicks, invisibilityTicks, null);
+        }
+
         public HornDef(String variant, String label, String instrument, int spacing, int rings, String reveal, boolean call) {
             this(variant, label, instrument, spacing, rings, reveal, call, 0, 0, DREAM_INVISIBILITY);
         }
         public boolean auto() { return "auto".equals(reveal); }
         public boolean airdrop() { return dropHeight > 0; }
+    }
+
+    /** 坐着载具入场的参数；没写 = 直接到落点 */
+    public sealed interface EntryRide permits GhastRide, SilkRide, BurstRide {}
+
+    /** deploy.horn.ghast：骑快乐恶魂入场。harness = 挽具物品；riders = 每只坐几人；distance / height = 起飞点离落点多远、多高；speed = 每 tick 几格 */
+    public record GhastRide(String harness, int riders, double distance, double height, double speed) implements EntryRide {}
+
+    /** deploy.horn.silk：吊着蛛丝入场。height = 从多高垂下（格，洞里够不到就从洞顶）；speed = 平均每 tick 几格 */
+    public record SilkRide(double height, double speed) implements EntryRide {}
+
+    /** deploy.horn.burst：首领附近爆兵入场。radius = 优先选点半径；perTick = 每 tick 涌出几名 */
+    public enum BurstStyle { GROUND, RUN, RIPTIDE, MIST }
+    public record BurstRide(int radius, int perTick, BurstStyle style, int distance) implements EntryRide {
+        public BurstRide(int radius, int perTick) { this(radius, perTick, BurstStyle.GROUND, 0); }
+        public boolean advance() { return distance > 0 && (style == BurstStyle.RUN || style == BurstStyle.RIPTIDE); }
     }
 
     /** NULL 想象号角：改前写死的那一组值（一人一格、2 圈簇、等左键、召来 _________） */
@@ -99,7 +120,8 @@ public final class FactionDefs {
     }
 
     public static boolean deployFromTokenPanel(String faction) {
-        return deployMode(faction) == DeployMode.STEALTH && token(faction).tokenOnlyKit();
+        return deployMode(faction) == DeployMode.STEALTH
+                && (token(faction).tokenOnlyKit() || JsonReq.boolOr(child(configuredDeployment(faction), "horn"), "panelDeploy", false));
     }
 
     private static HornDef readHorn(String faction) {
@@ -110,7 +132,18 @@ public final class FactionDefs {
                 Math.clamp(JsonReq.integerOr(sites, "spacing", DREAM.spacing()), 1, SITE_RADIUS),
                 Math.clamp(JsonReq.integerOr(sites, "rings", DREAM.rings()), 1, 4), JsonReq.stringOr(h, "reveal", DREAM.reveal()), JsonReq.boolOr(h, "call", false),
                 Math.clamp(JsonReq.integerOr(h, "dropHeight", 0), 0, 64), Math.clamp(JsonReq.integerOr(h, "slowFallTicks", 0), 0, 600),
-                Math.clamp(JsonReq.integerOr(h, "invisibilityTicks", DREAM_INVISIBILITY), 0, 12000));
+                Math.clamp(JsonReq.integerOr(h, "invisibilityTicks", DREAM_INVISIBILITY), 0, 12000), readRide(h));
+    }
+
+    private static EntryRide readRide(JsonObject h) {
+        JsonObject burst = child(h, "burst"), silk = child(h, "silk"), g = child(h, "ghast");
+        if (burst != null) return new BurstRide(Math.clamp(JsonReq.integerOr(burst, "radius", 3), 0, 8), Math.clamp(JsonReq.integerOr(burst, "perTick", 10), 1, 16),
+                BurstStyle.valueOf(JsonReq.stringOr(burst, "style", "ground").toUpperCase(java.util.Locale.ROOT)),
+                Math.clamp(JsonReq.integerOr(burst, "distance", 0), 0, 64));
+        if (silk != null) return new SilkRide(Math.clamp(JsonReq.numberOr(silk, "height", 14), 4, 48), Math.clamp(JsonReq.numberOr(silk, "speed", 0.35), 0.05, 1));
+        return g == null ? null : new GhastRide(JsonReq.stringOr(g, "harness", "minecraft:black_harness"), Math.clamp(JsonReq.integerOr(g, "riders", 4), 1, 4),
+                Math.clamp(JsonReq.numberOr(g, "distance", 0), 0, 96), Math.clamp(JsonReq.numberOr(g, "height", 0), 0, 64),
+                Math.clamp(JsonReq.numberOr(g, "speed", 0.5), 0.1, 2));
     }
 
     /**
@@ -193,12 +226,14 @@ public final class FactionDefs {
                     String bot = JsonReq.stringOr(row.getAsJsonObject(), "bot", null);
                     if (bot == null) continue;
                     if (bot.startsWith(KitIds.PRESET + KitIds.TROOP) && !troops.contains(bot)) troops.add(bot);
-                    String person = person(bot);
+                    String person = personSlot(bot);
                     if (person != null && !persons.contains(person)) persons.add(person);
                 }
             for (String extra : e.has("troops") ? strings(e, "troops") : List.<String>of()) if (!troops.contains(extra)) troops.add(extra);
             String bot = JsonReq.stringOr(e, "bot", null);
-            out.add(new Leader(faction, aliases.getFirst().toLowerCase(java.util.Locale.ROOT), aliases.getFirst(),
+            // 内置领袖改账号名时保留存档和召唤计划使用的旧 ID。
+            String id = pack ? aliases.getFirst() : JsonReq.stringOr(e, "id", aliases.getFirst());
+            out.add(new Leader(faction, id.toLowerCase(java.util.Locale.ROOT), aliases.getFirst(),
                     bot, squads, aliases, List.copyOf(opens), strings(e, "devAbilities"),
                     List.copyOf(troops), List.copyOf(persons), e, leaderKits(bot, kits)));
         }
@@ -262,11 +297,11 @@ public final class FactionDefs {
             if (squadFile(ref) instanceof JsonObject sq && sq.get("positions") instanceof com.google.gson.JsonArray positions)
                 for (JsonElement row : positions) {
                     String bot = JsonReq.stringOr(row.getAsJsonObject(), "bot", null);
-                    String id = person(bot);
+                    String id = personSlot(bot);
                     if (id == null || out.stream().anyMatch(p -> p.id().equals(id))) continue;
                     // 读 presets.json 原文（PresetCatalog 载入 Bot 时经 KitFamilies 回到这里，不能反过来问它）；nick 缺省同 PresetCatalog.derived
                     if (!(PresetDefs.definitions().getAsJsonObject("bots").get(bot.substring(KitIds.PRESET.length())) instanceof JsonObject def)) continue;
-                    String nick = def.has("nick") ? def.get("nick").getAsString() : def.has("naming") ? null : id;
+                    String nick = def.has("naming") ? null : PresetDefs.accountName(id);
                     if (nick != null) out.add(new PersonDef(id, nick, bot));
                 }
         return List.copyOf(out);

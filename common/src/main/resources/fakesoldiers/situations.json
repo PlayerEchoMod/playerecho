@@ -87,7 +87,8 @@
         "source": "fix-designs B3：只自卫回程中（出界 / 首领去了别的维度开的归队，ReturnCommitment.defending，自身状态）。无权重：need_transitions.json 的 deny 行读它——回程中补给（捡东西 / 补给盒）不许插队，回到圈内再捡" },
       { "id": "targetAttacking",  "fn": "targetAttacking",
         "source": "作者 11-06 傍晚暴击流偏向「对手在进攻」：当前目标最近 20 tick（SituationTags.TARGET_ATTACKING）内打中过我（宿主受击来源记录 BotUnit.struckBy → Snapshot.targetHitAgo），别的攻击者不算。受击是兵自己感到的：无注意延迟、无滞回。无需要权重：只有 StyleDecl.CRIT 读（AI 助手 11-06 夜代定）" },
-      { "id": "buffLow", "fn": "buffLow", "enter": -1, "exit": -1, "source": "UT1206 U1" }
+      { "id": "buffLow", "fn": "buffLow", "enter": -1, "exit": -1, "source": "UT1206 U1；作者 12-06「增加药水要没了拉开距离的权重」。药效快没了且身上有对应的药 = 补给到期，按裁定①是自身状态，可以是情境；没有药时不成立，免得没药的兵一直要补给" },
+      { "id": "maceHealthGap", "fn": "maceHealthGap", "enter": 0, "exit": 0, "source": "SPAR10" }
     ]
   }
 }

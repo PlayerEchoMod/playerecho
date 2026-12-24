@@ -44,7 +44,7 @@ class CeremonyPersistenceTest {
         var army = LeaderArmy.nul();
         String stance = army.squads[2].state.stance();
         army.ceremonies[2] = RAISE;
-        army.ceremonies[5] = FULL;
+        army.ceremonies[5] = FULL.withColumns(8);
         army.ceremonies[7] = Ceremony.DEFAULT.withFacing(Ceremony.Facing.SAME);
         army.equips[2] = SWORD_SHIELD;
         army.equips[3] = Ceremony.Equip.STRIPPED;
@@ -57,7 +57,7 @@ class CeremonyPersistenceTest {
         LeaderArmyFile.load(JsonParser.parseString(root.toString()).getAsJsonObject());
         var back = LeaderArmy.nul();
         assertEquals(RAISE, back.ceremony(2));
-        assertEquals(FULL, back.ceremony(5));
+        assertEquals(FULL.withColumns(8), back.ceremony(5));
         assertEquals(Ceremony.Facing.SAME, back.ceremony(7).facing());
         assertEquals(Ceremony.DEFAULT, back.ceremony(1));
         assertEquals(SWORD_SHIELD, back.equip(2));

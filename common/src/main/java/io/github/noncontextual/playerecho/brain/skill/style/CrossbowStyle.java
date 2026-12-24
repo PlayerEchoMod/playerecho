@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
+import io.github.noncontextual.playerecho.brain.control.Fetch;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
@@ -14,12 +15,19 @@ public final class CrossbowStyle extends StyleBase {
 
     public static final String ID = "crossbowStyle";
 
+    @Override public boolean usesRocketCrossbow() { return true; }
+
+    @Override public String moveItem(SkillContext c) {
+        return Fetch.need(c.snap, ItemIds.CROSSBOW);
+    }
+
+    @Override public boolean yieldsHold(Snapshot s) { return s.host.shooterTicks == 0; }
+
     public CrossbowStyle() {
         super(StyleDecl.CROSSBOW);
     }
 
     @Override public String id() { return ID; }
-
 
     @Override
     public boolean ready(SkillContext c) {
@@ -32,10 +40,7 @@ public final class CrossbowStyle extends StyleBase {
         Snapshot s = c.snap;
         var t = s.target();
         // 上弦后保留已选打法，等齐射安全窗口或侧移。贴身滞回由 ready 排除。
-        if (s.host.shooterTicks == 0 && t != null && t.visible && t.dist <= NullTuning.get().rangedShootWithin) {
-            // 弩装的是烟花时，火矢弓仍能引燃矿车。整套可用就保留效用竞争。
-            return !s.inv.hasTntCartKit();
-        }
+        if (s.host.shooterTicks == 0 && t != null && t.visible && t.dist <= NullTuning.get().rangedShootWithin) return true;
         // 对手已冲进 7.5 格近中距时不再死锁装填通道，允许近战 / 重锤 / 矿车随时接管
         if (t != null && t.dist <= 7.5) {
             return false;
@@ -59,28 +64,6 @@ public final class CrossbowStyle extends StyleBase {
 
     @Override
     FightPort.Step run(SkillRun r, SkillContext c) {
-        return approach.crossbow(r, c, this, id());
-    }
-
-    /** 贴身滞回（closeEnter 内进入、closeExit 外退出；没有目标时距离按无穷远） */
-    public static final class CloseLatch {
-        private final double enter, exit;
-        private boolean close;
-
-        public CloseLatch(double enter, double exit) {
-            this.enter = enter;
-            this.exit = exit;
-        }
-
-        /** 按本 tick 的距离更新并返回是否贴身 */
-        public boolean update(double dist) {
-            if (dist <= enter) close = true;
-            else if (dist > exit) close = false;
-            return close;
-        }
-
-        public boolean close() {
-            return close;
-        }
+        return approach.crossbow(r, c, this);
     }
 }

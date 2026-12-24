@@ -31,7 +31,7 @@ public final class Abilities {
             MOB_ORBITAL = "mobOrbital", PEARL_ORBITAL = "pearlOrbital", HORN = "horn", ORBITAL_CANNON = "orbitalCannon", WOLF_CANNON = "wolfCannon";
 
     private static final List<Ability> ALL = List.of(
-            new Ability(WITHER_CANNON, "凋零炮", "首次锁定有效目标 2.5 分钟后才放；每波发数为面板模板的一半，会炸门",
+            new Ability(WITHER_CANNON, "凋零轨道炮", "首次锁定有效目标 2.5 分钟后才放；每波发数为面板模板的一半，会炸毁地狱门",
                     Source.NONE, Source.TOKEN, ArmyCheck.TOKEN, true, 3600, 12, 96),
             new Ability(NETHER_GATE, "地狱门", "开地狱门出兵或传送", Source.NONE, Source.TOKEN, ArmyCheck.TOKEN, false, 0, 0, 0),
             new Ability(TNT_MINECART, "TNT 矿车轰炸", "持有门批次时从门里放 TNT 矿车", Source.NONE, Source.TOKEN, ArmyCheck.TOKEN, false, 0, 0, 0),
@@ -107,7 +107,7 @@ public final class Abilities {
     public record Grant(String source, String preset, Set<String> selected) {
         public Grant { selected = Set.copyOf(selected); }
 
-        boolean allows(String id) {
+        public boolean allows(String id) {
             if (FactionDefs.customArmy(source)) return SELECTABLE.contains(id) && selected.contains(id);
             if (TNT_MINECART.equals(id) || MOB_ORBITAL.equals(id)) return FactionDefs.leader(source, preset).features().contains(id);
             return factionAbilities(source).contains(id);

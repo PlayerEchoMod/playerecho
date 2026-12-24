@@ -8,8 +8,7 @@ import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan;
-import io.github.noncontextual.playerecho.brain.skill.escape.WebEscape;
-import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
+import io.github.noncontextual.playerecho.brain.skill.CartCounter;
 import io.github.noncontextual.playerecho.brain.skill.style.AttackUtility;
 import io.github.noncontextual.playerecho.brain.skill.web.WebPlacer;
 import io.github.noncontextual.playerecho.brain.skill.web.WebPredict;
@@ -26,8 +25,8 @@ public final class MaceWeb {
     private final PlaceProbe probe;
     private final Supplier<BlockGrid> grid;
     private final PearlPlan.Terrain terrain;
-    private final TntCart cart;
-    private final WebEscape.Params params;
+    private final CartCounter cart;
+    private final PearlPlan.ThrowTiming params;
     private final Map<String, List<WebPlacer.Offset>> shapes;
     private final ResolvedProfile profile;
     private final WebPlacer placer = new WebPlacer();
@@ -42,7 +41,7 @@ public final class MaceWeb {
     private UseAtom toss;
     private int selfNets, landingNets, counters;
 
-    public MaceWeb(PlaceProbe probe, Supplier<BlockGrid> grid, PearlPlan.Terrain terrain, TntCart cart, WebEscape.Params params,
+    public MaceWeb(PlaceProbe probe, Supplier<BlockGrid> grid, PearlPlan.Terrain terrain, CartCounter cart, PearlPlan.ThrowTiming params,
                    ResolvedProfile profile, com.google.gson.JsonObject skill) {
         this.profile = profile;
         this.shapes = shapes(skill);
@@ -96,6 +95,17 @@ public final class MaceWeb {
     public int counterCarts() { return cart.counterCarts(); }
     public boolean busy() { return phase != null; }
 
+    boolean expired(long now) { return busy() && now > deadline; }
+
+    public boolean protects(Snapshot s) {
+        return (phase == Phase.FEET || phase == Phase.HEAD || phase == Phase.THROW || phase == Phase.FLIGHT)
+                && s.tick <= deadline && !s.web.lava && s.web.feetWeb && atOrigin(s);
+    }
+
+    private boolean atOrigin(Snapshot s) {
+        return Math.floor(s.self.pos.x()) == x && Math.floor(s.self.pos.y() + 0.01) == y && Math.floor(s.self.pos.z()) == z;
+    }
+
     static double cost(double damage, int spare, double cost, double gain) {
         if (spare < 0) return Double.POSITIVE_INFINITY;
         return cost + (spare < 2 ? damage / (spare + 1) : 0) - gain;
@@ -103,7 +113,7 @@ public final class MaceWeb {
 
     static double score(Vec3 feet, Vec3 enemy, Vec3 line, double range, boolean roof, boolean rail, HabitView h) {
         double d = Vec3.horizontalDistance(feet, enemy);
-        if (!rail || d < TntCart.TRAP_DISTANCE || d > range) return Double.NEGATIVE_INFINITY;
+        if (!rail || d < CartCounter.TRAP_DISTANCE || d > range) return Double.NEGATIVE_INFINITY;
         Vec3 delta = feet.sub(enemy);
         // 风弹再次起跳沿来向直追的通道，留出一格横向间隔。
         if (line.horizontalLength() > 0.05 && Math.abs(delta.x() * line.z() - delta.z() * line.x()) < line.horizontalLength())
@@ -130,7 +140,7 @@ public final class MaceWeb {
         double preferred = c.habit.need("maceDef.web.preferredRange");
         for (int i = 0; i < 24; i++) {
             double a = (i % 8) * Math.PI / 4;
-            double radius = Math.clamp(preferred + (i < 8 ? 0 : i < 16 ? 1.5 : -1), TntCart.TRAP_DISTANCE, TntCart.TRAP_RANGE);
+            double radius = Math.clamp(preferred + (i < 8 ? 0 : i < 16 ? 1.5 : -1), CartCounter.TRAP_DISTANCE, CartCounter.TRAP_RANGE);
             Vec3 offset = new Vec3(Math.cos(a) * radius, 0, Math.sin(a) * radius);
             Vec3 to = landing.feet().add(offset).sub(eye);
             double pitch = Ballistics.pearlPitch(to.horizontalLength(), to.y() + Ballistics.PEARL_EYE_DROP, 0, 0);
@@ -164,12 +174,14 @@ public final class MaceWeb {
         webs = s.inv.count(ItemIds.COBWEB);
         int fetch = s.inv.ready(ItemIds.COBWEB) ? 0 : Fetch.ticks(h);
         int aim = turn.applyAsInt((int) Math.ceil(Math.abs(90 - s.self.pitch)));
-        int spare = eta - fetch - aim - 3 - gap;
-        if (h.required("maceDef.response.web") > 0 && spare >= 0 && webs >= 2 && cart.canCounter(c)
+        boolean reuse = s.web.feetWeb;
+        int spare = eta - fetch - aim - (reuse ? 1 : 3 + gap) - (MaceDefence.releaseFirst(s) ? 1 : 0);
+        if (h.required("maceDef.response.web") > 0 && !s.web.lava && !s.web.headWeb
+                && spare >= 0 && webs >= (reuse ? 1 : 2) && cart.canCounter(c)
                 && s.inv.has(ItemIds.PEARL) && !s.self.itemCooldowns.containsKey(ItemIds.PEARL)
                 && s.self.hp + s.self.absorption > FallRescue.pearlDamage(s.descend)
-                && probe.cell(x, y, z) == PlaceProbe.EMPTY && probe.cell(x, y + 1, z) == PlaceProbe.EMPTY
-                && probe.face(x, y, z, s.self.eye) != null && (pick = position(c)) != null) {
+                && probe.cell(x, y, z) == (reuse ? PlaceProbe.WEB : PlaceProbe.EMPTY) && probe.cell(x, y + 1, z) == PlaceProbe.EMPTY
+                && probe.face(x, reuse ? y + 1 : y, z, s.self.eye) != null && (pick = position(c)) != null) {
             double gain = h.need("maceDef.web.counterGain") * AttackUtility.cartBurst(s, landing.feet(), 1, eta);
             feasible.put("web", 1.0);
             hurt.put("web", cost(damage, spare, FallRescue.pearlDamage(s.descend), gain));
@@ -191,10 +203,10 @@ public final class MaceWeb {
         deadline = c.snap.tick + eta;
         cart.positioning(true);
         placer.stepGap(gap);
-        phase = self ? Phase.FEET : Phase.STEP;
+        phase = !self ? Phase.STEP : c.snap.web.feetWeb ? Phase.HEAD : Phase.FEET;
         if (self) {
-            placer.start(c.snap, x, y, z, false, 0, eta, c.fails, params.failTicks());
-            placer.queue(shapes.get("double"));
+            placer.start(c.snap, x, phase == Phase.HEAD ? y + 1 : y, z, false, 0, eta, c.fails, params.failTicks());
+            if (phase == Phase.FEET) placer.queue(shapes.get("double"));
         }
     }
 
@@ -238,7 +250,9 @@ public final class MaceWeb {
 
     void tick(SkillRun run, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
-        if (s.tick > deadline || !probe.placeAllowed() || s.combatDefendOnly && phase == Phase.STOCK) { reset(); return; }
+        if (expired(s.tick) || !probe.placeAllowed() || s.combatDefendOnly && phase == Phase.STOCK) { reset(); return; }
+        if ((phase == Phase.FEET || phase == Phase.HEAD) && (!atOrigin(s) || s.web.lava
+                || phase == Phase.HEAD && !s.web.feetWeb)) { reset(); return; }
         if (phase == Phase.STEP) step(run, c, out);
         if (phase == Phase.STEP || phase == null) return;
         if (phase == Phase.FEET || phase == Phase.HEAD || phase == Phase.LANDING) {
@@ -256,7 +270,7 @@ public final class MaceWeb {
                 return;
             }
             if (phase != Phase.HEAD) { reset(); return; }
-            if (probe.cell(x, y, z) != PlaceProbe.WEB || !s.web.trapped) { reset(); return; }
+            if (!s.web.trapped) { reset(); return; }
             selfNets++;
             phase = Phase.THROW;
             pearls = s.inv.count(ItemIds.PEARL);

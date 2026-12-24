@@ -105,7 +105,7 @@ public final class StrikeTemplatePage extends StrikePanel {
                 SquadTemplates.Template t = selected();
                 SquadPersons.Person pp = person(groupIndex(c, slot));
                 if (t == null || pp == null) yield null;
-                var row = Position.editRow(t.positions(), Positions.named(pp.id()).count(0));
+                var row = Position.editRow(t.positions(), Positions.named(pp).count(0));
                 yield tplSet(t.update(row.count(count(row, army, true, step))));
             }
             case TPL_EDIT -> {
@@ -240,7 +240,7 @@ public final class StrikeTemplatePage extends StrikePanel {
                         openTemplateList(viewer);
                         return;
                     }
-            var row = Position.editRow(template.positions(), Positions.named(person.id())).choose(key);
+            var row = Position.editRow(template.positions(), Positions.named(person)).choose(key);
             if (Players.bot(viewer.getUUID(), key).nick() != null) row = row.count(1);
             var result = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(viewer), tplSet(template.update(row)));
                     notifyResult(Control.TPL_POSITION, result);

@@ -270,7 +270,7 @@ public final class KitPanel extends PanelList<KitPanel.Row> {
     protected PanelCell own(int slot) {
         return switch (slot) {
             case SPECIAL -> Perm.op(viewer)
-                    ? PanelCell.of(Items.ENDER_PEARL).name("特殊物品", ChatFormatting.AQUA).intro("首领信物、特殊道具、具名武器与盔甲").left("打开特殊物品（仅管理员可领）")
+                    ? PanelCell.of(Items.ENDER_PEARL).name("特殊物品", ChatFormatting.AQUA).intro("首领信物、特殊道具，以及有名字的武器、盾牌和盔甲").left("打开特殊物品（仅管理员可领）")
                     : PanelCell.of(Items.GRAY_STAINED_GLASS_PANE).name("特殊物品", ChatFormatting.GRAY).unavailable(Perm.OPS_ONLY);
             case CREATE -> createCell().intro("复制一套预设或从空白开始").left("复制预设").right(PanelLore.tr("kit.blank"));
             case TRASH -> PanelCell.of(Items.LAVA_BUCKET).name("垃圾桶", ChatFormatting.AQUA).intro("先用鼠标拿起物品，再点击这里。整组物品会被销毁，不能找回")
@@ -287,7 +287,7 @@ public final class KitPanel extends PanelList<KitPanel.Row> {
     @Override
     protected boolean onOwn(int slot, PanelClick.Click c) {
         switch (slot) {
-            case SPECIAL -> SpecialItemsPanel.open(viewer);
+            case SPECIAL -> SpecialItemsPanel.open(viewer, here());
             case CREATE -> {
                 if (c.right()) named(viewer, null, here());
                 else pick(viewer, PanelPick.copySource(this::copy), here());

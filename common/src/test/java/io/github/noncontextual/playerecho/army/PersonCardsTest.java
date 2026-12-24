@@ -79,7 +79,7 @@ class PersonCardsTest {
             if (!nul) assertNotEquals(nullOffhand, profile.habit("offhand.default"), e.getKey() + " is not NULL but its style carries the NULL faction habits");
             if (profile.chain.equals(java.util.List.of("defaults"))) neutral++;
         }
-        assertEquals(59, neutral, "Bots on neutral habits (Jaden_MAN carries offhand.riptide on his style, ontology §8 step 4)");
+        assertEquals(65, neutral, "Bots on neutral habits (Jaden_MAN carries offhand.riptide on his style, ontology §8 step 4)");
     }
 
     @Test

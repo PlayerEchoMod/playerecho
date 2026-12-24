@@ -4,6 +4,9 @@ package io.github.noncontextual.playerecho.brain.core;
 public interface IntentOwner {
     long NO_PLAN = Long.MIN_VALUE;
 
+    default String inputName() { return toString(); }
+    default boolean combatMovement() { return false; }
+
     Band band();
 
     default int subPriority() {

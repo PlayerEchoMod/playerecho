@@ -53,6 +53,22 @@ class NeedValueTest {
         assertTrue(v(mob, Need.AVOID) > v(mob, Need.FIGHT), "mob fight=" + v(mob, Need.FIGHT) + " avoid=" + v(mob, Need.AVOID));
     }
 
+    /** 拉开再回血只算身上真有的：只有治疗药没有金苹果时不把不存在的附魔金苹果算成收益，拉开再喷不比原地喷多出药以外的回血 */
+    @Test
+    void gapThenHealCountsOnlyWhatIsCarried() {
+        Snapshot s = scene(6, 1, "sword", 2.5);
+        s.inv.slots.put(Snapshot.BuffView.HEALING, 3);
+        assertEquals(0, io.github.noncontextual.playerecho.brain.core.HealingFood.windowGain(s, NeedValue.H), 1e-12);
+        double gap = NeedValue.gapThenEat(s, 6, ItemIds.COBWEB), splash = NeedValue.splashHeal(s);
+        assertTrue(gap <= splash, "gap=" + gap + " splash=" + splash);
+        Snapshot bare = scene(6, 1, "sword", 2.5);
+        assertEquals(NeedValue.escape(bare, 6, ItemIds.COBWEB), NeedValue.gapThenEat(bare, 6, ItemIds.COBWEB), 1e-9, "nothing to heal with: only the gap's cost");
+        Snapshot apple = scene(6, 1, "sword", 2.5);
+        apple.inv.slots.put(ItemIds.HEAL, 0);
+        apple.inv.counts.put(ItemIds.GOLDEN_APPLE, 8);
+        assertTrue(NeedValue.gapThenEat(apple, 6, ItemIds.COBWEB) > NeedValue.gapThenEat(bare, 6, ItemIds.COBWEB), "an apple on hand adds its gain");
+    }
+
     @Test
     void healIsValuedOnlyWithAnAppleAndBeatsFightingWhenNearDeathAndUnpressed() {
         Snapshot none = scene(5, 1, "sword", 12);
@@ -76,11 +92,22 @@ class NeedValueTest {
     /** UTIL1211 3e：一直打下去先倒的概率按双方各自还撑多久；势均力敌 0.5，血少一半时更可能先倒；没人打我不会输；打不动对手必输 */
     @Test
     void loseComparesTimeToFall() {
-        assertEquals(0.5, NeedValue.lose(20, 10, 10), 1e-9);
-        assertEquals(2.0 / 3, NeedValue.lose(10, 10, 10), 1e-9);
-        assertTrue(NeedValue.lose(20, 10, 20) < 0.5, "hitting twice as hard");
-        assertEquals(0, NeedValue.lose(5, 0, 10));
-        assertEquals(1, NeedValue.lose(20, 10, 0));
+        assertEquals(0.5, NeedValue.lose(20, 10, 10, 20), 1e-9);
+        assertEquals(2.0 / 3, NeedValue.lose(10, 10, 10, 20), 1e-9);
+        assertTrue(NeedValue.lose(20, 10, 20, 20) < 0.5, "hitting twice as hard");
+        assertEquals(0, NeedValue.lose(5, 0, 10, 20));
+        assertEquals(1, NeedValue.lose(20, 10, 0, 20));
+    }
+
+    /** 作者 12-23「pot pvp / 剑斗时低血量怯战」：双方都残血时接着打不再算必输；手里有治疗药时原地扔胜过拉开 */
+    @Test
+    void lowHealthAgainstAWoundedFoeIsNotALostFight() {
+        Snapshot fresh = scene(6, 1, "sword", 2.5), hurt = scene(6, 1, "sword", 2.5), pots = scene(6, 1, "sword", 2.5);
+        hurt.foeEhp = 5;
+        pots.inv.slots.put(Snapshot.BuffView.HEALING, 3);
+        for (Snapshot s : new Snapshot[]{fresh, hurt, pots}) NeedValue.fill(s);
+        assertTrue(v(hurt, Need.FIGHT) > v(fresh, Need.FIGHT), "hurt=" + v(hurt, Need.FIGHT) + " fresh=" + v(fresh, Need.FIGHT));
+        assertTrue(v(pots, Need.HEAL) > v(pots, Need.AVOID), "heal=" + v(pots, Need.HEAL) + " avoid=" + v(pots, Need.AVOID));
     }
 
     /** UTIL1211 3g：有回血物时，两人贴身拿斧头砍我 → 先拉开再吃（避险）胜过站着吃；对手在 12 格外 → 站着吃胜过拉开 */
@@ -171,7 +198,10 @@ class NeedValueTest {
         flank.visible = false;
         flank.remembered = true;
         assertEquals(java.util.List.of(first), s.visibleEnemies());
-        assertEquals(alone, NeedValue.incoming(s));
+        flank.mainHandClass = null;
+        flank.lastMainClass = "mace";
+        assertEquals(java.util.List.of(first, flank), s.locatedEnemies());
+        assertEquals(2 * alone, NeedValue.incoming(s), 1e-9, "HUM1223: a remembered enemy still threatens");
         s.targets.clear();
         assertEquals(java.util.List.of(duplicate), s.visibleEnemies());
     }

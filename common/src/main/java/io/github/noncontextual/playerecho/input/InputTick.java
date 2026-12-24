@@ -74,6 +74,17 @@ public final class InputTick {
     }
 
     static void head(ServerPlayer p, BotInput in) {
+        // 决策后驾驶位可能换人。撤掉整帧骑射，已在拉的弓交给 managedDraw 换格取消。
+        Entity seat = in.firingSeat;
+        in.firingSeat = null;
+        if (seat != null && (p.getVehicle() != seat || seat.getFirstPassenger() == p || seat.getControllingPassenger() == p)) {
+            in.look = false;
+            in.netTakeover();
+            if (p.getUseItem().is(Items.BOW)) in.drawingItem = p.getUseItem();
+            in.reissue.clear();
+            in.openUse = null;
+            in.drawFire = false;
+        }
         int now = beginHead(p, in);
         InventoryScreen.Phase phase = applyHeadActions(p, in, now);
         applyHeadMovement(p, in, now, phase);
@@ -250,6 +261,7 @@ public final class InputTick {
         if (!keepDrawing && (ph == InventoryScreen.Phase.OPENING || ph == InventoryScreen.Phase.FLASH) && p.isUsingItem()) in.packets.action(p, ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN);
         if (InputSession.stats) BotInput.observer.headBeforeActions(p, InventoryScreen.moves(ph) && in.jump, in.jrJump, in.jrOutcome);
         in.jrJump = false;
+        in.jrOutcome = null;
         boolean held = false;
         for (BotInput.Action a : todo) {
             if (a.kind() == BotInput.Kind.INVENTORY || a.kind() == BotInput.Kind.KEY) continue;
@@ -284,10 +296,10 @@ public final class InputTick {
             Mouse.doItemUse(p);
             if (BotInput.strayMenu(p)) InventoryInput.closeStray(p, in, now, new BotInput.Action(BotInput.Kind.USE, Mouse::doItemUse));
         }
-        // 容器事务（补给盒"开→取→关"）：盒子由本 tick 的方块右键同步打开，紧接着在同一 tick 点完、关上
+        // 容器事务（补给盒"开→取→关"）：盒子由本 tick 的方块右键同步打开，之后按 inv.container 的手速看清、逐下点、关上
         if (txnAllowed && in.txns.pending(io.github.noncontextual.playerecho.brain.core.InvTxn.Menu.CONTAINER)) {
             var boxTxn = in.txns.current();
-            var boxTick = in.txns.step(hands, now, gap);
+            var boxTick = in.txns.step(hands, now, hands.containerPace(now));
             if (boxTick.ran()) in.txnTicks++;
             if (boxTick.closed() && boxTxn.finished() && boxTxn.result().done()) in.containerTxnsDone++;
         }
@@ -469,7 +481,7 @@ public final class InputTick {
         boolean safeSneak = false;
         in.ledge.legNow = in.leg;
         if (keys && !in.netActive) {
-            safeSneak = LedgeGuard.posture(p, in, fwd, str, jump);
+            safeSneak = LedgeGuard.posture(p, in, fwd, str, jump) || LedgeGuard.touchdownClip(p, in);
             sneak |= safeSneak;
             int verdict = LedgeGuard.jumpGate(p, in, fwd, str, jump, sprintKey, sneak);
             if (verdict != LedgeGuard.PASS) {
@@ -545,6 +557,12 @@ public final class InputTick {
         // 保命的潜行（挂边、被挤向悬崖、跳坑停在坑边）与仪态"禁止主动潜行"的取舍（待作者裁决，ledge_guard §4）：默认保命的压过仪态；
         // -Dplayerecho.ledgeSneakOverCeremony=false 时仪态压过保命（同改前），两种来源一起让
         if (safeSneak && LedgeGuard.SNEAK_OVER_CEREMONY) sneak = true;
+        // 坐进非己方入场载具（例如被敌方船 / 矿车困住）：按原生潜行键下坐骑脱困
+        Entity ride = p.getVehicle();
+        if (ride != null && BotInput.host.entryRide(p)) {
+            sneak = jump = sprintKey = false;
+            if (ride.getControllingPassenger() != p) fwd = str = 0;
+        } else if (keys && ride != null) sneak = true;
         // ClientPlayerEntity.tickMovement：input.tick() 之后、疾跑判定之前，碰撞箱四个角点各推一次（AC-STUCK-2，客户端物理，服务端没有）
         long tp = BotInput.observer.startTiming();
         int pushed = io.github.noncontextual.playerecho.brain.mech.ClientPush.apply(p);

@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.move;
 
-import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.control.route.AllyBlockTable;
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
@@ -27,7 +26,8 @@ import net.minecraft.world.level.block.Block;
  * 只在服务端主线程用
  */
 public final class AllyBlocks {
-    public static boolean ON = !"false".equals(SwitchRegistry.property("playerecho.navKeepAllyBlocks"));
+    /** 只有直白模式（PlainNav）会关 */
+    public static boolean ON = true;
     public static final AllyBlockTable TABLE = io.github.noncontextual.playerecho.brain.control.route.Reservations.get().allyBlocks();
 
     private AllyBlocks() {}

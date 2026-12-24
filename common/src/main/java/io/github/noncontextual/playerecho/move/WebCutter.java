@@ -77,8 +77,9 @@ final class WebCutter {
         }
         // 落地后速度恢复，不能用缩短后的时限判定之前的悬空挖掘已经超时。
         cutBudget = Math.max(cutBudget, 2 * ticks + 10);
-        if (InputSession.debug) ModLog.LOG.info("[nav] {} cut web {} for {} ticks, hand={} breakTicks={}", p.getName().getString(), web.toShortString(),
-                now - webCutSince, p.getMainHandItem().getItem(), ticks);
+        if (InputSession.debug) ModLog.LOG.info("[nav] {} cut web {} for {} ticks, hand={} breakTicks={} seen={} locked={}", p.getName().getString(), web.toShortString(),
+                now - webCutSince, p.getMainHandItem().getItem(), ticks,
+                Sight.crosshair(p) instanceof BlockHitResult hit ? hit.getBlockPos().toShortString() + " " + w.getBlockState(hit.getBlockPos()).getBlock() : Sight.crosshair(p), BotInput.attackLocked(p));
         if (now - webCutSince > cutBudget) {
             webCutSince = Integer.MIN_VALUE;
             if (f != null) f.record(kind, web.asLong(), Unstick.premise(p), now);

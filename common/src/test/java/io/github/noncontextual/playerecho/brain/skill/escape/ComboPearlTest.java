@@ -79,33 +79,55 @@ class ComboPearlTest {
         assertFalse(e.comboRequest(frail, habit(1)), "落地扛不住");
     }
 
-    /**
-     * R7-4 后续（作者「为啥还在区分是锤兵还是步兵」）：锤视图（身上有锤）被连打 4 下、有珍珠 → 防连击照样申请珍珠，下一 tick 锤视图的逃生挂载扔出只扔珍珠的一段。
-     * 宿主的接线同这里（SoldierHost）：ComboBreak 接逃生挂载 EscapeSlot.comboRequest，不看视图
-     */
+    /** 宿主同款接线的锤视图逃生挂载：被连打 4 下之后的下一 tick 跑一次 */
+    private static EscapeSlot maceComboed(SoldierPearlEscape e, Snapshot s) {
+        Rng rng = Rng.seeded(9);
+        EscapeSlot slot = new EscapeSlot(e, () -> true)
+                .mace(new EscapeSlot.Candidate("escape", new WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> 0.0)), null, () -> true);
+        s.mace.mace = 0;
+        comboed(slot, s, rng);
+        slot.tick(new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null), new SkillContext(s, null, null, habit(1), null, rng), it -> {});
+        return slot;
+    }
+
+    /** R7-4 后续：锤视图（身上有锤）没有风弹 → 风弹珍珠只剩扔珍珠，同士兵珍珠估值；防连击照样扔出珍珠 */
     @Test
     void maceViewComboStillRequestsThePearl() {
         SoldierPearlEscape e = esc();
-        EscapeSlot slot = new EscapeSlot(e, () -> true)
-                .mace(new EscapeSlot.Candidate("escape", new WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> 0.0)), null, () -> true);
-        io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak cb = new io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak(slot::comboRequest);
-        io.github.noncontextual.playerecho.brain.data.ProfParams prof = comboProf();
-        SkillRun reflex = new SkillRun(cb, null, io.github.noncontextual.playerecho.brain.core.Band.REFLEX, 0, 0, null);
+        EscapeSlot slot = maceComboed(e, full());
+        assertTrue(e.comboStarts() == 1 || slot.state() != null, "a pearl goes out");
+        assertTrue(slot.active() || slot.busy());
+    }
+
+    /** 有风弹、被两人围着快速连打的快照 */
+    private static Snapshot surroundedWithWind() {
         Snapshot s = full();
-        s.mace.mace = 0;
-        s.fight.set("test", io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.APPROACH);
-        Rng rng = Rng.seeded(9);
-        for (int i = 0; i < 4; i++) {
-            s.self.freshHit = true;
-            s.self.hitsInRow++;
-            cb.tick(reflex, new SkillContext(s, null, prof, habit(1), null, rng), it -> {});
-            s.tick++;
-        }
-        assertEquals(1, cb.pearls(), "4 hits in the mace view: the pearl escape takes the request");
-        s.self.freshHit = false;
-        slot.tick(new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null), new SkillContext(s, null, null, habit(1), null, rng), it -> {});
-        assertEquals(1, e.comboStarts(), "the mace-view escape mount throws it");
-        assertTrue(e.active());
+        s.mace.wind = 1;
+        s.mace.headroom = 10;
+        s.inv.slots.put(ItemIds.HEAL, 2);
+        s.targets.add(enemy(2, new Vec3(-3, 64, 0)));
+        for (var t : s.targets) t.swingInterval = 4;
+        return s;
+    }
+
+    /** 需要是打的时候风弹珍珠也参选：它暴露短得多（4 tick 对 12 tick），比士兵珍珠高出代价加近似平手带以上 → 当场起跳 */
+    @Test
+    void windPearlCompetesForAComboWhileTheNeedIsFight() {
+        SoldierPearlEscape e = esc();
+        EscapeSlot slot = maceComboed(e, surroundedWithWind());
+        assertEquals("escape:windPearl", slot.state(), "the wind pearl starts");
+        assertEquals(0, e.comboStarts());
+    }
+
+    /** 正被连打，来不及翻背包：风弹只在背包主区时风弹珍珠不参选，归士兵珍珠 */
+    @Test
+    void windInThePackDoesNotCompeteForACombo() {
+        SoldierPearlEscape e = esc();
+        Snapshot s = surroundedWithWind();
+        s.mace.wind = -1;
+        s.inv.packSlots.put(ItemIds.WIND, 12);
+        maceComboed(e, s);
+        assertEquals(1, e.comboStarts());
     }
 
     /** 申请只管下一 tick：隔了一 tick 以上条件也不再看 */
@@ -133,9 +155,14 @@ class ComboPearlTest {
 
     /** 被连 4 下（宿主接线：ComboBreak → EscapeSlot.comboRequest），需要 = 交战、主技能空；返回下一 tick 的快照 */
     private static Snapshot comboed(EscapeSlot slot, Rng rng) {
+        Snapshot s = full();
+        comboed(slot, s, rng);
+        return s;
+    }
+
+    private static void comboed(EscapeSlot slot, Snapshot s, Rng rng) {
         io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak cb = new io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak(slot::comboRequest);
         SkillRun reflex = new SkillRun(cb, null, io.github.noncontextual.playerecho.brain.core.Band.REFLEX, 0, 0, null);
-        Snapshot s = full();
         s.need = io.github.noncontextual.playerecho.brain.core.Need.FIGHT;
         s.primary = null;
         for (int i = 0; i < 4; i++) {
@@ -146,7 +173,6 @@ class ComboPearlTest {
         }
         assertEquals(1, cb.pearls(), "the escape mount takes the request");
         s.self.freshHit = false;
-        return s;
     }
 
     /**

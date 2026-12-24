@@ -95,9 +95,12 @@ public final class SoldierPearlEscape extends GapTechnique {
         return "escape:soldierPearl";
     }
 
+    /** 高抛一颗珍珠：出手到落地 12 tick、净拉开 14 格 */
+    static final io.github.noncontextual.playerecho.brain.skill.style.Displacement THROW = new io.github.noncontextual.playerecho.brain.skill.style.Displacement(12.0, 14.0, ItemIds.PEARL);
+
     @Override
     protected io.github.noncontextual.playerecho.brain.skill.style.Displacement displacement(Snapshot s) {
-        return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(12.0, 14.0, ItemIds.PEARL);
+        return THROW;
     }
 
     @Override

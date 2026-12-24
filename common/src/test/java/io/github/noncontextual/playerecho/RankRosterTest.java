@@ -183,14 +183,14 @@ class RankRosterTest {
         var law = SquadPersons.of(LAW);
         assertEquals(List.of("Deputy_Ace", "SargeLAW", "SargeRaxby", "the_Oroboros", "TheG0DofWar", "Purpled", "OrionCat", "Morr0w"), law.stream().map(SquadPersons.Person::id).toList());
         for (var p : law) {
-            assertEquals(p.id(), p.name());
+            assertEquals(io.github.noncontextual.playerecho.kits.PresetDefs.accountName(p.id()), p.name());
             assertEquals(EntryFixtures.preset(p.spec().bot(), null, null, null, 2).profile(), p.spec().profile());
             assertEquals("person:" + p.id(), io.github.noncontextual.playerecho.kits.KitIds.family(p.spec().kit()));
             assertFalse(p.spec().placement().standalone() || p.spec().nullSkin());
             assertTrue(FactionDefs.leader(LAW, null).hasPerson(p.id()));
             assertFalse(FactionDefs.leader("null", "spokeishere").hasPerson(p.id()));
         }
-        assertEquals(List.of("slicee", "underscore"), SquadPersons.of("null").stream().map(SquadPersons.Person::id).toList());
+        assertEquals(List.of("slicee", "underscore", "NITENLY"), SquadPersons.of("null").stream().map(SquadPersons.Person::id).toList());
         assertSame(SquadPersons.byId("slicee").spec(), SquadPersons.byId("slicee").spec());
         assertEquals(List.of("person:LettuceK.law_leader"), FactionDefs.leader(LAW, null).leaderKits());
         assertEquals(LAW, FactionDefs.leaderKitOwner("person:LettuceK.law_leader").faction());

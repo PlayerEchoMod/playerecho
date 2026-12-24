@@ -69,7 +69,7 @@ END_SERVER_TICK（PlayerEcho.tick → BrainSystem.tick）
      f. Arbiter.resolve()             按 band 贪心分配捆；处理盾 / 攻耦合；被拒的捆回调 denied()
      g. InputWriter.write()           结果写进 BotInput；视角经 AimModel 限速与灵敏度量化
 下一 tick ServerPlayerEntity.playerTick HEAD
-     BotInput.head()                  切格前取准星 → 选格 → F / Q → 动作（此时仍用物品才丢弃左右键）→ 转头 → 移动向量
+     InputTick.head()                  切格前取准星 → 选格 → F / Q → 动作（此时仍用物品才丢弃左右键）→ 转头 → 移动向量
                                       新增：把本 tick 每个动作"执行 / 丢弃及原因"写进 ActionReport
 ```
 
@@ -302,7 +302,7 @@ targetDir = 延迟视图位置 + estVel × (d + leadTicks)      技能照旧申�
 
 ### 3.6 `ActionReport`：执行结果回报
 
-`BotInput.head()` 已经决定每个动作执行还是丢弃（例如选格 / F / Q 处理后仍在用物品时丢弃左右键，具体顺序见 INPUT）。新增：把结果写进每兵一份 `ActionReport`，下一 tick 进快照。它只是输出，不改变 BotInput 的状态语义，"输入层是唯一修改兵状态的地方"（REALISM §3）不变。
+`InputTick.head()` 已经决定每个动作执行还是丢弃（例如选格 / F / Q 处理后仍在用物品时丢弃左右键，具体顺序见 INPUT）。新增：把结果写进每兵一份 `ActionReport`，下一 tick 进快照。它只是输出，不改变 BotInput 的状态语义，"输入层是唯一修改兵状态的地方"（REALISM §3）不变。
 
 | 字段 | 用途 |
 |---|---|
@@ -733,7 +733,7 @@ denied 连续 > maxDenied（默认 3 tick）→ FAILURE
 | 用途 | CHASE、ESCAPE、ENGAGE（近战换位，REALISM §7.1 点名的 `PearlEngage` 即此用途，档 3 才会；作者进攻性珍珠 17.5%，n = 200 有落点） |
 | 门控 | 快捷栏有珍珠；冷却好；没在用物品；档位允许该用途（档 1 只会 CHASE） |
 | 有效距离 | ESCAPE 0–12、ENGAGE 0–8（AI 助手代定） |
-| 落点 | ESCAPE：习惯 `pearl.escapeTarget ∈ {away, cover, ally}` 的权重决定候选落点类别；ENGAGE：`pearl.engageTarget ∈ {behindTarget, flank}`；`WorldQuery` 枚举可站立点（远离方向 15–30 格、最近掩体后方、最近队友旁），弹道求 (yaw, pitch) |
+| 落点 | ESCAPE：习惯 `pearl.escapeTarget ∈ {away, cover, ally}` 的权重决定候选落点类别；ENGAGE：`pearl.engageTarget ∈ {behindTarget, flank}`（两项习惯与 `pearl.arc` 都没有代码读，12-16 UESC1216 删除；现行扔向见 SoldierPearlEscape 的 AC-PE-4 侧后选向）；`WorldQuery` 枚举可站立点（远离方向 15–30 格、最近掩体后方、最近队友旁），弹道求 (yaw, pitch) |
 | 适合度 `[X7]` | 落点安全 × 转头暴露：`turnTicks(当前 → 出手角) + 2` 期间对手预计可出手次数 ≥ 2 时适合度 0 |
 | 时间线 | `HOTBAR=珍珠` → `LOOK=(yaw, pitch) + 角度误差`（ESCAPE band，经 AimModel，背向扔约 6 tick）→ `MOUSE_R=PRESS`，`post` 验收 `consumed` → 下一 tick 切回主武器 |
 | 优先级 | ESCAPE 情境下整个技能以 `ESCAPE` band 申请，压过命令层的移动约束（§7.1a） |
@@ -782,7 +782,7 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 | `heal.shieldInterleave: bool` | **未实现（C6 定：先不做，档案里只能是 false，加载时校验）**。理由：要动 Eat 的让出、legacy 近战门（Sustain 接管时 `ShieldUse` 读不到交战门）和 §5.5 的盾 / 吃交替，牵动 C7 之前的门控结构；没有任何录像数据支撑这个习惯。设计如下，留到有数据时做：举盾间隔着吃：`Eat` 在对手冷却将满时让出 MOUSE_R（主动结束按住右键步，记 YIELD 不记 FAILURE），`ShieldUse` 举盾；对手出手后 `Eat` 重新开始。MOUSE_R 同 tick 只能一方持有，交替由 §5.5 的 lookahead 规则保证（eat 视同"持续使用物品"）；下一口要从头吃，这是原版代价 |
 | `eat:heal` | 门控：快捷栏有回血物（金苹果或附魔金苹果）、不在滑翔；适合度见 §6.3（需先拉开到 `heal.gapDistance`；`Retreat` 落地前按 `gap()`） |
 | `eat:feed` | 门控：饥饿值 < `feedBelow`（14），或 < `feedHurtBelow`（18）且没满血；目标不在 `feedEnemyDist`（12）格内；快捷栏有食物；在用的物品不是盾以外的东西（拉弩不打断，举盾先松）。现行 `feed()`。它是生存底线，不参加权重抽签：HEAL 没接管时在任何情境都检查（门控已排除交战距离，所以实际只在 IDLE，或目标 12 格外的 APPROACH / CHASE 成立） |
-| `eat:buff` | 门控：快捷栏有普通金苹果（附魔的不拿来做增益）；hp ≥ 18；APPROACH 且 dist > 8；吸收值为 0。份额只写在 `prefs.approach` 的 `eat:buff` 权重里，不另设 `habits.buff`（同一事实不写两处） |
+| `eat:buff` | 门控：快捷栏有普通金苹果（附魔的不拿来做增益）；hp ≥ 18；APPROACH 且 dist > 8；吸收值为 0。份额原写在 `prefs.approach` 的 `eat:buff` 权重里（该表没有代码读，12-16 UESC1216 删除），不另设 `habits.buff` |
 
 #### MendRepair（经验修补，pvp_skills_0806 §3）
 
@@ -1258,7 +1258,7 @@ for it in intents:
 
 在快捷栏右键互换鞘翅 / 胸甲是原版行为，`EquipmentNormalizer` 只用选格 + 右键 / F，不用 `equipStack`。
 
-副手一条现行做法（2026-10-25）：副手不是 home（士兵盾，将军远程时烟花，重锤手 / 指挥官图腾）就从快捷栏选格 + F 换上，反应时间与 `TotemSwap` 共用；副手空着（图腾刚用掉、盾坏了）而快捷栏没有 home 时，有图腾就拿图腾垫上。`TotemSwap` + `EquipmentNormalizer` 也挂在重锤手 / 指挥官的新宿主与 legacy 对照宿主上（`MACE.md` §10）：此前它们图腾用掉后副手一直空着（录像：`_slicee` 空了 3,653 tick 后摔死）。旧 `MaceFighter` 没有这段，所以重锤手的换副手在影子比对里记成差异。
+副手 home 的选法 12-16 起见 `utility_unify_1211.md`「副手」节（UESC1216：盾 / 图腾都在时按效用选，`offhand.default` 是使用代价）；下面是换上去的做法。副手一条现行做法（2026-10-25）：副手不是 home（士兵盾，将军远程时烟花，重锤手 / 指挥官图腾）就从快捷栏选格 + F 换上，反应时间与 `TotemSwap` 共用；副手空着（图腾刚用掉、盾坏了）而快捷栏没有 home 时，有图腾就拿图腾垫上。`TotemSwap` + `EquipmentNormalizer` 也挂在重锤手 / 指挥官的新宿主与 legacy 对照宿主上（`MACE.md` §10）：此前它们图腾用掉后副手一直空着（录像：`_slicee` 空了 3,653 tick 后摔死）。旧 `MaceFighter` 没有这段，所以重锤手的换副手在影子比对里记成差异。
 
 **护甲补位（11-07，玩家群「很多 null 的包里有刚刚打死 bot 的装备，但是装备爆了也不会换上」）**：四格护甲（头 / 胸 / 腿 / 脚）里有空着的、背包 36 格里有能穿进那一格的护甲，就开背包穿上。真人护甲爆了会从背包换一件；改前没有任何一条路径做这件事（上表三条不变量只管副手、主手、胸甲 / 鞘翅互换；Loadout 只排快捷栏、护甲归杂项不动；装备「盔甲脱」设回「穿」后才由补位穿；Kits.apply 只在领 kit 时整套写）。
 - **只补空格**：护甲爆掉（原版损坏后格子变空）= 空格；不拿背包里更好的换下身上没坏的那件，耐久低也不提前换（MendRepair 的经验修补只修已穿的，不涉及换件）。穿着鞘翅（kit 设计、地面穿鞘翅习惯、滑翔中）胸甲格不空，不补、不动，鞘翅 / 胸甲互换仍归上表与 `GroundElytraPreference` / `Descend`。
@@ -1797,7 +1797,7 @@ B1a 起图腾没有自己的档：换手的反应读本兵 `reaction` 档的 r_j
 | `heal.facing`、`heal.jump`、`heal.shieldInterleave` | 类别 / 类别 "true" / "false" / bool | — | perUnit（§8.6）/ perUnit / false（未实现，只能 false） | §4.7 Eat 习惯项 |
 | `heal.enchantedApple` | 类别 | — | perUnit（§8.6） | 附魔金苹果紧急时吃不吃（§4.7 Eat 习惯项） |
 | `eatInterrupt.k`、`eatInterrupt.dist` | tick / 距离 | 物品 | 金苹果 32、附魔金苹果 32、食物 16；3.5 格 | k = 剩余 tick ≤ k 就吃完（§4.7 EatInterrupt） |
-| `pearl.escapeTarget`、`pearl.engageTarget`、`pearl.arc` | 类别权重 | — | away / behindTarget / low | |
+| `pearl.escapeTarget`、`pearl.engageTarget`、`pearl.arc` | 类别权重 | — | away / behindTarget / low | 12-16 删：一直没有读取方 |
 | `offhand.default` / `offhand.totemAt` / `offhand.mixedEngage` | 每兵类别 / 每兵血量线 / 距离 | — | perUnit 临时抽取 / perUnit / 8（§3.7.4） | 副手常态与换图腾线（2026-10-26 作者裁决：副手是习惯）；完整分布 S3 按录像测 |
 | `gait.style` / `gait.dwellScale` / `gait.walkWithin` / `gait.chaseCrit` | 每兵类别 / 系数 / 距离 / 比例 | — | 出兵时由 `assign/GaitDraw` 按 `gait.draw` 抽（另一条随机流） | 赶路方式（步态习惯，NAVIGATION.md §5.1）：风格 {walk 0.15, sprint 0.35, mixed 0.30, sprintJump 0.20}、驻留缩放 LogNormal(1, 0.3) 截断 [0.5, 2]、回阵位短途走路的距离 5–12 格、追击留暴击概率（40% 为 0，其余 Beta(4, 3)）；全部临时设计值 |
 | `idle.style` / `idle.social.punchRate` / `idle.social.react` | 每兵类别 / 每分钟 / 反应名 | — | perUnit / -1（第一次空闲时抽）/ draw | 空闲风格（四种）与打闹习惯（§4.7 Idle）；写固定值可盖过抽到的（调试、GameTest） |
@@ -2203,7 +2203,6 @@ src/main/resources/fakesoldiers/
         "retreatHp": { "enter": 8, "exit": 14 }, "healAt": { "enter": 8, "exit": 14 },
         "heal": { "moveWhileEating": "back", "gapDistance": 12 },
         "eatInterrupt": { "dist": 3.5, "k": { "golden_apple": 32, "food": 16 } },
-        "pearl": { "escapeTarget": { "away": 0.7, "cover": 0.2, "ally": 0.1 }, "arc": "low" },
         "escapeExtraTrigger": { "hitsInRow": 4 },
         "select": { "cutFrac": 0.25, "commitment": 0.3, "failCooldown": 10 }
       },

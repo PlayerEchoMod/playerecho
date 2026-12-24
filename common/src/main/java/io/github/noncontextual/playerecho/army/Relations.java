@@ -102,7 +102,8 @@ public final class Relations {
         // 召唤者只在军队从没有过归属人时算自己人（命令或测试直接生成的兵）；有归属人的军队认信物不认人（design/army_model.md S2.6）
         // 「从没有过」用落盘标记判（Tokens.unowned），不用 holder() == null：兵捡走信物、归属人清空的那一刻召唤者不能又变回自己人（army_model_addendum_1115 §1）
         // Hostile summons use the summoner's definition partition even when no token has been issued.
-        return a.enrolled(e) || e.getUUID().equals(owner) && Tokens.unowned(a.faction) && !ArmyBossFacts.current().leads().test(a);
+        return a.enrolled(e) || ArmyBossFacts.current().allied().test(a, e)
+                || e.getUUID().equals(owner) && Tokens.unowned(a.faction) && !ArmyBossFacts.current().leads().test(a);
     }
 
     /** 此刻跟随的人是自己人，除非他是军队外的人、又被敌人表列成敌对（W2-1，coding_loop.md §W2 设计）。只在 e == 跟随的人时调 */
@@ -124,6 +125,7 @@ public final class Relations {
         for (LeaderArmy a : LeaderArmy.all()) {
             if (!a.ledBy(viewer.getUUID())) continue;
             if (a.enrolled(e)) return Rel.SAME_ARMY;
+            if (ArmyBossFacts.current().allied().test(a, e)) return Rel.ALLY;
             if (t == Hostility.Level.NEUTRAL) t = Hostility.of(a, e);
         }
         if (!open(e)) return Rel.NEUTRAL;
@@ -136,6 +138,7 @@ public final class Relations {
         if (viewer.ledBy(e.getUUID())) return Rel.MY_LEADER;
         if (viewer.allies.contains(e.getUUID())) return Rel.ALLY;
         if (viewer.enrolled(e)) return Rel.SAME_ARMY;
+        if (ArmyBossFacts.current().allied().test(viewer, e)) return Rel.ALLY;
         if (!open(e)) return Rel.NEUTRAL;
         return decide(Hostility.of(viewer, e), !(e instanceof NeutralMob) && nature(null, e));
     }

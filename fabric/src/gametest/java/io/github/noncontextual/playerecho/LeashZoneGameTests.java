@@ -120,7 +120,7 @@ public class LeashZoneGameTests {
                             case FREE -> "playerecho army order area ~ ~ ~ 20";
                             case PATROL -> {
                                 net.minecraft.world.phys.Vec3 a = ctx.absoluteVec(new net.minecraft.world.phys.Vec3(24.5, 1, 20.5)), b = ctx.absoluteVec(new net.minecraft.world.phys.Vec3(56.5, 1, 20.5));
-                                yield String.format(Locale.ROOT, "playerecho army order patrol line %.1f %.1f %.1f %.1f %.1f %.1f", a.x, a.y, a.z, b.x, b.y, b.z);
+                                yield String.format(Locale.ROOT, "playerecho army order patrol line %.1f %.1f %.1f %.1f %.1f %.1f radius 8", a.x, a.y, a.z, b.x, b.y, b.z);
                             }
                         };
                         var said = LeaderOrderGameTests.say(lead, order);
@@ -132,7 +132,7 @@ public class LeashZoneGameTests {
                         // 到位、区生效、兵在接敌线内且不在只自卫
                         if (t - mark[0] < LeaderDraws.HEAR_MAX + 5 || !band.active() || u.combatScope.combatDefendOnly()) return false;
                         Vec3 c = band.centre();
-                        double want = mode == Mode.FREE ? 23 : u.holdLeash;
+                        double want = mode == Mode.FREE ? 30 : mode == Mode.PATROL ? 16 : u.holdLeash;
                         ctx.assertTrue(Math.abs(band.radius() - want) < 1e-9, "AC-LEASH " + key + ": radius " + band.radius() + ", want " + want);
                         if (Math.sqrt(q.distanceToSqr(v(c))) > band.enter() - 1) return false;
                         off[0] = Math.min(band.enter() - 2, 6);

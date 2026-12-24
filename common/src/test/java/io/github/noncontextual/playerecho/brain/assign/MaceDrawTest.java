@@ -119,7 +119,7 @@ class MaceDrawTest {
             if(java.util.Set.of("tier.windThrow","tier.glide","tier.armorSwap","tier.pearlThrow").contains(e.getKey()))continue;
             assertEquals(e.getValue(),a.drawn().get(e.getKey()),e.getKey());
         }
-        assertEquals(base.profile().str("descend.order",""),a.profile().str("descend.order",""));
+        assertEquals(base.profile().num("descend.hesitate",-1),a.profile().num("descend.hesitate",-1));
     }
 
     /** 第 6 步审计 #2：开局三项中心全为 0（全部 mul 0）= 都禁用，份额全 0，不变成均匀 */

@@ -126,7 +126,7 @@ final class PackKits {
         var result = ItemStack.CODEC.parse(Kits.ops(server), tools(server, raw, path));
         var stack = result.getOrThrow(why -> new Diagnostic(raw.has("components") ? "COMPONENT" : "ITEM", path, why));
         if (stack.isEmpty() || stack.getCount() > stack.getMaxStackSize()) throw new Diagnostic("ITEM", path, "物品为空或超过堆叠上限");
-        if (ItemCaps.token.test(stack)) throw new Diagnostic("TOKEN", path, "普通套装不能包含信物");
+        if (ItemCaps.token.test(stack)) throw new Diagnostic("TOKEN", path, "普通 Kit 不能包含信物");
         return stack;
     }
 

@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.boss;
 
 import io.github.noncontextual.playerecho.unit.Position;
+import io.github.noncontextual.playerecho.kits.KitIds;
 import io.github.noncontextual.playerecho.boss.FactionTemplate.After;
 import io.github.noncontextual.playerecho.boss.FactionTemplate.Entrance;
 import io.github.noncontextual.playerecho.boss.FactionTemplate.Mode;
@@ -121,6 +122,16 @@ public final class FactionTemplateLoader {
      * 领袖行由项里的 bot / entrance 拼成。兵的出场：军队菜单有地狱门 = 门（门数与成对 / 涌出取 gateSkills），否则取 deploy.troops，都没有 = 直接到场；
      * 领袖的自动化配方 = 信物开着的可选能力（菜单顺序），没有地狱门而开着号角的再加号角两条；Bot 首领各自的运行参数取 boss_defaults.json botLeaders
      */
+    private static FactionTemplate solo(String ref, List<String> aliases) {
+        String person = io.github.noncontextual.playerecho.kits.FactionDefs.person(ref);
+        if (person == null) throw new IllegalArgumentException("Expected a person Bot: " + ref);
+        String name = io.github.noncontextual.playerecho.kits.PresetDefs.accountName(person);
+        java.util.UUID id = java.util.UUID.nameUUIDFromBytes(("playerecho:" + ref).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var row = Position.bot(ref, 1);
+        return new FactionTemplate(id.toString(), name, io.github.noncontextual.playerecho.kits.FactionDefs.customArmy(id), aliases,
+                List.of(emptySquad().withPositions(List.of(row))), new JsonObject(), null);
+    }
+
     private static Map<String, FactionTemplate> readBuiltins() {
         var templates = new LinkedHashMap<String, FactionTemplate>();
         for (String army : io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().factionIds())
@@ -132,6 +143,19 @@ public final class FactionTemplateLoader {
                     ModLog.dataFailure("factions/" + army + ".json leaders[" + id + "]", invalid);
                 }
             }
+        var solos = object(JamatoBoss.defaults(), "soloBots");
+        var refs = new java.util.LinkedHashSet<>(solos.keySet());
+        for (String alias : KitIds.summonBotNames()) refs.add(KitIds.summonBot(alias));
+        for (String ref : refs) {
+            try {
+                var aliases = solos.has(ref) ? io.github.noncontextual.playerecho.kits.FactionDefs.strings(solos, ref) : List.<String>of();
+                var template = solo(ref, aliases);
+                templates.put(template.id(), template);
+            } catch (RuntimeException invalid) {
+                String source = solos.has(ref) ? "boss_defaults.json soloBots" : "key_aliases.json summonBots";
+                ModLog.dataFailure(source + "[" + ref + "]", invalid);
+            }
+        }
         return Collections.unmodifiableMap(templates);
     }
 
@@ -163,7 +187,7 @@ public final class FactionTemplateLoader {
             }
             var mode = memberEntrance(armyFile);
             squads.add(check(new Squad(leader.id(), List.copyOf(rows), mode, modes, After.valueOf(string(file, "after").toUpperCase(Locale.ROOT)),
-                    file.get("order") instanceof JsonObject order ? order : null, file.get("stance") instanceof JsonPrimitive stance ? stance.getAsString() : null)));
+                    file.get("order") instanceof JsonObject order ? order : null, file.get("stance") instanceof JsonPrimitive stance ? stance.getAsString() : null, waves(file))));
         }
         var aliases = leader.aliases();
         var template = new FactionTemplate(leader.id(), aliases.getFirst(), army, List.copyOf(aliases.subList(1, aliases.size())), List.copyOf(squads), settings, null);
@@ -241,7 +265,20 @@ public final class FactionTemplateLoader {
             for (var key : entries.keySet()) modes.put(key, entrance(entries, key));
         }
         return check(new Squad(preset, Position.read(array(row, "positions"), true), entrance(row, "entrance"), modes,
-                After.valueOf(string(row, "after").toUpperCase(Locale.ROOT))));
+                After.valueOf(string(row, "after").toUpperCase(Locale.ROOT)), null, null, waves(row)));
+    }
+
+    /** 每波：位置 id → 至多几人，"all" = 这一行全部 */
+    private static List<Map<String, Integer>> waves(JsonObject in) {
+        if (!in.has("waves")) return List.of();
+        var out = new ArrayList<Map<String, Integer>>();
+        for (var e : array(in, "waves")) {
+            var wave = new LinkedHashMap<String, Integer>();
+            for (var row : e.getAsJsonObject().entrySet())
+                wave.put(row.getKey(), "all".equals(row.getValue().getAsString()) ? Integer.MAX_VALUE : row.getValue().getAsInt());
+            out.add(wave);
+        }
+        return out;
     }
 
     private static Squad check(Squad result) {
@@ -315,6 +352,15 @@ public final class FactionTemplateLoader {
             row.add("entrances", entrances);
             row.add("entrance", encodeEntrance(squad.entrance()));
             row.addProperty("after", squad.after().name().toLowerCase(Locale.ROOT));
+            if (!squad.waves().isEmpty()) {
+                var waves = new JsonArray();
+                for (var wave : squad.waves()) {
+                    var rows = new JsonObject();
+                    wave.forEach((id, most) -> rows.add(id, most == Integer.MAX_VALUE ? new JsonPrimitive("all") : new JsonPrimitive(most)));
+                    waves.add(rows);
+                }
+                row.add("waves", waves);
+            }
             squads.add(row);
         }
         data.add("squads", squads);

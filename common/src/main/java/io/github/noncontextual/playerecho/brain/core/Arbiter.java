@@ -22,6 +22,8 @@ public final class Arbiter {
     public static final int SHIELD_ROOM = 3 * SHIELD_DELAY;
     /** 举起的盾至少按这么久（举满 blockDelay 的 5 + 挡 5） */
     public static final int SHIELD_HOLD = 2 * SHIELD_DELAY;
+    /** 举盾方自己抽按住时长（Intent.holdTicks）时的上限（HUM1223） */
+    public static final int SHIELD_HOLD_MAX = 14;
     /**
      * 标了 noTap 的举盾（ShieldUse）在盾放下后至少等这么多 tick（放下那一 tick 记 0）：放下 ≤ 2 tick 又举起 = 点按右键（AC-Q4-2，作者 10-27）。
      * 0.8.3 查到两条漏网路径：出手计划在 T−1 合成松盾后、T 那一 tick 技能撤了计划（被击退出触及），T 与 T+1 无人守；
@@ -53,6 +55,7 @@ public final class Arbiter {
     private final EnumMap<Channel, Object> out = new EnumMap<>(Channel.class);
     /** 上一 tick 分配结果里右键是否按住；"新举盾" = 上一 tick 没按住、本 tick 申请 HOLD */
     private boolean holdingUse;
+    private int shieldHold = SHIELD_HOLD;
     /** 上一 tick 守着出手时刻 T 的技能与 T：T+1 计划已撤也照样守（出手回报 T+2 才到，§5.5） */
     private IntentOwner lastGuard;
     private long lastGuardAt = Long.MIN_VALUE;
@@ -232,7 +235,7 @@ public final class Arbiter {
         EnumSet<Channel> taken = EnumSet.noneOf(Channel.class);
         // 举起的盾按满 SHIELD_HOLD（举满 blockDelay + 至少挡 5 tick）：这段时间里自己的出手（含出手计划 T−1 的合成松盾）不把它放下，出手等盾放下之后再出。
         // 原来只保 SHIELD_DELAY 且合成松盾照常，举起的盾在举满那一 tick 就被松掉、只挡 1 tick（作者 11-13「闪盾」）
-        boolean young = holdingUse && shieldAt != Long.MIN_VALUE && tick - shieldAt < SHIELD_HOLD;
+        boolean young = holdingUse && shieldAt != Long.MIN_VALUE && tick - shieldAt < shieldHold;
         boolean keepShield = young;
         for (Intent it : work) {
             it.denyReason = null;
@@ -307,6 +310,7 @@ public final class Arbiter {
             holdSince = tick;
             for (Intent it : granted) if (it.minHold && it.get(Channel.MOUSE_R) == Button.HOLD) {
                 shieldAt = tick;
+                shieldHold = it.holdTicks;
                 shieldOwner = it.owner();
             }
         }

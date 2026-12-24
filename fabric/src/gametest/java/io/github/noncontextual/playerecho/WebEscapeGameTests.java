@@ -34,7 +34,7 @@ import static io.github.noncontextual.playerecho.SoldierGameTests.*;
 public class WebEscapeGameTests {
     /** PEARL_ONLY：只带珍珠、不带剑（有剑时平地日常砍网，珍珠抽不到，design/web_play.md §1.7） */
     static final int SWORD = 0, BUCKET = 1, PEARL = 2, PEARL_ONLY = 3;
-    static final String[] KIT = {"sword", "sword+bucket", "sword+pearl"};
+    static final String[] KIT = {"sword", "sword+bucket", "sword+pearl", "pearl"};
     /** 停滞上限：还在网里、这么久网数没变、人没动 0.5 格就算停滞（验收：无 &gt; 40 tick 停滞） */
     static final int STALL = 40;
     static final int ROUND_MAX = 240, SETTLE = 10, SETUP_MAX = 200;

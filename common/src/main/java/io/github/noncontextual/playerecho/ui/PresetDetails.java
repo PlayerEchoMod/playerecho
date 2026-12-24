@@ -48,14 +48,14 @@ public final class PresetDetails {
         lines.add(Line.kv("打击中心", centre(s.kind,s.targetPlayer,s.targetEntity,s.targetName)));
         for (var pattern : WitherCannonPattern.Pattern.values())
             lines.add(Line.kv(pattern.label+"弹头数", s.count(pattern)+" 发"));
-        lines.add(Line.kv("抬高高度", first.heightOffset() > 0 ? "+"+first.heightOffset()+" 格" : "基准面（+0 格）"));
+        lines.add(Line.kv("抬升高度", first.heightOffset() > 0 ? "+"+first.heightOffset()+" 格" : "基准面（+0 格）"));
         if (first.pattern().hasDiameter()) lines.add(Line.kv("圆盘直径", first.diameter()+" 格"));
         if (waves.size() > 1) {
             int total = 0;
             for (var w : waves) total += w.count();
             lines.add(Line.kv("连续波次", waves.size()+" 波（共 "+total+" 发）"));
             lines.add(Line.kv("波次间隔", waves.get(1).delayTicks()+" tick"));
-            lines.add(Line.kv("落点追踪", s.tracking.label));
+            lines.add(Line.kv("追踪模式", s.tracking.label));
         }
         return lines;
     }

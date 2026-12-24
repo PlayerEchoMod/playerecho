@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.sustain;
 
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
+
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.control.EatMove;
 import io.github.noncontextual.playerecho.brain.core.AtomResult;
@@ -79,6 +81,7 @@ public final class Eat implements Skill {
      */
     @Override
     public boolean ready(SkillContext c) {
+        if (NeedValue.lethalDuringMeal(c.snap)) return false;
         if (c.purpose == Purpose.BUFF) return usable(c.snap, topUp(c) ? ItemIds.HEAL_ENCHANTED : ItemIds.GOLDEN_APPLE);
         // 滑翔中回血吃：每兵 airEat.glide ≥ 0.5 的兵照吃（AC-AIREAT-1；原版滑翔不挡用物品：javap LivingEntity.setCurrentHand / ConsumableComponent.consume 不查 isGliding，滑翔的 travel 不读移动输入）
         return usable(c.snap, selector(c.purpose)) && !(c.purpose == Purpose.HEAL && c.self().gliding && c.habit.num("airEat.glide", 0) < 0.5);
@@ -172,7 +175,8 @@ public final class Eat implements Skill {
         int k = (int) Math.floor(line);
         // EATSTOP1212（utility_unify_1211.md）：回血吃停不停只归需要层（承诺锁 + suspend）；距离打断只管不在估值口径里的解饿 / 补吸收
         Snapshot.EnemyView t = s.target();
-        if (r.purpose != Purpose.HEAL && t != null && t.dist < c.habit.required("eatInterrupt.dist") && self.useLeft > line) {
+        boolean tooLate = NeedValue.lethalBefore(s, self.useLeft);
+        if (tooLate || r.purpose != Purpose.HEAL && t != null && t.dist < c.habit.required("eatInterrupt.dist") && self.useLeft > line) {
             out.submit(UseAtom.release(r));
             return end(Outcome.INTERRUPTED, self, k, Status.SUCCESS);
         }

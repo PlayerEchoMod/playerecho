@@ -23,6 +23,7 @@ public final class SaveSchema {
 
     public static final List<Key> PLAYER = List.of(
             key(Migration.KEY, "world/Migration", Share.WORLD, Write.SYNC, Shape.NUMBER, "玩家分区的数据版本，同 playerecho.json"),
+            key(PlayerStore.LAST_SPAR, "army/BotSelection", Share.WORLD, Write.SYNC, Shape.OBJECT, "上次陪练设置"),
             table("bots"), table("styles"), table("proficiencies"), table("skins"), table("nameRules"), table("kitPlans"),
             key("kits", "kits/Kits", Share.WORLD, Write.SYNC, Shape.ARRAY, "自建 kit"),
             key("kitNextNo", "kits/Kits", Share.WORLD, Write.SYNC, Shape.NUMBER, "下一个编号"),

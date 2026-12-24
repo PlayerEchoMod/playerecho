@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RescueFlightRebindTest {
     private static SkillRun pilot(){return new SkillRun(new FollowLift(null,null),null,Band.COMMAND,0,0,Situation.IDLE);}
-    private static Intent move(SkillRun owner){return Intent.of(owner).put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false).plan(MoveGuard.Plan.flight("followLift"));}
+    private static Intent move(SkillRun owner){return Intent.of(owner).put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false).plan(MoveGuard.Plan.flight("route")).motor(Intent.Motor.FLIGHT_CONTROL);}
     private static Intent look(SkillRun owner){return Intent.of(owner).put(Channel.LOOK,Aim.steady(new Vec3(10,0,0)));}
     @Test void oldWorldRescueWaitsForTheNewPilotWithoutDiscardingAnInventoryTransaction(){
         assertEquals(ElytraNet.Rebind.WAIT_PILOT,ElytraNet.rebindDecision(true,false,Long.MAX_VALUE));
@@ -26,13 +26,13 @@ class RescueFlightRebindTest {
     }
     @Test void onlyActuallyGrantedLookAndFlightKeysFromTheSameControllerProduceAResumeProof(){
         var run=pilot();var other=pilot();var keys=move(run);var aim=look(run);
-        assertTrue(InputWriter.followLiftGranted(List.of(keys,aim)));
-        assertFalse(InputWriter.followLiftGranted(List.of(keys)));
-        assertFalse(InputWriter.followLiftGranted(List.of(aim)));
-        assertFalse(InputWriter.followLiftGranted(List.of(keys,look(other))),"same skill name is not the same granted controller");
-        assertFalse(InputWriter.followLiftGranted(List.of(Intent.of(run).put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false),aim)));
-        assertFalse(InputWriter.followLiftGranted(List.of(Intent.of(run).put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false).plan(MoveGuard.Plan.flight("other")),aim)));
+        assertTrue(InputWriter.flightControlGranted(List.of(keys,aim)));
+        assertFalse(InputWriter.flightControlGranted(List.of(keys)));
+        assertFalse(InputWriter.flightControlGranted(List.of(aim)));
+        assertFalse(InputWriter.flightControlGranted(List.of(keys,look(other))),"same skill name is not the same granted controller");
+        assertFalse(InputWriter.flightControlGranted(List.of(Intent.of(run).put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false),aim)));
+        assertFalse(InputWriter.flightControlGranted(List.of(Intent.of(run).put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false).plan(MoveGuard.Plan.flight("followLift")),aim)));
         // Simulate arbitration: the requested pilot LOOK lost to another controller, so only its movement is granted.
-        assertFalse(InputWriter.followLiftGranted(List.of(keys,look(other))));
+        assertFalse(InputWriter.flightControlGranted(List.of(keys,look(other))));
     }
 }

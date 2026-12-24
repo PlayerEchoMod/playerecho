@@ -36,6 +36,18 @@ public final class StyleDrift {
         return hHp + hAbs;
     }
 
+    /** 没线索时按满血、有线索时按 Ĥ（按可信度 c 混合）；活着的人至少按 FOE_MIN（Ĥ 不知道保护附魔，会估低） */
+    public double foeEhp() {
+        return Math.max(FOE_MIN, c * hEst() + (1 - c) * 20);
+    }
+
+    static final double FOE_MIN = 4;
+    /** 看见他手里不是武器、低头超过这个角度 = 往脚下扔药，按治疗 II 估 */
+    static final double SPLASH_PITCH = 60;
+    /** 脚下一瓶治疗 II 回的血（原版瞬间治疗 II） */
+    public static final double SPLASH_HEAL = 8;
+    private boolean splashing;
+
     /**
      * 每 tick 一次（Brain 建完快照之后）。tier = 本兵 tier.drift（只影响 Ĥ 的估计质量），tau = drift.tau（tick）
      */
@@ -51,6 +63,7 @@ public final class StyleDrift {
             prevHurt = 0;
             sinceHurt = 0;
             eatTicks = 0;
+            splashing = false;
             myHits = 0;
             a = 0;
             lastPop = Long.MIN_VALUE;
@@ -117,6 +130,12 @@ public final class StyleDrift {
             hAbs = 8;
             c = 1;
         }
+        boolean down = t.mainHandClass == null && !t.eating && t.onGround && t.pitch >= SPLASH_PITCH;
+        if (splashing && !down && tier >= 2) {
+            hHp = Math.min(20, hHp + SPLASH_HEAL);
+            c = 1;
+        }
+        splashing = down;
         if (t.eating) {
             eatTicks++;
         } else {

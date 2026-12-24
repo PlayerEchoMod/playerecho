@@ -124,6 +124,8 @@ public final class Descend implements Skill {
                 (long) Math.floor(s.self.pos.z()));
     }
     /** 走向出口、等珍珠传送、瞄准的上限（tick） */
+    /** 站在出口格中心、脚下是实的，这么久还没掉下去 = 出口被堵上了 */
+    static final int EXIT_BLOCKED = 10;
     static final int WALK_LIMIT = 200, PEARL_WAIT = 60, AIM_LIMIT = 40, TOTAL_LIMIT = 600;
     /** 跳下扔珍珠走最后一段时的预先低头角 */
     static final double PEARL_PRETILT = 85;
@@ -154,6 +156,7 @@ public final class Descend implements Skill {
     long plannedTick = Long.MIN_VALUE, mark, supportedAt = Long.MIN_VALUE;
     private final List<Vec3> path = new ArrayList<>();
     private int pathIdx;
+    private long atExit;
     private Vec3 exit = Vec3.ZERO;
     /** 走下出口的计划落点（出口格中心、落点高度；end_campaign §2.0 输入层核对推演落点）；探针没给落点高度为 null */
     private Vec3 exitLand;
@@ -707,6 +710,7 @@ public final class Descend implements Skill {
         path.clear();
         path.addAll(d.path);
         pathIdx = 0;
+        atExit = Long.MIN_VALUE;
         exit = d.exit;
         exitLand = Double.isNaN(d.exitLandY) ? null : new Vec3(d.exit.x(), d.exitLandY, d.exit.z());
         startY = s.self.pos.y();
@@ -848,7 +852,7 @@ public final class Descend implements Skill {
     }
 
     void keys(SkillRun mount, IntentSink out, int forward, boolean jump) {
-        out.submit(Intent.of(mount).put(Channel.MOVE_PLANAR, new Move(forward, 0)).put(Channel.SPRINT, false).put(Channel.SNEAK, voidSneak)
+        out.submit(Intent.of(mount).motor(Intent.Motor.DESCENT).put(Channel.MOVE_PLANAR, new Move(forward, 0)).put(Channel.SPRINT, false).put(Channel.SNEAK, voidSneak)
                 .put(Channel.JUMP, jump));
     }
 
@@ -1025,7 +1029,7 @@ public final class Descend implements Skill {
             Vec3 g = s.descend.goal;
             look(mount, out, along(s, Ballistics.yawTo(g.x() - pos.x(), g.z() - pos.z()), -10));
             // 这一跳是飞行段的起点（计划内离地）：起跳闸与后果检查按飞行段放行，不当成靠边乱跳
-            out.submit(Intent.of(mount).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.SPRINT, false).put(Channel.SNEAK, false).put(Channel.JUMP, true)
+            out.submit(Intent.of(mount).motor(Intent.Motor.DESCENT).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.SPRINT, false).put(Channel.SNEAK, false).put(Channel.JUMP, true)
                     .plan(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("descend.elytra:takeoff")));
             return;
         }
@@ -1041,6 +1045,12 @@ public final class Descend implements Skill {
         while (pathIdx < path.size() && path.get(pathIdx).sub(pos).horizontalLength() < 0.35) pathIdx++;
         Vec3 to = pathIdx < path.size() ? path.get(pathIdx) : exit;
         Vec3 dir = to.sub(pos);
+        if (pathIdx < path.size() || !s.self.onGround || dir.horizontalLength() > 0.5) atExit = Long.MIN_VALUE;
+        else if (atExit == Long.MIN_VALUE) atExit = s.tick;
+        else if (s.tick - atExit >= EXIT_BLOCKED) {
+            bail(Outcome.FAILED, s);
+            return;
+        }
         if (dir.horizontalLength() < 0.05 && pathIdx >= path.size()) {
             // 已在出口格中心还没掉下去（边上有东西托着）：朝出口原方向再走
             dir = exit.sub(path.isEmpty() ? pos : path.get(path.size() - 1));
@@ -1055,8 +1065,8 @@ public final class Descend implements Skill {
         double off = Math.abs(Angles.wrapWithOffset(s.self.yaw - yaw));
         boolean last = lastLeg;
         Object move = !last ? new Move(off < 60 ? 1 : 0, 0) : off < 30 ? new Drop(1) : Move.NONE;
-        Intent it = Intent.of(mount).put(Channel.MOVE_PLANAR, move).put(Channel.SPRINT, false).put(Channel.SNEAK, false).put(Channel.JUMP, false);
-        if (move instanceof Drop) it.plan(exitLand != null ? io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.land(exitLand, "descend." + method.key())
+        Intent it = Intent.of(mount).motor(Intent.Motor.DESCENT).put(Channel.MOVE_PLANAR, move).put(Channel.SPRINT, false).put(Channel.SNEAK, false).put(Channel.JUMP, false);
+        if (move instanceof Drop) it.motor(Intent.Motor.CHECKED_DROP).plan(exitLand != null ? io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.land(exitLand, "descend." + method.key())
                 : io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("descend." + method.key() + ":noLand"));
         out.submit(it);
         holdItem(mount, out);
@@ -1176,7 +1186,7 @@ public final class Descend implements Skill {
         look(mount, out, along(s, Math.hypot(dx, dz) > 0.2 ? Ballistics.yawTo(dx, dz) : s.self.yaw, 30));
         // 世界方向交给输入层按当前朝向量化成 WASD：转头没到位时用 A / D / 斜向，不等转身
         Object move = err < 0.1 ? Move.NONE : new io.github.noncontextual.playerecho.brain.core.Steer(ex / err, ez / err);
-        out.submit(Intent.of(mount).put(Channel.MOVE_PLANAR, move).put(Channel.SPRINT, false).put(Channel.SNEAK, false).put(Channel.JUMP, false));
+        out.submit(Intent.of(mount).motor(Intent.Motor.DESCENT).put(Channel.MOVE_PLANAR, move).put(Channel.SPRINT, false).put(Channel.SNEAK, false).put(Channel.JUMP, false));
     }
 
     private void landedAfterFall(Snapshot s) {

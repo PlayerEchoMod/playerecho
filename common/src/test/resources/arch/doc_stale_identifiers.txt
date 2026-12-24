@@ -29,7 +29,7 @@ design/mob_orbital.md 2
 design/movement_fit_o11.md 3
 design/nav_backoff.md 1
 design/neoforge_port_p2_botplayer.md 4
-design/neoforge_port_p3_multiloader.md 45
+design/neoforge_port_p3_multiloader.md 41
 design/orbital_wolf_cannon_1124.md 7
 design/param_layers.md 1
 design/perf_1106.md 44

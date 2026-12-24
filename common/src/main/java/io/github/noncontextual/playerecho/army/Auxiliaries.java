@@ -3,6 +3,8 @@ package io.github.noncontextual.playerecho.army;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
+import io.github.noncontextual.playerecho.kits.KitPacks;
+import io.github.noncontextual.playerecho.kits.Kits;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -17,8 +19,10 @@ public final class Auxiliaries {
 
     // Squad 初始化池表时要查退役账号，候选名不能依赖需要查队号的 Catalog。
     private static final class Candidates {
-        static final Set<String> NAMES = PresetCatalog.bots().values().stream().map(BotEntries.Bot::nick)
-                .filter(name -> name != null && SquadPersons.byName(name) == null)
+        static final Set<String> NAMES = PresetCatalog.bots().values().stream()
+                .filter(bot -> bot.nick() != null && (SquadPersons.byName(bot.nick()) == null
+                        || "无".equals(Kits.builtinLabel(KitPacks.kitId(bot.previewKit())).faction())))
+                .map(BotEntries.Bot::nick)
                 .map(name -> name.toLowerCase(Locale.ROOT))
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
@@ -29,6 +33,9 @@ public final class Auxiliaries {
             if (bot.nick() == null || retired(bot.nick()) || Squad.accountSlot(bot.nick()) < 0) return;
             var spec = Players.preview(ref).at(io.github.noncontextual.playerecho.unit.Placement.of(ref, null, null, false, false,
                     new io.github.noncontextual.playerecho.unit.Placement.Seat(false, false, UnitSpec.AUXILIARY_PREFIX + ref, null), false));
+            // 同一人的另一套属于某个阵营（洞穴王国的 Wemmbu）时不再列：他走那个阵营的人物位
+            if (!"无".equals(Kits.builtinLabel(spec.kit()).faction())
+                    && choices.values().stream().anyMatch(s -> s.name().equalsIgnoreCase(bot.nick()))) return;
             choices.put(ref, spec);
         });
         return java.util.Collections.unmodifiableMap(choices);

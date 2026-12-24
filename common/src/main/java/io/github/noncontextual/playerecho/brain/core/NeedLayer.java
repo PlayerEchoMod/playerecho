@@ -34,11 +34,17 @@ public final class NeedLayer {
         boolean hasCurves;
         /** 每个需要的前提（标签位集，任一成立即可；0 = 恒成立） */
         final long[] requires = new long[NEEDS.length];
+        /** 估值已经算过的标签（位集，needs.json valued）：参选的战斗需要都有估值时，避险不再加它的分 */
+        long valued;
         double switchMargin;
         int minDwell;
         double commitBonus;
         /** 不可行的冷却（tick，N2 实施细则）；needs.json 缺这个键时用 DEFAULT_INFEASIBLE_COOLDOWN */
         int infeasibleCooldown = DEFAULT_INFEASIBLE_COOLDOWN;
+        /** 近似平手带（生命点，needs.json tieBand）：期望血量差比最优低不超过它的做法算平手，偏好只在这些里挑；缺键为 1 */
+        double tieBand = 1;
+        /** 偏好的使用代价上限（生命点，needs.json prefCost）：见 WeightedChoice.prefCost；缺键为 0 */
+        double prefCost;
 
         private static volatile Table resource;
 
@@ -66,6 +72,10 @@ public final class NeedLayer {
                 throw new IllegalArgumentException("needs.json: switchMargin / minDwell / commitBonus must be >= 0");
             if (o.has("infeasibleCooldown")) t.infeasibleCooldown = (int) Math.round(number(o.get("infeasibleCooldown"), "infeasibleCooldown"));
             if (t.infeasibleCooldown < 0) throw new IllegalArgumentException("needs.json: infeasibleCooldown must be >= 0");
+            if (o.has("tieBand")) t.tieBand = number(o.get("tieBand"), "tieBand");
+            if (t.tieBand < 0) throw new IllegalArgumentException("needs.json: tieBand must be >= 0");
+            if (o.has("prefCost")) t.prefCost = number(o.get("prefCost"), "prefCost");
+            if (t.prefCost < 0) throw new IllegalArgumentException("needs.json: prefCost must be >= 0");
             JsonObject needs = o.getAsJsonObject("needs");
             if (needs == null) throw new IllegalArgumentException("needs.json: needs missing");
             boolean[] seen = new boolean[NEEDS.length];
@@ -77,6 +87,7 @@ public final class NeedLayer {
                 if (def.has("requires")) for (JsonElement r : def.getAsJsonArray("requires")) t.requires[n.ordinal()] |= 1L << tag(r.getAsString());
             }
             for (Need n : NEEDS) if (!seen[n.ordinal()]) throw new IllegalArgumentException("needs.json: need " + n.key() + " missing");
+            if (o.has("valued")) for (JsonElement r : o.getAsJsonArray("valued")) t.valued |= 1L << tag(r.getAsString());
             JsonObject weights = o.getAsJsonObject("weights");
             if (weights != null) for (Map.Entry<String, JsonElement> row : weights.entrySet()) {
                 int i = tag(row.getKey());
@@ -133,6 +144,14 @@ public final class NeedLayer {
             double v = e.getAsDouble();
             if (!Double.isFinite(v)) throw new IllegalArgumentException("needs.json: " + where + " not finite");
             return v;
+        }
+
+        public double tieBand() {
+            return tieBand;
+        }
+
+        public double prefCost() {
+            return prefCost;
         }
 
         public double switchMargin() {
@@ -224,6 +243,7 @@ public final class NeedLayer {
      */
     private final long[] keyTags = new long[NEEDS.length], keyItems = new long[NEEDS.length];
     private final int[] keyTarget = new int[NEEDS.length];
+    private boolean vehicle, mountedFire;
     private final boolean[] keyGround = new boolean[NEEDS.length];
 
     public NeedLayer() {
@@ -261,7 +281,7 @@ public final class NeedLayer {
     public Need update(Snapshot s, SituationTags.Context c, HabitNumbers h, long tick, Feasibility f, double lock) {
         long tags = SituationTags.eval(s, c);
         score(table, transitions, current, tags, s.situationState.values(), s.ceasefire, s.stand, s.standAway, h, null, s.needUrgency);
-        rank(s.needValue, tags, s.needUrgency);
+        rank(table, s.needValue, tags, s.needUrgency);
         return resolve(s, h, tick, f, lock, tags);
     }
 
@@ -300,7 +320,7 @@ public final class NeedLayer {
         public Scores compute() {
             double[] urgency = new double[NEEDS.length];
             score(table, transitions, current, tags, values, ceasefire, stand, standAway, null, bases, urgency);
-            rank(value, tags, urgency);
+            rank(table, value, tags, urgency);
             return new Scores(tags, urgency);
         }
     }
@@ -350,9 +370,10 @@ public final class NeedLayer {
 
     /**
      * UTIL1211 第 3 步：参选的战斗需要（打 / 回血 / 避险，有估值；致死下落撑起的避险不算）不少于两个时，各自的标签分减去
-     * 「比估值最高的差多少」/ VALUE_SCALE。标签分留着（3f，utility_unify_1211.md）：标签管的威胁（TNT、水晶、俯冲锤手、弓、被围）估值看不到
+     * 「比估值最高的差多少」/ VALUE_SCALE。标签分留着（3f，utility_unify_1211.md）：标签管的威胁（TNT、水晶、俯冲锤手、弓、被围）估值看不到；
+     * 估值已经算过的（table.valued）避险不再加，参选的有一个没估值就照加（那一个只有标签分可比）
      */
-    static void rank(double[] value, long tags, double[] u) {
+    static void rank(Table table, double[] value, long tags, double[] u) {
         if (value == null) return;
         int n = 0;
         double best = Double.NEGATIVE_INFINITY;
@@ -362,6 +383,10 @@ public final class NeedLayer {
             best = Math.max(best, value[k.ordinal()]);
         }
         if (n < 2) return;
+        boolean all = combat(Need.AVOID, value, tags, u);
+        for (Need k : COMBAT) all &= u[k.ordinal()] == Double.NEGATIVE_INFINITY || combat(k, value, tags, u);
+        if (all)
+            for (long seen = tags & table.valued; seen != 0; seen &= seen - 1) u[Need.AVOID.ordinal()] -= table.weight[Long.numberOfTrailingZeros(seen)][Need.AVOID.ordinal()];
         for (Need k : COMBAT) if (combat(k, value, tags, u)) u[k.ordinal()] -= (best - value[k.ordinal()]) / VALUE_SCALE;
     }
 
@@ -376,6 +401,11 @@ public final class NeedLayer {
             tagsTick = tick;
         }
         lastTags = tags;
+        if (vehicle != s.self.vehicle || mountedFire != s.self.mountedFire) {
+            vehicle = s.self.vehicle;
+            mountedFire = s.self.mountedFire;
+            java.util.Arrays.fill(feasibleUntil, Long.MIN_VALUE);
+        }
         java.util.Arrays.fill(zeroed, false);
         double[] u = s.needUrgency;
         // 可行性问询（Brain.infeasible 按本 tick 标签算候选权重，与抽签同一判据，R4-7）读本 tick 的标签

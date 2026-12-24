@@ -33,8 +33,8 @@ import java.util.function.Supplier;
  * <li>做法：看着对手、换到近战武器（有的话），冷却满且准星对上就打一下（AttackAtom 确认打中才算，同 D5）；打中后背离对手退（同 RetreatGap 的方向与视角），
  *   对手受击硬直（hurtTime）期间拉到本兵近门外 = 开吃窗口（Sustain.gap）。</li>
  * <li>成功：窗口出现、对手离开 enemyNear、或目标没了 / 看不见了。失败：出手阶段 STRIKE_TICKS 内没打中、连着两下打空、打中后硬直过去（HURT tick）仍没窗口。</li>
- * <li>准星（R3-11）：出手用 AttackAtom.Basis.SEEN，准星由技能判——同 SprintKnockbackGap.aimed（服务端准星在它身上，或朝向偏差 ≤ 碰撞箱角半径）；
- *   原先冷却满就点，不看朝向，打空算一次 miss。视角按碰撞箱角半径跟（SprintKnockbackGap.look）。</li>
+ * <li>准星（R3-11）：出手用 AttackAtom.Basis.SEEN，准星由技能判——同 SprintKnockbackGap.aimed（服务端准星在它身上，或落在外推后的碰撞箱上）；
+ *   原先冷却满就点，不看朝向，打空算一次 miss。视角同正常近战（SprintKnockbackGap.look）。</li>
  * </ul>
  * 不抽随机数。实例状态每兵一份
  */
@@ -152,12 +152,12 @@ public final class HitGap extends GapTechnique {
                 }
                 if (now - phaseAt > STRIKE_TICKS) return Status.FAILURE;
                 int slot = SprintKnockbackGap.weapon(s);
-                Intent look = Intent.of(r).put(Channel.LOOK, SprintKnockbackGap.look(s, t)).put(Channel.MOVE_PLANAR, new Move(0, 0));
+                Intent look = Intent.of(r).put(Channel.LOOK, SprintKnockbackGap.look(c, t)).put(Channel.MOVE_PLANAR, new Move(0, 0));
                 if (slot >= 0 && s.inv.selected != slot) look.put(Channel.HOTBAR, new HotbarSlot(slot));
                 out.submit(look);
                 // 准星没对上不点（Basis.SEEN 的准星由技能判，AttackAtom 约定）：视角这 tick 继续转，下一 tick 再看
                 if (!awaiting && (slot < 0 || s.inv.selected == slot) && t.inReach && s.self.attackProgress >= READY && !s.self.usingItem
-                        && SprintKnockbackGap.aimed(s, t)) {
+                        && SprintKnockbackGap.aimed(c, t)) {
                     Intent click = hit.click(s, r, t, Button.CLICK, AttackAtom.Basis.SEEN);
                     if (click != null) {
                         out.submit(click);

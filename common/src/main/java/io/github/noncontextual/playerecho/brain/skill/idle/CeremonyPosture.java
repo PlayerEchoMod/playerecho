@@ -186,7 +186,7 @@ public final class CeremonyPosture implements Skill {
     private void forced(SkillRun r, SkillContext c, IntentSink out, Ceremony.Forced kind, long id, SplashClusters.Role role) {
         Snapshot s = c.snap;
         Snapshot.CeremonyView v = s.ceremony;
-        if (role == SplashClusters.Role.SKIP) {
+        if (role == SplashClusters.Role.SKIP || (kind == Ceremony.Forced.STEALTH && s.self.invisibilityTicks >= 1200)) {
             forcedId = id;
             forcedDoneId = id;
             return;

@@ -62,7 +62,7 @@ v2 合并后再改（作者 11-07「每根竿一次，4 耐久，对齐 pearl or
 
 - `SpokeSupplies.inventory`（`null:leader` 默认内容）把北方议会快照里第一瓶长效抗火喷溅药水（现快照第 11 格；另一瓶在第 20 格保留）换成空载荷的 Mob Orbital；快照里找不到抗火时放背包主区第一个空格，都没有就不放（不挤掉别的）。
 - 内置 kit 版本 `null:leader` 4 → 5（faction_kits.json builtinVersions）：没改过的旧覆盖自动换新，改过的保留并提示一次「恢复默认」。
-- 特殊物品快捷领取面板多一项（排在珍珠投送钓竿之后；12-04 起功能项格位随阵营数变，测试按条目说明查格位，见 gametest `SpecialSlots`）。
+- 特殊物品快捷领取面板多一项（排在珍珠投送竿之后；12-04 起功能项格位随阵营数变，测试按条目说明查格位，见 gametest `SpecialSlots`）。
 
 ## 8. 验收
 

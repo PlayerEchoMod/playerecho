@@ -147,7 +147,7 @@ public final class PearlDeployment {
         String busy = DeployBusy.problem(army);
         if (busy != null) { roster.notify(player, busy); return true; }
         if (!(player.pick(128, 1, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
-            roster.notify(player, "请对准128格内的方块"); return true;
+            roster.notify(player, "请对准128 格内的方块"); return true;
         }
         ServerLevel world = player.level();
         Vec3 origin = Vec3.atBottomCenterOf(hit.getBlockPos().above()).add(0, SkyDrop.HEIGHT, 0);

@@ -226,7 +226,7 @@ class TemplateFillTest {
     }
 
     /**
-     * AC-TPL-5 ⑦（单元）：军队的 _slicee（NULL 兵路径，收编队命令）单独成队 → 没有提示；还是独立重锤手的人物单独成队 → 回执提示「编队命令待 4z2e」；
+     * AC-TPL-5 ⑦（单元）：军队的 _slicee（NULL 兵路径，收编队命令）单独成队 → 没有提示；还是独立重锤手的人物单独成队 → 回执提示「暂不执行编队命令」；
      * 含通用兵的队没有提示
      */
     @Test
@@ -236,7 +236,7 @@ class TemplateFillTest {
         assertNull(SquadOps.personOnlyNote(a, List.of(a.squads[5]), n -> false));
         String note = SquadOps.personOnlyNote(a, List.of(a.squads[5]), "_slicee"::equals);
         assertNotNull(note);
-        assertTrue(note.contains("第 5 队只有 _slicee") && note.contains("编队命令待 4z2e"), note);
+        assertTrue(note.contains("第 5 队只有 _slicee") && note.contains("暂不执行编队命令"), note);
         a.join("hans", 6);
         assertNull(SquadOps.personOnlyNote(a, List.of(a.squads[6]), "_slicee"::equals));
         a.join("_slicee", 6);

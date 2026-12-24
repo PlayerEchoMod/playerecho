@@ -133,7 +133,7 @@ public final class HomeCatalogs {
         var gate = GateSkillRunner.config(army);
         List<String> use = new ArrayList<>();
         for (var s : GateSkills.Skill.values()) if (gate.uses(s)) use.add(gateSkill(s));
-        out.add("门技能：" + (use.isEmpty() ? "无" : String.join("、", use) + "；出兵方式 " + gate.deploy().key() + "，每批 " + gate.gates() + " 座门"));
+        out.add("门技能：" + (use.isEmpty() ? "无" : String.join("、", use) + "；出兵节奏：" + (gate.deploy() == io.github.noncontextual.playerecho.deploy.GateSkills.Deploy.PAIRS ? "成对" : "单波") + "，每批 " + gate.gates() + " 座门"));
         List<String> enemies = new ArrayList<>();
         if (file != null && file.get("enemies") instanceof JsonObject e)
             for (String key : List.of("factions", "teams", "mobs")) enemies.addAll(FactionDefs.strings(e, key));

@@ -46,7 +46,7 @@ class MixinGateTest {
         List<String> all = new ArrayList<>(mixins("fakesoldiers.mixins.json"));
         all.addAll(mixins("fakesoldiers.tickprof.mixins.json"));
         assertEquals(all.size(), new HashSet<>(all).size(), "no mixin may be listed twice (ExplosionImplMixin was)");
-        assertEquals(99, all.size(), "83 main + 16 tickprof classes");
+        assertEquals(100, all.size(), "84 main + 16 tickprof classes");
         for (String name : List.of("ItemCooldownsAccessor", "ItemCooldownsAccessor$Entry"))
             assertTrue(all.contains("io.github.noncontextual.playerecho.mixin." + name), name);
         long normal = applied(all, env(false, Set.of("carpet"), Map.of()));

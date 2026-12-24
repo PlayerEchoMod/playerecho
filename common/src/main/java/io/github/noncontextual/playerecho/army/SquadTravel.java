@@ -152,7 +152,7 @@ final class SquadTravel {
         for (int i = 0; i < Squad.COUNT; i++) {
             if (stuck[i] == 0 || army.squads[i].unreachSeq == army.squads[i].seq) continue;
             army.squads[i].unreachSeq = army.squads[i].seq;
-            army.tell(server, army.squads[i].spaced() + "到不了（" + stuck[i] + " 人在原地驻扎）");
+            army.tell(server, army.squads[i].spaced() + "到不了（" + stuck[i] + " 人停在原地）");
             WorldState.markDirty();
         }
     }

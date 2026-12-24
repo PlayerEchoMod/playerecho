@@ -15,6 +15,10 @@ public final class CeremonyFormation {
 
     /** 第 i 名（共 n 名）相对首领的水平偏移；保持当前 / 编号不在范围内为 null */
     public static Vec3 offset(Ceremony.Formation f, int i, int n, int spacing, double leaderYaw) {
+        return offset(f, i, n, spacing, leaderYaw, 0);
+    }
+
+    public static Vec3 offset(Ceremony.Formation f, int i, int n, int spacing, double leaderYaw, int columns) {
         if (f == Ceremony.Formation.KEEP || n <= 0 || i < 0 || i >= n) return null;
         double y = Math.toRadians(snap(leaderYaw));
         // 原版朝向：前 = (−sin, cos)，右 = (−cos, −sin)
@@ -30,9 +34,10 @@ public final class CeremonyFormation {
                 side = 0;
             }
             case SQUARE -> {
-                int cols = (int) Math.ceil(Math.sqrt(n));
+                int cols = columns > 0 ? Math.min(columns, n) : (int) Math.ceil(Math.sqrt(n));
                 back = (i / cols + 1) * d;
-                side = (i % cols - (cols - 1) / 2.0) * d;
+                int width = columns > 0 ? Math.min(cols, n - i / cols * cols) : cols;
+                side = (i % cols - (width - 1) / 2.0) * d;
             }
             case CIRCLE -> {
                 double radius = Math.max(d, n * d / (2 * Math.PI));

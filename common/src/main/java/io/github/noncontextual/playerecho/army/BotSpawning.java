@@ -174,7 +174,7 @@ public final class BotSpawning {
         return spawn(feedback, w, pos, yaw, bot, owner, hunt, false);
     }
 
-    /** staged：生成后在原地静止无敌待命，等 release 派出（末地待命平台用）；落队按 §5.1 填充顺序在这一刻预定 */
+    /** staged：生成后在待命区待命，等 release 派出；落队按 §5.1 填充顺序在这一刻预定 */
     public static boolean spawn(CommandSourceStack feedback, ServerLevel w, net.minecraft.world.phys.Vec3 pos, float yaw, String bot, UUID owner, UUID hunt, boolean staged) {
         return spawn(feedback, w, pos, yaw, bot, owner, hunt, staged, -1);
     }

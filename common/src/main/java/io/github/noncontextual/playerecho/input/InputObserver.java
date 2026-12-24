@@ -1,10 +1,10 @@
 package io.github.noncontextual.playerecho.input;
 
-import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
 public interface InputObserver {
+    enum JumpOutcome { NONE, ACCURATE, EARLY, LATE }
     public enum Phase { S_IN_IDLE, IN_ELYTRA, IN_AUDIT, IN_EDGE, IN_GUARD, IN_PUSH, IN_SEND }
 
     String itemSource();
@@ -13,7 +13,7 @@ public interface InputObserver {
     public boolean beforeAttack(ServerPlayer player, Entity target);
     public void afterAttack(ServerPlayer player, boolean sprintHit);
     public void swing(ServerPlayer player);
-    public void headBeforeActions(ServerPlayer player, boolean jump, boolean bySkill, JumpReset.Outcome outcome);
+    public void headBeforeActions(ServerPlayer player, boolean jump, boolean bySkill, JumpOutcome outcome);
     public void headAfterActions(ServerPlayer player, String mainItem);
     public void afterMove(ServerPlayer player);
     void physicsHead(ServerPlayer player, BotInput input);

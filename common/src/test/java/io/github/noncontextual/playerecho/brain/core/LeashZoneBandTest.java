@@ -167,6 +167,33 @@ class LeashZoneBandTest {
         assertEquals(2.5, LeashZoneBand.enter(5), 1e-9);
     }
 
+    @Test
+    void writtenRadiusPicksUpInsideAndChasesHalfAgainFurther() {
+        double[][] want = {{4, 12}, {8, 16}, {16, 24}, {24, 36}, {32, 48}, {64, 80}};
+        for (double[] w : want) assertEquals(w[1], LeashZoneBand.chase(w[0]), 1e-9);
+        LeashZoneBand z = new LeashZoneBand();
+        z.pick(16);
+        z.update(Vec3.ZERO, LeashZoneBand.chase(16), null);
+        assertEquals(16, z.enter(), 1e-9);
+        assertTrue(z.within(new Vec3(15.9, 0, 0), false) && !z.within(new Vec3(16.1, 0, 0), false), "new targets only inside the written radius");
+        assertTrue(z.within(new Vec3(23.9, 0, 0), true) && !z.within(new Vec3(24.1, 0, 0), true), "a taken target is chased to the outer line");
+    }
+
+    @Test
+    void followRadiusPicksUpInsideAndKeepsChasing() {
+        FollowCombatScope s = new FollowCombatScope();
+        s.pick(16);
+        s.update(new Object(), A, "w", true, Vec3.ZERO, Vec3.ZERO, LeashZoneBand.chase(16), null, 2.5);
+        ConstraintChain.FollowScope rule = new ConstraintChain.FollowScope(s);
+        var id = java.util.UUID.randomUUID();
+        var at20 = new ConstraintChain.Fact(1, id, new Vec3(20, 0, 0), false, false);
+        assertFalse(rule.allows(at20, false));
+        assertFalse(rule.rejected(), "not picked yet is not out of scope");
+        assertTrue(rule.allows(at20, true));
+        assertTrue(rule.allows(new ConstraintChain.Fact(1, id, new Vec3(15, 0, 0), false, false), false));
+        assertFalse(rule.allows(new ConstraintChain.Fact(1, id, new Vec3(25, 0, 0), false, false), true));
+    }
+
     @org.junit.jupiter.api.Test
     void freeRoamLeashCoversTheRoamRadiusPlusThree() {
         org.junit.jupiter.api.Assertions.assertEquals(23, LeashZoneBand.freeLeash(16, 20), 1e-9);

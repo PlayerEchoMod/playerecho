@@ -64,7 +64,21 @@ class LegacyPackTest {
     }
 
     /** rc.4 之后加的行：LettuceK 的 m12 杂兵（rc.4 写在 law.json 领袖 troops 里，迁移见 rc4_armies.diff.txt） */
-    static final Set<String> AFTER_RC4 = Set.of("lettucek/m12");
+    static final Set<String> AFTER_RC4 = Set.of("lettucek/m12", "spokeishere/m9", "clownpierce/m7", "saparata/m4");
+    static final Set<String> LEADERS_AFTER_RC4 = Set.of("arachn1d", "theoathbinder", "yungyx", "mistrul", "jaden_man", "princezam");
+
+    /** 人数 12-20 起按强度归一（docs/design/faction_strength_1220.md）；rc.4 之后名字改成账号写法、黑手党加分波、Saparata 随军队落下，这几项不比 */
+    private static JsonObject withoutCounts(JsonObject plan) {
+        plan.remove("name");
+        for (var squad : plan.getAsJsonArray("squads")) {
+            squad.getAsJsonObject().remove("waves");
+            if (plan.get("id").getAsString().equals("saparata")) squad.getAsJsonObject().remove("entrances");
+        }
+        for (var squad : plan.getAsJsonArray("squads"))
+            for (var row : squad.getAsJsonObject().getAsJsonArray("positions"))
+                for (String key : List.of("count", "field")) row.getAsJsonObject().remove(key);
+        return plan;
+    }
 
     private static JsonObject withoutRowsAfterRc4(JsonObject plan) {
         String id = plan.get("id").getAsString();
@@ -78,13 +92,13 @@ class LegacyPackTest {
         // 别名与内置撞（同一批军队），这里不查重
         assertEquals(List.of(), PackFixture.apply(rc4(), Set.of()));
         var packs = FactionTemplateLoader.packs();
-        var builtins = FactionTemplateLoader.presets();
+        var builtins = FactionTemplateLoader.presets().stream().filter(t -> !LEADERS_AFTER_RC4.contains(t.id()) && !t.army().startsWith("custom:")).toList();
         assertEquals(builtins.stream().map(FactionTemplate::id).sorted().toList(), packs.keySet().stream().sorted().toList(),
                 "rc.4 的 8 份召唤：army: none 的 Wemmbu、FlameFrags 改为独立 Bot，不进军队");
         for (FactionTemplate b : builtins) {
             FactionTemplate p = packs.get(b.id());
             assertTrue(p.army().startsWith("rc4:"), p.army());
-            assertEquals(withoutRowsAfterRc4(plan(b)), plan(p), b.id());
+            assertEquals(withoutCounts(withoutRowsAfterRc4(plan(b))), withoutCounts(plan(p)), b.id());
         }
     }
 }

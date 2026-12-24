@@ -214,7 +214,7 @@ public final class StrikeInteractions {
                 .then(literal("give").then(argument("kit", StringArgumentType.greedyString()).suggests(StrikeInteractions::suggestKits).executes(KitCommands::give)))
                 .then(literal("eras")
                         .then(literal("list")
-                                .executes(ctx -> reply(ctx.getSource(), "Kit 家族：" + String.join("、", KitFamilies.catalog().keySet())))
+                                .executes(ctx -> reply(ctx.getSource(), "Kit 家族：" + String.join("、", KitFamilies.familyNames(KitFamilies.catalog()))))
                                 .then(eraFamilyArg()))
                         .then(literal("give").then(argument("family_era", StringArgumentType.greedyString())
                                 .suggests((ctx, b) -> suggestKitEras(b, true))
@@ -308,7 +308,7 @@ public final class StrikeInteractions {
             }
             return eras.buildFuture();
         }
-        for (String key : catalog.keySet())
+        for (String key : KitFamilies.familyNames(catalog))
             if (key.toLowerCase(java.util.Locale.ROOT).startsWith(builder.getRemainingLowerCase())) builder.suggest(key);
         return builder.buildFuture();
     }

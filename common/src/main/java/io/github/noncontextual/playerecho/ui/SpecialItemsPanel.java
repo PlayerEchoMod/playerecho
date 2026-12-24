@@ -8,6 +8,7 @@ import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.access.Perm;
 import java.util.List;
 import net.minecraft.ChatFormatting;
+import io.github.noncontextual.playerecho.kits.FactionDefs;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
@@ -19,11 +20,11 @@ import net.minecraft.world.item.Items;
 
 /**
  * Display stacks never enter the cursor; issuance only fills an already empty main-inventory slot.
- * 底行 45 返回、46 筛选（信物 / 道具 / 武器 / 盔甲）、48 / 50 翻页。领取没有可调参数（R4′，作者 11-08）：点了直接领，NULL 信物也一样。
+ * {@link #kinds} 先选一类，底行 45 返回、46 换一类、48 / 50 翻页。领取没有可调参数（R4′，作者 11-08）：点了直接领，NULL 信物也一样。
  */
 public final class SpecialItemsPanel extends PanelMenu {
     public static final int SIZE=PanelClick.SIZE,PER_PAGE=PanelClick.GRID,TOTEM=PanelClick.cell(0),FILTER=46,BACK=PanelClick.BACK,PREV=PanelClick.PREV,NEXT=PanelClick.NEXT;
-    private static final List<String> FILTERS=List.of("all","token","utility","weapon","armor");
+    private static final List<String> FILTERS=List.of("all","token","utility","weapon","shield","armor");
     private final SimpleContainer display;
     private final List<SpecialItemsCatalog.Entry> all;
     List<SpecialItemsCatalog.Entry> entries;
@@ -33,14 +34,20 @@ public final class SpecialItemsPanel extends PanelMenu {
 
     /** 主面板「成为领袖」：只列各军队的信物 */
     private final boolean tokens;
+    private final Runnable back;
 
-    private SpecialItemsPanel(int id,Inventory inventory,ServerPlayer viewer,SimpleContainer display,List<SpecialItemsCatalog.Entry> entries,boolean tokens) {
+    private SpecialItemsPanel(int id,Inventory inventory,ServerPlayer viewer,SimpleContainer display,List<SpecialItemsCatalog.Entry> entries,boolean tokens,int filter,Runnable back) {
         super(MenuType.GENERIC_9x6,id,inventory,display,PanelClick.ROWS,viewer);
-        this.display=display;this.all=entries;this.entries=entries;this.tokens=tokens;render();
+        this.display=display;this.all=entries;this.tokens=tokens;this.back=back;filter(filter);render();
     }
-    public static void open(ServerPlayer player) { open(player,false); }
-    public static void openTokens(ServerPlayer player) { open(player,true); }
-    private static void open(ServerPlayer player,boolean tokens) {
+    private void filter(int index) {
+        filter=index;page=0;
+        entries=index==0?all:all.stream().filter(e->e.category()==index-1).toList();
+    }
+    public static void open(ServerPlayer player) { open(player, () -> KitPanel.open(player)); }
+    public static void open(ServerPlayer player, Runnable back) { open(player, false, 0, back); }
+    public static void openTokens(ServerPlayer player) { open(player, true, 0, () -> EntryPanel.open(player)); }
+    private static void open(ServerPlayer player,boolean tokens,int filter,Runnable back) {
         final List<SpecialItemsCatalog.Entry> entries;
         try { entries=SpecialItemsCatalog.build(player.level().getServer()).stream().filter(e->!tokens||e.token()!=null).toList(); }
         catch(RuntimeException failure) {
@@ -48,7 +55,7 @@ public final class SpecialItemsPanel extends PanelMenu {
             LeaderNotify.actionBar(player,"特殊物品读取失败，请查看日志");return;
         }
         PanelMenu.show(player, Component.literal(tokens?PanelTitle.CLAIM_LEADER:PanelTitle.SPECIAL),
-                (id, inventory) -> new SpecialItemsPanel(id, inventory, player, new SimpleContainer(SIZE), entries, tokens));
+                (id, inventory) -> new SpecialItemsPanel(id, inventory, player, new SimpleContainer(SIZE), entries, tokens, filter, back));
     }
     public void refresh(){render();broadcastChanges();}
     public int page(){return page;}
@@ -71,32 +78,40 @@ public final class SpecialItemsPanel extends PanelMenu {
     @Override protected boolean opOnly(int slot,PanelClick.Click click){return at(slot)>=0;}
     @Override protected String opRefusal(int slot){return "";}
     @Override protected boolean onClick(int slot,PanelClick.Click click) {
-        if(slot==BACK){if(tokens)EntryPanel.open(viewer);else KitPanel.open(viewer);return true;}
+        if(slot==BACK){back.run();return true;}
         if(slot==PREV||slot==NEXT) {
             page=PanelClick.turnPage(page,pages(),slot);
             refresh();return true;
         }
         if(slot==FILTER) {
-            filter=Math.floorMod(filter+click.dir(),FILTERS.size());
-            entries=filter==0?all:all.stream().filter(e->e.category()==filter-1).toList();
-            page=0;refresh();return true;
+            filter(Math.floorMod(filter+click.dir(),FILTERS.size()));
+            refresh();return true;
         }
         int index=at(slot);
         if(click.right()){TokenBannerPage.open(viewer,entries.get(index).token());return true;} // TOKBANNER1213
-        if(entries.get(index).token()!=null)claimToken(entries.get(index).token(),armed);else issue(index);
+        if(entries.get(index).token()!=null)claimToken(entries.get(index),armed);else issue(index);
         refresh();return true;
     }
     /**
      * 信物格：别人带着 → 拒绝一行字；会解散一支有兵的军队 → 第一次只提示，同一格再点一次才执行；否则当场发。
      * 放在哪见 Tokens.toHand。
      */
-    private void claimToken(String faction,String armed) {
-        Tokens.Claim claim=Tokens.claim(viewer,LeaderArmy.of(faction),faction.equals(armed),false);
+    private void claimToken(SpecialItemsCatalog.Entry entry,String armed) {
+        String faction=entry.token();
+        LeaderArmy army=LeaderArmy.of(faction);
+        Tokens.Claim claim=Tokens.claim(viewer,army,true,false);
         if(!claim.done()) {
-            if(claim.branch()!=Tokens.Branch.REFUSED)confirmToken=faction;
             LeaderNotify.actionBar(viewer,claim.line());return;
         }
+        if(entry.leader()!=null&&FactionDefs.leaderIds(faction).size()>1)army.changePreset(viewer.level().getServer(),entry.leader());
         deliver(claim.token());
+    }
+    /** 统一信物格标题为「阵营 - 领袖」（与生成敌军页 SummonPanel.cardTitle 对齐） */
+    private static String tokenTitle(SpecialItemsCatalog.Entry entry) {
+        String label=LeaderArmy.labelOf(entry.token());
+        if(entry.leader()==null)return label;
+        String who=FactionDefs.leader(entry.token(),entry.leader()).label();
+        return who==null||who.isBlank()||who.equalsIgnoreCase(label)?label:label+" - "+who;
     }
     private void deliver(ItemStack item) {
         String name=item.getHoverName().getString();
@@ -128,14 +143,21 @@ public final class SpecialItemsPanel extends PanelMenu {
             Tokens.Plan plan=entry.token()!=null&&op?Tokens.plan(viewer,LeaderArmy.of(entry.token())):null;
             String edit=op&&banner(index)?"编辑盾牌图案":null; // TOKBANNER1213
             if(plan!=null&&plan.branch()==Tokens.Branch.REFUSED) {
-                PanelCell gray=StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE,entry.icon().getHoverName().getString(),ChatFormatting.GRAY).unavailable(plan.cell());
+                PanelCell gray=StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE,tokenTitle(entry),ChatFormatting.GRAY).unavailable(plan.cell());
                 display.setItem(slot,(edit==null?gray:gray.right(edit)).build());
+                continue;
+            }
+            if(entry.token()!=null) {
+                PanelCell cell=PanelCell.of(entry.icon().copyWithCount(1)).display().hideTooltipParts().name(Component.literal(tokenTitle(entry)),ChatFormatting.AQUA);
+                if(plan!=null&&plan.branch()!=Tokens.Branch.ISSUE)cell.kv("当前状态",plan.cell(),PanelCell.Tone.WARN);
+                if(op)cell.left("领取信物");
+                if(edit!=null)cell.right(edit);
+                display.setItem(slot,cell.build());
                 continue;
             }
             // 标题 = 物品真实显示名：图标是真物品，不改名字、不去属性
             PanelCell cell=PanelCell.of(entry.icon().copyWithCount(1)).display().intro(entry.note());
             String owner=owner(entry.icon());
-            if(plan!=null)cell.kv("当前状态",plan.cell(),PanelCell.Tone.WARN);
             if(owner!=null)cell.kv("归属",owner,PanelCell.Tone.VALUE);
             if(op)cell.left("领取 1 个");
             if(edit!=null)cell.right(edit);
@@ -145,6 +167,6 @@ public final class SpecialItemsPanel extends PanelMenu {
         if(!tokens)display.setItem(FILTER,PanelCell.of(Items.HOPPER).name(PanelLore.tr("nav.filter"),ChatFormatting.AQUA)
                 .about(PanelLore.tr("special."+FILTERS.get(filter))).about(PanelLore.tr("nav.count",entries.size()))
                 .left(PanelLore.tr("hint.next")).right(PanelLore.tr("hint.prev")).build());
-        display.setItem(BACK, PanelClick.backCell(tokens?"回到主面板":"回到装备列表").build());
+        display.setItem(BACK, PanelClick.backCell(tokens?"回到主面板":"回到上一页").build());
     }
 }

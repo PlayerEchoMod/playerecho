@@ -45,7 +45,7 @@ public abstract class GapTechnique implements Skill {
         return n == Need.AVOID || n == Need.HEAL;
     }
 
-    /** 避险与回血下各做法与直接回血同一层，按期望血量差比（selectionFactor；UTIL1211 第 3 步之三 / 之四） */
+    /** 避险与回血下各做法与直接回血同一层，按期望血量差比（value；UTIL1211 第 3 步之三 / 之四） */
     @Override
     public int fallback(Need n) {
         return 0;
@@ -56,11 +56,10 @@ public abstract class GapTechnique implements Skill {
         return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(exposure, io.github.noncontextual.playerecho.brain.skill.style.Displacement.SAFE_GAP, item);
     }
 
-    /** 回血下 = 拉开再吃，避险下 = 拉开；补给（非战斗，不在这一口径）照旧 1 */
+    /** 回血下 = 拉开再吃，其余（避险、防连击时的打）= 拉开；补给不在这一口径 */
     @Override
-    public double selectionFactor(SkillContext c) {
-        if (c.snap.need == Need.SUPPLY) return 1;
-        return displacement(c.snap).factor(c.snap, c.snap.need);
+    public double value(SkillContext c) {
+        return c.snap.need == Need.SUPPLY ? Double.NaN : displacement(c.snap).value(c.snap, c.snap.need);
     }
 
     /** 手段：道具在、冷却好、落点 / 几何成立（不看要不要上） */
@@ -103,7 +102,7 @@ public abstract class GapTechnique implements Skill {
     public boolean feasible(SkillContext c, Need n) {
         if (!feasible(c)) return false;
         if (running()) return true;
-        if (n == Need.HEAL) return HealingFood.healPays(c.snap) || c.snap.buff.hasHealing(c.snap.inv);
+        if (n == Need.HEAL) return HealingFood.healPays(c.snap) || !c.snap.buff.healInFlight && c.snap.buff.hasHealing(c.snap.inv);
         return n != Need.AVOID || healMeans(c.snap) || c.snap.host.mateNear;
     }
 

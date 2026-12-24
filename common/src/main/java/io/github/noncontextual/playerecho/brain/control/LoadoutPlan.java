@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.control;
 
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.control.HotbarLayout.Cat;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -55,14 +54,7 @@ public final class LoadoutPlan {
             v.recency(HotbarRecency.active(), s.tick);
             if (m.wearingElytra) v.hold(m.chestHotbar);
             if (m.airSkillActive) v.hold(m.mace).hold(m.wind).hold(m.firework).hold(m.chestHotbar).hold(m.elytraHotbar);
-            if ("tntCart".equals(s.primary)) {
-                v.hold(s.inv.slotOf(ItemIds.RAIL))
-                        .hold(s.inv.slotOf(ItemIds.TNT_CART))
-                        .hold(s.inv.slotOf(ItemIds.FLINT))
-                        .hold(s.inv.slotOf(ItemIds.FLAME_BOW))
-                        .hold(s.inv.slotOf(ItemIds.LOADED_CART_CROSSBOW))
-                        .hold(s.inv.slotOf(ItemIds.CART_CROSSBOW));
-            }
+            for (String item : s.reservedItems) v.hold(s.inv.slotOf(item));
             return v;
         }
 

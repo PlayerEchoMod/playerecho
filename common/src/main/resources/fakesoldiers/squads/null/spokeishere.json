@@ -10,8 +10,8 @@
     {
       "id": "m1",
       "bot": "preset:troop:null_soldier.spoke",
-      "count": 30,
-      "field": 14
+      "count": 41,
+      "field": 25
     },
     {
       "id": "m2",
@@ -41,6 +41,11 @@
     {
       "id": "m8",
       "bot": "preset:person:underscore.null",
+      "count": 1
+    },
+    {
+      "id": "m9",
+      "bot": "preset:person:NITENLY.wraith",
       "count": 1
     }
   ],

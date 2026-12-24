@@ -137,7 +137,7 @@ class PanelLayoutTest {
         assertEquals(50, PanelClick.NEXT);
         for (StrikePanel.View v : StrikePanel.View.values()) {
             StrikePanel.Control[] l = PanelFixtures.layout(v);
-            if (v == StrikePanel.View.MAIN || v == StrikePanel.View.DEV) {
+            if (v == StrikePanel.View.MAIN) {
                 assertFalse(Arrays.asList(l).contains(StrikePanel.Control.BACK), v + " is a top page: no back");
                 continue;
             }
@@ -267,7 +267,7 @@ class PanelLayoutTest {
 
         List<String> ranks = Squad.POOL_LIST.stream().filter(pool -> !Squad.isAuxiliaryPool(pool.no())).map(Squad.Pool::family).toList();
         assertEquals(Arrays.asList(TroopFixture.SOLDIER.family, TroopFixture.GENERAL.family, TroopFixture.COMMANDER.family, TroopFixture.WRAITH.family,
-                TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_spear").family, TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_cart").family, null, null), ranks, "native pool display order");
+                TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_spear").family, TroopFixture.byKey(LeaderArmy.ROOT_KEYED, "wraith_cart").family, null, null, null), ranks, "native pool display order");
         assertTrue(Squad.POOL_LIST.subList(ranks.size(), Squad.POOL_LIST.size()).stream().allMatch(pool -> Squad.isAuxiliaryPool(pool.no())),
                 "auxiliary accounts follow native pools");
         var pages = SquadPanel.pickLayout(Squad.POOLS.length, 0);

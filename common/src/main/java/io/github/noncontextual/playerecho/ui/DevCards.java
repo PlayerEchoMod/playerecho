@@ -12,6 +12,11 @@ final class DevCards {
         return FactionDefs.personalArmy(sec.army().faction);
     }
 
+    /** 人物单独占第二行：自有兵种表的军队；NULL 的人物多于 2 名时也是，否则会盖住同一行末格的外援 */
+    static boolean personRow(StrikePanel.Section sec) {
+        return sec.own() || io.github.noncontextual.playerecho.army.SquadPersons.of(sec.army().faction).size() > 2;
+    }
+
     static int cell(StrikePanel.Section sec, int i) {
         return sec.base() + (i < ADD ? i : i + 1);
     }

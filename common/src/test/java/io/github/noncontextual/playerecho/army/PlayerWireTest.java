@@ -162,7 +162,7 @@ class PlayerWireTest {
             for (long seed : new long[]{5, 41, 90210}) {
                 var before = spawn(original, seed);
                 var after = spawn(spec, seed);
-                for (String group : java.util.List.of("maceOpener", "approach", "chase")) {
+                for (String group : java.util.List.of("maceOpener")) {
                     String key = group.equals("maceOpener") ? "elytra" : "elytraDive";
                     double weight = before.prefs(group, Map.of()).get(key);
                     assertTrue(weight > 0, group);

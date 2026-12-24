@@ -418,9 +418,8 @@ public final class Navigator {
     /** 窄桥上躲龙：龙离自己多近算（格）、龙过去后再站多久（tick） */
     static final double DRAGON_HOLD_R = 24;
     static final int DRAGON_HOLD_AFTER = 10;
-    public static final boolean NO_DRAGON_HOLD = System.getenv("NO_DRAGON_HOLD") != null;
     /** GameTest 改前 / 改后对照用 */
-    public static volatile boolean DRAGON_HOLD = !NO_DRAGON_HOLD;
+    public static volatile boolean DRAGON_HOLD = true;
     private int dragonHoldUntil = Integer.MIN_VALUE / 2;
 
     /**
@@ -887,7 +886,7 @@ public final class Navigator {
             // 爬回去（docs/design/climb_back.md）：跟随首领往高处去的一段由 ColumnClimb 整体管（先找走得上去的路，没有就选一根列垫上去 / 做不到就在台下等），
             // 不进 N4 名额与第二阶段的回退链
             // 只管知道首领在哪的跟随（首领格或足迹）：进门 / 搭环 / 等龙这类只给目的地的行程没有台面可言，照旧走 N4 与回退链（复核 F5）
-            boolean colScope = ColumnClimb.ON && target == null && leaderTrip && edits && (leaderCell != null ? leaderOnDeck(p) : trails.peek() != null)
+            boolean colScope = target == null && leaderTrip && edits && (leaderCell != null ? leaderOnDeck(p) : trails.peek() != null)
                     && host.terrainAllowed(p) && !host.inFlight(p);
             ColumnClimb.Directive cd = column.drive(p, dest, colScope, host.placeAllowed(p), trails.peek(), leaderCell, P().maxFall(),
                     colScope && plan.waitingOnMoveHold(m0, now) && m0.holding(dest, now),
@@ -1122,15 +1121,6 @@ public final class Navigator {
                 if (NAV_QUEUE && queue.singleFile(g, p, dest.x - p.getX(), dest.z - p.getZ(), null, 0, now)) return;
                 boolean file = queue.narrow();
                 grantLookFree(true, file, Math.min(d, 8), p, dest, now);
-                // 最后一跳不起（red_ledger §10.2，AI 助手代定）：没有战斗目标、直线走向不动的站位时，离站位不到一跳的落点距离就不再起跳，疾跑照旧
-                //（疾跑跳落地前约 0.36 格 / tick、空中只有 0.91 的阻力，一跳飞出约 7.5 × 起跳速度；离站位不到这么远还跳，就冲过去十几格再折回，
-                // 停滞满了就地驻扎在站位外）。不动疾跑键：按固定距离松疾跑试过，5 格拖慢驻扎、3 格收不住（§9.5）
-                if (directDest == null || Math.hypot(dest.x - directDest.x, dest.z - directDest.z) > 0.1) {
-                    directDest = dest;
-                    directDestAt = now;
-                }
-                double hop = 7.5 * Math.max(0.28, Math.hypot(p.getDeltaMovement().x, p.getDeltaMovement().z)) + want.radius();
-                boolean lastHop = NAV_NO_LAST_HOP && target == null && now - directDestAt >= DIRECT_STILL && d < hop;
                 // 前方一级台阶：撞上之前起跳（StepUp；原先撞上正面才由撞墙就跳兜底，原版撞墙停疾跑、速度清零）
                 Vec3 v = p.getDeltaMovement();
                 double ux = (dest.x - p.getX()) / Math.max(1e-6, d), uz = (dest.z - p.getZ()) / Math.max(1e-6, d);
@@ -1142,7 +1132,7 @@ public final class Navigator {
                 // ac_d1_narrow_sprint 盐 6 疾跑 0.15，作者录像 #6 是 0.99）
                 boolean crowded = file && queue.narrowCrowded();
                 if (crowded && sprint) BotInput.of(p).sprintOffWhy = 7;
-                stride(g, p, dest, sprint && !crowded, step, d >= 1 && !file && !lastHop ? dest : null, Math.min(d, 8), jump);
+                stride(g, p, dest, sprint && !crowded, step, d >= 1 && !file ? dest : null, Math.min(d, 8), jump);
                 return;
             }
         }
@@ -1479,7 +1469,7 @@ public final class Navigator {
             }
             if (justEdited(p, dest, now)) BotInput.proposeFace(p, "nav", dest.add(0, 1.0, 0));
             // 上面的卡住分支可能刚 follow.clear()（路径为 null，原来 NPE 让兵整个出错被移除）
-            else if (off < 1.0 && follow.path() != null && hasEdits(follow.path())) Walk.walk(p, dest, false, false, true);   // 垫 / 搭上来以后在格里对中：潜行着挪，不冲过头（原版潜行不走下边缘）
+            else if (off < 1.0 && follow.path() != null && hasEdits(follow.path())) Walk.walk(p, dest, false, false, !NavGeometry.safeSpot(g, p.getX(), p.getY(), p.getZ()));   // 垫 / 搭上来以后在格里对中：四邻有悬空的才潜行着挪（EDGE1223）
             else stride(g, p, dest, sprint, false, null, 0);
             return;
         }
@@ -1923,8 +1913,8 @@ public final class Navigator {
                 lastDest == null ? -1.0 : lastDest.distanceTo(at))).toString();
     }
 
-    /** 对照（A/B）：-Dplayerecho.navReuse=false 关掉 N3 接回原路（docs/design/nav_backoff.md） */
-    public static boolean NAV_REUSE = !"false".equals(SwitchRegistry.property("playerecho.navReuse"));
+    /** N3 接回原路（docs/design/nav_backoff.md）；只有直白模式（PlainNav）会关 */
+    public static boolean NAV_REUSE = true;
     // ---------------- D1 不挖队友刚垫 / 搭的块（docs/design/nav_batch3.md §3） ----------------
 
     /** D1：上一次看到的路（换了对象就换编号，接回原路不换）、这名兵的路编号 */
@@ -1976,12 +1966,7 @@ public final class Navigator {
     }
 
     /** 桥头排队 / 单列过窄道（QueueGate）、借别人的路与走廊（SharedRoutes）：0.8.0 没有，直白模式（PlainNav）关掉；默认开 */
-    public static boolean NAV_QUEUE = !"false".equals(SwitchRegistry.property("playerecho.navQueue")), NAV_SHARED = !"false".equals(SwitchRegistry.property("playerecho.navShared"));
-    /** 直线走向不动的站位时最后一跳不起：还没验证，默认关（-Dplayerecho.navNoLastHop=true 开）；站位连着 DIRECT_STILL tick 没挪才算不动 */
-    static final boolean NAV_NO_LAST_HOP = "true".equalsIgnoreCase(SwitchRegistry.property("playerecho.navNoLastHop"));
-    static final int DIRECT_STILL = 20;
-    private Vec3 directDest;
-    private int directDestAt;
+    public static boolean NAV_QUEUE = true, NAV_SHARED = true;
     /**
      * 在等搭上去名额（最近 40 tick 内调过寻路且在等；降频的兵几 tick 才决策一次）：宿主按「在排队」转给命令层，命令层不按「走不近就地站定」收工（AC-CLIMB-SLOTS-1 第二跑：等的兵在圈上站满停滞时限后
      * 不再跟、不再请求，名额空着，每 300 tick 才随命令层重试来一波）
@@ -2391,28 +2376,37 @@ public final class Navigator {
         McBlockGrid g = new McBlockGrid(p, pos -> false, false);
         int x = p.getBlockX(), y = Mth.floor(p.getY() + 0.01), z = p.getBlockZ();
         if (!DescendProbe.inPortal(g, p)) return false;
-        double best = Double.POSITIVE_INFINITY;
-        Vec3 to = null;
-        for (int dy = 0; dy >= -1; dy--) {
-            int cy = y + dy;
-            for (int dx = -2; dx <= 2; dx++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    int cx = x + dx, cz = z + dz;
-                    if (!Moves.standable(g, cx, cy, cz) || Cell.has(g.cell(cx, cy, cz) | g.cell(cx, cy + 1, cz), Cell.PORTAL)) continue;
-                    // 低一格的出口：先在现在的高度走进那一列再落下去，那一列在现在脚、头的高度也要让身体过得去
-                    if (dy < 0 && !(Cell.feet(g.cell(cx, y, cz)) && !Cell.has(g.cell(cx, y, cz), Cell.LOW) && Cell.head(g.cell(cx, y + 1, cz)))) continue;
-                    double d = Math.hypot(cx + 0.5 - p.getX(), cz + 0.5 - p.getZ());
-                    if (d < best) {
-                        best = d;
-                        to = new Vec3(cx + 0.5, cy, cz + 0.5);
-                    }
-                }
-            }
-        }
+        Vec3 to = portalStep(g, x, y, z);
         if (to == null) return false;
         plan.invalidate(PlanState.Reason.PORTAL);
         Walk.walk(p, to, false, false, false);
         return true;
+    }
+
+    /** 出门的第一步：从脚下的格四向走到最近的门外站位，返回路上的下一格。只看直线会选中隔着门框的斜对角，顶着框内角走不动 */
+    private static Vec3 portalStep(McBlockGrid g, int x, int y, int z) {
+        final int r = 2, w = 2 * r + 1;
+        int[] first = new int[w * w];
+        java.util.Arrays.fill(first, -1);
+        var queue = new java.util.ArrayDeque<Integer>();
+        int from = r * w + r;
+        first[from] = from;
+        queue.add(from);
+        while (!queue.isEmpty()) {
+            int at = queue.remove(), cx = x + at / w - r, cz = z + at % w - r;
+            if (at != from) for (int cy = y; cy >= y - 1; cy--)
+                if (Moves.standable(g, cx, cy, cz) && !Cell.has(g.cell(cx, cy, cz) | g.cell(cx, cy + 1, cz), Cell.PORTAL))
+                    return new Vec3(x + first[at] / w - r + 0.5, y, z + first[at] % w - r + 0.5);
+            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int nx = at / w + d[0], nz = at % w + d[1], next = nx * w + nz;
+                if (nx < 0 || nz < 0 || nx >= w || nz >= w || first[next] >= 0) continue;
+                int feet = g.cell(x + nx - r, y, z + nz - r);
+                if (!Cell.feet(feet) || Cell.has(feet, Cell.LOW) || !Cell.head(g.cell(x + nx - r, y + 1, z + nz - r))) continue;
+                first[next] = at == from ? next : first[at];
+                queue.add(next);
+            }
+        }
+        return null;
     }
 
     /** 步态走位（GaitControl.stride），按本 tick 的目的地 */

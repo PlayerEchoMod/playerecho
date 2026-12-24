@@ -40,6 +40,7 @@ import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
 import io.github.noncontextual.playerecho.brain.skill.ranged.TridentThrow;
 import io.github.noncontextual.playerecho.brain.skill.reflex.EquipmentNormalizer;
 import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
+import io.github.noncontextual.playerecho.input.InputObserver;
 import io.github.noncontextual.playerecho.brain.skill.reflex.OffhandSwap;
 import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldReact;
 import io.github.noncontextual.playerecho.brain.skill.reflex.TotemSwap;
@@ -105,8 +106,7 @@ final class SkillWiring {
         Rng recoveryRng = Rng.seeded(ms);
         Rng smashRng = Rng.seeded(ms ^ 0x534D415348L);
         Rng slotRng = Rng.seeded(ms ^ 0x534C4F54L);
-        Rng diveRng = Rng.seeded(ms ^ 0x44495645L);
-        soldier.mace.create(soldier.u.judge, diveRng);
+        soldier.mace.create(soldier.u.judge, Rng.seeded(ms ^ 0x414952L));
         // 锤战那一侧的两项只在有锤时起作用：滑翔顺路锤砸的钩子（钩子会抽签，没锤时不问它，免得动士兵的随机流）、
         // 关失足自救（锤兵腾空下落是正常打法，空中由 AirRecovery 管）
         // design/item_categories.md §3
@@ -175,7 +175,9 @@ final class SkillWiring {
         soldier.buff = new io.github.noncontextual.playerecho.brain.skill.sustain.BuffSplash(buffHands, buffParams).withoutHeal();
         soldier.buffHeal = new io.github.noncontextual.playerecho.brain.skill.sustain.BuffSplash(() -> soldier.gates.open("buffHeal"), buffParams).healOnly();
         soldier.buff.peer(soldier.buffHeal);
-        soldier.douse = new io.github.noncontextual.playerecho.brain.skill.sustain.Douse(() -> soldier.gates.open("douse"), io.github.noncontextual.playerecho.brain.skill.sustain.Douse.Params.of(reg.skill("douse").json));
+        var douse = io.github.noncontextual.playerecho.brain.skill.sustain.Douse.Params.of(reg.skill("douse").json);
+        soldier.douse = new io.github.noncontextual.playerecho.brain.skill.sustain.Douse(() -> soldier.gates.open("douse"), douse);
+        soldier.idle.water(new io.github.noncontextual.playerecho.brain.skill.web.WaterPickup(webProbe, douse.aimPatience()));
         // 捡掉落物（S3-2 D6）：手空着、补给盒没在干活（when）
         BooleanSupplier pickupHands = () -> soldier.gates.open("pickup");
         soldier.pickup = new io.github.noncontextual.playerecho.brain.skill.sustain.PickupNeeded(pickupHands,
@@ -213,7 +215,13 @@ final class SkillWiring {
         }, () -> soldier.u.target != null && Sight.inReachSeen(soldier.p, soldier.u.target, Range.MELEE_REACH), webTerrain, webParams, (t, what) -> {
             if (InputSession.debug && soldier.p != null) ModLog.LOG.info("[web] {} {}", soldier.p.getName().getString(), what);
         });
-        soldier.webEscape.selfNet(() -> soldier.maceDefence.choice() == io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence.Choice.WEB);
+        var defenceWeb = soldier.maceDefence.web();
+        soldier.webGap.defence(defenceWeb::busy);
+        soldier.sustain.cover(new io.github.noncontextual.playerecho.brain.skill.web.MealCover(soldier.webGap, webProbe), defenceWeb::busy);
+        soldier.webEscape.selfNet(s -> defenceWeb.protects(s) || soldier.sustain.selfNet(s));
+        soldier.webPlay.occupied(() -> defenceWeb.busy() || soldier.webGap.busy() || soldier.webEscape.busy()
+                || soldier.sustain.active(soldier.snap.tick));
+        soldier.u.nav().clutter.keepWeb(() -> soldier.webEscape.protectedNet(soldier.snap));
         Rng webRng = Rng.seeded(ms ^ io.github.noncontextual.playerecho.brain.assign.WebEscapeDraw.SEED);
         JumpReset jumpReset = new JumpReset().listener(jrLog);
         // 防连击只向逃生挂载申请「要逃」，做法由它在士兵珍珠 / 风弹珍珠 / 风弹长矛里按偏好 × 档抽（作者 11-06；两视图同一条路）
@@ -263,7 +271,11 @@ final class SkillWiring {
         skillParts.put("blastDefence", soldier.blastDefence);
         skillParts.put("webPlay", soldier.webPlay);
         // 指令技能：执行命令 / 闲置的正式候选，共用一份公共部分（只自卫还手、听令）与寻路服务
-        var common = new io.github.noncontextual.playerecho.brain.skill.command.CommandCommon(soldier.commandNav);
+        var common = new io.github.noncontextual.playerecho.brain.skill.command.CommandCommon(soldier.commandNav, (run, c, out) -> {
+            var step = soldier.u.gateStep;
+            return step != null && step.mode() == UnitOrders.GateStep.Mode.RIPTIDE
+                    && soldier.mace.entryLift().travel(step.until(), run, c, out);
+        });
         soldier.endRing = new io.github.noncontextual.playerecho.brain.skill.command.EndRing(common);
         soldier.follow = new io.github.noncontextual.playerecho.brain.skill.command.Follow(common);
         soldier.moveTo = new io.github.noncontextual.playerecho.brain.skill.command.MoveTo(common);
@@ -356,7 +368,12 @@ final class SkillWiring {
 
         @Override
         public void triggered(long tick, JumpReset.Outcome o) {
-            if (soldier.p != null) BotInput.of(soldier.p).jrOutcome = o;
+            if (soldier.p != null) BotInput.of(soldier.p).jrOutcome = switch (o) {
+                case NONE -> InputObserver.JumpOutcome.NONE;
+                case ACCURATE -> InputObserver.JumpOutcome.ACCURATE;
+                case EARLY -> InputObserver.JumpOutcome.EARLY;
+                case LATE -> InputObserver.JumpOutcome.LATE;
+            };
             if (InputSession.debug && soldier.p != null) ModLog.LOG.info("[jumpReset] {} jump {} at {}", soldier.p.getName().getString(), o, tick);
         }
     };

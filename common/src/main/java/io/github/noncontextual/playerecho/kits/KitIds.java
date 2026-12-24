@@ -16,7 +16,7 @@ import java.util.Map;
  * 键 = preset:&lt;第二段&gt;:&lt;XXX&gt;.&lt;Y&gt;（第二段 person / troop / mctiers）或保留键 preset:neutral、preset:dev_leader；这里的 id 都不带 preset:
  */
 public final class KitIds {
-    public static final String PERSON = "person:", TROOP = "troop:", MCTIERS = "mctiers:", PRESET = "preset:";
+    public static final String PERSON = io.github.noncontextual.playerecho.brain.data.PresetAccounts.PERSON, TROOP = "troop:", MCTIERS = "mctiers:", PRESET = "preset:";
 
     public enum Type {
         KIT("kit"), BOT("bot"), STYLE("style"), PROFICIENCY("proficiency"), NAMING("naming");
@@ -106,6 +106,8 @@ public final class KitIds {
     public static String canonical(Type type, String id) {
         if (id == null) return null;
         if (type == Type.KIT) id = prefixRule(id);
+        // 旧键表先查：person:_________ 既是旧键也是账号名，按账号名只换得到家族 person:underscore，不是 Bot
+        if ((type == Type.KIT || type == Type.BOT) && id.startsWith(PERSON) && !ALIASES.get(type).containsKey(id)) id = PresetDefs.originalId(id);
         return ALIASES.get(type).getOrDefault(id, id);
     }
 
@@ -129,9 +131,7 @@ public final class KitIds {
 
     /** XXX.Y 的 XXX（连同第二段）：person:SpokeIsHere.null_leader → person:SpokeIsHere；没有点原样 */
     public static String family(String id) {
-        if (id == null) return null;
-        int colon = id.indexOf(':'), dot = id.indexOf('.', colon + 1);
-        return dot < 0 ? id : id.substring(0, dot);
+        return io.github.noncontextual.playerecho.brain.data.PresetAccounts.family(id);
     }
 
     /** 第二段（person / troop / mctiers）；保留键与数据包、自建为 null */

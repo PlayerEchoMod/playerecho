@@ -26,8 +26,7 @@ public final class TargetMemory {
     private long fixTick, searchUntil;
     private double floorY;
     private int pearlId = -1;
-    private Vec3 pearlAt;
-    private long pearlSeen, pearlUntil;
+    private Flight flight;
     private static final int SEARCH_TICKS = 120;
     private long maceAt = Long.MIN_VALUE;
 
@@ -37,7 +36,16 @@ public final class TargetMemory {
         return known() && tick - fixTick < p.graceTicks();
     }
 
-    public void sawMace(long tick) { maceAt = tick; }
+    private boolean maceGlint;
+
+    public void sawMace(long tick) { sawMace(tick, false); }
+
+    public void sawMace(long tick, boolean glint) {
+        maceAt = tick;
+        maceGlint = glint;
+    }
+
+    public boolean remembersGlint(long tick) { return remembersMace(tick) && maceGlint; }
 
     private long poppedAt = Long.MIN_VALUE;
 
@@ -107,7 +115,8 @@ public final class TargetMemory {
 
     public void clearPosition() {
         holdOrientation(null, Long.MIN_VALUE, Long.MIN_VALUE);
-        fix = pearlAt = null;
+        fix = null;
+        flight = null;
         checkedWind = orientWindPos = null;
         orientSource = -1;
         vel = Vec3.ZERO;
@@ -131,7 +140,7 @@ public final class TargetMemory {
         this.floorY = pos.y() >= floorY ? floorY : Double.NEGATIVE_INFINITY;
         // 找到了正在搜的人就交还视角，其他人的线索和风弹仍按原时长看。
         if (orientSource == id && orienting(tick)) holdOrientation(null, Long.MIN_VALUE, nextOrient);
-        if (tick > pearlUntil) pearlAt = null;
+        if (flight != null && tick >= flight.arrival) flight = null;
         fix = pos;
         this.vel = vel;
         fixTick = tick;
@@ -162,19 +171,27 @@ public final class TargetMemory {
     public void pearl(long tick, int owner, int entityId, boolean visible, Vec3 at, Vec3 velocity, double groundY) {
         if (!visible || owner != id || !newPearl(entityId)) return;
         var landing = Ballistics.pearlLanding(at, velocity, groundY);
-        if (landing == null) return;
+        if (landing != null) observedPearl(tick, owner, entityId, landing);
+    }
+
+    public record Flight(Vec3 at, long seen, long arrival) {}
+
+    public Flight flight(int owner, long now) {
+        return id == owner && flight != null && now >= flight.seen && now < flight.arrival ? flight : null;
+    }
+
+    public void observedPearl(long tick, int owner, int entityId, Ballistics.PearlLanding landing) {
+        if (owner != id || !newPearl(entityId)) return;
         pearlId = entityId;
-        pearlSeen = tick;
-        pearlUntil = tick + (long) Math.ceil(landing.ticks());
-        pearlAt = landing.at();
+        flight = landing == null ? null : new Flight(landing.at(), tick, tick + (long) Math.ceil(landing.ticks()));
         if (!seen) unseen();
     }
 
     public void unseen() {
         seen = false;
-        if (pearlAt != null) {
-            locate(pearlSeen, pearlAt, false);
-            pearlAt = null;
+        if (flight != null) {
+            locate(flight.seen, flight.at, false);
+            flight = null;
         }
     }
 

@@ -265,7 +265,7 @@ public final class LeaderDispatcher {
                 yield text.startsWith("已") ? CommandResult.ok(text) : CommandResult.no(text);
             }
             case "squad" -> !scoped.isEmpty() && scoped.get(0).equals("new") ? TemplateCommands.squadNew(is, scoped, armies)
-                    : CommandResult.no("只设上一组还没有实现；从模板建队：" + LeaderCommands.use("squad", "new"));
+                    : CommandResult.no("暂不支持只设上一组；从模板建队：" + LeaderCommands.use("squad", "new"));
             case "disband" -> TemplateCommands.disband(scoped, armies);
             case "merge" -> TemplateCommands.merge(scoped, armies);
             default -> CommandResult.no("没有这个领袖命令：" + a.path());
@@ -468,7 +468,7 @@ public final class LeaderDispatcher {
                     if (is.player() == null) yield CommandResult.no("隐身投送要由带信物的首领在游戏里执行");
                     if (!args.isEmpty()) yield CommandResult.no("请在出兵设置分配隐身投送的待命编队");
                     String result = StealthDeployment.start(is.player(), faction);
-                    yield result.startsWith("已提交") ? CommandResult.ok(result) : CommandResult.no(result);
+                    yield result.startsWith("已开始") ? CommandResult.ok(result) : CommandResult.no(result);
                 }
                 // 从这支军队自己的那一批门出（NullStrike.jobOf）
                 LeaderArmy deployArmy = LeaderArmy.of(faction);
@@ -525,7 +525,7 @@ public final class LeaderDispatcher {
         if (want == null) return CommandResult.no(LeaderCommands.use("army", "pause"));
         boolean on = want;
         if (own == null) return CommandResult.no("这支军队没有开着的门");
-        if (on == paused) return CommandResult.ok(on ? "已经是 暂停" : "已经是 没在暂停");
+        if (on == paused) return CommandResult.ok(on ? "已经暂停" : "没有暂停");
         if (on) {
             if (!own.send) return CommandResult.no("现在没在出兵");
             own.deploying.hold(server);
@@ -552,8 +552,8 @@ public final class LeaderDispatcher {
                     if (slot < 1) yield CommandResult.no(use);
                     rest = rest.subList(1, rest.size());
                 }
-                if (slot == 0 && NullStrike.jobOf(army) != null && NullStrike.jobOf(army).army == army) yield CommandResult.ok("已经是 门开着");
-                if (slot > 0 && GateBatches.manual(me, army, slot) != null) yield CommandResult.ok("已经是 第 " + slot + " 批开着");
+                if (slot == 0 && NullStrike.jobOf(army) != null && NullStrike.jobOf(army).army == army) yield CommandResult.ok("门已经开着");
+                if (slot > 0 && GateBatches.manual(me, army, slot) != null) yield CommandResult.ok("第 " + slot + " 批门已经开着");
                 if (is.player() == null) yield CommandResult.no("开门要在游戏里执行");
                 // +<阵营> = 同一批门一起出兵的别的军队（面板上身上几件信物都有地狱门时，panel_tidy_1115）：要带着它的信物、它要有地狱门
                 List<LeaderArmy> also = new ArrayList<>();
@@ -571,18 +571,18 @@ public final class LeaderDispatcher {
             case "close" -> {
                 if (args.size() == 1) {
                     StrikeJob own = NullStrike.jobOf(army);
-                    yield own == null || own.army != army ? CommandResult.ok("已经是 门关着") : CommandResult.ok(NullStrike.close(own));
+                    yield own == null || own.army != army ? CommandResult.ok("门已经关着") : CommandResult.ok(NullStrike.close(own));
                 }
                 if (args.size() != 2) yield CommandResult.no(use);
                 if (args.get(1).equals("all")) {
                     int n = 0;
                     for (GateBatches.Batch b : GateBatches.manual(me)) if (b.job.army == army) { NullStrike.close(b.job); n++; }
-                    yield CommandResult.ok(n == 0 ? "已经是 门关着" : "已关门 " + n + " 批");
+                    yield CommandResult.ok(n == 0 ? "门已经关着" : "已关门 " + n + " 批");
                 }
                 int slot = StrikeCommands.batchNo(args.get(1));
                 if (slot < 1) yield CommandResult.no(use);
                 GateBatches.Batch b = GateBatches.manual(me, army, slot);
-                yield b == null || b.job.army != army ? CommandResult.ok("已经是 第 " + slot + " 批关着") : CommandResult.ok(NullStrike.close(b.job));
+                yield b == null || b.job.army != army ? CommandResult.ok("第 " + slot + " 批门已经关着") : CommandResult.ok(NullStrike.close(b.job));
             }
             case "net" -> {
                 // gate_network_1210 §12.1 #2②：这一批门开 / 关网络功能（关 = 普通地狱门去下界，退出全服门网）

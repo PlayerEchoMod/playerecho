@@ -29,10 +29,10 @@ public final class StrikeCards {
         FactionPanel.pick(player, PanelPick.army(null, id -> {
             var template = CustomFactions.find(player.getUUID(), id);
             if (template == null) LeaderNotify.actionBar(player, PanelLore.tr("edit.stale"));
-            else if (draft.templates().contains(id)) LeaderNotify.actionBar(player, StrikePanel.unavailable("本页已有这个编成"));
+            else if (draft.templates().contains(id)) LeaderNotify.actionBar(player, StrikePanel.unavailable("本页已有这个阵营预设"));
             else {
                 draft.selectTemplate(id, true);
-                LeaderNotify.actionBar(player, "已加入编成 " + template.name() + PanelClick.UNCONFIRMED);
+                LeaderNotify.actionBar(player, "已加入阵营预设 " + template.name() + PanelClick.UNCONFIRMED);
             }
             back.run();
         }), back, new BotPanel.Extra(Items.CHEST, PanelLore.tr("bot.one"), null, () -> addCard(player, draft, back)));
@@ -40,7 +40,7 @@ public final class StrikeCards {
 
     public static io.github.noncontextual.playerecho.army.GenerationDraft.Submission deployDevTemplate(ServerPlayer player, LeaderArmy army, String id) {
         var template = devTemplate(player, id);
-        return template == null ? new io.github.noncontextual.playerecho.army.GenerationDraft.Submission(0, "编成已不存在：" + id)
+        return template == null ? new io.github.noncontextual.playerecho.army.GenerationDraft.Submission(0, "阵营预设已不存在：" + id)
                 : SummonRequests.submitDevTemplate(player, army, template);
     }
 
@@ -60,7 +60,7 @@ public final class StrikeCards {
         for (var row : s.positions) cell.kv(FactionTemplateCards.botName(player, row.value().bot()), row.count() + " 名", PanelCell.Tone.count(row.count()));
         for (String id : s.templates()) {
             var template = devTemplate(player, id);
-            cell.kv("编成", template == null ? "已删除的编成" : template.name(), PanelCell.Tone.VALUE);
+            cell.kv("阵营预设", template == null ? "已删除的阵营预设" : template.name(), PanelCell.Tone.VALUE);
         }
     }
 

@@ -1,7 +1,41 @@
+faction/cave	ability/deathSound	false
+faction/cave	ability/spokeNight	false
+faction/cave	ability/totemRecall	false
+faction/cave	ability/witherCannon	false
+faction/cave	bot/preset:person:Arachn1d.player	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/cave	bot/preset:person:yungyx.player	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/cave	bot/preset:troop:cave_soldier.diamond	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:shield[minecraft:base_color="black",minecraft:banner_patterns=[{pattern:"minecraft:cross",color:"white"},{pattern:"minecraft:straight_cross",color:"white"},{pattern:"minecraft:triangle_top",color:"black"},{pattern:"minecraft:triangle_bottom",color:"black"},{pattern:"minecraft:flow",color:"white"}]]
+faction/cave	bot/preset:troop:cave_soldier.iron	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:shield[minecraft:base_color="black",minecraft:banner_patterns=[{pattern:"minecraft:cross",color:"white"},{pattern:"minecraft:straight_cross",color:"white"},{pattern:"minecraft:triangle_top",color:"black"},{pattern:"minecraft:triangle_bottom",color:"black"},{pattern:"minecraft:flow",color:"white"}]]
+faction/cave	bot/preset:troop:cave_soldier.netherite	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:shield[minecraft:base_color="black",minecraft:banner_patterns=[{pattern:"minecraft:cross",color:"white"},{pattern:"minecraft:straight_cross",color:"white"},{pattern:"minecraft:triangle_top",color:"black"},{pattern:"minecraft:triangle_bottom",color:"black"},{pattern:"minecraft:flow",color:"white"}]]
+faction/cave	declares/horn	true
+faction/cave	declares/mobOrbital	false
+faction/cave	declares/netherGate	false
+faction/cave	declares/pearlOrbital	false
+faction/cave	declares/tntMinecart	false
+faction/cave	family/troop:cave_soldier	pool=0 label=洞穴王国 铁甲士兵 wraith=false
+faction/cave	horn	HornDef[variant=cave, label=号角, instrument=minecraft:dream_goat_horn, spacing=2, rings=2, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=0, ride=BurstRide[radius=3, perTick=10, style=GROUND, distance=0]] refusal=null
+faction/cave	label	洞穴王国 deployMode=STEALTH tokenPanel=true
+faction/cave	leader/arachn1d	label=arachn1d_ bot=preset:person:Arachn1d.player leaderKits=[person:Arachn1d.player] squads=[preset:cave/arachn1d] troops=[preset:troop:cave_soldier.iron, preset:troop:cave_soldier.diamond, preset:troop:cave_soldier.netherite] persons=[] personKits=[]
+faction/cave	leader/arachn1d/devGated/deathSound	false
+faction/cave	leader/arachn1d/devGated/spokeNight	false
+faction/cave	leader/arachn1d/devGated/totemRecall	false
+faction/cave	leader/arachn1d/devGated/witherCannon	false
+faction/cave	leader/arachn1d/features	[horn]
+faction/cave	leader/yungyx	label=yungyx bot=preset:person:yungyx.player leaderKits=[person:yungyx.player] squads=[preset:cave/yungyx] troops=[preset:troop:cave_soldier.iron, preset:troop:cave_soldier.diamond, preset:troop:cave_soldier.netherite] persons=[] personKits=[]
+faction/cave	leader/yungyx/devGated/deathSound	false
+faction/cave	leader/yungyx/devGated/spokeNight	false
+faction/cave	leader/yungyx/devGated/totemRecall	false
+faction/cave	leader/yungyx/devGated/witherCannon	false
+faction/cave	leader/yungyx/features	[horn]
+faction/cave	leaders	[yungyx, arachn1d]
+faction/cave	spawnOrder	[troop:cave_soldier]
+faction/cave	token	item=minecraft:shield open=sneakUse voidOnPop=false voidOnHook=false tokenOnlyKit=false onLeaderDeath=drop
+faction/cave	token.look	TokenDef[item=minecraft:shield, name=, bannerBase=black, banner=[BannerLayer[pattern=minecraft:cross, color=white], BannerLayer[pattern=minecraft:straight_cross, color=white], BannerLayer[pattern=minecraft:triangle_top, color=black], BannerLayer[pattern=minecraft:triangle_bottom, color=black], BannerLayer[pattern=minecraft:flow, color=white]], enchantments={minecraft:unbreaking=3, minecraft:mending=1}, strip=[], glint=null, rarity=null, unbreakable=true, lore=[主手 潜行 + 右键 首领面板, 主手潜行 + 右键己方 Bot 查看信息, 左键 执行已选命令], open=sneakUse, voidOnPop=false, voidOnHook=false, tokenOnlyKit=false, onLeaderDeath=drop]
 faction/cinder	ability/deathSound	false
 faction/cinder	ability/spokeNight	false
 faction/cinder	ability/totemRecall	false
 faction/cinder	ability/witherCannon	false
+faction/cinder	bot/preset:person:Lomedy.cinder	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/cinder	bot/preset:person:Saparata.cinder_leader	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/cinder	bot/preset:person:ShoeBilly_.cinder	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/cinder	bot/preset:troop:cinder_captain.saparata	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:netherite_chestplate[minecraft:enchantments={protection:4,unbreaking:3,mending:1},minecraft:trim={pattern:"minecraft:dune",material:"minecraft:redstone"}]
@@ -13,15 +47,16 @@ faction/cinder	declares/pearlOrbital	false
 faction/cinder	declares/tntMinecart	false
 faction/cinder	family/troop:cinder_captain	pool=1 label=Cindercrest 队长 wraith=false
 faction/cinder	family/troop:cinder_soldier	pool=0 label=Cindercrest 士兵 wraith=false
-faction/cinder	horn	HornDef[variant=call, label=呼唤号角, instrument=minecraft:call_goat_horn, spacing=6, rings=3, reveal=auto, call=false, dropHeight=32, slowFallTicks=260, invisibilityTicks=200] refusal=null
+faction/cinder	horn	HornDef[variant=call, label=呼唤号角, instrument=minecraft:call_goat_horn, spacing=6, rings=3, reveal=auto, call=false, dropHeight=32, slowFallTicks=260, invisibilityTicks=200, ride=null] refusal=null
 faction/cinder	label	Cindercrest deployMode=PORTAL tokenPanel=false
-faction/cinder	leader/saparata	label=Saparata bot=preset:person:Saparata.cinder_leader leaderKits=[person:Saparata.cinder_leader] squads=[preset:cinder/saparata] troops=[preset:troop:cinder_captain.saparata, preset:troop:cinder_soldier.saparata] persons=[ShoeBilly_] personKits=[person:ShoeBilly_.cinder]
+faction/cinder	leader/saparata	label=saparata bot=preset:person:Saparata.cinder_leader leaderKits=[person:Saparata.cinder_leader] squads=[preset:cinder/saparata] troops=[preset:troop:cinder_captain.saparata, preset:troop:cinder_soldier.saparata] persons=[ShoeBilly_, Lomedy] personKits=[person:ShoeBilly_.cinder, person:Lomedy.cinder]
 faction/cinder	leader/saparata/devGated/deathSound	false
 faction/cinder	leader/saparata/devGated/spokeNight	false
 faction/cinder	leader/saparata/devGated/totemRecall	false
 faction/cinder	leader/saparata/devGated/witherCannon	false
 faction/cinder	leader/saparata/features	[horn]
 faction/cinder	leaders	[saparata]
+faction/cinder	person/Lomedy	name=Lomedy bot=preset:person:Lomedy.cinder
 faction/cinder	person/ShoeBilly_	name=ShoeBilly_ bot=preset:person:ShoeBilly_.cinder
 faction/cinder	spawnOrder	[troop:cinder_captain, troop:cinder_soldier]
 faction/cinder	token	item=minecraft:shield open=sneakUse voidOnPop=false voidOnHook=false tokenOnlyKit=false onLeaderDeath=drop
@@ -52,7 +87,7 @@ faction/law	family/troop:law_elite	pool=2 label=LAW 精锐 wraith=false
 faction/law	family/troop:law_elytramacer	pool=3 label=LAW 矛锤手 wraith=false
 faction/law	family/troop:law_grunt	pool=0 label=LAW 杂兵 wraith=false
 faction/law	family/troop:law_lawman	pool=1 label=LAW 士兵 wraith=false
-faction/law	horn	HornDef[variant=ponder, label=沉思号角, instrument=minecraft:ponder_goat_horn, spacing=6, rings=3, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=200] refusal=null
+faction/law	horn	HornDef[variant=ponder, label=沉思号角, instrument=minecraft:ponder_goat_horn, spacing=6, rings=3, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=200, ride=null] refusal=null
 faction/law	label	LAW deployMode=STEALTH tokenPanel=false
 faction/law	leader/lettucek	label=LettuceK bot=preset:person:LettuceK.law_leader leaderKits=[person:LettuceK.law_leader] squads=[preset:law/lettucek] troops=[preset:troop:law_lawman.lettuce, preset:troop:law_elite.lettuce, preset:troop:law_elytramacer.lettuce, preset:troop:law_grunt.lettuce] persons=[Deputy_Ace, SargeLAW, SargeRaxby, the_Oroboros, TheG0DofWar, Purpled, OrionCat, Morr0w] personKits=[person:Deputy_Ace.law, person:SargeLAW.bot, person:SargeRaxby.law, person:the_Oroboros.law, person:TheG0DofWar.law, person:Purpled.law, person:OrionCat.law, person:Morr0w.law]
 faction/law	leader/lettucek/devGated/deathSound	false
@@ -62,7 +97,7 @@ faction/law	leader/lettucek/devGated/witherCannon	false
 faction/law	leader/lettucek/features	[horn]
 faction/law	leaders	[lettucek]
 faction/law	person/Deputy_Ace	name=Deputy_Ace bot=preset:person:Deputy_Ace.law
-faction/law	person/Morr0w	name=Morr0w bot=preset:person:Morr0w.law
+faction/law	person/Morr0w	name=Morr0w_ bot=preset:person:Morr0w.law
 faction/law	person/OrionCat	name=OrionCat bot=preset:person:OrionCat.law
 faction/law	person/Purpled	name=Purpled bot=preset:person:Purpled.law
 faction/law	person/SargeLAW	name=SargeLAW bot=preset:person:SargeLAW.bot
@@ -92,9 +127,9 @@ faction/mafia	family/troop:mafia_diamond	pool=3 label=黑手党 钻档 wraith=fa
 faction/mafia	family/troop:mafia_gold	pool=2 label=黑手党 金档 wraith=false
 faction/mafia	family/troop:mafia_iron	pool=1 label=黑手党 铁档 wraith=false
 faction/mafia	family/troop:mafia_untrimmed	pool=4 label=黑手党 无纹饰 wraith=false
-faction/mafia	horn	HornDef[variant=mafia, label=号角, instrument=minecraft:dream_goat_horn, spacing=3, rings=2, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=9600] refusal=null
+faction/mafia	horn	HornDef[variant=mafia, label=号角, instrument=minecraft:dream_goat_horn, spacing=3, rings=2, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=9600, ride=null] refusal=null
 faction/mafia	label	黑手党 deployMode=STEALTH tokenPanel=true
-faction/mafia	leader/ashswagg	label=Ashswagg bot=preset:person:Ashswagg.mafia_leader leaderKits=[person:Ashswagg.mafia_leader] squads=[preset:mafia/ashswagg] troops=[preset:troop:mafia_untrimmed.ashswagg, preset:troop:mafia_copper.ashswagg, preset:troop:mafia_iron.ashswagg, preset:troop:mafia_gold.ashswagg, preset:troop:mafia_diamond.ashswagg] persons=[] personKits=[]
+faction/mafia	leader/ashswagg	label=ashswagg bot=preset:person:Ashswagg.mafia_leader leaderKits=[person:Ashswagg.mafia_leader] squads=[preset:mafia/ashswagg] troops=[preset:troop:mafia_untrimmed.ashswagg, preset:troop:mafia_copper.ashswagg, preset:troop:mafia_iron.ashswagg, preset:troop:mafia_gold.ashswagg, preset:troop:mafia_diamond.ashswagg] persons=[] personKits=[]
 faction/mafia	leader/ashswagg/devGated/deathSound	false
 faction/mafia	leader/ashswagg/devGated/spokeNight	false
 faction/mafia	leader/ashswagg/devGated/totemRecall	false
@@ -104,6 +139,30 @@ faction/mafia	leaders	[ashswagg]
 faction/mafia	spawnOrder	[troop:mafia_untrimmed, troop:mafia_diamond, troop:mafia_gold, troop:mafia_iron, troop:mafia_copper]
 faction/mafia	token	item=minecraft:fishing_rod open=sneakUse voidOnPop=false voidOnHook=true tokenOnlyKit=true onLeaderDeath=drop
 faction/mafia	token.look	TokenDef[item=minecraft:fishing_rod, name=Ashswagg's Fishing Rod, bannerBase=null, banner=[], enchantments={}, strip=[], glint=null, rarity=null, unbreakable=true, lore=[主手 潜行 + 右键 打开首领面板, 钩中一名己方黑手党 Bot 时，该 Bot 坠入虚空, 左键 执行已选命令], open=sneakUse, voidOnPop=false, voidOnHook=true, tokenOnlyKit=true, onLeaderDeath=drop]
+faction/mist	ability/deathSound	false
+faction/mist	ability/spokeNight	false
+faction/mist	ability/totemRecall	false
+faction/mist	ability/witherCannon	false
+faction/mist	bot/preset:person:Mistrul.mist	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/mist	bot/preset:troop:mist_soldier.base	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:diamond_spear
+faction/mist	declares/horn	true
+faction/mist	declares/mobOrbital	false
+faction/mist	declares/netherGate	false
+faction/mist	declares/pearlOrbital	false
+faction/mist	declares/tntMinecart	false
+faction/mist	family/troop:mist_soldier	pool=0 label=迷雾 Bot wraith=false
+faction/mist	horn	HornDef[variant=mist, label=号角, instrument=minecraft:dream_goat_horn, spacing=2, rings=2, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=0, ride=BurstRide[radius=3, perTick=10, style=MIST, distance=0]] refusal=null
+faction/mist	label	迷雾文明 deployMode=STEALTH tokenPanel=true
+faction/mist	leader/mistrul	label=Mistrul bot=preset:person:Mistrul.mist leaderKits=[person:Mistrul.mist] squads=[preset:mist/mistrul] troops=[preset:troop:mist_soldier.base] persons=[] personKits=[]
+faction/mist	leader/mistrul/devGated/deathSound	false
+faction/mist	leader/mistrul/devGated/spokeNight	false
+faction/mist	leader/mistrul/devGated/totemRecall	false
+faction/mist	leader/mistrul/devGated/witherCannon	false
+faction/mist	leader/mistrul/features	[horn]
+faction/mist	leaders	[mistrul]
+faction/mist	spawnOrder	[troop:mist_soldier]
+faction/mist	token	item=minecraft:shield open=sneakUse voidOnPop=false voidOnHook=false tokenOnlyKit=false onLeaderDeath=drop
+faction/mist	token.look	TokenDef[item=minecraft:shield, name=, bannerBase=gray, banner=[BannerLayer[pattern=minecraft:gradient_up, color=black], BannerLayer[pattern=minecraft:guster, color=light_blue]], enchantments={minecraft:unbreaking=3, minecraft:mending=1}, strip=[], glint=null, rarity=null, unbreakable=true, lore=[主手 潜行 + 右键 首领面板, 主手潜行 + 右键己方 Bot 查看信息, 左键 执行已选命令], open=sneakUse, voidOnPop=false, voidOnHook=false, tokenOnlyKit=false, onLeaderDeath=drop]
 faction/nether	ability/deathSound	false
 faction/nether	ability/spokeNight	false
 faction/nether	ability/totemRecall	false
@@ -113,6 +172,7 @@ faction/nether	bot/preset:person:ClownPierce.nether_leader	naming=null pathBlock
 faction/nether	bot/preset:person:EmberRat.nether	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/nether	bot/preset:person:FerreMC.nether	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/nether	bot/preset:person:Mugm_.nether	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/nether	bot/preset:person:ShoeBilly_.nether	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/nether	bot/preset:person:TorrinTheTitan.nether	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/nether	bot/preset:troop:nether_soldier.clown	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:netherite_chestplate[minecraft:enchantments={protection:4,unbreaking:3},minecraft:trim={pattern:"minecraft:silence",material:"minecraft:redstone"}]
 faction/nether	declares/horn	false
@@ -120,10 +180,10 @@ faction/nether	declares/mobOrbital	false
 faction/nether	declares/netherGate	true
 faction/nether	declares/pearlOrbital	false
 faction/nether	declares/tntMinecart	true
-faction/nether	family/troop:nether_soldier	pool=0 label=Nether Kingdom 入门兵 wraith=false
-faction/nether	horn	HornDef[variant=dream, label=想象号角, instrument=minecraft:dream_goat_horn, spacing=1, rings=2, reveal=leftClick, call=true, dropHeight=0, slowFallTicks=0, invisibilityTicks=9600] refusal=这支军队没有号角
+faction/nether	family/troop:nether_soldier	pool=0 label=下界王国 士兵 wraith=false
+faction/nether	horn	HornDef[variant=dream, label=想象号角, instrument=minecraft:dream_goat_horn, spacing=1, rings=2, reveal=leftClick, call=true, dropHeight=0, slowFallTicks=0, invisibilityTicks=9600, ride=null] refusal=这支军队没有号角
 faction/nether	label	下界王国 deployMode=PORTAL tokenPanel=false
-faction/nether	leader/clownpierce	label=ClownPierce bot=preset:person:ClownPierce.nether_leader leaderKits=[person:ClownPierce.nether_leader] squads=[preset:nether/clownpierce] troops=[preset:troop:nether_soldier.clown] persons=[FerreMC, Mugm_, 4Blaze, EmberRat, TorrinTheTitan] personKits=[person:FerreMC.nether, person:Mugm_.nether, person:4Blaze.nether, person:EmberRat.nether, person:TorrinTheTitan.nether]
+faction/nether	leader/clownpierce	label=ClownPierce bot=preset:person:ClownPierce.nether_leader leaderKits=[person:ClownPierce.nether_leader] squads=[preset:nether/clownpierce] troops=[preset:troop:nether_soldier.clown] persons=[FerreMC, Mugm_, 4Blaze, EmberRat, TorrinTheTitan, ShoeBilly_] personKits=[person:FerreMC.nether, person:Mugm_.nether, person:4Blaze.nether, person:EmberRat.nether, person:TorrinTheTitan.nether, person:ShoeBilly_.nether]
 faction/nether	leader/clownpierce/devGated/deathSound	false
 faction/nether	leader/clownpierce/devGated/spokeNight	false
 faction/nether	leader/clownpierce/devGated/totemRecall	false
@@ -134,6 +194,7 @@ faction/nether	person/4Blaze	name=4Blaze bot=preset:person:4Blaze.nether
 faction/nether	person/EmberRat	name=EmberRat bot=preset:person:EmberRat.nether
 faction/nether	person/FerreMC	name=FerreMC bot=preset:person:FerreMC.nether
 faction/nether	person/Mugm_	name=Mugm_ bot=preset:person:Mugm_.nether
+faction/nether	person/ShoeBilly_	name=ShoeBilly_ bot=preset:person:ShoeBilly_.nether
 faction/nether	person/TorrinTheTitan	name=TorrinTheTitan bot=preset:person:TorrinTheTitan.nether
 faction/nether	spawnOrder	[troop:nether_soldier]
 faction/nether	token	item=minecraft:shield open=sneakUse voidOnPop=false voidOnHook=false tokenOnlyKit=false onLeaderDeath=drop
@@ -143,6 +204,7 @@ faction/null	ability/spokeNight	true
 faction/null	ability/totemRecall	true
 faction/null	ability/witherCannon	true
 faction/null	bot/preset:person:JamatoP.null_leader	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/null	bot/preset:person:NITENLY.wraith	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/null	bot/preset:person:SpokeIsHere.null_leader	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/null	bot/preset:person:slicee.null	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
 faction/null	bot/preset:person:underscore.null	naming=null pathBlock=null tokenBound=true totemRecall=true icon=null
@@ -166,7 +228,7 @@ faction/null	family/troop:null_soldier	pool=0 label=NULL 士兵 wraith=false
 faction/null	family/troop:null_wraith	pool=3 label=Wraith（鞘翅三叉戟锤） wraith=true
 faction/null	family/troop:null_wraith_cart	pool=5 label=Wraith（TNT 矿车） wraith=true
 faction/null	family/troop:null_wraith_spear	pool=4 label=Wraith（鞘翅矛锤） wraith=true
-faction/null	horn	HornDef[variant=dream, label=想象号角, instrument=minecraft:dream_goat_horn, spacing=1, rings=2, reveal=leftClick, call=true, dropHeight=0, slowFallTicks=0, invisibilityTicks=9600] refusal=null
+faction/null	horn	HornDef[variant=dream, label=想象号角, instrument=minecraft:dream_goat_horn, spacing=1, rings=2, reveal=leftClick, call=true, dropHeight=0, slowFallTicks=0, invisibilityTicks=9600, ride=null] refusal=null
 faction/null	label	NULL deployMode=PORTAL tokenPanel=false
 faction/null	leader/jamatop	label=JamatoP bot=preset:person:JamatoP.null_leader leaderKits=[person:JamatoP.null_leader] squads=[preset:null/jamatop] troops=[preset:troop:null_commander.jamato, preset:troop:null_soldier.jamato, preset:troop:null_general.jamato] persons=[underscore] personKits=[person:underscore.null]
 faction/null	leader/jamatop/devGated/deathSound	false
@@ -174,28 +236,292 @@ faction/null	leader/jamatop/devGated/spokeNight	false
 faction/null	leader/jamatop/devGated/totemRecall	false
 faction/null	leader/jamatop/devGated/witherCannon	false
 faction/null	leader/jamatop/features	[netherGate]
-faction/null	leader/spokeishere	label=SpokeIsHere bot=preset:person:SpokeIsHere.null_leader leaderKits=[person:SpokeIsHere.null_leader] squads=[preset:null/spokeishere] troops=[preset:troop:null_commander.spoke, preset:troop:null_soldier.spoke, preset:troop:null_general.spoke, preset:troop:null_wraith.spoke, preset:troop:null_wraith_spear.spoke, preset:troop:null_wraith_cart.spoke] persons=[slicee, underscore] personKits=[person:slicee.null, person:underscore.null]
+faction/null	leader/spokeishere	label=SpokeIsHere bot=preset:person:SpokeIsHere.null_leader leaderKits=[person:SpokeIsHere.null_leader] squads=[preset:null/spokeishere] troops=[preset:troop:null_commander.spoke, preset:troop:null_soldier.spoke, preset:troop:null_general.spoke, preset:troop:null_wraith.spoke, preset:troop:null_wraith_spear.spoke, preset:troop:null_wraith_cart.spoke] persons=[slicee, underscore, NITENLY] personKits=[person:slicee.null, person:underscore.null, person:NITENLY.wraith]
 faction/null	leader/spokeishere/devGated/deathSound	false
 faction/null	leader/spokeishere/devGated/spokeNight	false
 faction/null	leader/spokeishere/devGated/totemRecall	true
 faction/null	leader/spokeishere/devGated/witherCannon	false
 faction/null	leader/spokeishere/features	[pearlOrbital, mobOrbital, tntMinecart, netherGate, horn]
 faction/null	leaders	[spokeishere, jamatop]
+faction/null	person/NITENLY	name=Nitenly bot=preset:person:NITENLY.wraith
 faction/null	person/slicee	name=_slicee bot=preset:person:slicee.null
 faction/null	person/underscore	name=_________ bot=preset:person:underscore.null
 faction/null	spawnOrder	[troop:null_commander, troop:null_wraith_cart, troop:null_wraith_spear, troop:null_wraith, troop:null_general, troop:null_soldier]
 faction/null	token	item=minecraft:totem_of_undying open=use voidOnPop=true voidOnHook=false tokenOnlyKit=false onLeaderDeath=vanish
 faction/null	token.look	TokenDef[item=minecraft:totem_of_undying, name=The Totem of Null, bannerBase=null, banner=[], enchantments={minecraft:vanishing_curse=1}, strip=[], glint=true, rarity=rare, unbreakable=false, lore=[主手右键 首领面板, 主手右键己方 Bot 查看信息, 左键 执行已选命令], open=use, voidOnPop=true, voidOnHook=false, tokenOnlyKit=false, onLeaderDeath=vanish]
+faction/pirates	ability/deathSound	false
+faction/pirates	ability/spokeNight	false
+faction/pirates	ability/totemRecall	false
+faction/pirates	ability/witherCannon	false
+faction/pirates	bot/preset:person:Jaden_MAN.pirates	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/pirates	bot/preset:troop:pirates_soldier.base	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:trident
+faction/pirates	declares/horn	true
+faction/pirates	declares/mobOrbital	false
+faction/pirates	declares/netherGate	false
+faction/pirates	declares/pearlOrbital	false
+faction/pirates	declares/tntMinecart	false
+faction/pirates	family/troop:pirates_soldier	pool=0 label=海盗船员 wraith=false
+faction/pirates	horn	HornDef[variant=pirates, label=号角, instrument=minecraft:dream_goat_horn, spacing=2, rings=2, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=0, ride=BurstRide[radius=3, perTick=10, style=RIPTIDE, distance=20]] refusal=null
+faction/pirates	label	海盗文明 deployMode=STEALTH tokenPanel=true
+faction/pirates	leader/jaden_man	label=Jaden_MAN bot=preset:person:Jaden_MAN.pirates leaderKits=[person:Jaden_MAN.pirates] squads=[preset:pirates/jaden_man] troops=[preset:troop:pirates_soldier.base] persons=[] personKits=[]
+faction/pirates	leader/jaden_man/devGated/deathSound	false
+faction/pirates	leader/jaden_man/devGated/spokeNight	false
+faction/pirates	leader/jaden_man/devGated/totemRecall	false
+faction/pirates	leader/jaden_man/devGated/witherCannon	false
+faction/pirates	leader/jaden_man/features	[horn]
+faction/pirates	leaders	[jaden_man]
+faction/pirates	spawnOrder	[troop:pirates_soldier]
+faction/pirates	token	item=minecraft:shield open=sneakUse voidOnPop=false voidOnHook=false tokenOnlyKit=false onLeaderDeath=drop
+faction/pirates	token.look	TokenDef[item=minecraft:shield, name=, bannerBase=blue, banner=[BannerLayer[pattern=minecraft:skull, color=white]], enchantments={minecraft:unbreaking=3, minecraft:mending=1}, strip=[], glint=null, rarity=null, unbreakable=true, lore=[主手 潜行 + 右键 首领面板, 主手潜行 + 右键己方 Bot 查看信息, 左键 执行已选命令], open=sneakUse, voidOnPop=false, voidOnHook=false, tokenOnlyKit=false, onLeaderDeath=drop]
+faction/soul	ability/deathSound	false
+faction/soul	ability/spokeNight	false
+faction/soul	ability/totemRecall	false
+faction/soul	ability/witherCannon	false
+faction/soul	bot/preset:person:TheOathBinder.leader	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/soul	bot/preset:troop:soul_keeper.warden	naming=preset:troop:soul_keeper.canon pathBlock=null tokenBound=false totemRecall=false icon=minecraft:netherite_chestplate[minecraft:trim={pattern:"minecraft:tide",material:"minecraft:emerald"}]
+faction/soul	declares/horn	true
+faction/soul	declares/mobOrbital	false
+faction/soul	declares/netherGate	false
+faction/soul	declares/pearlOrbital	false
+faction/soul	declares/tntMinecart	false
+faction/soul	family/troop:soul_keeper	pool=0 label=灵魂守护者 wraith=false
+faction/soul	horn	HornDef[variant=ponder, label=沉思号角, instrument=minecraft:ponder_goat_horn, spacing=6, rings=3, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=0, ride=GhastRide[harness=minecraft:black_harness, riders=4, distance=56.0, height=20.0, speed=0.18]] refusal=null
+faction/soul	label	灵魂守护者 deployMode=STEALTH tokenPanel=true
+faction/soul	leader/theoathbinder	label=TheOathBinder bot=preset:person:TheOathBinder.leader leaderKits=[person:TheOathBinder.leader] squads=[preset:soul/theoathbinder] troops=[preset:troop:soul_keeper.warden] persons=[] personKits=[]
+faction/soul	leader/theoathbinder/devGated/deathSound	false
+faction/soul	leader/theoathbinder/devGated/spokeNight	false
+faction/soul	leader/theoathbinder/devGated/totemRecall	false
+faction/soul	leader/theoathbinder/devGated/witherCannon	false
+faction/soul	leader/theoathbinder/features	[horn]
+faction/soul	leaders	[theoathbinder]
+faction/soul	spawnOrder	[troop:soul_keeper]
+faction/soul	token	item=minecraft:shield open=sneakUse voidOnPop=false voidOnHook=false tokenOnlyKit=false onLeaderDeath=drop
+faction/soul	token.look	TokenDef[item=minecraft:shield, name=, bannerBase=black, banner=[BannerLayer[pattern=minecraft:skull, color=lime]], enchantments={minecraft:unbreaking=3, minecraft:mending=1}, strip=[], glint=null, rarity=null, unbreakable=true, lore=[主手 潜行 + 右键 首领面板, 主手潜行 + 右键己方 Bot 查看信息, 左键 执行已选命令], open=sneakUse, voidOnPop=false, voidOnHook=false, tokenOnlyKit=false, onLeaderDeath=drop]
+faction/zam	ability/deathSound	false
+faction/zam	ability/spokeNight	false
+faction/zam	ability/totemRecall	false
+faction/zam	ability/witherCannon	false
+faction/zam	bot/preset:person:PrinceZam.zam_leader	naming=null pathBlock=null tokenBound=false totemRecall=false icon=null
+faction/zam	bot/preset:troop:zam_soldier.base	naming=preset:smp pathBlock=null tokenBound=false totemRecall=false icon=minecraft:splash_potion
+faction/zam	declares/horn	true
+faction/zam	declares/mobOrbital	false
+faction/zam	declares/netherGate	false
+faction/zam	declares/pearlOrbital	false
+faction/zam	declares/tntMinecart	false
+faction/zam	family/troop:zam_soldier	pool=0 label=Zam 帝国 Bot wraith=false
+faction/zam	horn	HornDef[variant=zam, label=号角, instrument=minecraft:dream_goat_horn, spacing=2, rings=2, reveal=auto, call=false, dropHeight=0, slowFallTicks=0, invisibilityTicks=0, ride=BurstRide[radius=3, perTick=10, style=RUN, distance=40]] refusal=null
+faction/zam	label	Zam 帝国 deployMode=STEALTH tokenPanel=true
+faction/zam	leader/princezam	label=PrinceZam bot=preset:person:PrinceZam.zam_leader leaderKits=[person:PrinceZam.zam_leader] squads=[preset:zam/princezam] troops=[preset:troop:zam_soldier.base] persons=[] personKits=[]
+faction/zam	leader/princezam/devGated/deathSound	false
+faction/zam	leader/princezam/devGated/spokeNight	false
+faction/zam	leader/princezam/devGated/totemRecall	false
+faction/zam	leader/princezam/devGated/witherCannon	false
+faction/zam	leader/princezam/features	[horn]
+faction/zam	leaders	[princezam]
+faction/zam	spawnOrder	[troop:zam_soldier]
+faction/zam	token	item=minecraft:shield open=sneakUse voidOnPop=false voidOnHook=false tokenOnlyKit=false onLeaderDeath=drop
+faction/zam	token.look	TokenDef[item=minecraft:shield, name=, bannerBase=yellow, banner=[BannerLayer[pattern=minecraft:triangle_top, color=black], BannerLayer[pattern=minecraft:border, color=black], BannerLayer[pattern=minecraft:rhombus, color=yellow], BannerLayer[pattern=minecraft:half_horizontal_bottom, color=black]], enchantments={minecraft:unbreaking=3, minecraft:mending=1}, strip=[], glint=null, rarity=null, unbreakable=true, lore=[主手 潜行 + 右键 首领面板, 主手潜行 + 右键己方 Bot 查看信息, 左键 执行已选命令], open=sneakUse, voidOnPop=false, voidOnHook=false, tokenOnlyKit=false, onLeaderDeath=drop]
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	aliases	[Mapicc]
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	army	custom:1728e3f2-8a28-39ae-af90-927720f3dfe5 host=custom:1728e3f2-8a28-39ae-af90-927720f3dfe5
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	factionSkills	[]
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	icon	null
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	leaderKit	null
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	name	Mapicc
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	settings	{}
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	size	1 squads=1
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	spec.allocation	main={preset:person:Mapicc.null_maze=1} reserve={}
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	spec.leaderName	null
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5	spec.recipes	[] ability=
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5/s0	after	ATTACK
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5/s0	entrance.mode	"instant"
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5/s0	leader	-
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5/s0	row/preset:person:Mapicc.null_maze	bot=preset:person:Mapicc.null_maze count=1 field=1 lead=false aux=null family=person:Mapicc pool=-1 label=Mapicc wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/1728e3f2-8a28-39ae-af90-927720f3dfe5/s0	split/preset:person:Mapicc.null_maze	base=preset:person:Mapicc.null_maze count=1 field=1 reserveOnly=false
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	aliases	[ManePear]
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	army	custom:380a0acf-9fc4-34c8-b576-0fef749f1a3a host=custom:380a0acf-9fc4-34c8-b576-0fef749f1a3a
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	factionSkills	[]
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	icon	null
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	leaderKit	null
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	name	ManePear
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	settings	{}
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	size	1 squads=1
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	spec.allocation	main={preset:person:ManePear.spear_master=1} reserve={}
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	spec.leaderName	null
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a	spec.recipes	[] ability=
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a/s0	after	ATTACK
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a/s0	entrance.mode	"instant"
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a/s0	leader	-
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a/s0	row/preset:person:ManePear.spear_master	bot=preset:person:ManePear.spear_master count=1 field=1 lead=false aux=null family=person:ManePear pool=-1 label=ManePear wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/380a0acf-9fc4-34c8-b576-0fef749f1a3a/s0	split/preset:person:ManePear.spear_master	base=preset:person:ManePear.spear_master count=1 field=1 reserveOnly=false
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	aliases	[MinuteTech]
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	army	custom:3ba7daff-bc06-3571-9b6c-1a1cdf44064c host=custom:3ba7daff-bc06-3571-9b6c-1a1cdf44064c
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	factionSkills	[]
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	icon	null
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	leaderKit	null
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	name	MinuteTech
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	settings	{}
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	size	1 squads=1
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	spec.allocation	main={preset:person:MinuteTech.end_guardian=1} reserve={}
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	spec.leaderName	null
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c	spec.recipes	[] ability=
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c/s0	after	ATTACK
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c/s0	entrance.mode	"instant"
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c/s0	leader	-
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c/s0	row/preset:person:MinuteTech.end_guardian	bot=preset:person:MinuteTech.end_guardian count=1 field=1 lead=false aux=null family=person:MinuteTech pool=-1 label=MinuteTech wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/3ba7daff-bc06-3571-9b6c-1a1cdf44064c/s0	split/preset:person:MinuteTech.end_guardian	base=preset:person:MinuteTech.end_guardian count=1 field=1 reserveOnly=false
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	aliases	[Wato]
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	army	custom:6e286f7d-1d39-3120-9036-1b27bf86aeef host=custom:6e286f7d-1d39-3120-9036-1b27bf86aeef
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	factionSkills	[]
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	icon	null
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	leaderKit	null
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	name	Wato1876
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	settings	{}
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	size	1 squads=1
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	spec.allocation	main={preset:person:Wato.base=1} reserve={}
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	spec.leaderName	null
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef	spec.recipes	[] ability=
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef/s0	after	ATTACK
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef/s0	entrance.mode	"instant"
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef/s0	leader	-
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef/s0	row/preset:person:Wato.base	bot=preset:person:Wato.base count=1 field=1 lead=false aux=null family=person:Wato pool=-1 label=Wato1876 wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/6e286f7d-1d39-3120-9036-1b27bf86aeef/s0	split/preset:person:Wato.base	base=preset:person:Wato.base count=1 field=1 reserveOnly=false
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	aliases	[]
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	army	custom:88483bf5-9fb0-38b2-ba49-a47f102f794f host=custom:88483bf5-9fb0-38b2-ba49-a47f102f794f
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	factionSkills	[]
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	icon	null
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	leaderKit	null
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	name	Wemmbu
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	settings	{}
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	size	1 squads=1
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	spec.allocation	main={preset:person:Wemmbu.kingdoms=1} reserve={}
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	spec.leaderName	null
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f	spec.recipes	[] ability=
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f/s0	after	ATTACK
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f/s0	entrance.mode	"instant"
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f/s0	leader	-
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f/s0	row/preset:person:Wemmbu.kingdoms	bot=preset:person:Wemmbu.kingdoms count=1 field=1 lead=false aux=null family=person:Wemmbu pool=-1 label=Wemmbu wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/88483bf5-9fb0-38b2-ba49-a47f102f794f/s0	split/preset:person:Wemmbu.kingdoms	base=preset:person:Wemmbu.kingdoms count=1 field=1 reserveOnly=false
+summon/919cced4-0145-38fb-b1db-60a93a226635	aliases	[]
+summon/919cced4-0145-38fb-b1db-60a93a226635	army	custom:919cced4-0145-38fb-b1db-60a93a226635 host=custom:919cced4-0145-38fb-b1db-60a93a226635
+summon/919cced4-0145-38fb-b1db-60a93a226635	factionSkills	[]
+summon/919cced4-0145-38fb-b1db-60a93a226635	icon	null
+summon/919cced4-0145-38fb-b1db-60a93a226635	leaderKit	null
+summon/919cced4-0145-38fb-b1db-60a93a226635	name	agyl
+summon/919cced4-0145-38fb-b1db-60a93a226635	settings	{}
+summon/919cced4-0145-38fb-b1db-60a93a226635	size	1 squads=1
+summon/919cced4-0145-38fb-b1db-60a93a226635	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/919cced4-0145-38fb-b1db-60a93a226635	spec.allocation	main={preset:person:Agyl.base=1} reserve={}
+summon/919cced4-0145-38fb-b1db-60a93a226635	spec.leaderName	null
+summon/919cced4-0145-38fb-b1db-60a93a226635	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/919cced4-0145-38fb-b1db-60a93a226635	spec.recipes	[] ability=
+summon/919cced4-0145-38fb-b1db-60a93a226635/s0	after	ATTACK
+summon/919cced4-0145-38fb-b1db-60a93a226635/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/919cced4-0145-38fb-b1db-60a93a226635/s0	entrance.mode	"instant"
+summon/919cced4-0145-38fb-b1db-60a93a226635/s0	leader	-
+summon/919cced4-0145-38fb-b1db-60a93a226635/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/919cced4-0145-38fb-b1db-60a93a226635/s0	row/preset:person:Agyl.base	bot=preset:person:Agyl.base count=1 field=1 lead=false aux=null family=person:Agyl pool=-1 label=agyl wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/919cced4-0145-38fb-b1db-60a93a226635/s0	split/preset:person:Agyl.base	base=preset:person:Agyl.base count=1 field=1 reserveOnly=false
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	aliases	[]
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	army	custom:9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a host=custom:9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	factionSkills	[]
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	icon	null
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	leaderKit	null
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	name	FlameFrags
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	settings	{}
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	size	1 squads=1
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	spec.allocation	main={preset:person:FlameFrags.law_war=1} reserve={}
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	spec.leaderName	null
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a	spec.recipes	[] ability=
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a/s0	after	ATTACK
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a/s0	entrance.mode	"instant"
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a/s0	leader	-
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a/s0	row/preset:person:FlameFrags.law_war	bot=preset:person:FlameFrags.law_war count=1 field=1 lead=false aux=null family=person:FlameFrags pool=-1 label=FlameFrags wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/9c2e9e86-81e0-3b8c-981b-0e1e29f01d1a/s0	split/preset:person:FlameFrags.law_war	base=preset:person:FlameFrags.law_war count=1 field=1 reserveOnly=false
+summon/arachn1d	aliases	[Arachn1d, Arachnid]
+summon/arachn1d	army	cave host=cave
+summon/arachn1d	factionSkills	[]
+summon/arachn1d	icon	null
+summon/arachn1d	leaderKit	null
+summon/arachn1d	name	arachn1d_
+summon/arachn1d	settings.targetRadius	96
+summon/arachn1d	size	77 squads=1
+summon/arachn1d	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/arachn1d	spec.allocation	main={m1=26, m2=18, m3=7, m4=1, m5=1, m6=1, m7=1} reserve={m1=10, m2=8, m3=3}
+summon/arachn1d	spec.leaderName	arachn1d_
+summon/arachn1d	spec.modes	leader=HORN member=HORN leaderSheet=HORN:0->0 memberSheet=HORN:0->0
+summon/arachn1d	spec.recipes	[hornRaid, hornReinforce] ability=
+summon/arachn1d/s0	after	ATTACK
+summon/arachn1d/s0	entrance	mode=WITH_LEADER resolved=HORN sheet=HORN:0->0
+summon/arachn1d/s0	entrance.invisibilityTicks	0
+summon/arachn1d/s0	entrance.mode	"withLeader"
+summon/arachn1d/s0	entrance.path	"horn"
+summon/arachn1d/s0	leader	lead bot=preset:person:Arachn1d.player
+summon/arachn1d/s0	override/lead	mode=HORN resolved=HORN sheet=HORN:0->0
+summon/arachn1d/s0	override/lead.front	6
+summon/arachn1d/s0	override/lead.invisibilityTicks	0
+summon/arachn1d/s0	override/lead.mode	"horn"
+summon/arachn1d/s0	override/lead.path	"horn"
+summon/arachn1d/s0	preset	written=arachn1d resolved=cave/arachn1d label=arachn1d_
+summon/arachn1d/s0	row/lead	bot=preset:person:Arachn1d.player count=1 field=1 lead=true aux=null family=person:Arachn1d pool=-1 label=arachn1d_ wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	row/lead/addItems.29.components.!minecraft:lore	{}
+summon/arachn1d/s0	row/lead/addItems.29.components.minecraft:custom_data.army	"cave"
+summon/arachn1d/s0	row/lead/addItems.29.components.minecraft:custom_data.playerecho_horn	"ponder"
+summon/arachn1d/s0	row/lead/addItems.29.count	1
+summon/arachn1d/s0	row/lead/addItems.29.id	"minecraft:goat_horn"
+summon/arachn1d/s0	row/m1	bot=preset:troop:cave_soldier.iron count=36 field=26 lead=false aux=null family=troop:cave_soldier pool=0 label=洞穴王国 铁甲士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	row/m2	bot=preset:troop:cave_soldier.diamond count=26 field=18 lead=false aux=null family=troop:cave_soldier pool=0 label=洞穴王国 铁甲士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	row/m3	bot=preset:troop:cave_soldier.netherite count=10 field=7 lead=false aux=null family=troop:cave_soldier pool=0 label=洞穴王国 铁甲士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	row/m4	bot=preset:person:yungyx.base count=1 field=1 lead=false aux=null family=person:yungyx pool=-1 label=yungyx wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	row/m5	bot=preset:person:Wemmbu.cave count=1 field=1 lead=false aux=null family=person:Wemmbu pool=-1 label=Wemmbu wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	row/m6	bot=preset:person:Jaden_MAN.cave count=1 field=1 lead=false aux=null family=person:Jaden_MAN pool=-1 label=Jaden_MAN wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	row/m7	bot=preset:person:sylbol.base count=1 field=1 lead=false aux=null family=person:sylbol pool=-1 label=Sybol wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/arachn1d/s0	skill/hornRaid	{}
+summon/arachn1d/s0	skill/hornReinforce	{}
+summon/arachn1d/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
+summon/arachn1d/s0	split/m1	base=m1 count=26 field=26 reserveOnly=false
+summon/arachn1d/s0	split/m1+	base=m1 count=10 field=0 reserveOnly=true
+summon/arachn1d/s0	split/m2	base=m2 count=18 field=18 reserveOnly=false
+summon/arachn1d/s0	split/m2+	base=m2 count=8 field=0 reserveOnly=true
+summon/arachn1d/s0	split/m3	base=m3 count=7 field=7 reserveOnly=false
+summon/arachn1d/s0	split/m3+	base=m3 count=3 field=0 reserveOnly=true
+summon/arachn1d/s0	split/m4	base=m4 count=1 field=1 reserveOnly=false
+summon/arachn1d/s0	split/m5	base=m5 count=1 field=1 reserveOnly=false
+summon/arachn1d/s0	split/m6	base=m6 count=1 field=1 reserveOnly=false
+summon/arachn1d/s0	split/m7	base=m7 count=1 field=1 reserveOnly=false
 summon/ashswagg	aliases	[Mafia]
 summon/ashswagg	army	mafia host=mafia
 summon/ashswagg	factionSkills	[]
 summon/ashswagg	icon	null
 summon/ashswagg	leaderKit	null
-summon/ashswagg	name	Ashswagg
+summon/ashswagg	name	ashswagg
 summon/ashswagg	settings.targetRadius	96
-summon/ashswagg	size	14 squads=1
+summon/ashswagg	size	44 squads=1
 summon/ashswagg	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
-summon/ashswagg	spec.allocation	main={m1=4, m2=4, m3=3, m4=2, m5=1} reserve={}
+summon/ashswagg	spec.allocation	main={m1=14, m2=12, m3=10, m4=6, m5=2} reserve={}
 summon/ashswagg	spec.leaderName	null
 summon/ashswagg	spec.modes	leader=INSTANT member=STEALTH leaderSheet=INSTANT:-1->0 memberSheet=HORN:9600->9600
 summon/ashswagg	spec.recipes	[] ability=
@@ -206,17 +532,17 @@ summon/ashswagg/s0	entrance.invisibilityTicks	9600
 summon/ashswagg/s0	entrance.mode	"stealth"
 summon/ashswagg/s0	entrance.path	"horn"
 summon/ashswagg/s0	leader	-
-summon/ashswagg/s0	preset	written=ashswagg resolved=mafia/ashswagg label=Ashswagg
-summon/ashswagg/s0	row/m1	bot=preset:troop:mafia_untrimmed.ashswagg count=4 field=4 lead=false aux=null family=troop:mafia_untrimmed pool=4 label=黑手党 无纹饰 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
-summon/ashswagg/s0	row/m2	bot=preset:troop:mafia_copper.ashswagg count=4 field=4 lead=false aux=null family=troop:mafia_copper pool=0 label=黑手党 铜档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
-summon/ashswagg/s0	row/m3	bot=preset:troop:mafia_iron.ashswagg count=3 field=3 lead=false aux=null family=troop:mafia_iron pool=1 label=黑手党 铁档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
-summon/ashswagg/s0	row/m4	bot=preset:troop:mafia_gold.ashswagg count=2 field=2 lead=false aux=null family=troop:mafia_gold pool=2 label=黑手党 金档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
-summon/ashswagg/s0	row/m5	bot=preset:troop:mafia_diamond.ashswagg count=1 field=1 lead=false aux=null family=troop:mafia_diamond pool=3 label=黑手党 钻档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
-summon/ashswagg/s0	split/m1	base=m1 count=4 field=4 reserveOnly=false
-summon/ashswagg/s0	split/m2	base=m2 count=4 field=4 reserveOnly=false
-summon/ashswagg/s0	split/m3	base=m3 count=3 field=3 reserveOnly=false
-summon/ashswagg/s0	split/m4	base=m4 count=2 field=2 reserveOnly=false
-summon/ashswagg/s0	split/m5	base=m5 count=1 field=1 reserveOnly=false
+summon/ashswagg/s0	preset	written=ashswagg resolved=mafia/ashswagg label=ashswagg
+summon/ashswagg/s0	row/m1	bot=preset:troop:mafia_untrimmed.ashswagg count=14 field=14 lead=false aux=null family=troop:mafia_untrimmed pool=4 label=黑手党 无纹饰 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
+summon/ashswagg/s0	row/m2	bot=preset:troop:mafia_copper.ashswagg count=12 field=12 lead=false aux=null family=troop:mafia_copper pool=0 label=黑手党 铜档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
+summon/ashswagg/s0	row/m3	bot=preset:troop:mafia_iron.ashswagg count=10 field=10 lead=false aux=null family=troop:mafia_iron pool=1 label=黑手党 铁档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
+summon/ashswagg/s0	row/m4	bot=preset:troop:mafia_gold.ashswagg count=6 field=6 lead=false aux=null family=troop:mafia_gold pool=2 label=黑手党 金档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
+summon/ashswagg/s0	row/m5	bot=preset:troop:mafia_diamond.ashswagg count=2 field=2 lead=false aux=null family=troop:mafia_diamond pool=3 label=黑手党 钻档 wraith=false tokenBound=false totemRecall=false arrival=STEALTH/HORN:9600->9600
+summon/ashswagg/s0	split/m1	base=m1 count=14 field=14 reserveOnly=false
+summon/ashswagg/s0	split/m2	base=m2 count=12 field=12 reserveOnly=false
+summon/ashswagg/s0	split/m3	base=m3 count=10 field=10 reserveOnly=false
+summon/ashswagg/s0	split/m4	base=m4 count=6 field=6 reserveOnly=false
+summon/ashswagg/s0	split/m5	base=m5 count=2 field=2 reserveOnly=false
 summon/clownpierce	aliases	[Clown, Nether]
 summon/clownpierce	army	nether host=nether
 summon/clownpierce	factionSkills	[]
@@ -225,9 +551,9 @@ summon/clownpierce	leaderKit	null
 summon/clownpierce	name	ClownPierce
 summon/clownpierce	settings.abilityCooldown	1440
 summon/clownpierce	settings.targetRadius	96
-summon/clownpierce	size	38 squads=1
+summon/clownpierce	size	65 squads=1
 summon/clownpierce	spec	front=5.0 deploy=pairs gates=12 abilityCooldown=1440 wolfCount=24 targetRadius=96.0
-summon/clownpierce	spec.allocation	main={m1=16, m2=1, m3=1, m4=1, m5=1, m6=1} reserve={m1=8}
+summon/clownpierce	spec.allocation	main={m1=40, m2=1, m3=1, m4=1, m5=1, m6=1, m7=1} reserve={m1=18}
 summon/clownpierce	spec.leaderName	ClownPierce
 summon/clownpierce	spec.modes	leader=PORTAL member=PORTAL leaderSheet=GATE:0->0 memberSheet=GATE:0->0
 summon/clownpierce	spec.recipes	[tntMinecart] ability=
@@ -246,22 +572,116 @@ summon/clownpierce/s0	override/lead.mode	"portal"
 summon/clownpierce/s0	override/lead.path	"gate"
 summon/clownpierce/s0	preset	written=clownpierce resolved=nether/clownpierce label=ClownPierce
 summon/clownpierce/s0	row/lead	bot=preset:person:ClownPierce.nether_leader count=1 field=1 lead=true aux=null family=person:ClownPierce pool=-1 label=ClownPierce wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
-summon/clownpierce/s0	row/m1	bot=preset:troop:nether_soldier.clown count=32 field=16 lead=false aux=null family=troop:nether_soldier pool=0 label=Nether Kingdom 入门兵 wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
+summon/clownpierce/s0	row/m1	bot=preset:troop:nether_soldier.clown count=58 field=40 lead=false aux=null family=troop:nether_soldier pool=0 label=下界王国 士兵 wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/clownpierce/s0	row/m2	bot=preset:person:FerreMC.nether count=1 field=1 lead=false aux=FerreMC family=person:FerreMC pool=-1 label=FerreMC wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/clownpierce/s0	row/m3	bot=preset:person:Mugm_.nether count=1 field=1 lead=false aux=Mugm_ family=person:Mugm_ pool=-1 label=Mugm_ wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/clownpierce/s0	row/m4	bot=preset:person:4Blaze.nether count=1 field=1 lead=false aux=4Blaze family=person:4Blaze pool=-1 label=4Blaze wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/clownpierce/s0	row/m5	bot=preset:person:EmberRat.nether count=1 field=1 lead=false aux=EmberRat family=person:EmberRat pool=-1 label=EmberRat wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/clownpierce/s0	row/m6	bot=preset:person:TorrinTheTitan.nether count=1 field=1 lead=false aux=TorrinTheTitan family=person:TorrinTheTitan pool=-1 label=TorrinTheTitan wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
+summon/clownpierce/s0	row/m7	bot=preset:person:ShoeBilly_.nether count=1 field=1 lead=false aux=ShoeBilly_ family=person:ShoeBilly_ pool=-1 label=ShoeBilly_ wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/clownpierce/s0	skill/tntMinecart.ability	"tntMinecart"
 summon/clownpierce/s0	skill/tntMinecart.cooldown	1440
 summon/clownpierce/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
-summon/clownpierce/s0	split/m1	base=m1 count=16 field=16 reserveOnly=false
-summon/clownpierce/s0	split/m1+	base=m1 count=16 field=0 reserveOnly=true
+summon/clownpierce/s0	split/m1	base=m1 count=40 field=40 reserveOnly=false
+summon/clownpierce/s0	split/m1+	base=m1 count=18 field=0 reserveOnly=true
 summon/clownpierce/s0	split/m2	base=m2 count=1 field=1 reserveOnly=false
 summon/clownpierce/s0	split/m3	base=m3 count=1 field=1 reserveOnly=false
 summon/clownpierce/s0	split/m4	base=m4 count=1 field=1 reserveOnly=false
 summon/clownpierce/s0	split/m5	base=m5 count=1 field=1 reserveOnly=false
 summon/clownpierce/s0	split/m6	base=m6 count=1 field=1 reserveOnly=false
+summon/clownpierce/s0	split/m7	base=m7 count=1 field=1 reserveOnly=false
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	aliases	[TheobaldTheBird]
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	army	custom:d44db9c4-ad25-340d-9095-96cfafc91a49 host=custom:d44db9c4-ad25-340d-9095-96cfafc91a49
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	factionSkills	[]
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	icon	null
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	leaderKit	null
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	name	TheobaldTheBird
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	settings	{}
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	size	1 squads=1
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	spec.allocation	main={preset:person:TheobaldTheBird.unstable=1} reserve={}
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	spec.leaderName	null
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49	spec.recipes	[] ability=
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49/s0	after	ATTACK
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49/s0	entrance.mode	"instant"
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49/s0	leader	-
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49/s0	row/preset:person:TheobaldTheBird.unstable	bot=preset:person:TheobaldTheBird.unstable count=1 field=1 lead=false aux=null family=person:TheobaldTheBird pool=-1 label=TheobaldTheBird wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/d44db9c4-ad25-340d-9095-96cfafc91a49/s0	split/preset:person:TheobaldTheBird.unstable	base=preset:person:TheobaldTheBird.unstable count=1 field=1 reserveOnly=false
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	aliases	[ParrotX2]
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	army	custom:d4aadb04-0cc5-3c18-910d-2cae76374b98 host=custom:d4aadb04-0cc5-3c18-910d-2cae76374b98
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	factionSkills	[]
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	icon	null
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	leaderKit	null
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	name	ParrotX2
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	settings	{}
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	size	1 squads=1
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	spec.allocation	main={preset:person:ParrotX2.unstable_king=1} reserve={}
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	spec.leaderName	null
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98	spec.recipes	[] ability=
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98/s0	after	ATTACK
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98/s0	entrance.mode	"instant"
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98/s0	leader	-
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98/s0	row/preset:person:ParrotX2.unstable_king	bot=preset:person:ParrotX2.unstable_king count=1 field=1 lead=false aux=null family=person:ParrotX2 pool=-1 label=ParrotX2 wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/d4aadb04-0cc5-3c18-910d-2cae76374b98/s0	split/preset:person:ParrotX2.unstable_king	base=preset:person:ParrotX2.unstable_king count=1 field=1 reserveOnly=false
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	aliases	[Kenadian]
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	army	custom:da0db7b6-0ffb-3084-ad9c-8b53b616cd9a host=custom:da0db7b6-0ffb-3084-ad9c-8b53b616cd9a
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	factionSkills	[]
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	icon	null
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	leaderKit	null
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	name	_Kenadian_
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	settings	{}
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	size	1 squads=1
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	spec	front=5.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	spec.allocation	main={preset:person:_Kenadian_.base=1} reserve={}
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	spec.leaderName	null
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	spec.modes	leader=INSTANT member=INSTANT leaderSheet=INSTANT:-1->0 memberSheet=INSTANT:-1->0
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a	spec.recipes	[] ability=
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a/s0	after	ATTACK
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a/s0	entrance	mode=INSTANT resolved=INSTANT sheet=INSTANT:-1->0
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a/s0	entrance.mode	"instant"
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a/s0	leader	-
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a/s0	preset	written=null resolved=null/spokeishere label=SpokeIsHere
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a/s0	row/preset:person:_Kenadian_.base	bot=preset:person:_Kenadian_.base count=1 field=1 lead=false aux=null family=person:_Kenadian_ pool=-1 label=_Kenadian_ wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:-1->0
+summon/da0db7b6-0ffb-3084-ad9c-8b53b616cd9a/s0	split/preset:person:_Kenadian_.base	base=preset:person:_Kenadian_.base count=1 field=1 reserveOnly=false
+summon/jaden_man	aliases	[Pirates]
+summon/jaden_man	army	pirates host=pirates
+summon/jaden_man	factionSkills	[]
+summon/jaden_man	icon	null
+summon/jaden_man	leaderKit	null
+summon/jaden_man	name	Jaden_MAN
+summon/jaden_man	settings.targetRadius	96
+summon/jaden_man	size	77 squads=1
+summon/jaden_man	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/jaden_man	spec.allocation	main={m1=57} reserve={m1=19}
+summon/jaden_man	spec.leaderName	Jaden_MAN
+summon/jaden_man	spec.modes	leader=HORN member=HORN leaderSheet=HORN:0->0 memberSheet=HORN:0->0
+summon/jaden_man	spec.recipes	[hornRaid, hornReinforce] ability=
+summon/jaden_man/s0	after	ATTACK
+summon/jaden_man/s0	entrance	mode=WITH_LEADER resolved=HORN sheet=HORN:0->0
+summon/jaden_man/s0	entrance.invisibilityTicks	0
+summon/jaden_man/s0	entrance.mode	"withLeader"
+summon/jaden_man/s0	entrance.path	"horn"
+summon/jaden_man/s0	leader	lead bot=preset:person:Jaden_MAN.pirates
+summon/jaden_man/s0	override/lead	mode=HORN resolved=HORN sheet=HORN:0->0
+summon/jaden_man/s0	override/lead.front	6
+summon/jaden_man/s0	override/lead.invisibilityTicks	0
+summon/jaden_man/s0	override/lead.mode	"horn"
+summon/jaden_man/s0	override/lead.path	"horn"
+summon/jaden_man/s0	preset	written=jaden_man resolved=pirates/jaden_man label=Jaden_MAN
+summon/jaden_man/s0	row/lead	bot=preset:person:Jaden_MAN.pirates count=1 field=1 lead=true aux=null family=person:Jaden_MAN pool=-1 label=Jaden_MAN wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/jaden_man/s0	row/m1	bot=preset:troop:pirates_soldier.base count=76 field=57 lead=false aux=null family=troop:pirates_soldier pool=0 label=海盗船员 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/jaden_man/s0	skill/hornRaid	{}
+summon/jaden_man/s0	skill/hornReinforce	{}
+summon/jaden_man/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
+summon/jaden_man/s0	split/m1	base=m1 count=57 field=57 reserveOnly=false
+summon/jaden_man/s0	split/m1+	base=m1 count=19 field=0 reserveOnly=true
 summon/jamatop	aliases	[]
 summon/jamatop	army	null host=null
 summon/jamatop	factionSkills	[]
@@ -286,9 +706,9 @@ summon/jamatop	settings.scaling.cooldown	0.25
 summon/jamatop	settings.scaling.count	0
 summon/jamatop	settings.scaling.minCooldown	0.5
 summon/jamatop	settings.targetRadius	96
-summon/jamatop	size	44 squads=1
+summon/jamatop	size	54 squads=1
 summon/jamatop	spec	front=5.0 deploy=surge gates=16 abilityCooldown=700 wolfCount=24 targetRadius=96.0
-summon/jamatop	spec.allocation	main={m1=22, m2=5, m3=1, r2=1} reserve={m1=11, r2=1}
+summon/jamatop	spec.allocation	main={m1=34, m2=3, m3=1, r2=1} reserve={m1=12, r2=1}
 summon/jamatop	spec.leaderName	JamatoP
 summon/jamatop	spec.modes	leader=PORTAL member=PORTAL leaderSheet=GATE:0->0 memberSheet=GATE:0->0
 summon/jamatop	spec.recipes	[witherCannon] ability=
@@ -308,8 +728,8 @@ summon/jamatop/s0	override/lead.path	"gate"
 summon/jamatop/s0	override/lead.walkOut	3
 summon/jamatop/s0	preset	written=jamatop resolved=null/jamatop label=JamatoP
 summon/jamatop/s0	row/lead	bot=preset:person:JamatoP.null_leader count=1 field=1 lead=true aux=null family=person:JamatoP pool=-1 label=JamatoP wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
-summon/jamatop/s0	row/m1	bot=preset:troop:null_soldier.jamato count=34 field=22 lead=false aux=null family=troop:null_soldier pool=0 label=NULL 士兵 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
-summon/jamatop/s0	row/m2	bot=preset:troop:null_general.jamato count=5 field=5 lead=false aux=null family=troop:null_general pool=1 label=NULL 将军 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
+summon/jamatop/s0	row/m1	bot=preset:troop:null_soldier.jamato count=46 field=34 lead=false aux=null family=troop:null_soldier pool=0 label=NULL 士兵 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
+summon/jamatop/s0	row/m2	bot=preset:troop:null_general.jamato count=3 field=3 lead=false aux=null family=troop:null_general pool=1 label=NULL 将军 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
 summon/jamatop/s0	row/m3	bot=preset:person:underscore.null count=1 field=1 lead=false aux=underscore family=person:underscore pool=-1 label=_________ wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
 summon/jamatop/s0	row/r2	bot=preset:troop:null_commander.jamato count=3 field=1 lead=false aux=null family=troop:null_commander pool=2 label=NULL 指挥官 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
 summon/jamatop/s0	skill/witherCannon.ability	"witherCannon"
@@ -318,9 +738,9 @@ summon/jamatop/s0	skill/witherCannon.count	288
 summon/jamatop/s0	skill/witherCannon.pattern	"hemisphere"
 summon/jamatop/s0	skill/witherCannon.unreachable	200
 summon/jamatop/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
-summon/jamatop/s0	split/m1	base=m1 count=22 field=22 reserveOnly=false
+summon/jamatop/s0	split/m1	base=m1 count=34 field=34 reserveOnly=false
 summon/jamatop/s0	split/m1+	base=m1 count=12 field=0 reserveOnly=true
-summon/jamatop/s0	split/m2	base=m2 count=5 field=5 reserveOnly=false
+summon/jamatop/s0	split/m2	base=m2 count=3 field=3 reserveOnly=false
 summon/jamatop/s0	split/m3	base=m3 count=1 field=1 reserveOnly=false
 summon/jamatop/s0	split/r2	base=r2 count=1 field=1 reserveOnly=false
 summon/jamatop/s0	split/r2+	base=r2 count=2 field=0 reserveOnly=true
@@ -331,9 +751,9 @@ summon/lettucek	icon	null
 summon/lettucek	leaderKit	null
 summon/lettucek	name	LettuceK
 summon/lettucek	settings.targetRadius	96
-summon/lettucek	size	241 squads=1
+summon/lettucek	size	310 squads=1
 summon/lettucek	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
-summon/lettucek	spec.allocation	main={m1=14, m10=1, m11=1, m12=50, m2=1, m3=1, m4=1, m5=1, m6=1, m7=1, m8=1, m9=1} reserve={m1=7, m12=25}
+summon/lettucek	spec.allocation	main={m1=39, m10=1, m11=1, m12=108, m2=1, m3=1, m4=1, m5=1, m6=1, m7=1, m8=1, m9=1} reserve={m1=2, m12=54}
 summon/lettucek	spec.leaderName	LettuceK
 summon/lettucek	spec.modes	leader=HORN member=HORN leaderSheet=HORN:200->200 memberSheet=HORN:200->200
 summon/lettucek	spec.recipes	[hornRaid, hornReinforce] ability=
@@ -354,14 +774,14 @@ summon/lettucek/s0	row/lead/addItems.10.count	1
 summon/lettucek/s0	row/lead/addItems.10.id	"minecraft:totem_of_undying"
 summon/lettucek/s0	row/lead/addItems.12.count	1
 summon/lettucek/s0	row/lead/addItems.12.id	"minecraft:totem_of_undying"
-summon/lettucek/s0	row/m1	bot=preset:troop:law_lawman.lettuce count=30 field=14 lead=false aux=null family=troop:law_lawman pool=1 label=LAW 士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
+summon/lettucek/s0	row/m1	bot=preset:troop:law_lawman.lettuce count=41 field=39 lead=false aux=null family=troop:law_lawman pool=1 label=LAW 士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
 summon/lettucek/s0	row/m10	bot=preset:person:OrionCat.law count=1 field=1 lead=false aux=OrionCat family=person:OrionCat pool=-1 label=OrionCat wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
-summon/lettucek/s0	row/m11	bot=preset:person:Morr0w.law count=1 field=1 lead=false aux=Morr0w family=person:Morr0w pool=-1 label=Morr0w wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
-summon/lettucek/s0	row/m12	bot=preset:troop:law_grunt.lettuce count=200 field=50 lead=false aux=null family=troop:law_grunt pool=0 label=LAW 杂兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
+summon/lettucek/s0	row/m11	bot=preset:person:Morr0w.law count=1 field=1 lead=false aux=Morr0w family=person:Morr0w pool=-1 label=Morr0w_ wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
+summon/lettucek/s0	row/m12	bot=preset:troop:law_grunt.lettuce count=258 field=108 lead=false aux=null family=troop:law_grunt pool=0 label=LAW 杂兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
 summon/lettucek/s0	row/m2	bot=preset:troop:law_elite.lettuce count=1 field=1 lead=false aux=null family=troop:law_elite pool=2 label=LAW 精锐 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
 summon/lettucek/s0	row/m3	bot=preset:troop:law_elytramacer.lettuce count=1 field=1 lead=false aux=null family=troop:law_elytramacer pool=3 label=LAW 矛锤手 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
 summon/lettucek/s0	row/m4	bot=preset:person:Deputy_Ace.law count=1 field=1 lead=false aux=Deputy_Ace family=person:Deputy_Ace pool=-1 label=Deputy_Ace wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
-summon/lettucek/s0	row/m5	bot=preset:person:SargeLAW.bot count=1 field=1 lead=false aux=SargeLAW family=person:SargeLAW pool=-1 label=SargeLAW (Missions) wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
+summon/lettucek/s0	row/m5	bot=preset:person:SargeLAW.bot count=1 field=1 lead=false aux=SargeLAW family=person:SargeLAW pool=-1 label=SargeLAW wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
 summon/lettucek/s0	row/m6	bot=preset:person:SargeRaxby.law count=1 field=1 lead=false aux=SargeRaxby family=person:SargeRaxby pool=-1 label=SargeRaxby wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
 summon/lettucek/s0	row/m7	bot=preset:person:the_Oroboros.law count=1 field=1 lead=false aux=the_Oroboros family=person:the_Oroboros pool=-1 label=the_Oroboros wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
 summon/lettucek/s0	row/m8	bot=preset:person:TheG0DofWar.law count=1 field=1 lead=false aux=TheG0DofWar family=person:TheG0DofWar pool=-1 label=TheG0DofWar wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:200->200
@@ -369,11 +789,11 @@ summon/lettucek/s0	row/m9	bot=preset:person:Purpled.law count=1 field=1 lead=fal
 summon/lettucek/s0	skill/hornRaid	{}
 summon/lettucek/s0	skill/hornReinforce	{}
 summon/lettucek/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
-summon/lettucek/s0	split/m1	base=m1 count=14 field=14 reserveOnly=false
-summon/lettucek/s0	split/m1+	base=m1 count=16 field=0 reserveOnly=true
+summon/lettucek/s0	split/m1	base=m1 count=39 field=39 reserveOnly=false
+summon/lettucek/s0	split/m1+	base=m1 count=2 field=0 reserveOnly=true
 summon/lettucek/s0	split/m10	base=m10 count=1 field=1 reserveOnly=false
 summon/lettucek/s0	split/m11	base=m11 count=1 field=1 reserveOnly=false
-summon/lettucek/s0	split/m12	base=m12 count=50 field=50 reserveOnly=false
+summon/lettucek/s0	split/m12	base=m12 count=108 field=108 reserveOnly=false
 summon/lettucek/s0	split/m12+	base=m12 count=150 field=0 reserveOnly=true
 summon/lettucek/s0	split/m2	base=m2 count=1 field=1 reserveOnly=false
 summon/lettucek/s0	split/m3	base=m3 count=1 field=1 reserveOnly=false
@@ -383,18 +803,82 @@ summon/lettucek/s0	split/m6	base=m6 count=1 field=1 reserveOnly=false
 summon/lettucek/s0	split/m7	base=m7 count=1 field=1 reserveOnly=false
 summon/lettucek/s0	split/m8	base=m8 count=1 field=1 reserveOnly=false
 summon/lettucek/s0	split/m9	base=m9 count=1 field=1 reserveOnly=false
+summon/mistrul	aliases	[Mist]
+summon/mistrul	army	mist host=mist
+summon/mistrul	factionSkills	[]
+summon/mistrul	icon	null
+summon/mistrul	leaderKit	null
+summon/mistrul	name	Mistrul
+summon/mistrul	settings.targetRadius	96
+summon/mistrul	size	77 squads=1
+summon/mistrul	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/mistrul	spec.allocation	main={m1=57} reserve={m1=19}
+summon/mistrul	spec.leaderName	Mistrul
+summon/mistrul	spec.modes	leader=HORN member=HORN leaderSheet=HORN:0->0 memberSheet=HORN:0->0
+summon/mistrul	spec.recipes	[hornRaid, hornReinforce] ability=
+summon/mistrul/s0	after	ATTACK
+summon/mistrul/s0	entrance	mode=WITH_LEADER resolved=HORN sheet=HORN:0->0
+summon/mistrul/s0	entrance.invisibilityTicks	0
+summon/mistrul/s0	entrance.mode	"withLeader"
+summon/mistrul/s0	entrance.path	"horn"
+summon/mistrul/s0	leader	lead bot=preset:person:Mistrul.mist
+summon/mistrul/s0	override/lead	mode=HORN resolved=HORN sheet=HORN:0->0
+summon/mistrul/s0	override/lead.front	6
+summon/mistrul/s0	override/lead.invisibilityTicks	0
+summon/mistrul/s0	override/lead.mode	"horn"
+summon/mistrul/s0	override/lead.path	"horn"
+summon/mistrul/s0	preset	written=mistrul resolved=mist/mistrul label=Mistrul
+summon/mistrul/s0	row/lead	bot=preset:person:Mistrul.mist count=1 field=1 lead=true aux=null family=person:Mistrul pool=-1 label=Mistrul wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/mistrul/s0	row/m1	bot=preset:troop:mist_soldier.base count=76 field=57 lead=false aux=null family=troop:mist_soldier pool=0 label=迷雾 Bot wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/mistrul/s0	skill/hornRaid	{}
+summon/mistrul/s0	skill/hornReinforce	{}
+summon/mistrul/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
+summon/mistrul/s0	split/m1	base=m1 count=57 field=57 reserveOnly=false
+summon/mistrul/s0	split/m1+	base=m1 count=19 field=0 reserveOnly=true
+summon/princezam	aliases	[ZamEmpire]
+summon/princezam	army	zam host=zam
+summon/princezam	factionSkills	[]
+summon/princezam	icon	null
+summon/princezam	leaderKit	null
+summon/princezam	name	PrinceZam
+summon/princezam	settings.targetRadius	96
+summon/princezam	size	78 squads=1
+summon/princezam	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/princezam	spec.allocation	main={m1=57} reserve={m1=20}
+summon/princezam	spec.leaderName	PrinceZam
+summon/princezam	spec.modes	leader=HORN member=HORN leaderSheet=HORN:0->0 memberSheet=HORN:0->0
+summon/princezam	spec.recipes	[hornRaid, hornReinforce] ability=
+summon/princezam/s0	after	ATTACK
+summon/princezam/s0	entrance	mode=WITH_LEADER resolved=HORN sheet=HORN:0->0
+summon/princezam/s0	entrance.invisibilityTicks	0
+summon/princezam/s0	entrance.mode	"withLeader"
+summon/princezam/s0	entrance.path	"horn"
+summon/princezam/s0	leader	lead bot=preset:person:PrinceZam.zam_leader
+summon/princezam/s0	override/lead	mode=HORN resolved=HORN sheet=HORN:0->0
+summon/princezam/s0	override/lead.front	6
+summon/princezam/s0	override/lead.invisibilityTicks	0
+summon/princezam/s0	override/lead.mode	"horn"
+summon/princezam/s0	override/lead.path	"horn"
+summon/princezam/s0	preset	written=princezam resolved=zam/princezam label=PrinceZam
+summon/princezam/s0	row/lead	bot=preset:person:PrinceZam.zam_leader count=1 field=1 lead=true aux=null family=person:PrinceZam pool=-1 label=PrinceZam wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/princezam/s0	row/m1	bot=preset:troop:zam_soldier.base count=77 field=57 lead=false aux=null family=troop:zam_soldier pool=0 label=Zam 帝国 Bot wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/princezam/s0	skill/hornRaid	{}
+summon/princezam/s0	skill/hornReinforce	{}
+summon/princezam/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
+summon/princezam/s0	split/m1	base=m1 count=57 field=57 reserveOnly=false
+summon/princezam/s0	split/m1+	base=m1 count=20 field=0 reserveOnly=true
 summon/saparata	aliases	[Saps, Cinder, Cindercrest]
 summon/saparata	army	cinder host=cinder
 summon/saparata	factionSkills	[]
 summon/saparata	icon	null
 summon/saparata	leaderKit	null
-summon/saparata	name	Saparata
+summon/saparata	name	saparata
 summon/saparata	settings.targetRadius	96
-summon/saparata	size	38 squads=1
+summon/saparata	size	68 squads=1
 summon/saparata	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
-summon/saparata	spec.allocation	main={m1=16, m2=4, m3=1} reserve={m1=8}
-summon/saparata	spec.leaderName	Saparata
-summon/saparata	spec.modes	leader=INSTANT member=AIRDROP leaderSheet=INSTANT:0->0 memberSheet=HORN:200->200
+summon/saparata	spec.allocation	main={m1=42, m2=4, m3=1, m4=1} reserve={m1=19}
+summon/saparata	spec.leaderName	saparata
+summon/saparata	spec.modes	leader=HORN member=AIRDROP leaderSheet=HORN:0->0 memberSheet=HORN:200->200
 summon/saparata	spec.recipes	[hornRaid, hornReinforce] ability=
 summon/saparata/s0	after	ATTACK
 summon/saparata/s0	entrance	mode=AIRDROP resolved=AIRDROP sheet=HORN:200->200
@@ -402,23 +886,25 @@ summon/saparata/s0	entrance.invisibilityTicks	200
 summon/saparata/s0	entrance.mode	"airdrop"
 summon/saparata/s0	entrance.path	"horn"
 summon/saparata/s0	leader	lead bot=preset:person:Saparata.cinder_leader
-summon/saparata/s0	override/lead	mode=INSTANT resolved=INSTANT sheet=INSTANT:0->0
+summon/saparata/s0	override/lead	mode=HORN resolved=HORN sheet=HORN:0->0
 summon/saparata/s0	override/lead.front	6
 summon/saparata/s0	override/lead.invisibilityTicks	0
-summon/saparata/s0	override/lead.mode	"instant"
-summon/saparata/s0	override/lead.path	"instant"
-summon/saparata/s0	preset	written=saparata resolved=cinder/saparata label=Saparata
-summon/saparata/s0	row/lead	bot=preset:person:Saparata.cinder_leader count=1 field=1 lead=true aux=null family=person:Saparata pool=-1 label=Saparata wraith=false tokenBound=false totemRecall=false arrival=INSTANT/INSTANT:0->0
-summon/saparata/s0	row/m1	bot=preset:troop:cinder_soldier.saparata count=32 field=16 lead=false aux=null family=troop:cinder_soldier pool=0 label=Cindercrest 士兵 wraith=false tokenBound=false totemRecall=false arrival=AIRDROP/HORN:200->200
+summon/saparata/s0	override/lead.mode	"horn"
+summon/saparata/s0	override/lead.path	"horn"
+summon/saparata/s0	preset	written=saparata resolved=cinder/saparata label=saparata
+summon/saparata/s0	row/lead	bot=preset:person:Saparata.cinder_leader count=1 field=1 lead=true aux=null family=person:Saparata pool=-1 label=saparata wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/saparata/s0	row/m1	bot=preset:troop:cinder_soldier.saparata count=61 field=42 lead=false aux=null family=troop:cinder_soldier pool=0 label=Cindercrest 士兵 wraith=false tokenBound=false totemRecall=false arrival=AIRDROP/HORN:200->200
 summon/saparata/s0	row/m2	bot=preset:troop:cinder_captain.saparata count=4 field=4 lead=false aux=null family=troop:cinder_captain pool=1 label=Cindercrest 队长 wraith=false tokenBound=false totemRecall=false arrival=AIRDROP/HORN:200->200
 summon/saparata/s0	row/m3	bot=preset:person:ShoeBilly_.cinder count=1 field=1 lead=false aux=ShoeBilly_ family=person:ShoeBilly_ pool=-1 label=ShoeBilly_ wraith=false tokenBound=false totemRecall=false arrival=AIRDROP/HORN:200->200
+summon/saparata/s0	row/m4	bot=preset:person:Lomedy.cinder count=1 field=1 lead=false aux=Lomedy family=person:Lomedy pool=-1 label=Lomedy wraith=false tokenBound=false totemRecall=false arrival=AIRDROP/HORN:200->200
 summon/saparata/s0	skill/hornRaid	{}
 summon/saparata/s0	skill/hornReinforce	{}
 summon/saparata/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
-summon/saparata/s0	split/m1	base=m1 count=16 field=16 reserveOnly=false
-summon/saparata/s0	split/m1+	base=m1 count=16 field=0 reserveOnly=true
+summon/saparata/s0	split/m1	base=m1 count=42 field=42 reserveOnly=false
+summon/saparata/s0	split/m1+	base=m1 count=19 field=0 reserveOnly=true
 summon/saparata/s0	split/m2	base=m2 count=4 field=4 reserveOnly=false
 summon/saparata/s0	split/m3	base=m3 count=1 field=1 reserveOnly=false
+summon/saparata/s0	split/m4	base=m4 count=1 field=1 reserveOnly=false
 summon/spokeishere	aliases	[Spoke]
 summon/spokeishere	army	null host=null
 summon/spokeishere	factionSkills	[]
@@ -428,9 +914,9 @@ summon/spokeishere	name	SpokeIsHere
 summon/spokeishere	settings.abilityCooldown	1600
 summon/spokeishere	settings.memberGrants[0]	"witherCannon:preset:person:underscore.null"
 summon/spokeishere	settings.targetRadius	96
-summon/spokeishere	size	39 squads=1
+summon/spokeishere	size	51 squads=1
 summon/spokeishere	spec	front=5.0 deploy=surge gates=16 abilityCooldown=1600 wolfCount=24 targetRadius=96.0
-summon/spokeishere	spec.allocation	main={m1=14, m2=2, m3=1, m4=1, m5=1, m6=1, m7=1, m8=1} reserve={m1=7}
+summon/spokeishere	spec.allocation	main={m1=25, m2=2, m3=1, m4=1, m5=1, m6=1, m7=1, m8=1, m9=1} reserve={m1=13}
 summon/spokeishere	spec.leaderName	SpokeIsHere
 summon/spokeishere	spec.modes	leader=PORTAL member=PORTAL leaderSheet=GATE:0->0 memberSheet=GATE:0->0
 summon/spokeishere	spec.recipes	[mobOrbital, tntMinecart, witherCannon] ability=
@@ -449,7 +935,7 @@ summon/spokeishere/s0	override/lead.mode	"portal"
 summon/spokeishere/s0	override/lead.path	"gate"
 summon/spokeishere/s0	preset	written=spokeishere resolved=null/spokeishere label=SpokeIsHere
 summon/spokeishere/s0	row/lead	bot=preset:person:SpokeIsHere.null_leader count=1 field=1 lead=true aux=null family=person:SpokeIsHere pool=-1 label=SpokeIsHere wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
-summon/spokeishere/s0	row/m1	bot=preset:troop:null_soldier.spoke count=30 field=14 lead=false aux=null family=troop:null_soldier pool=0 label=NULL 士兵 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
+summon/spokeishere/s0	row/m1	bot=preset:troop:null_soldier.spoke count=41 field=25 lead=false aux=null family=troop:null_soldier pool=0 label=NULL 士兵 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
 summon/spokeishere/s0	row/m2	bot=preset:troop:null_general.spoke count=2 field=2 lead=false aux=null family=troop:null_general pool=1 label=NULL 将军 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
 summon/spokeishere/s0	row/m3	bot=preset:troop:null_commander.spoke count=1 field=1 lead=false aux=null family=troop:null_commander pool=2 label=NULL 指挥官 wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
 summon/spokeishere/s0	row/m4	bot=preset:troop:null_wraith.spoke count=1 field=1 lead=false aux=null family=troop:null_wraith pool=3 label=Wraith（鞘翅三叉戟锤） wraith=true tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
@@ -457,6 +943,7 @@ summon/spokeishere/s0	row/m5	bot=preset:troop:null_wraith_spear.spoke count=1 fi
 summon/spokeishere/s0	row/m6	bot=preset:troop:null_wraith_cart.spoke count=1 field=1 lead=false aux=null family=troop:null_wraith_cart pool=5 label=Wraith（TNT 矿车） wraith=true tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/spokeishere/s0	row/m7	bot=preset:person:slicee.null count=1 field=1 lead=false aux=slicee family=person:slicee pool=-1 label=_slicee wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/spokeishere/s0	row/m8	bot=preset:person:underscore.null count=1 field=1 lead=false aux=underscore family=person:underscore pool=-1 label=_________ wraith=false tokenBound=true totemRecall=true arrival=PORTAL/GATE:0->0
+summon/spokeishere/s0	row/m9	bot=preset:person:NITENLY.wraith count=1 field=1 lead=false aux=NITENLY family=person:NITENLY pool=-1 label=Nitenly wraith=false tokenBound=false totemRecall=false arrival=PORTAL/GATE:0->0
 summon/spokeishere/s0	skill/mobOrbital	{}
 summon/spokeishere/s0	skill/tntMinecart.ability	"tntMinecart"
 summon/spokeishere/s0	skill/tntMinecart.cooldown	1600
@@ -465,7 +952,7 @@ summon/spokeishere/s0	skill/witherCannon.cooldown	3600
 summon/spokeishere/s0	skill/witherCannon.tactical	true
 summon/spokeishere/s0	skill/witherCannon.unreachable	0
 summon/spokeishere/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
-summon/spokeishere/s0	split/m1	base=m1 count=14 field=14 reserveOnly=false
+summon/spokeishere/s0	split/m1	base=m1 count=25 field=25 reserveOnly=false
 summon/spokeishere/s0	split/m1+	base=m1 count=16 field=0 reserveOnly=true
 summon/spokeishere/s0	split/m2	base=m2 count=2 field=2 reserveOnly=false
 summon/spokeishere/s0	split/m3	base=m3 count=1 field=1 reserveOnly=false
@@ -474,3 +961,90 @@ summon/spokeishere/s0	split/m5	base=m5 count=1 field=1 reserveOnly=false
 summon/spokeishere/s0	split/m6	base=m6 count=1 field=1 reserveOnly=false
 summon/spokeishere/s0	split/m7	base=m7 count=1 field=1 reserveOnly=false
 summon/spokeishere/s0	split/m8	base=m8 count=1 field=1 reserveOnly=false
+summon/spokeishere/s0	split/m9	base=m9 count=1 field=1 reserveOnly=false
+summon/theoathbinder	aliases	[OathBinder, SoulKeepers]
+summon/theoathbinder	army	soul host=soul
+summon/theoathbinder	factionSkills	[]
+summon/theoathbinder	icon	null
+summon/theoathbinder	leaderKit	null
+summon/theoathbinder	name	TheOathBinder
+summon/theoathbinder	settings.targetRadius	96
+summon/theoathbinder	size	78 squads=1
+summon/theoathbinder	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/theoathbinder	spec.allocation	main={m1=56, m2=1} reserve={m1=20}
+summon/theoathbinder	spec.leaderName	TheOathBinder
+summon/theoathbinder	spec.modes	leader=HORN member=HORN leaderSheet=HORN:0->0 memberSheet=HORN:0->0
+summon/theoathbinder	spec.recipes	[hornRaid, hornReinforce] ability=
+summon/theoathbinder/s0	after	ATTACK
+summon/theoathbinder/s0	entrance	mode=WITH_LEADER resolved=HORN sheet=HORN:0->0
+summon/theoathbinder/s0	entrance.invisibilityTicks	0
+summon/theoathbinder/s0	entrance.mode	"withLeader"
+summon/theoathbinder/s0	entrance.path	"horn"
+summon/theoathbinder/s0	leader	lead bot=preset:person:TheOathBinder.leader
+summon/theoathbinder/s0	override/lead	mode=HORN resolved=HORN sheet=HORN:0->0
+summon/theoathbinder/s0	override/lead.front	6
+summon/theoathbinder/s0	override/lead.invisibilityTicks	0
+summon/theoathbinder/s0	override/lead.mode	"horn"
+summon/theoathbinder/s0	override/lead.path	"horn"
+summon/theoathbinder/s0	preset	written=theoathbinder resolved=soul/theoathbinder label=TheOathBinder
+summon/theoathbinder/s0	row/lead	bot=preset:person:TheOathBinder.leader count=1 field=1 lead=true aux=null family=person:TheOathBinder pool=-1 label=TheOathBinder wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/theoathbinder/s0	row/lead/addItems.29.components.!minecraft:lore	{}
+summon/theoathbinder/s0	row/lead/addItems.29.components.minecraft:custom_data.army	"soul"
+summon/theoathbinder/s0	row/lead/addItems.29.components.minecraft:custom_data.playerecho_horn	"ponder"
+summon/theoathbinder/s0	row/lead/addItems.29.count	1
+summon/theoathbinder/s0	row/lead/addItems.29.id	"minecraft:goat_horn"
+summon/theoathbinder/s0	row/m1	bot=preset:troop:soul_keeper.warden count=76 field=56 lead=false aux=null family=troop:soul_keeper pool=0 label=灵魂守护者 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/theoathbinder/s0	row/m2	bot=preset:person:CondemnedOyster.base count=1 field=1 lead=false aux=null family=person:CondemnedOyster pool=-1 label=CondemnedOyster wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/theoathbinder/s0	skill/hornRaid	{}
+summon/theoathbinder/s0	skill/hornReinforce	{}
+summon/theoathbinder/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
+summon/theoathbinder/s0	split/m1	base=m1 count=56 field=56 reserveOnly=false
+summon/theoathbinder/s0	split/m1+	base=m1 count=20 field=0 reserveOnly=true
+summon/theoathbinder/s0	split/m2	base=m2 count=1 field=1 reserveOnly=false
+summon/yungyx	aliases	[Yungy, Caves]
+summon/yungyx	army	cave host=cave
+summon/yungyx	factionSkills	[]
+summon/yungyx	icon	null
+summon/yungyx	leaderKit	null
+summon/yungyx	name	yungyx
+summon/yungyx	settings.targetRadius	96
+summon/yungyx	size	83 squads=1
+summon/yungyx	spec	front=6.0 deploy=surge gates=6 abilityCooldown=700 wolfCount=24 targetRadius=96.0
+summon/yungyx	spec.allocation	main={m1=30, m2=21, m3=8, m4=1, m5=1} reserve={m1=10, m2=8, m3=3}
+summon/yungyx	spec.leaderName	yungyx
+summon/yungyx	spec.modes	leader=HORN member=HORN leaderSheet=HORN:0->0 memberSheet=HORN:0->0
+summon/yungyx	spec.recipes	[hornRaid, hornReinforce] ability=
+summon/yungyx/s0	after	ATTACK
+summon/yungyx/s0	entrance	mode=WITH_LEADER resolved=HORN sheet=HORN:0->0
+summon/yungyx/s0	entrance.invisibilityTicks	0
+summon/yungyx/s0	entrance.mode	"withLeader"
+summon/yungyx/s0	entrance.path	"horn"
+summon/yungyx/s0	leader	lead bot=preset:person:yungyx.player
+summon/yungyx/s0	override/lead	mode=HORN resolved=HORN sheet=HORN:0->0
+summon/yungyx/s0	override/lead.front	6
+summon/yungyx/s0	override/lead.invisibilityTicks	0
+summon/yungyx/s0	override/lead.mode	"horn"
+summon/yungyx/s0	override/lead.path	"horn"
+summon/yungyx/s0	preset	written=yungyx resolved=cave/yungyx label=yungyx
+summon/yungyx/s0	row/lead	bot=preset:person:yungyx.player count=1 field=1 lead=true aux=null family=person:yungyx pool=-1 label=yungyx wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/yungyx/s0	row/lead/addItems.29.components.!minecraft:lore	{}
+summon/yungyx/s0	row/lead/addItems.29.components.minecraft:custom_data.army	"cave"
+summon/yungyx/s0	row/lead/addItems.29.components.minecraft:custom_data.playerecho_horn	"ponder"
+summon/yungyx/s0	row/lead/addItems.29.count	1
+summon/yungyx/s0	row/lead/addItems.29.id	"minecraft:goat_horn"
+summon/yungyx/s0	row/m1	bot=preset:troop:cave_soldier.iron count=40 field=30 lead=false aux=null family=troop:cave_soldier pool=0 label=洞穴王国 铁甲士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/yungyx/s0	row/m2	bot=preset:troop:cave_soldier.diamond count=29 field=21 lead=false aux=null family=troop:cave_soldier pool=0 label=洞穴王国 铁甲士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/yungyx/s0	row/m3	bot=preset:troop:cave_soldier.netherite count=11 field=8 lead=false aux=null family=troop:cave_soldier pool=0 label=洞穴王国 铁甲士兵 wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/yungyx/s0	row/m4	bot=preset:person:sylbol.base count=1 field=1 lead=false aux=null family=person:sylbol pool=-1 label=Sybol wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/yungyx/s0	row/m5	bot=preset:person:Chimericu.base count=1 field=1 lead=false aux=null family=person:Chimericu pool=-1 label=Chimericu wraith=false tokenBound=false totemRecall=false arrival=HORN/HORN:0->0
+summon/yungyx/s0	skill/hornRaid	{}
+summon/yungyx/s0	skill/hornReinforce	{}
+summon/yungyx/s0	split/lead	base=lead count=1 field=1 reserveOnly=false
+summon/yungyx/s0	split/m1	base=m1 count=30 field=30 reserveOnly=false
+summon/yungyx/s0	split/m1+	base=m1 count=10 field=0 reserveOnly=true
+summon/yungyx/s0	split/m2	base=m2 count=21 field=21 reserveOnly=false
+summon/yungyx/s0	split/m2+	base=m2 count=8 field=0 reserveOnly=true
+summon/yungyx/s0	split/m3	base=m3 count=8 field=8 reserveOnly=false
+summon/yungyx/s0	split/m3+	base=m3 count=3 field=0 reserveOnly=true
+summon/yungyx/s0	split/m4	base=m4 count=1 field=1 reserveOnly=false
+summon/yungyx/s0	split/m5	base=m5 count=1 field=1 reserveOnly=false

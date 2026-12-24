@@ -89,7 +89,7 @@ final class FactionReplacePage extends PanelEditor<Edit> {
                     .about(PanelLore.tr("position.affects", affected(t)));
             if (to != null) cell.mark(PanelLore.tr("edit.changed"));
             if (removed(t)) cell.mark(PanelLore.tr("position.removed"));
-            if (!draft.readOnly()) cell.left(PanelLore.tr("hint.select", PanelLore.tr("home.bot.name"))).right(PanelLore.tr("position.removed"))
+            if (!draft.readOnly()) cell.left(PanelLore.tr("hint.select", PanelLore.tr("home.bot.name"))).right(PanelLore.tr("position.remove_troop"))
                     .shiftLeft(PanelLore.tr("hint.clear", PanelLore.tr("faction.replace")));
             inv.setItem(PanelClick.cell(i), cell.build());
         }

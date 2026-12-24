@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.dev;
 
 import io.github.noncontextual.playerecho.army.BotSelection;
+import io.github.noncontextual.playerecho.army.LeaderNotify;
+import io.github.noncontextual.playerecho.army.Proficiencies;
 import io.github.noncontextual.playerecho.army.Players;
 import io.github.noncontextual.playerecho.army.SoloBots;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
@@ -41,7 +43,7 @@ import java.util.UUID;
 
 /**
  * 陪练（docs/TODO.md「PvP 评测台」第①层的真人版，作者 11-05）：/playerecho dev spar player &lt;Bot&gt; [kit …] [tier …] 在执行者面前 6 格生成一名
- * 拿 MCTiers 标准 kit、熟练度钉在这一等级的 bot，上线保护过后锁定执行者开打；全程按评测台口径记录（BenchRecorder），
+ * 使用所选装备和熟练度的 Bot，上线保护过后锁定执行者开打；全程按评测台口径记录（BenchRecorder），
  * 一方死亡 / 超时 / 执行者离开时在聊天栏给简报、写 &lt;bench 目录&gt;/spar_*.json、遣散 bot。管理员专用（挂在 dev 下）。
  * bot 不进执行者的队伍、没有首领、只锁定执行者（不是全体兵的敌人）；执行者附近若有自己的 NULL 兵，它们会照常护主。
  * 本类的静态字段不碰注册表（CommandTreeTest 在单元测试里建命令树）。
@@ -50,8 +52,8 @@ public final class PvpSpar {
     private PvpSpar() {}
 
     public static final String TEAM = "pe_spar";
-    /** 一局最长 5 分钟；执行者离 bot 超过 LEASH 格、换维度、下线即中止 */
-    public static final int MAX_TICKS = 6000, LEASH = 96, JOIN_AGE = 70, JOIN_TIMEOUT = 600;
+    // SPAR16
+    public static final int MAX_TICKS = 6000, JOIN_AGE = 70, JOIN_TIMEOUT = 600;
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static boolean hooked;
@@ -63,6 +65,7 @@ public final class PvpSpar {
         /** tier = 内部档（文件名、bench 记录照旧）；level = 给人看的熟练度等级（1 最强） */
         public final int tier, spawnedAt;
         public final String level;
+        final int selectedLevel;
         public boolean configured;
         /** 本局记录的文件名（开打时定；磁带 .csv 与结束时的 .json 同名）；taped = 本局自动开了磁带 */
         public String label;
@@ -71,14 +74,15 @@ public final class PvpSpar {
         BenchCalibration cal;
         final Match match;
 
-        public Session(Match match, String name, SoldierEquipment.Loadout equipment, int tier, String level, int spawnedAt) {
+        public Session(Match match, String name, SoldierEquipment.Loadout equipment, int tier, double level, int spawnedAt) {
             this.match = match;
             this.owner = match.owner;
             this.name = name;
             this.equipment = equipment;
             this.kitId = equipment.id();
             this.tier = tier;
-            this.level = level;
+            this.level = Proficiencies.label(level);
+            this.selectedLevel = match.options.pin() == 0 ? (int) Math.round(level) : Math.max(0, match.options.pin());
             this.spawnedAt = spawnedAt;
         }
     }
@@ -91,9 +95,11 @@ public final class PvpSpar {
         final Vec3 at, botAt;
         final float yaw;
         final int wins;
+        final SoloBots.Options options;
         int mine, theirs, round = 1, nextAt;
 
-        Match(ServerPlayer p, Players.Player bot, int wins) {
+        Match(ServerPlayer p, Players.Player bot, SoloBots.Options options, int wins) {
+            this.options = options;
             this.owner = p.getUUID();
             this.bot = bot;
             this.world = p.level().dimension();
@@ -105,7 +111,7 @@ public final class PvpSpar {
         }
 
         String score() {
-            return "你 " + mine + " : " + theirs + " 它";
+            return mine + " : " + theirs;
         }
     }
 
@@ -113,11 +119,11 @@ public final class PvpSpar {
     private static final int BREAK = 60;
     /** 等下一回合的（等复活、等间隔） */
     private static final Map<UUID, Match> NEXT = new HashMap<>();
-    private static final String WINS = "wins";
-    private static final java.util.regex.Pattern WINS_AT = java.util.regex.Pattern.compile("(?i)(?:^|\\s)wins\\s+(\\S+)");
+    /** 死亡界面会遮住快捷栏，复活后补发结果。 */
+    private static final Map<UUID, String> AFTER_RESPAWN = new HashMap<>();
 
     /** 陪练收的选项（player 必填，不收 at / tag / team） */
-    public static final List<String> SELECTION = List.of(BotSelection.PLAYER, BotSelection.KIT, BotSelection.TIER, BotSelection.STYLE, BotSelection.PROFICIENCY, BotSelection.SKIN, WINS);
+    public static final List<String> SELECTION = List.of(BotSelection.PLAYER, BotSelection.KIT, BotSelection.TIER, BotSelection.STYLE, BotSelection.PROFICIENCY, BotSelection.SKIN, BotSelection.WINS);
 
     public static LiteralArgumentBuilder<CommandSourceStack> node() {
         return CommandBuilders.literal("spar")
@@ -140,22 +146,11 @@ public final class PvpSpar {
 
     /** 陪练选项的全部文字检查（欢迎语的同步测试也走这里）：BotSelection.parse + player 必填、不收 at / tag / team */
     public static BotSelection.Parsed check(CommandSourceStack src, String selection) {
-        if (wins(selection) == 0) return new BotSelection.Parsed(null, "写法：wins 1–" + SoloBots.MAX_WINS + "（先赢几回合结束）");
-        String text = WINS_AT.matcher(selection).replaceFirst("").trim();
-        var parsed = BotSelection.parse(src, text);
+        var parsed = BotSelection.parse(src, selection, SELECTION);
         if (parsed.error() != null) return parsed;
-        var options = parsed.options();
-        if (options.player() == null || options.tag() != null || options.team() != null || BotSelection.words(text).contains("at"))
+        if (parsed.options().player() == null)
             return new BotSelection.Parsed(null, "写法为 player <Bot> [kit <套装>] [skin <皮肤>] [style <打法>] [proficiency <熟练度>] [" + BotSelection.TIER_HINT + "] [wins 1–" + SoloBots.MAX_WINS + "]");
         return parsed;
-    }
-
-    /** 先赢几回合；没写 = 1，写错 = 0 */
-    public static int wins(String selection) {
-        var m = WINS_AT.matcher(selection);
-        if (!m.find()) return 1;
-        int n = m.group(1).matches("\\d{1,2}") ? Integer.parseInt(m.group(1)) : 0;
-        return n <= SoloBots.MAX_WINS ? n : 0;
     }
 
     private static int start(CommandContext<CommandSourceStack> ctx) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
@@ -170,8 +165,9 @@ public final class PvpSpar {
         Session old = SESSIONS.remove(player.getUUID());
         if (old != null) end(server, old, "left");
         NEXT.remove(player.getUUID());
+        AFTER_RESPAWN.remove(player.getUUID());
         var selected = BotSelection.select(player.getUUID(), options, null, Players.DEFAULT_BOT);
-        return say(ctx, spawn(player, new Match(player, selected, wins(StringArgumentType.getString(ctx, "selection")))));
+        return say(ctx, spawn(player, new Match(player, selected, options, parsed.wins())));
     }
 
     /** 生成这一回合的 Bot，返回给人看的一行 */
@@ -182,42 +178,51 @@ public final class PvpSpar {
         String name = birth.name();
         double base = ((Number) birth.born().spec().habits().get("tier.base")).doubleValue();
         int tier = (int) base;
-        double lv = io.github.noncontextual.playerecho.army.Proficiencies.levelOf(base);
-        String level = io.github.noncontextual.playerecho.army.Proficiencies.label(lv);
+        double lv = Proficiencies.levelOf(base);
         PvpBench.team(server, TEAM, ChatFormatting.DARK_RED);
         if (!BotSpawning.enlist(player.level(), match.botAt, Mth.wrapDegrees(match.yaw + 180), birth, new BotSpawning.Enlist(LeaderArmy.nul(), -1, player.getUUID(), true, null)))
             return "[陪练] 生成失败";
-        SESSIONS.put(player.getUUID(), new Session(match, name, birth.loadout(), tier, level, server.getTickCount()));
-        if (match.round > 1) return "[陪练] 第 " + match.round + " 回合，" + match.score() + "，上线保护过后开打";
-        return "[陪练] 对手 " + name + "，" + level + "，上线保护过后开打" + (match.wins > 1 ? "，先赢 " + match.wins + " 回合结束" : "")
-                + "；/playerecho dev spar stop 中止";
+        Session session = new Session(match, name, birth.loadout(), tier, lv, server.getTickCount());
+        SESSIONS.put(player.getUUID(), session);
+        if (match.round > 1) return "[陪练] 第 " + match.round + " 回合准备中";
+        return "[陪练] 对手 " + name + "（" + session.level + "），先赢 " + match.wins + " 回合。中止请用 /playerecho dev spar stop";
     }
 
     private static String stop(ServerPlayer player) {
+        AFTER_RESPAWN.remove(player.getUUID());
         boolean between = NEXT.remove(player.getUUID()) != null;
         Session s = SESSIONS.remove(player.getUUID());
-        if (s == null) return between ? "[陪练] 已中止" : "[陪练] 没有进行中的陪练";
-        end(player.level().getServer(), s, "left");
+        if (s == null && !between) return "[陪练] 没有进行中的陪练";
+        if (s != null) end(player.level().getServer(), s, "left");
+        else LeaderNotify.actionBar(player, "[陪练] 已中止");
         return "[陪练] 已中止";
     }
 
     private static void tick(MinecraftServer server) {
+        if (!AFTER_RESPAWN.isEmpty()) AFTER_RESPAWN.entrySet().removeIf(e -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
+            if (player == null) return true;
+            if (!player.isAlive()) return false;
+            LeaderNotify.actionBar(player, e.getValue());
+            return true;
+        });
         for (Match m : new ArrayList<>(NEXT.values())) nextRound(server, m);
         if (SESSIONS.isEmpty()) return;
         for (Session s : new ArrayList<>(SESSIONS.values())) {
             ServerPlayer owner = server.getPlayerList().getPlayer(s.owner);
             ServerPlayer bot = PvpBench.online(server, s.name);
+            boolean separated = owner != null && bot != null && !WorldScope.same(owner, bot);
             if (s.rec == null) {
-                if (owner == null || !owner.isAlive() || !Relations.targetablePlayer(owner)
-                        || bot != null && (!WorldScope.same(owner, bot) || owner.distanceToSqr(bot) > LEASH * LEASH)) {
+                if (owner == null || !owner.isAlive() || !Relations.targetablePlayer(owner) || separated) {
                     SESSIONS.remove(s.owner);
+                    if (owner != null) LeaderNotify.actionBar(owner, separated ? "[陪练] 双方不在同一维度，陪练已中止" : "[陪练] 已中止");
                     PvpBench.dismiss(server, s.name);
                     continue;
                 }
                 if (bot == null) {
                     if (server.getTickCount() - s.spawnedAt > JOIN_TIMEOUT) {
                         SESSIONS.remove(s.owner);
-                        owner.displayClientMessage(Component.literal("[陪练] Bot 没有上线，已放弃").withStyle(ChatFormatting.GRAY), false);
+                        LeaderNotify.actionBar(owner, "[陪练] Bot 未能上线，陪练已中止");
                     }
                     continue;
                 }
@@ -246,12 +251,17 @@ public final class PvpSpar {
                 } catch (java.io.IOException e) {
                     ModLog.LOG.warn("spar tape not started", e);
                 }
-                owner.displayClientMessage(Component.literal("[陪练] 已换 kit，双方状态重置，开打").withStyle(ChatFormatting.RED), false);
+                Match m = s.match;
+                if (m.round == 1) {
+                    if (!new BotSelection.Spar(m.options.player(), m.options.kit(), s.selectedLevel, m.wins).save(m.owner))
+                        tell(owner, "[陪练] 未能保存本次设置", ChatFormatting.GRAY);
+                }
+                LeaderNotify.actionBar(owner, "[陪练] 第 " + m.round + " 回合开始！");
                 continue;
             }
             String end = s.rec.end(MAX_TICKS, 0);
-            if (end == null && (owner == null || bot != null && (!WorldScope.same(owner, bot) || owner.distanceToSqr(bot) > LEASH * LEASH)))
-                end = "left";
+            if (end == null && owner == null) end = "left";
+            if (end == null && separated) end = "dimension";
             if (end == null) continue;
             SESSIONS.remove(s.owner);
             end(server, s, end);
@@ -263,13 +273,19 @@ public final class PvpSpar {
         if (owner != null && (!owner.isAlive() || server.getTickCount() < m.nextAt)) return;
         NEXT.remove(m.owner);
         var world = server.getLevel(m.world);
-        if (owner == null || world == null) return;
+        if (owner == null) return;
+        if (world == null) {
+            LeaderNotify.actionBar(owner, "[陪练] 已中止");
+            return;
+        }
         if (!Relations.targetablePlayer(owner)) {
-            tell(owner, "[陪练] 你不在生存或冒险模式，已中止", ChatFormatting.GRAY);
+            LeaderNotify.actionBar(owner, "[陪练] 请切换到生存或冒险模式，陪练已中止");
             return;
         }
         owner.teleportTo(world, m.at.x, m.at.y, m.at.z, java.util.Set.of(), m.yaw, 0, true);
-        tell(owner, spawn(owner, m), ChatFormatting.WHITE);
+        String status = spawn(owner, m);
+        if (SESSIONS.containsKey(m.owner)) tell(owner, status, ChatFormatting.WHITE);
+        else LeaderNotify.actionBar(owner, status);
     }
 
     private static void tell(ServerPlayer p, String line, ChatFormatting color) {
@@ -278,16 +294,18 @@ public final class PvpSpar {
 
     /** 记比分；没人赢够就排下一回合 */
     private static void score(MinecraftServer server, Match m, BenchStats.Round r) {
-        if ("left".equals(r.end)) return;
+        if (!"death".equals(r.end) && !"timeout".equals(r.end)) return;
         if (r.winner != null) {
             if (r.winner.equals(r.a.role)) m.mine++;
             else m.theirs++;
         }
-        if (m.wins == 1) return;
-        boolean over = m.mine >= m.wins || m.theirs >= m.wins;
+        boolean over = m.wins == 1 || m.mine >= m.wins || m.theirs >= m.wins;
         ServerPlayer owner = server.getPlayerList().getPlayer(m.owner);
-        if (owner != null) tell(owner, "[陪练] " + (over ? (m.mine > m.theirs ? "你赢了整场，" : "它赢了整场，") + m.score()
-                : m.score() + "，先赢 " + m.wins + " 回合结束"), ChatFormatting.AQUA);
+        String result = over && m.wins > 1 ? (m.mine > m.theirs ? "你赢得了整场比赛" : "Bot 赢得了整场比赛") : BenchStats.sparResult(r);
+        String message = "[陪练] " + result + "（你 " + m.score() + " Bot）";
+        if (owner != null && !owner.isAlive()) AFTER_RESPAWN.put(m.owner, message);
+        else LeaderNotify.actionBar(owner, message);
+        if (owner != null && m.wins > 1) tell(owner, message, ChatFormatting.AQUA);
         if (over) return;
         m.round++;
         m.nextAt = server.getTickCount() + BREAK;
@@ -322,6 +340,8 @@ public final class PvpSpar {
     /** 收尾：记录、简报、写文件、遣散 bot */
     private static void end(MinecraftServer server, Session s, String why) {
         ServerPlayer owner = server.getPlayerList().getPlayer(s.owner);
+        if (owner != null && "left".equals(why)) LeaderNotify.actionBar(owner, "[陪练] 已中止");
+        if (owner != null && "dimension".equals(why)) LeaderNotify.actionBar(owner, "[陪练] 双方不在同一维度，陪练已中止");
         if (s.taped) TapeRecorder.stopAuto();
         if (s.rec != null) {
             BenchStats.Round r = s.rec.finish(why);
@@ -343,7 +363,8 @@ public final class PvpSpar {
             Path f = BenchStats.write(s.label != null ? s.label : "spar_" + McTiers.shortName(s.kitId) + "_t" + s.tier + "_" + BenchStats.stamp(), meta, List.of(r), extra);
             if (owner != null) {
                 for (String line : BenchStats.sparSummary(r, s.kitId, s.level)) owner.displayClientMessage(Component.literal(line).withStyle(ChatFormatting.GOLD), false);
-                if (f != null) owner.displayClientMessage(Component.literal("[陪练] 记录：" + f.getFileName() + (s.taped ? "（同名 .csv 是逐 tick 磁带）" : "")).withStyle(ChatFormatting.GRAY), false);
+                if (f != null) tell(owner, s.taped ? "[陪练] 记录：" + f.getFileName() + "（同名 .csv 是逐 tick 磁带）"
+                        : "[陪练] 记录：" + f.getFileName(), ChatFormatting.GRAY);
             }
             score(server, s.match, r);
         }
@@ -354,5 +375,6 @@ public final class PvpSpar {
     public static void clear() {
         SESSIONS.clear();
         NEXT.clear();
+        AFTER_RESPAWN.clear();
     }
 }

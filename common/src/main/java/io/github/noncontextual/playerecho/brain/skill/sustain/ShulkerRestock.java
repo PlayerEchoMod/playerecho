@@ -9,7 +9,7 @@ import io.github.noncontextual.playerecho.brain.skill.*;
 import java.util.function.BooleanSupplier;
 
 /**
- * One real stack per trip. World placement, inventory transfer, break and pickup are observed, never fabricated.
+ * World placement, inventory transfer, break and pickup are observed, never fabricated.
  * 服务补给（v3_contracts §6 M5-S）：「要不要补给」只由需要层（supplyDue）与主技能选择决定，这里不按情境自判；{@link #feasible} 只看手段
  * （身上有装着缺的东西的盒、有落点、此刻安全）。新一趟只在被选为主技能时开始；自己的盒子界面开着时续做到关上（{@link #continues}）
  */
@@ -314,6 +314,8 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         if (at<=nextScan) return nextScan;
         return nextScan+(at-nextScan+SCAN-1)/SCAN*SCAN;
     }
+    /** 两次右键至少隔几 tick（点了没反应时重点） */
+    static final int CLICK_GAP=4;
     /** ShulkerProbe 的扫描间隔 */
     public static final int SCAN=20;
     /** 续做（v3.1 §2.6 ②背包事务）：自己的盒子 / 取镐的背包界面开着时跑到关上；其余不续做，被挂起保留阶段，补给需要回来接着做 */
@@ -327,7 +329,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         if (c.fails!=null) fails=c.fails;
         if (threatened(s)) { quietUntil=s.tick+QUIET; lastThreat=s.tick; }
         if (phase==IDLE) return;
-        if (phase==PICKUP && v.recovered) { finish(s.tick); return; }
+        if (phase==PICKUP && v.recovered) { finishTrip(s.tick); return; }
         // 交战期间不数截止与暂离耐心（作者 11-15「脱战了再挖回」）：放下的盒子 / 末影箱留在原地，脱战后补给需要回来接着开、敲回；改前 600 tick 一到就放弃，盒子丢在地上
         if (!v.available || combat(s)) { if (unavailableAt<0) unavailableAt=s.tick; return; }
         if (unavailableAt>=0) {started+=s.tick-unavailableAt;unavailableAt=-1;}
@@ -354,7 +356,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
 
     private Status step(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s=c.snap; var v=s.restock; active=false; returning=null;
-        if(phase==PICKUP && v.recovered) {finish(s.tick);return Status.SUCCESS;}
+        if(phase==PICKUP && v.recovered) {finishTrip(s.tick);return Status.SUCCESS;}
         var choice=choice(s);
         boolean threat=threatened(s);
         if(threat) { quietUntil=s.tick+QUIET; lastThreat=s.tick; }
@@ -424,7 +426,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         }
         if (phase==PLACE && v.ownedBox) phase=OPEN;
         if (phase==BREAK && !v.ownedBox) { phase=PICKUP; txn=null; }
-        if (phase==PICKUP && v.recovered) { finish(s.tick); return Status.SUCCESS; }
+        if (phase==PICKUP && v.recovered) { finishTrip(s.tick); return Status.SUCCESS; }
         if (phase==FETCH) {
             // 取盒走取物原子（hotbar_v2 §2：唯一的开背包换物入口）；落格是补给计划给的放盒格
             if (txn==null) {
@@ -433,7 +435,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
             }
             out.submit(Intent.of(r).put(Channel.HOTBAR,txn));
         } else if (phase==OPEN && txn!=null) {
-            // 低档 stepGap > 0：盒子开着、事务跨 tick，照旧重交占住通道
+            // 盒子开着、事务跨 tick，照旧重交占住通道
             out.submit(Intent.of(r).put(Channel.HOTBAR,txn).put(Channel.MOUSE_L,Button.RELEASE).put(Channel.MOUSE_R,Button.RELEASE));
         } else if (phase==PLACE && v.siteBlocked) {
             // 自己站在放盒格里放不下去：这一格记失败、这一趟收工，SCAN tick 后按此刻的位置重新选格（选址排除压着自己的格）
@@ -450,7 +452,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
             Vec3 aim=phase==PLACE ? v.supportAim : v.boxAim;
             if (aim==null) { finish(s.tick); return Status.RUNNING; }
             Intent action=Intent.of(r).put(Channel.LOOK,Aim.steady(aim)).put(Channel.HOTBAR,new HotbarSlot(dest));
-            action.put(Channel.MOUSE_L,Button.RELEASE).put(Channel.MOUSE_R,(phase==PLACE ? v.canPlace && v.boxReady && v.prepared : v.canTouch) && s.tick-sent>=4 ? Button.CLICK : Button.RELEASE);
+            action.put(Channel.MOUSE_L,Button.RELEASE).put(Channel.MOUSE_R,(phase==PLACE ? v.canPlace && v.boxReady && v.prepared : v.canTouch) && s.tick-sent>=CLICK_GAP ? Button.CLICK : Button.RELEASE);
             if (action.get(Channel.MOUSE_R)==Button.CLICK) {
                 sent=s.tick;
                 // 开盒 → 取第一格本资源 → 关，同一 tick（容器事务跟着这一下右键；盒里没有就只开关）
@@ -516,7 +518,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
             if (to==null) to=item!=null ? item.pos : new Vec3(site.x()+.5,s.self.pos.y(),site.z()+.5);
             double dx=to.x()-s.self.pos.x(), dz=to.z()-s.self.pos.z();
             // 远：寻路服务走过去（同回程、PickupNeeded）
-            if (Math.hypot(dx,dz)>values.direct()) { returning=to; if(nav!=null) nav.walk(r,to); return Status.RUNNING; }
+            if (!values.straight(s.self.pos,to)) { returning=to; if(nav!=null) nav.walk(r,to); return Status.RUNNING; }
             out.submit(Intent.of(r).put(Channel.LOOK,Aim.steady(new Vec3(to.x(),s.self.eye.y(),to.z())))
                     .put(Channel.MOVE_PLANAR,new Move(Math.hypot(dx,dz)>.3 ? 1 : 0,0)));
         }
@@ -552,7 +554,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
             if (room==HOLD) return Status.RUNNING;
             if (room==NO_ROOM) { finishMap(s.tick); return Status.RUNNING; }
             Intent action=Intent.of(r).put(Channel.LOOK,Aim.steady(v.boxAim)).put(Channel.MOUSE_L,Button.RELEASE)
-                    .put(Channel.MOUSE_R,v.canTouch && s.tick-sent>=4 ? Button.CLICK : Button.RELEASE);
+                    .put(Channel.MOUSE_R,v.canTouch && s.tick-sent>=CLICK_GAP ? Button.CLICK : Button.RELEASE);
             if (action.get(Channel.MOUSE_R)==Button.CLICK) {
                 sent=s.tick;
                 action.put(Channel.HOTBAR,txn=openTxn(s));
@@ -565,7 +567,9 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         return Status.RUNNING;
     }
     /** 现成箱子的一趟收工：没放下东西，20 tick 后可以再扫（不按自己放的那一趟 100 tick 冷却） */
-    private void finishMap(long now) { finish(now); next=now+20; }
+    private void finishMap(long now) { finish(now); next=now+SCAN; }
+    /** 盒子收回来了：还缺别的，下一次扫描就接着开 */
+    private void finishTrip(long now) { finish(now); next=now+SCAN; }
     /** {@link #makeRoomBeforeOpen} 的结果：接着开 / 在丢、这 tick 别的不做 / 腾不出格、这一趟不取了 */
     static final int GO=0, HOLD=1, NO_ROOM=2;
     /** 放弃记录的原因：取完把自己放的末影箱留在原地（SA1210 §3），宿主去掉方块标记，站点不记失败 */

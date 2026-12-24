@@ -118,9 +118,9 @@ public final class ArmyGates {
             default -> key;
         };
         var rank = StagedBots.troopBot(army.faction, id);
-        var person = SquadPersons.byId(id);
-        if (rank == null && (person == null || !person.faction().equals(army.preset().faction()))) return "未知设置项：" + key;
-        var base = rank == null ? Positions.named(id) : io.github.noncontextual.playerecho.unit.Position.bot(rank, 0);
+        var person = SquadPersons.byId(army.preset().faction(), id);
+        if (rank == null && person == null) return "未知设置项：" + key;
+        var base = rank == null ? Positions.named(person) : io.github.noncontextual.playerecho.unit.Position.bot(rank, 0);
         var row = io.github.noncontextual.playerecho.unit.Position.editRow(s.positions, base.count(0));
         int n;
         if (rank == null && !value.matches("[0-9]+")) {

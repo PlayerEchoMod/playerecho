@@ -144,7 +144,7 @@ public final class HornControl {
         // 召来由 NULL 军符合待遇与装备条件的成员执行（GlideCall 只认 NULL 军；数据 deploy.horn.call）：别的军队的号角没有分配好的批次时只提示
         else if ((army == LeaderArmy.nul() || FactionDefs.personalArmy(army.faction)) && FactionDefs.horn(army.faction).call())
             LeaderNotify.actionBar(player, GlideCall.start(player, army.faction));
-        else { LeaderNotify.actionBar(player, "先在出兵设置分配隐身投送的待命编队"); refresh(player); return false; }
+        else { LeaderNotify.actionBar(player, FactionDefs.horn(army.faction).ride() != null ? "先在出兵设置分配号角投送的待命编队" : "先在出兵设置分配隐身投送的待命编队"); refresh(player); return false; }
         refresh(player);
         return true;
     }

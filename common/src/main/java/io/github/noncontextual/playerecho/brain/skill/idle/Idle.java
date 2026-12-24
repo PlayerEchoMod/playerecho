@@ -129,6 +129,12 @@ public final class Idle implements Skill {
     private double dwellScale = 1, punchRate, fidgetScale = 1;
     private double[] reactW;
     // ---------------- 活动状态 ----------------
+    private io.github.noncontextual.playerecho.brain.skill.web.WaterPickup water;
+
+    public void water(io.github.noncontextual.playerecho.brain.skill.web.WaterPickup pickup) {
+        water = pickup;
+    }
+
     private Activity act = Activity.STAND;
     /** 当前活动到期的 tick；计数型活动剩的次数；子步骤到期的 tick */
     private long until = Long.MIN_VALUE, stepAt;
@@ -236,6 +242,11 @@ public final class Idle implements Skill {
         Snapshot.EnemyView target = c.snap.target();
         // 归队等待仍可环顾；触及内自卫时让出 COMMAND 视角，否则 MAIN 的真实瞄准永远被拒。
         if (c.snap.combatDefendOnly && target != null && target.visible && target.inReach) {
+            shield.cancelIdle();
+            return Status.RUNNING;
+        }
+        if (water != null && !greeting.active() && banter == Banter.NONE && (act == Activity.STAND || act == Activity.LOOK)
+                && water.tick(r, s, out)) {
             shield.cancelIdle();
             return Status.RUNNING;
         }

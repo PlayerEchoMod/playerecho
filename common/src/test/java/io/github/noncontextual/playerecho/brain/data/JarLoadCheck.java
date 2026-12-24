@@ -14,6 +14,7 @@ import java.util.Set;
 public final class JarLoadCheck {
     public static void main(String[] args) throws Exception {
         Path jar = Path.of(args[0]);
+        CatalogCheck.check(jar);
         URL gson = com.google.gson.Gson.class.getProtectionDomain().getCodeSource().getLocation();
         try (URLClassLoader cl = new URLClassLoader(new URL[]{jar.toUri().toURL(), gson}, ClassLoader.getPlatformClassLoader())) {
             Class<?> reg = cl.loadClass("io.github.noncontextual.playerecho.brain.data.ContentRegistry");

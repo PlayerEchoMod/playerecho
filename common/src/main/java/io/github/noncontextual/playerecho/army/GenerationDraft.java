@@ -22,7 +22,7 @@ public final class GenerationDraft {
         Submission deploy(ServerPlayer leader, LeaderArmy army, String id);
     }
 
-    private static DevTemplates devTemplates = (leader, army, id) -> new Submission(0, "编成未接入");
+    private static DevTemplates devTemplates = (leader, army, id) -> new Submission(0, "暂不能按编制生成");
 
     public static void wireDevTemplates(DevTemplates templates) {
         devTemplates = templates;

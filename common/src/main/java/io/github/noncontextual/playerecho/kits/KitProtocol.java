@@ -151,7 +151,7 @@ public final class KitProtocol {
 
     private static String ref(JsonElement e, String path, boolean publicScope) {
         String value = decodeRef(e, path, publicScope);
-        if (value.equals("preset:" + KitPacks.DEV_LEADER)) throw new Diagnostic("SCOPE", path, "不可引用玩家专用套装");
+        if (value.equals("preset:" + KitPacks.DEV_LEADER)) throw new Diagnostic("SCOPE", path, "不能引用玩家专用的 Kit");
         return value;
     }
 
@@ -228,7 +228,7 @@ public final class KitProtocol {
             if (required) throw new Diagnostic("FORMAT", path, "缺少必填字段");
             return Map.of();
         }
-        if (!(el instanceof JsonObject obj)) throw new Diagnostic("FORMAT", path, "槽位表须为对象");
+        if (!(el instanceof JsonObject obj)) throw new Diagnostic("FORMAT", path, "格子表须为对象");
         Map<Integer, JsonObject> out = new TreeMap<>();
         for (var e : obj.entrySet()) {
             int slot = parseSlot(e.getKey(), path, limit);
@@ -255,7 +255,7 @@ public final class KitProtocol {
         if (obj.has("components")) {
             if (!(obj.get("components") instanceof JsonObject comp)) throw new Diagnostic("COMPONENT", path + ".components", "components 须为对象");
             if (hasToken(comp))
-                throw new Diagnostic("TOKEN", path + ".components", "普通 Kit 禁止夹带首领信物或 Dev 图腾");
+                throw new Diagnostic("TOKEN", path + ".components", "普通 Kit 不能包含首领信物或开发者图腾");
         }
         return obj.deepCopy();
     }
@@ -279,14 +279,14 @@ public final class KitProtocol {
     }
 
     private static int parseSlot(String key, String path, int limit) {
-        if (!SLOT_KEY.matcher(key).matches()) throw new Diagnostic("SLOT", path + "." + key, "非法槽位键（禁止前导零）：" + key);
+        if (!SLOT_KEY.matcher(key).matches()) throw new Diagnostic("SLOT", path + "." + key, "无效的格子编号（不能以 0 开头）：" + key);
         int slot;
         try {
             slot = Integer.parseInt(key);
         } catch (NumberFormatException e) {
-            throw new Diagnostic("SLOT", path + "." + key, "槽位越界：" + key);
+            throw new Diagnostic("SLOT", path + "." + key, "格子编号超出范围：" + key);
         }
-        if (slot < 0 || slot >= limit) throw new Diagnostic("SLOT", path + "." + key, "槽位越界：" + slot);
+        if (slot < 0 || slot >= limit) throw new Diagnostic("SLOT", path + "." + key, "格子编号超出范围：" + slot);
         return slot;
     }
 

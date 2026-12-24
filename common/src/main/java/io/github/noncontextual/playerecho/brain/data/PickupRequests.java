@@ -40,6 +40,11 @@ public final class PickupRequests {
                     Map.copyOf(want), Map.copyOf(requires), busy);
         }
 
+        /** 直着按 W 走过去就行：近，且不在比安全落差更低的沿下（EDGE1223：沿下的交给寻路，落差由它按血量批） */
+        public boolean straight(io.github.noncontextual.playerecho.brain.core.Vec3 self, io.github.noncontextual.playerecho.brain.core.Vec3 to) {
+            return Math.hypot(to.x() - self.x(), to.z() - self.z()) <= direct && self.y() - to.y() <= NullTuning.get().nav.maxFall();
+        }
+
         /** wantedItemNearby 的情境。不忙时能存进末影箱的也算（SA1210 §4） */
         public boolean wantedNearby(Snapshot s, boolean busy) {
             for (Snapshot.ItemView item : s.items) {
@@ -80,9 +85,18 @@ public final class PickupRequests {
             return false;
         }
 
-        /** design/item_categories.md §3.4 */
+        /** design/item_categories.md §3.4；空护甲格（碎甲）对应的部位同样列为刚需 1 件，包满时丢便宜货腾格去捡 */
         Integer limit(Snapshot s, String kind) {
-            return INVIS.equals(kind) ? Integer.valueOf(s.inv.invisKeep) : want.get(kind);
+            if (INVIS.equals(kind)) return s.inv.invisKeep;
+            int armor = switch (kind) {
+                case "HELMET" -> 0;
+                case "CHESTPLATE" -> 1;
+                case "LEGGINGS" -> 2;
+                case "BOOTS" -> 3;
+                default -> -1;
+            };
+            if (armor >= 0) return s.wear.open[armor] ? 1 : null;
+            return want.get(kind);
         }
 
         public boolean needed(Snapshot s, String kind) {

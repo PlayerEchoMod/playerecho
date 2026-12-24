@@ -204,7 +204,7 @@ VexBot 的 PredictionWeb（对手 3–14 格、在靠近：在它 5–11 tick �
 
 | 习惯 | 分布 | bestBot | 意思 |
 |---|---|---|---|
-| `webPlay.use` | 零膨胀 Beta，以 `defaults.json` `habits.webPlay.use` 为准（12-09 起 20% 为 0、其余 Beta(4, 1.5)；旧值 60% 为 0、其余 Beta(2, 3)） | 1 | 这名兵用不用网、用得多勤 |
+| `webPlay.use` | 零膨胀 Beta，以 `defaults.json` `habits.webPlay.use` 为准（12-09 起 20% 为 0、其余 Beta(4, 1.5)；旧值 60% 为 0、其余 Beta(2, 3)） | 1 | 这名兵用不用网、用得多勤。12-16 起避险 / 回血里的拉开放网（WebGap）中 0 = 使用代价扣满、网好得多时仍放（`utility_unify_1211.md`「近似平手」节）；打中后放网与锤兵放网 0 仍不放 |
 | `webPlay.hit` | Beta(3, 2) | 1 | 一刀符合条件时放网的概率 |
 | `webPlay.gap` | Beta(2, 2) | 1 | 拉开做法里网的偏好 |
 | `webPlay.cooldown` | Uniform[140, 220] tick | 140 | 放过一张后多久不再打中放网（VexBot 成功后 140–220） |
@@ -217,7 +217,7 @@ VexBot 的 PredictionWeb（对手 3–14 格、在靠近：在它 5–11 tick �
 - **注意力档**：放网多在交战里（`T0:near` / `T0:aimed` 已满档）；另在宿主 `perTick` 加一条：放网在做（瞄准 / 切回）时每 tick 决策。
 - **防爆、举盾、防锤**：放网挂载在 ESCAPE band、subPriority 0，保命层的反射（REFLEX）拿走视角 / 右键时整捆不生效，等下一 tick。
 - **不读听觉**：放网只用视觉（看得见的击退、看得见的追兵、看得见的方块）。写这节时听觉默认关；12-16 起默认开，放网仍不直接读听觉（`听觉停用记录` §8）。
-- **开关**：`-Dplayerecho.webPlay=false`（GameTest `-PwebPlay=false`）→ 两种放网都不做 = 今天的行为；每兵 `webPlay.use = 0` 同效。
+- **开关**：`-Dplayerecho.webPlay=false`（GameTest `-PwebPlay=false`）→ 两种放网都不做 = 今天的行为；每兵 `webPlay.use = 0` 对这两种同效（拉开放网 WebGap 不在内，见上表）。
 
 ## 9. W-C 防锤网战已实现，实机效果待验收
 

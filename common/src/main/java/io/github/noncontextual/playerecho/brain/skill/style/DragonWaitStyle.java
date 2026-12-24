@@ -26,6 +26,6 @@ public final class DragonWaitStyle extends StyleBase {
 
     @Override
     FightPort.Step run(SkillRun r, SkillContext c) {
-        return approach.dragonWait(r, c, this, id());
+        return approach.dragonWait(r, c, this);
     }
 }

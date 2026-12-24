@@ -448,7 +448,7 @@ public final class SprintHit extends MeleeSkill {
     }
 
     private static void runKeys(SkillRun r, IntentSink out) {
-        out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.SPRINT, true));
+        out.submit(Intent.of(r).motor(Intent.Motor.COMBAT).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.SPRINT, true));
     }
 
     /** 疾跑中出手：从这一 tick 起按本兵习惯重置（1b 技巧的疾跑出手也走这里） */
@@ -667,7 +667,7 @@ public final class SprintHit extends MeleeSkill {
         if (footwork.waitTick() == c.snap.tick) {
             if (!entered && !jump && !pressed(c) && !(st.radial() < 0 && e.ahead() <= edge + KeepRange.DEADBAND)
                     && (reset == null || reset.move() == null)) {
-                if (reset != null) out.submit(Intent.of(r).subPriority(1).put(Channel.SPRINT, reset.sprint()));
+                if (reset != null) out.submit(Intent.of(r).motor(Intent.Motor.COMBAT).subPriority(1).put(Channel.SPRINT, reset.sprint()));
                 return;
             }
             footwork.releaseWait();
@@ -700,7 +700,7 @@ public final class SprintHit extends MeleeSkill {
                 holdUse = reset.holdUse();
             }
         }
-        Intent it = Intent.of(r).subPriority(1).put(Channel.SPRINT, sprint).put(Channel.MOVE_PLANAR, move);
+        Intent it = Intent.of(r).motor(Intent.Motor.COMBAT).subPriority(1).put(Channel.SPRINT, sprint).put(Channel.MOVE_PLANAR, move);
         if (releaseUse) it.put(Channel.MOUSE_R, Button.RELEASE);
         if (sneak) it.put(Channel.SNEAK, true);
         boolean canBlock = holdUse && io.github.noncontextual.playerecho.brain.core.UseAtom.blockPremise(c.snap) == null;
@@ -785,7 +785,7 @@ public final class SprintHit extends MeleeSkill {
             }
             if (jump) out.submit(Intent.of(r).subPriority(1).put(Channel.JUMP, true));
             if (keys == null) return Status.RUNNING;
-            Intent it = Intent.of(r).subPriority(1).put(Channel.SPRINT, keys.sprint());
+            Intent it = Intent.of(r).motor(Intent.Motor.COMBAT).subPriority(1).put(Channel.SPRINT, keys.sprint());
             if (keys.move() != null) it.put(Channel.MOVE_PLANAR, keys.move());
             if (keys.releaseUse()) it.put(Channel.MOUSE_R, Button.RELEASE);
             if (keys.sneak()) it.put(Channel.SNEAK, true);

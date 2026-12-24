@@ -415,7 +415,7 @@ public final class BlastDefence implements Skill {
         if (shieldHas && !zone) {
             shieldYaw = coverYaw(threats, s);
             int turn = turnTo(s, shieldYaw);
-            int lead = MaceDefence.lead(turn);
+            int lead = MaceDefence.lead(turn) + (handBusy(s) ? 1 : 0);
             shieldDamage = 0;
             int covered = Integer.MAX_VALUE;
             for (Threat t : threats) {
@@ -527,10 +527,14 @@ public final class BlastDefence implements Skill {
     /** 盾在哪：副手 = −1，快捷栏格 0–8，没有可用的 = Integer.MIN_VALUE */
     static int shieldSlot(Snapshot s) {
         if (s.self.itemCooldowns.containsKey(ItemIds.SHIELD)) return Integer.MIN_VALUE;
-        if (s.self.usingItem && !ItemIds.SHIELD.equals(s.self.activeItem)) return Integer.MIN_VALUE;
         if (ItemIds.SHIELD.equals(s.inv.offhand)) return -1;
         int slot = s.inv.slotOf(ItemIds.SHIELD);
         return slot >= 0 && slot <= 8 ? slot : Integer.MIN_VALUE;
+    }
+
+    /** 手上在吃、在拉弩：举盾前先松右键，多要一 tick */
+    private static boolean handBusy(Snapshot s) {
+        return s.self.usingItem && !ItemIds.SHIELD.equals(s.self.activeItem);
     }
 
     /** 跑的方向：离各爆点的加权反方向（权 = 站着挨的伤害），经活路打分（RetreatDir）；没有网格时直接背离；全堵为 NaN */
@@ -754,12 +758,17 @@ public final class BlastDefence implements Skill {
         double yr = Math.toRadians(shieldYaw);
         Vec3 look = s.self.eye.add(new Vec3(-Math.sin(yr) * 4, 0, Math.cos(yr) * 4));
         int turn = turnTo(s, shieldYaw);
-        int lead = MaceDefence.lead(turn);
+        boolean busy = handBusy(s);
+        int lead = MaceDefence.lead(turn) + (busy ? 1 : 0);
         boolean raising = s.self.usingItem && ItemIds.SHIELD.equals(s.self.activeItem);
         boolean go = raising || p.need("late") <= 0 || tMin <= lead + SHIELD_SLACK;
         if (!go) {
             // 档 3：先转过去对着，到最后一刻才举（先照常打）
             out.submit(Intent.of(run).band(Band.REFLEX).subPriority(1).put(Channel.LOOK, Aim.steady(look)));
+            return true;
+        }
+        if (busy) {
+            out.submit(UseAtom.release(run).band(Band.REFLEX).subPriority(1).put(Channel.LOOK, Aim.steady(look)));
             return true;
         }
         Intent it;

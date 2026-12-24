@@ -215,7 +215,7 @@ public final class Players {
         var look = spec.skin() == null ? SkinCards.Look.NONE
                 : SoloBots.ACCOUNT.equals(spec.skin()) || SoloBots.ACCOUNT.equals(PresetCatalog.id(spec.skin())) ? account(spec.name())
                 : skin(spec.placement().partition(), spec.skin());
-        return look == null ? SkinCards.Look.NONE : look;
+        return look == null ? SkinCards.Look.NONE : SkinCards.get().forKit(look, spec.kit());
     }
 
     /** preset:account：名字在 skins.json（内置名字池、人物）穿预下载的皮，别的名字开服时向 Mojang 查（AccountSkins，组档案时穿上） */

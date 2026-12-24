@@ -9,6 +9,7 @@
     "NetherPortalReturnMixin",
     "TeleportTargetAccessor",
     "EnderPearlEntityMixin",
+    "EnglishTextMixin",
     "EntityAccessor",
     "EntityMixin",
     "ItemCooldownsAccessor",

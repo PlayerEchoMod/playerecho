@@ -12,11 +12,18 @@ public final class DiveTransfer {
     public record Key(long rescue, String life, String world, UUID target, int targetEntity, Object order) {}
     private final Key key;
     private final long offered;
+    final GlideChoice opening;
     private SkillRun receiver;
     private long written = Long.MIN_VALUE;
     private boolean cancelled, adopted, initialized, committed;
 
-    public DiveTransfer(Key key,long now){this.key=Objects.requireNonNull(key);offered=now;}
+    public DiveTransfer(Key key, long now) { this(key, now, GlideChoice.KEEP); }
+
+    DiveTransfer(Key key, long now, GlideChoice opening) {
+        this.key = Objects.requireNonNull(key);
+        offered = now;
+        this.opening = opening;
+    }
     public Key key(){return key;}
     public boolean adopted(){return adopted;}
     public boolean initialized(){return initialized;}

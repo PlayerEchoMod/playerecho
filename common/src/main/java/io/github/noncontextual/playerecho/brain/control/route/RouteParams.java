@@ -64,6 +64,8 @@ public record RouteParams(double placePenalty, double breakPenalty, int webCutTi
 
     /** 坑至少这么宽才用珍珠 / 鞘翅跳过（PearlCrossing 的坑宽、FlightRoutes 搭路改飞的最短航线） */
     public static final int GAP_MIN = 4;
+    // SPAR15
+    public static final int SHORT_FLIGHT = 16;
     /** 风弹跳的门：落点比脚高 ≤ WIND_DY、水平 ≤ WIND_XZ（锤兵 FollowLift 选风弹跳、M2 WindJump 提候选同一门） */
     public static final double WIND_DY = 7, WIND_XZ = 4;
     /** W3-4：洞口从脚下那一格沿四个水平方向最远找几格；出口下的落差最多往下数几格 */

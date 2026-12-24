@@ -1,4 +1,14 @@
 {
+  "soloBots": {
+    "preset:person:Agyl.base": [],
+    "preset:person:_Kenadian_.base": ["Kenadian"],
+    "preset:person:Wato.base": ["Wato"],
+    "preset:person:ManePear.spear_master": ["ManePear"],
+    "preset:person:MinuteTech.end_guardian": ["MinuteTech"],
+    "preset:person:TheobaldTheBird.unstable": ["TheobaldTheBird"],
+    "preset:person:ParrotX2.unstable_king": ["ParrotX2"],
+    "preset:person:Mapicc.null_maze": ["Mapicc"]
+  },
   "summon": {
     "front": 5,
     "gates": 6,
@@ -112,6 +122,9 @@
         }
       }
     },
+    "preset:person:Arachn1d.player": {"addItems": {"29": {"id": "minecraft:goat_horn", "count": 1, "components": {"minecraft:custom_data": {"playerecho_horn": "ponder", "army": "cave"}, "!minecraft:lore": {}}}}},
+    "preset:person:yungyx.player": {"addItems": {"29": {"id": "minecraft:goat_horn", "count": 1, "components": {"minecraft:custom_data": {"playerecho_horn": "ponder", "army": "cave"}, "!minecraft:lore": {}}}}},
+    "preset:person:TheOathBinder.leader": {"addItems": {"29": {"id": "minecraft:goat_horn", "count": 1, "components": {"minecraft:custom_data": {"playerecho_horn": "ponder", "army": "soul"}, "!minecraft:lore": {}}}}},
     "preset:person:LettuceK.law_leader": {
       "addItems": {
         "10": {

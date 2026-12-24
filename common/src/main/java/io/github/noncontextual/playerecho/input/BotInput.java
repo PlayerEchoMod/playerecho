@@ -9,7 +9,6 @@ import io.github.noncontextual.playerecho.brain.control.JumpKey;
 import io.github.noncontextual.playerecho.brain.control.nav.BodySweep;
 import io.github.noncontextual.playerecho.brain.control.UseKey;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -233,6 +232,7 @@ public final class BotInput extends InputTable.Entry {
     public boolean swap;
     /** 换副手按键序列进行中：这几 tick 里 AI 的 hold() 不能抢选格 */
     public int slotLock, slotLockBand = Integer.MAX_VALUE; public String slotLockBy; // SHORT1211 §4
+    public Entity firingSeat;
     int drawSlot = -1; String drawItem; boolean drawFire;
     ItemStack drawingItem = ItemStack.EMPTY;
     /** 客户端点空后的 attackCooldown：左键一直按着（在挖方块）时这几 tick 左键和挖方块都不响应，松开即清零 */
@@ -241,10 +241,10 @@ public final class BotInput extends InputTable.Entry {
     HitResult tickCrosshair;
     AttackRange tickAttackRange;
     boolean handlingInputs;
-    /** 本 tick 的空格由 JumpReset 发出（拟人统计用） */
+    /** 本 tick 的空格由受击起跳技能发出（拟人统计用） */
     public boolean jrJump;
-    /** JumpReset 最近一次申请起跳时的抽签结果（Listener.triggered 写，拟人统计用） */
-    public JumpReset.Outcome jrOutcome;
+    /** 受击起跳的抽签结果（拟人统计用） */
+    public InputObserver.JumpOutcome jrOutcome;
     /** B1b 转头模型（docs/SKILLS.md §3.7.3）；null = 瞬间转到（重锤指挥官、真人旁路） */
     public io.github.noncontextual.playerecho.brain.control.AimModel aim;
     /** 本 tick 视角申请的目标角半径（&gt; 0 = AimModel 做视觉修正）与是否不跟目标（不加跟踪漂移）；release 清零，见 Aim */

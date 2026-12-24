@@ -99,7 +99,7 @@ public final class PackCopies {
 
     private static JsonObject squad(String path, JsonObject in, List<String> dropped) {
         JsonObject out = new JsonObject();
-        for (String k : List.of("format", "name", "positions", "order", "stance", "after")) if (in.has(k)) out.add(k, in.get(k).deepCopy());
+        for (String k : List.of("format", "name", "positions", "order", "stance", "after", "waves")) if (in.has(k)) out.add(k, in.get(k).deepCopy());
         if (in.get("entrances") instanceof JsonObject all) {
             JsonObject entrances = new JsonObject();
             for (var e : all.entrySet()) {

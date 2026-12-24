@@ -30,6 +30,7 @@ final class InputBindings implements InputHost {
     @Override public boolean enemy(ServerPlayer player, Entity other) { return CalloutAnswer.enemyOf(player, other); }
     @Override public boolean digAllowed(ServerPlayer player) { return LeaderArmy.digAllowed(player); }
     @Override public boolean placeAllowed(ServerPlayer player) { return LeaderArmy.placeAllowed(player); }
+    @Override public boolean entryRide(ServerPlayer player) { return io.github.noncontextual.playerecho.deploy.EntryRides.riding(player); }
     @Override public boolean equipmentHeld(ServerPlayer player) { return EquipmentEscrow.held(player); }
     @Override public boolean splashAllowed(ServerPlayer player, ItemStack stack) { return SplashImpact.canUse(player, stack); }
     @Override public boolean matchesSupply(int kind, ItemStack stack) { return ShulkerProbe.matches(kind, stack); }

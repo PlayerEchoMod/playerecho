@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "PrinceZam",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:zam_soldier.base",
+      "count": 77,
+      "field": 57
+    }
+  ],
+  "after": "attack"
+}

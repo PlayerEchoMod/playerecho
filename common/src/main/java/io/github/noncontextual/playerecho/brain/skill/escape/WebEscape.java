@@ -89,7 +89,7 @@ public final class WebEscape implements Skill {
                          int cutOverhead, double[] prof, int[] react, double[] pickupMiss,
                          int clickGap, int waterAimPatience, int pickupPatience, int waterEscape, int pickupTicks,
                          PearlPlan.WebParams web, double aimTol, int pearlAimPatience, int flight, double land, int pearlAim,
-                         int chorusEat, double chorusP, double chorusCost, int failTicks) {
+                         int chorusEat, double chorusP, double chorusCost, int failTicks) implements PearlPlan.ThrowTiming {
         /** skills/webEscape.json；缺键抛（AG1128 R6 S-T9：数值只在 JSON） */
         public static Params of(JsonObject o) {
             double[] prof = new double[4], miss = new double[4];
@@ -122,9 +122,13 @@ public final class WebEscape implements Skill {
     /** 诊断 / GameTest 计数（下标 = Branch.ordinal）：选中、见效（网没了）、失败；倒下的桶数、收回的、丢的 */
     public final int[] chosen = new int[4], done = new int[4], failed = new int[4];
     public int poured, collected, lost;
-    private java.util.function.BooleanSupplier selfNet = () -> false;
+    private java.util.function.Predicate<Snapshot> selfNet = s -> false;
 
-    public void selfNet(java.util.function.BooleanSupplier active) { selfNet = active; }
+    public void selfNet(java.util.function.Predicate<Snapshot> active) { selfNet = active; }
+
+    public boolean protectedNet(Snapshot s) {
+        return s != null && s.web.feetWeb && !s.web.lava && selfNet.test(s);
+    }
 
     /** 这次（或上一次）被困第一个选中的做法；被困开始时清空（GameTest 统计各做法的分布） */
     public Branch firstChoice;
@@ -135,6 +139,7 @@ public final class WebEscape implements Skill {
     private final int[] strikes = new int[4];
     private final long[] failAt = new long[4];
     private int phase = NONE;
+    private boolean deferredPickup;
     private boolean episode;
     /** 这次被困粘住的网离上一颗珍珠出网的那格不超过 1 格（路又穿回同一片网） */
     private boolean loopBack;
@@ -189,7 +194,7 @@ public final class WebEscape implements Skill {
      */
     @Override
     public String moveItem(SkillContext c) {
-        if (branch == null) return null;
+        if (branch == null || protectedNet(c.snap)) return null;
         Snapshot s = c.snap;
         return switch (branch) {
             case CUT -> phase != CUTTING ? null : s.inv.where(ItemIds.SHEARS).pack() ? ItemIds.SHEARS : io.github.noncontextual.playerecho.brain.control.Fetch.need(s, ItemIds.SHEARS, ItemIds.SWORD);
@@ -201,13 +206,13 @@ public final class WebEscape implements Skill {
 
     /** 等待投珠结果时只走维持路径，不占用避险主技能。 */
     @Override
-    public boolean feasible(SkillContext c) { return !watchingPearl() && maintains(c); }
+    public boolean feasible(SkillContext c) { return !watchingPearl() && !protectedNet(c.snap) && (phase != NONE || c.snap.web.trapped); }
 
     public boolean ready(SkillContext c) { return true; }
 
     /** 被网困住时在别的需要下照跑（维持类，同改前姿态）：没被选中时照旧「目标在触及内照打不脱困」（D2） */
     @Override
-    public boolean maintains(SkillContext c) { return c.snap.web.trapped || phase != NONE; }
+    public boolean maintains(SkillContext c) { return phase != NONE || c.snap.web.trapped && !protectedNet(c.snap); }
     public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
     /** 推进契约判卡死：这一轮脱网结束，下一 tick 起按当时的候选重选 */
     @Override
@@ -217,7 +222,7 @@ public final class WebEscape implements Skill {
 
     /** 宿主据此申报 WEB 对手、腿和视角的占用。 */
     public boolean busy() {
-        return phase != NONE && !watchingPearl();
+        return phase != NONE && !watchingPearl() && !(phase == PICKUP && deferredPickup);
     }
 
     private boolean watchingPearl() {
@@ -243,6 +248,7 @@ public final class WebEscape implements Skill {
         if (s.self.hurtTime > 0) lastHurt = now;
         // 已倒下的水照收、已扔出的珍珠照等（不看是否还被困、不看目标在不在触及内）
         if (phase == PICKUP) {
+            deferredPickup = protectedNet(s);
             pickup(run, c, out);
             return Status.RUNNING;
         }
@@ -279,7 +285,13 @@ public final class WebEscape implements Skill {
             endEpisode();
             return Status.RUNNING;
         }
-        if (selfNet.getAsBoolean()) return Status.RUNNING;
+        if (protectedNet(s)) {
+            if (phase == AIM && clicked && (w.waterPlaced || s.inv.count(ItemIds.WATER_BUCKET) < bucketsBefore))
+                poured(now, "covered");
+            if (phase == WAIT) enterPickup(c);
+            else if (episode) endEpisode();
+            return Status.RUNNING;
+        }
         if (!episode) {
             episode = true;
             trapAt = now;
@@ -598,6 +610,7 @@ public final class WebEscape implements Skill {
     private void enterPickup(SkillContext c) {
         long now = c.snap.tick;
         phase = PICKUP;
+        deferredPickup = protectedNet(c.snap);
         pickupAt = now;
         drain = null;
         if (c.snap.inv.count(ItemIds.WATER_BUCKET) >= bucketsBefore) {
@@ -630,6 +643,7 @@ public final class WebEscape implements Skill {
             endPickup(s);
             return;
         }
+        if (deferredPickup) return;
         if (drain != null && drain.finished() && !drain.result().done()) drain = null;
         if (drain == null) drain = UseAtom.toss(ItemIds.BUCKET, x -> x.inv.count(ItemIds.WATER_BUCKET), p.clickGap, null);
         boolean aligned = ItemIds.BUCKET.equals(selected(s)) && w.drainAimed;

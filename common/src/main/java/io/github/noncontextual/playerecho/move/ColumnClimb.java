@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.move;
 
-import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -28,8 +27,6 @@ import net.minecraft.world.phys.Vec3;
  * 不做搜索循环：决定只在进这一段、走不上去、列作废时各做一次。每兵每 tick 只比几个数，选列时每次最多新核 ClimbColumns.VALIDATE_MAX 根
  */
 public final class ColumnClimb {
-    /** 对照（A/B）：-Dplayerecho.columnClimb=false 回到旧的做法（跟随往高处去也走 N4 名额 + 第二阶段搜索的回退链） */
-    public static final boolean ON = !"false".equals(SwitchRegistry.property("playerecho.columnClimb"));
     /**
      * 走向列脚 / 等候点这么多 tick 没走近：这根作废重选；垫柱这么多 tick 没升高：在原柱上重来一遍 / 判头顶被挡。
      * ASCEND_STALL 要小于跟随技能的停滞看门狗（100 tick 没推进硬结束）：先由这里判明白，等头顶让开才算故意等（垫柱间歇最多 8 tick）

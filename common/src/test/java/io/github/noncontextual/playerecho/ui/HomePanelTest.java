@@ -46,19 +46,25 @@ class HomePanelTest {
 
     // ---------------- 格位 ----------------
 
-    @Test void fourteenSlotsInTheOwnerGrid() {
-        HomeModel.Dest[][] grid = {
+    @Test void mainAndAdvancedGrids() {
+        HomeModel.Dest[][] main = {
                 {null, null, null, null, null, null, null, null, null},
-                {null, KIT, null, LEADER, null, SUMMON, null, SPAR, null},
+                {null, KIT, LEADER, ITEMS, SPAR, SUMMON, DEV, ADVANCED, null},
+                {null, null, null, null, null, null, null, null, null}};
+        assertEquals(3, HomeModel.ROWS);
+        for (int r = 0; r < main.length; r++)
+            for (int c = 0; c < 9; c++) assertEquals(main[r][c], HomeModel.at(r * 9 + c), "main row " + (r + 1) + " col " + c);
+        HomeModel.Dest[][] adv = {
+                {null, null, null, null, null, null, null, null, null},
                 {null, BOT, null, null, SQUADS, null, null, ARMIES, null},
                 {null, ID, null, SKIN, null, PROFICIENCY, null, PREFERENCE, null},
-                {null, TRAITS, null, ABILITIES, null, ITEMS, null, null, null},
+                {null, TRAITS, null, ABILITIES, null, null, null, null, null},
+                {null, null, null, null, null, null, null, null, null},
                 {null, null, null, null, null, null, null, null, null}};
-        assertEquals(6, HomeModel.ROWS);
-        assertEquals(grid.length, HomeModel.ROWS);
-        for (int r = 0; r < grid.length; r++)
-            for (int c = 0; c < 9; c++) assertEquals(grid[r][c], HomeModel.at(r * 9 + c), "row " + (r + 1) + " col " + c);
-        assertEquals(14, HomeModel.Dest.values().length);
+        assertEquals(6, HomeModel.ADVANCED_ROWS);
+        for (int r = 0; r < adv.length; r++)
+            for (int c = 0; c < 9; c++) assertEquals(adv[r][c], HomeModel.at(r * 9 + c, true), "adv row " + (r + 1) + " col " + c);
+        assertEquals(16, HomeModel.Dest.values().length);
     }
 
     @Test void eachSlotOpensItsPage() throws Exception {
@@ -67,9 +73,11 @@ class HomePanelTest {
         want.put(LEADER, SpecialItemsPanel.class);
         want.put(SUMMON, SummonPanel.class);
         want.put(SPAR, SparPage.class);
+        want.put(ITEMS, SpecialItemsPanel.class);
+        want.put(DEV, StrikePanel.class);
+        want.put(ADVANCED, EntryPanel.class);
         want.put(PROFICIENCY, ProficiencyPanel.class);
         want.put(PREFERENCE, StylePanel.class);
-        want.put(ITEMS, SpecialItemsPanel.class);
         want.put(BOT, BotPanel.class);
         want.put(ARMIES, FactionPanel.class);
         Map<HomeModel.Dest, HomeCatalogs.Kind> catalogs = Map.of(SKIN, HomeCatalogs.Kind.SKINS, ID, HomeCatalogs.Kind.NAMES, TRAITS, HomeCatalogs.Kind.TRAITS,
@@ -90,7 +98,7 @@ class HomePanelTest {
             assertEquals(d.page.getSimpleName(), call, d.name());
         });
         assertTrue(src.contains("SpecialItemsPanel.openTokens(p)") && !src.contains("DEV_LEADER"), "成为领袖列各军队的信物，Dev 图腾在开发者面板");
-        assertTrue(src.contains("MenuType.GENERIC_9x6"), "6 行箱子");
+        assertTrue(src.contains("MenuType.GENERIC_9x3") && src.contains("MenuType.GENERIC_9x6"), "主面板 3 行、高级页 6 行");
     }
 
     /** 旧 6 格主面板（11 / 13 / 15 / 29 / 31 / 33）的代码已删 */

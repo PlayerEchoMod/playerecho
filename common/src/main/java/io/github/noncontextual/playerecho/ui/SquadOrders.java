@@ -46,7 +46,7 @@ public final class SquadOrders {
                         : LeaderChoices.Choice.state(StrikePanel.stateCell(Items.TOTEM_OF_UNDYING, "滞留图腾", recallLabel(recall), PanelCell.Tone.of(recall), recall)
                         .kv("范围", scope, PanelCell.Tone.VALUE).kv("适用", "NULL（不含 Wraith、_slicee）", PanelCell.Tone.VALUE)
                         .kv("触发", "身上最后一枚图腾用掉后", PanelCell.Tone.VALUE).kv("计数", "双手、背包散装（不含盒内）", PanelCell.Tone.VALUE)
-                        .kv("效果", "回末地待命并补满补给", PanelCell.Tone.VALUE).left(toggle).right(toggle).build(),
+                        .kv("效果", "回待命区并补满补给", PanelCell.Tone.VALUE).left(toggle).right(toggle).build(),
                         (right, shift) -> setTotemRecall(p, squad, identity, !recall))), () -> {
                     if (current(p, squad, identity)) SquadPanel.openMembers(p, squad);
                 }, true);

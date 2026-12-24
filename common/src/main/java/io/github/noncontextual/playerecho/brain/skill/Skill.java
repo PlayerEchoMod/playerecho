@@ -22,6 +22,8 @@ public interface Skill {
     /** 门控：背包 + 档位 &gt; 0 且该档会此用途 + 机制前置。也是第 0 步的 require，二者同一谓词 [X5] */
     boolean ready(SkillContext c);
 
+    default boolean supportsMountedFire() { return false; }
+
     /** 机制适合度 0..1（射程、落点安全、转头暴露、蓄力），不含"想不想" */
     default double suitability(SkillContext c) {
         return 1;
@@ -58,6 +60,9 @@ public interface Skill {
     interface Draft {
         boolean commit(IntentSink out);
     }
+
+    // skill_handoff_1223
+    default boolean executionOpen() { return true; }
 
     default boolean drafts() { return false; }
 
@@ -158,6 +163,14 @@ public interface Skill {
 
     default double selectionFactor(SkillContext c) {
         return 1;
+    }
+
+    /**
+     * 这个做法此刻在当前需要下的期望血量差（NeedValue 口径：窗口 H = 40 tick，生命点）；NaN = 没有血量口径（补给、修甲等）。
+     * 只有按期望值选的需要（CandidateSets.byValue：避险、回血）读它，那里偏好只破近似平手（UESC1216）
+     */
+    default double value(SkillContext c) {
+        return Double.NaN;
     }
 
     /** 熟练度系数（v3.1 §2.5）：0 档不进候选，1–3 档按 档 / 3（同 Commitment 的熟练度系数口径） */

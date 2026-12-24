@@ -204,7 +204,7 @@ public final class BotCommands {
     /** 编制批量生成时可用的选项：每行的 Bot 由编制定，不收 player */
     static final List<String> SQUAD_OPTIONS = OPTIONS.stream().filter(o -> !o.equals(PLAYER)).toList();
 
-    /** /pecho bot squad &lt;编制&gt; [选项]：按编制每行 count 生成独立 Bot，各自自由活动（protocols_1217 §4） */
+    /** /pecho bot squad &lt;编制&gt; [选项]：按编制每行 count 生成独立 Bot，各自行动（protocols_1217 §4） */
     private static int squad(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack src = ctx.getSource();
         List<String> w = words(StringArgumentType.getString(ctx, "squad"));
@@ -230,7 +230,7 @@ public final class BotCommands {
         java.util.UUID owner = src.getPlayer() == null ? null : src.getPlayer().getUUID();
         var plan = io.github.noncontextual.playerecho.army.PackArmies.plan(ref, Players.entries(owner),
                 name -> SoloBots.nameProblem(src.getServer(), name) != null, io.github.noncontextual.playerecho.brain.core.GlobalRng.INSTANCE);
-        return spawnPlan(src, plan, options, ok -> "已按编制 " + ref + " 生成 " + ok + " 名独立 Bot（无军队、不发信物，各自自由活动）");
+        return spawnPlan(src, plan, options, ok -> "已按编制 " + ref + " 生成 " + ok + " 名独立 Bot（无军队、不发信物，各自行动）");
     }
 
     static int spawnSquad(CommandSourceStack src, String ref) {
@@ -308,8 +308,8 @@ public final class BotCommands {
     public static List<Map.Entry<String, String>> help() {
         List<Map.Entry<String, String>> out = new ArrayList<>(List.of(
                 Map.entry("/playerecho " + NOUN + " <名字> spawn", "生成独立 Bot：at <x y z>、player <Bot>、kit <kit>、style <打法>、proficiency <熟练度>、skin <皮肤>、" + TIER_USAGE + "、tag <标签>、team <队伍>。默认使用 NULL 普通 Bot。player、style、proficiency 可填 preset:<id>、custom:<编号> 或数据包 <命名空间>:<路径>。tier 只设基础等级，1 最强，0 = T0（测试中）。"),
-                Map.entry("/playerecho " + NOUN + " batch <前缀> <数量>", "批量生成 前缀1 … 前缀N（围成一圈），选项同 spawn；名字有冲突时一个都不生成"),
-                Map.entry("/playerecho " + NOUN + " squad <编制>", "按编制批量生成独立 Bot：每行生成 count 名，各自自由活动，不建军队、不发信物；编制写 preset:<军队>/<名字> 或数据包 <命名空间>:<路径>；选项同 spawn（player 除外）"),
+                Map.entry("/playerecho " + NOUN + " batch <前缀> <数量>", "批量生成，名字从「前缀1」到「前缀N」，围成一圈，选项同 spawn；名字有冲突时一个都不生成"),
+                Map.entry("/playerecho " + NOUN + " squad <编制>", "按编制批量生成独立 Bot：每行生成 count 名，各自行动，不建军队、不发信物；编制写 preset:<军队>/<名字> 或数据包 <命名空间>:<路径>；选项同 spawn（player 除外）"),
                 Map.entry("/playerecho " + NOUN + " list", "列出独立 Bot，点名字填入命令"),
                 Map.entry("/playerecho " + NOUN + " <Bot> attack <目标>", "追击目标（<Bot> 可写名字或选择器，如 @a[tag=red]）"),
                 Map.entry("/playerecho " + NOUN + " <Bot> follow", "跟随你（可接玩家名）"),

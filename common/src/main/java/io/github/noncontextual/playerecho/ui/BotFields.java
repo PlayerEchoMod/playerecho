@@ -265,7 +265,7 @@ final class BotFields {
             if (slot != CREATE) return null;
             String nick = draft.value().bot().nick();
             var cell = PanelCell.of(Items.ANVIL).name(PanelLore.tr("bot.nick"), ChatFormatting.AQUA);
-            if (nick != null) cell.mark(PanelLore.tr("edit.selected")).kv(PanelLore.tr("bot.nick"), Component.literal(nick), PanelCell.Tone.VALUE);
+            if (nick != null) cell.mark(PanelLore.tr("edit.selected")).glint(true).kv(PanelLore.tr("bot.nick"), Component.literal(nick), PanelCell.Tone.VALUE);
             return cell.left(PanelLore.tr("bot.nick"));
         }
 
@@ -368,7 +368,7 @@ final class BotFields {
         @Override protected PanelCell own(int slot) {
             if (slot != CREATE) return null;
             var cell = PanelCell.of(Items.FILLED_MAP).name(PanelLore.tr("bot.local"), ChatFormatting.AQUA);
-            if (draft.value().signed() != null) cell.mark(PanelLore.tr("edit.selected")).kv(PanelLore.tr("bot.local"), Component.literal(draft.value().file()), PanelCell.Tone.VALUE);
+            if (draft.value().signed() != null) cell.mark(PanelLore.tr("edit.selected")).glint(true).kv(PanelLore.tr("bot.local"), Component.literal(draft.value().file()), PanelCell.Tone.VALUE);
             return cell.left(PanelLore.tr("bot.local"));
         }
 

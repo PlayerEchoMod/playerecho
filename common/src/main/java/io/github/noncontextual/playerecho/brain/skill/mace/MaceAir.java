@@ -8,7 +8,14 @@ import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import static io.github.noncontextual.playerecho.brain.skill.mace.LiftReach.WORTH;
+import static io.github.noncontextual.playerecho.brain.skill.mace.LiftReach.pearlCost;
+import static io.github.noncontextual.playerecho.brain.skill.mace.LiftReach.pearlUtility;
+import static io.github.noncontextual.playerecho.brain.skill.mace.LiftReach.smashUtility;
+
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.Need;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
@@ -62,6 +69,7 @@ public final class MaceAir {
 
     private final TierTable tiers;
     private final WindLift wind;
+    final AirPressure pressure;
     private final PearlLift pearl;
     private final RiptideLift riptide = new RiptideLift();
     private final ElytraFlight elytra;
@@ -88,6 +96,11 @@ public final class MaceAir {
     private final java.util.ArrayList<io.github.noncontextual.playerecho.brain.core.Intent> escapeFrame = new java.util.ArrayList<>();
 
     public MaceAir(TierTable tiers) {
+        this(tiers, 0);
+    }
+
+    public MaceAir(TierTable tiers, int reaction) {
+        pressure = new AirPressure(reaction);
         this.tiers = tiers;
         this.wind = new WindLift(tiers);
         this.pearl = new PearlLift(tiers);
@@ -176,8 +189,11 @@ public final class MaceAir {
             return c.snap.mace.mace >= 0 && (c.self().onGround || c.self().inWater)
                     && !c.self().usingItem && riptide.ready(c);
         }
-        if ((l == Lift.PEARL || l == Lift.PEARL_ANGLED) && !c.snap.self.onGround && MaceKit.tier(c.habit, "pearlThrow") >= 3)
-            return stocked(l, c.snap, c.habit) && PearlLift.airReady(c.snap);
+        if (l == Lift.PEARL || l == Lift.PEARL_ANGLED) {
+            pressure.observe(c);
+            if (!c.self().onGround && !c.self().inWater)
+                return pressure.ready() && stocked(l, c.snap, c.habit);
+        }
         if (groundLaunched(l) && WindLift.knockedUp(c.snap)) return false;
         boolean base = l == Lift.PEARL || l == Lift.PEARL_ANGLED ? c.snap.self.onGround || c.snap.self.inWater : c.snap.self.onGround;
         return base && !c.snap.self.usingItem && stocked(l, c.snap, c.habit);
@@ -231,9 +247,9 @@ public final class MaceAir {
         Snapshot.EnemyView t = c.target();
         if (t == null || !t.visible) return 0;
         double d = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(c.self().pos, t.pos);
-        if ((l == Lift.PEARL && d <= 10 || l == Lift.PEARL_ANGLED && d >= 6) && MaceKit.tier(c.habit, "pearlThrow") >= 3) {
-            PearlWindAim.Plan p = PearlWindAim.best(s, t);
-            return p == null ? 0 : smashUtility(s, p.sure(), p.height(), 6 + p.ticks(), pearlCost(s));
+        if (l == Lift.PEARL_ANGLED || l == Lift.PEARL) {
+            if (pressure.observe(c).intercept() || pressure.opening() != null || AirPressure.solvedOpener(c.habit) || !s.self.onGround && !s.self.inWater)
+                return pearlUtility(s, pressure.plan(c));
         }
         if (l != Lift.PEARL && l != Lift.PEARL_ANGLED && MaceKit.tier(c.habit, "maceSmash") >= 3) {
             if (l == Lift.RIPTIDE && RiptideLift.suitability(c) <= 0) return 0;
@@ -244,33 +260,21 @@ public final class MaceAir {
             case WIND_HEIGHT -> d <= 2.5 ? 1 : d >= 4.5 ? 0 : (4.5 - d) / 2;
             case WIND_APPROACH -> d < 3 || d > 8 ? 0 : d < 4 ? d - 3 : d <= 7 ? 1 : 8 - d;
             case WIND_MOVING -> d < 3 || d > 8 ? 0 : d <= 7 ? 1 : 8 - d;
-            case PEARL -> d <= 10 ? 1 : 0;
-            case PEARL_ANGLED -> d >= 6 && d <= 18 ? 1 : 0;
+            case PEARL, PEARL_ANGLED -> {
+                double rise = Math.min(s.mace.headroom, PEARL_GAIN);
+                double travel = l == Lift.PEARL ? 0 : rise / Math.tan(Math.toRadians(-PearlLift.ANGLED_PITCH));
+                yield Ballistics.REACH / (Ballistics.REACH + Math.abs(d - travel));
+            }
             case ELYTRA -> 1;
             case RIPTIDE -> RiptideLift.suitability(c);
         };
+        if (l == Lift.PEARL_ANGLED) geom *= PearlWindAim.control(c.habit);
         if (geom <= 0) return 0;
         double dy = t.pos.y() - c.self().pos.y();
         return liftUtility(l, s, d, dy, geom);
     }
 
-    private static double pearlCost(Snapshot s) {
-        return io.github.noncontextual.playerecho.brain.core.ItemValue.consumeCost(
-                io.github.noncontextual.playerecho.brain.core.ItemIds.PEARL, Math.max(1, s.inv.count(io.github.noncontextual.playerecho.brain.core.ItemIds.PEARL)))
-                + io.github.noncontextual.playerecho.brain.core.ItemValue.consumeCost(
-                io.github.noncontextual.playerecho.brain.core.ItemIds.WIND, Math.max(1, s.inv.count(io.github.noncontextual.playerecho.brain.core.ItemIds.WIND)));
-    }
-
-    /** 适合度 1 = 每 40 tick 打出这么多伤害 */
-    static final double WORTH = 25;
-
-    /** 砸得到的概率 × 从多高砸 ÷ 用多久 − 东西值多少：几种拉升同一把尺，去哪儿用哪种由它分出来 */
-    private static double smashUtility(Snapshot s, double sure, double height, double ticks, double cost) {
-        // 几乎落不到人的不选，留给别的拉升或追过去
-        if (sure < 0.1) return 0;
-        double smash = Ballistics.MACE_ATTACK + Ballistics.maceBonus(height, s.mace.density);
-        return Math.max(0.05, (sure * smash * (40.0 / ticks) - cost) / WORTH);
-    }
+    private static final double PEARL_GAIN = 14;
 
     static double liftUtility(Lift l, Snapshot s, double d, double geom) {
         return liftUtility(l, s, d, 0, geom);
@@ -293,12 +297,9 @@ public final class MaceAir {
                         io.github.noncontextual.playerecho.brain.core.ItemIds.WIND, Math.max(1, s.inv.count(io.github.noncontextual.playerecho.brain.core.ItemIds.WIND)));
             }
             case PEARL, PEARL_ANGLED -> {
-                gain = Math.min(head, 14.0);
+                gain = Math.min(head, PEARL_GAIN);
                 ticks = 34.0;
-                cost = io.github.noncontextual.playerecho.brain.core.ItemValue.consumeCost(
-                        io.github.noncontextual.playerecho.brain.core.ItemIds.PEARL, Math.max(1, s.inv.count(io.github.noncontextual.playerecho.brain.core.ItemIds.PEARL)))
-                        + io.github.noncontextual.playerecho.brain.core.ItemValue.consumeCost(
-                        io.github.noncontextual.playerecho.brain.core.ItemIds.WIND, Math.max(1, s.inv.count(io.github.noncontextual.playerecho.brain.core.ItemIds.WIND)));
+                cost = pearlCost(s);
             }
             case RIPTIDE -> {
                 gain = Math.min(head, 15.0);
@@ -317,8 +318,8 @@ public final class MaceAir {
         double effGain = dy > 2.5 ? Math.max(2.0, gain - dy * 0.6) : gain;
         double smash = Ballistics.MACE_ATTACK + Ballistics.maceBonus(effGain, s.mace.density);
         if (dy > 2.5 && gain > dy + 2.0) smash *= 1.25;
-        double net = geom * smash * (40.0 / ticks) - cost;
-        return Math.max(0.05, net / 25.0);
+        double net = geom * smash * (NeedValue.H / ticks) - cost;
+        return Math.max(0, net / WORTH);
     }
 
     Range range(Lift l, Snapshot s) {
@@ -348,7 +349,7 @@ public final class MaceAir {
             case WIND_HEIGHT -> wind.start(c, WindLift.Use.HEIGHT);
             case WIND_APPROACH -> wind.start(c, WindLift.Use.APPROACH);
             case WIND_MOVING -> wind.start(c, WindLift.Use.MOVING);
-            case PEARL, PEARL_ANGLED -> pearl.start(c, l == Lift.PEARL_ANGLED);
+            case PEARL, PEARL_ANGLED -> pearl.start(c, l == Lift.PEARL_ANGLED, pressure.observe(c));
             case ELYTRA -> elytra.begin(c);
             case RIPTIDE -> riptide.start(c);
         }
@@ -383,7 +384,7 @@ public final class MaceAir {
     SkillRun beginFromGlide(Skill owner, SkillContext c) {
         Snapshot s = c.snap;
         SkillRun r = new SkillRun(owner, Purpose.APPROACH, Band.MAIN, c.regOrder, s.tick, s.situation);
-        return beginFromGlide(r,c);
+        return beginFromGlide(r, c);
     }
 
     /** 失视高空索敌拉升：走标准 ELYTRA 烟花陡升 → 顶点切甲向下扫视，发现目标无缝衔接下砸。 */
@@ -402,7 +403,11 @@ public final class MaceAir {
     }
 
     /** Net creates this owner before arbitration but starts the macro only after native acceptance. */
-    SkillRun beginFromGlide(SkillRun r,SkillContext c) {
+    SkillRun beginFromGlide(SkillRun r, SkillContext c) {
+        return beginFromGlide(r, c, GlideChoice.KEEP);
+    }
+
+    SkillRun beginFromGlide(SkillRun r, SkillContext c, GlideChoice opening) {
         Snapshot s=c.snap;
         lift = Lift.ELYTRA;
         glideOff = true;
@@ -411,7 +416,7 @@ public final class MaceAir {
         started = s.tick;
         elytraDescent = true;
         redive = c.rng.nextDouble() < c.habit.required("diveRedive.use");
-        elytra.beginFromGlide(c);
+        elytra.beginFromGlide(c, opening);
         phase = Phase.AIM;
         return r;
     }
@@ -420,11 +425,11 @@ public final class MaceAir {
 
     boolean cancelled() { return cancelled; }
 
-    void resumeFlight(SkillContext c, long originalStart, FireworkRequest request) {
+    void resumeFlight(SkillContext c, long originalStart, FireworkRequest request, GlideChoice opening) {
         elytra.fireworkRequest(request); escape.firework(request); recovery.firework(request);
         lift = Lift.ELYTRA; glideOff = true; cancelled = false; redives = 0;
         elytraDescent = true; redive = c.rng.nextDouble() < c.habit.required("diveRedive.use");
-        elytra.beginFromGlide(c); phase = Phase.AIM;
+        elytra.beginFromGlide(c, opening); phase = Phase.AIM;
         started = originalStart;
     }
 
@@ -441,6 +446,10 @@ public final class MaceAir {
         recovery.begin(c, c.habit.required("recover.minDamage"));
         phase = Phase.RECOVER;
         listener.event("recover", c.snap);
+    }
+
+    boolean committedThrow() {
+        return phase == Phase.LIFT && (lift == Lift.PEARL || lift == Lift.PEARL_ANGLED) && pearl.committed();
     }
 
     /** 还站在地上瞄准，什么都没扔 */
@@ -477,7 +486,7 @@ public final class MaceAir {
             listener.event("direct air escape", s);
             return escapePhase(r, c, out);
         }
-        if ((cancelled || now - started > 1800) && phase != Phase.RECOVER && !(phase == Phase.LIFT && s.self.onGround && !s.mace.wearingElytra)) {
+        if ((cancelled || now - started > AIR_LIMIT) && phase != Phase.RECOVER && !(phase == Phase.LIFT && s.self.onGround && !s.mace.wearingElytra)) {
             return recover(c, r, out);
         }
         if (cancelled && phase == Phase.LIFT) {
@@ -490,7 +499,7 @@ public final class MaceAir {
             if (note != null && io.github.noncontextual.playerecho.brain.core.DebugCat.LIFT.on) listener.event(note, c.snap);
             if (collecting) return Status.RUNNING;
         }
-        if (!cancelled && counter(c)) return tickBody(r, c, out);
+        if (!cancelled) chooseAir(c);
         return switch (phase) {
             case LIFT -> lift(r, c, out);
             case AIM -> aim(r, c, out);
@@ -507,38 +516,113 @@ public final class MaceAir {
     /** 换招后这么多 tick 内不再换；横突 / 扔珍珠最多占这么久 */
     private static final int COUNTER_GAP = 12, DODGE_LIMIT = 8;
 
-    /** 头顶有人砸下来：换成更划算的一招，换了返回 true */
-    private boolean counter(SkillContext c) {
+    private static final int AIR_LIMIT = 1800;
+    private long probeAt = Long.MIN_VALUE;
+    private long scoredAt = Long.MIN_VALUE;
+
+    // SPAR14
+    boolean canYieldRecovery(SkillRun run, Snapshot s) {
+        return recovering(run) && !cancelled && lift != Lift.RIPTIDE && s.tick - started <= AIR_LIMIT && recovery.canYield(s);
+    }
+
+    AirCounter.Act retake(SkillContext c, boolean flight, boolean pearls) {
         Snapshot s = c.snap;
-        if (s.tick < counterAt || phase == Phase.ESCAPE || phase == Phase.COUNTER || phase == Phase.LIFT && !elytraDescent) return false;
-        boolean lifts = !s.self.gliding && s.tick >= reliftAt && MaceKit.tier(c.habit, "pearlThrow") >= 3 && stocked(Lift.PEARL, s, c.habit) && PearlLift.airReady(s);
-        PearlWindAim.Plan up = lifts ? PearlWindAim.best(s, s.target()) : null;
-        AirCounter.Plan p = AirCounter.best(c, elytra.rocketReady(c), up == null ? 0 : suitability(Lift.PEARL, c) * WORTH, up == null ? 0 : (int) Math.ceil(6 + up.ticks()));
-        if (p == null) return false;
-        counterAt = s.tick + COUNTER_GAP;
-        listener.event(AirCounter.why(p), s);
+        if (s.need != Need.FIGHT || s.tick < counterAt || s.tick == scoredAt || !s.mace.probed
+                || s.mace.inventoryBusy || !s.inv.cursorEmpty || s.inv.slotLock > 0 || elytra.fireworkRequest().pending())
+            return AirCounter.Act.STAY;
+        if (s.tick < probeAt && !pressure.reconsider()
+                || Recovery.expectedDamage(s) >= s.self.hp + s.self.absorption) return AirCounter.Act.STAY;
+        boolean glide = s.self.gliding;
+        if (glide && !MaceDive.netReady(s, c.habit)) return AirCounter.Act.STAY;
+        var scores = !flight ? new GlideChoice.Scores(GlideChoice.Offer.NONE, null)
+                : glide ? GlideChoice.flight(s, c.habit, 1, s.self.fireworkBoostLeft)
+                : GlideChoice.airborne(s, c.habit);
+        var up = pearls ? relift(c) : null;
+        if (up == null && scores.climb() == null && scores.dive() == GlideChoice.Offer.NONE) {
+            probeAt = s.tick + pressure.interval();
+            return AirCounter.Act.STAY;
+        }
+        var diver = MaceKit.weighs(c.habit) ? AirCounter.diver(s) : null;
+        return compare(c, diver, scores, up).act();
+    }
+
+    private AirCounter.Plan compare(SkillContext c, Snapshot.ThreatView diver, GlideChoice.Scores scores, PearlWindAim.Plan up) {
+        scoredAt = c.snap.tick;
+        probeAt = scoredAt + pressure.interval();
+        return AirCounter.best(c.snap, diver, elytra.rocketReady(c), scores, up);
+    }
+
+    void beginRetake(SkillRun r, SkillContext c, AirCounter.Act act) {
+        started = r.startTick;
+        cancelled = false;
+        redives = 0;
+        redive = c.rng.nextDouble() < c.habit.required("diveRedive.use");
+        lift = Lift.ELYTRA;
+        phase = Phase.AIM;
+        elytraDescent = act == AirCounter.Act.CLIMB || c.snap.self.gliding;
+        if (act == AirCounter.Act.RELIFT) startRelift(c);
+        else if (!elytraDescent) strike.begin(c, c.snap.tick);
+        else if (c.snap.self.gliding) elytra.beginFromGlide(c, act == AirCounter.Act.DIVE ? GlideChoice.DIVE : GlideChoice.CLIMB);
+        else elytra.beginAirborne(c);
+        listener.event("retake " + act, c.snap);
+    }
+
+    private PearlWindAim.Plan relift(SkillContext c) {
+        if (!pressure.observe(c).ready() || !stocked(Lift.PEARL_ANGLED, c.snap, c.habit)) return null;
+        return pressure.plan(c);
+    }
+
+    private void startRelift(SkillContext c) {
+        lift = Lift.PEARL;
+        elytraDescent = false;
+        phase = Phase.LIFT;
+        pressure.retryLater(c);
+        pearl.start(c, false, pressure);
+    }
+
+    // SPAR11
+    private void chooseAir(SkillContext c) {
+        Snapshot s = c.snap;
+        if (s.tick == scoredAt || s.tick < counterAt || s.self.onGround || s.self.inWater || s.self.usingItem
+                || phase == Phase.ESCAPE || phase == Phase.RECOVER || phase == Phase.COUNTER
+                || phase == Phase.LIFT && !elytraDescent || elytra.fireworkRequest().pending()) return;
+        var diver = MaceKit.weighs(c.habit) ? AirCounter.diver(s) : null;
+        boolean glide = phase == Phase.AIM && elytraDescent && elytra.striking() && MaceDive.netReady(s, c.habit);
+        boolean attack = (phase == Phase.AIM || phase == Phase.STRIKE) && lift != Lift.RIPTIDE
+                && !s.combatDefendOnly && !s.self.slowFalling && s.target() != null && s.target().visible
+                && s.need != Need.AVOID && s.need != Need.HEAL;
+        pressure.observe(c);
+        if (diver == null && (!attack || !glide && !pressure.contest() && !pressure.intercept()
+                || s.tick < probeAt && !pressure.reconsider())) return;
+        var up = attack ? relift(c) : null;
+        var scores = attack && glide ? GlideChoice.flight(s, c.habit, 1, elytra.boostLeft(s))
+                : new GlideChoice.Scores(attack ? GlideChoice.falling(s) : GlideChoice.Offer.NONE, null);
+        var p = compare(c, diver, scores, up);
         switch (p.act()) {
+            case STAY -> {
+                if (glide) elytra.steer(GlideChoice.KEEP, probeAt);
+                return;
+            }
+            case DIVE, CLIMB -> {
+                if (glide) elytra.steer(p.act() == AirCounter.Act.DIVE ? GlideChoice.DIVE : GlideChoice.CLIMB, probeAt);
+                return;
+            }
             case ROCKET -> {
                 lift = Lift.ELYTRA;
                 elytraDescent = true;
                 elytra.beginDodge(c, p.yaw(), p.pitch());
                 phase = Phase.AIM;
             }
-            case RELIFT -> {
-                lift = Lift.PEARL;
-                elytraDescent = false;
-                reliftAt = s.tick + 60;
-                pearl.start(c, false);
-                phase = Phase.LIFT;
-            }
-            default -> {
+            case RELIFT -> startRelift(c);
+            case LUNGE, PEARL -> {
                 dodge = p;
                 dodgeAt = s.tick;
                 side.reset();
                 phase = Phase.COUNTER;
             }
         }
-        return true;
+        counterAt = s.tick + COUNTER_GAP;
+        listener.event(AirCounter.why(p), s);
     }
 
     /** 横突或扔珍珠，做完接着瞄准落锤 */
@@ -592,7 +676,7 @@ public final class MaceAir {
                 if (o == PearlLift.Out.FAILED) {
                     if (io.github.noncontextual.playerecho.brain.core.DebugCat.LIFT.on) failProbe(c, pearl.why());
                     listener.event("pearl wind failed " + pearl.why(), s);
-                    reliftAt = s.tick + 60;
+                    pressure.retryLater(c);
                     return s.self.onGround && !s.mace.wearingElytra ? Status.FAILURE : recover(c, r, out);
                 }
                 if (o == PearlLift.Out.AIRBORNE) {
@@ -760,24 +844,7 @@ public final class MaceAir {
         return PearlWindAim.why(s, s.target()) + (s.target() == null ? "" : String.format(Locale.ROOT, " lead=%.2f,%.2f view=%d", s.target().lead().x(), s.target().lead().z(), s.target().viewDelay));
     }
 
-    /** 没砸到、还在半空：珍珠风弹重新拉起来；刚用过就等一等 */
-    private long reliftAt = Long.MIN_VALUE;
-
-    private static Snapshot.SelfView s(SkillContext c) {
-        return c.snap.self;
-    }
-
     private Status recover(SkillContext c, SkillRun r, IntentSink out) {
-        if (phase != Phase.RECOVER && phase != Phase.LIFT && !cancelled && !s(c).onGround && c.snap.tick >= reliftAt
-                && MaceKit.tier(c.habit, "pearlThrow") >= 3 && stocked(Lift.PEARL, c.snap, c.habit) && PearlLift.airReady(c.snap)) {
-            listener.event("relift pearl wind", c.snap);
-            lift = Lift.PEARL;
-            elytraDescent = false;
-            reliftAt = c.snap.tick + 60;
-            pearl.start(c, false);
-            phase = Phase.LIFT;
-            return lift(r, c, out);
-        }
         if (phase != Phase.RECOVER) {
             // 首次拉升被打断时仍要先安全落地。连砸重回 LIFT 时已经完成了首次拉升。
             boolean abortedLift = phase == Phase.LIFT && redives == 0;

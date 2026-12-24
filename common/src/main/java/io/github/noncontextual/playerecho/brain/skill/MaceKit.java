@@ -240,7 +240,7 @@ public final class MaceKit {
             double dy = eye.y() < at.y() ? at.y() - eye.y() : Math.max(0, eye.y() - (at.y() + eyeH / 0.9));
             if (dx * dx + dy * dy + dz * dz <= 2.8 * 2.8) {
                 Vec3 point = at.add(new Vec3(0, eyeH * 0.95, 0)).sub(moved);
-                return Aim.track(point, Aim.angularRadius(0.3, Math.max(0.5, point.sub(s.self.eye).length())));
+                return trackBody(s, point);
             }
             p = p.add(v);
             moved = moved.add(v);
@@ -353,6 +353,13 @@ public final class MaceKit {
 
     /** 第一次接触后这么多 tick 内落地算"落在人旁边" */
     static final int SIDE_SPAN = 2;
+
+    /** 落锤时跟着人身上靠头顶的一点：带上身体的范围，转头和近战盯人用同一套手法。人在正下方时没有范围，同 {@link #trackPoint} */
+    public static Aim trackBody(Snapshot s, Vec3 at) {
+        double height = 1.8, below = 1.5;
+        return Aim.track(at, Aim.angularRadius(0.3, Math.max(0.5, at.sub(s.self.eye).length())),
+                Aim.boxAround(s.self.eye, at, new Vec3(at.x(), at.y() - below, at.z()), 0.3, height));
+    }
 
     /** 跟一个世界点（俯冲瞄点等），角半径按 halfWidth */
     public static Aim trackPoint(Snapshot s, Vec3 at, double halfWidth) {

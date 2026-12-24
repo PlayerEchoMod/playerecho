@@ -151,7 +151,7 @@ public final class SettingCommands {
             default -> LeaderArmy.of(faction).squadTerrain.getOrDefault(targets[0], LeaderArmy.of(faction).terrain);
         });
         if (!clear && (block ? pref == null : on == null))
-            return CommandResult.no(block ? "选择 end_stone、netherrack、cobblestone 或 obsidian 或 clear" : "选择 on、off 或 clear");
+            return CommandResult.no(block ? "选择 end_stone、netherrack、cobblestone、obsidian 或 clear" : "选择 on、off 或 clear");
         LeaderArmy army = LeaderArmy.of(faction);
         var terrain = new java.util.TreeMap<>(army.squadTerrain);
         var dig = new java.util.TreeMap<>(army.squadDig);

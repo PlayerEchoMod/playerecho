@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.brain.control.InvTxnRunner;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.InvTxn;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
+import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.mech.ClientInventory;
 import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +26,21 @@ final class InventoryTxnHands implements InvTxnRunner.Hands {
         this.in = in;
         this.host = host;
         this.menuAtHead = menuAtHead;
+    }
+
+    /** 潜影盒、末影箱的手速：本兵的 inv.container，每一步上下浮动 jitter；不是本 mod 的兵同 stepGap */
+    InvTxnRunner.Pace containerPace(long now) {
+        var unit = host.unit(p);
+        if (in.stepGapForTests >= 0 || unit == null) return InvTxnRunner.Pace.even(BotInput.stepGap(p));
+        var h = unit.inputHabits();
+        var rng = Rng.seeded(p.getUUID().getLeastSignificantBits() ^ now * 0x9E3779B97F4A7C15L);
+        double jitter = h.required("inv.container.jitter");
+        return new InvTxnRunner.Pace(wobble(rng, h.required("inv.container.look"), jitter),
+                wobble(rng, h.required("inv.container.click"), jitter), wobble(rng, h.required("inv.container.leave"), jitter));
+    }
+
+    private static int wobble(Rng rng, double ticks, double jitter) {
+        return (int) Math.max(1, Math.round(ticks * (1 + jitter * (2 * rng.nextDouble() - 1))));
     }
 
     @Override public boolean playerMenu() {

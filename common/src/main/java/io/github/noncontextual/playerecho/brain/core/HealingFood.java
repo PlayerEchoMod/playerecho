@@ -125,13 +125,21 @@ public final class HealingFood {
     public static final int EAT_TICKS = 32;
     static final double REGEN_RATE = 0.04;
 
-    /** UTIL1211 第 3 步：从现在开吃，window tick 内实际到手的：吃完那一刻的吸收 + 剩下的 tick 里再生回的血（不超过缺的、不超过这口的总再生）；吃不完为 0 */
+    /** UTIL1211 第 3 步：从现在开吃，window tick 内实际到手的（身上没有金苹果为 0）：吃完那一刻的吸收 + 剩下的 tick 里再生回的血（不超过缺的、不超过这口的总再生）；吃不完为 0 */
     public static double windowGain(Snapshot s, double window) {
         double left = window - EAT_TICKS;
-        if (left < 0) return 0;
+        if (left < 0 || !s.inv.has(ItemIds.HEAL_ENCHANTED) && !plain(s)) return 0;
         boolean plain = plain(s);
         double regen = plain ? APPLE_REGEN : ENCHANTED_REGEN, absorb = plain ? APPLE_ABSORB : ENCHANTED_ABSORB;
         return Math.min(Math.max(0, s.self.maxHp - s.self.hp), Math.min(regen, left * REGEN_RATE)) + Math.max(0, absorb - s.self.absorption);
+    }
+
+    // SPAR10
+    public static double mealValue(Snapshot s, double window) {
+        double now = windowGain(s, window);
+        if (window < EAT_TICKS || s.target() == null || !s.target().knownMace) return now;
+        double later = Math.max(0, healGain(s) - now);
+        return now + later * window / (window + later / REGEN_RATE);
     }
 
     /** replay_fix_1121 B1：这一口回血划算 */

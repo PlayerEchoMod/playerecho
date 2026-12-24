@@ -9,8 +9,6 @@ import io.github.noncontextual.playerecho.weapons.MobOrbital;
 import io.github.noncontextual.playerecho.weapons.MobOrbitalConfig;
 import io.github.noncontextual.playerecho.weapons.WitherCannon;
 import io.github.noncontextual.playerecho.weapons.WitherCannonPattern;
-import io.github.noncontextual.playerecho.world.SkyDrop;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -82,7 +80,8 @@ public final class UnderscoreCannon {
         if (now < readyAt || WitherCannon.salvoActive(u.id) || WitherCannon.factionCooling(faction, now)) return;
         var wither = Abilities.tuned(faction, WITHER.id());
         if (dist < wither.minRange() || dist > wither.maxRange()) return;
-        WitherCannonPattern.Template tpl = AutoSkills.pickTacticalTemplate(dist, target.getY() - self.getY(), target.isFallFlying());
+        WitherCannonPattern.Template tpl = BossSummons.cannon(u);
+        if (tpl == null) tpl = AutoSkills.pickTacticalTemplate(dist, target.getY() - self.getY(), target.isFallFlying());
         UUID trackPlayer = target instanceof ServerPlayer sp ? sp.getUUID() : null;
         WitherCannon.launchTemplate(self.level(), self, target.blockPosition(), tpl, trackPlayer, faction, wither.cooldown());
         ModLog.LOG.info("[cannon] {} launched {} at {} (dist={}, faction={})", self.getName().getString(), tpl.id(), target.getName().getString(), Math.round(dist), faction);
@@ -98,8 +97,7 @@ public final class UnderscoreCannon {
         int slot = MobOrbital.loadedRod(inv.getNonEquipmentItems());
         if (slot < 0) return;
         MobOrbitalConfig cfg = MobOrbital.config(inv.getItem(slot));
-        BlockPos base = target.blockPosition().above();
-        Vec3 origin = new Vec3(base.getX() + 0.5, Math.min(base.getY() + SkyDrop.HEIGHT, target.level().getMaxY() - 2), base.getZ() + 0.5);
+        Vec3 origin = MobOrbital.above(target);
         String team = self.getTeam() == null ? null : self.getTeam().getName();
         if (MobOrbital.drop(self.level(), origin, cfg, team) <= 0) return;
         inv.getItem(slot).shrink(1);

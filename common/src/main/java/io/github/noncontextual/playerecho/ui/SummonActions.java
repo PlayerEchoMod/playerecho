@@ -26,53 +26,64 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 /**
- * pecho_ui_1214 §9 操作页（3 行）：4 对象与预览、10 召唤或并入（唯一提交入口）、12–16 残部与撤下、18 返回、22 效忠。
+ * pecho_ui_1214 §9 操作页（3 行）：4 对象与预览、10 召唤或并入（唯一提交入口）、12–16 残部与撤下、18 返回、20 编队设置、22 效忠。
  * 效忠只记在本页，不写 Bot 或模板；并入时 12–16 全灰。提交前重算预计新增，和画出来的不同就只刷新；成功失败都留在本页，回执画在 4。
  */
 public final class SummonActions extends PanelMenu {
-    public static final int ROWS = 3, HEAD = 4, SUMMON = 10, TAKEOVER = 12, FRESH = 13, REMNANTS = 14, REMOVE = 16, BACK = 18, SIDE = 22, ROLEPLAY = 24;
-    private static final int[] ACTIONS = {SUMMON, TAKEOVER, FRESH, REMNANTS, REMOVE, ROLEPLAY};
+    public static final int ROWS = 3, HEAD = 4, SUMMON = 10, TAKEOVER = 12, FRESH = 13, REMNANTS = 14, REMOVE = 16, BACK = 18, SIDE = 22, GROUP = 24, ORDERS = 20;
+    private static final int[] ACTIONS = {SUMMON, TAKEOVER, FRESH, REMNANTS, REMOVE};
 
     private final SimpleContainer inv;
     private final SummonPanel.Target target;
     private final Runnable back;
+    private final EnemyOrders orders;
     private boolean join;
+    private BossSummons.Alliance alliance;
     private List<Component> receipt;
     private int shown;
 
     private SummonActions(int id, Inventory playerInv, ServerPlayer viewer, SimpleContainer inv, SummonPanel.Target target, Runnable back,
-                          boolean join, List<Component> receipt) {
+                          boolean join, BossSummons.Alliance alliance, List<Component> receipt, EnemyOrders orders) {
         super(MenuType.GENERIC_9x3, id, playerInv, inv, ROWS, viewer);
         this.inv = inv;
         this.target = target;
         this.back = back;
         this.join = join;
+        this.alliance = alliance;
         this.receipt = receipt;
+        this.orders = orders;
     }
 
     static void open(ServerPlayer p, SummonPanel.Target target, Runnable back) {
-        open(p, target, back, false, List.of());
+        String key = target.custom() ? target.raw().id() : target.kind().id();
+        open(p, target, back, false, BossSummons.allianceOfKey(key), List.of(), new EnemyOrders());
     }
 
-    private static void open(ServerPlayer p, SummonPanel.Target target, Runnable back, boolean join, List<Component> receipt) {
-        show(p, PanelTitle.page("home.summon.name"), (id, inv) -> new SummonActions(id, inv, p, new SimpleContainer(ROWS * 9), target, back, join, receipt));
+    private static void open(ServerPlayer p, SummonPanel.Target target, Runnable back, boolean join, BossSummons.Alliance alliance, List<Component> receipt, EnemyOrders orders) {
+        show(p, PanelTitle.page("home.summon.name"), (id, inv) -> new SummonActions(id, inv, p, new SimpleContainer(ROWS * 9), target, back, join, alliance, receipt, orders));
     }
 
     private void reopen(List<Component> receipt) {
-        open(viewer, target, back, join, receipt);
+        open(viewer, target, back, join, alliance, receipt, orders);
+    }
+
+    private String targetKey() {
+        return target.custom() ? target.raw().id() : target.kind().id();
     }
 
     private Role role() {
-        return target.custom() ? null : Role.of(viewer, target.kind());
+        return target.privateArmy() ? null : Role.of(viewer, target.kind());
     }
 
     /** 这一格做不了的原因；null = 能做 */
     private Component problem(int slot) {
-        if (slot == ROLEPLAY) return text(Tokens.devProblem(viewer));
+        if (slot == SIDE) return null;
+        if (slot == GROUP) return join ? PanelLore.tr("summon.join_locked") : null;
+        if (slot == ORDERS) return ordersProblem(target.raw().effective(viewer.getUUID()));
         if (slot == SUMMON) return text(join ? SummonRequests.joinProblem(viewer, target.raw())
-                : target.custom() ? SummonRequests.customProblem(viewer, target.raw()) : role().summonProblem());
+                : target.privateArmy() ? SummonRequests.customProblem(viewer, target.raw()) : role().summonProblem());
         if (join) return PanelLore.tr("summon.join_locked");
-        if (target.custom()) return slot != REMOVE ? PanelLore.tr("summon.preset_only")
+        if (target.privateArmy()) return slot != REMOVE ? PanelLore.tr("summon.preset_only")
                 : BossSummons.isActive(target.raw().id()) ? null : PanelLore.tr("summon.absent");
         Role r = role();
         return text(switch (slot) {
@@ -80,6 +91,11 @@ public final class SummonActions extends PanelMenu {
             case FRESH, REMNANTS -> r.remnantsProblem();
             default -> r.removeProblem();
         });
+    }
+
+    private Component ordersProblem(io.github.noncontextual.playerecho.boss.FactionTemplate template) {
+        if (join) return PanelLore.tr("summon.join_locked");
+        return EnemyOrders.available(template) ? null : Component.literal("该编制没有可设置的阵型或凋零炮");
     }
 
     private static Component text(String s) {
@@ -92,7 +108,7 @@ public final class SummonActions extends PanelMenu {
         shown = look.added();
         Component added = PanelLore.tr("summon.people", shown);
         var head = PanelCell.of(FactionTemplateCards.icon(viewer, look.template())).display().hideTooltipParts()
-                .name(Component.literal(target.raw().name()), ChatFormatting.AQUA)
+                .name(Component.literal(SummonPanel.cardTitle(target.raw())), ChatFormatting.AQUA)
                 .kv(PanelLore.tr("summon.squads"), Component.literal(Integer.toString(look.template().squads().size())), PanelCell.Tone.VALUE)
                 .kv(PanelLore.tr("summon.size"), PanelLore.tr("summon.people", look.template().size()), PanelCell.Tone.count(look.template().size()))
                 .kv(PanelLore.tr("level.difficulty", Difficulty.current().label))
@@ -118,15 +134,29 @@ public final class SummonActions extends PanelMenu {
         if (no != null) side.unavailable(no);
         else side.left(PanelLore.tr("hint.next")).right(PanelLore.tr("hint.prev"));
         inv.setItem(SIDE, side.build());
-        var rpNo = problem(ROLEPLAY);
-        var rp = PanelCell.of(rpNo == null ? Items.GOLDEN_HELMET : Items.GRAY_STAINED_GLASS_PANE)
-                .name(Component.literal("亲自担任首领"), rpNo == null ? ChatFormatting.GOLD : ChatFormatting.GRAY)
-                .about(Component.literal("领取首领的信物和装备，由你指挥这支军队"));
-        String lkit = target.raw().leaderKit();
-        if (lkit != null) rp.kv(Component.literal("首领装备"), Component.literal(BotFields.kitName(viewer.level().getServer(), viewer.getUUID(), lkit)), PanelCell.Tone.VALUE);
-        if (rpNo != null) rp.unavailable(rpNo);
-        else rp.left(Component.literal("担任首领"));
-        inv.setItem(ROLEPLAY, rp.build());
+        Item groupIcon = switch (alliance) {
+            case RED -> Items.RED_BANNER;
+            case BLUE -> Items.BLUE_BANNER;
+            case GREEN -> Items.LIME_BANNER;
+            case YELLOW -> Items.YELLOW_BANNER;
+            case PURPLE -> Items.PURPLE_BANNER;
+            case PLAYER -> Items.EMERALD;
+            default -> Items.WHITE_BANNER;
+        };
+        var grp = PanelCell.of(join ? Items.GRAY_STAINED_GLASS_PANE : groupIcon)
+                .name(Component.literal("阵营分组"), join ? ChatFormatting.GRAY : ChatFormatting.AQUA)
+                .mark(Component.literal(alliance.label))
+                .about(Component.literal("同组阵营互为友方；「友方（和我一队）」不打玩家与玩家军队"));
+        if (join) grp.unavailable(PanelLore.tr("summon.join_locked"));
+        else grp.left(PanelLore.tr("hint.next")).right(PanelLore.tr("hint.prev"));
+        inv.setItem(GROUP, grp.build());
+        var setup = StrikePanel.cell(join ? Items.GRAY_DYE : Items.ARMOR_STAND, "敌军编队设置", ChatFormatting.AQUA)
+                .kv("已设置编队", Integer.toString(orders.size()), PanelCell.Tone.VALUE)
+                .intro("仅本次新召唤生效，补员沿用原设置");
+        Component locked = ordersProblem(look.template());
+        if (locked != null) setup.unavailable(locked);
+        else setup.left("设置阵型和凋零炮");
+        inv.setItem(ORDERS, setup.build());
     }
 
     private PanelCell action(int slot, Item icon, String key) {
@@ -153,8 +183,8 @@ public final class SummonActions extends PanelMenu {
     }
 
     @Override protected PanelClick.Kind kindAt(int slot) {
-        if (slot == HEAD || slot == BACK) return PanelClick.Kind.ENTRY;
-        if (slot == SIDE) return PanelClick.Kind.STATE;
+        if (slot == HEAD || slot == BACK || slot == ORDERS) return PanelClick.Kind.ENTRY;
+        if (slot == SIDE || slot == GROUP) return PanelClick.Kind.STATE;
         for (int a : ACTIONS) if (a == slot) return PanelClick.Kind.ACTION;
         return null;
     }
@@ -178,11 +208,18 @@ public final class SummonActions extends PanelMenu {
     @Override protected boolean onClick(int slot, PanelClick.Click click) {
         Runnable stay = () -> reopen(receipt);
         switch (slot) {
+            case ORDERS -> orders.open(viewer, target.raw().effective(viewer.getUUID()), stay);
             case HEAD -> SummonRows.open(viewer, target.raw(), join, stay);
             case BACK -> back.run();
             case SIDE -> {
                 join = !join;
                 receipt = List.of();
+                return false;
+            }
+            case GROUP -> {
+                alliance = alliance.step(click.right() ? -1 : 1);
+                BossSummons.setAlliance(targetKey(), alliance);
+                LeaderNotify.actionBar(viewer, "阵营分组：" + alliance.label);
                 return false;
             }
             case SUMMON, TAKEOVER -> {
@@ -193,22 +230,20 @@ public final class SummonActions extends PanelMenu {
                 submit(false);
                 return false;
             }
-            case FRESH -> confirm(viewer, PanelLore.tr("summon.fresh"), summary(role().remnants()), () -> problem(FRESH), () -> {
+            case FRESH -> {
                 submit(true);
-                reopen(receipt);
-            }, stay);
-            case REMNANTS -> confirm(viewer, PanelLore.tr("summon.remnants"), summary(role().remnants()), () -> problem(REMNANTS), () -> {
+                return false;
+            }
+            case REMNANTS -> {
                 int n = Dismissal.disband(viewer.level().getServer(), role().army(), true);
                 WorldState.markDirty();
                 done(n);
-            }, stay);
-            case REMOVE -> confirm(viewer, PanelLore.tr("summon.remove"), summary(onField()), () -> problem(REMOVE), () -> {
+                return true;
+            }
+            case REMOVE -> {
                 var server = viewer.level().getServer();
                 done(target.custom() ? BossSummons.remove(target.raw().id(), server) : target.kind().remove(viewer.createCommandSourceStack(), msg -> { }));
-            }, stay);
-            case ROLEPLAY -> {
-                roleplay();
-                return false;
+                return true;
             }
             default -> {
                 return false;
@@ -231,11 +266,16 @@ public final class SummonActions extends PanelMenu {
     private void submit(boolean fresh) {
         var said = new ArrayList<String>();
         // 并入同敌军一样按 id 重读自建阵营：开着这页时它可能被删或改过
-        var current = !target.custom() ? target.raw() : io.github.noncontextual.playerecho.boss.CustomFactions.list(viewer.getUUID()).stream()
-                .filter(row -> row.id().equals(target.raw().id())).findFirst().orElse(null);
+        var current = target.custom() ? SummonRequests.enemyTemplate(viewer, target.raw().id())
+                : FactionTemplateLoader.builtin(target.kind().id());
+        if (!join && orders.size() > 0 && (current == null || !orders.matches(current.effective(viewer.getUUID())))) {
+            LeaderNotify.actionBar(viewer, "模板已变化，请重新打开召唤页");
+            return;
+        }
         SummonRequests.Receipt r = join ? current == null ? new SummonRequests.Receipt(0, 0, 0, "阵营已删除") : SummonRequests.join(viewer, current, said::add)
-                : target.custom() ? SummonRequests.summonCustom(viewer, target.raw().id(), said::add)
-                : BossSummons.preset(target.kind().id(), viewer.createCommandSourceStack(), viewer.position(), null, fresh, said::add);
+                : target.custom() ? SummonRequests.summonCustom(viewer, target.raw().id(), said::add, orders.snapshot())
+                : BossSummons.preset(target.kind().id(), viewer.createCommandSourceStack(), viewer.position(), null, fresh, said::add, orders.snapshot());
+        if (!join && r.problem() == null) BossSummons.setAlliance(targetKey(), alliance);
         if (r.problem() != null && !said.contains(r.problem())) said.add(r.problem());
         var lines = new ArrayList<Component>();
         lines.add(PanelLore.tr("summon.partial", r.squads(), r.failed()));
@@ -243,43 +283,6 @@ public final class SummonActions extends PanelMenu {
         if (r.members() > 0) lines.add(PanelLore.tr("summon.queued"));
         receipt = List.copyOf(lines);
         LeaderNotify.actionBar(viewer, r.problem() == null ? lines.getFirst() : Component.literal(r.problem()));
-    }
-
-    /** 一键扮演阵营首领：发 leaderKit（若有）+ 确保持有 Totem of Dev + 并入编队到个人军 */
-    private void roleplay() {
-        var current = !target.custom() ? target.raw() : io.github.noncontextual.playerecho.boss.CustomFactions.list(viewer.getUUID()).stream()
-                .filter(row -> row.id().equals(target.raw().id())).findFirst().orElse(null);
-        if (current == null) {
-            receipt = List.of(Component.literal("阵营已删除"));
-            LeaderNotify.actionBar(viewer, receipt.getFirst());
-            return;
-        }
-        var lines = new ArrayList<Component>();
-        String ref = current.leaderKit();
-        if (ref != null && !ref.isBlank()) {
-            String key = io.github.noncontextual.playerecho.kits.KitPacks.kitId(ref);
-            var kit = io.github.noncontextual.playerecho.kits.Kits.spawnKit(viewer.level().getServer(), key, viewer.getUUID());
-            if (kit != null) {
-                String kitErr = io.github.noncontextual.playerecho.army.ArmyKits.claim(viewer, kit);
-                lines.add(Component.literal(kitErr == null ? "已换装：" + kit.name() : "换装跳过：" + kitErr));
-            }
-        }
-        String personal = FactionDefs.personalArmy(viewer.getUUID());
-        if (!Tokens.carries(viewer, personal)) {
-            if (Tokens.claimDev(viewer)) lines.add(Component.literal("已领取 " + Tokens.devName(viewer.getScoreboardName())));
-        }
-        var said = new ArrayList<String>();
-        SummonRequests.Receipt r = SummonRequests.join(viewer, current, said::add);
-        if (r.problem() == null && r.squads() > 0) {
-            var army = LeaderArmy.byId(personal);
-            if (army != null) army.represent(current.permissions(current.squads().getFirst()));
-        }
-        if (r.problem() != null && !said.contains(r.problem())) said.add(r.problem());
-        lines.add(PanelLore.tr("summon.partial", r.squads(), r.failed()));
-        for (String s : said) lines.add(Component.literal(s));
-        if (r.members() > 0) lines.add(PanelLore.tr("summon.queued"));
-        receipt = List.copyOf(lines);
-        LeaderNotify.actionBar(viewer, r.problem() == null ? Component.literal("已以 " + current.name() + " 首领身份上场") : Component.literal(r.problem()));
     }
 
     /** 范围确认（3 行）：4 操作摘要、18 返回原页、26 复验后执行 */
@@ -360,7 +363,7 @@ public final class SummonActions extends PanelMenu {
 
         String summonProblem() {
             if (SummonPanel.presetsProblem() != null) return SummonPanel.presetsProblem();
-            if (active) return "已在场";
+            if (active) return SummonRequests.canReinforce(kind.id(), owner) ? capProblem() : "已在场";
             if (otherLeader) return "这支军队已有首领在场";
             if (held) return "这支军队的信物在玩家手里";
             if (remnants > 0) return "还有 " + remnants + " 名残部在场。请先选择保留残部或移除残部";

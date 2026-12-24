@@ -1,8 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
-import io.github.noncontextual.playerecho.brain.control.Fetch;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Prof;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -54,7 +52,8 @@ public final class FightSlot implements Skill, TechniqueHost {
 
     @Override
     public String moveItem(SkillContext c) {
-        return CrossbowStyle.ID.equals(c.snap.primary) ? Fetch.need(c.snap, ItemIds.CROSSBOW) : null;
+        for (Skill k : styles) if (k.chosen(c)) return k.moveItem(c);
+        return null;
     }
 
     @Override public boolean drafts() { return true; }

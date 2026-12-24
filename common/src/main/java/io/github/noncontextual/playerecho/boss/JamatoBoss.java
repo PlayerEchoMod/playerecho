@@ -284,7 +284,10 @@ public final class JamatoBoss {
 
     static java.util.Map<String, String> bosses() {
         var names = new java.util.LinkedHashMap<String, String>();
-        for (var template : FactionTemplateLoader.builtins()) names.put(template.name(), template.id());
+        for (var template : FactionTemplateLoader.builtins()) {
+            if (io.github.noncontextual.playerecho.kits.KitIds.summonBot(template.name()) == null)
+                names.put(template.name(), template.id());
+        }
         return names;
     }
 
@@ -306,10 +309,10 @@ public final class JamatoBoss {
         public int remove(CommandSourceStack src, java.util.function.Consumer<String> reply);
     }
 
-    private record BossKind(String name, String id) implements Summonable {
+    record BossKind(String name, String id) implements Summonable {
         public boolean summon(CommandSourceStack src, Vec3 at, ServerPlayer target, boolean fresh, Consumer<String> reply) {
             if (BossSummons.spec(id) != null) return BossSummons.summon(id, src, at, target, fresh, reply);
-            reply.accept("boss " + name + " 还没做");
+            reply.accept("Boss " + name + " 暂不可用");
             return false;
         }
 

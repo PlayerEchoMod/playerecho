@@ -14,7 +14,7 @@ import io.github.noncontextual.playerecho.brain.skill.SkillContext;
  * 同一 tick 只有一方推进它：TotemSwap 先跑，在 claimed 里声明图腾占手。
  */
 public final class OffhandSwap {
-    public static final String F = "F";
+    public static final String F = io.github.noncontextual.playerecho.brain.core.HotbarSlot.SWAP_HANDS;
 
     private final Dist reaction;
     private final EquipAttempt attempt = new EquipAttempt();

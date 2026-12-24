@@ -11,6 +11,7 @@ import java.util.Objects;
  * <ul>
  * <li>节奏：步 = 开、各点击、关；相邻两步之间隔 gap tick（每兵 inv.stepGap，档 3 = 0 → 整个事务在一 tick 里做完）。
  *     定长事务（InvTxn.ticks() &gt; 0，取物原子 Fetch）不看 gap：第 j 步落在开那一 tick 之后 ⌊j·(ticks − 1) / (步数 − 1)⌋ tick，整笔 ticks tick 做完。</li>
+ * <li>容器（潜影盒、末影箱）另有节奏 {@link Pace}：打开后先看清、一下一下点、点完再关，各用各的间隔（每兵 inv.container）。</li>
  * <li>前提（每步之前查）：开之前菜单可开（PLAYER：没有别的菜单、光标空；CONTAINER：本 tick 刚打开的自有容器）；开之后菜单与 syncId
  *     没变；SWAP / shift 点之前光标空（原版客户端光标拿着东西不发这两种点击）；带来源复核的（InvTxn.expect，R6-9）第一下点击之前来源格还是提交时那种东西。
  *     不成立 → 关、PREMISE_LOST。</li>
@@ -66,6 +67,13 @@ public final class InvTxnRunner {
     /** 本 tick 执行的结果，给输入层决定界面阶段 */
     public record Tick(boolean ran, boolean opened, boolean closed, boolean openAtEnd) {
         public static final Tick NONE = new Tick(false, false, false, false);
+    }
+
+    /** 一笔事务的节奏（tick）：打开到第一下点击、两下点击之间、最后一下点击到关 */
+    public record Pace(int look, int click, int leave) {
+        public static Pace even(int gap) {
+            return new Pace(gap, gap, gap);
+        }
     }
 
     private InvTxn txn;
@@ -126,9 +134,12 @@ public final class InvTxnRunner {
 
     /** 输入层每 tick 在该菜单种类的执行点调用一次 */
     public Tick step(Hands h, long now, int gap) {
+        return step(h, now, Pace.even(Math.max(0, gap)));
+    }
+
+    public Tick step(Hands h, long now, Pace gap) {
         if (txn != null && txn.finished()) txn = null;
         if (txn == null) return Tick.NONE;
-        gap = Math.max(0, gap);
         boolean opened = false;
         if (!started) {
             if (lastGranted < now - 1) {
@@ -190,12 +201,12 @@ public final class InvTxnRunner {
     }
 
     /**
-     * 下一步的 tick：按 stepGap 是 now + gap；定长事务是开那一 tick + ⌊j·(ticks − 1) / (步数 − 1)⌋（j = 下一步的序号：开 0、第 i 下点击 i、关 = 点击数 + 1），
+     * 下一步的 tick：按节奏是 now + 这一步前的间隔；定长事务是开那一 tick + ⌊j·(ticks − 1) / (步数 − 1)⌋（j = 下一步的序号：开 0、第 i 下点击 i、关 = 点击数 + 1），
      * 与 now 取大（同 tick 做完的几步不往回排）
      */
-    private long next(long now, int gap) {
+    private long next(long now, Pace gap) {
         int t = txn.ticks();
-        if (t <= 0) return now + gap;
+        if (t <= 0) return now + (index == 0 ? gap.look() : index < txn.clicks().size() ? gap.click() : gap.leave());
         int steps = txn.clicks().size() + 2, j = index + 1;
         return Math.max(now, openedAt + (long) j * (t - 1) / (steps - 1));
     }

@@ -35,7 +35,7 @@ import java.util.UUID;
 
 /**
  * 跟首领过门（AC-PORTAL-1，作者 10-30「做，跟过门」；第 2 期 AC-PORTAL-3，design/portal_follow_2.md）。首领离开本维度时，上一 tick 碰着（或最后位置 2 格内）的原版下界门 / 末地门 / 末地折跃门记成一次出门；
- * 同维度折跃门由原版传送完成回调登记。当时在跟随、离门不远的兵按每兵出发延迟走进同一扇门，门格只对这一段路放开。打击门不算。
+ * 同维度折跃门由原版传送完成回调登记。当时在跟随、离门不远的兵按每兵出发延迟走进同一扇门，门格只对这一段路放开。接入门网的军队门不算（出口由 GateNetwork 定），军队开的普通地狱门算。
  * 出门记录一直有效到首领再换维度（或下线）；兵离门超过 portalFollow.radius 就放弃这一段。
  */
 public final class PortalFollow {
@@ -96,7 +96,7 @@ public final class PortalFollow {
             if (checked != now) {
                 checked = now;
                 valid = world.hasChunkAt(exit.at()) && world.getBlockState(exit.at()).getBlock() instanceof NetherPortalBlock
-                        && !BotUnit.gateBlock.test(world, exit.at());
+                        && !networkGate.test(world, exit.at());
             }
             return valid;
         }
@@ -131,6 +131,9 @@ public final class PortalFollow {
     }
 
     private static long now;
+
+    /** 接入门网的军队门（boot 注入）：出口由 GateNetwork 定，不当原版门记；军队开的「普通地狱门」走原版去下界，照原版门跟 */
+    public static java.util.function.BiPredicate<ServerLevel, BlockPos> networkGate = (w, p) -> false;
 
     private PortalFollow() {}
 
@@ -215,7 +218,7 @@ public final class PortalFollow {
     /** A request is not a crossing: only the native post-transition callback may create a return receipt. */
     public static TeleportTransition trackNether(ServerLevel from, Entity entity, BlockPos entry, TeleportTransition target) {
         if (!(entity instanceof ServerPlayer p) || target == null || !(from.getBlockState(entry).getBlock() instanceof NetherPortalBlock)
-                || BotUnit.gateBlock.test(from, entry)) return target;
+                || networkGate.test(from, entry)) return target;
         var origin = from.dimension();
         var destination = target.newLevel().dimension();
         if (!(origin == Level.OVERWORLD && destination == Level.NETHER || origin == Level.NETHER && destination == Level.OVERWORLD)) return target;
@@ -265,7 +268,7 @@ public final class PortalFollow {
         BlockPos center = BlockPos.containing(arrival), best = null;
         double distance = Double.POSITIVE_INFINITY;
         for (BlockPos p : BlockPos.betweenClosed(center.offset(-SCAN, -SCAN, -SCAN), center.offset(SCAN, SCAN, SCAN))) {
-            if (!world.hasChunkAt(p) || !(world.getBlockState(p).getBlock() instanceof NetherPortalBlock) || BotUnit.gateBlock.test(world, p)) continue;
+            if (!world.hasChunkAt(p) || !(world.getBlockState(p).getBlock() instanceof NetherPortalBlock) || networkGate.test(world, p)) continue;
             double d = Vec3.atCenterOf(p).distanceToSqr(arrival);
             if (d < distance) { distance = d; best = p.immutable(); }
         }
@@ -326,9 +329,14 @@ public final class PortalFollow {
     private static void recordExit(UUID id, ServerLevel from, BlockPos at, long tick) {
         if (!from.hasChunk(at.getX() >> 4, at.getZ() >> 4)) return;
         BlockState state = from.getBlockState(at);
-        if (!portal(state) || BotUnit.gateBlock.test(from, at)) return;
+        if (!portal(state) || networkGate.test(from, at)) return;
         EXITS.put(id, new Exit(from.dimension(), connected(from, at), at, !(state.getBlock() instanceof NetherPortalBlock),
                 state.is(Blocks.END_GATEWAY), false, tick, new HashSet<>()));
+    }
+
+    /** 门已经关了 / 拆了（军队的门出完兵会关）：没有门可走，兵不再朝空地走 */
+    private static boolean gone(ServerLevel w, Exit e) {
+        return w.hasChunkAt(e.at()) && !portal(w.getBlockState(e.at()));
     }
 
     static boolean portal(BlockState s) {
@@ -368,7 +376,7 @@ public final class PortalFollow {
         return best;
     }
 
-    /** 与 at 同种、6 邻相连的门方块（最多 MAX_BLOCKS 格），打击门方块不收 */
+    /** 与 at 同种、6 邻相连的门方块（最多 MAX_BLOCKS 格），接入门网的军队门方块不收 */
     private static LongSet connected(ServerLevel w, BlockPos at) {
         Block kind = w.getBlockState(at).getBlock();
         LongSet out = new LongOpenHashSet();
@@ -379,7 +387,7 @@ public final class PortalFollow {
             BlockPos c = q.poll();
             for (var d : net.minecraft.core.Direction.values()) {
                 BlockPos n = c.relative(d);
-                if (out.contains(n.asLong()) || w.getBlockState(n).getBlock() != kind || BotUnit.gateBlock.test(w, n)) continue;
+                if (out.contains(n.asLong()) || w.getBlockState(n).getBlock() != kind || networkGate.test(w, n)) continue;
                 out.add(n.asLong());
                 q.add(n);
             }
@@ -422,7 +430,7 @@ public final class PortalFollow {
         // 折跃的落点可能还在入口半径内，实际穿过同一入口的兵不用再走回去。
         if (e != null && (e.gateway() || e.companion()) && crossed != null && crossed.tick() >= e.tick()
                 && crossed.from() == e.from() && (e.blocks().contains(crossed.at().asLong()) || e.companion() && crossed.companion())) return null;
-        if (e == null || !WorldScope.is(u, e.from())
+        if (e == null || !WorldScope.is(u, e.from()) || gone(u.level(), e)
                 || e.companion() && !companionFollower(u, leader)
                 || Vec3.atCenterOf(e.at()).distanceTo(u.position()) > h.required("portalFollow.radius")) {
             LEGS.remove(id);
@@ -563,7 +571,7 @@ public final class PortalFollow {
     public static boolean gateAhead(ServerPlayer u, UUID leader, HabitView h) {
         if (ride(u) != null || RETURNS.containsKey(u.getUUID())) return true;
         Exit e = leader == null ? null : EXITS.get(leader);
-        return e != null && WorldScope.is(u, e.from()) && Vec3.atCenterOf(e.at()).distanceTo(u.position()) <= h.required("portalFollow.radius");
+        return e != null && WorldScope.is(u, e.from()) && !gone(u.level(), e) && Vec3.atCenterOf(e.at()).distanceTo(u.position()) <= h.required("portalFollow.radius");
     }
 
     public static LongSet allowed(ServerPlayer u) {
@@ -576,7 +584,7 @@ public final class PortalFollow {
                     && WorldScope.is(u, leg.exit.from()) ? leg.exit.blocks() : null;
         }
         Leg leg = LEGS.get(u.getUUID());
-        return leg != null && now - leg.active <= 1 && WorldScope.is(u, leg.exit.from()) ? leg.exit.blocks() : null;
+        return leg != null && now - leg.active <= RIDE_TTL && WorldScope.is(u, leg.exit.from()) ? leg.exit.blocks() : null;
     }
 
     /** 兵的碰撞箱已经在那扇门里（站着等原版传送，不再按移动键） */

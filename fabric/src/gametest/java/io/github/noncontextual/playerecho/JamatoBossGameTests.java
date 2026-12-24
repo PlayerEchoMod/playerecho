@@ -35,7 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
 /**
- * JamatoP boss 第一版（docs/design/boss_jamatop_1116.md「验收」；他占的是 NULL 军）：召唤 → 玩家面前一扇门里走出来、10 扇随机门出完 22 士兵 + 5 将军 + _________、门都关了；
+ * JamatoP boss 第一版（docs/design/boss_jamatop_1116.md「验收」；他占的是 NULL 军）：召唤 → 玩家面前一扇门里走出来、10 扇随机门出完 34 士兵 + 3 将军 + 1 指挥官 + _________、门都关了；
  * 远处的敌人 → 突袭或增援；信物弹掉 → 全军坠虚空；拿锤朝他落下 → 路线上开门、出一名指挥官；对照：-Dplayerecho.boss=false 时命令拒绝
  */
 public class JamatoBossGameTests {
@@ -152,8 +152,8 @@ public class JamatoBossGameTests {
             ctx.assertTrue(boss.hasEffect(net.minecraft.world.effect.MobEffects.STRENGTH) && boss.hasEffect(net.minecraft.world.effect.MobEffects.RESISTANCE),
                     "the entrance effects are on him");
             int sent = deployed(b.army) - 1;
-            ctx.assertTrue(sent >= 28, "22 soldiers + 5 generals + _________ came out, no commanders: " + sent);
-            // 预备队：召唤时一次生成（出场 28 + reserve 15）+ JamatoP 本人；打起来以后不再生成
+            ctx.assertTrue(sent >= 38, "34 soldiers + 3 generals + 1 commander + _________ came out: " + sent);
+            // 预备队：召唤时一次生成（在场 39 + 首批待命 13）+ JamatoP 本人；打起来以后不再生成
             ctx.assertTrue(b.reserve.isEmpty() && units(b.army) <= b.reserveTotal + 1 && units(b.army) >= b.reserveTotal - 1,
                     "field plus the staged target were spawned at summon (ontology §9.1): " + units(b.army) + " of " + (b.reserveTotal + 1));
             ctx.assertTrue(b.troopGates == (int) JamatoBoss.data().entry().num("gates", 10), "the soldiers came out of the gateSkills gates: " + b.troopGates);
@@ -188,7 +188,7 @@ public class JamatoBossGameTests {
         run(ctx, 800, true, (boss, b, t) -> {
             int sent = deployed(b.army) - 1;
             ctx.assertTrue(b.troopGates == (int) JamatoBoss.data().entry().num("gates", 10), "on grass the soldiers came out of the gateSkills gates: " + b.troopGates);
-            ctx.assertTrue(sent >= 28, "22 soldiers + 5 generals + _________ came out on grass: " + sent);
+            ctx.assertTrue(sent >= 38, "34 soldiers + 3 generals + 1 commander + _________ came out on grass: " + sent);
             return true;
         });
     }
@@ -498,7 +498,7 @@ public class JamatoBossGameTests {
                 SoldierGameTests.log("BOSS-LOCK t=%d phase=%s current=%s group=%s foe=%d decoy=%d boss->%d dist=%.1f attacking=%s onNearest=%d/%d",
                         since, narrowAt[0] < 0 ? "near" : "narrow", b.driver.current, b.driver.group, foe.getId(), decoy.getId(), bossTarget, dist, b.attacking, lock[0], lock[1]);
                 ctx.assertTrue(b.driver.group.contains(foe.getUUID()), "the boxed enemy stays in the lock group: " + b.driver.group);
-                ctx.assertTrue(lock[1] >= 20, "the troops are out: " + lock[1]);
+                ctx.assertTrue(lock[1] >= 34, "the troops are out: " + lock[1]);
                 ctx.assertTrue(lock[0] * 4 >= lock[1] * 3, "at least three quarters of the fielded troops target their nearest group member: " + lock[0] + "/" + lock[1]);
                 var mine = NullArmy.unitOf(boss).lockedOn;
                 ctx.assertTrue(mine != null && b.driver.group.contains(mine) && bossTarget == server.getPlayerList().getPlayer(mine).getId(),
@@ -585,7 +585,7 @@ public class JamatoBossGameTests {
                 if (flagAt[0] < 0) {
                     if (t - narrowAt[0] < 200) return false;
                     SoldierGameTests.log("BOSS-SCOPE off: onFoe=%d/%d bounded=%d boss->%d foe=%d", tally[0], tally[1], tally[2], bossTarget, foe.getId());
-                    ctx.assertTrue(tally[1] >= 20, "the troops are out: " + tally[1]);
+                    ctx.assertTrue(tally[1] >= 34, "the troops are out: " + tally[1]);
                     ctx.assertTrue(tally[0] * 4 >= tally[1] * 3, "flag off (unchanged): the lock exempts the follow circle, three quarters target the boxed enemy: " + tally[0] + "/" + tally[1]);
                     io.github.noncontextual.playerecho.brain.control.route.Goals.BOSS_SCOPE = true;
                     flagAt[0] = t;
@@ -835,7 +835,7 @@ public class JamatoBossGameTests {
                     if (t - joinAt[0] < 100) return false;
                     int[] n = lockTally(server, b, boss, a, bb);
                     SoldierGameTests.log("BOSS-GROUP group=%s onNearest=%d/%d onA=%d onB=%d", b.driver.group, n[0], n[1], n[2], n[3]);
-                    ctx.assertTrue(n[1] >= 20, "the troops are out: " + n[1]);
+                    ctx.assertTrue(n[1] >= 34, "the troops are out: " + n[1]);
                     ctx.assertTrue(n[0] * 4 >= n[1] * 3, "at least three quarters target their nearest group member: " + n[0] + "/" + n[1]);
                     ctx.assertTrue(n[2] >= 1 && n[3] >= 1, "the troops split between A and B: A " + n[2] + " B " + n[3]);
                     a.setInvulnerable(false);

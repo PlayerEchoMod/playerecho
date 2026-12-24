@@ -44,12 +44,28 @@ public final class Intent {
     }
     /** 举盾：举起后至少按住 Arbiter.SHIELD_DELAY tick（盾 blockDelay），期间低于 ESCAPE 的显式松右键不生效（AC-Q4-2） */
     public boolean minHold;
+    /** minHold 的举盾至少按住几 tick，≤ Arbiter.SHIELD_HOLD_MAX */
+    public int holdTicks = Arbiter.SHIELD_HOLD;
     /** 放下的盾至少放下 Arbiter.MIN_DOWN tick 才重举（常态 / 自保举盾，AC-Q4-2）：盾放下后马上又举就是点按右键 */
     public boolean noTap;
     /**
      * 计划内的离地（end_campaign §2.0）：下高处、跳坑、鞘翅 / 风弹飞行段等本来就要离地的移动键带上计划落点或飞行段，
      * 输入层的后果检查改为核对推演落点与它相符；没带的按普通移动检查
      */
+    public enum Motor {
+        DESCENT, CHECKED_DROP, IMPACT_JUMP, COMBAT, WALK_OFF, FLIGHT_CONTROL,
+        ESCAPE_COURSE, ESCAPE_BOOST, ORBIT_COURSE, ORBIT_BOOST
+    }
+
+    private Motor motor;
+
+    public Intent motor(Motor motor) {
+        this.motor = motor;
+        return this;
+    }
+
+    public Motor motor() { return motor; }
+
     private MoveGuard.Plan plan;
 
     private Intent(IntentOwner owner) {

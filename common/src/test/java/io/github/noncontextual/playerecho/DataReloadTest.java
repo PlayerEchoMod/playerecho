@@ -93,7 +93,7 @@ class DataReloadTest {
         Files.createDirectories(dir.resolve("layers"));
         Files.writeString(dir.resolve("layers/extra.json"), resource("layers/cinder.json"), StandardCharsets.UTF_8);
         var errors = DataReload.reload(ContentRegistry.overlay(dir, ContentRegistry.classpath()));
-        assertTrue(errors.stream().anyMatch(e -> e.contains("阵营集合")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("阵营有增减")), errors.toString());
         assertSame(before, ContentRegistry.get());
         assertTrue(DataReload.structural(before).isEmpty(), "same data is not a structural change");
     }

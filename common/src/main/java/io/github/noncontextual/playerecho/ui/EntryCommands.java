@@ -280,7 +280,7 @@ final class EntryCommands {
             List<String> where = new ArrayList<>();
             for (var e : List.of(Map.entry(used.bots(), " 个 Bot"), Map.entry(used.kits(), " 套 Kit"), Map.entry(used.positions(), " 处编制"),
                     Map.entry(used.derived(), " 个以它为底的条目"), Map.entry(used.configs(), " 处配置"))) if (e.getKey() > 0) where.add(e.getKey() + e.getValue());
-            throw new IllegalArgumentException(label + " 还在用：" + String.join("、", where) + "，先换掉再删");
+            throw new IllegalArgumentException("还有地方在用 " + label + "：" + String.join("、", where) + "。先把那些地方换掉，再删除");
         }
         String failed = EntryStore.delete(owner, table, no);
         if (failed != null) throw new IllegalArgumentException("没有删除：" + failed);

@@ -24,7 +24,7 @@ class NeedRankTest {
         v[Need.FIGHT.ordinal()] = 6;
         v[Need.HEAL.ordinal()] = -4;
         v[Need.AVOID.ordinal()] = -2;
-        NeedLayer.rank(v, 0, u);
+        NeedLayer.rank(new NeedLayer.Table(), v, 0, u);
         assertEquals(0.7, u[Need.FIGHT.ordinal()], 1e-9);
         assertEquals(0.9 - 10 / NeedLayer.VALUE_SCALE, u[Need.HEAL.ordinal()], 1e-9);
         assertEquals(0.4 - 8 / NeedLayer.VALUE_SCALE, u[Need.AVOID.ordinal()], 1e-9);
@@ -38,7 +38,7 @@ class NeedRankTest {
         java.util.Arrays.fill(v, Double.NaN);
         v[Need.FIGHT.ordinal()] = 6;
         v[Need.AVOID.ordinal()] = 1;
-        NeedLayer.rank(v, 0, u);
+        NeedLayer.rank(new NeedLayer.Table(), v, 0, u);
         assertEquals(0.7, u[Need.FIGHT.ordinal()], 1e-9);
         assertEquals(0.9, u[Need.HEAL.ordinal()], 1e-9);
     }

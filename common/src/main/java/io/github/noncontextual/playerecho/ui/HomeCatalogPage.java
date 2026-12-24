@@ -83,7 +83,7 @@ public final class HomeCatalogPage extends PanelList<HomeCatalogs.Row> {
         return HomeCatalogs.filters(dest.catalog).stream().map(k -> (Component) PanelLore.tr("filter." + k)).toList();
     }
 
-    @Override protected Component backTo() { return PanelLore.tr("home.title"); }
+    @Override protected Component backTo() { return PanelLore.tr("nav.back"); }
 
     @Override protected List<Component> help() {
         return List.of(PanelLore.tr("home." + dest.key + ".about"), PanelLore.tr("home." + dest.key + ".source"));

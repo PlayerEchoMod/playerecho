@@ -25,7 +25,7 @@ import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
-import io.github.noncontextual.playerecho.brain.skill.melee.MeleeSkill;
+import io.github.noncontextual.playerecho.brain.skill.melee.AimTrack;
 
 import java.util.Locale;
 import java.util.Set;
@@ -67,6 +67,8 @@ public final class SprintKnockbackGap extends GapTechnique {
     static final float READY = 0.9f;
     /** 触及内等冷却时离对手的最近水平距离（格）：更近就后退，冷却好了从这里疾跑冲一两 tick 出手（R3-11，AI 助手设计 2.5–3 格） */
     static final double BACK = 2.5;
+    /** 准星没对上时贴到这么近（格）就停下前进 */
+    static final double TOUCH = 1.5;
     /** 诊断（R3-11）：接近 / 出手阶段每 tick、换阶段与结束时交出一行 [knock]（阶段、水平距离、朝向偏差、准星、冷却、疾跑、命中结果），宿主 debug 时装上；HitGap 也用 */
     public static volatile Consumer<String> debug;
     /** 承诺锁缺省（defaults.json commit.knock） */
@@ -210,12 +212,13 @@ public final class SprintKnockbackGap extends GapTechnique {
         return t != null && t.id == targetId ? t : null;
     }
 
-    /** 准星算不算对上（AttackAtom.Basis.SEEN 由技能判准星）：服务端准星在它身上；否则兵看到的朝向偏差不超过它碰撞箱的角半径
-     *  （MeleeSkill.aimed 的口径，瞄准点取眼睛、不等耐心、不抽随机数）；准星下是自己人不出手。HitGap 也用 */
-    public static boolean aimed(Snapshot s, Snapshot.EnemyView t) {
+    /** 准星算不算对上（AttackAtom.Basis.SEEN 由技能判准星）：服务端准星在它身上，或落在外推后的碰撞箱上（同 MeleeSkill.aimed，
+     *  不等耐心、不抽随机数）；准星下是自己人不出手。HitGap 也用 */
+    public static boolean aimed(SkillContext c, Snapshot.EnemyView t) {
         if (t.crosshair) return true;
         if (!t.inReach || t.allyInCrosshair) return false;
-        return facingError(s, t) <= MeleeSkill.tolerance(s.self, t);
+        double lead = NullTuning.get().aimLeadTicks;
+        return AimTrack.onBox(c, t, AimTrack.predictedPoint(c, t, lead), lead);
     }
 
     /** 当前朝向与看向对手眼睛的朝向之差（度）：yaw 取最短差，与 pitch 合成 */
@@ -224,9 +227,10 @@ public final class SprintKnockbackGap extends GapTechnique {
         return Math.hypot(Angles.wrap(Ballistics.yawTo(d.x(), d.z()) - s.self.yaw), Ballistics.pitchTo(d.x(), d.y(), d.z()) - s.self.pitch);
     }
 
-    /** 出手前后看着对手：按它碰撞箱的角半径跟（AimModel 漂出去会修；tolDeg = 0 时不修，准星可能一直漂在人身外） */
-    public static Aim look(Snapshot s, Snapshot.EnemyView t) {
-        return Aim.track(t.eye, MeleeSkill.tolerance(s.self, t));
+    /** 出手前后看着对手：与正常近战同一份瞄准（外推它和自己的移动，按碰撞箱跟；LOWHP1223） */
+    public static Aim look(SkillContext c, Snapshot.EnemyView t) {
+        double lead = NullTuning.get().aimLeadTicks;
+        return AimTrack.track(c, t, AimTrack.predictedPoint(c, t, lead), lead);
     }
 
     @Override
@@ -265,13 +269,13 @@ public final class SprintKnockbackGap extends GapTechnique {
                 // 作者「要用时当场拿 1 tick」），接近时限照算；身上哪儿都没有才失败
                 if (slot < 0) return packWeapon(s) != null ? Status.RUNNING : Status.FAILURE;
                 sprintSeen |= s.self.sprinting;
-                out.submit(Intent.of(r).put(Channel.LOOK, look(s, t)));
-                boolean ready = s.self.attackProgress >= READY, aimed = aimed(s, t);
+                out.submit(Intent.of(r).put(Channel.LOOK, look(c, t)));
+                boolean ready = s.self.attackProgress >= READY, aimed = aimed(c, t);
                 // 触及内、冷却没好或准星没对上：不按前进（太近就后退到 BACK 格外），等好了再疾跑冲进去；触及外冷却没好：走近不疾跑；
                 // 冷却好了（触及外，或触及内准星对上了）：按前进 + 疾跑，下一 tick 疾跑起来就出手。
-                // 触及内已在疾跑、冷却满时准星没对上也按住前进等准星（R4-1）：松了前进疾跑就掉，随后只能靠"疾跑被挡"的兜底不带疾跑出手
+                // 触及内已在疾跑、冷却满时准星没对上也按住前进等准星（R4-1），贴到 TOUCH 格内就不再往里冲（贴脸时它一横移准星就甩开；LOWHP1223）：松了前进疾跑就掉，随后只能靠"疾跑被挡"的兜底不带疾跑出手
                 Move m;
-                if (t.inReach && !(ready && (aimed || s.self.sprinting))) m = d < BACK ? new Move(-1, 0) : Move.NONE;
+                if (t.inReach && !(ready && (aimed || s.self.sprinting && d >= TOUCH))) m = d < BACK ? new Move(-1, 0) : Move.NONE;
                 else m = new Move(1, 0);
                 boolean sprint = m.forward() > 0 && ready;
                 act = m.forward() < 0 ? "back" : m.forward() == 0 ? "hold" : sprint ? "in" : "walk";
@@ -290,7 +294,7 @@ public final class SprintKnockbackGap extends GapTechnique {
                 }
             }
             case HIT -> {
-                out.submit(Intent.of(r).put(Channel.LOOK, look(s, t)).put(Channel.MOVE_PLANAR, new Move(0, 0)).put(Channel.SPRINT, false));
+                out.submit(Intent.of(r).put(Channel.LOOK, look(c, t)).put(Channel.MOVE_PLANAR, new Move(0, 0)).put(Channel.SPRINT, false));
                 // 打中（原子确认左键落在这个敌人身上）才转身；左键执行了没落在它身上 = 打空，回接近重打（D5）
                 if (hit.result() != null && hit.result().done()) {
                     fromYaw = s.self.yaw;

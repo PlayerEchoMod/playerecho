@@ -68,6 +68,8 @@ import io.github.noncontextual.playerecho.dev.PhysicsAudit;
 import io.github.noncontextual.playerecho.unit.PortalFollow;
 import io.github.noncontextual.playerecho.dev.PvpSpar;
 import io.github.noncontextual.playerecho.unit.SplashImpact;
+import io.github.noncontextual.playerecho.deploy.GhastFlight;
+import io.github.noncontextual.playerecho.deploy.SilkDrop;
 import io.github.noncontextual.playerecho.deploy.Staging;
 import io.github.noncontextual.playerecho.dev.StateProfRecorder;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
@@ -164,11 +166,14 @@ public final class RuntimeState {
         }));
         stopping("WorldState", WorldState::runtimeStopping);
         stopping("Staging", Staging::runtimeStopping);
+        stopping("GhastFlight", GhastFlight::runtimeStopping);
+        stopping("SilkDrop", SilkDrop::runtimeStopping);
         stopping("TntBombard", TntBombard::runtimeStopping);
         stopping("ExplosiveIndex", s -> io.github.noncontextual.playerecho.brain.perception.ExplosiveIndex.clear());
         stopping("Pickables", s -> io.github.noncontextual.playerecho.brain.perception.Pickables.clear());
         stopping("OrbitalCannon", OrbitalCannon::runtimeStopping);
         stopping("SelfPlayTrace", s -> io.github.noncontextual.playerecho.dev.SelfPlayTrace.close());
+        stopping("BotTrace", s -> io.github.noncontextual.playerecho.dev.BotTrace.close());
         // ---- 停服后：顺序同 R6 前的挂载顺序（模块各自的在前，PlayerEcho 那一大段在后） ----
         stopped("TotemRecall", TotemRecall::runtimeStopped);
         stopped("WorldState", WorldState::runtimeStopped);
@@ -188,6 +193,7 @@ public final class RuntimeState {
         stopped("MobOrbitalPanel", MobOrbitalPanel::runtimeStopped);
         stopped("NullCrew", NullCrew::runtimeStopped);
         stopped("StealthDeployment", StealthDeployment::runtimeStopped);
+        stopped("EntryScene", io.github.noncontextual.playerecho.deploy.EntryScene::runtimeStopped);
         stopped("GlideCall", GlideCall::runtimeStopped);
         stopped("HornControl", HornControl::runtimeStopped);
         stopped("LawFightPatches", LawFightPatches::runtimeStopped);
@@ -335,6 +341,7 @@ public final class RuntimeState {
         managedBy("ClimbQueue", "Navigator");
         managedBy("BlockPreferencePage", "StrikePanel");
         managedBy("StrikeDrafts", "StrikePanel");
+        managedBy("SummonLedger", "NullStrike");
     }
 
     static void install() {

@@ -1,24 +1,15 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
-import io.github.noncontextual.playerecho.brain.core.Ballistics;
-import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.mobility.Descend;
 
-/**
- * 滑翔顺路锤砸的钩子（docs/MACE.md §4.6、DESCEND §8）：Descend 的滑翔段每 tick 问一次。成立条件：glide ≥ 2、maceSmash ≥ 1；
- * 快捷栏有锤、胸甲在快捷栏（锤兵宿主让 Descend 把胸甲放进快捷栏空格）；目标看得见、在视线前方 60° 锥内、低于本兵 ≥ 4 格；
- * 习惯 glideSmash.use 每次滑翔抽一次。为真时 Descend 以 YIELD_DIVE 结束，EngageSlot 下一 tick 用 ElytraDive.startFromGlide 接手。
- */
+/** MACE §4.6 GLIDE1223 */
 public final class MaceDive implements Descend.DiveHook {
     private final HabitView habit;
-    private final Rng rng;
-    /** 这次滑翔抽过没有、抽中没有；交接标志（EngageSlot 读一次清零） */
-    private boolean drawn, use, yielded;
+    private boolean yielded;
     private DiveTransfer net, route;
     public enum Source { FOLLOW, DESCEND }
     public enum Yield { KEEP, PENDING, RELEASE }
@@ -44,7 +35,9 @@ public final class MaceDive implements Descend.DiveHook {
     }
     public void routePosePrepared(DiveTransfer offer,long now){if(route==offer)routePoseAt=now;}
     public DiveTransfer.Key routeKey(Snapshot s){return route==null||routeKeys==null?null:routeKeys.key(routeSource,route.key().rescue(),s);}
-    public boolean routeValid(Snapshot s){return route!=null&&route.matches(routeKey(s),s.tick)&&netReady(s,habit)&&wanted(s);}
+    public boolean routeValid(Snapshot s) {
+        return route != null && route.matches(routeKey(s), s.tick) && GlideChoice.available(s, habit);
+    }
     public Yield follow(Snapshot s){return requestRoute(Source.FOLLOW,s);}
     private Yield requestRoute(Source source,Snapshot s){
         if(routeKeys==null)return dive(s)?Yield.RELEASE:Yield.KEEP;
@@ -55,9 +48,14 @@ public final class MaceDive implements Descend.DiveHook {
             boolean currentPose=source==Source.FOLLOW?routePoseAt==s.tick:routePoseAt>=s.tick-4;
             return route.receiver()!=null&&currentPose?Yield.PENDING:Yield.KEEP;
         }
-        if(net!=null||!netReady(s,habit)||!wanted(s))return Yield.KEEP;
-        var key=routeKeys.key(source,s.tick,s);
-        if(key!=null){route=new DiveTransfer(key,s.tick);routeSource=source;}
+        if (net != null) return Yield.KEEP;
+        GlideChoice choice = GlideChoice.choose(s, habit);
+        if (choice == GlideChoice.KEEP) return Yield.KEEP;
+        var key = routeKeys.key(source, s.tick, s);
+        if (key != null) {
+            route = new DiveTransfer(key, s.tick, choice);
+            routeSource = source;
+        }
         return Yield.KEEP;
     }
     @Override public boolean pending(Snapshot s){return routeKeys!=null&&requestRoute(Source.DESCEND,s)==Yield.PENDING;}
@@ -81,40 +79,21 @@ public final class MaceDive implements Descend.DiveHook {
                 &&s.situation!=io.github.noncontextual.playerecho.brain.core.Situation.ESCAPE&&t!=null&&t.visible;
     }
 
-    public MaceDive(HabitView habit, Rng rng) {
+    public MaceDive(HabitView habit) {
         this.habit = habit;
-        this.rng = rng;
     }
 
-    public void reset() { drawn = false; }
+    public MaceDive(HabitView habit, Rng ignored) {
+        this(habit);
+    }
 
     @Override
     public boolean dive(Snapshot s) {
         if(routeKeys!=null)return requestRoute(Source.DESCEND,s)==Yield.RELEASE;
-        if (!wanted(s)) return false;
+        if (GlideChoice.choose(s, habit) == GlideChoice.KEEP) return false;
         yieldedAt=s.tick;yieldedTarget=s.target().id;
         yielded = true;
         return true;
-    }
-
-    boolean wanted(Snapshot s) {
-        MaceView m = s.mace;
-        if(s.combatDefendOnly)return false;
-        if (!s.self.gliding) {
-            drawn = false;
-            return false;
-        }
-        if (!drawn) {
-            drawn = true;
-            use = rng.nextDouble() < habit.required("glideSmash.use");
-        }
-        if (!use || !m.probed || m.mace < 0 || m.chestHotbar < 0) return false;
-        if (MaceKit.tier(habit, "glide") < 2 || MaceKit.tier(habit, "maceSmash") < 1) return false;
-        Snapshot.EnemyView t = s.target();
-        if (t == null || !t.visible || s.self.pos.y() - t.pos.y() < 4 || !ElytraFlight.diveLands(s)) return false;
-        Vec3 look = Ballistics.direction(s.self.yaw, s.self.pitch), to = t.eye.sub(s.self.eye);
-        double len = to.length();
-        return len > 1e-6 && (look.x() * to.x() + look.y() * to.y() + look.z() * to.z()) / len >= Math.cos(Math.toRadians(60));
     }
 
     /**

@@ -21,36 +21,18 @@ public final class TokenItems {
 
     private TokenItems() {}
 
-    /**
-     * 掉落物进入世界时（丢出、死亡掉落、容器被打掉、区块载入）：带信物编号键的设成不消失、不受伤害。两个标记都是原版实体自己的字段，随实体落盘。
-     * 不受伤害挡住岩浆、火、仙人掌、爆炸；/kill 和掉出世界底部不归它管。成本：每个进世界的实体一次类型判断，掉落物多一次组件读取
-     */
+    /** 掉落物遵循普通物品规则：正常消失、可被岩浆/火焰/爆炸破坏、掉入虚空正常销毁，不设永不消失或无敌 */
     public static void register() {
-        Hooks.ENTITY_LOAD.register((entity, world) -> {
-            if (!(entity instanceof ItemEntity item) || !Tokens.isToken(item.getItem())) return;
-            item.setUnlimitedLifetime();
-            item.setInvulnerable(true);
-        });
     }
 
-    /** 这个掉落物是受保护的信物。先看 register 写下的两个标记（两次字段读取），是了才读物品的标签——每个生物每 tick 对身边每个掉落物都会问 */
+    /** 掉落物不再做特殊保护（普通物品逻辑） */
     public static boolean guarded(ItemEntity item) {
-        return item.getAge() == NEVER_DESPAWN && item.isInvulnerable() && Tokens.isToken(item.getItem());
+        return false;
     }
 
-    /**
-     * 这支军队自己的兵捡得起它的信物（army_model_addendum_1115 §1，作者 11-15「不如丢给小兵」）。
-     * 这名玩家实体捡不起这个掉落物：带本模组兵标记的假人只捡得起自己军队的有效信物——别的军队的、作废的、独立单位（陪练、独立重锤手）都不捡（B6）。
-     * 生物（僵尸、狐狸、悦灵）由 guarded 在原版生物捡东西的循环里挡住
-     */
+    /** 掉落物遵循普通物品拾取逻辑 */
     public static boolean refuses(ItemEntity item, Player player) {
-        if (!guarded(item)) return false;
-        if (player.getTags().contains(NullArmy.FIGHTER_TAG)) return true;
-        if (!player.getTags().contains(NullArmy.TAG)) return false;
-        if (!(player instanceof ServerPlayer sp)) return true;
-        BotUnit u = NullArmy.unitOf(sp);
-        String army = Tokens.validArmy(item.getItem());
-        return u == null || u.standalone() || army == null || !army.equals(u.faction());
+        return false;
     }
 
     /** 原版拾取之后（mixin/ItemEntityMixin，onPlayerCollision 结尾）：兵捡走了信物（掉落物已移除）→ 这支军队的信物在它身上。只对受保护的掉落物、兵 */
@@ -79,14 +61,13 @@ public final class TokenItems {
         LeaderTokens.dropTokens(player);
     }
 
-    /** 玩家右键把手上的东西递给悦灵（AllayEntity.interactMob）：有信物编号键的不递（B5：绕过「生物捡不起」） */
+    /** 遵循普通物品逻辑：不再拦截递给悦灵 */
     public static boolean refusedToAllay(ItemStack held) {
-        return Tokens.isToken(held);
+        return false;
     }
 
-    /** 实体掉出世界底部、原版正要移除它（mixin/EntityMixin）：是有效信物的掉落物 → 记成待归还。装在潜影盒、收纳袋里一起掉下去的不算 */
+    /** 掉落物掉入虚空遵循普通物品逻辑：直接销毁，不退回玩家身上 */
     public static void fellIntoVoid(Entity entity) {
-        if (entity instanceof ItemEntity item && item.level() instanceof ServerLevel world) Tokens.fellIntoVoid(world.getServer(), item.getItem());
     }
 
     /** 玩家离开服务器之前（mixin/PlayerLeftMixin；背包还在）：判一次「下线时带着信物」，首领下线时同步让本军待机观察者下线 */

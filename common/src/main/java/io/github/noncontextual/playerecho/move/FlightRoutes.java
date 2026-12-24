@@ -39,7 +39,7 @@ public final class FlightRoutes {
      * 航线形状的分界（格），不决定飞不飞（作者 11-20 §9-4：40 格必飞作废，是否飞由选路效用定）：MIN_LEG 以上短程跳规划交给常规航线、跟飞首领的长航线（follow）
      * 从这里起排（选路的烟花直飞候选也从这里起出，更近的只出短程跳 / 近处高台爬升，route/means/Elytra）；跟飞中重排用 {@link #MIN_LEG_WATER}
      */
-    public static final int MIN_LEG = 40, MIN_LEG_WATER = 16;
+    public static final int MIN_LEG = 40, MIN_LEG_WATER = io.github.noncontextual.playerecho.brain.control.route.RouteParams.SHORT_FLIGHT;
     /** 搭路改飞（作者 2026-11-17，AC-FLIGHT-BRIDGE-1）：地面路要放块时的最短航线（格），几格宽的坑也飞；航线形状见 {@link #hop} */
     public static final int MIN_LEG_GAP = io.github.noncontextual.playerecho.brain.control.route.RouteParams.GAP_MIN;
 

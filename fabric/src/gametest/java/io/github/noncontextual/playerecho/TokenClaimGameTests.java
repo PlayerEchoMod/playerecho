@@ -95,7 +95,7 @@ public class TokenClaimGameTests {
     private static String start(GameTestHelper ctx, ServerPlayer owner, int squad) {
         var server = ctx.getLevel().getServer();
         String prep = StealthTrace.prep(owner, Set.of(squad)), go = StealthTrace.start(owner);
-        ctx.assertTrue(prep.startsWith("已分配") && go.startsWith("已提交"), "fixture: a stealth batch for squad " + squad + ": " + prep + " / " + go);
+        ctx.assertTrue(prep.startsWith("已分配") && go.startsWith("已开始"), "fixture: a stealth batch for squad " + squad + ": " + prep + " / " + go);
         return EquipmentEscrow.data(server.getPlayerList().getPlayer(squad(squad).get(0).id)).task();
     }
 
@@ -148,7 +148,7 @@ public class TokenClaimGameTests {
                     for (int no : new int[]{4, 6, 7}) for (BotUnit u : squad(no)) names.add(server.getPlayerList().getPlayer(u.id).getName().getString().toLowerCase(java.util.Locale.ROOT));
                     Vec3 p = ctx.absoluteVec(new Vec3(5.5, 1, 15.5));
                     var r = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), new LeaderDispatcher.Action("null", "order",
-                            List.of("hold", LeaderClick.num(p.x), LeaderClick.num(p.y), LeaderClick.num(p.z)), "5"));
+                            List.of("area", LeaderClick.num(p.x), LeaderClick.num(p.y), LeaderClick.num(p.z), "4"), "5"));
                     ctx.assertTrue(r.ok() && a.squads[5].state.order().type().equals("hold") && a.squads[5].state.order().dest() != null, "fixture: squad 5 holds a point: " + r.text());
                     hold[0] = a.squads[5].state.order();
                     seq[0] = a.squads[5].seq;
@@ -176,7 +176,7 @@ public class TokenClaimGameTests {
                     if (tick - at[0] < 100) return false;
                     ctx.assertTrue(a.leader == null && leader.getUUID().equals(a.holder()), "fixture: the token has been on the ground for 100 ticks");
                     ctx.assertTrue(!interrupted(id[0]) && landed(ctx, squad(4)), "① 100 ticks without a leader: the waiting batch is still there, the soldiers still hidden");
-                    var r = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), new LeaderDispatcher.Action("null", "order", List.of("hold", "~", "~", "~"), "5"));
+                    var r = LeaderDispatcher.dispatch(LeaderDispatcher.Issuer.of(leader), new LeaderDispatcher.Action("null", "order", List.of("area", "~", "~", "~", "4"), "5"));
                     ctx.assertTrue(!r.ok() && a.squads[5].seq == seq[0], "① nobody can give orders while nobody carries the token: " + r.text());
                     pickUp(ctx, token[0], leader);
                     at[0] = tick;
@@ -659,6 +659,7 @@ public class TokenClaimGameTests {
                     old[0] = tokenOf(b).copy();
                     KitPanel.open(b);
                     GtFixtures.click(b, KitPanel.SPECIAL);
+                    GtFixtures.click(b, io.github.noncontextual.playerecho.ui.PanelClick.cell(0));
                     ctx.assertTrue(b.containerMenu instanceof SpecialItemsPanel, "fixture: the special items page");
                     GtFixtures.click(b, SpecialItemsPanel.TOTEM);
                     ctx.assertTrue(NullArmy.units().containsKey(names.get(3)) && number(tokenOf(b)).equals(number(old[0])), "token cell, first click: nothing changes");

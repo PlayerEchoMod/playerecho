@@ -20,7 +20,7 @@ class GateDeploySquadsTest {
         assertEquals(Set.of(1, 3), SquadSelectors.squadSet(LeaderArmy.ROOT_KEYED, SquadSelectors.parseSquads(LeaderArmy.ROOT_KEYED, "1,3")));
         assertEquals(Squad.NUMBERED + Squad.POOLS.length, SquadSelectors.squadSet(LeaderArmy.ROOT_KEYED, SquadSelectors.ALL_SQUADS).size(), "all covers this army's active slots");
         assertEquals(java.util.Arrays.stream(Squad.POOLS).boxed().collect(java.util.stream.Collectors.toSet()), SquadSelectors.squadSet(LeaderArmy.ROOT_KEYED, SquadSelectors.parseSquads(LeaderArmy.ROOT_KEYED, "0")), "0 = all NULL unassigned pools");
-        assertEquals(Set.of(36, 37), SquadSelectors.squadSet(LeaderArmy.ROOT_KEYED, SquadSelectors.parseSquads(LeaderArmy.ROOT_KEYED, "0p")), "0p = all NULL person squads");
+        assertEquals(Set.of(36, 37, 159), SquadSelectors.squadSet(LeaderArmy.ROOT_KEYED, SquadSelectors.parseSquads(LeaderArmy.ROOT_KEYED, "0p")), "0p = all NULL person squads");
         assertEquals(Set.of(36), SquadSelectors.squadSet(LeaderArmy.ROOT_KEYED, SquadSelectors.parseSquads(LeaderArmy.ROOT_KEYED, "0slicee")), "a person selector narrows deployment to that squad");
         assertEquals("1,3", SquadSelectors.squadsToken(SquadScope.of(Set.of(1, 3))), "the panel sends the same token back");
     }

@@ -17,6 +17,7 @@ import io.github.noncontextual.playerecho.brain.core.StyleDrift;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.Continuation;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
+import io.github.noncontextual.playerecho.brain.skill.style.FightStyle;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.melee.AimTrack;
@@ -43,6 +44,7 @@ public final class Brain implements IntentSink {
     /** 下标同 runs：这个挂载给出声明过的候选（它的做法声明服务挂载角色的某个需要；锤列逃生位这类角色与声明不一致的仍按角色门控） */
     private final java.util.BitSet declared = new java.util.BitSet();
     /** 上一 tick 各挂载门的结果：候选可行性只读它，不再求一遍门（门里有副作用）；建脑时全开 */
+    private final java.util.BitSet sharedMount = new java.util.BitSet();
     private final java.util.BitSet gateOpen = new java.util.BitSet();
     /** 本 tick 当前需要的主技能（underlying）；null = 该需要没有可行的声明候选 */
     io.github.noncontextual.playerecho.brain.skill.Skill primary;
@@ -230,6 +232,15 @@ public final class Brain implements IntentSink {
         declared.clear();
         gateOpen.clear();
         gateOpen.set(0, runs.size());
+        sharedMount.clear();
+        var firstMount = new java.util.IdentityHashMap<Skill, Integer>();
+        for (int i = 0; i < runs.size(); i++) {
+            Integer first = firstMount.put(runs.get(i).skill.underlying(), i);
+            if (first != null) {
+                sharedMount.set(first);
+                sharedMount.set(i);
+            }
+        }
         java.util.Map<io.github.noncontextual.playerecho.brain.skill.Skill, List<Integer>> by = new java.util.IdentityHashMap<>();
         List<io.github.noncontextual.playerecho.brain.skill.Skill> order = new ArrayList<>();
         java.util.Map<Need, java.util.Set<io.github.noncontextual.playerecho.brain.skill.Skill>> rivals = new java.util.EnumMap<>(Need.class);
@@ -276,7 +287,7 @@ public final class Brain implements IntentSink {
                 if (needLog != null) whyNot.put(k, miss);
                 return false;
             }, () -> owner.commitment(contexts.get(first)), () -> k.holdsSelection(contexts.get(first)),
-                    () -> k.selectionFactor(contexts.get(first))));
+                    () -> k.selectionFactor(contexts.get(first)), () -> k.value(contexts.get(first))));
         }
         candidates = new CandidateSets(entries);
     }
@@ -469,6 +480,7 @@ public final class Brain implements IntentSink {
         if (h != null) {
             drift.update(snap, (int) h.required("tier.drift"), h.num("drift.tau", 200));
             snap.driftS = drift.s();
+            snap.foeEhp = drift.foeEhp();
             snap.driftK = h.num("drift.k", 0);
             th = drifted(th, snap.driftS, snap.driftK);
         }
@@ -479,7 +491,8 @@ public final class Brain implements IntentSink {
         SituationTags.Context context = needContext(th, h);
         io.github.noncontextual.playerecho.brain.skill.style.NeedValue.fill(snap);
         FrameWork work = frame ? new FrameWork(needs.prepare(snap, context, h),
-                aimMount < 0 ? null : AimTrack.freeze(contexts.get(aimMount)), draftMounts, runs.size()) : null;
+                aimMount < 0 || snap.self.firingFromSeat() ? null : AimTrack.freeze(contexts.get(aimMount)),
+                snap.self.firingFromSeat() ? List.of() : draftMounts, runs.size()) : null;
         long now = System.nanoTime();
         return new Prepared(h, context, needBefore, lock, snapshotNs + now - started, pf ? now - ps : 0,
                 snapshotDraws, work);
@@ -529,23 +542,25 @@ public final class Brain implements IntentSink {
         }
         io.github.noncontextual.playerecho.brain.control.HotbarRecency.activate(fetching.recency);
         try {
+            fetching.beginFrame();
             runSkills(result == null ? null : result.drafts, result != null);
-            fetching.prefetch(h);
+            if (!snap.self.firingFromSeat()) fetching.prefetch(h);
         } finally {
             ticking = null;
             io.github.noncontextual.playerecho.brain.control.HotbarRecency.activate(null);
         }
         long tf = pf ? System.nanoTime() : 0;
-        host.flush(this);
+        if (!snap.self.firingFromSeat()) host.flush(this);
         long t2 = System.nanoTime();
         if (pf) Prof.prof("brain:flush", t2 - tf);
         int before = 0;
         for (SkillRun r : runs) before -= r.deniedTicks;
         arbiter.hotbar(snap.inv.selected, host::hotbarTarget);
         arbiter.pin(snap.mainHeld(), snap.ceremony.pinMask, snap.offHeld());
-        arbiter.clearing(snap.target() != null && snap.target().clearTicks > 1);
+        arbiter.clearing(!snap.self.firingFromSeat() && snap.target() != null && snap.target().clearTicks > 1);
         carryLane();
-        arbiter.resolve(tick, intents, runs, snap.self.usingItem);
+        arbiter.resolve(tick, intents, snap.self.firingFromSeat() ? List.of() : runs, snap.self.usingItem);
+        fetching.settle();
         if (io.github.noncontextual.playerecho.brain.core.DebugCat.INPUT.on) {
             StringBuilder rb = new StringBuilder();
             java.util.List<Intent> rg = arbiter.granted();
@@ -614,6 +629,12 @@ public final class Brain implements IntentSink {
         }
     }
 
+    private void suspend(int i, SkillRun r) {
+        if (suspended.get(i)) return;
+        suspended.set(i);
+        r.skill.suspend(r, contexts.get(i));
+    }
+
     /** 按挂载顺序跑技能：挂载门 → 需要门控（不放行的挂起并跳过）→ tick */
     private void runSkills(Skill.Draft[] drafts, boolean frame) {
         final boolean pf = Prof.profile;
@@ -624,12 +645,22 @@ public final class Brain implements IntentSink {
             SkillRun r = runs.get(i);
             java.util.function.BooleanSupplier g = gates.get(i);
             if (pf) m = System.nanoTime();
+            if (!available(i)) {
+                fetching.blocked.set(i);
+                suspend(i, r);
+                continue;
+            }
             boolean open = g == null || g.getAsBoolean();
             if (pf) gateNs += System.nanoTime() - m;
             gateOpen.set(i, open);
             if (!open) {
+                fetching.blocked.set(i);
                 if (pf) Prof.prof(Prof.key("gateOff:", r.skill.id()), 0);
-                continue;
+                if (servingSkills.contains(r.skill.underlying())) {
+                    if (!suspended.get(i) && !sharedMount.get(i) && !r.skill.underlying().gateOnlyStarts() && !carrier(i))
+                        suspend(i, r);
+                    continue;
+                }
             }
             // 同一技能实例挂在几处（Engage 决策点：逃生位 + 近战位，每 tick 按情境只在一处跑）时按实例判：任一处服务当前需要就都不跳过，
             // 否则 FIGHT 需要 + 逃生情境下决策点该在逃生位跑却被跳过、近战位的门又关着，整个决策点停摆（门控开后 ac_brain_5 指挥官 1 次出手，11-05）
@@ -638,17 +669,18 @@ public final class Brain implements IntentSink {
                     Prof.prof(Prof.key("gateSkip:", snap.need, ":", r.skill.id()), 0);
                     m = System.nanoTime();
                 }
-                if (!suspended.get(i)) {
-                    suspended.set(i);
-                    r.skill.suspend(r, contexts.get(i));
-                }
+                suspend(i, r);
                 r.skill.skipped(contexts.get(i));
                 if (pf) skipNs += System.nanoTime() - m;
                 continue;
             }
             suspended.clear(i);
+            if (!r.skill.executionOpen()) {
+                fetching.blocked.set(i);
+                continue;
+            }
             if (pf) m = System.nanoTime();
-            boolean fetching = prelude(i, r);
+            boolean fetching = !snap.self.firingFromSeat() && prelude(i, r);
             if (pf) preludeNs += System.nanoTime() - m;
             if (fetching) continue;
             var fault = faultHook;
@@ -749,6 +781,7 @@ public final class Brain implements IntentSink {
             f = io.github.noncontextual.playerecho.brain.control.Fetch.toHotbar(snap, sel, c.habit, null, fetching.fetchAvoid.getOrDefault(i, -1));
             if (f == null) return false;
             fetching.fetches.put(i, f);
+            fetching.issued.set(i);
             var log = BrainFetch.fetchLog;
             if (log != null) log.accept(host, r.skill.id() + " " + sel + " " + f.from() + "->" + f.to() + " issued selected=" + snap.inv.selected + " avoid=" + fetching.fetchAvoid.getOrDefault(i, -1));
             if (Prof.profile) Prof.prof(Prof.key("fetch:", r.skill.id(), ":", sel), 0);
@@ -774,7 +807,7 @@ public final class Brain implements IntentSink {
         double max = 0;
         for (int i = 0; i < runs.size(); i++) {
             MountRole role = roles.get(i);
-            commit[i] = suspended.get(i) || role != null && role.kind() == MountRole.Kind.REFLEX ? 0 : runs.get(i).skill.commitment(contexts.get(i));
+            commit[i] = !available(i) || suspended.get(i) || role != null && role.kind() == MountRole.Kind.REFLEX ? 0 : runs.get(i).skill.commitment(contexts.get(i));
             max = Math.max(max, commit[i]);
         }
         screenTicks = snap.descend.screenOpen ? screenTicks + 1 : 0;
@@ -855,6 +888,10 @@ public final class Brain implements IntentSink {
         if (needLog != null) whyNot.clear();
         primary = candidates.has(snap.need) ? candidates.choose(snap.need, snap, h, selectRng, primary) : null;
         snap.primary = primary == null ? null : primary.id();
+        FightStyle style = primary instanceof FightStyle selected ? selected : null;
+        snap.primaryControlsUse = style != null && style.controlsUse();
+        snap.usesRocketCrossbow = style != null && style.usesRocketCrossbow();
+        snap.reservedItems = style == null ? List.of() : style.reservedItems();
         // IDLE1210：躲 / 回血被需要层判可行，抽签却没有可行候选，站在地上手里没在用东西——持续 NO_PRIMARY tick 就回报不可行，让需要层换掉它
         if (primary == null && (snap.need == Need.AVOID || snap.need == Need.HEAL) && candidates.has(snap.need) && !snap.self.usingItem && snap.self.onGround) {
             if (noPrimarySince < 0) noPrimarySince = snap.tick;
@@ -863,11 +900,16 @@ public final class Brain implements IntentSink {
         revoke();
     }
 
+    private boolean available(int i) {
+        return !snap.self.firingFromSeat() || runs.get(i).skill.underlying().supportsMountedFire();
+    }
+
     /**
      * 续做规则下这个挂载此刻放行吗：车道 / 背景 / 未标注常驻；服务当前需要的需要类——给出了这个需要的声明做法的挂载只在主技能是它的做法时放行，
      * 没声明的照 N2；其余凭续做（持有载体 / 承诺未破 / 维持类）跑到释放
      */
     private boolean allowed(int i) {
+        if (!available(i)) return false;
         MountRole role = roles.get(i);
         if (role == null || role.kind() != MountRole.Kind.NEED) return true;
         if (role.serves(snap.need) && (!declaredFor(i, snap.need) || offersPrimary(i))) return true;
@@ -971,11 +1013,11 @@ public final class Brain implements IntentSink {
     /**
      * 可行性（N2 实施细则；N3 §2.1；v3.1 §2.4 M1-c）：任一服务这个需要、挂载门开着的 NEED 类挂载可行（声明的前提成立、技能 ready、且开始门开得了——
      * 换过去会被挂起的技能的占用不算挡）即可行；给出声明做法的挂载按做法问（M5-A：做法的 feasible，做法自管手段，挂载的物品前提只管技能本身），
-     * 且只算权重 &gt; 0 的做法（CandidateSets.viable，与抽签同一判据，R4-7）；声明过需要的技能挂在它没声明的需要上不算（R5-7），没声明的照 N2。
+     * 且只算抽签会考虑的做法（CandidateSets.viable，与抽签同一判据，R4-7；避险 / 回血下偏好 0 也算）；声明过需要的技能挂在它没声明的需要上不算（R5-7），没声明的照 N2。
      * 不可行时记下「何时再可行」：各候选报的最早一个，有候选没报则不晚于固定冷却；都没报为 -1
      */
     String infeasible(Need n) {
-        if ((n == Need.AVOID || n == Need.HEAL) && host.flightOwnerCanRespond(snap, n)) {
+        if (!snap.self.firingFromSeat() && (n == Need.AVOID || n == Need.HEAL) && host.flightOwnerCanRespond(snap, n)) {
             if (needLog != null) feasibleBy.put(n, "flight");
             againAt = -1;
             return null;
@@ -986,12 +1028,13 @@ public final class Brain implements IntentSink {
         for (int i = 0; i < runs.size(); i++) {
             MountRole role = roles.get(i);
             if (role == null || role.kind() != MountRole.Kind.NEED || !role.serves(n)) continue;
+            if (!available(i)) continue;
             mounted = true;
             java.util.function.BooleanSupplier g = gates.get(i);
             if (g != null && !g.getAsBoolean() && !runs.get(i).skill.underlying().gateOnlyStarts()) continue;
             boolean ok = false;
             if (declaredFor(i, n)) {
-                // 声明的做法与抽签同一判据（R4-7）：权重 > 0 ∧ 可行——可行的需要一定抽得出主技能
+                // 声明的做法与抽签同一判据（R4-7，CandidateSets.viable）——可行的需要一定抽得出主技能
                 int mount = i;
                 HabitView hab = contexts.get(i).habit != null ? contexts.get(i).habit : host.habits();
                 for (io.github.noncontextual.playerecho.brain.skill.Skill k : offers(i))

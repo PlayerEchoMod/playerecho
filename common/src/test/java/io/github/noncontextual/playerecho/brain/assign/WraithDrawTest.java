@@ -45,14 +45,15 @@ class WraithDrawTest {
                 wDraws.remove("style.crossbow");
                 cDraws.remove("style.crossbow");
                 // 熟练度不同（MA1210）：档本身与按 armorSwap 档抽的背包节奏 inv.stepGap（InvPaceDraw）不比
-                wDraws.keySet().removeIf(k -> k.startsWith("tier.") || k.equals("inv.stepGap"));
-                cDraws.keySet().removeIf(k -> k.startsWith("tier.") || k.equals("inv.stepGap"));
+                wDraws.keySet().removeIf(k -> k.startsWith("tier.") || k.equals("inv.stepGap") || k.startsWith("inv.container."));
+                cDraws.keySet().removeIf(k -> k.startsWith("tier.") || k.equals("inv.stepGap") || k.startsWith("inv.container."));
                 assertEquals(cDraws, wDraws, "shared draws seed=" + seed);
                 assertEquals(c.labels(), w.labels(), "categorical choices seed=" + seed);
                 var wh = w.profile().habitTree(); var ch = c.profile().habitTree();
                 wh.remove("invisibility"); ch.remove("invisibility");
                 wh.remove("tier"); ch.remove("tier");
                 wh.getAsJsonObject("inv").remove("stepGap"); ch.getAsJsonObject("inv").remove("stepGap");
+                wh.getAsJsonObject("inv").remove("container"); ch.getAsJsonObject("inv").remove("container");
                 wh.getAsJsonObject("style").remove("crossbow");
                 ch.getAsJsonObject("style").remove("crossbow");
                 wh.getAsJsonObject("style").remove("mace");

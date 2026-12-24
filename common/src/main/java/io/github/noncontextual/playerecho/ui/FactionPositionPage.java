@@ -88,7 +88,7 @@ final class FactionPositionPage extends PanelEditor<Edit> {
         var s = FactionEditor.squad(e, squad);
         var modes = new LinkedHashMap<>(s.entrances());
         modes.remove(row);
-        return e.withSquad(squad, new FactionTemplate.Squad(s.preset(), s.positions(), s.entrance(), modes, s.after()));
+        return e.withSquad(squad, s.withEntrances(s.entrance(), modes));
     }
 
     /** 删一行；领袖技能还在用这一行预备时抛 IllegalArgumentException */

@@ -11,13 +11,13 @@
     {
       "id": "m1",
       "bot": "preset:troop:null_soldier.jamato",
-      "count": 34,
-      "field": 22
+      "count": 46,
+      "field": 34
     },
     {
       "id": "m2",
       "bot": "preset:troop:null_general.jamato",
-      "count": 5
+      "count": 3
     },
     {
       "id": "m3",

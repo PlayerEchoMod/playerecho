@@ -55,7 +55,7 @@ public class MovementRowGameTests {
                     var before = one.state; var other = two.state;
                     tap(player, PanelFixtures.movementControl(id), 0);
                     boolean area = !id.equals("patrol");
-                    if (area) player.containerMenu.clicked(GtFixtures.choice(player, PanelFixtures.areaChoice(id)), 0, ClickType.PICKUP, player);
+                    player.containerMenu.clicked(GtFixtures.choice(player, PanelFixtures.areaChoice(id)), 0, ClickType.PICKUP, player);
                     ctx.assertTrue(player.containerMenu instanceof SquadPanel && OrderFixtures.pick(player) == null, "world-interaction commands select squads first: " + id);
                     choose(player, 1);
                     ctx.assertTrue(OrderFixtures.pick(player) != null && OrderFixtures.pick(player).order.equals(area ? "area" : id) && one.state.equals(before), "squad confirmation only begins world input: " + id);

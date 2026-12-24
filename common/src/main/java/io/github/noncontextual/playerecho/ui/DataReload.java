@@ -27,10 +27,10 @@ public final class DataReload {
     public static List<String> structural(ContentRegistry next) {
         List<String> bad = new ArrayList<>();
         if (!next.factionIds().equals(ContentRegistry.get().factionIds()))
-            bad.add("factions/：阵营集合变了（" + ContentRegistry.get().factionIds() + " → " + next.factionIds() + "），命令树按它建，要重启");
+            bad.add("阵营有增减（" + ContentRegistry.get().factionIds() + " → " + next.factionIds() + "），重启后生效");
         bad.addAll(io.github.noncontextual.playerecho.army.PresetCatalog.layerProblems(next));
         try {
-            if (!SituationRows.parse(next.situations).equals(Situations.rows())) bad.add("situations.json：tags.rows 变了（表序 = 位号），要重启");
+            if (!SituationRows.parse(next.situations).equals(Situations.rows())) bad.add("situations.json 的 tags.rows 变了，重启后生效");
         } catch (IllegalArgumentException e) {
             bad.add(e.getMessage());
         }

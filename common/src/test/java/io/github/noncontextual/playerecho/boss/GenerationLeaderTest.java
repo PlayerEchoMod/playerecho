@@ -86,7 +86,7 @@ class GenerationLeaderTest {
         assertEquals(3, first.regular());
         assertEquals(0, first.named());
         assertEquals(first, SummonOutlook.preview(template, null, ID, 3, 0, template.id()));
-        assertEquals(100, SummonOutlook.preview(template, null, ID, 100, 100, template.id()).total(), "编制 241 人，名额 100 只预览 100");
+        assertEquals(100, SummonOutlook.preview(template, null, ID, 100, 100, template.id()).total(), "编制 310 人，名额 100 只预览 100");
     }
 
     @Test void presetCapacityIncludesAuxiliariesAndReservesLaterLeaders() {
@@ -111,13 +111,13 @@ class GenerationLeaderTest {
         var spec = BossSummons.spec("lettucek");
         var main = spec.allocation(false);
         var reserve = spec.allocation(true);
-        assertEquals(74, main.values().stream().mapToInt(Integer::intValue).sum(), "24 + m12 在场 50");
-        // LAW 没有补兵门技能也按 §9.4 首批：m1 30/14 → 待命 min(16, 21 − 14) = 7，m12 200/50 → 25；其余是剩余数
-        assertEquals(java.util.Map.of("m1", 7, "m12", 25), reserve);
-        assertEquals(32, BossFixtures.reserveCap(spec), "7 + 25");
+        assertEquals(157, main.values().stream().mapToInt(Integer::intValue).sum(), "49 + m12 在场 108");
+        // LAW 没有补兵门技能也按 §9.4 首批：m1 41/39 → 待命 min(2, 59 − 39) = 2，m12 258/108 → 54；其余是剩余数
+        assertEquals(java.util.Map.of("m1", 2, "m12", 54), reserve);
+        assertEquals(56, BossFixtures.reserveCap(spec), "2 + 54");
         assertTrue(main.keySet().containsAll(reserve.keySet()), "a reserve part is keyed by the row it was split from");
         var lives = new java.util.HashMap<String, String>();
-        var ledger = new SummonLedger("LAW", ID, 1, 241, lives::get);
+        var ledger = new SummonLedger("LAW", ID, 1, 310, lives::get);
         var wanted = new java.util.LinkedHashMap<String, Integer>();
         for (var p : spec.squad().positions()) if (!p.leads()) wanted.put(p.id(), p.count());
         wanted.forEach((id, count) -> {

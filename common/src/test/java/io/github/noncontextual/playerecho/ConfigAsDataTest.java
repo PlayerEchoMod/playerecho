@@ -41,6 +41,8 @@ class ConfigAsDataTest {
         List<String> bad = new ArrayList<>();
         try (Stream<Path> files = Files.walk(DATA)) {
             for (Path f : (Iterable<Path>) files.filter(x -> x.toString().endsWith(".json")).sorted()::iterator) {
+                // 界面对照表整份是说明文字
+                if (f.startsWith(DATA.resolve("i18n"))) continue;
                 String rel = DATA.relativize(f).toString().replace('\\', '/');
                 walk(JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)), rel, "", "", tags, bad);
             }

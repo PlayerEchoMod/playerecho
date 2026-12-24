@@ -17,9 +17,14 @@ public final class LeashZoneBand implements ConstraintChain.Rule {
     /** 进线比外线小几格（WS-A 代定，作者 11-05 夜确认「接敌线 = 牵引 − 3（不低于一半）」）：牵引 8–32 格时进线 5–29 格 */
     public static final double BAND = 3;
 
+    /** 指令写了半径时，追敌最远到离圈心多远：半径外再加半径的一半，加的这段 8–16 格 */
+    public static double chase(double radius) {
+        return radius + Math.max(8, Math.min(16, radius / 2));
+    }
+
     private final ReturnCommitment ret;
     private Vec3 centre, self;
-    private double radius;
+    private double radius, pick;
     private UUID exempt;
     private boolean rejected;
 
@@ -52,6 +57,11 @@ public final class LeashZoneBand implements ConstraintChain.Rule {
         if (on && ret.defending() && exempt == null && self != null && io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(self, centre) <= arrive) ret.release();
     }
 
+    /** 指令写的半径：进了它才获取新目标；0 = 没写，按外线算进线 */
+    public void pick(double radius) {
+        pick = radius;
+    }
+
     /** 每 tick 选目标前清（TargetLayer.select） */
     public void fresh() {
         rejected = false;
@@ -77,7 +87,7 @@ public final class LeashZoneBand implements ConstraintChain.Rule {
     }
 
     public double enter() {
-        return enter(radius);
+        return pick > 0 ? Math.min(pick, radius) : enter(radius);
     }
 
     public double radius() {

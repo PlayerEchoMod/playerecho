@@ -130,7 +130,7 @@ public final class ConstraintChain {
             Vec3 k = e.known();
             boolean in = s.inside(e.uuid(), k);
             if (!in && k != null) rejected = true;
-            return in;
+            return in && (retained || !s.tooFarToPick(e.uuid(), k));
         }
     }
 

@@ -28,16 +28,6 @@
       "failCooldown": 0
     }
   },
-  "prefs": {
-    "escape": {
-      "w": {}
-    },
-    "heal": {
-      "w": {
-        "eat:heal": 1.0
-      }
-    }
-  },
   "ranks": {
     "soldier": {
       "status": "Cindercrest 满编下界合金重装步兵（剑盾）"

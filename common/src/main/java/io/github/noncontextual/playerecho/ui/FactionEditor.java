@@ -216,7 +216,7 @@ final class FactionEditor extends PanelEditor<Edit> {
         if (patch != null && patch.has("bot")) return PanelLore.tr("position.patched");
         var eff = effective(shown, squad, raw.id());
         if (eff == null && (patch == null || !patch.has("count"))) return PanelLore.tr("position.removed");
-        return PanelLore.tr(eff != null && !eff.bot().equals(raw.bot()) ? "position.replaced" : "position.explicit");
+        return PanelLore.tr(eff != null && !eff.bot().equals(raw.bot()) ? "position.swapped" : "position.explicit");
     }
 
     static int count(FactionTemplate shown, int squad, String id) {
@@ -315,7 +315,7 @@ final class FactionEditor extends PanelEditor<Edit> {
         var modes = new java.util.LinkedHashMap<>(s.entrances());
         modes.values().removeIf(m -> m.mode() == FactionTemplate.Mode.WITH_LEADER);
         var entrance = s.entrance().mode() == FactionTemplate.Mode.WITH_LEADER ? FactionTemplateLoader.entrance(FactionTemplate.Mode.INSTANT) : s.entrance();
-        return new FactionTemplate.Squad(s.preset(), s.positions(), entrance, modes, s.after());
+        return s.withEntrances(entrance, modes);
     }
 
     /** 本队第一个没用过的 p1、p2… */

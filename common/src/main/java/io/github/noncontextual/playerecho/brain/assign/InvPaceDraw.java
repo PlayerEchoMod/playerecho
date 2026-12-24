@@ -14,6 +14,8 @@ import java.util.TreeMap;
  */
 public final class InvPaceDraw {
     public static final long SEED = 0x57E96A9L;
+    /** 潜影盒、末影箱手速（inv.container）的随机流 */
+    static final long BOX_SEED = 0x2B0C5EEDL;
 
     private InvPaceDraw() {}
 
@@ -25,6 +27,14 @@ public final class InvPaceDraw {
         inv.addProperty("stepGap", v);
         var drawn = new TreeMap<>(base.drawn());
         drawn.put("inv.stepGap", v);
+        if (inv.get("container") instanceof JsonObject box) {
+            Rng own = Rng.seeded(seed ^ BOX_SEED);
+            for (String step : new String[]{"look", "click", "leave"}) {
+                double t = sample(box.getAsJsonArray(step + "Lo"), box.getAsJsonArray(step + "Hi"), x, own);
+                box.addProperty(step, t);
+                drawn.put("inv.container." + step, t);
+            }
+        }
         return new HabitDraw.Result(base.profile().withHabits(tree), drawn, base.labels());
     }
 

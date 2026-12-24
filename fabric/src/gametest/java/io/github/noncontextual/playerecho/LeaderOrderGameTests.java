@@ -47,6 +47,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.zombie.Husk;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
@@ -235,6 +236,17 @@ public class LeaderOrderGameTests {
         m.setNoAi(true);
         m.setPersistenceRequired();
         m.setSilent(true);
+        return m;
+    }
+
+    /** 同 calm，但拿斧穿满甲：残血时留着打必输，避险的测试用（空手不动的对手，残血留着打才是对的） */
+    static <T extends Mob> T deadly(GameTestHelper ctx, EntityType<T> type, Vec3 rel) {
+        T m = calm(ctx, type, rel);
+        m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_AXE));
+        m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
+        m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+        m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
+        m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
         return m;
     }
 
@@ -983,7 +995,7 @@ public class LeaderOrderGameTests {
                     if (t - mark[0] < LeaderArmy.TRAVEL_TIMEOUT + 60) return false;
                     List<String> unreach = new ArrayList<>();
                     for (String l : GtEvents.notifications.subList(barFrom[0], GtEvents.notifications.size())) if (l.contains("到不了")) unreach.add(l);
-                    ctx.assertTrue(unreach.size() == 1 && unreach.get(0).contains("未编队：NULL 士兵到不了（8 人在原地驻扎）"), "AC-CMD-7 ②′: unreachable notices " + unreach);
+                    ctx.assertTrue(unreach.size() == 1 && unreach.get(0).contains("未编队：NULL 士兵到不了（8 人停在原地）"), "AC-CMD-7 ②′: unreachable notices " + unreach);
                     for (ServerPlayer q : units(server)) {
                         UnitOrders.Pts pts = army().points.get(q.getName().getString().toLowerCase(Locale.ROOT));
                         ctx.assertTrue(!pts.travel && pts.slot != null && horiz(v(pts.slot), q.position()) <= roamLimit(NullArmy.unitOf(q)),
@@ -1817,7 +1829,7 @@ public class LeaderOrderGameTests {
                     // ①（作者 10-31 Q12）：没有原地格；「自由活动」与驻扎一样选编队后进选点状态、无分发
                     from[0] = GtEvents.notifications.size();
                     PanelGameTests.move(p, "free");
-                    ctx.assertTrue(GtEvents.LOG.isEmpty() && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：自由活动，半径 8 格——左键选点，潜行左键取消"),
+                    ctx.assertTrue(GtEvents.LOG.isEmpty() && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：区域，半径 8 格——左键选点，潜行左键取消"),
                             "AC-CMD-29 ①: free-roam cell " + GtEvents.LOG + " bar " + bar(from[0]));
                     StrikePanel.open(p);
                     panel = (StrikePanel) p.containerMenu;
@@ -1831,7 +1843,7 @@ public class LeaderOrderGameTests {
                     panel = (StrikePanel) p.containerMenu;
                     from[0] = GtEvents.notifications.size();
                     PanelGameTests.move(p, "hold");
-                    ctx.assertTrue(!(p.containerMenu instanceof StrikePanel) && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：驻扎，半径 4 格——左键选点，潜行左键取消"),
+                    ctx.assertTrue(!(p.containerMenu instanceof StrikePanel) && OrderFixtures.pick(p) != null && bar(from[0]).contains("给 全部编队 下令：区域，半径 4 格——左键选点，潜行左键取消"),
                             "AC-CMD-29 ②: hold-pick prompt " + bar(from[0]));
                     GtEvents.LOG.clear();
                     look(p, h[0].getEyePosition());

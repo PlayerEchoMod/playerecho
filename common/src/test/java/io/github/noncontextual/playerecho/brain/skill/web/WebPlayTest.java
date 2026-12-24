@@ -519,4 +519,63 @@ class WebPlayTest {
         wp.tick(run, c, i -> {});
         assertTrue(log.events.stream().anyMatch(e -> e.startsWith("start double 3,1,0")), log.events.toString());
     }
+
+    @Test void healCancelsOffensiveWebBeforeItCanClick() {
+        Snapshot s = self();
+        s.need = Need.FIGHT;
+        WebPlay wp = new WebPlay(new Probe(), Flat::new, TIERS, new Log());
+        SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1));
+        SkillRun run = wp.start(c);
+        foe(s, new Vec3(2.5, 0, 0.5), Vec3.ZERO, true);
+        s.report.hitEntity = true;
+        s.report.hitId = 7;
+        wp.tick(run, c, i -> {});
+        s.tick++;
+        s.report.reset();
+        foe(s, new Vec3(3, 0.25, 0.5), new Vec3(0.5, 0.2, 0), false);
+        wp.tick(run, c, i -> {});
+        assertTrue(wp.active());
+        s.tick++;
+        s.need = Need.HEAL;
+        assertNull(wp.moveItem(c));
+        wp.tick(run, c, i -> fail("offensive web kept the controls"));
+        assertFalse(wp.active());
+    }
+
+    @Test void mealCoverRequiresOurClickAndLeavesEmergencyGapReady() {
+        Snapshot s = self();
+        s.need = Need.HEAL;
+        s.self.hp = 6;
+        var enemy = foe(s, new Vec3(2, 0, 0), Vec3.ZERO, true);
+        enemy.knownMace = true;
+        Probe pr = new Probe();
+        WebGap gap = new WebGap(pr, TIERS);
+        MealCover meal = new MealCover(gap, pr);
+        SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1));
+        var run = new SkillRun(gap, null, Band.MAIN, 0, 0, null);
+        assertTrue(meal.benefit(c) > 0);
+        assertTrue(meal.tick(run, c, i -> {}));
+        s.web.feetWeb = true;
+        assertFalse(meal.protects(s));
+        s.web.feetWeb = false;
+        s.inv.selected = s.inv.slotOf(ItemIds.COBWEB);
+        pr.aimed = true;
+        s.tick++;
+        assertTrue(meal.tick(run, c, i -> {}));
+        s.tick++;
+        s.web.trapped = s.web.feetWeb = true;
+        s.inv.counts.merge(ItemIds.COBWEB, -1, Integer::sum);
+        assertTrue(meal.protects(s));
+        assertFalse(meal.tick(run, c, i -> {}));
+        assertTrue(meal.protects(s));
+        s.web.headWeb = true;
+        assertFalse(meal.protects(s));
+        meal.observe(s);
+        s.web.headWeb = false;
+        assertFalse(meal.protects(s));
+        s.web.trapped = s.web.feetWeb = s.web.headWeb = false;
+        s.need = Need.AVOID;
+        assertTrue(gap.feasible(c));
+        assertEquals(0, meal.benefit(c));
+    }
 }

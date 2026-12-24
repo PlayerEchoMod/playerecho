@@ -113,8 +113,14 @@ public final class OrderCommands {
     }
 
     static CommandResult patrol(LeaderDispatcher.Issuer is, List<String> args, List<Squad> sqs, String label) {
+        int r = 0;
+        if (args.size() >= 2 && args.get(args.size() - 2).equals("radius")) {
+            r = radius(args.getLast(), 1);
+            if (r < 0) return CommandResult.no("巡逻半径要写 1–" + MAX_RADIUS + " 的整数");
+            args = args.subList(0, args.size() - 2);
+        }
         if (args.size() < 2 || !(args.get(1).equals("loop") || args.get(1).equals("line")) || (args.size() - 2) % 3 != 0)
-            return CommandResult.no(LeaderCommands.head("army", "order") + " patrol <loop|line> x1 y1 z1 x2 y2 z2 …");
+            return CommandResult.no(LeaderCommands.head("army", "order") + " patrol <loop|line> x1 y1 z1 x2 y2 z2 … [radius <半径>]");
         List<UnitOrders.Pt> pts = new ArrayList<>();
         for (int i = 2; i < args.size(); i += 3) {
             UnitOrders.Pt p = LeaderDispatcher.pt(is, args, i).orElse(null);
@@ -126,7 +132,7 @@ public final class OrderCommands {
             if (pts.get(i).vec().sub(pts.get(i - 1).vec()).length() > MAX_LEG)
                 return CommandResult.no("相邻路点相距不能超过 " + (int) MAX_LEG + " 格（第 " + i + "–" + (i + 1) + " 个）");
         }
-        return send(is, new UnitOrders.Order("patrol", null, new UnitOrders.Route(pts.get(0).world(), args.get(1).equals("loop"), List.copyOf(pts)), 0), sqs, label);
+        return send(is, new UnitOrders.Order("patrol", null, new UnitOrders.Route(pts.get(0).world(), args.get(1).equals("loop"), List.copyOf(pts)), 0).withRadius(r), sqs, label);
     }
 
     /**
@@ -181,7 +187,7 @@ public final class OrderCommands {
                     army.revert(server, s);
                     n++;
                 }
-            return n == 0 ? CommandResult.ok("已经是 没有进行中的攻击") : CommandResult.ok(label + "：结束攻击，回到 " + back);
+            return n == 0 ? CommandResult.ok("没有进行中的攻击") : CommandResult.ok(label + "：结束攻击，回到 " + back);
         }
         Entity t = target(server, v).orElse(null);
         if (t == null) return CommandResult.no(v.length() == 36 ? "找不到实体：" + v : "玩家不在线：" + v);

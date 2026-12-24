@@ -45,6 +45,8 @@ class InvPaceDrawTest {
             double tier = paced.profile().num("tier.armorSwap", 0);
             if (tier >= 3) assertEquals(0.0, gap);
             assertTrue(gap >= 0 && gap <= 5);
+            assertTrue(paced.profile().num("inv.container.look", 0) >= 5 && paced.profile().num("inv.container.look", 0) <= 14, "every tier looks before it clicks");
+            assertTrue(paced.profile().num("inv.container.click", 0) >= 2 && paced.profile().num("inv.container.leave", 0) >= 2);
             assertEquals(gap, InvPaceDraw.draw(h, seed).profile().num("inv.stepGap", -1), "reproducible per unit");
         }
     }

@@ -26,10 +26,10 @@ class TntCartStepShieldTest {
         public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double protectedRadius) { return null; }
         public boolean admit(long tick) { return true; }
         public TntCart.Click place(TntCart.Plan p, TntCart.Stage stage, boolean observeCart) { return null; }
-        public Vec3 shot(TntCart.Plan p, boolean crossbow) { return null; }
+        public boolean preshot(TntCart.Plan p, double speed) { return true; }
+        public Vec3 shot(TntCart.Plan p, boolean crossbow, double speed) { return null; }
         public boolean safe(TntCart.Plan p, double protectedRadius) { return true; }
         public boolean shieldStep(Snapshot s, boolean crossbow) { return step; }
-        public boolean canLoad(int slot) { return true; }
         public void event(String message) { events.add(message); }
     };
 
@@ -123,9 +123,9 @@ class TntCartStepShieldTest {
             public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double protectedRadius) { return null; }
             public boolean admit(long tick) { return true; }
             public TntCart.Click place(TntCart.Plan p, TntCart.Stage stage, boolean observeCart) { return new TntCart.Click(p.cartAim(), true, true); }
-            public Vec3 shot(TntCart.Plan p, boolean crossbow) { return null; }
+            public boolean preshot(TntCart.Plan p, double speed) { return true; }
+            public Vec3 shot(TntCart.Plan p, boolean crossbow, double speed) { return null; }
             public boolean safe(TntCart.Plan p, double protectedRadius) { return true; }
-            public boolean canLoad(int slot) { return true; }
             public void event(String message) { events.add(message); }
         });
         Snapshot s = snap(foe(4, Vec3.ZERO));
@@ -140,7 +140,7 @@ class TntCartStepShieldTest {
         set(cart, "crossbow", true);
         set(cart, "cartCount", 1);
         set(cart, "plan", new TntCart.Plan(rail, rail, rail, null, s.self.pos, true));
-        set(cart, "stageTick", s.tick);
+        set(cart, "busyAt", s.tick);
         SkillRun r = cart.start(c);
         cart.tick(r, c, i -> {});
         assertTrue(events.stream().anyMatch(e -> e.startsWith("step SHOOT")), "放完车直接射，不后撤：" + events);

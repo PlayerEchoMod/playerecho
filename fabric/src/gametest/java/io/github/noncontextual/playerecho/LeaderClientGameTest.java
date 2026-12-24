@@ -214,7 +214,7 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
             hover(context, "18b-army-following", 0);
             requireLore(context, 0, "移动命令：跟随首领");
             hover(context, "18c-army-stationed", 1);
-            requireLore(context, 1, "移动命令：驻扎", "目的地：" + destination.coords());
+            requireLore(context, 1, "移动命令：区域，半径 4 格", "目的地：" + destination.coords());
             open(context, server, StrikePanel::open);
             clientClick(context, StrikePanel.PRESET_CELL);
             capture(context, "19-ready-preset", StanceFlow.Preset.READY.ordinal());
@@ -399,7 +399,7 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
         clientClick(context, PanelFixtures.areaChoice("hold"));
         clientClick(context, squadSlot(server, 2));
         capture(context, "16f-hold-confirm", SquadPanel.CONFIRM);
-        requireLore(context, SquadPanel.CONFIRM, "移动命令 驻扎，半径 4 格", "对谁 第2队");
+        requireLore(context, SquadPanel.CONFIRM, "移动命令 区域，半径 4 格", "对谁 第2队");
         clientClick(context, SquadPanel.CONFIRM);
         context.waitFor(client -> client.screen == null && client.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(block));
         server.runOnServer(s -> {
@@ -485,7 +485,7 @@ public final class LeaderClientGameTest implements FabricClientGameTest {
             if (page + 1 < pages) clientClick(context, KitPanel.NEXT);
         }
         for (String id : java.util.List.of("person:SpokeIsHere.null_leader", "person:JamatoP.null_leader", "person:LettuceK.law_leader", "person:Saparata.cinder_leader",
-                "person:ClownPierce.nether_leader", "person:SpokeIsHere.law_war", "person:JamatoP.defeated", "person:LettuceK.cinder_captain", "person:Boosfer.kings_arc", "person:slicee.null"))
+                "person:ClownPierce.nether_leader", "person:LettuceK.cinder_captain", "person:Boosfer.kings_arc", "person:slicee.null"))
             if (!seen.contains(id)) throw new AssertionError("missing client kit " + id);
         for (var entry : periods.entrySet()) {
             if (entry.getValue().size() > 1 && (entry.getValue().contains(null)

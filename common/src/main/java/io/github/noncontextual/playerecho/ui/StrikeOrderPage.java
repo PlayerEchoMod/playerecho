@@ -114,8 +114,7 @@ public final class StrikeOrderPage extends StrikePanel {
     static void openShortcut(ServerPlayer p, StanceFlow.Top top, String id, String label) {
         StanceFlow f = new StanceFlow(top, loadBase(p, top));
         f.faction = faction(p);
-        if (top == StanceFlow.Top.MOVE) f.patrol();
-        else f.stance(id);
+        f.stance(id);
         FLOWS.put(p.getUUID(), f);
         openShortcutSquads(p, f, id, label, () -> openView(p, View.MAIN));
     }
@@ -138,6 +137,7 @@ public final class StrikeOrderPage extends StrikePanel {
             case TOP -> open(p, View.of(f.top), 0);
             case PRIMARY -> openPrimary(p, f);
             case AREA -> openArea(p, f);
+            case PATROL -> openPatrol(p, f);
             case FOLLOW -> openFollow(p, f);
             case FOLLOW_RADIUS -> openFollowRadius(p, f);
             case FOLLOW_SQUAD -> openFollowSquad(p, f);
@@ -219,8 +219,9 @@ public final class StrikeOrderPage extends StrikePanel {
     /** 选编队页：最后一格 = 真执行（应用到编队 / 执行 / 下一步：在世界中…），说明写要应用的项与已选几队（R12）；返回回属性页、草稿留着 */
     static void openFlowSquads(ServerPlayer p, StanceFlow f) {
         if (f.firstPage != StanceFlow.Page.TOP) {
-            boolean area = f.firstPage == StanceFlow.Page.AREA;
-            openShortcutSquads(p, f, area ? "area" : UnitOrders.FOLLOW, area ? "区域" : StanceFlow.Follow.LEADER.label(), () -> go(p, f.back()));
+            boolean follow = f.firstPage == StanceFlow.Page.FOLLOW;
+            openShortcutSquads(p, f, f.firstPage == StanceFlow.Page.AREA ? "area" : follow ? UnitOrders.FOLLOW : "patrol",
+                    follow ? StanceFlow.Follow.LEADER.label() : LeaderOrderSpec.get().label(f.draft().move), () -> go(p, f.back()));
             return;
         }
         SquadScope scope = rememberedScope(p, f.top);
@@ -258,7 +259,7 @@ public final class StrikeOrderPage extends StrikePanel {
             p.closeContainer();
             String sel = SquadSelectors.selector(faction(p), scope), label = SquadSelectors.squadsLabel(faction(p), scope);
             if (s.pick().equals("pos")) LeaderClick.beginArea(p, d.radius, faction(p), sel, label, BlockPreferencePage.alsoAll(p, scope));
-            else LeaderClick.beginPick(p, s.pick(), s.order(), faction(p), sel, label, BlockPreferencePage.alsoAll(p, scope));
+            else LeaderClick.beginPick(p, s.pick(), s.order(), d.radius, faction(p), sel, label, BlockPreferencePage.alsoAll(p, scope));
             return;
         }
         LeaderDispatcher.Issuer is = LeaderDispatcher.Issuer.of(p);
@@ -334,7 +335,7 @@ public final class StrikeOrderPage extends StrikePanel {
             UUID id = q.getUUID();
             String name = PanelHeads.name(q);
             choices.add(LeaderChoices.Choice.tick(PanelHeads.cell(KitIcons.playerHead(q), name, false, ChatFormatting.AQUA).left("切换首要目标")
-                    .rows(List.of(targetAffiliation(q), PanelCell.Line.intro("在线、同维度、活着时 编队去打离它最近的那名"))).build(), () -> f.draft().primary.containsKey(id), () -> {
+                    .rows(List.of(targetAffiliation(q), PanelCell.Line.intro("目标在线、同维度且活着时，编队攻击离它最近的一名"))).build(), () -> f.draft().primary.containsKey(id), () -> {
                 f.primary(id, name);
                 LeaderNotify.actionBar(p, (f.draft().primary.containsKey(id) ? "已选 " : "取消 ") + name + PanelClick.UNCONFIRMED);
             }));
@@ -349,30 +350,29 @@ public final class StrikeOrderPage extends StrikePanel {
                 }, "没有首要目标")), 0, PanelClick.ROWS);
     }
 
-    static final int[] AREA_RADII = {0, 4, 8, 16, 24, 32, 48, 64}, FOLLOW_RADII = {0, 4, 8, 16, 24, 32, 48, 64};
+    static final int[] RADII = {0, 4, 8, 16, 24, 32, 48, 64};
 
-    /** 区域的半径（单选）：点了 → 选编队页 */
     static void openArea(ServerPlayer p, StanceFlow f) {
-        List<LeaderChoices.Choice> choices = new ArrayList<>();
-        LeaderOrderSpec spec = LeaderOrderSpec.get();
-        for (int r : AREA_RADII) {
-            var kind = spec.order(OrderCommands.areaType(r));
-            String note = switch (kind.id()) {
-                case "stand" -> "站在原地不动，只打够得着的敌人";
-                case "hold" -> "列队守住选中的地点，追敌不超过这个半径";
-                default -> "在这个圈里走动，追敌最多出圈 3 格";
-            };
-            choices.add(tick(icon(kind.icon()), "半径 " + r + " 格：" + kind.label(), () -> kind.id().equals(f.draft().move) && f.draft().radius == r, () -> go(p, f.area(r)), note));
-        }
-        single(p, f, PanelTitle.AREA, choices, true);
+        radii(p, f, PanelTitle.AREA, "半径 0 格", "站在原地不动，只打够得着的敌人", r -> r < OrderCommands.ROAM_RADIUS ? "列队守在圈里" : "在圈里走动",
+                r -> OrderCommands.areaType(r).equals(f.draft().move), f::area);
+    }
+
+    static void openPatrol(ServerPlayer p, StanceFlow f) {
+        radii(p, f, PanelTitle.PATROL_RADIUS, "默认", "追敌距离每个 Bot 不同，8–32 格，多数约 16 格", r -> "半径从路线上最近的点算", r -> "patrol".equals(f.draft().move), f::patrol);
     }
 
     static void openFollowRadius(ServerPlayer p, StanceFlow f) {
+        radii(p, f, PanelTitle.FOLLOW_RADIUS, "默认", "贴身跟随，追敌距离由视距决定", r -> "跟随对象走出这个半径才跟上去", r -> true, f::followRadius);
+    }
+
+    /** 区域 / 巡逻 / 跟随共用的半径页（单选）：同一组半径、同一条追敌规则 */
+    private static void radii(ServerPlayer p, StanceFlow f, String title, String zero, String zeroNote, java.util.function.IntFunction<String> note,
+                              java.util.function.IntPredicate now, java.util.function.IntFunction<StanceFlow.Step> pick) {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
-        for (int r : FOLLOW_RADII)
-            choices.add(tick(r == 0 ? Items.LIGHT_GRAY_DYE : Items.LEAD, followRadiusLabel(r), () -> f.draft().radius == r, () -> go(p, f.followRadius(r)),
-                    r == 0 ? "贴身跟随，追敌距离由视距决定" : "跟随对象走出这个半径才跟上去，追敌也不超过这个半径"));
-        single(p, f, PanelTitle.FOLLOW_RADIUS, choices, true);
+        for (int r : RADII)
+            choices.add(tick(r == 0 ? Items.LIGHT_GRAY_DYE : Items.LEAD, r == 0 ? zero : "半径 " + r + " 格", () -> now.test(r) && f.draft().radius == r, () -> go(p, pick.apply(r)),
+                    r == 0 ? new String[]{zeroNote} : new String[]{note.apply(r), "敌人进圈就打，追到离圈心 " + Math.round(io.github.noncontextual.playerecho.brain.core.LeashZoneBand.chase(r)) + " 格为止"}));
+        single(p, f, title, choices, true);
     }
 
     private static String followRadiusLabel(int r) { return r == 0 ? "默认" : r + " 格"; }
@@ -386,7 +386,7 @@ public final class StrikeOrderPage extends StrikePanel {
         if (d.follow.squad() > 0) squad.kv("当前", "第 " + d.follow.squad() + " 队", Tone.VALUE);
         choices.add(LeaderChoices.Choice.tick(squad.build(),
                 () -> f.draft().follow.squad() > 0, () -> go(p, f.enter(StanceFlow.Page.FOLLOW_SQUAD))));
-        PanelCell player = cell(Items.PLAYER_HEAD, "某玩家", ChatFormatting.AQUA).left("选玩家").intro("玩家下线 / 换维度时就地驻扎，回来接着跟");
+        PanelCell player = cell(Items.PLAYER_HEAD, "某玩家", ChatFormatting.AQUA).left("选玩家").intro("玩家下线 / 换维度时停在原地，回来接着跟");
         if (d.follow.player() != null) player.kv("当前", d.follow.name(), Tone.VALUE);
         choices.add(LeaderChoices.Choice.tick(player.build(), () -> f.draft().follow.player() != null, () -> go(p, f.enter(StanceFlow.Page.FOLLOW_PLAYER))));
         choices.add(new LeaderChoices.Choice(cell(Items.COMPASS, "跟随半径", ChatFormatting.AQUA).left("选半径").kv("当前", followRadiusLabel(d.radius), Tone.VALUE).build(),
@@ -402,7 +402,7 @@ public final class StrikeOrderPage extends StrikePanel {
             if (Squad.isPool(n) || !army.hasMembers(n)) continue;
             choices.add(LeaderChoices.Choice.tick(SquadPanel.squadCell(army, r, n, "", false, false, "选中"), () -> f.draft().follow.squad() == n, () -> go(p, f.followSquad(n))));
         }
-        if (choices.isEmpty()) choices.add(LeaderChoices.Choice.info(cell(Items.BARRIER, "没有有成员的编队", ChatFormatting.GRAY).intro("仅查看").build()));
+        if (choices.isEmpty()) choices.add(LeaderChoices.Choice.info(cell(Items.BARRIER, "所有编队都没有成员", ChatFormatting.GRAY).intro("仅查看").build()));
         LeaderChoices.paged(p, PanelTitle.FOLLOW_SQUAD, choices, () -> go(p, f.back()), null, List.of(), 0, PanelClick.ROWS);
     }
 
@@ -424,7 +424,7 @@ public final class StrikeOrderPage extends StrikePanel {
         switch (field) {
             case MAIN, OFF -> {
                 for (Ceremony.Hold h : Ceremony.Hold.values()) {
-                    String note = h.item() ? "从 Bot 自己背包里拿这一类 没有 → 这只手空" : h == Ceremony.Hold.DEFAULT ? "Bot 自己原来的行为" : "这只手不拿东西";
+                    String note = h.item() ? "从 Bot 自己的背包里拿这类物品；没有则这只手空着" : h == Ceremony.Hold.DEFAULT ? "Bot 自己原来的行为" : "这只手不拿东西";
                     choices.add(tick(holdIcon(h), h.label(), () -> (field == StanceFlow.Field.MAIN ? f.draft().equip.main() : f.draft().equip.off()) == h,
                             () -> { if (field == StanceFlow.Field.MAIN) f.main(h); else f.off(h); go(p, f.done()); }, note));
                 }
@@ -434,10 +434,10 @@ public final class StrikeOrderPage extends StrikePanel {
                     choices.add(tick(pr == Ceremony.Press.NONE ? Items.LIGHT_GRAY_DYE : pr == Ceremony.Press.HOLD ? Items.LEVER : Items.STONE_BUTTON, pr.label(),
                             () -> (field == StanceFlow.Field.LEFT ? f.draft().keys.left() : f.draft().keys.right()) == pr,
                             () -> { if (field == StanceFlow.Field.LEFT) f.left(pr); else f.right(pr); go(p, f.done()); },
-                            field == StanceFlow.Field.LEFT ? "与右键互斥 设了左键 右键回到无" : "与左键互斥；举盾 = 右键长按 + 副手盾"));
+                            field == StanceFlow.Field.LEFT ? "与右键互斥；设了左键，右键就回到「无」" : "与左键互斥；举盾 = 右键长按 + 副手盾"));
             }
             case ARMOR -> {
-                choices.add(tick(Items.IRON_CHESTPLATE, "穿", () -> !f.draft().equip.armorOff(), () -> { f.armor(false); go(p, f.done()); }, "穿甲那一段一件件穿回"));
+                choices.add(tick(Items.IRON_CHESTPLATE, "穿", () -> !f.draft().equip.armorOff(), () -> { f.armor(false); go(p, f.done()); }, "把盔甲一件件穿回"));
                 choices.add(tick(Items.LEATHER_CHESTPLATE, "脱", () -> f.draft().equip.armorOff(), () -> { f.armor(true); go(p, f.done()); }, "随机时间一件件脱进背包，一直脱着"));
             }
             case FACING -> {
@@ -462,6 +462,27 @@ public final class StrikeOrderPage extends StrikePanel {
                     choices.add(tick(j == Ceremony.Jump.OFF ? Items.BARRIER : j == Ceremony.Jump.DEFAULT ? Items.LIGHT_GRAY_DYE : Items.SLIME_BALL, j.label(), () -> f.draft().keys.jump() == j, () -> { f.jump(j); go(p, f.done()); },
                             j == Ceremony.Jump.OFF ? "禁止主动跳跃" : j == Ceremony.Jump.DEFAULT ? "照常（寻路要的跳照跳）" : "一直按住空格"));
             }
+            case FORMATION -> {
+                for (var shape : Ceremony.Formation.values())
+                    choices.add(tick(Items.ARMOR_STAND, StanceFlow.formationLabel(shape), () -> f.draft().keys.formation() == shape,
+                            () -> { f.formation(shape); go(p, f.done()); },
+                            shape == Ceremony.Formation.SQUARE ? "可指定每排人数排成矩形" : "跟随首领时生效"));
+            }
+            case SPACING -> {
+                for (int i = Ceremony.SPACING_MIN; i <= Ceremony.SPACING_MAX; i++) {
+                    int n = i;
+                    choices.add(tick(Items.LEAD, n + " 格", () -> f.draft().keys.spacing() == n,
+                            () -> { f.spacing(n); go(p, f.done()); }, "默认站位不使用仪态间距"));
+                }
+            }
+            case COLUMNS -> {
+                for (int i = 0; i <= Ceremony.MAX_COLUMNS; i++) {
+                    int n = i;
+                    choices.add(tick(n == 0 ? Items.COMPASS : Items.IRON_BARS, StanceFlow.columnsLabel(n),
+                            () -> f.draft().keys.columns() == n, () -> { f.columns(n); go(p, f.done()); },
+                            n == 0 ? "方阵按总人数自动排列" : "仅方阵使用，末排居中"));
+                }
+            }
             case CROUCH -> {
                 for (Ceremony.Crouch cr : Ceremony.Crouch.values())
                     choices.add(tick(cr == Ceremony.Crouch.OFF ? Items.BARRIER : cr == Ceremony.Crouch.DEFAULT ? Items.LIGHT_GRAY_DYE : Items.LEATHER_BOOTS, cr.label(), () -> f.draft().keys.crouch() == cr, () -> { f.crouch(cr); go(p, f.done()); },
@@ -470,7 +491,7 @@ public final class StrikeOrderPage extends StrikePanel {
             default -> {
             }
         }
-        single(p, f, PanelTitle.posture(field), choices, true);
+        single(p, f, PanelTitle.posture(field), choices, field != StanceFlow.Field.COLUMNS);
     }
 
     static void openFacingPlayer(ServerPlayer p, StanceFlow f) {
@@ -561,7 +582,8 @@ public final class StrikeOrderPage extends StrikePanel {
                         .intro("敌方玩家或 Bot，可多选；真死或下线后移除").intro("停火 + 首要目标 = 只打首要目标"));
             }
             case POSTURE -> {
-                Item[] icons = {Items.IRON_SWORD, Items.SHIELD, Items.STONE_BUTTON, Items.LEVER, Items.IRON_CHESTPLATE, Items.COMPASS, Items.SPYGLASS, Items.SLIME_BALL, Items.LEATHER_BOOTS};
+                Item[] icons = {Items.IRON_SWORD, Items.SHIELD, Items.STONE_BUTTON, Items.LEVER, Items.IRON_CHESTPLATE, Items.COMPASS, Items.SPYGLASS, Items.SLIME_BALL, Items.LEATHER_BOOTS,
+                        Items.ARMOR_STAND, Items.LEAD, Items.IRON_BARS};
                 for (int n = 1; n <= PanelPresets.SLOTS; n++) {
                     var saved = PanelPresets.read(viewer.getUUID(), f.faction, "ceremony", n);
                     boolean active = saved != null && n == f.selectedPosturePreset;

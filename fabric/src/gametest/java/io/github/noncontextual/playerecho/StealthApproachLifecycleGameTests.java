@@ -130,7 +130,7 @@ public class StealthApproachLifecycleGameTests {
                 var prefs = HornControl.preferences(owner);
                 prefs.addProperty("targetKind", "player"); prefs.addProperty("targetPlayer", target.getStringUUID());
                 ctx.assertTrue(StealthDeployment.prepareBatch(owner, ContentRegistry.NULL, Set.of(4)).startsWith("已分配")
-                        && StealthDeployment.start(owner, ContentRegistry.NULL).startsWith("已提交"), "real approach transaction");
+                        && StealthDeployment.start(owner, ContentRegistry.NULL).startsWith("已开始"), "real approach transaction");
                 f.batch = EquipmentEscrow.data(bot).task(); f.phase = 2; return false;
             }
             if (f.phase == 2) {

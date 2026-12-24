@@ -24,7 +24,14 @@ public final class CommandCommon {
     /** 还手的看向（Glance）压过赶路看路（同 owner 赶路看路是 subPriority 0）与同在 COMMAND 档的闲置环顾（Idle，0） */
     static final int DEFEND_GLANCE_SUB = 1;
 
+    @FunctionalInterface
+    public interface Approach {
+        boolean tick(io.github.noncontextual.playerecho.brain.skill.SkillRun run,
+                     io.github.noncontextual.playerecho.brain.skill.SkillContext c, IntentSink out);
+    }
+
     final NavPort nav;
+    final Approach approach;
     /** 这一 tick 的观察里只自卫的单击确认打中了（攻击原子回 DONE）；每次 defend 用完清掉 */
     private boolean landed;
     private final AttackAtom defend = new AttackAtom(r -> landed |= r.done());
@@ -32,8 +39,11 @@ public final class CommandCommon {
     /** 调试钩子（-PgtDebug 时由宿主装，打印只自卫还手的每 tick 条件） */
     public static java.util.function.Consumer<String> DEBUG;
 
-    public CommandCommon(NavPort nav) {
+    public CommandCommon(NavPort nav) { this(nav, null); }
+
+    public CommandCommon(NavPort nav, Approach approach) {
         this.nav = nav;
+        this.approach = approach;
     }
 
     /** 身体卡住时脱困（旧 act() 的 Navigator.unstick，朝阵位）。true = 这一 tick 在脱困 */

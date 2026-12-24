@@ -329,7 +329,7 @@ public final class PackDefs {
         for (Source s : input) {
             if (s.table() == PackArmies.BOSSES) {
                 if (s.text() != null && !converted.contains("bosses\u0000" + s.ref()) && files.containsKey("bosses\u0000" + s.ref()))
-                    report(problems, s, new Diagnostic("UNKNOWN", "$", "bosses/ 已取消（protocols_1217 §1）：领袖与编制写进 factions/ 的 leaders 与 squads/"));
+                    report(problems, s, new Diagnostic("UNKNOWN", "$", "bosses/ 已取消：领袖与编制写进 factions/ 的 leaders 与 squads/"));
                 continue;
             }
             if (s.table() == PackArmies.FACTIONS && converted.contains("factions\u0000" + s.ref()) && replaced.containsKey(s.ref()))

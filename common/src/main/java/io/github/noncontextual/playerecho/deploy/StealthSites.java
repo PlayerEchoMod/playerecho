@@ -67,6 +67,10 @@ public final class StealthSites {
         return List.copyOf(out);
     }
 
+    static List<Vec3> burst(ServerLevel world, Vec3 center, int count, ServerPlayer body, int radius) {
+        return cluster(world, BlockPos.containing(center), count, body, 0, radius, 1);
+    }
+
     private static List<Vec3> cluster(ServerLevel world, BlockPos center, int count, ServerPlayer body, int first, int last, int spacing) {
         var sites = new ArrayList<Vec3>();
         for (int radius = first; radius <= last && sites.size() < count; radius++)

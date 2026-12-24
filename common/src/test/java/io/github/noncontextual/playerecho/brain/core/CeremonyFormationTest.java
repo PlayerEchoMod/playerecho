@@ -25,6 +25,8 @@ class CeremonyFormationTest {
         // 5 人方阵：3 列，第二行从身后 2d 起
         at(CeremonyFormation.offset(Ceremony.Formation.SQUARE, 0, 5, 2, 0), 2, -2, "square row 1 col 1");
         at(CeremonyFormation.offset(Ceremony.Formation.SQUARE, 4, 5, 2, 0), 0, -4, "square row 2 col 2");
+        at(CeremonyFormation.offset(Ceremony.Formation.SQUARE, 8, 24, 2, 0, 8), 7, -4, "custom row width");
+        at(CeremonyFormation.offset(Ceremony.Formation.SQUARE, 4, 5, 2, 0, 4), 0, -4, "short final row");
         Vec3 c0 = CeremonyFormation.offset(Ceremony.Formation.CIRCLE, 0, 4, 2, 0);
         at(c0, 2, 0, "circle: radius = max(d, n d / 2pi) = 2");
         double big = 16 * 2 / (2 * Math.PI);

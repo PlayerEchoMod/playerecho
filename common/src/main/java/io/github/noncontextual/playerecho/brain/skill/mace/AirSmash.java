@@ -256,8 +256,8 @@ public final class AirSmash implements Skill {
             block = Block.MISTAKE;
             return Status.RUNNING;
         }
-        // 连砸的血量门槛（AC-CHAIN-1）：这次腾空砸中过、HP + 吸收低于 windJump.minHp 就不再出锤，除非不砸就摔死（砸中免摔落）
-        if (chaining && !me.onGround && me.hp + me.absorption < c.habit.required("windJump.minHp") && !lethalLanding(s)) {
+        // AC-CHAIN-1 / SPAR9
+        if (chaining && !me.onGround && me.hp + me.absorption < c.habit.required("windJump.minHp") && !lethalLanding(s) && !savesFall(s)) {
             block = Block.LOW_HP;
             return Status.RUNNING;
         }
@@ -287,6 +287,9 @@ public final class AirSmash implements Skill {
         if (reach0 != null && (lastChance(s, reach0) || !reachAt(s, reach0, need))) need = Ballistics.SMASH_MIN_FALL + 0.01;
         if (me.onGround || me.inWater || me.gliding || me.usingItem || me.vel.y() >= 0 || me.fallDistance <= Math.max(Ballistics.SMASH_MIN_FALL, need)) {
             block = me.onGround || me.inWater ? Block.GROUND : me.gliding ? Block.GLIDING : me.usingItem ? Block.USING : me.vel.y() >= 0 ? Block.RISING : Block.MIN_FALL;
+            if (block == Block.MIN_FALL && reach0 != null && !reach0.crosshair && slot0 >= 0
+                    && !busy.getAsBoolean() && !escaping.getAsBoolean())
+                out.submit(Intent.of(r).put(Channel.LOOK, lookAt(s, reach0)));
             return Status.RUNNING;
         }
         int slot = maceSlot.applyAsInt(s);
@@ -476,6 +479,16 @@ public final class AirSmash implements Skill {
         return s.self.attackProgress;
     }
 
+    // SPAR9
+    private static boolean savesFall(Snapshot s) {
+        if (s.self.gliding || s.self.vel.y() >= 0 || s.self.fallDistance <= Ballistics.SMASH_MIN_FALL) return false;
+        Snapshot.EnemyView e = pick(s);
+        if (e == null || !e.crosshair || e.allyInCrosshair || e.blocking || !lastChance(s, e)) return false;
+        if (Double.isNaN(s.mace.height(s.self.pos.y()))) return false;
+        double saved = io.github.noncontextual.playerecho.brain.skill.flight.Recovery.expectedDamage(s);
+        return saved > io.github.noncontextual.playerecho.brain.skill.style.NeedValue.rate(s);
+    }
+
     /** 不出锤直接落地会摔死：按现在的摔落距离 + 离地高度与保护点数算（地面不知道就当不致命） */
     static boolean lethalLanding(Snapshot s) {
         double h = s.mace.height(s.self.pos.y());
@@ -486,7 +499,7 @@ public final class AirSmash implements Skill {
 
     /** 提前转头看几 tick 后的接触点（AimModel 转 30–60° 要 4–8 tick，再留跟踪收敛的几 tick） */
     /** 滑翔中预计 SWAP_FROM..SWAP_TO tick 后（换胸甲后自由下落）碰到人：现在换胸甲（T 换、T + 1 起能出锤） */
-    static final int SWAP_FROM = 2, SWAP_TO = 6;
+    static final int SWAP_FROM = 1, SWAP_TO = 6;
     private long swapClick = Long.MIN_VALUE / 2;
 
     /**
@@ -530,7 +543,7 @@ public final class AirSmash implements Skill {
         // 穿着鞘翅（马上要展开滑翔）：按自由下落推的接触点不对，视角归鞘翅控制器
         if (me.vel.y() >= 0.1 || s.mace.wearingElytra || pick(s) != null) return false;
         MaceKit.Contact ct = MaceKit.contact(s, 1, MaceKit.CONTACT_LOOK_AHEAD, reach, prefer.applyAsInt(s));
-        if (ct != null) out.submit(Intent.of(r).put(Channel.LOOK, MaceKit.trackPoint(s, ct.point(), 0.3)));
+        if (ct != null) out.submit(Intent.of(r).put(Channel.LOOK, MaceKit.trackBody(s, ct.point())));
         return false;
     }
 
@@ -592,7 +605,7 @@ public final class AirSmash implements Skill {
     static io.github.noncontextual.playerecho.brain.core.Aim lookAt(Snapshot s, Snapshot.EnemyView e) {
         Vec3 v = s.self.vel;
         Vec3 next = s.self.eye.add(v);
-        return MaceKit.trackPoint(s, e.nearestPoint(next, 1).sub(v), 0.3);
+        return MaceKit.trackBody(s, e.nearestPoint(next, 1).sub(v));
     }
 
     /** 按惯性落到摔落过 need 的那一 tick，还在 e 的触及里、没落地 */
@@ -622,7 +635,7 @@ public final class AirSmash implements Skill {
     static boolean lastChance(Snapshot s, Snapshot.EnemyView e) {
         if (landing(s)) return true;
         Vec3 eye = s.self.eye.add(s.self.vel);
-        Vec3 at = e.pos.add(e.lead());
-        return boxDistSq(eye, at, e) > 9;
+        Vec3 at = MaceKit.ahead(s, e, MaceKit.horizon(s, 1));
+        return boxDistSq(eye, at, e) > 9 || boxDistSq(eye, e.pos.add(e.lead()), e) > 9;
     }
 }

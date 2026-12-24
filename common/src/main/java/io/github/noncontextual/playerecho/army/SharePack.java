@@ -63,7 +63,7 @@ public final class SharePack {
             if (brain.contains(e.getKey())) throw new Diagnostic("FIELD", "$." + e.getKey(), e.getKey() + " 须写在 " + BRAIN + " 块内");
         }
         if (!brain.isEmpty()) {
-            if (!(row.remove(BRAIN) instanceof JsonObject block)) throw new Diagnostic("FIELD", "$[\"" + BRAIN + "\"]", "缺少大脑块 " + BRAIN);
+            if (!(row.remove(BRAIN) instanceof JsonObject block)) throw new Diagnostic("FIELD", "$[\"" + BRAIN + "\"]", "缺少区块 " + BRAIN);
             for (var e : block.entrySet()) {
                 String path = "$[\"" + BRAIN + "\"]." + e.getKey();
                 if (!brain.contains(e.getKey())) throw new Diagnostic("UNKNOWN", path, "未知字段 " + e.getKey());

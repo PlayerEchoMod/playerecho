@@ -82,7 +82,7 @@ public class StealthRestartGameTests {
             fixture.addProperty("name", player.getName().getString()); fixture.addProperty("uuid", player.getStringUUID());
             fixture.add("before", ItemStack.OPTIONAL_CODEC.listOf().encodeStart(Kits.ops(server), Kits.snapshotAll(player)).getOrThrow());
             ctx.assertTrue(StealthDeployment.prepareBatch(owner, ContentRegistry.NULL, Set.of(4)).startsWith("已分配"), "prepare stealth batch");
-            ctx.assertTrue(StealthDeployment.start(owner, ContentRegistry.NULL).startsWith("已提交"), "actually hide and teleport");
+            ctx.assertTrue(StealthDeployment.start(owner, ContentRegistry.NULL).startsWith("已开始"), "actually hide and teleport");
             ctx.assertTrue(EquipmentEscrow.held(player) && player.getMainHandItem().isEmpty() && BrainProbe.of(row.getValue()).legacy("command.held()",Boolean.class), "save while concealed before revealing");
             fixture.addProperty("batch", EquipmentEscrow.data(player).task());
             fixture.add("gear", EquipmentEscrow.Data.CODEC.encodeStart(Kits.ops(server), EquipmentEscrow.data(player)).getOrThrow());
@@ -151,7 +151,7 @@ public class StealthRestartGameTests {
         var server = ctx.getLevel().getServer();
         for (int slot = 0; slot < 36; slot++) player.getInventory().setItem(slot, new ItemStack(Items.STONE, 64));
         var full = Kits.snapshotAll(player);
-        ctx.assertTrue(EquipmentEscrow.reclaim(owner, player).contains("空间不足") && EquipmentEscrow.recoveryCount(owner) == old.items().size(), "full inventory must reject the whole recovery without deleting archive");
+        ctx.assertTrue(EquipmentEscrow.reclaim(owner, player).contains("放不下") && EquipmentEscrow.recoveryCount(owner) == old.items().size(), "full inventory must reject the whole recovery without deleting archive");
         var afterReject = Kits.snapshotAll(player);
         for (int i = 0; i < full.size(); i++) ctx.assertTrue(ItemStack.matches(full.get(i), afterReject.get(i)), "failed recovery must not edit inventory " + i);
         ctx.assertTrue(EquipmentEscrow.reclaim(player, player).contains("没有可回收"), "unit without leader authority must not reclaim");

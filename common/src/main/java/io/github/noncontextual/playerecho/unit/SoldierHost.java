@@ -26,7 +26,7 @@ import io.github.noncontextual.playerecho.brain.skill.mobility.Descend;
 import io.github.noncontextual.playerecho.brain.mech.DescendProbe;
 import io.github.noncontextual.playerecho.brain.skill.reflex.EquipmentNormalizer;
 import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
-import io.github.noncontextual.playerecho.brain.skill.reflex.OffhandSwap;
+import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldReact;
 import io.github.noncontextual.playerecho.brain.skill.reflex.TotemSwap;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
@@ -302,7 +302,7 @@ public abstract class SoldierHost implements UnitHost {
     public int hotbarTarget(Object v) {
         if (v instanceof InputWriter.Hotbar h) return h.swap() ? io.github.noncontextual.playerecho.brain.core.Arbiter.HOTBAR_F : h.select();
         if (v instanceof io.github.noncontextual.playerecho.brain.core.HotbarSlot h) return h.slot();
-        if (OffhandSwap.F.equals(v)) return io.github.noncontextual.playerecho.brain.core.Arbiter.HOTBAR_F;
+        if (HotbarSlot.SWAP_HANDS.equals(v)) return io.github.noncontextual.playerecho.brain.core.Arbiter.HOTBAR_F;
         if (!(v instanceof String s) || p == null) return -1;
         int k = snap == null ? -1 : snap.inv.slotOf(s);
         if (k >= 0) return k;

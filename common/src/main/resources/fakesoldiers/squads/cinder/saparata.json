@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "name": "Saparata",
+  "name": "saparata",
   "positions": [
     {
       "id": "m2",
@@ -10,12 +10,17 @@
     {
       "id": "m1",
       "bot": "preset:troop:cinder_soldier.saparata",
-      "count": 32,
-      "field": 16
+      "count": 61,
+      "field": 42
     },
     {
       "id": "m3",
       "bot": "preset:person:ShoeBilly_.cinder",
+      "count": 1
+    },
+    {
+      "id": "m4",
+      "bot": "preset:person:Lomedy.cinder",
       "count": 1
     }
   ],

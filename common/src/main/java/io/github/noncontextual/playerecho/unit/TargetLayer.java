@@ -77,6 +77,9 @@ public final class TargetLayer {
             return null;
         }
         unit.combatScope.updateFollowCombat(p, master);
+        double written = unit.orderHeard == null || unit.orderHeard.order() == null ? 0 : unit.orderHeard.order().radius();
+        leash.pick(written);
+        unit.followCombat.pick(written);
         leash.update(unit.view.leashAt(), unit.view.leash(), unit.calloutAnswer.scopeExempt(p), BotUnit.vec(p.position()), unit.returnArrive());
         attackRule.update(unit.combatScope.unseenAttackEntity());
         LivingEntity t = unit.targetPick.selectTarget(p);
@@ -98,7 +101,7 @@ public final class TargetLayer {
     public boolean mayTake(ServerPlayer p, LivingEntity e) {
         Vec3 at = BotUnit.vec(e.position());
         return p.distanceTo(e) <= unit.targeting.params().acquireRange() && !defendOnly(e.getUUID())
-                && (!unit.followCombat.bounded() || unit.followCombat.inside(e.getUUID(), at)) && leash.within(at, false);
+                && (!unit.followCombat.bounded() || unit.followCombat.inside(e.getUUID(), at) && !unit.followCombat.tooFarToPick(e.getUUID(), at)) && leash.within(at, false);
     }
 
     private static final Dbg.Gate CALLOUTS = Dbg.Gate.strict(100);

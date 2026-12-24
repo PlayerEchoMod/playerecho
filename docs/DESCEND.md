@@ -100,7 +100,7 @@
 
 ## 5. 选哪种：每兵习惯
 
-- `descend.order`：出兵时按 Plackett–Luce 从权重 {elytra 0.35, pearl 0.30, wind 0.20, water 0.15} 无放回抽出一个排列（AI 助手代定：作者鞘翅锤为主，鞘翅最先；落地水失手代价最大，最后）。运行时取排列里第一个"可用"的做法；不可用的原因只有门控（没物品、在冷却、珍珠血量门槛、没有合适出口 / 落点、下界不能放水、鞘翅快坏了），不按成功率挑。
+- `descend.order`（12-16 删：11-21 起由 Descents + RouteScorer 取代、没有读取方，`DescendDraw` 不再抽）：原为出兵时按 Plackett–Luce 从权重 {elytra 0.35, pearl 0.30, wind 0.20, water 0.15} 无放回抽出一个排列（AI 助手代定：作者鞘翅锤为主，鞘翅最先；落地水失手代价最大，最后）。运行时取排列里第一个"可用"的做法；不可用的原因只有门控（没物品、在冷却、珍珠血量门槛、没有合适出口 / 落点、下界不能放水、鞘翅快坏了），不按成功率挑。
 - `descend.hesitate`：均匀整数 10–30 tick（AI 助手代定，待录像校准"困住到开始动作"的时间）。
 - 档位：`tier.pearlThrow`、`tier.windThrow`、`tier.place`、`tier.glide`、`tier.armorSwap`，同 `SKILLS.md` §8.6 的金字塔 + 抖动（tierShift 0，maxTier 3）。为了不改变既有习惯的抽签序列，这几项和上两项用这名兵的另一条随机流抽（种子 = 战斗流种子 ^ 常数），写进同一棵习惯树，`/playerecho unit <兵> habit` 照样能强制。
 - 有物品就至少会档 0（ATOMS §1 第 2 条），所以门控里没有"档 ≥ 1"。

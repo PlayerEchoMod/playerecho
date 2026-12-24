@@ -17,12 +17,21 @@
 
 ## 2. 包与分层
 
-`common/src/main/java/io/github/noncontextual/playerecho/` 下的包按层排序：上层可以引用下层，下层不许引用上层。层序写在 `ArchScan.LAYERS`（`common/src/test/java/io/github/noncontextual/playerecho/ArchScan.java`），新包必须先在那里定层，否则测试失败。
+`common/src/main/java/io/github/noncontextual/playerecho/` 下的包按层排序：上层可以引用下层，下层不许引用上层，同一层的包互相引用不许成环。层序写在 `ArchScan.LAYERS`（`common/src/test/java/io/github/noncontextual/playerecho/ArchScan.java`），新包必须先在那里定层，否则测试失败。
 
 | 层（数大在上） | 包 | 职责 |
 |---|---|---|
 | 100 | `boot`、`mixin`、`dev`、`platform/fabric` | 启动装配、对原版的注入、开发者工具、Fabric 适配 |
-| 90 | 根包、`army`、`deploy`、`ui`、`unit`、`boss`、`move`、`input`、`kits`、`world`、`weapons`、`access` | 玩法：军队与首领、出兵与门、面板与命令、单兵宿主（`BotUnit`）、Boss、寻路执行、输入、kit、存档、特殊武器、权限 |
+| 95 | `migrate` | 旧存档迁移 |
+| 89 | `ui` | 箱子面板、命令树、面向玩家的文字 |
+| 88 | `boss` | 召唤、首领登场和首领技能 |
+| 87 | `army` | 军队、编队、信物、敌我关系、首领命令 |
+| 86 | `deploy` | 出兵：地狱门、隐身、空投、珍珠和各阵营入场 |
+| 85 | `unit` | 单兵宿主 `BotUnit`、跟随进门、补给、滑翔兜底 |
+| 84 | `move` | 寻路执行、搭路、挖掘、爬高、游泳 |
+| 83 | `kits` | Kit 的读取和发放 |
+| 82 | `input`、`weapons` | 把意图变成按键；凋零炮、TNT、生物炮 |
+| 81 | `world`、`access` | 存档、皮肤、设置项；权限 |
 | 80 | `bot`、`platform` | 自有假人玩家 `BotPlayer`（不依赖 Carpet）；平台接口 |
 | 70 | `brain`（顶层） | 每兵一份的 `Brain`、`BrainSystem`、技能登记 |
 | 60 | `brain/perception`、`brain/mech`、`brain/mt` | 感知（`SnapshotBuilder` 从世界读出快照、`LosCache` 视线缓存）、原版机制模型、多线程缓冲 |
@@ -81,7 +90,7 @@
 | 大脑纯净 | `checkBrainPurity`（`common/build.gradle`） | brain 核心包不引 `net.minecraft` |
 | 数据单一来源 | `DataSingleSourceTest`、`ParamSnapshotTest` | 数值默认值只写在 JSON；参数改动要同步快照 |
 | 存档 | `SaveSchemaGuardTest` | 新存档键必须登记作用域 |
-| 运行期状态 | `RuntimeStateTest` | 静态缓存必须登记清理 |
+| 运行期状态 | `RuntimeStateGuardTest`、`RuntimeStateTest` | 静态缓存必须登记清理 |
 | 命令 | `CommandTreeTest` | 帮助里每一条都能执行 |
 
 ## 7. 构建与测试

@@ -20,7 +20,7 @@ public class T0MaceBrawlGameTests {
     private static final int SIZE = 120, RING = 24, CAP = 6000;
     private static final String[][] WHO = {
             {"T0Spoke", "troop:null_commander.spoke"}, {"T0Slicee", "person:slicee.null"}, {"T0Jamato", "troop:null_commander.jamato"},
-            {"T0Under", "person:underscore.null"}, {"T0Tiers", "mctiers:mace.standard"}, {"T0Flame", "person:FlameFrags.spearmace"},
+            {"T0Under", "person:underscore.null"}, {"T0Tiers", "mctiers:mace.standard"}, {"T0Minute", "person:MinuteTech.end_guardian"},
             {"T0Law", "troop:law_elytramacer.lettuce"}, {"T0Wemmbu", "person:Wemmbu.kingdoms"}};
 
     private static final class Row {
@@ -52,6 +52,8 @@ public class T0MaceBrawlGameTests {
         final Vec3 from;
         final int pops;
         boolean shield, axe, air, pearl, wind, eat, sawIt;
+        /** 落下来的人挑中砸的是不是他（从旁边掉过去的不算砸空） */
+        boolean meant;
         double moved, height;
         String out, mind = "", think = "";
 
@@ -317,10 +319,12 @@ public class T0MaceBrawlGameTests {
         }
         var foe = r.host == null || r.host.snap == null || !p.isAlive() ? null : r.host.snap.target();
         if (foe != null && !p.onGround() && !p.isFallFlying() && p.getDeltaMovement().y < -0.3 && foe.dist < 5.5 && r.host.smash != null)
-            SoldierGameTests.log("T0STAT fall t=%d %s block=%s dist=%.2f cross=%s fall=%.1f pitch=%.0f need=%.0f yaw=%.0f needYaw=%.0f delay=%d hand=%s using=%b state=%s", now, r.name, r.host.smash.block(), foe.dist,
+            SoldierGameTests.log("T0STAT fall t=%d %s block=%s dist=%.2f cross=%s fall=%.1f pitch=%.0f need=%.0f yaw=%.0f needYaw=%.0f delay=%d hand=%s using=%b state=%s foe=%d chosen=%d look=%s want=%.0f turned=%.0f tol=%.1f %s", now, r.name, r.host.smash.block(), foe.dist,
                     foe.visible, p.fallDistance, p.getXRot(), Math.toDegrees(Math.atan2(p.getEyeY() - foe.eye.y(), Math.hypot(p.getX() - foe.pos.x(), p.getZ() - foe.pos.z()))),
                     net.minecraft.util.Mth.wrapDegrees(p.getYRot()), Math.toDegrees(Math.atan2(-(foe.pos.x() - p.getX()), foe.pos.z() - p.getZ())), foe.viewDelay,
-                    item(p.getMainHandItem()), p.isUsingItem(), UnitFixtures.state(r.host));
+                    item(p.getMainHandItem()), p.isUsingItem(), UnitFixtures.state(r.host), foe.id, r.host.air.strike().chosen(), r.host.lookOwner,
+                    net.minecraft.util.Mth.wrapDegrees(io.github.noncontextual.playerecho.input.BotInput.of(p).wantYaw), io.github.noncontextual.playerecho.input.BotInput.of(p).pitch, io.github.noncontextual.playerecho.input.BotInput.of(p).aimTol,
+                    r.host.air.strike().fallTrace(r.host.snap));
         r.pops = p.getStats().getValue(Stats.ITEM_USED.get(Items.TOTEM_OF_UNDYING));
         double h = p.getY() - ctx.absoluteVec(Vec3.ZERO).y - 1;
         r.peak = Math.max(r.peak, h);
@@ -382,6 +386,7 @@ public class T0MaceBrawlGameTests {
             d.eat |= p.isUsingItem() && p.getUseItem().has(net.minecraft.core.component.DataComponents.FOOD);
             var look = d.by.p.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
             d.sawIt |= p.getLookAngle().dot(look) > Math.cos(Math.toRadians(50));
+            d.meant |= d.by.host != null && d.by.host.air.strike().chosen() == p.getId();
             d.moved = Math.max(d.moved, p.position().subtract(d.from).horizontalDistance());
             if (d.out == null && d.by.died < 0 && d.on.died < 0 && now - d.at < 40 && !(d.by.p.onGround() || d.by.p.getDeltaMovement().y > 0)) continue;
             if (d.out == null) d.out = "miss";
@@ -389,8 +394,8 @@ public class T0MaceBrawlGameTests {
             it.remove();
             past.add(d);
             SoldierGameTests.log("T0BRAWL mind t=%d %s>%s %s %s |%s", d.at, d.by.name, d.on.name, d.on.old ? "old" : "new", d.out, d.think);
-            SoldierGameTests.log("T0BRAWL dive t=%d %s>%s h=%.1f ticks=%d out=%s saw=%b shield=%b air=%b pearl=%b wind=%b eat=%b moved=%.1f", d.at, d.by.name, d.on.name, d.height, now - d.at, d.out,
-                    d.sawIt, d.shield, d.air, d.pearl, d.wind, d.eat, d.moved);
+            SoldierGameTests.log("T0BRAWL dive t=%d %s>%s h=%.1f ticks=%d out=%s saw=%b shield=%b air=%b pearl=%b wind=%b eat=%b moved=%.1f meant=%b", d.at, d.by.name, d.on.name, d.height, now - d.at, d.out,
+                    d.sawIt, d.shield, d.air, d.pearl, d.wind, d.eat, d.moved, d.meant);
         }
         past.removeIf(d -> {
             if (now - d.at < 80) return false;

@@ -28,6 +28,6 @@ public final class StyleWeapon {
     }
 
     private static boolean crossbow(SkillContext c) {
-        return CrossbowStyle.ID.equals(c.snap.primary) && c.snap.target() != null && c.snap.inv.slotOf(ItemIds.CROSSBOW) >= 0;
+        return c.snap.usesRocketCrossbow && c.snap.target() != null && c.snap.inv.slotOf(ItemIds.CROSSBOW) >= 0;
     }
 }

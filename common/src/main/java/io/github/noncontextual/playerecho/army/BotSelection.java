@@ -1,6 +1,10 @@
 package io.github.noncontextual.playerecho.army;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import io.github.noncontextual.playerecho.world.PlayerStore;
 import io.github.noncontextual.playerecho.kits.KitRefs;
+import io.github.noncontextual.playerecho.world.WorldState;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
@@ -31,10 +35,57 @@ public final class BotSelection {
     /** tier 的写法提示（熟练度等级，1 最强），范围取 Proficiencies */
     public static final String TIER_HINT = "tier " + Proficiencies.MIN_LEVEL + "–" + Proficiencies.MAX_LEVEL + "（" + Proficiencies.label(Proficiencies.MIN_LEVEL) + " 最强，0 = " + Proficiencies.label(0) + "）";
 
-    public record Parsed(SoloBots.Options options, String error) {}
+    public static final String WINS = "wins";
+
+    /** Kit 保留命令解析后的内部 ID。没指定时继续跟随 Bot 的默认装备。 */
+    public record Spar(String bot, String kit, int tier, int wins) {
+        public boolean save(UUID owner) {
+            var store = WorldState.players();
+            return store != null && store.edit(owner, root -> {
+                var row = new JsonObject();
+                row.addProperty("bot", bot);
+                if (kit != null) row.addProperty("kit", kit);
+                row.addProperty("tier", tier);
+                row.addProperty("wins", wins);
+                root.add(PlayerStore.LAST_SPAR, row);
+                return true;
+            });
+        }
+
+        public static Spar last(UUID owner) {
+            var store = WorldState.players();
+            return store == null ? null : read(store.read(owner));
+        }
+
+        static Spar read(JsonObject root) {
+            if (!(root.get(PlayerStore.LAST_SPAR) instanceof JsonObject row)) return null;
+            String bot = ref(row, "bot"), kit = ref(row, "kit");
+            return new Spar(bot != null && PresetCatalog.isRef(bot) ? bot : Players.DEFAULT_BOT, kit,
+                    number(row, "tier", SoloBots.TEST_TIER, SoloBots.MAX_TIER, 3),
+                    number(row, "wins", 1, SoloBots.MAX_WINS, 1));
+        }
+
+        private static String ref(JsonObject row, String key) {
+            return row.get(key) instanceof JsonPrimitive p && p.isString() && !p.getAsString().isBlank() ? p.getAsString() : null;
+        }
+
+        private static int number(JsonObject row, String key, int min, int max, int fallback) {
+            Integer n = row.get(key) instanceof JsonPrimitive p && p.isNumber() ? intOf(p.getAsString()) : null;
+            return n != null && n >= min && n <= max ? n : fallback;
+        }
+    }
+
+    public record Parsed(SoloBots.Options options, String error, int wins) {
+        public Parsed(SoloBots.Options options, String error) { this(options, error, 1); }
+    }
 
     public static Parsed parse(CommandSourceStack src, String text) {
-        List<String> w = words(text);
+        return parse(src, text, OPTIONS);
+    }
+
+    public static Parsed parse(CommandSourceStack src, String text, List<String> allowed) {
+        List<String> w = words(text.strip());
+        int wins = 1;
         Vec3 at = src.getPosition();
         String skin = null, kit = null, style = null, preset = null, proficiency = null, tag = null, team = null;
         int tier = 0;
@@ -43,7 +94,7 @@ public final class BotSelection {
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (int i = 0; i < w.size(); ) {
             String key = w.get(i).toLowerCase(Locale.ROOT);
-            if (!OPTIONS.contains(key)) return new Parsed(null, "不认得的选项 " + w.get(i) + "；可写 " + String.join(" / ", OPTIONS));
+            if (!allowed.contains(key)) return new Parsed(null, "不认得的选项 " + w.get(i) + "；可写 " + String.join(" / ", allowed));
             if (!seen.add(key)) return new Parsed(null, key + " 写了两次");
             int j = Math.min(w.size(), end(w, i));
             if (FFA.equals(key)) {
@@ -67,6 +118,12 @@ public final class BotSelection {
                 }
                 case TAG -> tag = one(v);
                 case TEAM -> team = one(v);
+                case WINS -> {
+                    Integer n = intOf(v.getFirst());
+                    if (n == null || n < 1 || n > SoloBots.MAX_WINS)
+                        return new Parsed(null, "写法：wins 1–" + SoloBots.MAX_WINS + "（先赢几回合结束）");
+                    wins = n;
+                }
                 case TIER -> {
                     Integer t = v.size() == 1 ? intOf(v.get(0).replaceFirst("^[tT](?=\\d)", "")) : null;
                     if (t == null || t < 0 || t > SoloBots.MAX_TIER) return new Parsed(null, "写法：" + TIER_HINT);
@@ -98,7 +155,7 @@ public final class BotSelection {
             if ((key.equals(SKIN) || key.equals(TAG) || key.equals(TEAM)) && v.size() != 1) return new Parsed(null, key + " 只写一个词");
             i = j;
         }
-        return new Parsed(new SoloBots.Options(at, skin, kit, style, preset, proficiency, tier, tag, team, ffa), null);
+        return new Parsed(new SoloBots.Options(at, skin, kit, style, preset, proficiency, tier, tag, team, ffa), null, wins);
     }
 
     // Option names are also legal values, including the kit category "tier".
@@ -140,6 +197,7 @@ public final class BotSelection {
             valueOnly = w.size() <= end(w, last);
             switch (key) {
                 case SKIN -> { if (vals.size() <= 1) next.addAll(SoloBots.skins()); }
+                case WINS -> { if (vals.size() <= 1) for (int n = 1; n <= SoloBots.MAX_WINS; n++) next.add(String.valueOf(n)); }
                 case TIER -> { if (vals.size() <= 1) for (int t = SoloBots.TEST_TIER; t <= SoloBots.MAX_TIER; t++) next.add(String.valueOf(t)); }
                 case AT -> { if (vals.size() <= 3) next.add("~"); }
                 case KIT -> next.addAll(KitRefs.suggest(vals.isEmpty() ? List.of("") : vals));

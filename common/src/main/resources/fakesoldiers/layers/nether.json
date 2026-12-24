@@ -28,16 +28,6 @@
       "failCooldown": 0
     }
   },
-  "prefs": {
-    "escape": {
-      "w": {}
-    },
-    "heal": {
-      "w": {
-        "eat:heal": 1.0
-      }
-    }
-  },
   "_prefs": "小动作不缩（×1）：作者 11-14 夜只点了 JamatoP 和 LAW",
   "ranks": {
     "soldier": {

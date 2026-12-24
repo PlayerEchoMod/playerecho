@@ -15,8 +15,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * pecho_ui_1214 §8 阵营目录：预设（FactionTemplateLoader.builtins，含数据包军队的领袖）在前、本人自建在后，46 筛全部 / 预设 / 自建 / 数据包，45 返回。
- * 管理模式 L 进编队列表（预设写个人覆盖，自建改结构），R 预设复制、自建编辑，Shift + 右键套用（预设的维持在场数写进这支军队的自动化，ontology §9.5）；
+ * pecho_ui_1214 §8 阵营目录（纯编辑）：预设（FactionTemplateLoader.builtins，含数据包军队的领袖）在前、本人自建在后，46 筛全部 / 预设 / 自建 / 数据包，45 返回。
+ * 管理模式 L 进编队列表（预设写个人覆盖，自建改结构），R 预设复制、自建编辑；
  * 预设格另列军队的能力、门技能、出兵方式、敌对（§3 军队）；47 L 复制预设、R 空白阵营，都先铁砧命名。
  * 选择模式（生成页「阵营预设」）L 回传模板 id、R 只读编队列表，可带一个 47 附加格（切回单个 Bot）。
  */
@@ -94,10 +94,10 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
         if (!custom(t) && t.army() != null) {
             cell.about(Component.literal("军队：" + armyName(t, io.github.noncontextual.playerecho.kits.FactionDefs.name(t.army()))));
             for (String line : HomeCatalogs.armyLines(t.army())) cell.about(Component.literal(line));
-            if (pick == null && !FactionTemplateLoader.armyCard(t)) cell.shiftRight(PanelLore.tr("faction.apply"));
         }
         if (!custom(t)) BotFields.number(cell, t.id());
-        return cell.display().hideTooltipParts().name(armyName(t, t.name()), ChatFormatting.AQUA)
+        String title = !custom(t) && t.army() != null ? SummonPanel.cardTitle(t) : armyName(t, t.name());
+        return cell.display().hideTooltipParts().name(title, ChatFormatting.AQUA)
                 .about(PanelLore.tr(custom(t) ? "filter.custom" : "filter.preset"))
                 .kv(PanelLore.tr("faction.count"), Component.literal(Integer.toString(t.squads().size())), PanelCell.Tone.VALUE)
                 .kv(PanelLore.tr("position.main"), Component.literal(Integer.toString(main)), PanelCell.Tone.count(main))
@@ -107,34 +107,28 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     /** 自选图标，否则首队首领头像，再否则白旗 */
     static ItemStack icon(ServerPlayer viewer, FactionTemplate t) {
         if (t.icon() != null) return new ItemStack(PanelCatalog.icon(t.icon(), Items.WHITE_BANNER));
-        if (t.squads().isEmpty()) return new ItemStack(Items.WHITE_BANNER);
-        var commander = t.squads().getFirst().commander();
-        return commander == null ? new ItemStack(Items.WHITE_BANNER) : FactionTemplateCards.botIcon(viewer, commander.value().bot());
+        return FactionTemplateCards.icon(viewer, t, Items.WHITE_BANNER);
     }
 
     @Override protected Component noun() { return PanelLore.tr("home.faction.name"); }
 
     @Override protected void reopen(State state) { open(viewer, state, pick, back, extra); }
 
-    @Override protected Component manageLeft(FactionTemplate t) { return PanelLore.tr("faction.squads"); }
+    @Override protected PanelClick.Kind manageKind(FactionTemplate t) {
+        return FactionTemplateLoader.armyCard(t) ? PanelClick.Kind.INFO : PanelClick.Kind.EDITABLE;
+    }
+
+    @Override protected Component manageLeft(FactionTemplate t) {
+        return FactionTemplateLoader.armyCard(t) ? null : PanelLore.tr("faction.squads");
+    }
 
     @Override protected Component manageRight(FactionTemplate t) {
+        if (FactionTemplateLoader.armyCard(t)) return null;
         return custom(t) ? PanelLore.tr("hint.edit", noun()) : PanelLore.tr("nav.copy");
     }
 
     @Override protected boolean manage(FactionTemplate t, PanelClick.Click c) {
         if (FactionTemplateLoader.armyCard(t)) return false;
-        if (c.shift() && c.right() && !custom(t) && t.army() != null) {
-            int n = io.github.noncontextual.playerecho.boss.HumanMaintain.apply(io.github.noncontextual.playerecho.army.LeaderArmy.of(t.army()), t);
-            LeaderNotify.actionBar(viewer, PanelLore.tr("faction.applied", n));
-            return false;
-        }
-        if (c.shift() && !c.right()) {
-            var kind = custom(t) ? null : io.github.noncontextual.playerecho.boss.SummonRequests.presetKinds().stream()
-                    .filter(k -> k.id().equals(t.id())).findFirst().orElse(null);
-            SummonActions.open(viewer, new SummonPanel.Target(t, kind), here());
-            return true;
-        }
         if (c.right() && !custom(t)) copy(t, here());
         else FactionEditor.edit(viewer, t.id(), here());
         return true;
@@ -159,7 +153,7 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     }
 
     @Override protected Component backTo() {
-        return PanelLore.tr(pick == null ? "home.faction.name" : "nav.back");
+        return PanelLore.tr("nav.back");
     }
 
     @Override protected List<Component> help() {
@@ -169,21 +163,15 @@ public final class FactionPanel extends PanelList<FactionTemplate> {
     @Override protected PanelCell own(int slot) {
         if (slot == CREATE) return PanelCell.of(Items.ANVIL).name(PanelLore.tr("faction.new"), ChatFormatting.AQUA)
                 .left(PanelLore.tr("faction.copy_from")).right(PanelLore.tr("faction.blank"));
-        if (slot == TAIL) return PanelCell.of(Items.BEACON).name(PanelLore.tr("home.summon.name"), ChatFormatting.AQUA)
-                .about(PanelLore.tr("home.summon.about")).left(PanelLore.tr("home.summon.open"));
         return null;
     }
 
     @Override protected PanelClick.Kind ownKind(int slot) {
-        return slot == TAIL ? PanelClick.Kind.ENTRY : PanelClick.Kind.EDITABLE;
+        return slot == CREATE ? PanelClick.Kind.EDITABLE : null;
     }
 
     @Override protected boolean onOwn(int slot, PanelClick.Click c) {
         Runnable here = here();
-        if (slot == TAIL) {
-            SummonPanel.open(viewer);
-            return true;
-        }
         if (c.right()) NameInputPanel.open(viewer, PanelLore.tr("faction.new"), "", NameInputPanel.CATALOG_NAME, p -> p == viewer && Perm.op(viewer),
                 name -> FactionEditor.create(viewer, CustomFactions.blank(viewer.getUUID(), name), here), here);
         else open(viewer, State.FIRST, PanelPick.copySource(id -> {

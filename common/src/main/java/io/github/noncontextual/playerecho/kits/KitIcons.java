@@ -100,7 +100,7 @@ public final class KitIcons {
     /** person:&lt;XXX&gt;.&lt;Y&gt; 是谁：目录里写了 person 的取它，其余取 XXX */
     public static String personName(String id) {
         var row = BuiltinKits.row(id);
-        return row != null && row.person() != null ? row.person() : KitIds.family(id).substring(KitIds.PERSON.length());
+        return row != null && row.person() != null ? row.person() : PresetDefs.accountName(KitIds.family(id).substring(KitIds.PERSON.length()));
     }
 
     public static ResolvableProfile headProfile(String name) {

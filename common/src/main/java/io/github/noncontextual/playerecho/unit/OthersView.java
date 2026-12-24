@@ -67,6 +67,7 @@ final class OthersView {
                     v.dy = old.pos.y() - p.getY();
                     v.visible = false;
                     v.remembered = true;
+                    v.lastMainClass = old.lastMainClass;
                     m.others.add(v);
                 }
                 continue;
@@ -93,6 +94,7 @@ final class OthersView {
             mem.pos = v.pos;
             mem.eye = v.eye;
             mem.swingAgo = (int) tick;
+            mem.lastMainClass = v.mainHandClass;
             seen.put(v.id, mem);
         }
         seen.values().removeIf(o -> tick - o.swingAgo > 60);

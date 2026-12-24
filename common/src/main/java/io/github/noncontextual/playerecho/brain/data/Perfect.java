@@ -25,7 +25,8 @@ public final class Perfect {
             java.util.Map.entry("stunSlam.use", 1.0), java.util.Map.entry("reachSwap.use", 1.0), java.util.Map.entry("maceShield.use", 1.0),
             java.util.Map.entry("maceDef.response.sidestep", 1.0), java.util.Map.entry("maceDef.response.shield", 1.0),
             java.util.Map.entry("maceDef.response.web", 1.0), java.util.Map.entry("maceDef.response.landingWeb", 1.0),
-            java.util.Map.entry("maceDef.mainTotemUse", 1.0), java.util.Map.entry("windJump.runUp", 0.0), java.util.Map.entry("windJump.shieldLow", 0.0));
+            java.util.Map.entry("maceDef.mainTotemUse", 1.0), java.util.Map.entry("windJump.runUp", 0.0), java.util.Map.entry("windJump.shieldLow", 0.0),
+            java.util.Map.entry("escapePearl.use", 1.0), java.util.Map.entry("escape.windLunge", 1.0));
 
     /** 打法表「原剧」限定的招式（repertoires.json canon 一层写 mace.canon = 1）：完全体也照它，不换成 NEUTRAL 的值 */
     static final java.util.Set<String> CANON = java.util.Set.of("mace.opener.elytra", "mace.opener.windJump", "mace.opener.pearlWind",

@@ -78,7 +78,7 @@ class BuiltinKitsTest {
 
     @Test void auxiliaryFamiliesAreNeutralPeople() {
         var squads = Kits.auxiliarySquads();
-        assertEquals(41, squads.size());
+        assertEquals(36, squads.size());
         squads.forEach((id, no) -> {
             var label = Kits.builtinLabel(id);
             assertEquals(Kits.Category.FREAK, label.category(), id);

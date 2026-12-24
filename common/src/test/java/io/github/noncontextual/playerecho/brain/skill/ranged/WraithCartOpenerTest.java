@@ -124,9 +124,9 @@ class WraithCartOpenerTest {
         public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double power) { return null; }
         public boolean admit(long tick) { return true; }
         public TntCart.Click place(TntCart.Plan plan, TntCart.Stage stage, boolean observeCart) { return null; }
-        public Vec3 shot(TntCart.Plan plan, boolean crossbow) { return null; }
+        public boolean preshot(TntCart.Plan plan, double speed) { return true; }
+        public Vec3 shot(TntCart.Plan plan, boolean crossbow, double speed) { return null; }
         public boolean safe(TntCart.Plan plan, double power) { return true; }
-        public boolean canLoad(int slot) { return true; }
         public void event(String message) {}
     }
 }

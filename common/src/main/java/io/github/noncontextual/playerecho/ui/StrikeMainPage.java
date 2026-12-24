@@ -101,12 +101,12 @@ public final class StrikeMainPage extends StrikePanel {
                 if (tntNo != null) { LeaderNotify.actionBar(viewer, unavailable(tntNo)); return false; }
                 return mainAction(holder(armies, Control.TNT), "tnt", TntBombard.running(viewer) ? "stop" : "fire");
             }
-            case MOVE_AREA, MOVE_FOLLOW -> {
-                StrikeOrderPage.openMove(viewer, army, c == Control.MOVE_AREA ? StanceFlow.Page.AREA : StanceFlow.Page.FOLLOW);
-                return true;
-            }
-            case MOVE_PATROL -> {
-                StrikeOrderPage.openShortcut(viewer, StanceFlow.Top.MOVE, "patrol", LeaderOrderSpec.get().label("patrol"));
+            case MOVE_AREA, MOVE_FOLLOW, MOVE_PATROL -> {
+                StrikeOrderPage.openMove(viewer, army, switch (c) {
+                    case MOVE_AREA -> StanceFlow.Page.AREA;
+                    case MOVE_FOLLOW -> StanceFlow.Page.FOLLOW;
+                    default -> StanceFlow.Page.PATROL;
+                });
                 return true;
             }
             case STANCE, POSTURE, PRESET, INSTANT -> {
@@ -180,7 +180,7 @@ public final class StrikeMainPage extends StrikePanel {
                 .glint(salvo).intro(salvo ? "左键立即中止剩余连发波次" : "向目标区域呼叫凋零之首轨道炮打击")
                 .kv("图样", cs.cannon.pattern.label + (cWaves.size() > 1 ? " 等 " + cWaves.size() + " 波" : ""), Tone.VALUE)
                 .kv("弹头", cTotal + " 发", Tone.count(cTotal));
-        if (cs.cannon.heightOffset() > 0) cannonCell.kv("高度抬升", "+" + cs.cannon.heightOffset() + " 格", Tone.VALUE);
+        if (cs.cannon.heightOffset() > 0) cannonCell.kv("抬升高度", "+" + cs.cannon.heightOffset() + " 格", Tone.VALUE);
         if (cs.cannon.pattern.hasDiameter()) cannonCell.kv("圆盘直径", cs.cannon.diameter() + " 格", Tone.VALUE);
         put(Control.CANNON, cannonCell.kv("中心", WitherCannon.targetLabel(server, cs.cannon), Tone.VALUE));
         renderTntCell();
@@ -222,11 +222,11 @@ public final class StrikeMainPage extends StrikePanel {
                 int w = stagedCount(a);
                 waiting += w;
                 String no = deployProblem(a);
-                deployment.kv(a.label(), "待命 " + w + " 名，" + NullStrike.settings(viewer, a).transport.label + (no == null ? "" : "，" + no), Tone.VALUE);
+                deployment.kv(a.label(), "待命 " + w + " 名，" + DeployRepeat.label(a.faction, NullStrike.settings(viewer, a).transport) + (no == null ? "" : "，" + no), Tone.VALUE);
             }
         } else {
             int flying = PearlDeployment.inFlight();
-            deployment.unavailable(deployProblem(army)).intro("将待命 Bot 投送到战场").kv("方式", s.transport.label, Tone.VALUE)
+            deployment.unavailable(deployProblem(army)).intro("将待命 Bot 投送到战场").kv("方式", DeployRepeat.label(army.faction, s.transport), Tone.VALUE)
                     .kv(PanelLore.row(countStat("待命", waiting, " 名"), countStat("投送中", flying, " 名")));
             if (s.transport == StrikeSettings.Transport.STEALTH) {
                 deployment.kv(PanelLore.row(countStat("已分配", StealthDeployment.ready(viewer, army.faction), " 名"),
@@ -243,9 +243,9 @@ public final class StrikeMainPage extends StrikePanel {
                     deployment.kv(PanelLore.row(countStat("每批", s.deployWave, " 名"), countStat("间隔", s.deployGap, " tick")));
             }
         }
-        if (DeployRepeat.usable(army).size() > 1) deployment.shiftLeft("换出兵方式（" + String.join(" → ", DeployRepeat.usable(army).stream().map(t -> t.label).toList()) + "）");
+        if (DeployRepeat.usable(army).size() > 1) deployment.shiftLeft("换出兵方式（" + String.join(" → ", DeployRepeat.usable(army).stream().map(t -> DeployRepeat.label(army.faction, t)).toList()) + "）");
         put(Control.DEPLOY, deployment.count(Math.max(1, waiting)));
-        // 在场 = 已经出兵、不在末地待命的（不含独立重锤手）
+        // 在场 = 已经出兵、不在待命区待命的（不含独立重锤手）
         int onField = (int) NullArmy.units().values().stream().filter(u -> !u.standalone() && armies.contains(LeaderArmy.ofUnit(u)) && !u.command.held()).count();
         put(Control.RETURN_STAGE, cell(Items.ENDER_CHEST, "送回待命区", ChatFormatting.AQUA)
                 .intro("把在场 Bot 召回待命区并恢复满状态").kv("去向", Staging.areaLabel(), Tone.VALUE).kv("保留", "编队与常驻命令", Tone.VALUE));
@@ -261,14 +261,14 @@ public final class StrikeMainPage extends StrikePanel {
             boolean area = control == Control.MOVE_AREA;
             var command = spec.order(area ? "hold" : movementId(control));
             put(control, cell(icon(command.icon()), "移动命令：" + (area ? "区域" : command.label()), ChatFormatting.AQUA)
-                    .intro(area ? "让编队守在一个地点；半径 0 = 站住不动，半径大 = 在圈里走动" : "设置编队的常驻移动指令，直到修改为止"));
+                    .intro(area ? "让编队守在一个地点，半径 0 站住不动；设了一直生效" : control == Control.MOVE_PATROL ? "让编队沿路线来回走；设了一直生效" : "让编队跟着首领、编队或玩家；设了一直生效"));
         }
         int squads = 0, pooled = 0;
         SquadTemplates.Roster r = SquadOps.roster(army);
         for (Squad sq : army.squads) if (Squad.isPool(sq.no)) pooled += r.members(sq.no); else if (!SquadOps.empty(army, r, sq.no)) squads++;
 
         PanelCell status = cell(Items.WRITABLE_BOOK, armyName(army), ChatFormatting.GREEN)
-                .intro("查看当前军队状态；右键设置[本队特殊角色]存在时，自动释放的技能")
+                .intro("查看当前军队状态；右键设置本军特殊角色在场时自动释放的技能")
                 .kv("特殊角色自动技能", army.grants.isEmpty() ? "全关" : "开 " + army.grants.size() + " 项", Tone.of(!army.grants.isEmpty()));
         if (MsptGuard.throttled()) status.kv("生成", "已限流", Tone.VALUE);
         put(Control.STATUS, status.shiftLeft("各编队状态"));
@@ -328,10 +328,10 @@ public final class StrikeMainPage extends StrikePanel {
                 if (icon == null) {
                     PanelCell card = cell(Squad.isPool(sq.no) ? Items.BARREL : Items.CHEST,
                             (all.size() > 1 ? army.label() + " " : "") + sc.name(), ChatFormatting.AQUA);
-                    if (Squad.isAuxiliaryPool(sq.no)) card.kv("分类", "外援", Tone.VALUE);
+                    if (Squad.isAuxiliaryPool(sq.no)) card.kv("分类", "人物（外援）", Tone.VALUE);
                     cards.add(LeaderChoices.Choice.info(card.rows(details).build()));
                 } else {
-                    if (Squad.isAuxiliaryPool(sq.no)) details.addFirst(PanelCell.Line.kv("分类", "外援", Tone.VALUE));
+                    if (Squad.isAuxiliaryPool(sq.no)) details.addFirst(PanelCell.Line.kv("分类", "人物（外援）", Tone.VALUE));
                     if (all.size() > 1) details.addFirst(PanelCell.Line.kv("所属军队", army.label()));
                     cards.add(LeaderChoices.Choice.info(PanelHeads.cell(icon, SquadPanel.namedPoolTitle(sq.no), false, ChatFormatting.AQUA).rows(details).build()));
                 }

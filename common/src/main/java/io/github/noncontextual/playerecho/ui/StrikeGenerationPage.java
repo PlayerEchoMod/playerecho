@@ -48,7 +48,7 @@ public final class StrikeGenerationPage extends StrikePanel {
                 var sec = sectionAt(slot);
                 var settings = draft(sec);
                 var rank = rankOf(c, slot);
-                Position base = rank == null ? Positions.named(SquadPersons.of(sec.army().faction).get(groupIndex(c, slot)).id())
+                Position base = rank == null ? Positions.named(SquadPersons.of(sec.army().faction).get(groupIndex(c, slot)))
                         : Position.bot(rank.bot(), 1);
                 var row = draftRow(settings, base);
                 if (settings.fillScope >= 0 && !settings.positions.contains(row)) return false;
@@ -114,7 +114,7 @@ public final class StrikeGenerationPage extends StrikePanel {
                 if (!key.startsWith(StrikeSettings.TEMPLATE_PREFIX)) d.setBot(key, count(Position.bot(key, d.quantity(key)), sectionAt(slot).army(), false, step));
                 else if (step < 0) d.selectTemplate(key.substring(StrikeSettings.TEMPLATE_PREFIX.length()), false);
                 else {
-                    LeaderNotify.actionBar(viewer, "编成每次召一份；右键移出本页");
+                    LeaderNotify.actionBar(viewer, "每次召出一份阵营预设；右键移出本页");
                     return false;
                 }
             }
@@ -122,7 +122,7 @@ public final class StrikeGenerationPage extends StrikePanel {
                 List<SquadPersons.Person> persons = SquadPersons.of(sectionAt(slot).army().faction);
                 int i = groupIndex(c, slot);
                 if (i < 0 || i >= persons.size()) return false;
-                var base = Positions.named(persons.get(i).id());
+                var base = Positions.named(persons.get(i));
                 var row = draftRow(d, base.count(0));
                 if (d.fillScope >= 0 && !d.positions.contains(row)) {
                     LeaderNotify.actionBar(viewer, GenerationDraft.unavailable(viewer, sectionAt(slot).army(), row));
@@ -302,14 +302,15 @@ public final class StrikeGenerationPage extends StrikePanel {
     }
 
     private void openAuxiliaries(Section sec, StrikeSettings settings, java.util.Set<String> selected, int page) {
-        List<LeaderChoices.Choice> choices = new ArrayList<>();
-        for (var spec : Auxiliaries.choices()) {
-            if (!Auxiliaries.visible(spec, sec.army().preset())) continue;
-            var icon = PanelHeads.cell(FactionTemplateCards.botIcon(viewer, spec.bot()), spec.name(), false, ChatFormatting.AQUA)
-                    .kv("军队", sec.army().label(), Tone.VALUE).left("切换招募选择").build();
-            choices.add(LeaderChoices.Choice.editableTick(icon, () -> selected.contains(spec.placement().account()),
-                    (right, shift) -> Auxiliaries.toggle(selected, spec)));
-        }
+        var people = new java.util.LinkedHashMap<String, List<UnitSpec>>();
+        for (var spec : Auxiliaries.choices())
+            if (Auxiliaries.visible(spec, sec.army().preset())) people.computeIfAbsent(spec.name().toLowerCase(java.util.Locale.ROOT), k -> new ArrayList<>()).add(spec);
+        // 每个人当前显示的那一套；已选的先显示选中的
+        var shown = new java.util.HashMap<String, Integer>();
+        people.forEach((name, sets) -> {
+            for (int i = 0; i < sets.size(); i++) if (selected.contains(sets.get(i).placement().account())) shown.put(name, i);
+        });
+        var choices = auxiliaryCells(sec, people, shown, selected);
         Runnable back = () -> openView(viewer, View.ARMY);
         LeaderChoices.paged(viewer, PanelTitle.AUXILIARIES, choices, back, LeaderChoices.ok(() -> {
             var before = Auxiliaries.selected(settings);
@@ -323,6 +324,30 @@ public final class StrikeGenerationPage extends StrikePanel {
             }
             back.run();
         }), List.of(), page, PanelClick.ROWS);
+    }
+
+    /** 一人一格：左键选或取消，右键换同一人的下一套 */
+    private List<LeaderChoices.Choice> auxiliaryCells(Section sec, java.util.Map<String, List<UnitSpec>> people, java.util.Map<String, Integer> shown,
+                                                      java.util.Set<String> selected) {
+        List<LeaderChoices.Choice> out = new ArrayList<>();
+        people.forEach((name, sets) -> {
+            int at = shown.getOrDefault(name, 0);
+            var spec = sets.get(at);
+            var icon = PanelHeads.cell(FactionTemplateCards.botIcon(viewer, spec.bot()), spec.name(), false, ChatFormatting.AQUA)
+                    .kv("军队", sec.army().label(), Tone.VALUE).left("切换招募选择");
+            if (sets.size() > 1) icon.kv("套装", FactionTemplateCards.botName(viewer, spec.bot()) + "（" + (at + 1) + "/" + sets.size() + "）", Tone.VALUE).right("换下一套");
+            out.add(LeaderChoices.Choice.editableTick(icon.build(), () -> selected.contains(spec.placement().account()), (right, shift) -> {
+                if (!right || sets.size() == 1) {
+                    Auxiliaries.toggle(selected, spec);
+                    return;
+                }
+                var next = sets.get((at + 1) % sets.size());
+                shown.put(name, (at + 1) % sets.size());
+                if (selected.contains(spec.placement().account())) Auxiliaries.set(selected, next, true);
+                if (viewer.containerMenu instanceof LeaderChoices menu) menu.refresh(auxiliaryCells(sec, people, shown, selected));
+            }));
+        });
+        return out;
     }
 
     private static Position draftRow(StrikeSettings draft, Position base) {
@@ -346,7 +371,7 @@ public final class StrikeGenerationPage extends StrikePanel {
         List<SquadPersons.Person> persons = SquadPersons.of(a.faction);
         for (int i = 0; i < Math.min(9, persons.size()); i++) {
             SquadPersons.Person pp = persons.get(i);
-            var row = draftRow(s, Positions.named(pp.id()).count(0));
+            var row = draftRow(s, Positions.named(pp).count(0));
             put(base + i, generationCard(row.value().bot(), row.count()));
         }
     }
@@ -360,7 +385,7 @@ public final class StrikeGenerationPage extends StrikePanel {
             if (key.startsWith(StrikeSettings.TEMPLATE_PREFIX)) {
                 var template = StrikeCards.devTemplate(viewer, key.substring(StrikeSettings.TEMPLATE_PREFIX.length()));
                 if (template != null) template = template.effective(viewer.getUUID());
-                c = template == null ? cell(Items.BARRIER, "已删除的编成", ChatFormatting.GRAY)
+                c = template == null ? cell(Items.BARRIER, "已删除的阵营预设", ChatFormatting.GRAY)
                         : PanelCell.of(StrikeCards.squadIcon(viewer, template.squads().getFirst())).display().name(template.name(), ChatFormatting.LIGHT_PURPLE)
                                 .kv("类别", "编成", Tone.VALUE)
                                 .kv("人数", template.size() + " 名", Tone.VALUE);

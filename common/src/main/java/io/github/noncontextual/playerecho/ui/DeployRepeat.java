@@ -27,14 +27,21 @@ final class DeployRepeat {
                 .filter(t -> army.token().refusal(StrikeSettings.transportAbility(t)) == null).toList();
     }
 
+    /** 洞穴王国 / 灵魂守护者等载具与爆兵入场不隐身，界面不叫「隐身投送」 */
+    static String label(String faction, StrikeSettings.Transport t) {
+        if (t != StrikeSettings.Transport.STEALTH) return t.label;
+        var ride = FactionDefs.horn(faction).ride();
+        return ride instanceof FactionDefs.BurstRide ? "成群投送" : ride != null ? "号角投送" : t.label;
+    }
+
     /** Shift+左键：换到下一张；返回动作栏那一句 */
     static String cycle(ServerPlayer viewer, LeaderArmy army, StrikeSettings settings) {
         var usable = usable(army);
-        if (usable.size() < 2) return StrikePanel.unavailable(usable.isEmpty() ? "这支军队没有可用的出兵方式" : "这支军队只有" + usable.getFirst().label + "一种出兵方式");
+        if (usable.size() < 2) return StrikePanel.unavailable(usable.isEmpty() ? "这支军队没有可用的出兵方式" : "这支军队只有" + label(army.faction, usable.getFirst()) + "一种出兵方式");
         int at = usable.indexOf(settings.transport);
         settings.transport = usable.get((at + 1) % usable.size());
         io.github.noncontextual.playerecho.deploy.NullStrike.saveSettings(viewer);
-        return "出兵方式：" + settings.transport.label;
+        return "出兵方式：" + label(army.faction, settings.transport);
     }
 
     /** 上一次的编队里此刻待命区没有兵的那几队，动作栏写成「；跳过：…（不在待命区）」；都在为空串 */

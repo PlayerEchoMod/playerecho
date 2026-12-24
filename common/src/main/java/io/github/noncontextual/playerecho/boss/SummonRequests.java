@@ -45,13 +45,17 @@ public final class SummonRequests {
         };
     }
 
-    static String nameProblem(MinecraftServer server, UUID owner, BossSummons.Spec spec, List<SummonLedger.Slot> slots) {
+    /** 跳过固定昵称已在场或待上线的非首领成员（如 Wemmbu 已单体生成时，不阻塞整支 Arachn1d 军） */
+    static List<SummonLedger.Slot> skipTaken(MinecraftServer server, UUID owner, List<SummonLedger.Slot> slots) {
+        var out = new ArrayList<SummonLedger.Slot>(slots.size());
         for (var slot : slots) {
-            if (slot.remnant() != null) continue;
-            var bot = Players.bot(owner, slot.row().bot());
-            if (bot.nick() != null && BotSpawning.nameTaken(server, bot.nick())) return bot.nick() + " 已在场或待上线";
+            if (slot.remnant() == null) {
+                var bot = Players.bot(owner, slot.row().bot());
+                if (bot != null && bot.nick() != null && BotSpawning.nameTaken(server, bot.nick())) continue;
+            }
+            out.add(slot);
         }
-        return null;
+        return out;
     }
 
     /** 门技能补待命（GateSkillRunner）：prepare 好的一批按召唤的同一条生成路径排进待命区 */
@@ -173,8 +177,21 @@ public final class SummonRequests {
         return new StageSite(Staging.world(world), Staging.nextCell(world, near));
     }
 
+    public static FactionTemplate enemyTemplate(ServerPlayer player, String id) {
+        return CustomFactions.list(player.getUUID()).stream().filter(row -> row.id().equals(id)).findFirst().orElse(null);
+    }
+
     public static List<JamatoBoss.Summonable> presetKinds() {
-        return JamatoBoss.kinds();
+        return FactionTemplateLoader.builtins().stream()
+                .<JamatoBoss.Summonable>map(t -> new JamatoBoss.BossKind(t.name(), t.id())).toList();
+    }
+
+    public static boolean canReinforce(String id, UUID owner) {
+        var raw = FactionTemplateLoader.builtin(id);
+        if (raw == null) return false;
+        var groups = groups(raw.effective(owner), owner, id, true);
+        return !groups.isEmpty() && groups.stream().allMatch(group -> group.active() != null
+                && group.active().phase == Phase.FIGHT && !group.active().toppingUp);
     }
 
     public static String summonCustom(ServerPlayer player, String id) {
@@ -183,18 +200,31 @@ public final class SummonRequests {
 
     /** 自建敌军：按本人 UUID 重取原模板再验，敌对关系在提交时才写 */
     public static Receipt summonCustom(ServerPlayer player, String id, java.util.function.Consumer<String> reply) {
+        return summonCustom(player, id, reply, java.util.Map.of());
+    }
+
+    public static Receipt summonCustom(ServerPlayer player, String id, java.util.function.Consumer<String> reply, java.util.Map<Integer, SummonTactics> tactics) {
         if (!Perm.op(player)) return Receipt.refused(Perm.OPS_ONLY);
-        var template = CustomFactions.list(player.getUUID()).stream().filter(row -> row.id().equals(id)).findFirst().orElse(null);
+        var template = enemyTemplate(player, id);
         if (template == null) return Receipt.refused("阵营已删除");
-        template = template.effective(player.getUUID());
-        String problem = templateProblem(player, template, template.id(), player.getUUID());
+        return submitEnemy(template.effective(player.getUUID()), player.createCommandSourceStack(), player.position(), null, false, reply, tactics);
+    }
+
+    static Receipt submitEnemy(FactionTemplate template, net.minecraft.commands.CommandSourceStack src,
+                               net.minecraft.world.phys.Vec3 at, ServerPlayer target, boolean fresh,
+                               java.util.function.Consumer<String> reply, java.util.Map<Integer, SummonTactics> tactics) {
+        if (!FactionDefs.customArmy(template.army())) return BossSummons.submit(template, null, src, at, target, fresh, reply, tactics);
+        var player = src.getPlayer();
+        UUID requester = player == null ? null : player.getUUID();
+        String problem = player == null ? null : templateProblem(player, template, template.id(), requester);
         if (problem != null) return Receipt.refused(problem);
-        UUID requester = player.getUUID();
         var army = LeaderArmy.of(template.army());
-        Hostility.set(army, Hostility.Kind.PLAYER, requester.toString(), Hostility.Level.ENEMY, player.getScoreboardName());
-        army.hostility.declareHostile(FactionDefs.personalArmy(requester));
-        for (LeaderArmy other : LeaderArmy.all()) if (other.ledBy(requester)) army.hostility.declareHostile(other.faction);
-        return BossSummons.submit(template, army, player.createCommandSourceStack(), player.position(), null, false, reply);
+        if (player != null) {
+            Hostility.set(army, Hostility.Kind.PLAYER, requester.toString(), Hostility.Level.ENEMY, player.getScoreboardName());
+            army.hostility.declareHostile(FactionDefs.personalArmy(requester));
+            for (LeaderArmy other : LeaderArmy.all()) if (other.ledBy(requester)) army.hostility.declareHostile(other.faction);
+        }
+        return BossSummons.submit(template, army, src, at, target, fresh, reply, tactics);
     }
 
     public static String customProblem(ServerPlayer player, FactionTemplate template) {

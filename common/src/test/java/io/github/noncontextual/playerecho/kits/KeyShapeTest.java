@@ -87,7 +87,7 @@ class KeyShapeTest {
         for (String id : Kits.allBuiltinIds()) if (id.indexOf('.') > 0) liveY.add(id.substring(id.lastIndexOf('.') + 1));
         for (String id : KitIds.aliases(KitIds.Type.KIT).keySet())
             if (id.indexOf('.') > 0 && !liveY.contains(id.substring(id.lastIndexOf('.') + 1))) old.add("\"" + id.substring(id.lastIndexOf('.')) + "\"");
-        Set<String> allowed = Set.of();
+        Set<String> allowed = Set.of("KitModifier.java:\".p\""); // 报错里的字段路径
         Pattern quoted = Pattern.compile("\"[^\"\\n]{1,80}\"");
         List<String> hits = new ArrayList<>();
         Path main = Path.of("common", "src", "main", "java");

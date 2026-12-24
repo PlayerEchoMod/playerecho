@@ -12,6 +12,7 @@ import io.github.noncontextual.playerecho.brain.mt.MtAbort;
 import io.github.noncontextual.playerecho.brain.skill.command.NavPort;
 import io.github.noncontextual.playerecho.brain.skill.command.Pause;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
+import io.github.noncontextual.playerecho.brain.skill.style.FightStyle;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -317,23 +318,20 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
     }
 
     @Override
-    public Step dragonWait(IntentOwner o, String style) {
+    public Step dragonWait(IntentOwner o, FightStyle.Motion motionKind) {
         Step[] r = {Step.NONE};
-        segment.accept(() -> r[0] = u.dragonWaitStep(p, maceApproach(style)), o);
+        segment.accept(() -> r[0] = u.dragonWaitStep(p, motionKind == FightStyle.Motion.MACE), o);
         return r[0];
     }
 
     @Override
-    public Step melee(IntentOwner o, String style, boolean skirmish, boolean wasEngaged) {
+    public Step melee(IntentOwner o, FightStyle.Motion motionKind, boolean skirmish, boolean wasEngaged) {
         Step[] r = {Step.NONE};
-        boolean ordinary = o instanceof io.github.noncontextual.playerecho.brain.skill.SkillRun run
-                && (run.skill instanceof io.github.noncontextual.playerecho.brain.skill.style.KnockStyle
-                || run.skill instanceof io.github.noncontextual.playerecho.brain.skill.style.CritStyle);
         Boolean ray = activeFight != null && activeFight.valid(p, u.target) ? activeFight.clearRay : null;
         var motion = activeFight == null || !u.meleeKeys.validFightMotion(p, u.target, activeFight.motion) ? null : activeFight.motion;
         var weapon = activeFight == null ? null : activeFight.weapon.resolve(p);
         long start = Prof.t0();
-        segment.accept(() -> r[0] = u.meleeStep(p, skirmish, wasEngaged, ordinary, maceApproach(style), ray, motion, weapon), o);
+        segment.accept(() -> r[0] = u.meleeStep(p, skirmish, wasEngaged, motionKind == FightStyle.Motion.MELEE, motionKind == FightStyle.Motion.MACE, ray, motion, weapon), o);
         approachLook(o, r[0]);
         Prof.lap("fight:meleeSegment", start);
         if (Prof.profile && activeFight != null) Prof.count(motion != null ? "fight:motionCommit" : "fight:motionConflict", 1);
@@ -341,11 +339,11 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
     }
 
     @Override
-    public Step crossbow(IntentOwner o, String style, boolean wasEngaged) {
+    public Step crossbow(IntentOwner o, FightStyle.Motion motionKind, boolean wasEngaged) {
         Step[] r = {Step.NONE};
         var motion = activeFight == null || !u.meleeKeys.validFightMotion(p, u.target, activeFight.motion) ? null : activeFight.motion;
         var weapon = activeFight == null ? null : activeFight.weapon.resolve(p);
-        segment.accept(() -> r[0] = u.rangedStep(p, wasEngaged, maceApproach(style), motion, weapon), o);
+        segment.accept(() -> r[0] = u.rangedStep(p, wasEngaged, motionKind == FightStyle.Motion.MACE, motion, weapon), o);
         approachLook(o, r[0]);
         return r[0];
     }
@@ -355,10 +353,6 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
                 || step.phase() == io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.SEEK)) {
             fightLook.accept(owner);
         }
-    }
-
-    private static boolean maceApproach(String style) {
-        return io.github.noncontextual.playerecho.brain.skill.mace.EngageSlot.ID.equals(style);
     }
 
     @Override

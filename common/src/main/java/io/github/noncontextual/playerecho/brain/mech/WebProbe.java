@@ -44,12 +44,19 @@ public final class WebProbe {
         if (body.headWeb) return body.head;
         if (body.feetWeb) return body.feet;
         if (((EntityAccessor) p).fakesoldiers$stuckSpeed().lengthSqr() == 0) return null;
-        for (BlockPos at : BlockPos.betweenClosed(p.getBoundingBox().deflate(1e-5)))
-            if (p.level().getBlockState(at).is(Blocks.COBWEB)) return at.immutable();
-        return null;
+        // 离眼睛最近的一张：上下两张叠着时先砍上面的，否则准星被上面那张挡住，左键一直按不到下面的
+        BlockPos best = null;
+        double near = Double.POSITIVE_INFINITY;
+        for (BlockPos at : BlockPos.betweenClosed(p.getBoundingBox().deflate(1e-5))) {
+            double d = at.distToCenterSqr(p.getEyePosition());
+            if (d >= near || !p.level().getBlockState(at).is(Blocks.COBWEB)) continue;
+            near = d;
+            best = at.immutable();
+        }
+        return best;
     }
 
-    public static void fill(Snapshot s, ServerPlayer p, boolean active, Vec3 pouring, boolean lavaPearl, Body prepared) {
+    public static void fill(Snapshot s, ServerPlayer p, boolean dousing, Vec3 pouring, boolean lavaPearl, Body prepared) {
         WebView v = s.web;
         ServerLevel w = p.level();
         Body body = prepared == null ? readBody(w, BlockPos.containing(p.getX(), p.getEyeY(), p.getZ()),
@@ -72,6 +79,7 @@ public final class WebProbe {
                 v.cutTicks = hold > io.github.noncontextual.playerecho.brain.data.NullTuning.get().nav.maxBreakTicks() ? 0 : h && f ? 2 * hold : hold;
             }
         }
+        boolean active = dousing || pouring != null;
         if (!v.trapped && !active) {
             v.clearDetail();
             return;
@@ -106,8 +114,9 @@ public final class WebProbe {
         BlockPos target = pouring != null ? BlockPos.containing(pouring.x(), pouring.y(), pouring.z()) : pour;
         v.waterAimed = target != null && target.equals(bucketTarget(p));
         v.waterPlaced = target != null && w.getFluidState(target).is(FluidTags.WATER);
-        v.source = source(w, p, target);
-        v.drainAimed = drainTarget(p) != null;
+        boolean pickup = active && s.inv.slotOf(ItemIds.BUCKET) >= 0;
+        v.source = pickup ? source(w, p, target) : null;
+        v.drainAimed = pickup && drainTarget(p) != null;
     }
 
     /** 按此刻的朝向用水桶右键，原版 BucketItem 放水的那一格：命中格是可含水方块就是它本身，否则沿命中面外移一格；没命中为 null */
@@ -119,7 +128,7 @@ public final class WebProbe {
     }
 
     /** 按此刻的朝向用空桶右键会舀到的水源格；舀不到为 null */
-    static BlockPos drainTarget(ServerPlayer p) {
+    public static BlockPos drainTarget(ServerPlayer p) {
         BlockHitResult hit = ray(p, ClipContext.Fluid.SOURCE_ONLY);
         if (hit == null) return null;
         FluidState fs = p.level().getFluidState(hit.getBlockPos());

@@ -6,8 +6,6 @@ import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
-import io.github.noncontextual.playerecho.brain.skill.MaceKit;
-import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 
 import java.util.Locale;
@@ -17,7 +15,7 @@ import java.util.Locale;
  * 珍珠平移走。每种推出自己每 tick 在哪、会不会被够着，折成血量取最小的
  */
 final class AirCounter {
-    enum Act { STAY, ROCKET, RELIFT, LUNGE, PEARL }
+    enum Act { STAY, DIVE, CLIMB, ROCKET, RELIFT, LUNGE, PEARL }
 
     /** 往哪个偏航 / 俯仰做、珍珠落多远、值多少血 */
     record Plan(Act act, double yaw, double pitch, double far, double cost) {}
@@ -28,25 +26,36 @@ final class AirCounter {
     /** 转身到动手几 tick；推演误差（格）；至少省这么多血才换招 */
     private static final int TURN = 3;
     private static final double SPREAD = 0.5, WORTH_IT = 3;
-    private static final double LUNGE = 0.458, GLIDE_TURN = 0.1, RELIFT_VY = 1.3, PEARL_FALL = 5;
+    private static final double LUNGE = 0.458, GLIDE_TURN = 0.1, PEARL_FALL = 5;
     private static final double[] SIDES = {0, 90, -90}, PITCHES = {0, -35, -75}, FAR = {8, 14, 20};
 
     private AirCounter() {}
 
-    static Plan best(SkillContext c, boolean mayRocket, double relift, int reliftTicks) {
-        Snapshot s = c.snap;
-        if (!MaceKit.weighs(c.habit) || s.self.onGround || s.self.usingItem) return null;
-        Snapshot.ThreatView v = diver(s);
-        if (v == null) return null;
-        Snapshot.EnemyView t = s.target();
-        // 这一下就能打到人：先打
-        if (t != null && t.inReach && s.self.vel.y() < 0 && s.self.fallDistance > DiveForecast.MIN_FALL) return null;
-        double fall = Math.max(DiveForecast.MIN_FALL, v.pos.y() - s.self.pos.y());
-        double hit = DiveForecast.maceDamage(fall, v.glint ? 5 : 0, 0, s.self.armor, s.self.toughness, s.self.protEpf, s.self.resistance);
-        double hp = s.self.hp + s.self.absorption, pain = hit + NeedValue.DEATH * NeedValue.death(hit, hp);
-        double stay = risk(v, s, path(s, Act.STAY, 0, 0, 0, 0)) * pain;
+    // SPAR11
+    static Plan best(Snapshot s, Snapshot.ThreatView v, boolean mayRocket, GlideChoice.Scores scores, PearlWindAim.Plan up) {
+        double pain = 0;
+        if (v != null) {
+            double fall = Math.max(DiveForecast.MIN_FALL, v.pos.y() - s.self.pos.y());
+            double hit = DiveForecast.maceDamage(fall, v.glint ? 5 : 0, 0, s.self.armor, s.self.toughness, s.self.protEpf, s.self.resistance);
+            double hp = s.self.hp + s.self.absorption;
+            pain = hit + NeedValue.DEATH * NeedValue.death(hit, hp);
+        }
+        double stay = v == null ? 0 : risk(v, s, path(s, Act.STAY, 0, 0, 0, 0)) * pain;
         Plan best = new Plan(Act.STAY, 0, 0, 0, stay);
-        if (stay < WORTH_IT) return null;
+        best = less(best, new Plan(Act.DIVE, 0, 0, 0, scores.dive().cost(stay)));
+        var climb = scores.climb();
+        if (climb != null) {
+            double danger = v == null ? 0 : risk(v, s, path(s, Act.CLIMB, climb.yaw(), climb.pitch(), 0, climb.turn())) * pain;
+            best = less(best, new Plan(Act.CLIMB, climb.yaw(), climb.pitch(), 0, climb.offer().cost(danger)));
+        }
+        if (up != null) {
+            int at = PearlWindAim.liftTicks(s, up);
+            double danger = v == null ? 0 : risk(v, s, path(s, Act.RELIFT, 0, 0, 0, at, up.meet().at())) * pain;
+            best = less(best, new Plan(Act.RELIFT, 0, 0, 0, GlideChoice.pearl(s, up).cost(danger)));
+        }
+        if (v == null) return best;
+        Plan attack = best;
+        double hp = s.self.hp + s.self.absorption;
         double away = Ballistics.yawTo(s.self.pos.x() - v.pos.x(), s.self.pos.z() - v.pos.z());
         MaceView m = s.mace;
         for (double side : SIDES) {
@@ -67,8 +76,7 @@ final class AirCounter {
                         + NeedValue.cost(s, ItemIds.PEARL) + PEARL_FALL + NeedValue.DEATH * NeedValue.death(PEARL_FALL, hp)));
             }
         }
-        if (relift > 0) best = less(best, new Plan(Act.RELIFT, 0, 0, 0, risk(v, s, path(s, Act.RELIFT, 0, 0, 0, reliftTicks)) * pain - relift));
-        return best.act == Act.STAY || stay - best.cost < WORTH_IT ? null : best;
+        return attack.cost - best.cost >= WORTH_IT ? best : attack;
     }
 
     static String why(Plan p) {
@@ -104,6 +112,10 @@ final class AirCounter {
 
     /** 每 tick 的脚下位置；at = 珍珠落地 / 重新弹起的 tick */
     static double[][] path(Snapshot s, Act act, double yaw, double pitch, double far, int at) {
+        return path(s, act, yaw, pitch, far, at, null);
+    }
+
+    private static double[][] path(Snapshot s, Act act, double yaw, double pitch, double far, int at, Vec3 arrival) {
         double[][] out = new double[N + 1][];
         DiveForecast.Body b = new DiveForecast.Body(s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.vel.x(), s.self.vel.y(), s.self.vel.z());
         double floor = Double.isFinite(s.mace.groundY) ? s.mace.groundY : b.y() - 64;
@@ -114,11 +126,14 @@ final class AirCounter {
                 b = new DiveForecast.Body(s.self.pos.x() + d.x() / Math.max(0.1, Math.hypot(d.x(), d.z())) * far, floor, s.self.pos.z() + d.z() / Math.max(0.1, Math.hypot(d.x(), d.z())) * far, 0, 0, 0);
                 landed = true;
             }
-            if (act == Act.RELIFT && k == at) b = b.withVel(b.vx(), RELIFT_VY, b.vz());
+            if (arrival != null && k == at) {
+                b = new DiveForecast.Body(arrival.x(), arrival.y(), arrival.z(), b.vx(), b.vy(), b.vz());
+                landed = false;
+            }
             if (act == Act.LUNGE && k == TURN) b = b.withVel(b.vx() + d.x() * LUNGE * s.mace.lunge, b.vy(), b.vz() + d.z() * LUNGE * s.mace.lunge);
             out[k] = new double[]{b.x(), b.y(), b.z()};
             if (landed) continue;
-            if (act == Act.ROCKET && k >= TURN) {
+            if (act == Act.ROCKET && k >= TURN || act == Act.CLIMB && k >= at) {
                 // 烟花每 tick 把速度往视线方向的 1.5 格拉一半，再推 0.1
                 double vx = b.vx() + d.x() * 0.1 + (d.x() * 1.5 - b.vx()) * 0.5, vy = b.vy() + d.y() * 0.1 + (d.y() * 1.5 - b.vy()) * 0.5, vz = b.vz() + d.z() * 0.1 + (d.z() * 1.5 - b.vz()) * 0.5;
                 b = new DiveForecast.Body(b.x() + vx, b.y() + vy, b.z() + vz, vx, vy, vz);

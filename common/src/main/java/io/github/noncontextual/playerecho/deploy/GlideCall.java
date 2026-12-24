@@ -195,7 +195,7 @@ public final class GlideCall {
             return call.owner().equals(leader.getUUID()) ? call.name() + " 正在赶来" : call.name() + " 正在响应另一名领袖";
         String busy = DeployBusy.problem(army);
         if (busy != null) return busy;
-        String reason = "本军没有在场、打法会响应召来的成员，先在生成或模板中招募";
+        String reason = "本军在场的 Bot 里，没有谁的打法会响应召来，先在生成或模板中招募";
         for (var name : roster.candidates(army)) {
             var unit = roster.actor(name);
             var actor = leader.level().getServer().getPlayerList().getPlayer(unit.id);

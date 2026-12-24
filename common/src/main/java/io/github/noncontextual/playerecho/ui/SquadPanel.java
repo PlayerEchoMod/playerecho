@@ -41,7 +41,7 @@ import java.util.UUID;
 /** 编队菜单第 2 版：四种选择模式共用列表，成员与建队各自一层；写操作只走 LeaderDispatcher。 */
 public final class SquadPanel extends PanelMenu {
     public enum View {
-        ASSIGN("编队", 6), MEMBERS("队伍成员", 6), NEW("创建编队", 6), NORMAL("选择 Bot", 6), TEMPLATES("模板建队", 6), CREW("队员登记", 6);
+        ASSIGN("编队", 6), MEMBERS("编队成员", 6), NEW("创建编队", 6), NORMAL("选择 Bot", 6), TEMPLATES("模板建队", 6), CREW("队员登记", 6);
         final String title;
         public final int rows;
         View(String title, int rows) { this.title = title; this.rows = rows; }
@@ -626,7 +626,7 @@ public final class SquadPanel extends PanelMenu {
             if (n == -2) {
                 int empty = firstEmpty(), free = 0;
                 for (int j = 1; j <= Squad.NUMBERED; j++) if (SquadOps.empty(army, r, j)) free++;
-                PanelCell add = StrikePanel.cell(empty > 0 ? Items.EMERALD : Items.GRAY_STAINED_GLASS_PANE, "＋ 新建队伍", ChatFormatting.AQUA)
+                PanelCell add = StrikePanel.cell(empty > 0 ? Items.EMERALD : Items.GRAY_STAINED_GLASS_PANE, "＋ 新建编队", ChatFormatting.AQUA)
                         .kv("类型", "模板队或普通队", PanelCell.Tone.VALUE).kv("空编号", String.valueOf(free), PanelCell.Tone.count(free));
                 inv.setItem(i, (empty > 0 ? add.left("新建") : add.unavailable(NO_NUMBER)).build());
                 continue;
@@ -670,7 +670,7 @@ public final class SquadPanel extends PanelMenu {
             inv.setItem(TPL_MGR, StrikePanel.cell(Items.CARTOGRAPHY_TABLE, "模板设置", ChatFormatting.AQUA)
                     .kv("闲散 Bot 补缺", army.idlefill ? "开" : "关", PanelCell.Tone.of(army.idlefill)).left("打开").build());
             int crewN = NullCrew.ids().size();
-            inv.setItem(CREW_BTN, StrikePanel.cell(Items.PLAYER_HEAD, "队员登记", ChatFormatting.AQUA).intro("登记的玩家 可被珍珠炮投送")
+            inv.setItem(CREW_BTN, StrikePanel.cell(Items.PLAYER_HEAD, "队员登记", ChatFormatting.AQUA).intro("登记的玩家可以由首领用珍珠投送")
                     .kv("已登记", crewN + " 人", PanelCell.Tone.count(crewN)).left("打开").build());
         } else if (mode == Mode.PICK) {
             inv.setItem(OWNED_ALL, StrikePanel.cell(Items.NETHER_STAR, "全选", ChatFormatting.GOLD).glint(u.owned)
@@ -703,7 +703,7 @@ public final class SquadPanel extends PanelMenu {
             boolean eligible = u.squads.stream().anyMatch(n -> !Squad.wraithPool(army().faction, n));
             String action = PanelFlow.totem(u.totemRecall);
             PanelCell c = StrikePanel.cell(eligible ? Items.EMERALD : Items.GRAY_STAINED_GLASS_PANE, action, eligible ? ChatFormatting.GREEN : ChatFormatting.GRAY);
-            if (eligible) c.left("应用并返回主面板");
+            if (eligible) c.left("应用并返回首领面板");
             else c.unavailable(confirmProblem(u));
             return picked(c.kv("范围", LeaderDispatcher.groupLabel(fs[0], fs[1], squadsOf(u)), PanelCell.Tone.VALUE)
                     .intro("仅 NULL 生效，Wraith、_slicee 不触发").intro("Wraith 未编队池不应用"), u).build();
@@ -727,7 +727,7 @@ public final class SquadPanel extends PanelMenu {
             var staged = StagedBots.stagedIn(army(), selected);
             if (staged.isEmpty()) return picked(StrikePanel.cell(Items.GRAY_STAINED_GLASS_PANE, PanelFlow.deploy(0), ChatFormatting.GRAY).unavailable(confirmProblem(u)), u).build();
             return picked(StrikePanel.cell(Items.NETHERITE_SWORD, PanelFlow.deploy(staged.size()), ChatFormatting.GREEN)
-                    .intro("只送所选编队的待命 Bot").intro("没选的编队留在末地待命").left("出兵并回到首领面板"), u).build();
+                    .intro("只送所选编队的待命 Bot").intro("没选的编队留在待命区").left("出兵并回到首领面板"), u).build();
         }
         if (u.pending.kind().equals("stealth")) {
             var staged = StagedBots.stagedIn(army(), selected);
@@ -735,7 +735,7 @@ public final class SquadPanel extends PanelMenu {
             int pending = (int) staged.stream().filter(name -> !NullArmy.units().containsKey(name)).count();
             int deployed = Math.max(0, Dismissal.selectedForWithdrawal(army(), selected).size() - staged.size());
             return picked(StrikePanel.cell(Items.GOAT_HORN, PanelFlow.assign(staged.size()), ChatFormatting.GREEN)
-                    .kv("尚待上线", pending + " 名", PanelCell.Tone.count(pending)).kv("忽略已出兵", deployed + " 名", PanelCell.Tone.count(deployed))
+                    .kv("待上线", pending + " 名", PanelCell.Tone.count(pending)).kv("忽略已出兵", deployed + " 名", PanelCell.Tone.count(deployed))
                     .intro("不包含后来补入的 Bot").left("分配并回到首领面板"), u).build();
         }
         PanelCell c = StrikePanel.cell(Items.EMERALD, action(u.pending), ChatFormatting.GREEN)
@@ -794,7 +794,7 @@ public final class SquadPanel extends PanelMenu {
         }
         if (all.isEmpty()) inv.setItem(0, StrikePanel.cell(Items.BARRIER, "没有可邀请的玩家", ChatFormatting.GRAY).intro("在线、不是 Bot、不是首领的玩家才会列出").build());
         inv.setItem(CREW_HELP, StrikePanel.cell(Items.KNOWLEDGE_BOOK, "说明", ChatFormatting.AQUA).intro("仅查看")
-                .intro("登记即同意被首领用珍珠炮投送").intro("队员不指挥 Bot，进 sr_army 后 Bot 不打他").intro("本人退出 /playerecho crew leave").build());
+                .intro("登记即同意由首领用珍珠投送").intro("队员不指挥 Bot；加入 sr_army 队伍后，Bot 不会攻击他").intro("本人退出 /playerecho crew leave").build());
     }
 
     private List<Map.Entry<String, ServerPlayer>> roster() {
@@ -832,7 +832,7 @@ public final class SquadPanel extends PanelMenu {
                     .left(view == View.NORMAL ? on ? "取消选中" : "选中" : "换队");
             String kit = unit == null ? null : unit.equipment.kit(p);
             if (unit == null || !unit.spec.placement().troop()) {
-                cell.kv("分类", unit != null && unit.spec.placement().auxiliary() ? "外援" : "人物", PanelCell.Tone.VALUE);
+                cell.kv("分类", unit != null && unit.spec.placement().auxiliary() ? "人物（外援）" : "人物", PanelCell.Tone.VALUE);
             }
             else cell.kv("兵种", Squad.familyLabel(Squad.family(unit.spec.bot())), PanelCell.Tone.VALUE);
             if (unit != null && Perm.op(viewer)) {
@@ -840,13 +840,13 @@ public final class SquadPanel extends PanelMenu {
                 double base = unit.habits.profile().num("tier.base", 1), lv = io.github.noncontextual.playerecho.army.Proficiencies.levelOf(base);
                 // unit tier 能把内部值钉到 0–3 任意处；超出等级 1–5 的照实写内部值，不编一个等级 7 出来
                 String level = lv == 0 || lv >= io.github.noncontextual.playerecho.army.Proficiencies.MIN_LEVEL && lv <= io.github.noncontextual.playerecho.army.Proficiencies.MAX_LEVEL
-                        ? io.github.noncontextual.playerecho.army.Proficiencies.label(lv) : "内部值 " + LeaderClick.num(base) + "（超出 T" + io.github.noncontextual.playerecho.army.Proficiencies.MIN_LEVEL + "–T" + io.github.noncontextual.playerecho.army.Proficiencies.MAX_LEVEL + "，调试钉的）";
+                        ? io.github.noncontextual.playerecho.army.Proficiencies.label(lv) : "内部值 " + LeaderClick.num(base) + "（超出 T" + io.github.noncontextual.playerecho.army.Proficiencies.MIN_LEVEL + "–T" + io.github.noncontextual.playerecho.army.Proficiencies.MAX_LEVEL + "，由命令单独设置）";
                 cell.kv("熟练度等级", level, PanelCell.Tone.ofValue(level));
             }
             cell.kv("血量", LeaderClick.num(p.getHealth()) + "/" + LeaderClick.num(p.getMaxHealth()), PanelCell.Tone.VALUE);
             int squad = army().squadOf(key);
             String namedPool = namedPoolTitle(squad), team = namedPool != null ? namedPool : army().squads[squad].displayName();
-            cell.kv("所在队伍", team, PanelCell.Tone.ofValue(team));
+            cell.kv("所在编队", team, PanelCell.Tone.ofValue(team));
             UnitOrders.Pts pts = army().points.get(key);
             String doing = unit != null && unit.engagedTarget() != null ? "交战" : unit != null && unit.command.held() ? "待命"
                     : pts != null && pts.travel ? "赶路" : SquadOps.orderLabel(army().squads[squad].state.order());
@@ -1008,7 +1008,7 @@ public final class SquadPanel extends PanelMenu {
     private static PanelCell lore(PanelCell c, LeaderArmy army, SquadTemplates.Roster r, Squad sq) {
         List<PanelCell.Line> out = new ArrayList<>();
         if (!Squad.isPool(sq.no)) out.add(PanelCell.Line.kv("分类", sq.template == null ? "普通队" : "模板队", PanelCell.Tone.VALUE));
-        if (Squad.isAuxiliaryPool(sq.no)) out.add(PanelCell.Line.kv("分类", "外援", PanelCell.Tone.VALUE));
+        if (Squad.isAuxiliaryPool(sq.no)) out.add(PanelCell.Line.kv("分类", "人物（外援）", PanelCell.Tone.VALUE));
         else if (Squad.poolPerson(sq.no) != null) out.add(PanelCell.Line.kv("分类", "人物", PanelCell.Tone.VALUE));
         SquadCards.Card card = SquadCards.card(army, sq, r);
         if (card == null) {

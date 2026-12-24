@@ -321,7 +321,7 @@ public final class TntBombard {
     public static CommandResult stop(MinecraftServer server, UUID leader) {
         List<Run> runs = new ArrayList<>();
         for (Run r : ACTIVE.values()) if (leader == null || r.leader.equals(leader)) runs.add(r);
-        if (runs.isEmpty()) return CommandResult.ok("已经是 没在轰炸");
+        if (runs.isEmpty()) return CommandResult.ok("当前没有轰炸");
         int spawned = 0, total = 0;
         for (Run r : runs) {
             end(server, r, "已停止");

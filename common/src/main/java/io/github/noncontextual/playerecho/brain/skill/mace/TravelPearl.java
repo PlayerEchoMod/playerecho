@@ -181,7 +181,7 @@ public final class TravelPearl {
         var n = io.github.noncontextual.playerecho.brain.control.route.ItemCounts.of(s);
         return n.inHotbar(io.github.noncontextual.playerecho.brain.control.route.ItemCounts.Item.PEARL) && !n.cooling(io.github.noncontextual.playerecho.brain.control.route.ItemCounts.Item.PEARL)
                 && s.self.ownPearls == 0 && io.github.noncontextual.playerecho.brain.control.route.RouteParams.pearlSurvives(s.self.hp + s.self.absorption, damage(s))
-                && !s.self.usingItem && s.inv.cursorEmpty && !s.mace.inventoryBusy && s.inv.slotLock <= 0 && !s.descend.screenOpen;
+                && !s.self.usingItem && s.handsFree();
     }
 
     public static boolean canStart(Snapshot s) {

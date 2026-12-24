@@ -75,12 +75,15 @@ class RecoveryFightLandingTest {
         assertEquals(Recovery.Method.ELYTRA, new Recovery(g.tiers).begin(g.ctx, 1), "no visible target keeps the zero-damage glide");
     }
 
-    @Test void aLargeDropKeepsTheElytra() {
+    /** SPAR9（mace_chain_1223）：打斗中摔不死、摔伤比一颗风弹贵时用风弹落地；摔伤更便宜或没有风弹就滑 */
+    @Test void aLargeDropInAFightWeighsTheWindChargeAgainstTheDamage() {
         // 残血 6：摔伤 1.8 > 0.25 × 6
         var f = fixture(12, false, 20, 6, 2);
         assertEquals(Recovery.Method.ELYTRA, new Recovery(f.tiers).begin(f.ctx, 1));
         // 没保护：12 格摔 9 > 5
         var g = fixture(12, false, 0, 20, 2);
+        assertEquals(Recovery.Method.WIND, new Recovery(g.tiers).begin(g.ctx, 1));
+        g.s.mace.wind = -1;
         assertEquals(Recovery.Method.ELYTRA, new Recovery(g.tiers).begin(g.ctx, 1));
     }
 

@@ -109,11 +109,11 @@ class DocIdentifierGuardTest {
         assertTrue(d == null, "现行文档里的过期标识符（common/src/test/resources/arch/doc_stale_identifiers.txt）：\n  " + d);
     }
 
-    /** U-G13 方案 B：coding_loop.md 波次表的每一行（除「未开始」与「收尾」）有波文件，每个波文件在表里 */
+    /** U-G13 方案 B：docs/waves/README.md 波次表的每一行（除「未开始」与「收尾」）有波文件，每个波文件在表里 */
     @Test
     void waveTableMatchesWaveFiles() throws IOException {
         DevTree.only();
-        List<String> lines = Files.readAllLines(DOCS.resolve("coding_loop.md"), StandardCharsets.UTF_8);
+        List<String> lines = Files.readAllLines(DOCS.resolve("waves/README.md"), StandardCharsets.UTF_8);
         Set<String> rows = new java.util.TreeSet<>(), started = new java.util.TreeSet<>();
         boolean in = false;
         for (String l : lines) {
@@ -127,12 +127,12 @@ class DocIdentifierGuardTest {
         }
         Set<String> files = new java.util.TreeSet<>();
         try (Stream<Path> fs = Files.list(DOCS.resolve("waves"))) {
-            fs.map(f -> f.getFileName().toString()).filter(n -> n.endsWith(".md")).forEach(n -> files.add(n.substring(0, n.length() - 3)));
+            fs.map(f -> f.getFileName().toString()).filter(n -> n.endsWith(".md") && !n.equals("README.md")).forEach(n -> files.add(n.substring(0, n.length() - 3)));
         }
         List<String> bad = new ArrayList<>();
         for (String f : files) if (!rows.contains(f)) bad.add("docs/waves/" + f + ".md 没在波次表里");
         for (String w : started) if (!files.contains(w)) bad.add("波次表的 " + w + " 已开始但没有 docs/waves/" + w + ".md");
-        assertTrue(bad.isEmpty(), "coding_loop.md 波次表 ↔ docs/waves：\n  " + String.join("\n  ", bad));
+        assertTrue(bad.isEmpty(), "docs/waves/README.md 波次表 ↔ docs/waves：\n  " + String.join("\n  ", bad));
     }
 
     @Test

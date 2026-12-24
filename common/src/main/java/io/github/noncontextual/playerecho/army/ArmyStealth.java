@@ -77,7 +77,7 @@ public final class ArmyStealth {
 
             @Override public StealthDeployment.DropRules dropRules(String faction) {
                 var horn = FactionDefs.horn(faction);
-                return new StealthDeployment.DropRules(new StealthSites.Spacing(horn.spacing(), horn.rings()), horn.auto(), horn.dropHeight(), horn.slowFallTicks(), horn.invisibilityTicks());
+                return new StealthDeployment.DropRules(new StealthSites.Spacing(horn.spacing(), horn.rings()), horn.auto(), horn.dropHeight(), horn.slowFallTicks(), horn.invisibilityTicks(), horn.ride());
             }
         };
     }

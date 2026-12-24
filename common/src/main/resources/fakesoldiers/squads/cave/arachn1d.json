@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "name": "arachn1d_",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:cave_soldier.iron",
+      "count": 36,
+      "field": 26
+    },
+    {
+      "id": "m2",
+      "bot": "preset:troop:cave_soldier.diamond",
+      "count": 26,
+      "field": 18
+    },
+    {
+      "id": "m3",
+      "bot": "preset:troop:cave_soldier.netherite",
+      "count": 10,
+      "field": 7
+    },
+    {
+      "id": "m4",
+      "bot": "preset:person:yungyx.base",
+      "count": 1
+    },
+    {
+      "id": "m5",
+      "bot": "preset:person:Wemmbu.cave",
+      "count": 1
+    },
+    {
+      "id": "m6",
+      "bot": "preset:person:Jaden_MAN.cave",
+      "count": 1
+    },
+    {
+      "id": "m7",
+      "bot": "preset:person:sylbol.base",
+      "count": 1
+    }
+  ],
+  "after": "attack"
+}

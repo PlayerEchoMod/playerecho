@@ -32,6 +32,10 @@ public final class ShieldUse implements Skill {
     /** 这一次举盾的 use 原子（atoms_framework §5 第 2 步）：连续每 tick 申请算同一次，断开一 tick 以上重建；效果 = 举满 blockDelay 进入格挡 */
     private UseAtom raise;
     private long raiseTick = Long.MIN_VALUE / 2;
+    /** 每次举盾抽一个按住时长（HUM1223）：下限 8 = 举满 5 tick 后至少再挡 3 */
+    static final io.github.noncontextual.playerecho.brain.core.Dist HOLD = new io.github.noncontextual.playerecho.brain.core.Dist.Clamped(
+            new io.github.noncontextual.playerecho.brain.core.Dist.Normal(10, 2, true), 8, Arbiter.SHIELD_HOLD_MAX);
+    private int holdTicks = Arbiter.SHIELD_HOLD;
     /** 按满 shield.maxHold 放下后，这一 tick 之前不再举 */
     private long dropUntil = Long.MIN_VALUE;
 
@@ -91,10 +95,14 @@ public final class ShieldUse implements Skill {
             // 要留出「出手前不新举的 SHIELD_DELAY + 举满 blockDelay 的 SHIELD_DELAY + 至少挡 shield.minBlock tick」。对手下一下马上到的自保举盾照旧，但举起后按满这么久
             // 做法：新举的盾一律按常态（PARALLEL）申请，由仲裁器按出手计划拦（Arbiter.SHIELD_ROOM：离计划出手不到 15 tick 不新举）；
             // 「对手下一下马上到」只把已经举着的盾升成自保（不为自己的出手放下），不再为它新举——盾要举满 5 tick 才挡，对手冷却 0.9 → 1 只有一两 tick，新举来不及
-            if (fresh) raise = UseAtom.block(null);
+            if (fresh) {
+                raise = UseAtom.block(null);
+                holdTicks = (int) HOLD.sample(c.rng);
+            }
             raiseTick = s.tick;
             Intent it = raise.tick(s, r, null, true);
             it.minHold = true;
+            it.holdTicks = holdTicks;
             it.noTap = true;
             // 自保举起的盾至少按满 blockDelay（举不满不挡，等于点一下右键，4q）：对手冷却推算过了 1.0 也不立刻降回常态
             boolean keep = !fresh;

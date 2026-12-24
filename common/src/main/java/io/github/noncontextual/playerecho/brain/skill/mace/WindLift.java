@@ -181,8 +181,11 @@ final class WindLift {
         if (t == null) return heading = s.self.yaw;
         double toT = Ballistics.yawTo(t.pos.x() - s.self.pos.x(), t.pos.z() - s.self.pos.z());
         double d = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, t.pos);
-        double in = Math.max(-35, Math.min(35, (d - CIRCLE_R) * 15));
-        return heading = toT + side * (90 - in);
+        return heading = toT + side * movingAngle(d);
+    }
+
+    static double movingAngle(double d) {
+        return 90 - Math.max(-35, Math.min(35, (d - CIRCLE_R) * 15));
     }
 
     /** 控距跑的半径（格）：风弹跳到顶 5–7 格、空中再修 2–3 格，正好落到 4 格外的人头上（AI 助手代定） */

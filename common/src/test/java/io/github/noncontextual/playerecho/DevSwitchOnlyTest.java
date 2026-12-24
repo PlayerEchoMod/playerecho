@@ -43,7 +43,9 @@ class DevSwitchOnlyTest {
                 // QUIETJOIN1213；阵亡退出行另一个开关
                 StrikePanel.Control.QUIET_JOIN, StrikePanel.Control.QUIET_DEATH,
                 // 作者 12-16：开发者面板手动迁移旧版配置按钮
-                StrikePanel.Control.MIGRATE_LEGACY);
+                StrikePanel.Control.MIGRATE_LEGACY,
+                // panel_rules §6：设置页只有返回，在最后一行第一格
+                StrikePanel.Control.BACK);
         assertEquals(expected,Arrays.stream(layout).filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
         // 作者 11-17「我看二元开关不应该设置成两个呀，重新整理一下 dev 面板！」：一行一类、类别第一项在行首、同类往左收（panel_rules 守则 14 布局表）；
         // 作者 11-17「敌对队伍不应该是首领面板的吗」：敌对队伍一行删掉（首领面板 交战设置 → 地图队伍 是同一张表），下面的行往上收
@@ -53,7 +55,7 @@ class DevSwitchOnlyTest {
                 {StrikePanel.Control.LEADER,StrikePanel.Control.FRIENDLY_FIRE,null,null,null,null,null,null,null},
                 {StrikePanel.Control.ITEM_DESCRIPTIONS,StrikePanel.Control.JOIN_NOTICE,StrikePanel.Control.QUIET_JOIN,StrikePanel.Control.QUIET_DEATH,null,null,null,null,null},
                 {StrikePanel.Control.MSPT,StrikePanel.Control.DEBUG,StrikePanel.Control.CONFIG_SCOPE,StrikePanel.Control.MIGRATE_LEGACY,null,null,null,null,null},
-                {null,null,null,null,null,null,null,null,null}};
+                {StrikePanel.Control.BACK,null,null,null,null,null,null,null,null}};
         for(int r=0;r<6;r++)assertArrayEquals(rows[r],Arrays.copyOfRange(layout,r*9,r*9+9),"dev row "+(r+1));
         assertEquals(StrikePanel.Control.CREDITS,layout[StrikePanel.CREDITS_CELL]);
         for(var control:expected)assertEquals(1,Arrays.stream(layout).filter(c->c==control).count(),control+" occupies one cell");
@@ -166,7 +168,7 @@ class DevSwitchOnlyTest {
         }
     }
 
-    /** ENGINEERING_RULES 第 8 条：开发者面板每格的「默认值为」= 没存过设置的世界里代码给的值（12-16 发现爆炸破坏三格还写着 11-18 的「关」，代码 12-12 起默认开）。
+    /** CONSTRAINTS C26：开发者面板每格的「默认值为」= 没存过设置的世界里代码给的值（12-16 发现爆炸破坏三格还写着 11-18 的「关」，代码 12-12 起默认开）。
      * 名单写死：新增有值的开关要进名单，删掉默认值说明也会红 */
     @Test void devPanelDefaultsMatchAFreshWorld() {
         net.minecraft.SharedConstants.tryDetectVersion();
@@ -223,7 +225,7 @@ class DevSwitchOnlyTest {
         assertEquals("全部 T1（强）", io.github.noncontextual.playerecho.ui.StrikeDifficultyPage.levels(io.github.noncontextual.playerecho.brain.data.Difficulty.Preset.PERFECT));
     }
 
-    /** ENGINEERING_RULES 第 8 条：docs/COMMANDS.md 里抄写的代码事实，按所在那一行查（不在全文里碰运气） */
+    /** CONSTRAINTS C26：docs/COMMANDS.md 里抄写的代码事实，按所在那一行查（不在全文里碰运气） */
     @Test void commandsDocMirrorsCode() throws java.io.IOException {
         var lines = java.nio.file.Files.readAllLines(java.nio.file.Path.of("docs/COMMANDS.md"), java.nio.charset.StandardCharsets.UTF_8);
         java.util.function.Function<String, String> row = head -> lines.stream().filter(l -> l.startsWith(head)).findFirst().orElseThrow(() -> new AssertionError("no line starting " + head));

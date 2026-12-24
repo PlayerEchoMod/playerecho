@@ -14,7 +14,6 @@ import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.weapons.MobOrbital;
 import io.github.noncontextual.playerecho.weapons.MobOrbitalConfig;
 import io.github.noncontextual.playerecho.weapons.TntBombard;
-import io.github.noncontextual.playerecho.world.SkyDrop;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import net.minecraft.core.BlockPos;
@@ -98,7 +97,12 @@ final class HandRecipes {
         if (!inst.attacking) return;
         inst.attacking = false;
         if (temp != null) inst.army.revert(server, sq);
-        sq.set(new UnitOrders.State(sq.state.stance(), new UnitOrders.Order("hold", UnitOrders.Pt.at(self, self.getYRot()), null, inst.army.id()), null));
+        if (inst.march != null && inst.privateArmy()) return;
+        // 无首领军队（如黑手党）没有首领可驻守，退回 free 自由活动，不能改成 hold 拴绳导致后续波次或远距离交战被锁成 defendOnly 不还手
+        UnitOrders.Order fallback = inst.spec.spawnLeader()
+                ? new UnitOrders.Order("hold", UnitOrders.Pt.at(self, self.getYRot()), null, inst.army.id())
+                : new UnitOrders.Order("free", null, null, inst.army.id());
+        sq.set(new UnitOrders.State(sq.state.stance(), fallback, null));
     }
 
     static final int HAND_RECIPE = -1;
@@ -155,10 +159,7 @@ final class HandRecipes {
                 int rodSlot = MobOrbital.loadedRod(self.getInventory().getNonEquipmentItems());
                 if (rodSlot < 0) yield 0;
                 MobOrbitalConfig cfg = MobOrbital.config(self.getInventory().getItem(rodSlot));
-                BlockPos base = enemy.blockPosition().above();
-                Vec3 spawnOrigin = new Vec3(base.getX() + 0.5,
-                        Math.min(base.getY() + SkyDrop.HEIGHT, enemy.level().getMaxY() - 2),
-                        base.getZ() + 0.5);
+                Vec3 spawnOrigin = MobOrbital.above(enemy);
                 String teamName = self.getTeam() == null ? null : self.getTeam().getName();
                 if (!frame.swing(rodSlot, BotInput.ItemGesture.CONSUME, () -> MobOrbital.drop(enemy.level(), spawnOrigin, cfg, teamName) > 0)) yield 0;
                 self.playSound(SoundEvents.FISHING_BOBBER_RETRIEVE, 1, 1);
@@ -171,13 +172,15 @@ final class HandRecipes {
                 var reserve = SoloBots.reserveNames(server, inst, inst.spec.allocation(true)).stream().limit(6)
                         .map(name -> server.getPlayerList().getPlayerByName(name)).filter(java.util.Objects::nonNull).toList();
                 if (reserve.isEmpty()) yield 0;
-                FactionDefs.HornDef horn = FactionDefs.horn(inst.spec.army());
-                int slot = SoloBots.hornSlot(self);
-                if (slot < 0 || self.getCooldowns().isOnCooldown(self.getInventory().getItem(slot))) yield 0;
-                if (!SoloBots.blowHeldHorn(self, horn, slot, frame)) {
-                    // Busy hands can persist across the 20-tick recipe cadence. Retry this operation while the target is still valid.
-                    if (now % 20 != 19) inst.nextRecipe = inst.spec.recipes().indexOf(recipe);
-                    yield 0;
+                if (!FactionDefs.deployFromTokenPanel(inst.spec.army())) {
+                    FactionDefs.HornDef horn = FactionDefs.horn(inst.spec.army());
+                    int slot = SoloBots.hornSlot(self);
+                    if (slot < 0 || self.getCooldowns().isOnCooldown(self.getInventory().getItem(slot))) yield 0;
+                    if (!SoloBots.blowHeldHorn(self, horn, slot, frame)) {
+                        // Busy hands can persist across the 20-tick recipe cadence. Retry this operation while the target is still valid.
+                        if (now % 20 != 19) inst.nextRecipe = inst.spec.recipes().indexOf(recipe);
+                        yield 0;
+                    }
                 }
                 var centre = raid ? enemy.position() : self.position();
                 var ground = BossSummons.groundAt(inst.world, centre.x, centre.y, centre.z);

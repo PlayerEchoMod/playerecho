@@ -1,0 +1,91 @@
+{
+  "format": 1,
+  "name": "灵魂守护者",
+  "nameEn": "Soul Keepers",
+  "_doc": "守着地下世界（The Underworld）的阵营，首领 TheOathBinder。骑快乐恶魂入场：deploy.horn.ghast 的 harness = 挽具物品，riders = 每只坐几人（1–4），distance / height = 起飞点离落点多远、多高（格），speed = 估算超时用的每 tick 飞行格数。来源与自定的部分见 docs/design/soul_keepers_1220.md。其余字段见 factions/cinder.json",
+  "deployMode": "stealth",
+  "token": {
+    "item": {
+      "id": "minecraft:shield",
+      "name": "",
+      "banner": {
+        "base": "black",
+        "patterns": [
+          {
+            "pattern": "minecraft:skull",
+            "color": "lime"
+          }
+        ]
+      },
+      "enchantments": {
+        "minecraft:unbreaking": 3,
+        "minecraft:mending": 1
+      },
+      "strip": [],
+      "glint": null,
+      "rarity": null,
+      "unbreakable": true,
+      "lore": [
+        "主手 潜行 + 右键 首领面板",
+        "主手潜行 + 右键己方 Bot 查看信息",
+        "左键 执行已选命令"
+      ]
+    },
+    "open": "sneakUse",
+    "voidOnPop": false,
+    "onLeaderDeath": "drop"
+  },
+  "abilities": [
+    "horn"
+  ],
+  "leaderKits": [
+    "person:TheOathBinder.leader"
+  ],
+  "targetRadius": 96,
+  "leaders": [
+    {
+      "bot": "preset:person:TheOathBinder.leader",
+      "squads": [
+        "preset:soul/theoathbinder"
+      ],
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 0,
+        "mode": "horn",
+        "front": 6
+      },
+      "aliases": [
+        "TheOathBinder",
+        "OathBinder",
+        "SoulKeepers"
+      ]
+    }
+  ],
+  "deploy": {
+    "horn": {
+      "variant": "ponder",
+      "panelDeploy": true,
+      "label": "沉思号角",
+      "instrument": "minecraft:ponder_goat_horn",
+      "sites": {
+        "spacing": 6,
+        "rings": 3
+      },
+      "invisibilityTicks": 0,
+      "reveal": "auto",
+      "call": false,
+      "ghast": {
+        "harness": "minecraft:black_harness",
+        "riders": 4,
+        "distance": 56,
+        "height": 20,
+        "speed": 0.18
+      }
+    },
+    "troops": {
+      "path": "horn",
+      "invisibilityTicks": 0,
+      "mode": "withLeader"
+    }
+  }
+}

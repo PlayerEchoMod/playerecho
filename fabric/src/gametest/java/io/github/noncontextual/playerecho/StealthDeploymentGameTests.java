@@ -28,6 +28,7 @@ import io.github.noncontextual.playerecho.deploy.NullStrike;
 import io.github.noncontextual.playerecho.deploy.PearlRecord;
 import io.github.noncontextual.playerecho.deploy.RevealReaction;
 import io.github.noncontextual.playerecho.deploy.Staging;
+import io.github.noncontextual.playerecho.deploy.EntryRides;
 import io.github.noncontextual.playerecho.deploy.StealthDeployment;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -125,6 +126,50 @@ public class StealthDeploymentGameTests {
         });
     }
 
+    /** 骑快乐恶魂入场：途中坐在恶魂上、穿着甲、不决策；到落点附近下来，恶魂随后消失 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_ghast_entry", structure = "fakesoldiers-gametest:arena", maxTicks = 500)
+    public void ghastCarriesTheRiderIn(GameTestHelper ctx) {
+        boolean[] spawned = {false};
+        int[] rode = {0}, landed = {-1};
+        net.minecraft.world.entity.Entity[] ghast = {null};
+        Vec3[] site = {null};
+        double[] far = {0};
+        LeaderPanelGameTests.run(ctx, "gt_ghast", (leader, tick) -> {
+            if (!spawned[0]) {
+                spawn(ctx, leader, 4);
+                spawned[0] = true;
+                return false;
+            }
+            var roster = units(leader);
+            if (roster.isEmpty()) return false;
+            var unit = roster.getFirst().getValue();
+            var bot = ctx.getLevel().getServer().getPlayerList().getPlayer(unit.id);
+            if (bot == null || bot.tickCount < 3) return false;
+            if (site[0] == null) {
+                bot.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+                site[0] = leader.position().add(2, 0, 2);
+                ctx.assertTrue(EntryRides.send(ctx.getLevel(), site[0].add(0, 0, 1), List.of(new EntryRides.Rider(bot, unit, site[0])),
+                        FactionDefs.horn("soul").ride()) == 1, "one rider sent");
+                ghast[0] = bot.getVehicle();
+                ctx.assertTrue(EntryRides.riding(bot), "the rider sits on a happy ghast");
+                far[0] = ghast[0].position().distanceTo(site[0]);
+                return false;
+            }
+            if (EntryRides.riding(bot)) {
+                rode[0]++;
+                ctx.assertTrue(!unit.command.held() && !bot.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty(), "dressed and out of standby in flight");
+                return false;
+            }
+            if (landed[0] < 0) {
+                landed[0] = tick;
+                io.github.noncontextual.playerecho.brain.core.ModLog.LOG.info("[ghast] start {} blocks away, rode {} ticks, off at {} from {}", far[0], rode[0], bot.position(), site[0]);
+                ctx.assertTrue(rode[0] > 20 && bot.position().distanceTo(site[0]) < 10, "dropped near the site after a flight");
+            }
+            ctx.assertTrue(bot.isAlive() && bot.getHealth() > bot.getMaxHealth() - 1, "no fall damage");
+            return ghast[0].isRemoved() && tick - landed[0] > 60;
+        });
+    }
+
     private static void bossHornPosture(GameTestHelper ctx, boolean air) {
         boolean[] spawned = {false}, wearing = {false};
         int[] arrived = {-1}, previous = {0};
@@ -212,7 +257,7 @@ public class StealthDeploymentGameTests {
             box.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(contents));
             player.getInventory().setItem(35, box);
             var before = box.copy();
-            ctx.assertTrue(EquipmentEscrow.reclaim(leader, player).contains("空间不足") && ItemStack.matches(player.getInventory().getItem(35), before)
+            ctx.assertTrue(EquipmentEscrow.reclaim(leader, player).contains("放不下") && ItemStack.matches(player.getInventory().getItem(35), before)
                     && EquipmentEscrow.recovery(player).size() == 2, "failure after planning one item must not partially edit container or lose either original");
             contents.set(2, ItemStack.EMPTY); box.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(contents));
             ctx.assertTrue(EquipmentEscrow.reclaim(leader, player).startsWith("已回收 2") && EquipmentEscrow.recovery(player).isEmpty(), "both actual old items may be recovered when capacity exists");
@@ -347,7 +392,7 @@ public class StealthDeploymentGameTests {
                             && player.position().equals(source[0]) && !DeploymentFixtures.active(), "failure after real hide must restore actual original gear and source position");
                 } finally { StealthSaveFault.arm(0); }
                 ctx.assertTrue(StealthTrace.prep(leader, Set.of(4)).startsWith("已分配"), "interrupted record must not block a fresh batch");
-                ctx.assertTrue(StealthTrace.start(leader).startsWith("已提交"), "start owner-loss transaction");
+                ctx.assertTrue(StealthTrace.start(leader).startsWith("已开始"), "start owner-loss transaction");
                 token[0] = leader.getMainHandItem(); leader.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                 phase[0] = 2; return false;
             }
@@ -361,7 +406,7 @@ public class StealthDeploymentGameTests {
                 ctx.assertTrue(sameInventory(player, original[0]) && !EquipmentEscrow.held(player) && player.position().equals(source[0])
                         && BrainProbe.of(unit).legacy("command.held()",Boolean.class) && !DeploymentFixtures.active(), "600 ticks without a leader must restore equipment and staged position without executing orders");
                 leader.setItemInHand(InteractionHand.MAIN_HAND, token[0]);
-                ctx.assertTrue(StealthTrace.prep(leader, Set.of(4)).startsWith("已分配") && StealthTrace.start(leader).startsWith("已提交"), "prepare owner loss after actual arrival");
+                ctx.assertTrue(StealthTrace.prep(leader, Set.of(4)).startsWith("已分配") && StealthTrace.start(leader).startsWith("已开始"), "prepare owner loss after actual arrival");
                 launched[0] = tick; phase[0] = 3; return false;
             }
             if (phase[0] == 3) {
@@ -386,7 +431,7 @@ public class StealthDeploymentGameTests {
                         "authority lost after arrival must return actual equipment and body to staging without executing orders");
                 source[0] = player.position();
                 leader.setItemInHand(InteractionHand.MAIN_HAND, token[0]);
-                ctx.assertTrue(StealthTrace.prep(leader, Set.of(4)).startsWith("已分配") && StealthTrace.start(leader).startsWith("已提交"), "prepare malformed-journal recovery");
+                ctx.assertTrue(StealthTrace.prep(leader, Set.of(4)).startsWith("已分配") && StealthTrace.start(leader).startsWith("已开始"), "prepare malformed-journal recovery");
                 phase[0] = 5; return false;
             }
             if (phase[0] == 5) {
@@ -694,7 +739,7 @@ public class StealthDeploymentGameTests {
                 armour[0] = new java.util.ArrayList<>();
                 for (int slot = 36; slot <= 39; slot++) armour[0].add(EquipmentEscrow.get(player, slot).copy());
                 ctx.assertTrue(armour[0].stream().filter(x -> !x.isEmpty()).count() >= 2, "fixture: the soldier wears armour");
-                ctx.assertTrue(StealthTrace.prep(leader, Set.of(4)).startsWith("已分配") && StealthTrace.start(leader).startsWith("已提交"), "begin a real stealth deployment");
+                ctx.assertTrue(StealthTrace.prep(leader, Set.of(4)).startsWith("已分配") && StealthTrace.start(leader).startsWith("已开始"), "begin a real stealth deployment");
                 ctx.assertTrue(unit.inStealthStance() && EquipmentEscrow.held(player), "departure puts the 仪态 脱甲 + 空手 on");
                 started[0] = tick; phase[0] = 2; return false;
             }
@@ -763,7 +808,7 @@ public class StealthDeploymentGameTests {
             if(phase[0]==1) {
                 source[0]=player.position();original[0]=Kits.snapshotAll(player);
                 ctx.assertTrue(StealthTrace.prep(leader,Set.of(4)).startsWith("已分配")
-                        && StealthTrace.start(leader).startsWith("已提交"),"begin real warmup transaction");
+                        && StealthTrace.start(leader).startsWith("已开始"),"begin real warmup transaction");
                 var batch=WorldState.root().getAsJsonObject(DeploymentClaims.BATCH_KEY).getAsJsonObject(EquipmentEscrow.data(player).task());
                 var site=PearlRecord.members(batch).getFirst().getAsJsonObject("landing");
                 obstruction[0]=net.minecraft.core.BlockPos.containing(site.get("x").getAsDouble(),site.get("y").getAsDouble(),site.get("z").getAsDouble());
@@ -782,7 +827,7 @@ public class StealthDeploymentGameTests {
                         "blocked committed landing must roll back actual gear at source instead of choosing a new uncommitted site");
                 ctx.getLevel().setBlock(obstruction[0],prior[0],3);
                 ctx.assertTrue(StealthTrace.prep(leader,Set.of(4)).startsWith("已分配")
-                        && StealthTrace.start(leader).startsWith("已提交"),"prepare another committed warmup");
+                        && StealthTrace.start(leader).startsWith("已开始"),"prepare another committed warmup");
                 try {
                     var field=StealthDeployment.class.getDeclaredField("STARTED");field.setAccessible(true);
                     ((Map<?,?>)field.get(null)).clear();

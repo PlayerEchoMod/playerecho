@@ -9,10 +9,10 @@ import java.util.Locale;
 /**
  * 编队的按键与朝向（docs/design/stance_v3.md §1、§4、§5，取代 ceremony_v2 的「仪式」）：每个编队一份（LeaderArmy.ceremonies），设了一直生效、打起来也照设定（作者 11-07），
  * 没有「开着才生效」。左键 / 右键各一个按法（左右键互斥），跳跃键、蹲键属于仪态；水平朝向（朝向）与俯仰（高低角）各自独立。
- * 手上拿什么、盔甲是仪态的另一半（{@link Equip}，LeaderArmy.equips）；喷隐身是即时指令（{@link Forced}）。阵型 / 间距暂不上面板，代码留着
+ * 手上拿什么、盔甲是仪态的另一半（{@link Equip}，LeaderArmy.equips）；喷隐身是即时指令（{@link Forced}）
  */
 public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pitch, Facing facing,
-                       Block faceBlock, String facePlayer, String facePlayerName, Formation formation, int spacing) {
+                       Block faceBlock, String facePlayer, String facePlayerName, Formation formation, int spacing, int columns) {
     /**
      * 即时指令（作者 11-07）：喷隐身 = 所选编队每名兵用自己背包里的长效隐身喷溅药按一下（站得近的合用一瓶，stance_v3 §5），做完照常；
      * 一键预设 = 喷隐身 + 把所选编队的仪态设成 盔甲脱 + 主手空手 + 副手空手（{@link Equip#STRIPPED}）。没药的兵跳过
@@ -233,11 +233,18 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
     /** 阵型间距（格）：默认与上下限（AI 助手代定 11-07） */
     public static final int SPACING_DEFAULT = 2, SPACING_MIN = 1, SPACING_MAX = 6;
     public static final Ceremony DEFAULT = new Ceremony(Press.NONE, Press.NONE, Jump.DEFAULT, Crouch.DEFAULT, NO_PITCH, Facing.DEFAULT, null, null, null,
-            Formation.KEEP, SPACING_DEFAULT);
+            Formation.KEEP, SPACING_DEFAULT, 0);
     /** 按键的项（ceremony equip 的 left / right / jump / crouch） */
     public static final java.util.Set<String> KEY_KEYS = java.util.Set.of("left", "right", "jump", "crouch");
     /** 朝向的项（ceremony look） */
     public static final java.util.Set<String> LOOK_KEYS = java.util.Set.of("facing", "faceBlock", "facePlayer", "facePlayerName", "pitch");
+
+    public static final int MAX_COLUMNS = 27;
+
+    public Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pitch, Facing facing,
+                    Block faceBlock, String facePlayer, String facePlayerName, Formation formation, int spacing) {
+        this(left, right, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing, 0);
+    }
 
     public Ceremony {
         if (left == null || right == null || jump == null || crouch == null || facing == null || formation == null)
@@ -245,6 +252,7 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
         if (left != Press.NONE && right != Press.NONE) throw new IllegalArgumentException("left and right keys are mutually exclusive");
         if (pitch != NO_PITCH) pitch = Math.clamp(pitch, -PITCH_MAX, PITCH_MAX);
         spacing = Math.clamp(spacing, SPACING_MIN, SPACING_MAX);
+        columns = Math.clamp(columns, 0, MAX_COLUMNS);
     }
 
     /** 有朝向设置（朝向或高低角不是不管） */
@@ -255,7 +263,7 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
     /** 生效的设置都是默认（W5 P1-IW）：朝向不是朝方块 / 朝玩家时，记着的方块 / 玩家不算 */
     public boolean isDefault() {
         return DEFAULT.equals(new Ceremony(left, right, jump, crouch, pitch, facing, facing == Facing.BLOCK ? faceBlock : null,
-                facing == Facing.PLAYER ? facePlayer : null, facing == Facing.PLAYER ? facePlayerName : null, formation, spacing));
+                facing == Facing.PLAYER ? facePlayer : null, facing == Facing.PLAYER ? facePlayerName : null, formation, spacing, columns));
     }
 
     /** 按着的那个键（左 / 右；都没按为 null） */
@@ -265,51 +273,55 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
 
     /** 按键与朝向都清回默认（ceremony cancel；阵型留着） */
     public Ceremony cleared() {
-        return new Ceremony(Press.NONE, Press.NONE, Jump.DEFAULT, Crouch.DEFAULT, NO_PITCH, Facing.DEFAULT, null, null, null, formation, spacing);
+        return new Ceremony(Press.NONE, Press.NONE, Jump.DEFAULT, Crouch.DEFAULT, NO_PITCH, Facing.DEFAULT, null, null, null, formation, spacing, columns);
     }
 
     /** 设左键按法；左右键互斥：设成不是无时右键回无 */
     public Ceremony withLeft(Press p) {
-        return new Ceremony(p, p == Press.NONE ? right : Press.NONE, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing);
+        return new Ceremony(p, p == Press.NONE ? right : Press.NONE, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing, columns);
     }
 
     /** 设右键按法；左右键互斥：设成不是无时左键回无 */
     public Ceremony withRight(Press p) {
-        return new Ceremony(p == Press.NONE ? left : Press.NONE, p, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing);
+        return new Ceremony(p == Press.NONE ? left : Press.NONE, p, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing, columns);
     }
 
     public Ceremony withJump(Jump j) {
-        return new Ceremony(left, right, j, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing);
+        return new Ceremony(left, right, j, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing, columns);
     }
 
     public Ceremony withCrouch(Crouch c) {
-        return new Ceremony(left, right, jump, c, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing);
+        return new Ceremony(left, right, jump, c, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing, columns);
     }
 
     /** 高低角（度，正 = 抬头；NO_PITCH = 不管） */
     public Ceremony withPitch(int deg) {
-        return new Ceremony(left, right, jump, crouch, deg, facing, faceBlock, facePlayer, facePlayerName, formation, spacing);
+        return new Ceremony(left, right, jump, crouch, deg, facing, faceBlock, facePlayer, facePlayerName, formation, spacing, columns);
     }
 
     public Ceremony withFacing(Facing f) {
-        return new Ceremony(left, right, jump, crouch, pitch, f, faceBlock, facePlayer, facePlayerName, formation, spacing);
+        return new Ceremony(left, right, jump, crouch, pitch, f, faceBlock, facePlayer, facePlayerName, formation, spacing, columns);
     }
 
     public Ceremony withFaceBlock(Block b) {
-        return new Ceremony(left, right, jump, crouch, pitch, facing, b, facePlayer, facePlayerName, formation, spacing);
+        return new Ceremony(left, right, jump, crouch, pitch, facing, b, facePlayer, facePlayerName, formation, spacing, columns);
     }
 
     /** 朝某玩家：UUID 字符串 + 显示名 */
     public Ceremony withFacePlayer(String uuid, String name) {
-        return new Ceremony(left, right, jump, crouch, pitch, facing, faceBlock, uuid, name, formation, spacing);
+        return new Ceremony(left, right, jump, crouch, pitch, facing, faceBlock, uuid, name, formation, spacing, columns);
     }
 
     public Ceremony withFormation(Formation f) {
-        return new Ceremony(left, right, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, f, spacing);
+        return new Ceremony(left, right, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, f, spacing, columns);
+    }
+
+    public Ceremony withColumns(int n) {
+        return new Ceremony(left, right, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, spacing, n);
     }
 
     public Ceremony withSpacing(int d) {
-        return new Ceremony(left, right, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, d);
+        return new Ceremony(left, right, jump, crouch, pitch, facing, faceBlock, facePlayer, facePlayerName, formation, d, columns);
     }
 
     /** 命令 / 存档里的写法：小写枚举名；不认识为 null */
@@ -357,7 +369,7 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
     /**
      * 一项设置（命令 ceremony equip 的按键项、ceremony look 的朝向项；存档也按这些读）；项或值认不出为 null。
      * 项：left / right（none|hold|tap）、jump（default|hold|off）、crouch（default|tap|hold|off）、pitch、facing、faceBlock（x,y,z）、facePlayer（uuid）、
-     * facePlayerName、formation、spacing
+     * facePlayerName、formation、spacing、columns
      */
     public Ceremony set(String key, String value) {
         return switch (key) {
@@ -391,9 +403,10 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
                 Formation f = parse(Formation.class, value);
                 yield f == null ? null : withFormation(f);
             }
-            case "spacing" -> {
+            case "spacing", "columns" -> {
                 try {
                     int d = Integer.parseInt(value);
+                    if (key.equals("columns")) yield d < 0 || d > MAX_COLUMNS ? null : withColumns(d);
                     yield d < SPACING_MIN || d > SPACING_MAX ? null : withSpacing(d);
                 } catch (NumberFormatException bad) {
                     yield null;
@@ -417,6 +430,7 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
         if (facePlayer != null) a.addAll(java.util.List.of("facePlayer", facePlayer));
         if (facePlayerName != null) a.addAll(java.util.List.of("facePlayerName", facePlayerName));
         if (formation != d.formation) a.addAll(java.util.List.of("formation", token(formation)));
+        if (columns != d.columns) a.addAll(java.util.List.of("columns", String.valueOf(columns)));
         if (spacing != d.spacing) a.addAll(java.util.List.of("spacing", String.valueOf(spacing)));
         return a;
     }
@@ -448,7 +462,7 @@ public record Ceremony(Press left, Press right, Jump jump, Crouch crouch, int pi
     public static Ceremony read(JsonElement e) {
         if (!(e instanceof JsonObject o)) return DEFAULT;
         Ceremony k = DEFAULT;
-        String[] order = {"right", "left", "jump", "crouch", "pitch", "facing", "faceBlock", "facePlayer", "facePlayerName", "formation", "spacing"};
+        String[] order = {"right", "left", "jump", "crouch", "pitch", "facing", "faceBlock", "facePlayer", "facePlayerName", "formation", "spacing", "columns"};
         for (String key : order) {
             if (!(o.get(key) instanceof JsonPrimitive p)) continue;
             Ceremony next = k.set(key, p.getAsString());

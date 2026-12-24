@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 public final class PlayerStore {
+    public static final String LAST_SPAR = "lastSpar";
     private final Path directory;
     private final Map<UUID, JsonObject> loaded = new HashMap<>();
 
@@ -55,6 +56,8 @@ public final class PlayerStore {
                 if (Files.notExists(backup)) Files.copy(path, backup);
                 JsonFiles.replaceAtomic(path, root.toString());
             }
+            // 丢弃损坏的面板偏好，不让它阻断同一文档里的 Bot 和 Kit。下次正常保存时才写盘。
+            if (root.has(LAST_SPAR) && !root.get(LAST_SPAR).isJsonObject()) root.remove(LAST_SPAR);
             if (!current(root)) throw new IOException("invalid player document or version");
             loaded.put(owner, root);
             return root;

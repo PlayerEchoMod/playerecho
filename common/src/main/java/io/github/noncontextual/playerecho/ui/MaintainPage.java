@@ -20,9 +20,7 @@ final class MaintainPage {
     static void open(ServerPlayer viewer, LeaderArmy army, Runnable back) {
         List<LeaderChoices.Choice> choices = new ArrayList<>();
         var rows = HumanMaintain.rows(army);
-        choices.add(LeaderChoices.Choice.info(StrikePanel.cell(Items.WRITABLE_BOOK, PanelTitle.MAINTAIN, ChatFormatting.AQUA)
-                .intro(army.automation ? "自动化已开启：在场 Bot 少于设定的数量时，开地狱门补兵" : "自动化已关闭：这里的设置暂时不起作用，开启自动化后才会补兵")
-                .intro(rows.isEmpty() ? "这支军队没有可以设置的 Bot" : "待命的数量自动计算，约为在场数量的一半").build()));
+        choices.add(RoleSkillPage.automation(viewer, army, () -> open(viewer, army, back)));
         for (var row : rows) {
             int now = row.field() == null ? 0 : row.field();
             var cell = StrikePanel.cell(Items.PLAYER_HEAD, row.id(), ChatFormatting.AQUA)

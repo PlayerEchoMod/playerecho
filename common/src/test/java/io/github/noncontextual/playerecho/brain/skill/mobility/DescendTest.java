@@ -176,7 +176,6 @@ class DescendTest {
         s.descend.elytraSlot = 9;
         s.descend.elytraUsable = true;
         s.self.chestSlot = "minecraft:netherite_chestplate";
-        habits.m.put("descend.order", "elytra");
         habits.m.put("tier.armorSwap", 3.0);
         Descend d = descend();
         SkillRun m = mount(d);
@@ -219,7 +218,6 @@ class DescendTest {
         s.inv.slots.put(ItemIds.ELYTRA, 4);
         s.descend.elytraUsable = true;
         s.self.chestSlot = "minecraft:netherite_chestplate";
-        habits.m.put("descend.order", "elytra");
         Descend d = descend();
         SkillRun m = mount(d);
         SkillContext c = ctx();
@@ -240,7 +238,6 @@ class DescendTest {
     void windChargeThrownOnceDuringFall() {
         stuck();
         s.inv.slots.put(ItemIds.WIND, 6);
-        habits.m.put("descend.order", "wind");
         habits.m.put("tier.windThrow", 3.0);
         Descend d = descend();
         SkillRun m = mount(d);
@@ -277,7 +274,6 @@ class DescendTest {
         s.descend.elytraSlot = 9;
         s.descend.elytraUsable = true;
         s.self.chestSlot = "minecraft:netherite_chestplate";
-        habits.m.put("descend.order", "elytra");
         habits.m.put("tier.armorSwap", 3.0);
         Descend d = descend();
         SkillRun m = mount(d);
@@ -316,7 +312,6 @@ class DescendTest {
     void skippedPlannedTickStillClicks() {
         stuck();
         s.inv.slots.put(ItemIds.WIND, 6);
-        habits.m.put("descend.order", "wind");
         habits.m.put("tier.windThrow", 3.0);
         Descend d = descend();
         SkillRun m = mount(d);
@@ -354,7 +349,6 @@ class DescendTest {
         s.inv.slots.put(ItemIds.ELYTRA, 4);
         s.descend.elytraUsable = true;
         s.self.chestSlot = "minecraft:netherite_chestplate";
-        habits.m.put("descend.order", "elytra");
         habits.m.put("tier.armorSwap", 3.0);
         Descend d = descend();
         SkillRun m = mount(d);
@@ -880,7 +874,7 @@ class DescendTest {
     }
     private Descend pendingGlideSource(boolean[] pending) {
         stuck();s.descend.wearingElytra=s.descend.elytraUsable=true;s.self.chestSlot=ItemIds.ELYTRA;
-        habits.m.put("descend.order","elytra");habits.m.put("tier.glide",3.0);
+        habits.m.put("tier.glide",3.0);
         var d=new Descend(t->def.tier(String.valueOf(t)),null,new Descend.DiveHook(){
             public boolean dive(Snapshot snapshot){return false;}
             public boolean pending(Snapshot snapshot){return pending[0];}

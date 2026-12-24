@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.army;
 
+import io.github.noncontextual.playerecho.kits.PresetDefs;
 import io.github.noncontextual.playerecho.kits.Ref;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
@@ -45,12 +46,12 @@ public final class Squad {
     private static final int AUXILIARY_BASE = AUXILIARIES + 1;
     private static final String SLOT_PERSON = "person:", SLOT_AUX = "aux:";
     private static final java.util.SortedMap<Integer, String> SLOT_TABLE = readNumbers();
-    private static final int DATA_BASE = SLOT_TABLE.lastKey() + 1;
-    public static final int COUNT = 159;
+    private static final int DATA_BASE = 77;
+    public static final int COUNT = 164;
     private static final String[] DATA_ACCOUNTS = dataAccounts();
     static {
         for (var e : SLOT_TABLE.entrySet())
-            if (e.getKey() < PERSON_BASE || e.getKey() == AUXILIARIES || e.getKey() < AUXILIARIES && !e.getValue().startsWith(SLOT_PERSON))
+            if (e.getKey() >= COUNT || e.getKey() < PERSON_BASE || e.getKey() == AUXILIARIES || e.getKey() < AUXILIARIES && !e.getValue().startsWith(SLOT_PERSON))
                 throw new IllegalStateException("Overlapping squad slots: " + e);
         if (POOL_BASE + MAX_POOLS > PERSON_BASE) throw new IllegalStateException("Overlapping squad slots");
         for (int i = 0; i < DATA_ACCOUNTS.length; i++)
@@ -62,7 +63,7 @@ public final class Squad {
         String[] accounts = new String[COUNT - DATA_BASE];
         slots.forEach((family, no) -> {
             int i = no - DATA_BASE;
-            if (!family.startsWith(KitIds.PERSON) || i < 0 || i >= accounts.length || accounts[i] != null)
+            if (!family.startsWith(KitIds.PERSON) || SLOT_TABLE.containsKey(no) || i < 0 || i >= accounts.length || accounts[i] != null)
                 throw new IllegalStateException("Invalid auxiliary squad " + no + " for " + family);
             accounts[i] = KitIcons.personName(family);
         });
@@ -142,7 +143,7 @@ public final class Squad {
     }
 
     public static int personPool(String id) {
-        int n = id == null ? -1 : slot(SLOT_PERSON, id);
+        int n = id == null ? -1 : slot(SLOT_PERSON, PresetDefs.accountKey(id));
         return n < 0 ? SPECIAL : n;
     }
 
@@ -176,7 +177,8 @@ public final class Squad {
 
     public static int accountSlot(String name) {
         if (name == null) return -1;
-        int fixed = slot(SLOT_AUX, name);
+        name = PresetDefs.accountName(name);
+        int fixed = slot(SLOT_AUX, PresetDefs.accountKey(name));
         if (fixed >= 0) return fixed;
         for (int i = 0; i < DATA_ACCOUNTS.length; i++)
             if (name.equalsIgnoreCase(DATA_ACCOUNTS[i])) return DATA_BASE + i;
@@ -190,7 +192,7 @@ public final class Squad {
     /** 外援队 n 的账号；n 不是外援槽或是退役的槽为 null */
     public static String auxiliaryAccount(int n) {
         String name = n >= DATA_BASE && n < COUNT ? DATA_ACCOUNTS[n - DATA_BASE] : slotName(n, SLOT_AUX);
-        return name == null || Auxiliaries.retired(name) ? null : name;
+        return name == null || Auxiliaries.retired(name) ? null : PresetDefs.accountName(name);
     }
 
     private static final java.util.Map<String, List<Pool>> POOL_TABLES = new java.util.HashMap<>();
@@ -229,9 +231,11 @@ public final class Squad {
             List<String> personIds = new ArrayList<>();
             for (String s : SLOT_TABLE.values()) if (s.startsWith(SLOT_PERSON)) personIds.add(s.substring(SLOT_PERSON.length()));
             for (String id : personIds) {
-                var p = SquadPersons.byId(id);
-                if (p != null && p.faction().equals(faction))
-                    out.add(new Pool(personPool(id), null, List.of("0" + id), "未编队：" + id, 1));
+                var person = SquadPersons.byId(faction, id);
+                if (person != null) {
+                    String name = person.name();
+                    out.add(new Pool(personPool(id), null, List.of("0" + id), "未编队：" + name, 1));
+                }
             }
             for (int n = AUXILIARY_BASE; n < COUNT; n++) {
                 String name = auxiliaryAccount(n);
@@ -283,6 +287,11 @@ public final class Squad {
      * 手上没有军队的代码（Squad.token(n) 不带阵营的那些调用）按 NULL 的表写出来的写法，这样读回来还是同一个编号
      */
     public static int poolOf(String faction, String token) {
+        if (token.regionMatches(true, 0, "0aux:", 0, 5)) return auxiliaryPool(token.substring(5));
+        if (token.startsWith("0") && token.length() > 1) {
+            int slot = personPool(token.substring(1));
+            if (slot != SPECIAL && poolInfo(faction, slot) != null) return slot;
+        }
         for (Pool p : pools(faction)) if (p.aliases().contains(token) || p.family() == null && p.aliases().getFirst().equalsIgnoreCase(token)) return p.no();
         if (families(faction) == families(LeaderArmy.ROOT_KEYED)) return -1;
         int n = poolOf(LeaderArmy.ROOT_KEYED, token);

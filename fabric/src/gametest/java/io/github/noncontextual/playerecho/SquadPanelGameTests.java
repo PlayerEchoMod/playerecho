@@ -153,7 +153,7 @@ public class SquadPanelGameTests {
     private static SquadPanel newTeam(GameTestHelper ctx, ServerPlayer p) {
         SquadPanel h = main(ctx, p, StrikePanel.Control.SQUADS);
         int slot = -1;
-        for (int i = 0; i < SquadPanel.HEADS; i++) if (nm(at(h, i)).equals("＋ 新建队伍")) slot = i;
+        for (int i = 0; i < SquadPanel.HEADS; i++) if (nm(at(h, i)).equals("＋ 新建编队")) slot = i;
         ctx.assertTrue(slot >= 0, "new team missing");
         return tap(ctx, p, slot);
     }
@@ -244,7 +244,7 @@ public class SquadPanelGameTests {
             int head = headOf(h, general);
             String lore = lo(at(h, head));
             // 守则 16
-            for (String field : List.of("兵种：", "血量：", "所在队伍：", "正在做：", "距离："))
+            for (String field : List.of("兵种：", "血量：", "所在编队：", "正在做：", "距离："))
                 ctx.assertTrue(lore.contains(field), "AC-CMD-33 missing " + field + " in " + lore);
             ctx.assertTrue(LoreAsserts.left(at(h, head)) != null && LoreAsserts.left(at(h, head)).startsWith("换队"), "AC-CMD-33 missing the 换队 click in " + lore);
             // kit 与熟练度等级只给管理员看（panel_tidy_1115 #23–27）
@@ -409,7 +409,7 @@ public class SquadPanelGameTests {
                     // R12 / R17（作者 11-08）：没有摘要格（列表从 0 号格起），要应用的项与「已选 N 队」写在确认格的说明里
                     String confirmLore = String.join(" | ", LoreAsserts.raw(at(again, SquadPanel.CONFIRM)).lines().stream().map(t -> t.getString()).toList());
                     ItemStack confirm = at(again, SquadPanel.CONFIRM);
-                    ctx.assertTrue(PanelFixtures.squadCellIndex(again, Squad.POOLS[0]) == 0 && "驻扎，半径 4 格".equals(LoreAsserts.kv(confirm, "移动命令")) && "2 队".equals(LoreAsserts.kv(confirm, "已选")),
+                    ctx.assertTrue(PanelFixtures.squadCellIndex(again, Squad.POOLS[0]) == 0 && "区域，半径 4 格".equals(LoreAsserts.kv(confirm, "移动命令")) && "2 队".equals(LoreAsserts.kv(confirm, "已选")),
                             "AC-CMD-45 the list starts at slot 0 and the confirm cell says what + how many: " + confirmLore);
                     // 选编队页返回 = 上一层（选半径），再返回 = 主面板
                     tap(ctx, p, SquadPanel.BACK6);
@@ -598,7 +598,7 @@ public class SquadPanelGameTests {
                 int card = PanelFixtures.squadCellIndex(h, auxiliary);
                 ctx.assertTrue(auxiliary > 63 && h.pages() == pages && pages > 2 && card >= 0
                         && nm(at(h, SquadPanel.PAGE_LABEL)).equals(io.github.noncontextual.playerecho.ui.PanelClick.pageLabel(0, pages).getString()), "the first page shows an old auxiliary above slot 63");
-                ctx.assertTrue(at(h, card).is(Items.PLAYER_HEAD) && lo(at(h, card)).contains("分类：外援"), "auxiliary account card uses its avatar");
+                ctx.assertTrue(at(h, card).is(Items.PLAYER_HEAD) && lo(at(h, card)).contains("分类：人物（外援）"), "auxiliary account card uses its avatar");
                 h = tap(ctx, p, card);
                 for (int page = 2; page <= pages; page++) {
                     h = tap(ctx, p, SquadPanel.NEXT);

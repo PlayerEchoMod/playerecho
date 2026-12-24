@@ -42,8 +42,7 @@ public final class TravelIntent {
             MeansFamily.BUCKET, MeansFamily.GATE);
     /** gate_network_1210 §3：宿主给这名兵够得着的自家门（boot 注入 GateNetwork.offers；没注入 = 没有门） */
     public static java.util.function.BiFunction<ServerPlayer, Vec3, List<io.github.noncontextual.playerecho.brain.control.route.GateOffer>> gateOffers = (p, goal) -> List.of();
-    /** 离入口门超过这么远 = 已经传走了（或被打飞），这一程结束 */
-    static final double GATE_LEFT = 24;
+    /** 选中一扇门后这么久还没传走，算这扇失败 */
     static final long GATE_GIVE_UP = 600;
 
     private static final org.slf4j.Logger LOG = io.github.noncontextual.playerecho.brain.core.ModLog.LOG;
@@ -113,26 +112,19 @@ public final class TravelIntent {
     }
 
     /**
-     * 选中了门：寻路的途经点 = 入口门方块。离入口的距离一下子多出 GATE_LEFT 以上（传走了）就算到了；GATE_GIVE_UP tick 还没进门就放弃这扇。
-     * 12-10 前按「离入口 > 24 格且计划过了 20 tick」判，从 24 格外选中的门还没走到就被当成传走了（12-10 审阅 #5）
+     * 选中了门：寻路的途经点 = 入口门方块。门只在没有传送冷却时入选（GateNetwork.offers），所以又有了冷却 = 已经传走了。
+     * GATE_GIVE_UP tick 还没传走算这扇失败，记进失败记忆，下次不再选它
      */
-    public Vec3 gateGoal(Vec3 at, long tick) {
+    public Vec3 gateGoal(boolean teleported, long tick) {
         if (gate == null) return null;
-        double d = gate.entry().sub(at).length();
-        boolean jumped = !Double.isNaN(gateDist) && d - gateDist > GATE_LEFT;
         boolean stale = intent.plan() != null && tick - intent.plan().since() > GATE_GIVE_UP;
-        gateDist = d;
-        if (jumped || stale) {
-            trace(tick, (jumped ? "gate left " : "gate give up ") + gate.id());
-            intent.arrived(tick);
-            gate = null;
-            gateDist = Double.NaN;
-            return null;
-        }
-        return gate.entry();
+        if (!teleported && !stale) return gate.entry();
+        trace(tick, (teleported ? "gate left " : "gate give up ") + gate.id());
+        if (teleported) intent.arrived(tick);
+        else intent.fail("gate:timeout", tick);
+        gate = null;
+        return null;
     }
-
-    private double gateDist = Double.NaN;
 
     /** K1a：M0 已选定交由 FollowLift 执行的手段，正在等待起手 */
     public boolean pendingLift() {
@@ -292,7 +284,7 @@ public final class TravelIntent {
             crossingFor = null;
             variant = null;
             windJump = null;
-            gateDist = Double.NaN; gate = io.github.noncontextual.playerecho.brain.control.route.GateRide.offer(ch, c);
+            gate = io.github.noncontextual.playerecho.brain.control.route.GateRide.offer(ch, c);
             hold(p.getUUID(), world, ch, tick);
         } else if (ch.kind() == MeansKind.WIND_JUMP) {
             flight = null;

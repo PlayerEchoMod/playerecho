@@ -1,0 +1,24 @@
+{
+ "format": 1,
+ "name": "洞穴王国 铁甲士兵",
+ "items": {
+  "0": {"id":"minecraft:diamond_sword","count":1,"components":{"minecraft:enchantments":{"minecraft:sharpness":5}}},
+  "1": {"id":"minecraft:diamond_axe","count":1,"components":{"minecraft:enchantments":{"minecraft:sharpness":5}}},
+  "2": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:strong_strength"}}},
+  "3": {"id":"minecraft:golden_apple","count":16},
+  "4": {"id":"minecraft:cobweb","count":16},
+  "5": {"id":"minecraft:water_bucket","count":1},
+  "6": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:strong_strength"}}},
+  "7": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:long_swiftness"}}},
+  "8": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:long_swiftness"}}},
+  "9": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:long_fire_resistance"}}},
+  "10": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:long_fire_resistance"}}},
+  "11": {"id":"minecraft:bread","count":64},
+  "12": {"id":"minecraft:cobblestone","count":64},
+  "36": {"id":"minecraft:iron_helmet","count":1,"components":{"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:protection":3}}},
+  "37": {"id":"minecraft:iron_chestplate","count":1,"components":{"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:protection":3}}},
+  "38": {"id":"minecraft:diamond_leggings","count":1,"components":{"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:protection":3}}},
+  "39": {"id":"minecraft:iron_boots","count":1,"components":{"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:protection":3}}},
+  "40": {"id":"minecraft:shield","count":1,"components":{"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:mending":1},"minecraft:banner_patterns":[{"pattern":"minecraft:cross","color":"white"},{"pattern":"minecraft:straight_cross","color":"white"},{"pattern":"minecraft:triangle_top","color":"black"},{"pattern":"minecraft:triangle_bottom","color":"black"},{"pattern":"minecraft:flow","color":"white"}],"minecraft:base_color":"black"}}
+ }
+}

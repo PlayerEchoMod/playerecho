@@ -152,7 +152,7 @@ public abstract class StrikePanel extends PanelMenu {
         MOVE_AREA, MOVE_FOLLOW, MOVE_PATROL,
         STANCE, POSTURE, PRESET, INSTANT, SQUADS, ENGAGE, BLOCKS, TOTEM_RECALL,
         /** 编队属性页上的格（stance_v3 §7）：选项、首要目标入口、仪态的九个子属性入口、预设 / 即时指令的选项、恢复默认、下一步 */
-        ST_OPTION, ST_PRIMARY, PS_MAIN, PS_OFF, PS_LEFT, PS_RIGHT, PS_ARMOR, PS_FACING, PS_PITCH, PS_JUMP, PS_CROUCH, PS_PRESET,
+        ST_OPTION, ST_PRIMARY, PS_MAIN, PS_OFF, PS_LEFT, PS_RIGHT, PS_ARMOR, PS_FACING, PS_PITCH, PS_JUMP, PS_CROUCH, PS_FORMATION, PS_SPACING, PS_COLUMNS, PS_PRESET,
         PRESET_OPT, SPLASH_OPT, RESET, STEP,
         IDLEFILL, TPL_PICK, TPL_SOLDIERS, TPL_GENERALS, TPL_COMMANDERS, TPL_WRAITHS, TPL_POSITION, TPL_EDIT,
         /**
@@ -203,7 +203,8 @@ public abstract class StrikePanel extends PanelMenu {
             PRESET_L = new Control[View.PRESET.size()], INSTANT_L = new Control[View.INSTANT.size()];
     /** 属性页的格：交战姿态页 首要目标 3（主动 · 被动 · 停火 · 首要目标 四个选项，作者 11-08 晚）；仪态页三组各占一行（没有行首名牌，R14）：装备 0–4、朝向 9–10、动作 18–19；恢复默认在最后一行（R15，{@link #resetCell}） */
     public static final int ST_PRIMARY_CELL = 3, PS_MAIN_CELL = 0, PS_OFF_CELL = 1, PS_LEFT_CELL = 2, PS_RIGHT_CELL = 3, PS_ARMOR_CELL = 4,
-            PS_FACING_CELL = 9, PS_PITCH_CELL = 10, PS_JUMP_CELL = 18, PS_CROUCH_CELL = 19;
+            PS_FACING_CELL = 9, PS_PITCH_CELL = 10, PS_JUMP_CELL = 18, PS_CROUCH_CELL = 19,
+            PS_FORMATION_CELL = 22, PS_SPACING_CELL = 23, PS_COLUMNS_CELL = 24;
     /** 生成页「清空本次」「填入缺额」：整页操作放最后一行（R15），返回格右边；填入缺额 = 全部模板队，模板缺额只在这里生成（作者 11-08） */
     public static final int CLEAR_GENERATION_CELL = PanelClick.BACK + 1, REINFORCE_CELL = PanelClick.BACK + 2,
             GEN_PRESETS_CELL = PanelClick.BACK + 3, GEN_PRESET_ROW = PanelClick.BACK - PanelPresets.SLOTS;
@@ -213,7 +214,7 @@ public abstract class StrikePanel extends PanelMenu {
     public static int resetCell(View v) {
         return v.back() + 1;
     }
-    /** 仪态页九个子属性格 → 草稿里的项（StanceFlow.POSTURE_FIELDS 的顺序） */
+    /** 仪态页子属性格 → 草稿里的项（StanceFlow.POSTURE_FIELDS 的顺序） */
     public static final Map<Control, StanceFlow.Field> PS_FIELDS = new EnumMap<>(Control.class);
     public static final int PS_PRESET_ROW = 27;
     /** 开发者面板（panel_rules 守则 14）：鸣谢在右上角 */
@@ -290,7 +291,7 @@ public abstract class StrikePanel extends PanelMenu {
                 {Control.ITEM_DESCRIPTIONS, Control.JOIN_NOTICE, Control.QUIET_JOIN, Control.QUIET_DEATH},
                 {Control.MSPT, Control.DEBUG, Control.CONFIG_SCOPE, Control.MIGRATE_LEGACY}};
         for (int r = 0; r < devRows.length; r++) System.arraycopy(devRows[r], 0, DEV_L, r * 9, devRows[r].length);
-        DEV_L[CREDITS_CELL] = Control.CREDITS;
+        DEV_L[CREDITS_CELL] = Control.CREDITS; DEV_L[PanelClick.BACK] = Control.BACK;
         // 爆炸破坏子面板：一个开关一格，顺序照作者原话（掉落物、TNT 矿车、凋零轨道炮）
         EXPLOSION_L[0] = Control.EXPLOSION_DROPS;
         EXPLOSION_L[1] = Control.EXPLOSION_TNT;
@@ -325,15 +326,14 @@ public abstract class StrikePanel extends PanelMenu {
         TNT_L[PanelClick.CONFIRM] = Control.TNT_FIRE;
 
         // 交战姿态页（单选，作者 11-08 晚）：三档（leader_orders.json 顺序）· 首要目标；没有确认格
-        LeaderOrderSpec spec = LeaderOrderSpec.get();
-        for (int i = 0; i < spec.stances.size(); i++) STANCE_L[i] = Control.ST_OPTION;
+        java.util.Arrays.fill(STANCE_L, 0, LeaderOrderSpec.get().stances.size(), Control.ST_OPTION);
         STANCE_L[ST_PRIMARY_CELL] = Control.ST_PRIMARY;
-        // 仪态页：三组各占一行（装备 / 朝向 / 动作）
-        Control[] ps = {Control.PS_MAIN, Control.PS_OFF, Control.PS_LEFT, Control.PS_RIGHT, Control.PS_ARMOR, Control.PS_FACING, Control.PS_PITCH, Control.PS_JUMP, Control.PS_CROUCH};
-        int[] at = {PS_MAIN_CELL, PS_OFF_CELL, PS_LEFT_CELL, PS_RIGHT_CELL, PS_ARMOR_CELL, PS_FACING_CELL, PS_PITCH_CELL, PS_JUMP_CELL, PS_CROUCH_CELL};
-        for (int i = 0; i < ps.length; i++) {
-            POSTURE_L[at[i]] = ps[i];
-            PS_FIELDS.put(ps[i], StanceFlow.POSTURE_FIELDS.get(i));
+        int[] at = {PS_MAIN_CELL, PS_OFF_CELL, PS_LEFT_CELL, PS_RIGHT_CELL, PS_ARMOR_CELL, PS_FACING_CELL, PS_PITCH_CELL,
+                PS_JUMP_CELL, PS_CROUCH_CELL, PS_FORMATION_CELL, PS_SPACING_CELL, PS_COLUMNS_CELL};
+        for (int i = 0; i < at.length; i++) {
+            var field = StanceFlow.POSTURE_FIELDS.get(i);
+            POSTURE_L[at[i]] = Control.valueOf("PS_" + field.name());
+            PS_FIELDS.put(POSTURE_L[at[i]], field);
         }
         POSTURE_L[resetCell(View.POSTURE)] = Control.RESET;
         for (int i = 0; i < PanelPresets.SLOTS; i++) POSTURE_L[PS_PRESET_ROW + i] = Control.PS_PRESET;
@@ -569,7 +569,7 @@ public abstract class StrikePanel extends PanelMenu {
         }
 
         int rows() {
-            return DevCards.of(this) ? DevCards.ROWS : own() && !SquadPersons.of(army.faction).isEmpty() ? 2 : 1;
+            return DevCards.of(this) ? DevCards.ROWS : DevCards.personRow(this) && !SquadPersons.of(army.faction).isEmpty() ? 2 : 1;
         }
 
         boolean contains(int slot) {
@@ -597,7 +597,7 @@ public abstract class StrikePanel extends PanelMenu {
     static int generationRankCell(Section sec, Roster.Kind rank) { return sec.base() + RANK_ROW + rank.index(); }
     static int generationRankIndex(Section sec, int slot) { return slot - sec.base() - RANK_ROW; }
     static int positionBase(Section sec, int rankCount) {
-        return sec.base() + (sec.own() ? POSITION_ROW : Math.min(7, rankCount));
+        return sec.base() + (DevCards.personRow(sec) ? POSITION_ROW : Math.min(7, rankCount));
     }
 
     public static Control[] genLayout(List<Section> secs, ServerPlayer viewer) {
@@ -893,7 +893,7 @@ public abstract class StrikePanel extends PanelMenu {
             viewer.closeContainer();
             return true;
         }
-        if (c == Control.BACK && view.top() == null) return goBack();
+        if (c == Control.BACK && view.top() == null) { if (view == View.DEV) { EntryPanel.open(viewer); return true; } return goBack(); }
         if (view.feature() && editDraft(c, click, slot)) {
             render();
             String value = currentValue(c, slot);
@@ -1000,11 +1000,12 @@ public abstract class StrikePanel extends PanelMenu {
             String no = eraProblem(control(i), i);
             if (no != null) block(i, inv.getItem(i).getHoverName().getString(), no);
         }
-        if (layoutRef()[view.back()] == Control.BACK) put(view.back(), back());
+        if (view != View.DEV && layoutRef()[view.back()] == Control.BACK) put(view.back(), back());
         // 守则 16
         Control[] l = layoutRef();
         for (int i = 0; i < view.size(); i++) {
             Control c = l[i];
+            if (view == View.DEV && c == Control.BACK) continue;
             if (c == null || inv.getItem(i).is(Items.BLACK_STAINED_GLASS_PANE)) continue;
             specSlot = i;
             var ctx = new PanelSpec.Ctx(viewer, groupIndex(c, i), this);
@@ -1168,7 +1169,6 @@ public abstract class StrikePanel extends PanelMenu {
         // 去哪写在名字里，「左键：回到上一级」由 PanelSpec 写，说明只补「不保存」（panel_tidy_1115：返回格不写两行「回到」）
         PanelCell c = PanelClick.backButton(PanelLore.tr("nav.back"));
         return view.feature() ? c.intro("回到" + to + "（本页改动不保存）") : c.intro("回到" + to);
-
     }
 
     public static ItemStack filler() {

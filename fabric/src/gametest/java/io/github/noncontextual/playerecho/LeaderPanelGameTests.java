@@ -628,7 +628,7 @@ public class LeaderPanelGameTests {
                         && second.state.standing().same(initial.standing()), "ceasefire must only change the stance of the chosen squad");
 
                 picker = shortcutPicker(ctx, player, StrikePanel.Control.MOVE_AREA);
-                selectShortcutSquad(ctx, player, picker, 2, "驻扎");
+                selectShortcutSquad(ctx, player, picker, 2, "区域");
                 picker.clicked(SquadPanel.CONFIRM, 0, ClickType.PICKUP, player);
                 ctx.assertTrue(OrderFixtures.pick(player) != null && second.state.standing().same(initial.standing())
                         && LeaderNotify.pending(player).stream().anyMatch(text -> text.contains("待选点")), "stationing must wait for a world click");
@@ -652,7 +652,7 @@ public class LeaderPanelGameTests {
                 ctx.assertTrue(followCard.getHoverName().getString().equals("第 1 队") && "指挥测试".equals(LoreAsserts.kv(followCard, "模板"))
                         && "跟随首领".equals(LoreAsserts.kv(followCard, "移动命令"))
                         && holdCard.getHoverName().getString().equals("第 2 队") && "指挥测试".equals(LoreAsserts.kv(holdCard, "模板"))
-                        && "驻扎，半径 4 格".equals(LoreAsserts.kv(holdCard, "移动命令")) && dest.coords().equals(LoreAsserts.kv(holdCard, "目的地")),
+                        && "区域，半径 4 格".equals(LoreAsserts.kv(holdCard, "移动命令")) && dest.coords().equals(LoreAsserts.kv(holdCard, "目的地")),
                         "army status must show each squad's order and destination on its own card");
 
                 StrikePanel.open(player);
@@ -739,8 +739,8 @@ public class LeaderPanelGameTests {
                 int lastSlot = page.slot(Squad.NUMBERED - 1);
                 var card = page.getSlot(lastSlot).getItem();
                 ctx.assertTrue(card.getHoverName().getString().equals("第 27 队") && "状态测试".equals(LoreAsserts.kv(card, "模板"))
-                        && "坚守原地".equals(LoreAsserts.kv(card, "移动命令")), "all numbered squads must have their own card");
-                var row = LoreAsserts.raw(card).lines().stream().filter(line -> line.getString().equals("移动命令：坚守原地")).findFirst().orElseThrow();
+                        && "区域，半径 0 格".equals(LoreAsserts.kv(card, "移动命令")), "all numbered squads must have their own card");
+                var row = LoreAsserts.raw(card).lines().stream().filter(line -> line.getString().equals("移动命令：区域，半径 0 格")).findFirst().orElseThrow();
                 // 守则 16
                 ctx.assertTrue(TextColor.fromLegacyFormat(ChatFormatting.GRAY).equals(row.getStyle().getColor())
                         && row.getSiblings().size() == 1 && row.getSiblings().getFirst().getStyle().getColor() != null
@@ -771,7 +771,7 @@ public class LeaderPanelGameTests {
     private static SquadPanel shortcutPicker(GameTestHelper ctx, ServerPlayer player, StrikePanel.Control control) {
         tap(player, control);
         if (control == StrikePanel.Control.MOVE_AREA) player.containerMenu.clicked(GtFixtures.choice(player, PanelFixtures.areaChoice("hold")), 0, ClickType.PICKUP, player);
-        if (control == StrikePanel.Control.MOVE_FOLLOW) player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
+        if (control == StrikePanel.Control.MOVE_FOLLOW || control == StrikePanel.Control.MOVE_PATROL) player.containerMenu.clicked(GtFixtures.choice(player, 0), 0, ClickType.PICKUP, player);
         ctx.assertTrue(player.containerMenu instanceof SquadPanel p && PanelFixtures.mode(p) == SquadPanel.Mode.PICK, "movement selects parameters when needed, then squads");
         return (SquadPanel) player.containerMenu;
     }
@@ -1688,6 +1688,8 @@ public class LeaderPanelGameTests {
             try {
                 records = WorldState.read(ctx.getLevel().getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)).getAsJsonObject(GateJournal.KEY);
             } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+            // 存档在后台写：给它几 tick 落盘
+            if (tick < 40 && !WorldState.root().getAsJsonObject(GateJournal.KEY).equals(records)) return false;
             ctx.assertTrue(records.equals(WorldState.root().getAsJsonObject(GateJournal.KEY)), "actual disk journal must contain every placed gate block");
             int total = records.size();
             ctx.assertTrue(WorldState.root().getAsJsonObject(GateJournal.CHUNKS).size() > 0, "owned forced chunks must be journaled before acquisition");

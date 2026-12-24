@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.brain.perception;
 
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.brain.mt.MtWorld;
+import io.github.noncontextual.playerecho.brain.core.MaceWatch;
 import io.github.noncontextual.playerecho.brain.core.MtGuard;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Mechanics;
@@ -57,6 +58,19 @@ public final class SnapshotBuilder {
     public static InputFacts input;
 
     private static final int POPPED_WINDOW = 100;
+
+    /** 原版右键先用主手：主手是食物、珍珠、弩这类时举不起副手的盾，先切到武器，没有就切到别的不抢右键的格 */
+    private static int shieldHand(net.minecraft.world.entity.player.Inventory inv) {
+        if (ItemCaps.passiveShieldHand(inv.getItem(inv.getSelectedSlot()))) return -1;
+        int any = -1;
+        for (int i = 0; i < 9; i++) {
+            var stack = inv.getItem(i);
+            if (!ItemCaps.passiveShieldHand(stack)) continue;
+            if (ItemCaps.sword(stack) || ItemCaps.mace(stack)) return i;
+            if (any < 0) any = i;
+        }
+        return any;
+    }
     private static final int LONG_AGO = 1 << 20;
     /** 挥手节奏：指数平均的权重、计入的最长间隔（更长的当作对手停手，不算节奏）、最多记几名对手 */
     static final float RHYTHM_ALPHA = 0.3f;
@@ -192,7 +206,7 @@ public final class SnapshotBuilder {
             return;
         }
         boolean same = target.getId() == targetId;
-        EnemyFacts targetFacts = prepared == null ? enemyFacts(p, target, tick, new LosCache.Observations()) : prepared.target;
+        EnemyFacts targetFacts = prepared == null ? enemyFacts(p, target, tick, new LosCache.Observations(), unseenAt == null && !labelOnly) : prepared.target;
         var sight = prepared == null ? targetFacts.sight : prepared.sight;
         visible = unseenAt == null && !labelOnly && sight.body(target.getId());
         if (!visible && unseenAt == null) {
@@ -201,6 +215,8 @@ public final class SnapshotBuilder {
         }
         enemy(enemy, p, target, tick, targetFacts, sight, prepared == null ? shieldDebug : this::bufferShieldDebug);
         enemy.remembered = !visible;
+        if (visible) enemy.lastMainClass = enemy.mainHandClass;
+        else if (!same) enemy.lastMainClass = null;
         if (!visible) unseen(enemy, s.self.pos, unseenAt);
         if (!same || !dragonStrikeNeeded || enemy.dragonStrike != null
                 && !enemy.dragonStrike.belongs(target.getUUID(), p.level(), dragonStrikeLife)) enemy.dragonStrike = null;
@@ -215,13 +231,13 @@ public final class SnapshotBuilder {
     }
 
     private record SelfFacts(float armor, float toughness, Float protection, float maxHp, boolean climbing,
-                             boolean wall, boolean crosshair, boolean handBusy, boolean sprinting, boolean glideStalled,
+                             boolean wall, boolean rain, boolean crosshair, boolean handBusy, boolean sprinting, boolean glideStalled,
                              boolean idleShield, boolean travelGazeSafe, Boolean lavaNear, boolean lavaBelow, int fireworkBoost,
                              float attackProgress, float attackPerTick, String activeId, String mainId, String chestId,
-                             String ate, int eatingUses, int totemUses, int splashUses, int bowUses, int expUses) {}
+                             String ate, int eatingUses, int totemUses, int splashUses, int bowUses, int expUses, int ownPearls, Vec3 seenOwnPearl) {}
 
     private record EnemyFacts(WorldTape.Track frames, WorldTape.Track observer, WorldTape.Frame frame,
-                              GroundFacts.Edge edge, boolean webFeet, boolean webHead, String name, LosCache.Observations sight) {}
+                              GroundFacts.Edge edge, boolean webFeet, boolean webHead, boolean wet, String name, LosCache.Observations sight) {}
 
     public static final class Prepared {
         private final SelfFacts self;
@@ -293,7 +309,7 @@ public final class SnapshotBuilder {
     }
 
     /** docs/design/perf_parallel_decide.md ADR M2 */
-    public Prepared prepare(Snapshot s, long tick, ServerPlayer p, LivingEntity target,
+    public Prepared prepare(Snapshot s, long tick, ServerPlayer p, LivingEntity target, boolean bodyKnown,
                             java.util.function.Predicate<LivingEntity> hostile, Object team, int epoch,
                             java.util.function.Function<LivingEntity, Object> teamOf) {
         MtGuard.check("SnapshotBuilder.prepare");
@@ -302,7 +318,7 @@ public final class SnapshotBuilder {
         var outline = new io.github.noncontextual.playerecho.brain.mt.MtWorld.OutlineRead(p, p.blockInteractionRange());
         prepareItems(s, p, target, tick);
         var sight = new LosCache.Observations();
-        EnemyFacts foe = target == null ? null : enemyFacts(p, target, tick, sight);
+        EnemyFacts foe = target == null ? null : enemyFacts(p, target, tick, sight, bodyKnown);
         int d = foe == null ? defaultThreatDelay() : (int) (tick - foe.frame.tick);
         return new Prepared(self, foe, scanThreats(p, tick, target, hostile, team, epoch, teamOf, d, sight), sight, wall, outline);
     }
@@ -390,10 +406,19 @@ public final class SnapshotBuilder {
         boolean crosshair = readGeometry && input.crosshairInteractive(p);
         boolean climbing = p.onClimbable();
         boolean wall = readGeometry && p.onGround() && wallAhead(p, wallProbe());
+        boolean rain = p.level().isRaining() && p.isInWaterOrRain();
         boolean gaze = target == null && travelGazeSafe(p);
         boolean nether = WorldScope.is(p, net.minecraft.world.level.Level.NETHER);
         Boolean lava = !nether ? Boolean.FALSE : offset(tick, p, GroundFacts.LAVA_EVERY) == 0 ? Boolean.valueOf(lavaInSight(p)) : null;
-        return new SelfFacts(armor, toughness, protection, p.getMaxHealth(), climbing, wall, crosshair,
+        var pearls = p.getEnderPearls();
+        Vec3 seen = null;
+        if (pearls.size() == 1 && !p.hasEffect(MobEffects.BLINDNESS)
+                && (p.getMainHandItem().is(Items.ENDER_PEARL) || p.getMainHandItem().is(Items.WIND_CHARGE))) {
+            var pearl = pearls.iterator().next();
+            if (!pearl.isRemoved() && WorldScope.same(p, pearl) && LosCache.seesPearl(p, pearl, vision))
+                seen = vec(pearl.position());
+        }
+        return new SelfFacts(armor, toughness, protection, p.getMaxHealth(), climbing, wall, rain, crosshair,
                 input.navHandBusy(p, now), input.clientSprinting(p), input.glideStalled(p), input.idleShieldHands(p), gaze, lava,
                 p.isFallFlying() && lavaBelow(p), io.github.noncontextual.playerecho.brain.mech.MaceProbe.fireworkBoost(p), p.getAttackStrengthScale(0.5f),
                 p.getCurrentItemAttackStrengthDelay(), p.isUsingItem() ? ItemFacts.id(p.getUseItem()) : null,
@@ -401,8 +426,10 @@ public final class SnapshotBuilder {
                 eating != null && used(p, eating) > eatingUsed ? ItemFacts.id(eating) : null,
                 p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND && p.getUseItem().has(DataComponents.CONSUMABLE)
                         ? used(p, p.getUseItem().getItem()) : 0,
-                used(p, Items.TOTEM_OF_UNDYING), used(p, Items.SPLASH_POTION), used(p, Items.BOW), used(p, Items.EXPERIENCE_BOTTLE));
+                used(p, Items.TOTEM_OF_UNDYING), used(p, Items.SPLASH_POTION), used(p, Items.BOW), used(p, Items.EXPERIENCE_BOTTLE), pearls.size(), seen);
     }
+
+    private long suddenAt = Long.MIN_VALUE;
 
     private void self(Snapshot.SelfView v, ServerPlayer p, boolean freshHit, float maxHit, Snapshot.ActionReport report, SelfFacts facts) {
         v.pos = vec(p.position());
@@ -410,6 +437,8 @@ public final class SnapshotBuilder {
         v.projectileMotion = vec(p.getKnownMovement());
         long now = tickOf(p);
         double mx = v.pos.x() - selfX, mz = v.pos.z() - selfZ;
+        if (selfAt == now - 1 && mx * mx + mz * mz > 9 && !p.isFallFlying() && !p.isAutoSpinAttack()) suddenAt = now;
+        v.suddenAt = suddenAt;
         v.lastMove = selfAt == now - 1 && mx * mx + mz * mz <= 1 ? new Vec3(mx, 0, mz) : Vec3.ZERO;
         selfAt = now;
         selfX = v.pos.x();
@@ -430,6 +459,7 @@ public final class SnapshotBuilder {
         v.climbing = facts.climbing;
         v.vehicle = p.isPassenger();
         v.wallAhead = facts.wall;
+        v.rain = facts.rain;
         v.fallDistance = p.fallDistance;
         v.slowFalling = p.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING);
         v.hp = p.getHealth();
@@ -460,7 +490,8 @@ public final class SnapshotBuilder {
         v.blind = p.hasEffect(MobEffects.BLINDNESS);
         v.canSprint = p.getFoodData().hasEnoughFood() && !v.blind;
         v.chestSlot = facts.chestId;
-        v.ownPearls = p.getEnderPearls().size();
+        v.ownPearls = facts.ownPearls;
+        v.seenOwnPearl = facts.seenOwnPearl;
         v.pearlTeleports = PearlTeleports.count(p.getUUID());
         v.fireworkBoostLeft = facts.fireworkBoost;
         v.glideStalled = facts.glideStalled;
@@ -649,6 +680,9 @@ public final class SnapshotBuilder {
         }
         if (inv.bowSlot >= 0) inv.bowInv = -1;
         inv.bowUses = facts.bowUses;
+        int crossbow = inv.slotOf(ItemIds.CART_CROSSBOW);
+        if (crossbow < 0) crossbow = inv.packSlots.getOrDefault(ItemIds.CART_CROSSBOW, -1);
+        inv.canLoadCartArrow = crossbow >= 0 && p.getProjectile(p.getInventory().getItem(crossbow)).is(net.minecraft.tags.ItemTags.ARROWS);
         ItemStack off = p.getOffhandItem();
         SlotMemo om = slotMemo(staged, OFFHAND_MEMO, off);
         if (arrow(om.id)) inv.arrows += off.getCount();
@@ -664,6 +698,7 @@ public final class SnapshotBuilder {
         }
         inv.idleShieldSafe = facts.idleShield;
         inv.selected = p.getInventory().getSelectedSlot();
+        inv.shieldHand = shieldHand(p.getInventory());
         if (inv.offhand != null) counts.merge(inv.offhand, off.getCount(), Integer::sum);
         if (hash != invHash) {
             invHash = hash;
@@ -773,7 +808,7 @@ public final class SnapshotBuilder {
         e.dy = dy;
     }
 
-    private EnemyFacts enemyFacts(ServerPlayer p, LivingEntity target, long tick, LosCache.Observations sight) {
+    private EnemyFacts enemyFacts(ServerPlayer p, LivingEntity target, long tick, LosCache.Observations sight, boolean bodyKnown) {
         long fi = delay == null ? tick : delay.frame(tick, delayRng);
         WorldTape.Track frames = WorldTape.touch(target, tick);
         WorldTape.Frame f = frames.frame(fi);
@@ -787,7 +822,8 @@ public final class SnapshotBuilder {
         var w = p.level();
         boolean feet = visible && w.getBlockState(net.minecraft.core.BlockPos.containing(f.x, f.y, f.z)).is(net.minecraft.world.level.block.Blocks.COBWEB);
         boolean head = visible && w.getBlockState(net.minecraft.core.BlockPos.containing(f.x, f.y + f.eyeHeight, f.z)).is(net.minecraft.world.level.block.Blocks.COBWEB);
-        return new EnemyFacts(frames, observer, f, edge, feet, head, shieldDebug == null ? null : p.getName().getString(), sight);
+        return new EnemyFacts(frames, observer, f, edge, feet, head, bodyKnown && visible && target.isInWaterOrRain(),
+                shieldDebug == null ? null : p.getName().getString(), sight);
     }
 
     private void enemy(Snapshot.EnemyView e, ServerPlayer p, LivingEntity t, long tick, EnemyFacts facts,
@@ -854,6 +890,7 @@ public final class SnapshotBuilder {
         e.hurtTime = f.hurtTime;
         shieldFeedback(e, t.getId(), tick, seenF, advanced, f.hurtTime, jump, facts.name, facts.name == null ? null : debug);
         e.visible = visible;
+        e.wet = visible && facts.wet;
         if (facts.edge != null) {
             e.pushEdge = facts.edge.distance();
             e.pushDrop = facts.edge.drop();
@@ -1052,6 +1089,10 @@ public final class SnapshotBuilder {
         return high ? 1 : 2;
     }
 
+    private static boolean samePosition(WorldTape.Frame a, WorldTape.Frame b) {
+        return a.x == b.x && a.y == b.y && a.z == b.z;
+    }
+
     private void captureThreat(Threats threats, ServerPlayer p, LivingEntity target, long tick, int d, LosCache.Observations sight) {
         WorldTape.Track track = WorldTape.touch(target, tick);
         WorldTape.Frame f = track.frame(tick - d);
@@ -1062,7 +1103,7 @@ public final class SnapshotBuilder {
         if (!sight.body(id) && !fromBehind.test(id)) return;
         TargetMemory m = memoryParams == null ? null : watch(id);
         if (m != null) {
-            if ("mace".equals(f.mainClass)) m.sawMace(tick);
+            if ("mace".equals(f.mainClass)) m.sawMace(tick, f.mainGlint);
             if (k == 0 && m.remembersMace(tick) && !f.onGround && f.y - p.getY() >= 2 && threats.high.size() < THREAT_MAX) k = 1;
             if (k == 0) {
                 // Seen putting the weapon away or landing. Cancel the old location.
@@ -1078,6 +1119,9 @@ public final class SnapshotBuilder {
         v.pos = new Vec3(f.x, f.y, f.z);
         v.vel = f1.tick == f.tick - 1 ? new Vec3(f.x - f1.x, f.y - f1.y, f.z - f1.z) : Vec3.ZERO;
         v.vel3 = f2.tick == f.tick - 2 ? new Vec3((f.x - f2.x) / 2, (f.y - f2.y) / 2, (f.z - f2.z) / 2) : v.vel;
+        // STEP1223
+        if (!f.onGround && !f1.onGround && !f2.onGround && f1.tick == f.tick - 1 && f2.tick == f.tick - 2
+                && (samePosition(f, f1) || samePosition(f1, f2)) && v.vel3.length() * 2 <= MaceWatch.TELEPORT) v.vel = v.vel3;
         v.eyeHeight = f.eyeHeight;
         v.yaw = f.headYaw;
         v.pitch = f.pitch;
@@ -1085,15 +1129,20 @@ public final class SnapshotBuilder {
         v.gliding = f.gliding;
         // 往下掉，或刚被风弹 / 风爆送上去（WIND1218：等他开始掉再算，剩下的 tick 走不出触及）；悬停不算（AC-MDEF-5）
         if (m != null && v.vel.y() > POP_VY && v.vel.y() < POP_MAX) m.popped(tick);
-        v.maceRecent = m != null && m.remembersMace(tick) && !f.onGround && (v.vel.y() < -0.1 || m.rising(tick));
+        v.maceRecent = m != null && m.remembersMace(tick) && !f.onGround && (v.gliding || v.vel.y() < 0 || m.rising(tick));
         v.visible = true;
         v.mainHandClass = f.mainClass;
-        v.glint = f.mainGlint;
+        v.glint = v.maceRecent ? m.remembersGlint(tick) : f.mainGlint;
         if (m != null) m.saw(tick, v.pos, v.vel, f.onGround ? f.y : p.onGround() ? p.getY() : Double.NEGATIVE_INFINITY);
         (k == 1 ? threats.high : threats.ground).add(v);
     }
 
     private void fillThreats(Snapshot s, Threats threats) {
+        Snapshot.EnemyView target = s.target();
+        if (target != null) {
+            TargetMemory memory = watched.get(target.id);
+            target.knownMace = memory != null && memory.remembersMace(s.tick);
+        }
         s.threats.clear();
         s.groundThreats.clear();
         s.threats.addAll(threats.high);

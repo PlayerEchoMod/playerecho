@@ -159,8 +159,8 @@ class StanceV3Test {
     void standOrder() {
         LeaderOrderSpec.Option st = LeaderOrderSpec.get().order("stand");
         assertNotNull(st);
-        assertEquals("坚守原地", st.label());
-        assertEquals("驻扎", LeaderOrderSpec.get().label("hold"));
+        assertEquals("区域", st.label());
+        assertEquals("区域", LeaderOrderSpec.get().label("hold"));
         assertEquals(OrderView.Station.STAND, LeaderOrderSpec.station(st));
         assertTrue(LeaderOrderSpec.slots(st));
         assertFalse(LeaderArmy.fallback(new UnitOrders.Order("stand", null, null, 0)));
@@ -171,7 +171,7 @@ class StanceV3Test {
         LeaderArmy b = LeaderArmy.of("copy");
         b.file.read(a.file.json());
         assertEquals("stand", b.squads[4].state.order().type());
-        assertEquals("坚守原地", SquadOps.orderLabel(b.squads[4].state.order()));
+        assertEquals("区域，半径 0 格", SquadOps.orderLabel(b.squads[4].state.order()));
     }
 
     /** 停火不躲不撤（致死 / 被困照躲）；坚守原地不逃不补给（致死照躲），被推开时不打只走回去；吃喝（回血）都照常 */

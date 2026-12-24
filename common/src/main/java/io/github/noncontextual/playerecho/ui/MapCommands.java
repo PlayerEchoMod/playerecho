@@ -57,7 +57,7 @@ public final class MapCommands {
         if (built.problem() != null) return fail(src, built.problem());
         var receipt = SummonRequests.join(target, built.template(), at, m -> {});
         if (receipt.problem() != null) return fail(src, receipt.problem());
-        src.sendSuccess(() -> Component.literal("[PlayerEcho] " + target.getScoreboardName() + " 并入 " + kind + " " + w[0] + "：" + receipt.members() + " 名进入队列"), true);
+        src.sendSuccess(() -> Component.literal("[PlayerEcho] " + target.getScoreboardName() + " 获得友军 " + kind + " " + w[0] + "：" + receipt.members() + " 名 Bot 排队生成"), true);
         return Math.max(1, receipt.members());
     }
 
@@ -80,18 +80,18 @@ public final class MapCommands {
                 }
                 case "generation" -> {
                     JsonObject g = PackDefs.generation(ref);
-                    if (g == null) return new Built(null, "没有这个生成：" + ref);
+                    if (g == null) return new Built(null, "没有这个生成方案：" + ref);
                     if (g.get("positions") instanceof JsonArray own && !own.isEmpty()) squads.add(Position.read(own, true));
                     for (var s : g.getAsJsonArray("squads")) {
                         JsonObject squad = FactionDefs.squadFile(s.getAsString());
-                        if (squad == null) return new Built(null, "生成 " + ref + " 引用的编制不在了：" + s.getAsString());
+                        if (squad == null) return new Built(null, "生成方案 " + ref + " 用到的编制不存在：" + s.getAsString());
                         squads.add(Position.read(squad.getAsJsonArray("positions"), true));
                     }
                 }
                 default -> { return new Built(null, "类型只有 " + String.join(" / ", KINDS) + "：" + kind); }
             }
         } catch (IllegalArgumentException bad) {
-            return new Built(null, ref + " 读不出位置行：" + bad.getMessage());
+            return new Built(null, ref + " 的编制行有错：" + bad.getMessage());
         }
         if (squads.isEmpty()) return new Built(null, ref + " 没有可生成的行");
         var empty = FactionTemplateLoader.emptySquad();

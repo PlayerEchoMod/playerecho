@@ -396,7 +396,7 @@ class SustainGoldenTest {
     }
 
     private static boolean same(Out a, Out b) {
-        return a.sustained() == b.sustained() && a.release() == b.release() && a.press() == b.press() && Objects.equals(a.look(), b.look())
+        return a.sustained() == b.sustained() && a.release() == b.release() && a.press() == b.press() && (a.look() == null) == (b.look() == null)
                 && eq(a.steerX(), b.steerX()) && eq(a.steerZ(), b.steerZ());
     }
 

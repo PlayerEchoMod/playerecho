@@ -4,7 +4,6 @@ import io.github.noncontextual.playerecho.brain.mech.DescendProbe;
 import io.github.noncontextual.playerecho.world.TargetMode;
 import io.github.noncontextual.playerecho.brain.data.JsonReq;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
-import io.github.noncontextual.playerecho.brain.skill.style.CrossbowStyle;
 import io.github.noncontextual.playerecho.move.LeaderBeds;
 import io.github.noncontextual.playerecho.move.LeaderFooting;
 import io.github.noncontextual.playerecho.move.LeaderStands;
@@ -242,13 +241,14 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
     /** 看不见攻击目标后还按追猎打它的 tick 数（之后去最后看见的位置找） */
     static final int ATTACK_LOSE_GRACE = 10;
     /** 弩打法的贴身滞回（≤ closeEnter 进入，> closeExit 退出；作者 Q5：贴身时换近战打法） */
-    private final CrossbowStyle.CloseLatch closeLatch =
-            new CrossbowStyle.CloseLatch(NullTuning.get().closeEnter, NullTuning.get().closeExit);
+    private final Range.CloseLatch closeLatch =
+            new Range.CloseLatch(NullTuning.get().closeEnter, NullTuning.get().closeExit);
     public final Survival.State st = new Survival.State();
     final Navigator nav;
     public final SoldierEquipment equipment;
     /** begin() 本 tick 找到的目标与派生量，供后面三段使用 */
     public LivingEntity target;
+    public boolean mountedFire;
     double dist;
     Player master;
     private final FollowRadius followRadius = new FollowRadius();
@@ -752,6 +752,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
 
     /** 本兵编队的按键与朝向（stance_v3 §4、§5；begin 每 tick 写，独立兵为默认）：设了一直生效 */
     private io.github.noncontextual.playerecho.brain.core.Ceremony posture = io.github.noncontextual.playerecho.brain.core.Ceremony.DEFAULT;
+    public UnitOrders.March summonMarch;
     /** 仪式阵型里的编号与同组人数（NullArmy.assignSlots 每 tick 给；不在阵型里为 −1 / 0） */
     public int ceremonySlot = -1, ceremonyCount;
     /** 仪式阵型的到站半径（格，AI 助手代定 11-07：同驻扎站格 HOLD_FOLLOW_RADIUS 的 1 格） */
@@ -992,8 +993,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         CommandLayer.Leader cmdAt = followRadius.anchor(huntTrail.cmdAnchor(p, master), orderHeard, huntTrail.huntUnknown != null);
         CommandLayer.Params cmdParams = commandParams();
         // 仪式阵型（ceremony_v2 11-07 第 6 条）：跟随首领（没有固定锚点、不在追猎）时锚点 = 首领 + 阵型偏移，按精确站格走；不改寻路
-        var station = cmdAt == null || anchor != null || huntTrail.huntUnknown != null || ceremonySlot < 0 ? null
-                : io.github.noncontextual.playerecho.brain.core.CeremonyFormation.offset(posture.formation(), ceremonySlot, ceremonyCount, posture.spacing(), cmdAt.yaw());
+        var station = holdSpot.station(cmdAt);
         if (station != null) {
             cmdAt = new CommandLayer.Leader(cmdAt.id(), cmdAt.world(), cmdAt.pos().add(station), cmdAt.yaw());
             cmdParams = new CommandLayer.Params(Math.min(cmdParams.followRadius(), FORMATION_RADIUS), cmdParams.regroupDelay(), cmdParams.homeArrive(), true);
@@ -1322,7 +1322,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
     // ---- 打法的宿主零件（s2_design S2b：共用接近原子经 NavService 的 FightPort 调，按键交成打法的意图；次序由接近原子按改前 act() 定）----
 
     boolean crossbowSelected() {
-        return shadow != null && shadow.snap != null && CrossbowStyle.ID.equals(shadow.snap.primary);
+        return shadow != null && shadow.snap != null && shadow.snap.usesRocketCrossbow;
     }
 
     /** W4-B */

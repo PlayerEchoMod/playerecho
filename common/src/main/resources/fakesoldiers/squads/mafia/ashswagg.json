@@ -1,32 +1,33 @@
 {
   "format": 1,
-  "name": "Ashswagg",
+  "name": "ashswagg",
   "positions": [
     {
       "id": "m1",
       "bot": "preset:troop:mafia_untrimmed.ashswagg",
-      "count": 4
+      "count": 14
     },
     {
       "id": "m2",
       "bot": "preset:troop:mafia_copper.ashswagg",
-      "count": 4
+      "count": 12
     },
     {
       "id": "m3",
       "bot": "preset:troop:mafia_iron.ashswagg",
-      "count": 3
+      "count": 10
     },
     {
       "id": "m4",
       "bot": "preset:troop:mafia_gold.ashswagg",
-      "count": 2
+      "count": 6
     },
     {
       "id": "m5",
       "bot": "preset:troop:mafia_diamond.ashswagg",
-      "count": 1
+      "count": 2
     }
   ],
+  "waves": [{"m1": "all"}, {"m2": "all", "m3": 4}],
   "after": "attack"
 }

@@ -3158,16 +3158,11 @@ public class SoldierGameTests {
         expectNamed(ctx, "Wemmbu default mace", KitFind.first(we, item -> item.is(Items.MACE)), Items.MACE, "Gambit");
         var weEnder = Kits.builtinEnder(server, "person:Wemmbu.kingdoms");
         ctx.assertTrue(weEnder != null && KitFind.slot(weEnder, item -> item.is(Items.SUNFLOWER)) >= 0, "Wemmbu default ender chest has a sunflower");
-        var prison = Kits.builtinDefault(server, "person:Wemmbu.prison");
-        expectNamed(ctx, "Wemmbu prison mace", KitFind.first(prison, item -> item.is(Items.MACE)), Items.MACE, "Crucible");
         var flame = Kits.builtinDefault(server, "person:FlameFrags.law_war");
         expectNamed(ctx, "FlameFrags default sword", KitFind.first(flame, item -> item.is(Items.NETHERITE_SWORD)), Items.NETHERITE_SWORD, "The Flame");
-        var importedFlame = Kits.builtinDefault(server, "person:FlameFrags.base_2");
-        expectNamed(ctx, "FlameFrags imported sword", KitFind.first(importedFlame, item -> item.is(Items.NETHERITE_SWORD)), Items.NETHERITE_SWORD, "Fragger");
+        ctx.assertTrue(ItemStack.listMatches(flame, Kits.builtinDefault(server, "person:FlameFrags.base_2")), "a removed kit id gives the person's default kit");
         var mane = Kits.builtinDefault(server, "person:ManePear.spear_master");
         expectNamed(ctx, "ManePear default spear", KitFind.first(mane, item -> item.is(Items.NETHERITE_SPEAR)), Items.NETHERITE_SPEAR, "Manespear");
-        var importedMane = Kits.builtinDefault(server, "person:ManePear.base");
-        expectNamed(ctx, "ManePear imported spear", KitFind.first(importedMane, item -> item.is(Items.NETHERITE_SPEAR)), Items.NETHERITE_SPEAR, "The spearess");
         var spoke = Kits.builtinDefault(server, "person:SpokeIsHere.null_leader");
         expectNamed(ctx, "SpokeIsHere leader sword", KitFind.first(spoke, item -> item.is(Items.NETHERITE_SWORD)), Items.NETHERITE_SWORD, "Sword of Spoke");
         var lettuce = Kits.builtinDefault(server, "person:LettuceK.law_leader");
@@ -3418,25 +3413,19 @@ public class SoldierGameTests {
                 Map<String, Kits.Kit> byId = new java.util.HashMap<>();
                 for (Kits.Kit k : kits) if (k.isBuiltin()) byId.put(k.builtin(), k);
                 Kits.Kit spoke = byId.get("person:SpokeIsHere.null_leader"), jamato = byId.get("person:JamatoP.null_leader");
-                Kits.Kit jamatoP = byId.get("person:JamatoP.defeated"), spokeP = byId.get("person:SpokeIsHere.law_war");
-                ctx.assertTrue(spoke != null && jamato != null && jamatoP != null && spokeP != null, "AC-KIT-5: a kit is missing from the list");
+                Kits.Kit lettuce = byId.get("person:LettuceK.cinder_captain");
+                ctx.assertTrue(spoke != null && jamato != null && lettuce != null, "AC-KIT-5: a kit is missing from the list");
                 ctx.assertTrue(kits.get(0) == spoke, "AC-KIT-5: kit #1 should stay null:leader, got " + kits.get(0).builtin());
                 // 10-31 起显示名只写昵称，「NULL 首领时期」在注（AC-KIT-13）
-                ctx.assertTrue(spoke.name().equals("SpokeIsHere") && jamato.name().equals("JamatoP")
-                        && jamatoP.name().equals("JamatoP") && spokeP.name().equals("SpokeIsHere"),
-                        "AC-KIT-5: names " + spoke.name() + " / " + jamato.name() + " / " + jamatoP.name() + " / " + spokeP.name());
-                ctx.assertTrue(EquipmentFixtures.isLeader(spoke) && EquipmentFixtures.isLeader(jamato) && !EquipmentFixtures.isLeader(jamatoP) && !EquipmentFixtures.isLeader(spokeP), "AC-KIT-5: kit catalog labels");
+                ctx.assertTrue(spoke.name().equals("SpokeIsHere") && jamato.name().equals("JamatoP"), "AC-KIT-5: names " + spoke.name() + " / " + jamato.name());
+                ctx.assertTrue(EquipmentFixtures.isLeader(spoke) && EquipmentFixtures.isLeader(jamato) && !EquipmentFixtures.isLeader(lettuce), "AC-KIT-5: kit catalog labels");
                 // 作者 11-20：note 只留职务、时期在 period；标签只给人看
                 for (Kits.Kit k : List.of(spoke, jamato)) {
                     ctx.assertTrue(Kits.label(k).equals(new Kits.Label(Kits.Category.LEADER, "NULL", "NULL 首领")), "AC-KIT-5: " + k.name() + " label " + Kits.label(k));
                 }
-                ctx.assertTrue("NULL 首领时期".equals(Kits.period(spoke)) && "Null 首领时期".equals(Kits.period(jamato)), "AC-KIT-5: leader periods " + Kits.period(spoke) + " / " + Kits.period(jamato));
-                ctx.assertTrue(Kits.label(jamatoP).category() == Kits.Category.FREAK && "无".equals(Kits.label(jamatoP).faction()) && "被 Spoke 击败时期".equals(Kits.period(jamatoP)),
-                        "AC-KIT-5: JamatoP label " + Kits.label(jamatoP) + " " + Kits.period(jamatoP));
-                ctx.assertTrue(Kits.label(spokeP).category() == Kits.Category.FREAK && "无".equals(Kits.label(spokeP).faction()) && "Law 决战时期".equals(Kits.period(spokeP)),
-                        "AC-KIT-5: SpokeIsHere label " + Kits.label(spokeP) + " " + Kits.period(spokeP));
+                ctx.assertTrue("NULL 首领时期".equals(Kits.period(spoke)) && "NULL 首领时期".equals(Kits.period(jamato)), "AC-KIT-5: leader periods " + Kits.period(spoke) + " / " + Kits.period(jamato));
                 List<Integer> choices = DevFixtures.kitChoices(server, p.getUUID());
-                ctx.assertTrue(choices.contains(kits.indexOf(spoke)) && choices.contains(kits.indexOf(jamato)) && choices.contains(kits.indexOf(jamatoP)),
+                ctx.assertTrue(choices.contains(kits.indexOf(spoke)) && choices.contains(kits.indexOf(jamato)) && choices.contains(kits.indexOf(lettuce)),
                         "AC-KIT-5: dev kit choices " + choices);
                 // ① JamatoP（NULL 首领）
                 inv.clearContent();
@@ -3468,13 +3457,13 @@ public class SoldierGameTests {
                 ctx.assertTrue(count(p, Tokens::isToken) == 1, "AC-KIT-5: second claim: " + count(p, Tokens::isToken) + " Totems of NULL");
                 expectNamed(ctx, "AC-KIT-5 Spoke leader sword", inv.getItem(Math.max(0, KitFind.slot(inv, x -> x.is(Items.NETHERITE_SWORD)))), Items.NETHERITE_SWORD, "Sword of Spoke");
                 // ③ 个人版不发图腾：首领身上的那枚保留、仍有效
-                for (Kits.Kit k : List.of(jamatoP, spokeP)) {
+                for (Kits.Kit k : List.of(lettuce)) {
                     ctx.assertTrue(ArmyKits.claim(p, k) == null, "equip " + k.name());
                     ctx.assertTrue(ArmyFixtures.isValid(second) && ArmyFixtures.isValid(p.getOffhandItem()) && count(p, Tokens::isToken) == 1,
                             "AC-KIT-5: " + k.name() + " changed the leader's totem: offhand " + p.getOffhandItem() + ", count " + count(p, Tokens::isToken));
                 }
                 inv.clearContent();
-                for (Kits.Kit k : List.of(jamatoP, spokeP)) {
+                for (Kits.Kit k : List.of(lettuce)) {
                     ctx.assertTrue(ArmyKits.claim(p, k) == null, "equip " + k.name());
                     ctx.assertTrue(count(p, Tokens::isToken) == 0 && ArmyFixtures.isValid(second), "AC-KIT-5: " + k.name() + " issued a totem");
                 }
@@ -3838,7 +3827,7 @@ public class SoldierGameTests {
                 ctx.assertTrue(!k.name().contains("（") && !k.name().contains(" · "), "AC-KIT-13 ②: " + k.builtin() + " display name " + k.name());
         }
         for (String[] w : new String[][]{{"person:LettuceK.law_leader", "LettuceK"}, {"person:LettuceK.cinder_captain", "LettuceK"}, {"person:SpokeIsHere.null_leader", "SpokeIsHere"},
-                {"person:JamatoP.null_leader", "JamatoP"}, {"person:JamatoP.defeated", "JamatoP"}, {"troop:law_lawman.lettuce", "LAW 士兵"}})
+                {"person:JamatoP.null_leader", "JamatoP"}, {"troop:law_lawman.lettuce", "LAW 士兵"}})
             ctx.assertTrue(byId.get(w[0]).name().equals(w[1]), "AC-KIT-13 ②: " + w[0] + " named " + byId.get(w[0]).name() + ", expected " + w[1]);
         for (String[] w : new String[][]{{"person:LettuceK.law_leader", "LAW 首领（King of LAW）"}, {"person:LettuceK.cinder_captain", "Cindercrest 小队长（被迫加入，原 LAW）"},
                 {"person:JamatoP.null_leader", "NULL 首领"}})
@@ -3928,13 +3917,6 @@ public class SoldierGameTests {
             kits++;
             List<ItemStack> items = Kits.builtinDefault(server, k.builtin());
             List<ItemStack> ender = Kits.builtinEnder(server, k.builtin());
-            // AC-KIT-10：背包至少塞满四分之三（作者 10-31），主区 36 格占用 >= 27（含发放时加的镐与末影箱）；
-            // MCTiers 标准 kit（tier:*）豁免：标准 kit 就是这么空，照原样（作者 11-05，docs/design/pvp_skills_0806.md §2）
-            long used = items.subList(0, 36).stream().filter(x -> !x.isEmpty()).count();
-            if (!Kits.imported(k.builtin()) && used < 27 && !Kits.isTier(k.builtin()) && !KitIssue.isTokenOnlyKit(k.builtin())
-                    && !k.isPack()) {
-                bad.add(k.builtin() + ": only " + used + " of 36 main slots used (AC-KIT-10)");
-            }
             for (List<ItemStack> l : java.util.Arrays.asList(items, ender)) {
                 if (l == null) continue;
                 for (int i = 0; i < l.size(); i++) {
@@ -3946,9 +3928,6 @@ public class SoldierGameTests {
         ctx.assertTrue(kits > 40, "AC-KIT-9: only " + kits + " built-in kits listed");
         ctx.assertTrue(bad.isEmpty(), "AC-KIT-9: over-stacked built-in items: " + bad);
         ctx.assertTrue(Kits.builtinErrors(server).isEmpty(), "AC-KIT-9: parse errors " + Kits.builtinErrors(server));
-        ItemStack jadenOffhand = Kits.builtinDefault(server, "person:Jaden_MAN.base").getLast();
-        ctx.assertTrue(jadenOffhand.is(Items.TRIDENT) && jadenOffhand.getCount() == 1,
-                "AC-KIT-9: imported Jaden_MAN retains the source offhand trident");
         log("AC-KIT-9: %d built-in kits within vanilla stack limits", kits);
         ctx.succeed();
     }

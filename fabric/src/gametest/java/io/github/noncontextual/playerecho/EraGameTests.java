@@ -257,7 +257,7 @@ public class EraGameTests {
                     for (var item : gear) ctx.assertTrue(ItemStack.matches(EquipmentEscrow.get(body, item.slot()), item.stack()), "warmup cancellation restores actual gear");
                     era("spoke");
                     ctx.assertTrue(StealthDeployment.prepareBatch(leader, ContentRegistry.NULL, Set.of(4)).startsWith("已分配")
-                            && StealthDeployment.start(leader, ContentRegistry.NULL).startsWith("已提交"), "switch back permits a fresh horn batch");
+                            && StealthDeployment.start(leader, ContentRegistry.NULL).startsWith("已开始"), "switch back permits a fresh horn batch");
                     phase[0] = 2; return false;
                 }
                 if (phase[0] == 2) {

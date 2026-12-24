@@ -67,6 +67,8 @@ public final class Hooks {
     }
 
     public static Observation observation = new Observation() {};
+    /** 发给玩家的每个包出去之前过一遍（mixin/EnglishTextMixin），启动时装一次 */
+    public static volatile java.util.function.BiFunction<ServerPlayer, net.minecraft.network.protocol.Packet<?>, net.minecraft.network.protocol.Packet<?>> outgoing = (p, packet) -> packet;
 
     public static final class Hook<T> {
         /** 画像标签前缀；null = 不计时 */

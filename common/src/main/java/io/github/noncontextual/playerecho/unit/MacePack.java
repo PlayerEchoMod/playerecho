@@ -58,6 +58,17 @@ public final class MacePack {
     public Snapshot snap;
     public EngageSlot slot;
     public MaceAir air;
+    private final FlightPlanAdmission riptideAdmission = new FlightPlanAdmission();
+    private RiptideLift entryLift;
+
+    RiptideLift entryLift() {
+        if (entryLift == null) entryLift = new RiptideLift(this::admitRiptide, this::flightClear);
+        return entryLift;
+    }
+
+    private boolean admitRiptide() {
+        return p != null && riptideAdmission.grant(p.level(), p.level().getServer().getTickCount());
+    }
     private boolean physicalCarries;
     public AirRecovery recovery;
     public MaceDive hook;
@@ -69,8 +80,6 @@ public final class MacePack {
     private io.github.noncontextual.playerecho.brain.skill.escape.DirectFlightEscape directFlight;
     private FlightContinuation continuation;
     private net.minecraft.server.level.ServerLevel orbitProofWorld;
-    /** GameTest 可替换：每次飞行结束 */
-    static FollowLift.Listener liftLog;
     /** 飞上高处的逐步事件写日志（GameTest / 调试；debug 类别 lift） */
     public static final boolean LIFT_LOG = io.github.noncontextual.playerecho.brain.core.DebugCat.LIFT.on;
     /** 宿主的实例 */
@@ -139,7 +148,7 @@ public final class MacePack {
      * 建锤战独有的技能（宿主在 skills() 开头调：Descend 的俯冲钩子、Engage 决策点要在宿主的门里读）。judge = 本兵的判断性反应（破盾），
      * rng = 宿主的战斗流（S5：随机流只有宿主那一份）
      */
-    void create(io.github.noncontextual.playerecho.brain.core.Dist judge, Rng diveRng) {
+    void create(io.github.noncontextual.playerecho.brain.core.Dist judge, Rng airRng) {
         var reg = ContentRegistry.get();
         var h = habits.profile();
         TierTable table = table(judge);
@@ -149,9 +158,8 @@ public final class MacePack {
                 at -> p != null && p.level().hasChunkAt(net.minecraft.core.BlockPos.containing(at.x(),at.y(),at.z()))
                         && Double.isFinite(io.github.noncontextual.playerecho.brain.mech.MaceProbe.groundBelow(p.level(),p,new net.minecraft.world.phys.Vec3(at.x(),at.y()+2,at.z()))),
                 () -> p != null && escapeAdmission.grant(p.level(),p.level().getServer().getTickCount()));
-        var riptideAdmission = new FlightPlanAdmission();
-        air = new MaceAir(table).escapePlanning(escapePlanning).clear(new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> p)).flightClear(this::flightClear)
-                .riptideClear((from, to) -> p != null && riptideAdmission.grant(p.level(), p.level().getServer().getTickCount()) && flightClear(from, to))
+        air = new MaceAir(table, (int) Math.round(judge.sample(airRng))).escapePlanning(escapePlanning).clear(new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> p)).flightClear(this::flightClear)
+                .riptideClear((from, to) -> admitRiptide() && flightClear(from, to))
                 .listener((event, s) -> {
             if ((InputSession.debug || LIFT_LOG) && p != null) {
                 var t = s.target();
@@ -160,7 +168,7 @@ public final class MacePack {
                 ModLog.LOG.info("[mace] {} tick={} event={} y={} pitch={}{}", name(), s.tick, event, s.self.pos.y(), s.self.pitch, geo);
             }
         });
-        hook = new MaceDive(h, diveRng).routeKeys(this::routeKey).routeFallback((source,s,out)->{
+        hook = new MaceDive(h).routeKeys(this::routeKey).routeFallback((source,s,out)->{
             if(source==MaceDive.Source.FOLLOW)lift.yieldFallback(s,out);else descend.yieldFallback(s,out);
         });
         var lunge = new LungeChase(table);
@@ -200,7 +208,6 @@ public final class MacePack {
                 }
                 if (ok) shell.command.travelArrived();
                 else shell.command.travelFailed(s.tick);
-                if (liftLog != null) liftLog.finished(m, ok, ticks, s);
             }
         }).crossing(new io.github.noncontextual.playerecho.brain.skill.mace.TravelPearl(table, new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> p), (at,margin) -> PearlCrossing.safeFootprint(p, at, margin)).tracing(InputSession.debug || LIFT_LOG)).handoff(hook::follow).glideClear((a, b, m) -> p != null && hopClear(a, b, m)).knownSupport(this::knownLandingSupport).footing(at -> p == null ? DiveCut.Footing.UNKNOWN : FlightRoutes.footing(p, at)).escape(io.github.noncontextual.playerecho.brain.skill.escape.AirEscape.flight(new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> p)).planning(escapePlanning).flightClear(this::flightClear));
         directFlight = new io.github.noncontextual.playerecho.brain.skill.escape.DirectFlightEscape(table, new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> p)).planning(escapePlanning).flightClear(this::flightClear);
@@ -367,15 +374,16 @@ public final class MacePack {
                 return skill.interruptibility(r);
             }
 
+            @Override public boolean executionOpen() { return gate.getAsBoolean(); }
+
             public Status tick(SkillRun r, SkillContext c, IntentSink out) {
-                return gate.getAsBoolean() ? skill.tick(r, c, out) : Status.RUNNING;
+                return skill.tick(r, c, out);
             }
 
             @Override public boolean drafts() { return skill.drafts(); }
 
             @Override public Draft draft(SkillRun r, SkillContext c) {
-                Draft work = skill.draft(r, c);
-                return work == null ? null : out -> !gate.getAsBoolean() || work.commit(out);
+                return skill.draft(r, c);
             }
 
             public void denied(SkillRun r, Intent i) {
@@ -437,7 +445,6 @@ public final class MacePack {
         if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("b2:maceFill", 1);
         s.escapeReach = s.mace.wind >= 0 && s.mace.headroom >= 4 && RouteInputs.windThrowTier(h) >= 1 ? 6 : Double.NaN;
         s.mace.airSkillActive = busy() || descend.active() || recovery.active() || lift.active();
-        if (!s.self.gliding) hook.reset();
         if (s.mace.mace >= 0) s.inv.slots.put(ItemIds.MACE, s.mace.mace);
         var t = s.target();
         // 鞘翅俯冲的终点（看到的目标位置）脚下有没有可站地面（end_campaign §2.0）
@@ -594,11 +601,11 @@ public final class MacePack {
         SkillRun body=null;boolean rocket=false,foreignUse=false;
         for(var intent:granted){
             boolean ownedRocket=intent.owner() instanceof SkillRun run&&pack.continuation.owns(run)&&intent.plan()!=null
-                    &&FlightContinuation.LOITER_ROCKET.equals(intent.plan().why())&&intent.get(Channel.MOUSE_R)==Button.CLICK;
+                    &&intent.motor()==Intent.Motor.ORBIT_BOOST&&intent.get(Channel.MOUSE_R)==Button.CLICK;
             if(ownedRocket)rocket=true;
             else if(intent.get(Channel.MOUSE_R)==Button.CLICK||intent.get(Channel.MOUSE_R)==Button.HOLD)foreignUse=true;
             if(intent.owner() instanceof SkillRun run&&pack.continuation.owns(run)&&intent.plan()!=null
-                    &&FlightContinuation.LOITER_BODY.equals(intent.plan().why())&&intent.has(Channel.LOOK)&&intent.has(Channel.MOVE_PLANAR))body=run;
+                    &&intent.motor()==Intent.Motor.ORBIT_COURSE&&intent.has(Channel.LOOK)&&intent.has(Channel.MOVE_PLANAR))body=run;
         }
         var projected=in.select>=0&&in.select<9?player.getInventory().getItem(in.select):player.getMainHandItem();
         boolean foreignRocket=foreignUse&&(ItemCaps.flightFirework(projected)||ItemCaps.flightFirework(player.getOffhandItem()));

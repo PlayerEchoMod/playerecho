@@ -70,8 +70,12 @@ public final class AimTrack extends ControlSkill {
      * 视觉修正的"准星在目标外"按外推后的碰撞箱（predictedFeet，含 F6b 的自身前置平移）在屏幕上的范围判
      */
     public static Aim track(SkillContext c, Vec3 at, double lead) {
+        return track(c, c.snap.target(), at, lead);
+    }
+
+    /** 同上，瞄指定的敌人 */
+    public static Aim track(SkillContext c, Snapshot.EnemyView t, Vec3 at, double lead) {
         Snapshot s = c.snap;
-        Snapshot.EnemyView t = s.target();
         Vec3 feet = predictedFeet(c, t, lead).sub(selfShift(c));
         return tracking(s.self.eye, t.pos, at, feet, t.height());
     }
@@ -83,15 +87,22 @@ public final class AimTrack extends ControlSkill {
 
     /** 外推后的碰撞箱在屏幕上相对"看向 at"的范围（F6c）；眼睛在箱子水平投影内时为 null */
     public static Aim.Box box(SkillContext c, Vec3 at, double lead) {
+        return box(c, c.snap.target(), at, lead);
+    }
+
+    private static Aim.Box box(SkillContext c, Snapshot.EnemyView t, Vec3 at, double lead) {
         Snapshot s = c.snap;
-        Snapshot.EnemyView t = s.target();
         Vec3 feet = predictedFeet(c, t, lead).sub(selfShift(c));
         return Aim.boxAround(s.self.eye, at, feet, 0.3, t.height());
     }
 
     /** 当前朝向的准星落在外推后的碰撞箱上（兵自己看到的；F6c 出手门的容差路）；眼睛在箱子水平投影内时为 true */
     public static boolean onBox(SkillContext c, Vec3 at, double lead) {
-        Aim.Box b = box(c, at, lead);
+        return onBox(c, c.snap.target(), at, lead);
+    }
+
+    public static boolean onBox(SkillContext c, Snapshot.EnemyView t, Vec3 at, double lead) {
+        Aim.Box b = box(c, t, at, lead);
         if (b == null) return true;
         Snapshot.SelfView me = c.snap.self;
         Vec3 d = at.sub(me.eye);

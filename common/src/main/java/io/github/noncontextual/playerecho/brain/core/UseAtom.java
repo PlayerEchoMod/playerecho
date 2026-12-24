@@ -134,7 +134,7 @@ public final class UseAtom {
         guarded = s.self.crosshairInteractive;
         if (result != null && effect != Effect.BLOCK) return null;
         if (phase == Phase.FREE) {
-            if (deadline == Long.MIN_VALUE) deadline = s.tick + Arbiter.SHIELD_HOLD + 1;
+            if (deadline == Long.MIN_VALUE) deadline = s.tick + Arbiter.SHIELD_HOLD_MAX + 1;
             if (s.self.usingItem && s.tick > deadline) {
                 end(AtomResult.failed("releaseTimeout"));
                 return null;
@@ -204,6 +204,7 @@ public final class UseAtom {
             }
             case BLOCK -> {
                 phase = Phase.HOLD;
+                if (v == null && s.inv.shieldHand >= 0) it.put(Channel.HOTBAR, new HotbarSlot(s.inv.shieldHand));
                 it.put(Channel.MOUSE_R, Button.HOLD);
             }
             case THROW -> {

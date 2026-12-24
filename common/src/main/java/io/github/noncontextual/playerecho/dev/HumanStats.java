@@ -22,6 +22,7 @@ import io.github.noncontextual.playerecho.brain.skill.Triggers;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
+import io.github.noncontextual.playerecho.input.InputObserver;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -85,7 +86,7 @@ public final class HumanStats {
         public int sprintHits, noReset;
         public final Map<Integer, Integer> k = new TreeMap<>();
         public int jrOpp, jrJump, jrSkill, jrTrig;
-        /** 抽签结果、执行了的起跳按抽签结果（JumpReset.Outcome 序号）；起跳相对受击：下标 = 受击 tick − 起跳 tick + 1（−1..3），5 = none */
+        /** 抽签结果、执行了的起跳按抽签结果（分别用技能和输入观测的枚举序号）；起跳相对受击：下标 = 受击 tick − 起跳 tick + 1（−1..3），5 = none */
         final int[] jrDraw = new int[4], jrTrigBy = new int[4], jrOffset = new int[6];
         /** 还没配上受击的技能起跳（HEAD tick） */
         final ArrayDeque<Integer> trigs = new ArrayDeque<>();
@@ -276,7 +277,7 @@ public final class HumanStats {
     }
 
     /** InputTick.head 动作执行前、移动之前：本 tick 的空格；bySkill = 这次空格由 JumpReset 发出，outcome 是它的抽签结果 */
-    public static void headBeforeActions(ServerPlayer p, boolean jump, boolean bySkill, JumpReset.Outcome outcome) {
+    public static void headBeforeActions(ServerPlayer p, boolean jump, boolean bySkill, InputObserver.JumpOutcome outcome) {
         Unit u = unit(p);
         if (u == null) return;
         int t = now(p);
@@ -595,8 +596,8 @@ public final class HumanStats {
                     drawn(u, "tap.releaseOnset.scale", "%.2f"), drawn(u, "tap.releaseTicks.mu", "%.2f"),
                     drawn(u, "attack.clickK.sword.mu", "%.2f"), drawn(u, "attack.clickK.sword.tau", "%.2f"),
                     u.sprintHits, median(u.resprint), u.resprint[2], u.noReset, kn, mode, ks.isEmpty() ? -1 : ks.get(ks.size() / 2),
-                    u.k.getOrDefault(11, 0), u.jrOpp, u.jrJump, u.jrSkill, u.jrTrig, u.jrTrigBy[JumpReset.Outcome.ACCURATE.ordinal()],
-                    u.jrTrigBy[JumpReset.Outcome.EARLY.ordinal()], Arrays.toString(u.jrDraw), Arrays.toString(u.jrOffset),
+                    u.k.getOrDefault(11, 0), u.jrOpp, u.jrJump, u.jrSkill, u.jrTrig, u.jrTrigBy[InputObserver.JumpOutcome.ACCURATE.ordinal()],
+                    u.jrTrigBy[InputObserver.JumpOutcome.EARLY.ordinal()], Arrays.toString(u.jrDraw), Arrays.toString(u.jrOffset),
                     u.swY[2], u.swN[2], u.decY[2], u.decN[2]));
             StringBuilder tiers = new StringBuilder();
             u.drawn.forEach((k, v) -> {

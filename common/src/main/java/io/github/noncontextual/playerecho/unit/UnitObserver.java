@@ -12,6 +12,7 @@ public interface UnitObserver {
 
     public void move(ServerPlayer player, boolean calm, boolean idle, boolean chase, boolean critArmed, int critSetups, String gaitStyle, String idleStyle, int[] idleCounts);
     public void end(ServerPlayer player);
+    public void note(ServerPlayer player, String tag, String message);
     public void selected(ServerPlayer player, int target, String change);
     public void acquired(ServerPlayer player, double distance, int source);
     public void commandEvent(ServerPlayer player, Cmd event);

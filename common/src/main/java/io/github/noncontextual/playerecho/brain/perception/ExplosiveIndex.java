@@ -207,7 +207,7 @@ public final class ExplosiveIndex {
             Frame f = k == null ? null : frame(e, k, w, now, t);
             if (f == null) {
                 x.tracks.remove(en.getKey());
-                if (e instanceof MinecartTNT c && !c.isPrimed() && c.onGround() && !c.isPassenger()) x.dormant.add(e);
+                if (e instanceof MinecartTNT c && !c.isPrimed() && c.onGround() && !c.isPassenger() && !c.isInWaterOrRain()) x.dormant.add(e);
                 continue;
             }
             if (t == null) {

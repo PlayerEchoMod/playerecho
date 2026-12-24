@@ -90,7 +90,13 @@ public final class WebAndClutter {
         if (Navigator.trace.enabled()) Navigator.trace.event(p, now, "W webTrapped");
     }
 
+    private java.util.function.BooleanSupplier keepWeb = () -> false;
+
+    public void keepWeb(java.util.function.BooleanSupplier keepWeb) {
+        this.keepWeb = keepWeb;
+    }
+
     boolean cutWeb(ServerPlayer p, McBlockGrid g, int now) {
-        return webCutter.cut(p, g, now);
+        return !keepWeb.getAsBoolean() && webCutter.cut(p, g, now);
     }
 }

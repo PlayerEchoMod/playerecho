@@ -32,7 +32,7 @@ final class KitModifier {
     static BitSet slots(JsonElement selection, BitSet empty, String path) {
         BitSet bits = new BitSet(INV_SLOTS);
         if (selection instanceof JsonArray a) {
-            if (a.isEmpty()) throw new Diagnostic("SLOT", path, "选格列表不能为空");
+            if (a.isEmpty()) throw new Diagnostic("SLOT", path, "格子列表不能为空");
             for (int i = 0; i < a.size(); i++) add(bits, a.get(i), empty, path + "[" + i + "]");
         } else add(bits, selection, empty, path);
         return bits;
@@ -41,7 +41,7 @@ final class KitModifier {
     private static void add(BitSet bits, JsonElement e, BitSet empty, String path) {
         if (e instanceof JsonPrimitive p && p.isNumber()) {
             double slot = p.getAsDouble();
-            if (slot != Math.rint(slot) || slot < 0 || slot >= INV_SLOTS) throw new Diagnostic("SLOT", path, "非法槽位");
+            if (slot != Math.rint(slot) || slot < 0 || slot >= INV_SLOTS) throw new Diagnostic("SLOT", path, "无效的格子");
             bits.set((int) slot);
             return;
         }
@@ -57,7 +57,7 @@ final class KitModifier {
                 var range = RANGE.matcher(p.getAsString());
                 if (!range.matches()) throw new Diagnostic("SLOT", path, "非法选格：" + p);
                 int lo = Integer.parseInt(range.group(1)), hi = Integer.parseInt(range.group(2));
-                if (lo > hi || hi >= INV_SLOTS) throw new Diagnostic("SLOT", path, "非法区间：" + p);
+                if (lo > hi || hi >= INV_SLOTS) throw new Diagnostic("SLOT", path, "无效的格子范围：" + p);
                 bits.set(lo, hi + 1);
             }
         }
@@ -75,7 +75,7 @@ final class KitModifier {
                 || m.has("rolls") && !(empty && m.has("lootTable"))
                 || m.has(Flag.keepLook.name()) && !m.has("replace")
                 || m.has(Flag.coherent.name()) && !m.has("lootTable") && !m.has("replace"))
-            throw new Diagnostic("CONFLICT", path, "修正动作冲突或缺少配套字段");
+            throw new Diagnostic("CONFLICT", path, "修改动作冲突，或缺少配套字段");
         for (Flag flag : Flag.values()) if (m.has(flag.name())) bool(m.get(flag.name()), path + "." + flag.name());
         for (var f : m.entrySet()) {
             String key = f.getKey(), at = path + "." + key;
@@ -127,7 +127,7 @@ final class KitModifier {
         if (!(value instanceof JsonObject o) || !o.keySet().equals(Set.of("dist", "values"))
                 || !"categorical".equals(string(o.get("dist"), path))
                 || !(o.get("values") instanceof JsonObject choices) || choices.isEmpty())
-            throw new Diagnostic("FORMAT", path, "替换需要非空类别分布");
+            throw new Diagnostic("FORMAT", path, "replace 要写 categorical 分布，至少一个选项");
         for (var choice : choices.entrySet()) {
             String label = choice.getKey();
             if (!NS_PATH.matcher(label).matches() && !label.matches("[a-z][a-z0-9_]*"))
@@ -158,7 +158,7 @@ final class KitModifier {
             }
             case "bernoulli" -> {
                 checkUnknown(o, Set.of("dist", "p"), path);
-                if (lo > 0) throw new Diagnostic("FORMAT", path, "分布包含零值");
+                if (lo > 0) throw new Diagnostic("FORMAT", path, "这个分布会得到 0，这里不允许");
                 number(o.get("p"), path + ".p", 0, 1, false);
             }
             default -> throw new Diagnostic("FORMAT", path, "非法分布");

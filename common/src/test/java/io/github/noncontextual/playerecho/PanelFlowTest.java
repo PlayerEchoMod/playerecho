@@ -130,7 +130,7 @@ class PanelFlowTest {
         assertEquals("应用到编队", PanelFixtures.flow("预设").steps().getLast().confirm());
         assertEquals("执行", PanelFixtures.flow("即时指令").steps().getLast().confirm(), "即时指令 runs once");
         // 作者 11-08 晚：单选页点选项直接往下走（PICK）；只有仪态与首要目标头像页（多选）还有「下一步：选编队」
-        for (String single : List.of("交战姿态 · 主动 / 被动 / 停火", "移动命令 · 巡逻", "预设", "即时指令", "搭路方块"))
+        for (String single : List.of("交战姿态 · 主动 / 被动 / 停火", "预设", "即时指令", "搭路方块"))
             assertEquals(List.of(PanelFlow.Kind.PICK, PanelFlow.SQUADS), List.of(PanelFixtures.flow(single).steps().getFirst().kind(), PanelFixtures.flow(single).steps().getFirst().to()),
                     single + ": click an option → squad picker");
         assertEquals(List.of(PanelFlow.Kind.PICK, PanelFlow.Kind.NEXT, PanelFlow.Kind.ACT), PanelFixtures.flow("交战姿态 · 首要目标").steps().stream().map(PanelFlow.Step::kind).toList());
@@ -138,6 +138,7 @@ class PanelFlowTest {
         assertEquals("下一步：选编队", PanelFixtures.flow("仪态").steps().getFirst().confirm());
         assertEquals(List.of(PanelFlow.Kind.PICK, PanelFlow.Kind.PICK, PanelFlow.Kind.PICK, PanelFlow.Kind.ACT),
                 PanelFixtures.flow("移动命令 · 跟随").steps().stream().map(PanelFlow.Step::kind).toList(), "跟随 → 跟谁 → (编队 / 玩家) → 选编队页 → 应用");
+        assertEquals(List.of(PanelFlow.Kind.PICK, PanelFlow.Kind.PICK, PanelFlow.Kind.NEXT), PanelFixtures.flow("移动命令 · 巡逻").steps().stream().map(PanelFlow.Step::kind).toList(), "巡逻 → 半径 → 选编队页 → 画路线");
         for (String sub : List.of("隐身投送目标", "地狱门子属性", "凋零轨道炮子属性", "仪态子属性"))
             for (PanelFlow.Step s : PanelFixtures.flow(sub).steps()) assertEquals(PanelFlow.Kind.CHOICE, s.kind(), sub + " / " + s.page());
         for (PanelFlow.Step s : PanelFixtures.flow("生物轨道炮子属性").steps()) assertEquals(PanelFlow.SUB_OK, s.confirm(), "multi-select keeps 确定（返回）：" + s.page());

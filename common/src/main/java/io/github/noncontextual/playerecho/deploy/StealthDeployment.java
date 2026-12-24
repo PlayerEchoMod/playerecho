@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.deploy;
 
+import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.StealthArrival;
 import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
@@ -76,7 +77,8 @@ public final class StealthDeployment {
     }
 
     public record IssuedOrder(int squad, int sequence) {}
-    public record DropRules(StealthSites.Spacing sites, boolean auto, int dropHeight, int slowFallTicks, int invisibilityTicks) {
+    public record DropRules(StealthSites.Spacing sites, boolean auto, int dropHeight, int slowFallTicks, int invisibilityTicks,
+                            io.github.noncontextual.playerecho.kits.FactionDefs.EntryRide ride) {
         boolean airdrop() { return dropHeight > 0; }
     }
 
@@ -231,10 +233,10 @@ public final class StealthDeployment {
         JsonArray members = new JsonArray();
         for (String name : names.stream().sorted().toList()) {
             var unit = roster.named(name);
-            if (unit == null) return "成员尚未上线，请稍后重新分配";
+            if (unit == null) return "Bot 还没上线，请稍后重新分配";
             String unitNo = roster.unitRefusal(unit);
             if (unitNo != null) return unitNo;
-            if (!roster.commands(player, unit) || !unit.command.held()) return "所选成员不属于你的待命 Bot";
+            if (!roster.commands(player, unit) || !unit.command.held()) return "所选 Bot 不是你的待命 Bot";
             JsonObject member = new JsonObject(); member.addProperty("name", name); member.addProperty("life", unit.incarnation);
             members.add(member);
         }
@@ -354,11 +356,12 @@ public final class StealthDeployment {
             record.addProperty("state", "warming");
             if (!WorldState.save()) { interrupt(leader.level().getServer(), record); return "保存失败，已中止并恢复装备"; }
             STARTED.put(id, leader.level().getServer().getTickCount());
-            return "已提交隐身投送 " + players.size() + " 名";
+            EntryScene.begin(record, target.world(), target.point(), horn.ride());
+            return "已开始隐身投送 " + players.size() + " 名";
         } catch (RuntimeException failure) {
             interrupt(leader.level().getServer(), record);
             ModLog.LOG.error("隐身投送 {} 中断，保留装备恢复记录", id, failure);
-            return "投送中断，装备进入恢复流程";
+            return "投送中断，正在恢复装备";
         }
     }
 
@@ -385,6 +388,7 @@ public final class StealthDeployment {
     }
 
     private static void interrupt(MinecraftServer server, JsonObject record) {
+        EntryScene.end(record);
         String oldState = PearlRecord.text(record, "state");
         boolean pending = false, changed = !record.has("interrupted");
         for (var member : PearlRecord.members(record)) {
@@ -466,17 +470,21 @@ public final class StealthDeployment {
             point(record, "center", target.position());
             for (int i = 0; i < members.size(); i++) point(members.get(i), "landing", sites.get(i));
         }
-        for (var member : members) {
-            var unit = roster.named(PearlRecord.text(member, "name"));
-            var player = unit == null ? null : server.getPlayerList().getPlayer(unit.id);
-            if (player == null || !landingValid(destination, point(member, "landing"), player)) return false;
+        DropRules horn = roster.dropRules(faction);
+        if (!(horn.ride() instanceof FactionDefs.BurstRide)) {
+            for (var member : members) {
+                var unit = roster.named(PearlRecord.text(member, "name"));
+                var player = unit == null ? null : server.getPlayerList().getPlayer(unit.id);
+                if (player == null || !landingValid(destination, point(member, "landing"), player)) return false;
+            }
         }
         // Persist transport intent before the first member can change dimensions.
         record.addProperty("state", "landing");
         if (!WorldState.save()) return false;
-        DropRules horn = roster.dropRules(faction);
-        boolean airdrop = horn.airdrop();
         Vec3 center = point(record, "center");
+        for (var member : members) roster.named(PearlRecord.text(member, "name")).nav().disengage("stealth");
+        if (horn.ride() != null) return landByRide(server, id, record, destination, center, horn);
+        boolean airdrop = horn.airdrop();
         for (var member : members) {
             var unit = roster.named(PearlRecord.text(member, "name"));
             var player = server.getPlayerList().getPlayer(unit.id);
@@ -497,7 +505,6 @@ public final class StealthDeployment {
                 unit.endStealthStance();
             }
             EntryActions.conceal(player, unit, horn.invisibilityTicks());
-            unit.nav().disengage("stealth");
             if (airdrop) {
                 if (approaching(record)) {
                     member.addProperty("follow", true);
@@ -518,6 +525,52 @@ public final class StealthDeployment {
             STARTED.put(id, server.getTickCount());
         }
         return true;
+    }
+
+    /** 坐着载具入场：先把甲穿回身上再上载具，途中不隐身；送走就算这一批完成 */
+    private static boolean landByRide(MinecraftServer server, String id, JsonObject record, ServerLevel destination, Vec3 center, DropRules horn) {
+        var riders = new ArrayList<EntryRides.Rider>();
+        var batch = new ArrayList<JsonObject>();
+        int limit = horn.ride() instanceof FactionDefs.BurstRide burst ? burst.perTick() : Integer.MAX_VALUE;
+        boolean more = false;
+        var owner = commander(record, actor(server, record));
+        for (var member : PearlRecord.members(record)) {
+            if (PearlRecord.done(member)) continue;
+            if (batch.size() == limit) { more = true; break; }
+            var unit = roster.named(PearlRecord.text(member, "name"));
+            var player = unit == null ? null : server.getPlayerList().getPlayer(unit.id);
+            var site = point(member, "landing");
+            if (player == null || unit == null) return false;
+            if (horn.ride() instanceof FactionDefs.BurstRide
+                    && (!sameMember(owner, member, unit, player)
+                    || !validEscrow(player, id, member) || roster.unitRefusal(unit) != null
+                    || approaching(record) && !sameOrder(member) || !landingValid(destination, site, player))) return false;
+            if (!EquipmentEscrow.restore(player)) return false;
+            batch.add(member);
+            riders.add(new EntryRides.Rider(player, unit, site));
+        }
+        for (var rider : riders) {
+            rider.unit().endStealthStance();
+            rider.player().removeEffect(MobEffects.INVISIBILITY);
+        }
+        int sent = EntryRides.send(destination, center, riders, horn.ride());
+        for (int i = 0; i < batch.size(); i++) {
+            var member = batch.get(i);
+            var unit = riders.get(i).unit();
+            if (horn.ride() instanceof FactionDefs.BurstRide && unit.command.held()) continue;
+            if (approaching(record)) {
+                member.addProperty("follow", true);
+                FOLLOW.put(unit.id, new Follow(id, record, member));
+            }
+            member.addProperty("done", true);
+        }
+        if (horn.ride() instanceof FactionDefs.BurstRide && sent != batch.size()) return false;
+        if (more) return true;
+        EntryScene.end(record);
+        record.addProperty("state", "complete");
+        STARTED.remove(id);
+        REVEAL_REQUESTED.remove(id);
+        return WorldState.save();
     }
 
     /** 玩家是否持有鞘翅（含胸甲位、主背包、以及隐身托管中的装备）：有鞘翅者（如 ShoeBilly_、队长）高空空降时不给缓降 */
@@ -601,6 +654,17 @@ public final class StealthDeployment {
                     continue;
                 }
                 String oldState = PearlRecord.text(record, "state");
+                if (oldState.equals("landing")) {
+                    String faction = army(record);
+                    var rules = roster.dropRules(faction);
+                    var destination = world(server, PearlRecord.text(record, "world"));
+                    var target = approaching(record) ? selectedPlayer(server, record) : null;
+                    if (!(rules.ride() instanceof FactionDefs.BurstRide) || destination == null || !roster.allowsHorn(faction)
+                            || approaching(record) && (target == null || !WorldScope.same(target, destination))
+                            || !landByRide(server, row.getKey(), record, destination, point(record, "center"), rules))
+                        interrupt(server, record);
+                    continue;
+                }
                 if (oldState.equals("warming")) {
                     boolean valid = true;
                     for (var member : PearlRecord.members(record)) {
@@ -742,7 +806,7 @@ public final class StealthDeployment {
             String said = startReveal(owner, row.getKey(), record);
             if (said != null) { horns.refresh(owner); return said; }
         }
-        return "没有已投送的隐身成员";
+        return "没有已投送的隐身 Bot";
     }
 
     /** 给这一批还没显装的成员排错峰、记下「已下令穿甲」；没有待显装的成员返回 null */
@@ -755,7 +819,7 @@ public final class StealthDeployment {
                 var unit = roster.named(PearlRecord.text(member, "name"));
                 var body = unit == null ? null : owner.level().getServer().getPlayerList().getPlayer(unit.id);
                 if (!sameMember(commander(record, owner), member, unit, body) || !validEscrow(body, row.getKey(), member)
-                        || approaching(record) && !sameOrder(member)) return "成员状态已改变，等待安全恢复";
+                        || approaching(record) && !sameOrder(member)) return "有 Bot 的状态变了，正在恢复，请稍后再试";
             }
             // 错峰按成员名与 tick 定种子（determinism.md §4）：原来无种子，同一局两次运行穿甲先后不同
             long revealSeed = owner.level().getServer().getTickCount();

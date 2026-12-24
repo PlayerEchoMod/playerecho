@@ -16,6 +16,7 @@ public final class FabricEntry implements ModInitializer {
     @Override
     public void onInitialize() {
         FabricHooks.install();
+        MistPacket.install();
         TickProfEvents.foreign = () -> {
             try {
                 FabricTickProfEvents.wrap();

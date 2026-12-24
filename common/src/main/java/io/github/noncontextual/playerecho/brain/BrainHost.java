@@ -29,7 +29,7 @@ public interface BrainHost {
     enum Prep {
         /** 本 tick 决策 */
         DECIDE,
-        /** 在场但本 tick 不决策（末地待命） */
+        /** 在场但本 tick 不决策（待命区待命） */
         HOLD,
         /** 已离场，宿主已从所属注册表和输入层清理，BrainSystem 随即注销 */
         GONE

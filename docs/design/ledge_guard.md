@@ -1,6 +1,6 @@
 # 靠边安全：一个意图、一道起跳闸、一条靠边姿态（ledge_guard）
 
-2026-11-14 夜，分支 `fix/ledge`（基于 `v3-109-climb`）。代码：`LedgeGuard.java`、`brain/control/nav/LedgeEnvelope.java`，接线在 `BotInput.head`。
+2026-11-14 夜，分支 `fix/ledge`（基于 `v3-109-climb`）。代码：`LedgeGuard.java`、`brain/control/nav/LedgeEnvelope.java`，接线在 `InputTick.head`。
 评审：`搭桥执行记录`（含验证者的更正）。
 
 ## 1 为什么重做
@@ -31,7 +31,7 @@ approvedFall、pathJump、pillarJump、moveBy 字符串），没有一层管"空
 
 ## 3 起跳闸 `LedgeGuard.jumpGate`
 
-在 `BotInput.head` 的后果检查（InputGuard）之前、这一帧按跳且人在地上时判一次：
+在 `InputTick.head` 的后果检查（InputGuard）之前、这一帧按跳且人在地上时判一次：
 
 - **FREE、EDGE_WORK 的非垫高跳、没落点的 LEAVE、走下去（path.down / descend.*）那一步上冒出来的跳**：按这一帧的键用 MoveGuard 推演到落地（`MoveGuard.flight`），轨迹上每一点外扩 margin，
   扫到的列里有悬崖列（`EdgeSupport.dropColumn`：走进去往下超过 maxFall 才有可站处、落点不是水；与输入层其余边缘判定同一张表）就不跳（HOLD）。
@@ -52,7 +52,7 @@ approvedFall、pathJump、pillarJump、moveBy 字符串），没有一层管"空
 
 ## 4 靠边姿态 `LedgeGuard.posture`
 
-同一处、起跳闸之前，返回"这一 tick 为保命要按潜行"。保命的潜行在 `BotInput.head` 里只有一个变量 `safeSneak`：靠边姿态的两条（下面）加上跳坑起跳没过核对
+同一处、起跳闸之前，返回"这一 tick 为保命要按潜行"。保命的潜行在 `InputTick.head` 里只有一个变量 `safeSneak`：靠边姿态的两条（下面）加上跳坑起跳没过核对
 停在坑边（§3 的 STOP，带着助跑冲势不按潜行会滑进坑里）。它和仪态"禁止主动潜行"（`Ceremony.Crouch.OFF`）的取舍只在一处：
 `LedgeGuard.SNEAK_OVER_CEREMONY`，默认保命的压过仪态（AI 助手代定，**待作者裁决**：仪态行进中的兵会在屋顶边上、坑边可见地蹲下）；
 `-Dplayerecho.ledgeSneakOverCeremony=false` 时仪态压过保命（同改前），两种来源一起让。首版 STOP 的潜行不走这个变量，被仪态清掉，
@@ -60,7 +60,7 @@ approvedFall、pathJump、pillarJump、moveBy 字符串），没有一层管"空
 
 靠边姿态的两条：
 
-- **挂边**：身体中心所在列——或按这一 tick 的速度下一刻所在的列——是悬崖列、碰撞箱还压着方块（被挤出去的、搭完路停下的、带着冲势落在边上的）。
+- **挂边**：这一 tick 的位移会让碰撞箱整个离开支撑（§4.1，12-23 起；原来是身体中心越过沿口就算）。
 - **被挤**：自己人的碰撞箱和我相交、或在 0.9 格内朝我走（> 0.02 格 / tick），且顺着它挤我的方向碰撞箱再挪 0.6 格就悬空（`pushedOff`，`EdgeSupport.cliffAhead`）。
   原来的挤人保护按四个轴向 0.35 看、中心离边 0.05 才按。只看挤的方向：首版按"0.6 格内有悬崖列"判，1 格宽的桥上前后挤也按潜行，整列慢下来，
   AC-BRIDGE-15 的贴身份额从线内涨到 0.223（线 0.10）。
@@ -73,6 +73,38 @@ approvedFall、pathJump、pillarJump、moveBy 字符串），没有一层管"空
 （新闸打开、这一处没改时 3 个种子 2 / 11 / 7 次，几乎全是这一类）。位置按碰撞箱取（同 InputGuard.body）。
 
 靠边潜行的习惯（AC-EDGE-2，tap / hold / none）留在 `BotInput.edgeSneak`，是拟真的习惯，不是保命；它的"站在实体头上"判定也换成 `onBlocks`。
+
+### 4.1 只在真会滑出去时按（EDGE1223，2026-12-23）
+
+录像 2026-12-23T12_14_12 里 Bot 下蹲 842 段，除去空闲仪态、搭路、水里，方块边上的下蹲有三个来源：
+
+| 来源 | 原判据 | 改成 |
+|---|---|---|
+| 挂边 `hanging` | 身体中心越过沿口就按，站定也一直按 | 只看余速、或余速加按键加速，任一会让碰撞箱这一 tick 整个离开支撑才按 |
+| 飞行收尾（约 250 段） | 技能每次落地都交潜行 | 飞行段的潜行只算「申请防滑」（`Trace.clipAt`），`touchdownClip` 查到两 tick 内会滑出沿才按 |
+| 垫 / 搭上来后在格里对中 | 一律潜行着挪 | 四邻有悬空的才潜行 |
+
+第四处不是潜行判据：`PickupNeeded` / `ShulkerRestock` 近处直着按 W，物品在崖下超过安全落差时被后果检查挡在沿口蹲着等超时
+（Cager t=89043–89157，107 tick）。`PickupRequests.Params.straight` 加上高差，沿下的交给寻路，落差由寻路按血量批。
+
+真人依据：地形录像（11-20），作者在落差 ≥ 4 格的边上 294 tick 潜行 0 次。
+
+`ac_ledge_roof` 各跑一次（n = 1，只看方向）：
+
+| 版本 | ≥10 格下落 | 挂边潜行 tick | 走完全程回来 |
+|---|---|---|---|
+| 改前 | 3 | 4355 | 7 / 45 |
+| 只看余速 | 2 | 451 | 44 / 45 |
+| 有自己人就放宽到整段滑行（撤掉） | 2 | 2886 | 30 / 45 |
+| 只看余速 + 按键加速的合量（撤掉） | 14 | 288 | 8 / 45 |
+| 余速、合量任一（现行） | 没跑 | 没跑 | 没跑 |
+
+「只看余速」那两次下落：一次是按着前进、实际位移 0.21 大于余速 0.15，漏判；一次是开着界面、按不了键，原版规则，不管。
+「合量」那 14 次：按键朝里时加速度抵掉了朝外的余速，提前松了潜行，而刚松潜行那一 tick 移动输入只有 0.3 倍。
+现行判据按三次运行的逐 tick 记录离线核对：不在开界面的水平离边 16 次，15 次会在掉之前按住；漏 1 次在搭路作业（EDGE_WORK）里。
+
+约束：C1 判据是物理上会不会掉，不是距离门；C2 平地上每兵每 tick 1–2 列（同改前），防滑只在飞行收尾申请的几 tick 查；C4 潜行按不按仍只在 `LedgeGuard`；
+C8 没有加回 `edgeSneak` 习惯；C21 不区分谁的兵。
 
 ## 5 档位失误：照作者 10-29 的规则，不改
 

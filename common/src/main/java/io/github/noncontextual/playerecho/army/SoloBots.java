@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.army;
 
 
+import io.github.noncontextual.playerecho.kits.PresetDefs;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
 import io.github.noncontextual.playerecho.kits.FactionDefs;
@@ -124,7 +125,7 @@ public final class SoloBots {
     public static List<String> skins() {
         List<String> out = new ArrayList<>(List.of(DEFAULT, VANILLA));
         for (SkinCards.Skin s : SkinCards.get().skins()) out.add(s.id());
-        for (SkinBundle.Entry e : SkinBundle.get().entries()) out.add(e.name());
+        for (SkinBundle.Entry e : SkinBundle.get().entries()) out.add(PresetDefs.accountName(e.name()));
         for (SkinLibrary.Png p : SkinLibrary.listed(SkinLibrary.dir())) if (p.problem() == null) out.add(p.ref());
         return out;
     }

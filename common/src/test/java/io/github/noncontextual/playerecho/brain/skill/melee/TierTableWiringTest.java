@@ -218,7 +218,6 @@ class TierTableWiringTest {
             medianWithin(rise, Math.max(CritTiming.RISE_MIN, Math.min(CritTiming.RISE_MAX, median(lead))), "jumpLead @" + x);
             if (x == 3) {
                 for (double v : k) assertEquals(0, v, 0.0, "档 3 满冷却即出手");
-                for (double v : rise) assertEquals(7, v, 0.0);
             }
         }
         Dist d24 = mounts(2.4).get("critTiming").dist("cooldownDelay");

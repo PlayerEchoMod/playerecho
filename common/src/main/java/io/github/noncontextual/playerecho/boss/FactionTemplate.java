@@ -35,18 +35,20 @@ public record FactionTemplate(String id, String name, String army, List<String> 
     public record Skill(String id, JsonObject settings) {}
     /**
      * preset = 用军队哪位领袖的信物（军队文件 leaders 的 id；null = 军队的第一位领袖），ontology §7 取代旧的时期；
-     * order / stance = 编制文件的常驻指令与交战姿态（protocols_1217 §4；null = 按 after）
+     * order / stance = 编制文件的常驻指令与交战姿态（protocols_1217 §4；null = 按 after）；
+     * waves = 分波入场（protocols_1217 §4）：最后一波之前每波派哪些位置、各至多几人；空 = 一次全出
      */
     public record Squad(String preset, List<Position> positions, Entrance entrance, Map<String, Entrance> entrances, After after,
-                        JsonObject order, String stance) {
+                        JsonObject order, String stance, List<Map<String, Integer>> waves) {
         public Squad {
             positions = List.copyOf(positions);
             entrances = Map.copyOf(entrances);
+            waves = List.copyOf(waves);
             if (order != null) order = order.deepCopy();
         }
 
         public Squad(String preset, List<Position> positions, Entrance entrance, Map<String, Entrance> entrances, After after) {
-            this(preset, positions, entrance, entrances, after, null, null);
+            this(preset, positions, entrance, entrances, after, null, null, List.of());
         }
 
         public int size() { return positions.stream().mapToInt(Position::count).sum(); }
@@ -70,19 +72,20 @@ public record FactionTemplate(String id, String name, String army, List<String> 
                 modes.remove(row.id());
             } else if (row.leads()) modes.putIfAbsent(row.id(), FactionTemplateLoader.entrance(Mode.INSTANT));
             return new Squad(preset, rows, row.leads() && row.count() == 0 && entrance.mode() == Mode.WITH_LEADER
-                    ? FactionTemplateLoader.entrance(Mode.INSTANT) : entrance, modes, after, order, stance);
+                    ? FactionTemplateLoader.entrance(Mode.INSTANT) : entrance, modes, after, order, stance, waves);
         }
 
         public Squad withArrival(Position row, Entrance updated) {
             var modes = new LinkedHashMap<>(entrances);
             modes.put(row.id(), updated);
-            return new Squad(preset, positions, entrance, modes, after, order, stance);
+            return new Squad(preset, positions, entrance, modes, after, order, stance, waves);
         }
 
-        public Squad withEntrance(Entrance updated) { return new Squad(preset, positions, updated, entrances, after, order, stance); }
-        public Squad withAfter(After updated) { return new Squad(preset, positions, entrance, entrances, updated, order, stance); }
-        public Squad withPreset(String updated) { return new Squad(updated, positions, entrance, entrances, after, order, stance); }
-        public Squad withPositions(List<Position> updated) { return new Squad(preset, updated, entrance, entrances, after, order, stance); }
+        public Squad withEntrances(Entrance updated, Map<String, Entrance> rows) { return new Squad(preset, positions, updated, rows, after, order, stance, waves); }
+        public Squad withEntrance(Entrance updated) { return new Squad(preset, positions, updated, entrances, after, order, stance, waves); }
+        public Squad withAfter(After updated) { return new Squad(preset, positions, entrance, entrances, updated, order, stance, waves); }
+        public Squad withPreset(String updated) { return new Squad(updated, positions, entrance, entrances, after, order, stance, waves); }
+        public Squad withPositions(List<Position> updated) { return new Squad(preset, updated, entrance, entrances, after, order, stance, waves); }
     }
 
     public FactionTemplate effective(java.util.UUID owner) {

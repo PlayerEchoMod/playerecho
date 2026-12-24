@@ -8,6 +8,8 @@ import io.github.noncontextual.playerecho.deploy.StrikeStore;
 import io.github.noncontextual.playerecho.unit.UnitSpec;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.kits.KitIcons;
+import io.github.noncontextual.playerecho.kits.KitFamilies;
+import io.github.noncontextual.playerecho.world.SkinBundle;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -24,7 +26,7 @@ class AuxiliarySquadsTest {
         try (var in = getClass().getResourceAsStream("/fakesoldiers/named_squad_slots.tsv")) {
             assertNotNull(in);
             List<String> rows = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().skip(1).toList();
-            assertEquals(122, rows.size());
+            assertEquals(118, rows.size());
             for (String row : rows) {
                 String[] fields = row.split("\t");
                 if ("-".equals(fields[1])) {
@@ -40,10 +42,30 @@ class AuxiliarySquadsTest {
         assertEquals(48, Squad.AUXILIARIES);
     }
 
+    @Test void accountRenamesKeepTheOldSlotFamilyAndSkin() {
+        var families = KitFamilies.catalog();
+        for (var names : List.of(List.of("Arachn1d", "arachn1d_"), List.of("sylbol", "Sybol"), List.of("Wato", "Wato1876"), List.of("Agyl", "agyl"))) {
+            String old = names.getFirst(), current = names.getLast();
+            int slot = Squad.accountSlot(old);
+            assertEquals(current, Squad.auxiliaryAccount(slot));
+            assertEquals(slot, Squad.auxiliaryPool(current));
+            assertEquals(slot, Squad.poolOf(LeaderArmy.ROOT_KEYED, "0aux:" + old));
+            assertTrue(Auxiliaries.choices().stream().anyMatch(s -> current.equals(s.name())));
+            String family = "person:" + old;
+            assertEquals(family, KitFamilies.find(families, current));
+            for (var type : List.of(io.github.noncontextual.playerecho.kits.KitIds.Type.KIT, io.github.noncontextual.playerecho.kits.KitIds.Type.BOT))
+                assertEquals(family + ".base", io.github.noncontextual.playerecho.kits.KitIds.canonical(type, "person:" + current + ".base"));
+            assertEquals(family, KitFamilies.find(families, old));
+            assertEquals(family + ".base", KitFamilies.findEra(family, families.get(family), "person:" + current + ".base"));
+            assertNotNull(SkinBundle.get().byName(old));
+            assertSame(SkinBundle.get().byName(old), SkinBundle.get().byName(current));
+        }
+    }
+
     @Test void everyAuxiliaryUsesOneUniqueSlot() {
         var data = Kits.auxiliarySquads();
-        assertEquals(159, Squad.COUNT);
-        assertEquals(82, Squad.COUNT - 77);
+        assertEquals(164, Squad.COUNT);
+        assertEquals(87, Squad.COUNT - 77);
         data.forEach((family, slot) -> assertEquals(KitIcons.personName(family), Squad.auxiliaryAccount(slot), family));
         assertNull(Squad.auxiliaryAccount(145));
 
@@ -56,7 +78,7 @@ class AuxiliarySquadsTest {
             String previous = accountsBySlot.putIfAbsent(slot, normalized);
             assertTrue(previous == null || previous.equals(normalized), spec.kit());
         }
-        assertEquals(62, accountsBySlot.size());
+        assertEquals(57, accountsBySlot.size());
     }
 
     @Test void generationPresetAndArmySaveRoundTripOldAndNewAuxiliaries() {

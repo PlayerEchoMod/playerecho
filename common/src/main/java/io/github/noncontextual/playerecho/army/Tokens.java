@@ -753,7 +753,7 @@ public final class Tokens {
             if (n == 0) return new Plan(Branch.TAKEOVER, false, "发 " + label + " 信物", "领取后得到 " + label + " 信物");
             return new Plan(Branch.TAKEOVER, false, "接管 " + label + " 军 " + n + " 名：Bot 留下，命令回到跟随", "领取后由你接管 " + label + " 军的 " + n + " 名 Bot");
         }
-        if (n > 0) return new Plan(Branch.DISBAND, true, "再点一次：解散 " + label + " 军 " + n + " 名并领取新信物", "需要点两次。领取后解散 " + label + " 军的 " + n + " 名 Bot，并发新信物");
+        if (n > 0) return new Plan(Branch.DISBAND, true, "再点一次：解散 " + label + " 军 " + n + " 名并领取新信物", "点击后直接解散 " + label + " 军的 " + n + " 名 Bot，并发新信物");
         return new Plan(Branch.DISBAND, false, "发新的 " + label + " 信物，旧信物作废", "领取后发新信物，旧信物作废");
     }
 

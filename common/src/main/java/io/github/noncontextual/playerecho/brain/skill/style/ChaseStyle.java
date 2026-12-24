@@ -20,6 +20,6 @@ public final class ChaseStyle extends StyleBase {
 
     @Override
     FightPort.Step run(SkillRun r, SkillContext c) {
-        return approach.melee(r, c, this, id(), false);
+        return approach.melee(r, c, this, false);
     }
 }

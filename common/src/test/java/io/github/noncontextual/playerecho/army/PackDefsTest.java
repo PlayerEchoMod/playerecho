@@ -60,6 +60,17 @@ class PackDefsTest {
         return p.getFirst();
     }
 
+    @Test void retiredHabitAndPrefKeysInAPackStyleAreDropped() {
+        var sources = harbor();
+        sources.set(1, src(STYLES, "harbor:patrol", PATROL.replace("\"prefs\":{", "\"prefs\":{\"escape.w.pearlThrow:escape\":2,")
+                .replace("\"habits\":{", "\"habits\":{\"pearl.arc\":\"low\",\"descend.order\":\"elytra,pearl\",")));
+        assertEquals(List.of(), PackDefs.apply(sources, NO_KITS));
+        var style = Players.Entries.NONE.style("harbor:patrol");
+        assertEquals(java.util.Set.of("follow.absentFree"), style.habits().keySet());
+        assertEquals(java.util.Set.of("engage.critTiming"), style.prefs().keySet());
+        assertNotNull(Styles.resolve("harbor:patrol", Rng.seeded(1), Players.Entries.NONE::style));
+    }
+
     @Test void designExamplesLoadAndResolveFromEveryEntry() {
         assertEquals(List.of(), PackDefs.apply(harbor(), NO_KITS));
         var none = Players.Entries.NONE;

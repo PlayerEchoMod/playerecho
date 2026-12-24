@@ -32,11 +32,10 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 public class PvpTechniqueGameTests {
-    private static final String JADEN = "person:Jaden_MAN.riptidemace";
+    private static final String JADEN = "person:Jaden_MAN.farlands";
     /** 他的副手激流偏好写在打法上（offhand.riptide，ontology §8 第 4 步） */
     private static final String JADEN_STYLE = "preset:person:Jaden_MAN";
     private static final String WRAITH = "troop:null_wraith_cart.spoke";
-    private static final String EGG = "person:eggchan.avengers";
     private static final Vec3 START = new Vec3(31.5, 1, 40.5);
     private static final Vec3 END = new Vec3(35.5, 1, 40.5);
     private enum CartCase { NORMAL, CROSSBOW, FLAME, ALLY_PRESENT, ALLY_ARRIVES, FAR }
@@ -411,13 +410,10 @@ public class PvpTechniqueGameTests {
         var enchant = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.RIPTIDE);
         var flame = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FLAME);
         var jaden = Kits.builtinEntry(server, JADEN, new com.google.gson.JsonObject());
-        var egg = Kits.builtinEntry(server, EGG, new com.google.gson.JsonObject());
         var wraith = Kits.builtinEntry(server, WRAITH, new com.google.gson.JsonObject());
         var smokebomb = Kits.builtinEntry(server, "person:smokebomb_.base", new com.google.gson.JsonObject());
         ctx.assertTrue(jaden.items().stream().anyMatch(s -> s.is(Items.TRIDENT) && s.getEnchantments().getLevel(enchant) > 0)
-                && has(jaden.items(), Items.MACE), "Jaden riptide era carries both pieces");
-        ctx.assertTrue(egg.items().stream().anyMatch(s -> s.is(Items.TRIDENT) && s.getEnchantments().getLevel(enchant) > 0)
-                && !has(egg.items(), Items.MACE), "eggchan Avengers carries the trident; the combo requires a mace too");
+                && has(jaden.items(), Items.MACE), "Jaden carries both pieces");
         ctx.assertTrue(List.of(Items.RAIL, Items.TNT_MINECART, Items.CROSSBOW, Items.FLINT_AND_STEEL).stream()
                 .allMatch(item -> has(wraith.items(), item)) && hasArrow(wraith.items()), "Wraith carries the rail-cart-crossbow loadout");
         var pack = smokebomb.items().subList(0, 36);

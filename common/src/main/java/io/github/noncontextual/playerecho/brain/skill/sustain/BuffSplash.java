@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho.brain.skill.sustain;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 import com.google.gson.JsonObject;
+import io.github.noncontextual.playerecho.brain.skill.style.CombatPriority;
 
 import static io.github.noncontextual.playerecho.brain.data.JsonReq.integer;
 import static io.github.noncontextual.playerecho.brain.data.JsonReq.num;
@@ -30,19 +31,22 @@ public final class BuffSplash implements Skill {
         long key() { return selector().hashCode(); }
     }
 
-    public record Params(double healHp, double healEnemyRange, int healHurtWindow, int fireRenewBelow, double strengthRange, int strengthRenewBelow,
-                         double chaseBeyond, double leaderBeyond, int swiftnessRenewBelow, double maxFall, double minVy, double minPitch, int settle,
+    public record Params(double healHp, double healEnemyRange, int healHurtWindow, int fireRenewBelow, Strength strength, int strengthRenewBelow,
+                         double chaseBeyond, double leaderBeyond, int swiftnessRenewBelow, double maxFall, double minPitch, int settle,
                          int effectWindow, int failTicks, int retryTicks, int timeout, Turtle turtle) {
         /** skills/buffSplash.json；缺键抛（AG1128 R6 S-T9：数值只在 JSON） */
         public static Params of(JsonObject o) {
             return new Params(num(o, "heal.hpAtOrBelow"), num(o, "heal.enemyRange"), integer(o, "heal.hurtWindow"), integer(o, "fire.renewBelow"),
-                    num(o, "strength.enemyRange"), integer(o, "strength.renewBelow"), num(o, "swiftness.chaseBeyond"), num(o, "swiftness.leaderBeyond"),
-                    integer(o, "swiftness.renewBelow"), num(o, "maxFall"), num(o, "minVy"), num(o, "minPitch"), integer(o, "settle"),
+                    new Strength(num(o, "strength.enemyRange"), num(o, "strength.near"), num(o, "strength.close"), num(o, "strength.hurt"), num(o, "strength.hurtTicks"), num(o, "strength.cost")), integer(o, "strength.renewBelow"), num(o, "swiftness.chaseBeyond"), num(o, "swiftness.leaderBeyond"),
+                    integer(o, "swiftness.renewBelow"), num(o, "maxFall"), num(o, "minPitch"), integer(o, "settle"),
                     integer(o, "effectWindow"), integer(o, "failTicks"), integer(o, "retryTicks"), integer(o, "timeout"),
                     new Turtle(num(o, "turtle.engageRange"), num(o, "turtle.farSpan"), num(o, "turtle.far"), num(o, "turtle.calmTicks"), num(o, "turtle.preEntry"),
                             num(o, "turtle.close"), num(o, "turtle.chase"), num(o, "turtle.avoid"), num(o, "turtle.coverTicks"), num(o, "turtle.cover"), num(o, "turtle.cost")));
         }
     }
+
+    /** HUM1223：入场前喝。range 内有敌人记 1 分，贴近（near→0）减 close，刚挨打（hurtTicks 内线性消退）减 hurt，超过 cost 才扔 */
+    public record Strength(double range, double near, double close, double hurt, double hurtTicks, double cost) {}
 
     /** 神龟的效用权重（DEP1206 第 3 轮；C1）：远处 / 入场前加分，贴脸 / 追击 / 避险减分，身上还有抗性减分，超过 cost 才扔 */
     public record Turtle(double engageRange, double farSpan, double far, double calmTicks, double preEntry, double close, double chase, double avoid,
@@ -105,28 +109,31 @@ public final class BuffSplash implements Skill {
     public boolean feasible(SkillContext c) {
         if (!healOnly) return true;
         Snapshot s = c.snap;
-        return phase != IDLE || s.self.hp < s.self.maxHp && reachable(Kind.HEAL, s) && SplashAim.inReach(s, false)
+        return phase == FETCH || phase == AIM || !healInFlight(s) && s.self.hp < s.self.maxHp && reachable(Kind.HEAL, s) && SplashAim.inReach(s, false)
                 && !failed(c.fails, Kind.HEAL, s);
     }
 
     public boolean ready(SkillContext c) { return feasible(c); }
 
+    /** 治疗药已扔出、还没看到加血（LOWHP1223：这段时间回血没事可做，需要层据此回去打） */
+    public boolean healInFlight(Snapshot s) {
+        return healOnly && phase == WAIT && s.tick - sent < p.effectWindow && s.self.hp <= before;
+    }
+
     @Override
-    public double selectionFactor(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
-        return healOnly ? io.github.noncontextual.playerecho.brain.skill.style.NeedValue.factor(io.github.noncontextual.playerecho.brain.skill.style.NeedValue.splashHeal(c.snap)) : 1;
+    public double value(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
+        return healOnly ? io.github.noncontextual.playerecho.brain.skill.style.NeedValue.splashHeal(c.snap) : Double.NaN;
     }
 
     /** 回血做法那一份取药 / 瞄准到一半：丢完这一瓶（维持类续做），换了主技能也不半途放下开着的背包 */
     @Override
     public boolean maintains(SkillContext c) { return healOnly && phase > IDLE && phase < WAIT; }
 
-    /**
-     * 承诺锁（R2-5【代定】，11-05 夜）：被选中的喷治疗在取药 / 瞄准时报 Sustain.FINISH_LOCK（同吃到打断线以内），扔出前不让避险接管——瞬间治疗一扔就完
-     * （pvp_skills §1 / AC-BUFF-3「血 ≤ 8 先丢治疗」）。扔出（WAIT）、没被选中、姿态那一份为 0；只有致死预测绕过
-     */
+    // MC1223 C1
     @Override
     public double commitment(SkillContext c) {
-        return healOnly && (phase == FETCH || phase == AIM) && chosen(c) ? Sustain.FINISH_LOCK : 0;
+        return healOnly && (phase == FETCH || phase == AIM) && chosen(c)
+                && io.github.noncontextual.playerecho.brain.skill.style.NeedValue.finishHeal(c.snap, true) ? Sustain.FINISH_LOCK : 0;
     }
 
     /**
@@ -164,10 +171,10 @@ public final class BuffSplash implements Skill {
     private Kind pickHere(SkillContext c, boolean lock) {
         Snapshot s = c.snap;
         if (healOnly)
-            return chosen(c) && s.buff.hasHealing(s.inv) && (!lock || reachable(Kind.HEAL, s)) && s.self.hp < s.self.maxHp
+            return !defer(s, Kind.HEAL) && chosen(c) && s.buff.hasHealing(s.inv) && (!lock || reachable(Kind.HEAL, s)) && s.self.hp < s.self.maxHp
                     && !failed(c.fails, Kind.HEAL, s) ? Kind.HEAL : null;
         for (Kind k : Kind.values())
-            if (kinds.contains(k) && wants(k, s, p, lastHurt, lastClose) && s.buff.has(s.inv, k.ordinal()) && (!lock || reachable(k, s))
+            if (kinds.contains(k) && !defer(s, k) && wants(k, s, p, lastHurt, lastClose) && s.buff.has(s.inv, k.ordinal()) && (!lock || reachable(k, s))
                     && !failed(c.fails, k, s)) return k;
         return null;
     }
@@ -234,7 +241,7 @@ public final class BuffSplash implements Skill {
             case HEAL -> s.self.hp <= p.healHp && s.self.hp < s.self.maxHp
                     && (visibleWithin(s, p.healEnemyRange) || s.self.hurtTime > 0 || s.tick - lastHurt <= p.healHurtWindow);
             case FIRE -> b.fireResTicks <= p.fireRenewBelow && (b.onFire || b.inLava || b.nether && b.lavaNear);
-            case STRENGTH -> b.strengthTicks <= p.strengthRenewBelow && visibleWithin(s, p.strengthRange);
+            case STRENGTH -> b.strengthTicks <= p.strengthRenewBelow && strengthUtility(s, p.strength, lastHurt) > p.strength.cost();
             case SWIFTNESS -> {
                 if (b.speedTicks > p.swiftnessRenewBelow) yield false;
                 Snapshot.EnemyView t = s.target();
@@ -255,6 +262,12 @@ public final class BuffSplash implements Skill {
         return s.need == Need.AVOID ? u - w.avoid() : u;
     }
 
+    static double strengthUtility(Snapshot s, Strength w, long lastHurt) {
+        double d = Double.POSITIVE_INFINITY;
+        for (Snapshot.EnemyView e : s.targets) if (e.located()) d = Math.min(d, e.dist);
+        return d > w.range() ? 0 : 1 - w.close() * ramp(d, w.near(), 0) - w.hurt() * ramp(s.tick - lastHurt, w.hurtTicks(), 0);
+    }
+
     private static double ramp(double x, double from, double to) {
         return Math.clamp((x - from) / (to - from), 0, 1);
     }
@@ -264,13 +277,19 @@ public final class BuffSplash implements Skill {
         return false;
     }
 
-    /** 身体前提：第一个为假的子条件，全满足为 null。不成立只等，不计失败 */
+    private static boolean defer(Snapshot s, Kind k) {
+        if (k == Kind.FIRE && (s.buff.onFire || s.buff.inLava)) return false;
+        return k == Kind.HEAL ? CombatPriority.retreating(s) : CombatPriority.deferBuff(s);
+    }
+
+    /** 身体前提：第一个为假的子条件，全满足为 null。 */
     String blocker(Snapshot s) {
+        if (phase != IDLE && kind != null && defer(s, kind)) return "escape";
         if (!handsFree.getAsBoolean() || phase == IDLE && peer != null && peer.phase > IDLE && peer.phase < WAIT) return "handsBusy";
         if (phase != IDLE && kind != null && SplashAim.handLocked(s, s.inv.slotOf(kind.selector()))) return "postureHand";
         if (s.self.gliding) return "gliding";
         if (!healOnly && s.self.slowFalling && !s.self.onGround) return "slowFalling";
-        if (s.self.fallDistance > p.maxFall || !s.self.onGround && s.self.vel.y() <= p.minVy) return "falling";
+        if (s.self.fallDistance > p.maxFall) return "falling";
         if (s.self.usingItem) return "usingItem";
         // SHORT1211 §3
         if (phase == IDLE && s.inv.slotLock != 0) return "slotLock";
@@ -299,6 +318,11 @@ public final class BuffSplash implements Skill {
 
     private Status step(SkillRun run, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
+        // 等加血时换去打、没再被叫：结果没人看着，不拿现在的血量判上一瓶（LOWHP1223）
+        if (healOnly && phase == WAIT && s.tick - lastTick > 1) {
+            if (s.self.hp > before) thrown[kind.ordinal()]++;
+            phase = IDLE;
+        }
         lastTick = s.tick;
         healing = false;
         if (s.self.hurtTime > 0) lastHurt = s.tick;
@@ -311,7 +335,7 @@ public final class BuffSplash implements Skill {
         if (close != Status.SUCCESS) return close;
         if (phase == WAIT) {
             if (!restored) {
-                out.submit(UseAtom.release(run, new HotbarSlot(previousSlot)));
+                if (!CombatPriority.retreating(s)) out.submit(UseAtom.release(run, new HotbarSlot(previousSlot)));
                 restored = true;
             }
             toss.tick(s, run, null, false);

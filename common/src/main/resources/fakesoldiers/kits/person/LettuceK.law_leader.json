@@ -19,6 +19,8 @@
   "15": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:strong_strength"}}},
   "16": {"id":"minecraft:firework_rocket","count":64,"components":{"minecraft:fireworks":{"flight_duration":3}}},
   "17": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:long_fire_resistance"}}},
+  "18": {"id":"minecraft:ender_pearl","count":16},
+  "19": {"id":"minecraft:wind_charge","count":64},
   "20": {"id":"minecraft:ender_pearl","count":16},
   "22": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:strong_swiftness"}}},
   "23": {"id":"minecraft:splash_potion","count":1,"components":{"minecraft:potion_contents":{"potion":"minecraft:strong_strength"}}},

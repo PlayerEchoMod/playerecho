@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.MountRole;
 import io.github.noncontextual.playerecho.brain.core.Move;
@@ -17,6 +18,7 @@ import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 import io.github.noncontextual.playerecho.brain.skill.TechniqueHost;
+import io.github.noncontextual.playerecho.brain.skill.style.FightStyle.Motion;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -150,6 +152,39 @@ class BrainSelectTest {
         for (long t = from; t <= to; t++) b.tick(t, new long[5], false);
     }
 
+    @Test void passengerOnlyRunsMountedFireAndGroundSkillsResumeOnLanding() {
+        var reg = io.github.noncontextual.playerecho.brain.data.ContentRegistry.get();
+        var bow = new io.github.noncontextual.playerecho.brain.skill.ranged.BowShot(t -> reg.skill("bowShot").tier(String.valueOf(t)));
+        var habits = new io.github.noncontextual.playerecho.brain.data.HabitView() {
+            public double num(String key, double fallback) { return fallback; }
+            public String str(String key, String fallback) { return fallback; }
+        };
+        var melee = new F("melee", Need.FIGHT);
+        var jump = new F("jump", null);
+        var walk = new F("walk", null);
+        Host h = new Host().mount(melee, MountRole.need(Need.FIGHT)).mount(jump, MountRole.REFLEX).mount(walk, MountRole.BACKGROUND);
+        h.mounts.add(new BrainHost.Mount(bow, Band.MAIN, null, habits, Rng.seeded(1)).as(MountRole.need(Need.FIGHT)));
+        h.scene = s -> {
+            s.self.onGround = s.tick > 3;
+            s.self.vehicle = s.self.mountedFire = !s.self.onGround;
+            s.self.eye = new Vec3(0, 1.62, 0);
+            s.inv.bowSlot = 2;
+            s.inv.arrows = s.self.vehicle ? 32 : 0;
+            var e = enemy(s, new Vec3(15, 0, 0), false);
+            e.eye = e.pos.add(s.self.eye);
+        };
+        Brain br = brain(h);
+        run(br, 1, 3);
+        assertSame(bow, br.primary);
+        assertEquals(0, jump.ticks + walk.ticks + melee.ticks);
+        var channels = java.util.EnumSet.noneOf(Channel.class);
+        for (var it : h.granted) channels.addAll(it.channels());
+        assertEquals(Set.of(Channel.LOOK, Channel.HOTBAR, Channel.MOUSE_R), channels);
+        run(br, 4, 4);
+        assertSame(melee, br.primary);
+        assertEquals(3, jump.ticks + walk.ticks + melee.ticks);
+    }
+
     @Test
     void onlyThePrimaryOfDeclaredCandidatesRunsAndUndeclaredFollowN2() {
         F a = new F("a", Need.FIGHT), b2 = new F("b", Need.FIGHT), legacy = new F("legacy", null), heal = new F("heal", Need.HEAL),
@@ -183,9 +218,9 @@ class BrainSelectTest {
 
         public boolean unstick(io.github.noncontextual.playerecho.brain.core.IntentOwner o) { return false; }
         public boolean ring(io.github.noncontextual.playerecho.brain.core.IntentOwner o) { return false; }
-        public Step dragonWait(io.github.noncontextual.playerecho.brain.core.IntentOwner o, String style) { dragon++; return Step.stand(null); }
-        public Step melee(io.github.noncontextual.playerecho.brain.core.IntentOwner o, String style, boolean skirmish, boolean wasEngaged) { melee++; return step; }
-        public Step crossbow(io.github.noncontextual.playerecho.brain.core.IntentOwner o, String style, boolean wasEngaged) { crossbow++; return Step.stand(null); }
+        public Step dragonWait(IntentOwner o, Motion motion) { dragon++; return Step.stand(null); }
+        public Step melee(IntentOwner o, Motion motion, boolean skirmish, boolean wasEngaged) { melee++; return step; }
+        public Step crossbow(IntentOwner o, Motion motion, boolean wasEngaged) { crossbow++; return Step.stand(null); }
         public void retreatKeys(io.github.noncontextual.playerecho.brain.core.IntentOwner o) {}
         public boolean bridging() { return false; }
         public boolean working() { return false; }
@@ -262,8 +297,10 @@ class BrainSelectTest {
         run(br, 7, 7);
         assertEquals("crossbowStyle", br.snap.primary, "a lower fallback layer became feasible: switch (the hold is within a layer)");
         assertTrue(port.crossbow > 0);
+        assertTrue(br.snap.usesRocketCrossbow);
         armed[0] = false;
         run(br, 8, 8);
+        assertFalse(br.snap.usesRocketCrossbow);
         String back = br.snap.primary;
         assertTrue(back.equals("knockStyle") || back.equals("critStyle"), "crossbow infeasible (close latch): a melee style is drawn again: " + back);
     }
@@ -461,30 +498,38 @@ class BrainSelectTest {
     }
 
     /**
-     * R4-7：需要层可行性与抽签同一判据（CandidateSets.viable：权重 &gt; 0 ∧ 可行）——声明的候选权重全 0（偏好 0）时该需要不可行，
-     * 不会出现「需要可行、主技能空」的空转；权重回到正数即可行并抽得出
+     * R4-7：需要层可行性与抽签同一判据（CandidateSets.viable）——不会出现「需要可行、主技能空」的空转。
+     * 作者 12-16 起回血 / 避险下偏好只破平手：唯一的做法偏好为 0 照样可行、照样被选中做（原来偏好 0 = 这个需要不可行，兵不回血）；档 0 仍不进候选
      */
     @Test
-    void aNeedWhoseDeclaredCandidatesAllWeighZeroIsInfeasible() {
+    void aZeroPreferenceOptionStillActsWhenItIsTheOnlyOneButTierZeroDoesNot() {
         double[] pref = {0};
+        int[] tier = {3};
         F eat = new F("eat", Need.HEAL) {
             @Override
             public double preference(io.github.noncontextual.playerecho.brain.data.HabitView h) {
                 return pref[0];
             }
+
+            @Override
+            public int tier(io.github.noncontextual.playerecho.brain.data.HabitView h) {
+                return tier[0];
+            }
         };
         Host h = new Host().mount(eat, MountRole.need(Need.HEAL));
         h.scene = s -> s.self.hp = 5;
         Brain br = brain(h);
+        tier[0] = 0;
         run(br, 1, 5);
-        assertEquals("noFeasibleMount", br.infeasible(Need.HEAL), "every declared candidate weighs 0: the need is infeasible");
+        assertEquals("noFeasibleMount", br.infeasible(Need.HEAL), "tier 0: not a candidate, the need is infeasible");
         assertNotEquals(Need.HEAL, br.snap.need);
         assertEquals(0, eat.ticks);
-        pref[0] = 1;
-        assertNull(br.infeasible(Need.HEAL), "weight > 0 and feasible: the need is feasible");
+        tier[0] = 3;
+        assertNull(br.infeasible(Need.HEAL), "preference 0 no longer vetoes: the need is feasible");
         run(br, 6, 40);
         assertEquals(Need.HEAL, br.snap.need);
-        assertSame(eat, br.primary, "a feasible need always yields a main skill");
+        assertSame(eat, br.primary, "a feasible need always yields a main skill, preference 0 included");
+        assertTrue(eat.ticks > 0, "the zero-preference soldier actually heals");
     }
 
     /** 续做规则：目标没了（打 → 闲置，前提失效），声明载体 / 承诺 / 维持的继续跑，什么都没声明的挂起 */

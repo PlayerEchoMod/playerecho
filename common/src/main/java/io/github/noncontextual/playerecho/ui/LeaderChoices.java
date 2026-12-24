@@ -81,6 +81,8 @@ public final class LeaderChoices extends PanelMenu {
 
     public int page() { return page; }
 
+    void refresh(List<Choice> choices) { refresh(choices, confirm, footer); }
+
     void refresh(List<Choice> choices, Choice confirm, List<Choice> footer) {
         this.choices = List.copyOf(choices);
         this.confirm = confirm;

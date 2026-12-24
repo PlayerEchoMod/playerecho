@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "name": "海盗文明",
+  "nameEn": "The Pirates",
+  "deployMode": "stealth",
+  "abilities": [
+    "horn"
+  ],
+  "leaderKits": [
+    "person:Jaden_MAN.pirates"
+  ],
+  "targetRadius": 96,
+  "token": {
+    "item": {
+      "id": "minecraft:shield",
+      "name": "",
+      "banner": {
+        "base": "blue",
+        "patterns": [
+          {
+            "pattern": "minecraft:skull",
+            "color": "white"
+          }
+        ]
+      },
+      "enchantments": {
+        "minecraft:unbreaking": 3,
+        "minecraft:mending": 1
+      },
+      "strip": [],
+      "glint": null,
+      "rarity": null,
+      "unbreakable": true,
+      "lore": [
+        "主手 潜行 + 右键 首领面板",
+        "主手潜行 + 右键己方 Bot 查看信息",
+        "左键 执行已选命令"
+      ]
+    },
+    "open": "sneakUse",
+    "voidOnPop": false,
+    "onLeaderDeath": "drop"
+  },
+  "leaders": [
+    {
+      "bot": "preset:person:Jaden_MAN.pirates",
+      "squads": [
+        "preset:pirates/jaden_man"
+      ],
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 0,
+        "mode": "horn",
+        "front": 6
+      },
+      "aliases": [
+        "Jaden_MAN",
+        "Pirates"
+      ]
+    }
+  ],
+  "deploy": {
+    "horn": {
+      "variant": "pirates",
+      "panelDeploy": true,
+      "sites": {
+        "spacing": 2,
+        "rings": 2
+      },
+      "invisibilityTicks": 0,
+      "reveal": "auto",
+      "call": false,
+      "burst": {
+        "radius": 3,
+        "perTick": 10,
+        "style": "riptide",
+        "distance": 20
+      }
+    },
+    "troops": {
+      "path": "horn",
+      "invisibilityTicks": 0,
+      "mode": "withLeader"
+    }
+  }
+}

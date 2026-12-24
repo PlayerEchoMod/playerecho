@@ -42,8 +42,6 @@ import io.github.noncontextual.playerecho.brain.mech.VoidZones;
 import io.github.noncontextual.playerecho.brain.skill.melee.CritTiming;
 import io.github.noncontextual.playerecho.brain.skill.melee.ShieldUse;
 import io.github.noncontextual.playerecho.brain.skill.melee.SprintHit;
-import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
-import io.github.noncontextual.playerecho.brain.skill.ranged.TridentThrow;
 import io.github.noncontextual.playerecho.brain.skill.reflex.EquipmentNormalizer;
 import io.github.noncontextual.playerecho.brain.skill.reflex.TotemSwap;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
@@ -353,13 +351,13 @@ public final class Soldier extends SoldierHost {
             boolean label = u.targetLabelOnly(), hit = u.st.freshHit;
             float maxHit = u.st.maxHit;
             var team = THREAT_TEAMS ? TeamCache.team(player) : null;
-            var prepared = builder.prepare(s, tick, player, target, e -> u.hostileTo(player, e),
+            var prepared = builder.prepare(s, tick, player, target, unseen == null && !label, e -> u.hostileTo(player, e),
                     team, TeamCache.epoch(), TeamCache.LOOKUP);
             var reach = unseen != null || label ? null : Sight.prepareReach(player, target, Range.MELEE_REACH);
             var terrain = new SnapshotTerrain(player);
             var chunks = LandingProbe.prepare(player, prepared.climbing());
-            var fightWork = commandNav.publishFight(player, target, tick, s);
-            var navWork = u.nav().prepareDraft(player, target, commandNav::fightDestination);
+            var fightWork = u.mountedFire ? null : commandNav.publishFight(player, target, tick, s);
+            var navWork = u.mountedFire ? null : u.nav().prepareDraft(player, target, commandNav::fightDestination);
             double bottom = chunks == null ? Double.NaN : VoidZones.bottom(player.level(), player.getX(), player.getZ());
             boolean escrow = EquipmentEscrow.held(player);
             float attackCharge = player.getAttackStrengthScale(0);
@@ -697,9 +695,9 @@ public final class Soldier extends SoldierHost {
     }
 
     void postureStep(IntentOwner owner) {
-        if (snap != null && (TntCart.ID.equals(snap.primary) || TridentThrow.ID.equals(snap.primary)
-                || mace.slot.chargingRiptide())) return;
-        segment(() -> u.postureStep(p), owner);
+        if (snap == null || !(snap.primaryControlsUse || mace.slot.controlsUse())) {
+            segment(() -> u.postureStep(p), owner);
+        }
     }
 
     /** 边走边吃的条件（Sustain.walkEat）：命令赶路这一 tick 或上一 tick 动过腿；门事实 SUSTAIN / EAT_WALK 与 Eat 跳过 EatMove 读同一处 */
@@ -752,7 +750,7 @@ public final class Soldier extends SoldierHost {
             if (it.has(Channel.LOOK) && it.subPriority() <= 0) it.band(Band.BASELINE).subPriority(-1);
             else if (it.get(Channel.MOVE_PLANAR) instanceof Move m && m.forward() > 0 && m.strafe() == 0) {
                 double r = Math.toRadians(yaw);
-                it.put(Channel.MOVE_PLANAR, new io.github.noncontextual.playerecho.brain.core.Steer(-Math.sin(r), Math.cos(r)));
+                it.put(Channel.MOVE_PLANAR, io.github.noncontextual.playerecho.brain.core.Steer.path(-Math.sin(r), Math.cos(r)));
             }
         }
     }
@@ -841,6 +839,7 @@ public final class Soldier extends SoldierHost {
     }
 
     void observeBow(Snapshot s, long tick) {
+        s.self.mountedFire = s.self.vehicle && u.mountedFire;
         bowSight.bind(s, p, u, tick);
         if (bow != null) bow.observe(s, u.habits.profile());
     }
@@ -868,6 +867,7 @@ public final class Soldier extends SoldierHost {
 
     /** everyTick 去掉「有锤」一条：托管、梯子路径、锤的起飞续航、到期事件、仪式车道、下高处、补给盒、爬梯 */
     boolean perTick() {
+        if (u.mountedFire) return true;
         if (p != null && EquipmentEscrow.held(p)) return true;
         if (u.nav().ladderControl(p)) return true;
         // 起飞、烟花出手和着陆换甲不能由只回填移动的 LOD 帧代替。

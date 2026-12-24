@@ -37,6 +37,7 @@ class ArchitectureGuardTest {
     static final List<Allow> ALLOW = List.of(
             // ---- U 面板（AG1128 R7）
             new Allow("U.lore", "ui/SpecialItemText.java", 1, "物品描述", "发出去的特殊物品自己的说明（不是面板格），保留玩家自加的行"),
+            new Allow("U.lore", "ui/English.java", 1, "英文界面", "发包时换成英文的副本，不是新说明"),
             // ---- R4 一个语义一个实现（AG1128 R4）：剩下的不是同一个语义
             new Allow("R4.blockRay", "move/Survival.java", 1, "主线程", "原版救援放置的实时瞄准"),
             new Allow("R4.blockRay", "unit/WebPlaceProbe.java", 1, "主线程", "实际放置蛛网前的实时瞄准"),

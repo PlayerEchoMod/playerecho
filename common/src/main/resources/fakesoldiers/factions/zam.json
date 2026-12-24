@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "name": "Zam 帝国",
+  "nameEn": "Zam Empire",
+  "deployMode": "stealth",
+  "abilities": [
+    "horn"
+  ],
+  "leaderKits": [
+    "person:PrinceZam.zam_leader"
+  ],
+  "targetRadius": 96,
+  "token": {
+    "item": {
+      "id": "minecraft:shield",
+      "name": "",
+      "banner": {
+        "base": "yellow",
+        "patterns": [
+          {
+            "pattern": "minecraft:triangle_top",
+            "color": "black"
+          },
+          {
+            "pattern": "minecraft:border",
+            "color": "black"
+          },
+          {
+            "pattern": "minecraft:rhombus",
+            "color": "yellow"
+          },
+          {
+            "pattern": "minecraft:half_horizontal_bottom",
+            "color": "black"
+          }
+        ]
+      },
+      "enchantments": {
+        "minecraft:unbreaking": 3,
+        "minecraft:mending": 1
+      },
+      "strip": [],
+      "glint": null,
+      "rarity": null,
+      "unbreakable": true,
+      "lore": [
+        "主手 潜行 + 右键 首领面板",
+        "主手潜行 + 右键己方 Bot 查看信息",
+        "左键 执行已选命令"
+      ]
+    },
+    "open": "sneakUse",
+    "voidOnPop": false,
+    "onLeaderDeath": "drop"
+  },
+  "leaders": [
+    {
+      "bot": "preset:person:PrinceZam.zam_leader",
+      "squads": [
+        "preset:zam/princezam"
+      ],
+      "entrance": {
+        "path": "horn",
+        "invisibilityTicks": 0,
+        "mode": "horn",
+        "front": 6
+      },
+      "aliases": [
+        "PrinceZam",
+        "ZamEmpire"
+      ]
+    }
+  ],
+  "deploy": {
+    "horn": {
+      "variant": "zam",
+      "panelDeploy": true,
+      "sites": {
+        "spacing": 2,
+        "rings": 2
+      },
+      "invisibilityTicks": 0,
+      "reveal": "auto",
+      "call": false,
+      "burst": {
+        "radius": 3,
+        "perTick": 10,
+        "style": "run",
+        "distance": 40
+      }
+    },
+    "troops": {
+      "path": "horn",
+      "invisibilityTicks": 0,
+      "mode": "withLeader"
+    }
+  }
+}

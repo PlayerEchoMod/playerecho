@@ -106,17 +106,31 @@ class AttackUtilityTest {
     }
 
     @Test
-    void closeMeleeHoldReleasesAtRangeOrForTntCartWindow() {
+    void closeMeleeHoldReleasesAtRange() {
         assertTrue(MeleeFamily.holdCloseMelee(scene(2.5, 0, true)));
         assertTrue(MeleeFamily.holdCloseMelee(scene(5.5, 0, false)));
         assertFalse(MeleeFamily.holdCloseMelee(scene(8.5, 0, false)));
+    }
 
-        Snapshot cartHolder = scene(4.5, 0, false);
-        cartHolder.inv.slots.put(ItemIds.RAIL, 2);
-        cartHolder.inv.slots.put(ItemIds.TNT_CART, 3);
-        cartHolder.inv.slots.put(ItemIds.FLAME_BOW, 4);
-        cartHolder.inv.arrows = 16;
-        assertFalse(MeleeFamily.holdCloseMelee(cartHolder), "tnt cart holder does not lock melee at 4.5m");
+    @Test void waterAndRainPreventBothCartSetupAndDetonation() {
+        Snapshot s = detonateScene(30, true);
+        s.inv.slots.put(ItemIds.RAIL, 2);
+        s.inv.slots.put(ItemIds.TNT_CART, 3);
+        assertTrue(s.canSetCart());
+        assertNotNull(AttackUtility.detonation(s));
+        s.self.inWater = true;
+        assertFalse(s.canSetCart());
+        assertNull(AttackUtility.detonation(s));
+        s.self.inWater = false;
+        s.self.rain = true;
+        assertFalse(s.canSetCart());
+        assertNull(AttackUtility.detonation(s));
+        s.self.rain = false;
+        s.target().wet = true;
+        assertFalse(s.canSetCart());
+        assertNull(AttackUtility.detonation(s));
+        s.target().visible = false;
+        assertTrue(s.canIgnite(), "unseen wetness cannot influence the decision");
     }
 
     @Test

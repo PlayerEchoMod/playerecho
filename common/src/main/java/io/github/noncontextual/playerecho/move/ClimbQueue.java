@@ -9,7 +9,6 @@ import io.github.noncontextual.playerecho.brain.control.route.ClimbSlotTable;
 import io.github.noncontextual.playerecho.brain.core.AtomFailMemory;
 import io.github.noncontextual.playerecho.brain.core.Crowd;
 import io.github.noncontextual.playerecho.brain.core.Rng;
-import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
@@ -74,8 +73,8 @@ public final class ClimbQueue {
         navRng = rng;
     }
 
-    /** 对照：-Dplayerecho.navClimbSlots=false 关掉名额。ColumnClimb 管的那一段不经过这里 */
-    public static boolean ON = !"false".equals(SwitchRegistry.property("playerecho.navClimbSlots"));
+    /** 只有直白模式（PlainNav）会关。ColumnClimb 管的那一段不经过这里 */
+    public static boolean ON = true;
     /** 等的兵站的那一圈：离首领格 RING_R 格；已经在 RING_MIN–RING_MAX 之间就原地站着；只走路的试探最多展开 WALK_TRY_NODES 个节点 */
     static final double RING_R = 7, RING_MIN = 6, RING_MAX = 10;
     /** 等候圈按人数放大：宿主每 tick 给倍数 */
@@ -163,7 +162,7 @@ public final class ClimbQueue {
                 if (Navigator.trace.enabled()) Navigator.trace.event(p, now, "C granted");
             }
             // 登记自己的道，等的兵让开
-            if (LANES) ClimbSlots.TABLE.lane(me, laneOf(p, cx, cz), now);
+            ClimbSlots.TABLE.lane(me, laneOf(p, cx, cz), now);
             return dest;
         }
         if (mode != ClimbMode.WAIT) {
@@ -196,7 +195,7 @@ public final class ClimbQueue {
             insideFrom = Integer.MIN_VALUE;
         }
         // 被人堆推进来、走不回等候点：重选等候点
-        boolean pushedIn = LANES && waitAt != null && insideRun >= INSIDE_REPICK;
+        boolean pushedIn = waitAt != null && insideRun >= INSIDE_REPICK;
         if (pushedIn) {
             insideRun = 0;
             insideFrom = now;
@@ -210,44 +209,40 @@ public final class ClimbQueue {
                 // 圈内的沿径向直着往外走，不加转角
                 double a = (d < 0.5 ? Math.floorMod(me.getLeastSignificantBits(), 360) * Math.PI / 180 : Math.atan2(ddz, ddx)) + (d < ringMin() ? 0 : waitTurn);
                 // 目标半径 2 就算到了，多留 WAIT_OUT 格才停在圈外
-                double r = LANES && d < ringMin() ? ringR() + WAIT_OUT : ringR();
+                double r = d < ringMin() ? ringR() + WAIT_OUT : ringR();
                 double wx = cx + r * Math.cos(a), wz = cz + r * Math.sin(a);
                 // 按 15° 一步左右交替转，避开持有者的道
-                if (LANES) {
-                    double sign = (me.getLeastSignificantBits() & 1) == 0 ? 1 : -1;
-                    for (int j = 1; j <= LANE_TURNS && ClimbSlots.TABLE.laneNear(me, wx, wz, ClimbSlotTable.LANE_HALF, now) != null; j++) {
-                        double turn = sign * ((j + 1) / 2) * (j % 2 == 1 ? 1 : -1) * Math.PI / 12;
-                        wx = cx + r * Math.cos(a + turn);
-                        wz = cz + r * Math.sin(a + turn);
-                        laneRings++;
-                        NavProf.note("nav:climb:laneRing");
-                    }
+                double sign = (me.getLeastSignificantBits() & 1) == 0 ? 1 : -1;
+                for (int j = 1; j <= LANE_TURNS && ClimbSlots.TABLE.laneNear(me, wx, wz, ClimbSlotTable.LANE_HALF, now) != null; j++) {
+                    double turn = sign * ((j + 1) / 2) * (j % 2 == 1 ? 1 : -1) * Math.PI / 12;
+                    wx = cx + r * Math.cos(a + turn);
+                    wz = cz + r * Math.sin(a + turn);
+                    laneRings++;
+                    NavProf.note("nav:climb:laneRing");
                 }
                 // 按地面算高度：兵可能在半截柱子上
                 waitAt = new Vec3(wx, waitGround(p, wx, wz), wz);
             }
         }
         // 自己或等候点在持有者的道上：挪到离道 LANE_HALF + 1 格处，不进 RING_MIN 格内
-        if (LANES) {
-            ClimbSlotTable.LaneHit hit = ClimbSlots.TABLE.laneNear(me, p.getX(), p.getZ(), ClimbSlotTable.LANE_HALF, now);
-            double fx = p.getX(), fz = p.getZ();
-            if (hit == null) {
-                hit = ClimbSlots.TABLE.laneNear(me, waitAt.x, waitAt.z, ClimbSlotTable.LANE_HALF, now);
-                fx = waitAt.x;
-                fz = waitAt.z;
+        ClimbSlotTable.LaneHit hit = ClimbSlots.TABLE.laneNear(me, p.getX(), p.getZ(), ClimbSlotTable.LANE_HALF, now);
+        double fx = p.getX(), fz = p.getZ();
+        if (hit == null) {
+            hit = ClimbSlots.TABLE.laneNear(me, waitAt.x, waitAt.z, ClimbSlotTable.LANE_HALF, now);
+            fx = waitAt.x;
+            fz = waitAt.z;
+        }
+        if (hit != null) {
+            double[] to = ClimbSlotTable.aside(hit, fx, fz, ClimbSlotTable.LANE_HALF + 1, (me.getLeastSignificantBits() & 1) == 0);
+            double ox = to[0] - cx, oz = to[1] - cz, od = Math.hypot(ox, oz);
+            if (od < ringMin()) {
+                double k = od < 1e-3 ? 0 : (ringMin() + 0.5) / od;
+                to = k == 0 ? new double[]{cx + ringMin() + 0.5, cz} : new double[]{cx + ox * k, cz + oz * k};
             }
-            if (hit != null) {
-                double[] to = ClimbSlotTable.aside(hit, fx, fz, ClimbSlotTable.LANE_HALF + 1, (me.getLeastSignificantBits() & 1) == 0);
-                double ox = to[0] - cx, oz = to[1] - cz, od = Math.hypot(ox, oz);
-                if (od < ringMin()) {
-                    double k = od < 1e-3 ? 0 : (ringMin() + 0.5) / od;
-                    to = k == 0 ? new double[]{cx + ringMin() + 0.5, cz} : new double[]{cx + ox * k, cz + oz * k};
-                }
-                if (Math.hypot(to[0] - waitAt.x, to[1] - waitAt.z) > 0.5) {
-                    waitAt = new Vec3(to[0], waitGround(p, to[0], to[1]), to[1]);
-                    laneAsides++;
-                    NavProf.note("nav:climb:laneAside");
-                }
+            if (Math.hypot(to[0] - waitAt.x, to[1] - waitAt.z) > 0.5) {
+                waitAt = new Vec3(to[0], waitGround(p, to[0], to[1]), to[1]);
+                laneAsides++;
+                NavProf.note("nav:climb:laneAside");
             }
         }
         waiting = true;
@@ -281,8 +276,6 @@ public final class ClimbQueue {
         return base;
     }
 
-    /** 对照：-Dplayerecho.navWaiterLane=false 不让道 */
-    static final boolean LANES = !"false".equals(SwitchRegistry.property("playerecho.navWaiterLane"));
     /** 离首领格水平这么近算在柱子跟前；圈内开始等的多走几格；道取路头往前几步；选点最多转几步；在跟前停多久就重选 */
     static final double WAIT_MIN_R = 5, WAIT_OUT = 2;
     static final int LANE_STEPS = 8, LANE_TURNS = 12, INSIDE_REPICK = 10;

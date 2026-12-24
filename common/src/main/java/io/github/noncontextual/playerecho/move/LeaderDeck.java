@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.move;
 
-import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.brain.control.route.Reservations;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import java.util.HashMap;
@@ -46,8 +45,6 @@ public final class LeaderDeck {
         return now - buildAt <= 1 || now <= retryAt && now - buildAt <= 1 + RETRY;
     }
 
-    static boolean ENABLED = !"false".equals(SwitchRegistry.property("playerecho.leaderDeck"));
-    public static boolean WIDE = !"false".equals(SwitchRegistry.property("playerecho.deckWide"));
     static final int ZONE = Integer.getInteger("playerecho.deckZone", 16), LEVELS = 10, NEAR = 3;
     static final int TRAIL_W = Integer.getInteger("playerecho.deckTrailW", 2), TRAIL_MAX = 30000, MARCH = 100;
 
@@ -100,15 +97,11 @@ public final class LeaderDeck {
         return Reservations.Resource.of(Reservations.Kind.DECK, WorldScope.id(w), x, y, z);
     }
 
-    /** 这名兵站在首领那一层、离首领 rings + 2 圈以内（首领站在地上、同一世界） */
+    /** 这名兵站在地上、同一世界，离首领高差 LEVELS 以内、水平 max(rings + 2, ZONE) 格以内 */
     public static boolean site(ServerPlayer p, Player leader, int rings) {
-        if (WIDE) return ENABLED && leader != null && leader != p && WorldScope.same(leader, p) && p.onGround()
+        return leader != null && leader != p && WorldScope.same(leader, p) && p.onGround()
                 && Math.abs(p.getY() - leader.getY()) <= LEVELS
                 && Math.max(Math.abs(p.getBlockX() - leader.getBlockX()), Math.abs(p.getBlockZ() - leader.getBlockZ())) <= Math.max(rings + 2, ZONE);
-        if (!ENABLED || leader == null || leader == p || !WorldScope.same(leader, p) || !leader.onGround() || !p.onGround()) return false;
-        // 要和首领同一层：低一层的兵去补「首领脚下那一层」等于在自己脚的高度放块，被自己的身体挡着，一直点一直放不上（实测 167 次点击 0 块）
-        if (Math.abs(p.getY() - leader.getY()) > 0.6) return false;
-        return Math.max(Math.abs(p.getBlockX() - leader.getBlockX()), Math.abs(p.getBlockZ() - leader.getBlockZ())) <= rings + 2;
     }
 
     /**
@@ -122,19 +115,19 @@ public final class LeaderDeck {
         passed++;
         ServerLevel w = p.level();
         int lx = leader.getBlockX(), lz = leader.getBlockZ(), ly = Mth.floor(leader.getY() + 0.01);
-        // 补哪一层：WIDE = 自己脚下那一层；旧规则 = 首领脚下那一层（site 已保证两者同层）
-        int fy = WIDE ? Mth.floor(p.getY() + 0.01) : ly;
-        Trail trail = WIDE ? trail(w, leader, lx, ly, lz, now) : null;
+        // 补自己脚下那一层
+        int fy = Mth.floor(p.getY() + 0.01);
+        Trail trail = trail(w, leader, lx, ly, lz, now);
         // 行军中才沿线拓宽：首领 MARCH tick 内踩进过新的格。首领站定以后回到旧规则——够站就不动（小台子上人人去台沿铺，
         // AC-EDGE-1 平台 6 名兵第 33 tick 就有人被带下去，11-14 实测 4 次里 2 次）
-        boolean walked = trail != null && trail.movedAt > Long.MIN_VALUE / 2, marching = walked && now - trail.movedAt <= MARCH;
+        boolean walked = trail.movedAt > Long.MIN_VALUE / 2, marching = walked && now - trail.movedAt <= MARCH;
         int px = p.getBlockX(), pz = p.getBlockZ();
         UUID id = p.getUUID();
         // 不在首领那一层的兵要站在一条路上才拓（四邻里至少有一列是走得过去的：平着、上一级或下一级）。正往上垫的孤柱顶上四邻都是空的：
         // 在那里往旁边铺会打断垫柱子、把人带下去（AC-CLIMB-SLOTS-1 两个种子都红、AC-BRIDGE-4 的坠落从 1 次变 3–4 次，11-14 实测）
-        if (WIDE && fy != ly && !onPath(w, new BlockPos.MutableBlockPos(), px, fy, pz)) return null;
+        if (fy != ly && !onPath(w, new BlockPos.MutableBlockPos(), px, fy, pz)) return null;
         // 就在首领脚边、只差一两级没上去的兵先上去，不在下面那一层铺（AC-BRIDGE-6：差一级的兵停在自己的柱顶上往旁边铺，第 902 tick 还没连上）
-        if (WIDE && fy != ly && Math.max(Math.abs(px - lx), Math.abs(pz - lz)) <= NEAR) return null;
+        if (fy != ly && Math.max(Math.abs(px - lx), Math.abs(pz - lz)) <= NEAR) return null;
         BlockPos best = null;
         double bestScore = Double.POSITIVE_INFINITY;
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();

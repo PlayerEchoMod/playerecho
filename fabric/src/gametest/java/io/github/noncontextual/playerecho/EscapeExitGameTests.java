@@ -130,7 +130,7 @@ public class EscapeExitGameTests {
                     h.override("idle.style","stand");
                     double yaw=Math.toRadians(actor.getYRot());
                     Vec3 enemyStart=dual?new Vec3(110.5,1,114.5):ctx.relativeVec(actor.position().add(-Math.sin(yaw)*4,0,Math.cos(yaw)*4));
-                    threat=LeaderOrderGameTests.calm(ctx,EntityType.HUSK,enemyStart);
+                    threat=LeaderOrderGameTests.deadly(ctx,EntityType.HUSK,enemyStart);
                     phase=2;
                     return false;
                 }

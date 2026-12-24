@@ -175,7 +175,7 @@ class StanceFlowTest {
     @Test void moveWorldCommandsPickSquadsThenCloseIntoTheWorld() {
         for (String id : List.of("hold", "free", "patrol")) {
             StanceFlow f = open(StanceFlow.Top.MOVE);
-            assertEquals(StanceFlow.Page.SQUADS, quiet(switch (id) { case "hold" -> f.area(4); case "free" -> f.area(16); default -> f.patrol(); }).to(), id + " → 选编队页");
+            assertEquals(StanceFlow.Page.SQUADS, quiet(switch (id) { case "hold" -> f.area(4); case "free" -> f.area(16); default -> f.patrol(16); }).to(), id + " → 选编队页");
             boolean route = id.equals("patrol");
             assertEquals(route ? PanelFlow.NEXT_ROUTE : PanelFlow.NEXT_DEST, f.finalLabel(), id + " is a 下一步 into the world");
             StanceFlow.Step s = f.apply(SQ3);
@@ -183,6 +183,7 @@ class StanceFlowTest {
             assertTrue(s.send().isEmpty(), "the command goes out when the point / route is picked");
             assertEquals(route ? "route" : "pos", s.pick());
             assertEquals(id, s.order());
+            assertTrue(PanelFixtures.change(f, StanceFlow.Field.MOVE).endsWith("，半径 " + (id.equals("hold") ? 4 : 16) + " 格"), id + " keeps its radius");
         }
     }
 
@@ -247,7 +248,8 @@ class StanceFlowTest {
         f.ok();
         var args = only(f.apply(SQ3)).args();
         assertEquals(List.of("posture", SquadSelectors.squadsToken(SQ3), "main", "default", "off", "default", "left", "none", "right", "none", "armor", "on",
-                "facing", "default", "pitch", "default", "jump", "default", "crouch", "default"), args);
+                "facing", "default", "pitch", "default", "jump", "default", "crouch", "default",
+                "formation", "keep", "spacing", "2", "columns", "0"), args);
     }
 
     /** 作者 11-08 晚：预设 / 即时指令即使只有一个选项也出列表页，点选项 → 选编队页 */
@@ -295,8 +297,8 @@ class StanceFlowTest {
     @Test void fieldsBelongToTheirAxisPage() {
         assertEquals(java.util.EnumSet.of(StanceFlow.Field.STANCE, StanceFlow.Field.PRIMARY), StanceFlow.Top.STANCE.fields());
         assertEquals(java.util.EnumSet.of(StanceFlow.Field.MOVE), StanceFlow.Top.MOVE.fields());
-        assertEquals(9, StanceFlow.Top.POSTURE.fields().size());
-        assertEquals(List.of("主手物品", "副手物品", "左键动作", "右键动作", "盔甲", "水平", "俯仰", "跳", "蹲"),
+        assertEquals(12, StanceFlow.Top.POSTURE.fields().size());
+        assertEquals(List.of("主手物品", "副手物品", "左键动作", "右键动作", "盔甲", "水平", "俯仰", "跳", "蹲", "仪态阵型", "站位间距", "每排人数"),
                 StanceFlow.POSTURE_FIELDS.stream().map(x -> x.label).toList(), "仪态 groups: 装备 · 朝向 · 动作 (owner 11-07)");
     }
 }

@@ -79,7 +79,10 @@ move/FlightSpace.java	per-run-diagnostics	飞行净空构建和回退的测量�
 move/SwimControl.java	jvm-constant,per-run-diagnostics	启动注入游泳控制器查询；drownEvents 是诊断反射次数。
 move/TravelIntent.java	jvm-constant	启动注入的自家门查询接口（gate_network_1210 §3）。
 platform/Hooks.java	jvm-constant,per-run-diagnostics	生命周期钩子与观察者装一次；Timing 包装为 JVM 剖析设施。
+platform/client/MistView.java	jvm-constant	客户端雾的渐变；断开连接时由 FabricMistClient 清，换世界时自清。
+ui/English.java	jvm-constant	中文 → 英文的纯缓存，满了清空。
 ui/PanelSpec.java	jvm-constant	面板控件规范在类初始化建表。
 unit/MtSense.java	jvm-constant	内核 id 注册一次；主线程查询键复用原始值缓冲。
 unit/OthersView.java	jvm-constant,test-only	队友查询惰性性能回退初值；测试可暂改。
 unit/SoldierHost.java	jvm-constant	启动注入宿主观察者、固定键类。
+unit/WebPlaceProbe.java	jvm-constant	全服每 tick 的放网预算计数，换 tick 自动归零。

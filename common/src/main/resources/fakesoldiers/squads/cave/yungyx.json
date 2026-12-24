@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "name": "yungyx",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:cave_soldier.iron",
+      "count": 40,
+      "field": 30
+    },
+    {
+      "id": "m2",
+      "bot": "preset:troop:cave_soldier.diamond",
+      "count": 29,
+      "field": 21
+    },
+    {
+      "id": "m3",
+      "bot": "preset:troop:cave_soldier.netherite",
+      "count": 11,
+      "field": 8
+    },
+    {
+      "id": "m4",
+      "bot": "preset:person:sylbol.base",
+      "count": 1
+    },
+    {
+      "id": "m5",
+      "bot": "preset:person:Chimericu.base",
+      "count": 1
+    }
+  ],
+  "after": "attack"
+}

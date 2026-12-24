@@ -666,7 +666,7 @@ class SoldierPearlEscapeTest {
         var c = ctx(dive, 1, Rng.seeded(1), null);
         assertTrue(mounted.feasible(c, dive.need));
         assertEquals(e.displacement(dive), mounted.displacement(dive));
-        assertEquals(e.selectionFactor(c), mounted.selectionFactor(c));
+        assertEquals(e.value(c), mounted.value(c));
         double burstSuit = e.suitability(c);
         assertEquals(burstSuit, mounted.suitability(c));
         double normalSuit = e.suitability(ctx(snap(), 1, Rng.seeded(1), null));

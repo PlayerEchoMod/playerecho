@@ -29,14 +29,6 @@
     }
   },
   "prefs": {
-    "escape": {
-      "w": {}
-    },
-    "heal": {
-      "w": {
-        "eat:heal": 1.0
-      }
-    },
     "idleFidget": {
       "mul": {
         "frequency": 0.1

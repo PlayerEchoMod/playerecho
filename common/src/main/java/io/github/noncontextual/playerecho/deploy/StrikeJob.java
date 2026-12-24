@@ -414,7 +414,7 @@ public final class StrikeJob implements TntBombard.Gates {
             wait++;
             if (need != null ? need.stream().allMatch(world::areEntitiesLoaded) : chunks.stream().allMatch(c -> world.areEntitiesLoaded(c.toLong()))) {
                 loading = false;
-                say(server, interval == 0 ? "传送门同时开启" : "传送门依次开启", ChatFormatting.DARK_PURPLE);
+                say(server, interval == 0 ? "地狱门同时开启" : "地狱门依次开启", ChatFormatting.DARK_PURPLE);
             } else if (wait >= LOAD_TIMEOUT) {
                 say(server, "区块加载超时，已取消开门", ChatFormatting.RED);
                 abort();

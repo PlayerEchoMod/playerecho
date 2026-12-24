@@ -35,7 +35,6 @@ defaults.json	/habits/crit/delayScale	1.0
 defaults.json	/habits/crit/postHitJump	0.0
 defaults.json	/habits/crit/shieldJump/sd	1.0
 defaults.json	/habits/crit/shieldJump/use	0.0
-defaults.json	/habits/densityHighFall/use/value	0.0
 defaults.json	/habits/descend/hesitate	15.0
 defaults.json	/requiredNumericHabits/dive.aimAbove	3.5
 defaults.json	/requiredNumericHabits/dive.angle	30.0
@@ -219,8 +218,8 @@ boss_defaults.json	/jamatop/top/every	20
 boss_defaults.json	/jamatop/top/rest	60
 boss_defaults.json	/jamatop/top/targetRadius	96
 boss_defaults.json	/jamatop/top/cannonQuiet	3000
-squads/null/jamatop.json	/positions/1/field	22
-squads/null/jamatop.json	/positions/2/count	5
+squads/null/jamatop.json	/positions/1/field	34
+squads/null/jamatop.json	/positions/2/count	3
 boss_defaults.json	/jamatop/entrance/closeInterval	6
 boss_defaults.json	/jamatop/entrance/gates	10
 boss_defaults.json	/jamatop/entrance/batches	3

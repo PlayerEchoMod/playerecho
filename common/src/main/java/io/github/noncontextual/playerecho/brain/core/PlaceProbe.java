@@ -14,6 +14,12 @@ public interface PlaceProbe {
 
     int cell(int x, int y, int z);
 
+    default boolean coverBudget() { return true; }
+
+    default Vec3 nearbyWater() { return null; }
+
+    default boolean drainsNow(Vec3 source) { return false; }
+
     /**
      * 一个能把方块放进 (x, y, z) 的点击点：这一格的某个邻格（实心方块或蛛网，轮廓盖住朝这一格的那一面）上朝这一格的那一面，从眼睛 eye 直视看得到
      * （OUTLINE 射线先碰到的就是这一面）、在方块触及内、视线上没有别的活体挡着。挑离眼睛最近、偏角最小的那个；没有为 null

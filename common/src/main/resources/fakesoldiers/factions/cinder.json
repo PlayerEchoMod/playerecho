@@ -69,13 +69,13 @@
         "preset:cinder/saparata"
       ],
       "entrance": {
-        "path": "instant",
+        "path": "horn",
         "invisibilityTicks": 0,
-        "mode": "instant",
+        "mode": "horn",
         "front": 6
       },
       "aliases": [
-        "Saparata",
+        "saparata",
         "Saps",
         "Cinder",
         "Cindercrest"

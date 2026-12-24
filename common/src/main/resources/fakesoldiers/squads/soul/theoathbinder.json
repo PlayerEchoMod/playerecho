@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "TheOathBinder",
+  "positions": [
+    {
+      "id": "m1",
+      "bot": "preset:troop:soul_keeper.warden",
+      "count": 76,
+      "field": 56
+    },
+    {
+      "id": "m2",
+      "bot": "preset:person:CondemnedOyster.base",
+      "count": 1
+    }
+  ],
+  "after": "attack"
+}

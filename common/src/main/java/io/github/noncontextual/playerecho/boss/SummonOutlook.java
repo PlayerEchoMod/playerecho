@@ -63,7 +63,7 @@ public final class SummonOutlook {
     public static Outlook outlook(FactionTemplate raw, ServerPlayer player, boolean join) {
         UUID owner = player.getUUID();
         var template = raw.effective(owner);
-        boolean builtin = !join && FactionTemplateLoader.builtin(template.id()) != null;
+        boolean builtin = !join && !FactionDefs.customArmy(template.army()) && FactionTemplateLoader.builtin(template.id()) != null;
         LeaderArmy receiver = join ? LeaderArmy.byId(FactionDefs.personalArmy(owner)) : LeaderArmy.byId(template.army());
         var groups = SummonRequests.groups(template, owner, template.id() + (join ? "@" + owner : ""), builtin);
         var members = builtin && receiver != null ? NullArmy.summonMembers(receiver, null)
@@ -71,8 +71,11 @@ public final class SummonOutlook {
         int regular = BotSpawning.regularRoom(), personal = receiver == null ? NullArmy.MAX_FIGHTERS : BotSpawning.personalRoom(receiver);
         var plan = BossSummons.allocate(template, groups, owner, members, regular, personal, join);
         var lines = new ArrayList<Line>();
+        int added = plan.counts().total();
         for (var group : groups) {
-            var slots = plan.assignments().stream().filter(a -> a.group() == group).findFirst().map(Assignment::slots).orElse(null);
+            var allocated = plan.assignments().stream().filter(a -> a.group() == group).findFirst().map(Assignment::slots).orElse(null);
+            var slots = allocated == null ? null : SummonRequests.skipTaken(player.level().getServer(), owner, allocated);
+            if (allocated != null) added -= allocated.size() - slots.size();
             var squad = group.squad();
             var leader = squad.commander();
             if (leader != null) lines.add(new Line(group.number(), leader, leader.bot(), group.active() == null ? 0 : 1,
@@ -88,7 +91,7 @@ public final class SummonOutlook {
                             aux ? Cap.PERSONAL : Cap.REGULAR, aux ? personal : regular));
                 }
         }
-        return new Outlook(template, List.copyOf(lines), plan.counts().total());
+        return new Outlook(template, List.copyOf(lines), added);
     }
 
     record Assignment(SummonRequests.Group group, List<SummonLedger.Slot> slots) {}

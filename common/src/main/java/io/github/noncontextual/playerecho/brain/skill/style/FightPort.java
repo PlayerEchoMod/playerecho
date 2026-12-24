@@ -37,16 +37,16 @@ public interface FightPort {
     boolean ring(IntentOwner o);
 
     /** 等高空龙（A16）：离命令目的地远先走过去（walk），否则看着龙站着（stand） */
-    Step dragonWait(IntentOwner o, String style);
+    Step dragonWait(IntentOwner o, FightStyle.Motion motionKind);
 
     /**
      * 近战族的接近与交战（A23–A30，原 BotUnit.melee）：skirmish = 游击打法（后撤窗口开着时这一 tick 返回 RETREAT，按键由 {@link #retreatKeys} 交）；
      * wasEngaged = 上一 tick 在触及内交战（留暴击只在接近段判，B7）
      */
-    Step melee(IntentOwner o, String style, boolean skirmish, boolean wasEngaged);
+    Step melee(IntentOwner o, FightStyle.Motion motionKind, boolean skirmish, boolean wasEngaged);
 
     /** 弩打法（A18–A21，原 BotUnit.ranged）：装填 / 对准 / 齐射，打不了的那一 tick 顺手近战（裁决 5，返回近战的阶段） */
-    Step crossbow(IntentOwner o, String style, boolean wasEngaged);
+    Step crossbow(IntentOwner o, FightStyle.Motion motionKind, boolean wasEngaged);
 
     /** 游击后撤按键（A31）：拿武器、举盾、面朝目标按 RetreatDir 后撤；意图提到 COMMAND 档，压过同 tick 的近战零件（原命令段 band） */
     void retreatKeys(IntentOwner o);
@@ -64,9 +64,9 @@ public interface FightPort {
     FightPort NONE = new FightPort() {
         public boolean unstick(IntentOwner o) { return false; }
         public boolean ring(IntentOwner o) { return false; }
-        public Step dragonWait(IntentOwner o, String style) { return Step.NONE; }
-        public Step melee(IntentOwner o, String style, boolean skirmish, boolean wasEngaged) { return Step.NONE; }
-        public Step crossbow(IntentOwner o, String style, boolean wasEngaged) { return Step.NONE; }
+        public Step dragonWait(IntentOwner o, FightStyle.Motion motionKind) { return Step.NONE; }
+        public Step melee(IntentOwner o, FightStyle.Motion motionKind, boolean skirmish, boolean wasEngaged) { return Step.NONE; }
+        public Step crossbow(IntentOwner o, FightStyle.Motion motionKind, boolean wasEngaged) { return Step.NONE; }
         public void retreatKeys(IntentOwner o) {}
         public boolean bridging() { return false; }
         public boolean working() { return false; }

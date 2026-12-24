@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho.boss;
 
+import io.github.noncontextual.playerecho.deploy.EntryScene;
+
 import net.minecraft.core.UUIDUtil;
 import io.github.noncontextual.playerecho.unit.Placement;
 import io.github.noncontextual.playerecho.unit.Position;
@@ -128,6 +130,8 @@ public final class BossSummons {
 
         boolean friendly() { return army != null && (FactionDefs.personalArmy(army.faction) || subordinate()); }
 
+        boolean hostile() { return !friendly() && alliance != Alliance.PLAYER; }
+
         boolean privateArmy() { return friendly() || FactionDefs.customArmy(army.faction); }
 
         /** generation_1206 G2.4：Dev 召进来的首领带的从属军 */
@@ -140,7 +144,11 @@ public final class BossSummons {
         boolean tokenIssued;
         public boolean attacking;
         boolean retried;
+        /** 首领门开不出来，改直接入场 */
+        boolean gateless;
         boolean troopsOpened;
+        Map<String, Integer> pendingBurst = Map.of();
+        BlockPos burstCentre;
         boolean seenOnline;
         GateBatches.Batch bossBatch;
         GateBatches.Batch tntBatch;
@@ -149,6 +157,10 @@ public final class BossSummons {
         final CannonRods.Box box = new CannonRods.Box();
         int abilityStep;
         int nextRecipe = -1;
+        /** 分波入场走到第几波（1 起）；0 = 还没入场 */
+        int wave;
+        UnitOrders.March march;
+        Alliance alliance = Alliance.FFA;
         boolean toppingUp;
         final Map<String, Integer> readyAt = new HashMap<>();
         final ArrayDeque<BotSpawning.Birth> stagedReserve = new ArrayDeque<>();
@@ -281,11 +293,32 @@ public final class BossSummons {
         return null;
     }
 
+    private static Instance deployment(BotUnit unit) {
+        var inst = SummonLedger.deployment(unit.incarnation);
+        if (inst == null || inst.phase != Phase.FIGHT || inst.army != LeaderArmy.ofUnit(unit)) return null;
+        if (inst.army.leader != null && !inst.army.leader.equals(inst.id)) {
+            var commander = SummonLedger.commander(inst.army.leader);
+            if (commander == null || commander.army != inst.army) return null;
+        }
+        return inst;
+    }
+
+    static io.github.noncontextual.playerecho.weapons.WitherCannonPattern.Template cannon(BotUnit unit) {
+        var inst = deployment(unit);
+        return inst == null ? null : inst.driver.cannon;
+    }
+
+    public static UnitOrders.March march(BotUnit unit, UUID leader) {
+        if (unit.command.held()) return null;
+        var inst = deployment(unit);
+        if (inst == null || inst.march == null || unit.id.equals(inst.id)) return null;
+        return inst.id.equals(leader) || inst.privateArmy() && leader != null && leader.equals(inst.army.leader)
+                ? inst.march : null;
+    }
+
     public static boolean isBoss(UUID uuid) {
-        if (uuid == null) return false;
-        for (Instance b : ACTIVE.values())
-            if (!b.over() && (!b.friendly() || b.subordinate()) && b.spec.spawnLeader() && b.id.equals(uuid)) return true;
-        return false;
+        var b = SummonLedger.commander(uuid);
+        return b != null && (!b.friendly() || b.subordinate());
     }
 
     public static JamatoBoss.Boss jamato() {
@@ -329,6 +362,78 @@ public final class BossSummons {
         return false;
     }
 
+    /** 生成敌军界面的阵营同盟分组：同色互为友方、不同色互打；PLAYER 与召唤者及玩家麾下军队同盟 */
+    public enum Alliance {
+        FFA("各自为战"), PLAYER("友方（和我一队）"), RED("红队"), BLUE("蓝队"), GREEN("绿队"), YELLOW("黄队"), PURPLE("紫队");
+
+        public final String label;
+
+        Alliance(String label) {
+            this.label = label;
+        }
+
+        public Alliance step(int delta) {
+            var all = values();
+            return all[(ordinal() + delta + all.length) % all.length];
+        }
+    }
+
+    private static final Map<String, Alliance> PLANNED_ALLIANCE = new HashMap<>();
+
+    /** 内置阵营卡片上选的分组，按军队记：玩家自己带的这支军队也算这一组（自己的 NULL 和 agyl 同选红队 = 同盟） */
+    private static final Map<String, Alliance> ARMY_ALLIANCE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static Alliance allianceOfKey(String key) {
+        if (key == null) return Alliance.FFA;
+        for (Instance b : ACTIVE.values()) {
+            if (!b.over() && !b.friendly() && (key.equals(b.key) || key.equals(b.spec.id()))) return b.alliance;
+        }
+        return PLANNED_ALLIANCE.getOrDefault(key, Alliance.FFA);
+    }
+
+    public static void setAlliance(String key, Alliance alliance) {
+        if (key == null || alliance == null) return;
+        if (alliance == Alliance.FFA) PLANNED_ALLIANCE.remove(key);
+        else PLANNED_ALLIANCE.put(key, alliance);
+        var preset = FactionTemplateLoader.builtin(key);
+        if (preset != null && alliance == Alliance.FFA) ARMY_ALLIANCE.remove(preset.army());
+        else if (preset != null) ARMY_ALLIANCE.put(preset.army(), alliance);
+        for (Instance b : ACTIVE.values()) {
+            if (!b.over() && !b.friendly() && (key.equals(b.key) || key.equals(b.spec.id()))) b.alliance = alliance;
+        }
+    }
+
+    private static Instance bossInstance(LeaderArmy army) {
+        if (army == null) return null;
+        for (Instance b : ACTIVE.values()) if (!b.over() && !b.friendly() && b.army == army) return b;
+        return null;
+    }
+
+    /** 同盟关系：同色（非各自为战）的两支 Boss 军互为友方；PLAYER 分组与玩家及其麾下军队互为友方 */
+    public static boolean allied(LeaderArmy a, Entity e) {
+        if (a == null || e == null) return false;
+        Instance ia = bossInstance(a);
+        BotUnit eu = e instanceof ServerPlayer sp ? NullArmy.unitOf(sp) : null;
+        LeaderArmy eb = eu != null && !eu.standalone() ? LeaderArmy.ofUnit(eu) : null;
+        Instance ib = eb == null ? null : bossInstance(eb);
+        if (ia != null && ib != null) return ia.alliance != Alliance.FFA && ia.alliance == ib.alliance;
+        if (ia != null && ia.alliance == Alliance.PLAYER) {
+            if (e instanceof ServerPlayer sp && eu == null) return true;
+            if (eb != null && ib == null) return true;
+        }
+        if (ib != null && ib.alliance == Alliance.PLAYER && ia == null) return true;
+        if (ia != null) return sameColour(ia.alliance, eb, e);
+        return ib != null && sameColour(ib.alliance, a, null);
+    }
+
+    /** 颜色分组：other 是玩家带的军队（null = 真人 e，看他带的那几支），它那张阵营卡片选了同一种颜色 */
+    private static boolean sameColour(Alliance colour, LeaderArmy other, Entity e) {
+        if (colour == Alliance.FFA || colour == Alliance.PLAYER || ARMY_ALLIANCE.isEmpty()) return false;
+        if (other != null) return ARMY_ALLIANCE.get(other.faction) == colour;
+        for (LeaderArmy a : LeaderArmy.all()) if (ARMY_ALLIANCE.get(a.faction) == colour && a.ledBy(e.getUUID())) return true;
+        return false;
+    }
+
     /** 场上存在多支 Boss 军（含 JamatoP 与 BossSummons 各阵营首领）时，所有不同 Boss 军之间自动互相敌对 */
     static boolean hasHostileArmies() {
         int live = 0;
@@ -338,16 +443,20 @@ public final class BossSummons {
 
     static boolean hostileArmy(LeaderArmy army, String other) {
         if (army == null || other == null || army.faction.equals(other)) return false;
-        boolean aBoss = BossSummons.leads(army);
-        if (!aBoss) return false;
+        Instance ia = bossInstance(army);
+        if (ia == null) return false;
         LeaderArmy o = LeaderArmy.byId(other);
-        return o != null && BossSummons.leads(o);
+        Instance ib = bossInstance(o);
+        if (ib == null) return false;
+        return ia.alliance == Alliance.FFA || ia.alliance != ib.alliance;
     }
 
     public static boolean hostilePlayer(LeaderArmy army, Entity entity) {
         if (!(entity instanceof ServerPlayer player)) return false;
         for (Instance b : ACTIVE.values()) {
             if (b.over() || b.friendly() || b.army != army) continue;
+            if (b.alliance == Alliance.PLAYER) return false;
+            if (allied(army, entity)) return false;
             return !player.getUUID().equals(b.id) && army.primaryPick.legalPlayerTarget(b.world.getServer(), player);
         }
         return false;
@@ -427,18 +536,22 @@ public final class BossSummons {
 
     /** 预设阵营按模板逐队提交（单队也走 submit 的逐队循环）；拒绝原因也经 reply 报出 */
     public static SummonRequests.Receipt preset(String id, CommandSourceStack src, Vec3 at, ServerPlayer target, boolean fresh, java.util.function.Consumer<String> reply) {
+        return preset(id, src, at, target, fresh, reply, Map.of());
+    }
+
+    public static SummonRequests.Receipt preset(String id, CommandSourceStack src, Vec3 at, ServerPlayer target, boolean fresh, java.util.function.Consumer<String> reply, java.util.Map<Integer, SummonTactics> tactics) {
         var raw = FactionTemplateLoader.builtin(id.toLowerCase(Locale.ROOT));
         var template = raw == null ? null : raw.effective(src.getPlayer() == null ? null : src.getPlayer().getUUID());
         String no = !JamatoBoss.enabled() ? "boss 已在服务器关闭（-Dplayerecho.boss=false）" : raw == null ? "找不到召唤配置 " + id
                 : template.size() > FactionTemplateLoader.MAX_MEMBERS || template.size() == 0 ? "覆盖后人数须为 1–700" : null;
-        var result = no == null ? submit(template, null, src, at, target, fresh, reply) : SummonRequests.Receipt.refused(no);
+        var result = no == null ? SummonRequests.submitEnemy(template, src, at, target, fresh, reply, tactics) : SummonRequests.Receipt.refused(no);
         if (result.problem() != null) reply.accept(result.problem());
         return result;
     }
 
     static boolean sameLeader(Instance inst, UUID owner, FactionTemplate.Squad squad) {
         return inst != null && !inst.over() && inst.army != null && inst.spec.spawnLeader()
-                && java.util.Objects.equals(owner, inst.owner) && inst.spec.squad().equals(squad)
+                && java.util.Objects.equals(owner, inst.owner) && inst.spec.plan().equals(squad)
                 && inst.ledger.owns(inst.leaderName);
     }
 
@@ -447,8 +560,8 @@ public final class BossSummons {
             reply.accept("该编队仍在加载");
             return false;
         }
-        String error = SummonRequests.nameProblem(inst.world.getServer(), inst.owner, inst.spec, slots);
-        if (error == null) error = SummonRequests.prepare(inst, slots);
+        var eligible = SummonRequests.skipTaken(inst.world.getServer(), inst.owner, slots);
+        String error = SummonRequests.prepare(inst, eligible);
         if (error != null) { reply.accept(error); return false; }
         if (!inst.stagedReserve.isEmpty()) {
             inst.toppingUp = true;
@@ -467,7 +580,7 @@ public final class BossSummons {
         UUID owner = src.getPlayer() != null ? src.getPlayer().getUUID() : null;
         Instance active = ACTIVE.get(key);
         if (active != null && !active.over()) {
-            if (!fresh && sameLeader(active, owner, s.squad())) return topUp(active, slots, reply);
+            if (!fresh && sameLeader(active, owner, s.plan())) return topUp(active, slots, reply);
             reply.accept(s.name() + " 已在场：先 /playerecho summon " + s.name() + " remove");
             return false;
         }
@@ -518,8 +631,8 @@ public final class BossSummons {
             if (!fresh && BotSpawning.regularRoom() == 0) { reply.accept("Bot 数量已达上限"); return false; }
         }
         boolean gateEntrance = s.leaderMode() == Mode.PORTAL;
-        String blocked = SummonRequests.nameProblem(server, owner, s, slots);
-        if (blocked != null) { reply.accept(blocked); return false; }
+        int allocated = slots.size();
+        slots = SummonRequests.skipTaken(server, owner, slots);
         BotSpawning.Birth leaderUnit = null;
         String leaderName = s.name();
         if (commander != null) {
@@ -555,14 +668,18 @@ public final class BossSummons {
             if (!s.spawnLeader()) activeFree(army);
             if (!s.preset().isEmpty()) army.changePreset(server, s.preset());
         }
-        for (int i = slots.size() + (s.spawnLeader() ? 1 : 0); i < s.squad().size(); i++) inst.ledger.missing(s.name(), "已达 Bot 上限");
+        for (int i = slots.size(); i < allocated; i++) inst.ledger.missing(s.name(), "已在场或待上线");
+        for (int i = allocated + (s.spawnLeader() ? 1 : 0); i < s.squad().size(); i++) inst.ledger.missing(s.name(), "已达 Bot 上限");
         if (inst instanceof JamatoBoss.Boss jamato) jamato.reserveTotal = inst.stagedReserve.size() - 1;
 
         Squad sq = army.squads[inst.squad];
         UnitOrders.Pt bossSpot = gateEntrance ? outPt : new UnitOrders.Pt(WorldScope.id(world), spawnPos.x, spawnPos.y, spawnPos.z, yaw + 180);
         sq.set(new UnitOrders.State(LeaderOrderSpec.get().defStance(), new UnitOrders.Order("hold", bossSpot, null, army.id()), null));
         if (inst.subordinate()) SummonRequests.followCommander(inst, Squad.BOSS_SQUAD);
+        inst.alliance = PLANNED_ALLIANCE.getOrDefault(key, PLANNED_ALLIANCE.getOrDefault(s.id(), Alliance.FFA));
+        detach(key);
         ACTIVE.put(key, inst);
+        inst.ledger.bind(inst);
         if (inst instanceof JamatoBoss.Boss jamato && !inst.privateArmy()) JamatoBoss.prepare(jamato);
         int cadence = Math.clamp((int) JsonReq.numberOr(s.squad().entrance().settings(), "spawnEvery", 2), 1, 20);
         inst.stageUntil = now + Math.max(600, cadence * inst.stagedReserve.size() + 400);
@@ -573,8 +690,10 @@ public final class BossSummons {
             reply.accept(s.name() + "（" + army.label() + "）：" + action + "残余 " + surviving + " 名 Bot，将按模板补齐到满编");
         } else {
             String hint = !s.spawnLeader() ? "全军加载完后分散入场"
-                    : gateEntrance ? "门将开在 " + gatePos.toShortString() : "全军加载完后本人登场并吹号出兵";
-            reply.accept(s.name() + "（" + army.label() + "）：" + hint + "，完成后在聊天栏报告实际人数");
+                    : gateEntrance ? "门将开在 " + gatePos.toShortString()
+                    : s.leaderMode() == Mode.HORN && !FactionDefs.deployFromTokenPanel(s.army())
+                            ? "全军加载完后本人登场并吹号出兵" : "全军加载完后本人登场并出兵";
+            reply.accept(s.name() + "（" + army.label() + "）：" + hint + "，完成后在快捷栏上方报告实际人数");
         }
         return true;
     }
@@ -587,8 +706,14 @@ public final class BossSummons {
         return removed + removeOne(root, server);
     }
 
-    private static int removeOne(String key, MinecraftServer server) {
+    static Instance detach(String key) {
         Instance inst = ACTIVE.remove(key);
+        if (inst != null) inst.ledger.unbind();
+        return inst;
+    }
+
+    private static int removeOne(String key, MinecraftServer server) {
+        Instance inst = detach(key);
         if (inst == null) return 0;
         GateSkillRunner.ended(inst);
         WitherCannon.cancelSalvos(inst.id);
@@ -677,17 +802,20 @@ public final class BossSummons {
     }
 
     public static int hostileSummons() {
-        return (int) ACTIVE.values().stream().filter(inst -> !inst.friendly()).map(inst -> inst.spec.id()).distinct().count();
+        return (int) ACTIVE.values().stream().filter(Instance::hostile).map(inst -> inst.spec.id()).distinct().count();
     }
 
     public static int removeAll(MinecraftServer server) {
         int n = 0;
-        for (Instance inst : List.copyOf(ACTIVE.values())) if (!inst.friendly()) n += remove(inst.key, server);
+        for (Instance inst : List.copyOf(ACTIVE.values())) if (inst.hostile()) n += removeOne(inst.key, server);
         return n;
     }
 
     public static void forget() {
+        ACTIVE.values().forEach(inst -> inst.ledger.unbind());
         ACTIVE.clear();
+        PLANNED_ALLIANCE.clear();
+        ARMY_ALLIANCE.clear();
         SummonStaging.clear();
     }
 
@@ -702,7 +830,8 @@ public final class BossSummons {
                 GateSkillRunner.tick(server, inst, null, now);
                 if (inst.releaseUntil > 0) {
                     if (drainStaged(server, inst.army, inst.world, inst.anchor, inst.id, inst.releaseUntil,
-                            inst.ledger.names(), inst.spec.army(), inst.friendly())) {
+                            inst.ledger.names(), inst.spec.army(), inst.friendly(),
+                            inst.spec.memberMode() == Mode.PORTAL ? FactionDefs.EntryPath.INSTANT : FactionDefs.EntryPath.HORN)) {
                         inst.releaseUntil = 0;
                         inst.ledger.report(server, inst.stagedReserve, Map.of(), true);
                     } else continue;
@@ -711,7 +840,7 @@ public final class BossSummons {
                 if (inst.army == null || inst.privateArmy() || NullArmy.strength(inst.army) == 0) {
                     if (inst.army != null && !inst.privateArmy() && (inst.army.leader == null || inst.army.leader.equals(inst.id)))
                         Tokens.released(server, inst.army.faction, inst.id);
-                    ACTIVE.remove(inst.key);
+                    detach(inst.key);
                     GateSkillRunner.ended(inst);
                 }
                 continue;
@@ -724,13 +853,13 @@ public final class BossSummons {
                 if (self == null) {
                     if (inst.seenOnline || now - inst.phaseAt > 100) {
                         finish(server, inst, inst.seenOnline);
-                        ACTIVE.remove(inst.key);
+                        detach(inst.key);
                     }
                     continue;
                 }
                 if (!self.isAlive()) {
                     finish(server, inst, true);
-                    ACTIVE.remove(inst.key);
+                    detach(inst.key);
                     continue;
                 }
                 if (inst.phase == Phase.STAGE) {
@@ -742,7 +871,7 @@ public final class BossSummons {
                     } else if (now - inst.phaseAt > 600) {
                         ModLog.LOG.warn("[boss] {} 没能从待命区登场，收尾放弃", inst.spec.name());
                         finish(server, inst, false);
-                        ACTIVE.remove(inst.key);
+                        detach(inst.key);
                     }
                     continue;
                 }
@@ -754,8 +883,10 @@ public final class BossSummons {
 
     /** 统一收尾（Boss 或伪领袖阵亡 / 登场放弃）：关残留门、清锁定组、释放信物占用、全服播报 */
     static void finish(MinecraftServer server, Instance inst, boolean announce) {
+        EntryScene.end(inst);
         if (inst.over()) return;
         inst.phase = Phase.OVER;
+        inst.ledger.unbind();
         SummonStaging.cancel(inst);
         inst.driver.group.clear();
         inst.driver.target = null;
@@ -792,7 +923,8 @@ public final class BossSummons {
     }
 
     static boolean drainStaged(MinecraftServer server, LeaderArmy army, ServerLevel world, BlockPos anchor,
-                               UUID leader, int deadline, java.util.Collection<String> names, String faction, boolean friendly) {
+                               UUID leader, int deadline, java.util.Collection<String> names, String faction, boolean friendly,
+                               FactionDefs.EntryPath path) {
         if (server.getTickCount() >= deadline) return true;
         if (!friendly && !FactionDefs.customArmy(army.faction) && army.leader != null && !army.leader.equals(leader)) return true;
         if (names.stream().anyMatch(StagedBots::stagedPending)) return false;
@@ -804,7 +936,7 @@ public final class BossSummons {
             if (bot != null && bot.isAlive() && !io.github.noncontextual.playerecho.kits.EquipmentEscrow.held(bot)) held.add(bot);
         }
         if (held.isEmpty()) return true;
-        return SoloBots.deployPicked(world, anchor, held, null, faction, FactionDefs.EntrySheet.of(FactionDefs.EntryPath.HORN)) == held.size();
+        return SoloBots.deployPicked(world, anchor, held, null, faction, FactionDefs.EntrySheet.of(path)) == held.size();
     }
 
     static void activeFree(LeaderArmy army) {
@@ -852,6 +984,11 @@ public final class BossSummons {
 
     static SummonRequests.Receipt submit(FactionTemplate template, LeaderArmy army, CommandSourceStack src, Vec3 centre, ServerPlayer target, boolean fresh,
                                   java.util.function.Consumer<String> reply) {
+        return submit(template, army, src, centre, target, fresh, reply, Map.of());
+    }
+
+    static SummonRequests.Receipt submit(FactionTemplate template, LeaderArmy army, CommandSourceStack src, Vec3 centre, ServerPlayer target, boolean fresh,
+                                  java.util.function.Consumer<String> reply, java.util.Map<Integer, SummonTactics> tactics) {
         boolean builtin = army == null;
         UUID owner = src.getPlayer() == null ? null : src.getPlayer().getUUID();
         boolean personal = !builtin && FactionDefs.personalArmy(army.faction);
@@ -883,6 +1020,12 @@ public final class BossSummons {
             if (ok) {
                 submitted++;
                 var instance = ACTIVE.get(group.key());
+                if (!personal && group.active() == null && tactics.containsKey(number)) {
+                    var selected = tactics.get(number);
+                    if (SummonTactics.canCannon(template, group.squad())) instance.driver.cannon = selected.cannon();
+                    if (selected.marching() && SummonTactics.canForm(group.squad()))
+                        instance.march = new UnitOrders.March(instance.id, selected.formation());
+                }
                 if (instance.army != null && (FactionDefs.subordinateArmy(instance.army.faction)
                         || FactionDefs.customArmy(instance.army.faction))) {
                     instance.army.represent(template.permissions(group.squad()));
@@ -898,7 +1041,7 @@ public final class BossSummons {
         if (!failures.isEmpty()) {
             var message = String.join("；", failures);
             if (reply != null) reply.accept(message);
-            else src.getPlayer().sendSystemMessage(net.minecraft.network.chat.Component.literal(message));
+            else if (src.getPlayer() != null) io.github.noncontextual.playerecho.army.LeaderNotify.actionBar(src.getPlayer(), message);
         }
         return new SummonRequests.Receipt(submitted, failed, members, null);
     }
@@ -923,19 +1066,36 @@ public final class BossSummons {
             groups.computeIfAbsent(squad.arrival(row), unused -> new LinkedHashMap<>()).put(row.id(), rows.get(row.id()));
         }
         inst.waves.removeIf(w -> !GateWave.live().contains(w));
+        var ride = FactionDefs.horn(inst.spec.army()).ride();
+        int room = ride instanceof FactionDefs.BurstRide burst ? burst.perTick() : Integer.MAX_VALUE;
+        var pending = new LinkedHashMap<String, Integer>();
         for (var group : groups.entrySet()) {
             var arrival = group.getKey();
+            if (ride instanceof FactionDefs.BurstRide && arrival.sheet(inst.spec.leaderMode()).path() == FactionDefs.EntryPath.HORN) {
+                for (var row : group.getValue().entrySet()) {
+                    int take = Math.min(room, row.getValue());
+                    if (take < row.getValue()) pending.put(row.getKey(), row.getValue() - take);
+                    row.setValue(take);
+                    room -= take;
+                }
+            }
             var selected = inst.ledger.staged(server, group.getValue());
             if (selected.isEmpty()) continue;
+            if (inst.phase == Phase.FIGHT && inst.privateArmy()) {
+                for (var bot : selected) inst.army.move(bot.getScoreboardName().toLowerCase(Locale.ROOT), inst.squad);
+            }
             var mode = arrival.resolvedMode(inst.spec.leaderMode());
             if (mode == Mode.PORTAL) {
                 var host = leader != null ? leader : inst.summoner == null ? null : server.getPlayerList().getPlayer(inst.summoner);
-                if (host != null) troopGates(server, inst, host, selected, arrival.settings());
+                if (host != null && WorldScope.same(host, inst.world)) troopGates(server, inst, host, selected, arrival.settings());
+                else enterVisibly(inst, selected, host);
             } else {
                 var entry = arrival.sheet(inst.spec.leaderMode());
-                SoloBots.deployPicked(inst.world, centre, selected, leader, inst.spec.army(), entry);
+                SoloBots.deployPicked(inst.world, centre, selected, leader, inst.spec.army(), entry, inst.out.yaw());
             }
         }
+        inst.pendingBurst = pending;
+        inst.burstCentre = centre;
     }
 
     static void troopGates(MinecraftServer server, Instance inst, ServerPlayer boss, List<ServerPlayer> selected, JsonObject entry) {
@@ -960,8 +1120,27 @@ public final class BossSummons {
         var names = selected.stream().map(bot -> bot.getScoreboardName().toLowerCase(Locale.ROOT)).toList();
         var wave = GateWave.open(server, inst.army, boss, centres, settings, names,
                 (int) JsonReq.numberOr(entry, "jitter", 5), "出场", (int) JsonReq.numberOr(entry, "linger", 20), Integer.MAX_VALUE);
-        if (wave != null) inst.waves.add(wave);
+        if (wave == null) {
+            enterVisibly(inst, selected, boss);
+            return;
+        }
+        wave.nothing = () -> enterVisibly(inst, selected, boss);
+        inst.waves.add(wave);
         ModLog.LOG.info("[boss] {} 出兵预设门 {} 座分 {} 批，中心 {}", inst.spec.name(), total, offs.size(), inst.anchor.toShortString());
+    }
+
+    static boolean gateFailed(GateBatches.Batch batch) {
+        return batch == null || batch.job.finished && batch.job.gateCount() == 0;
+    }
+
+    /** 该走门的兵没有门可走：不隐身，直接落在出场点附近 */
+    private static void enterVisibly(Instance inst, List<ServerPlayer> selected, ServerPlayer boss) {
+        var held = selected.stream().filter(bot -> {
+            BotUnit u = NullArmy.unitOf(bot);
+            return u != null && u.command.held() && bot.isAlive() && !bot.isRemoved();
+        }).toList();
+        int sent = SoloBots.deployPicked(inst.world, inst.anchor, held, boss, inst.spec.army(), FactionDefs.EntrySheet.of(FactionDefs.EntryPath.INSTANT));
+        ModLog.LOG.warn("[boss] {} 没有门可走，{}/{} 名直接入场", inst.spec.name(), sent, held.size());
     }
 
     static Vec3 groundAt(ServerLevel world, double x, double y, double z) {

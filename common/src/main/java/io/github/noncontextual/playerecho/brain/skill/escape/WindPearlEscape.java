@@ -193,6 +193,16 @@ public final class WindPearlEscape implements Skill {
         return pearlSlot.applyAsInt(s) >= 0 && s.self.cooldownTicks(ItemIds.PEARL) == 0;
     }
 
+    /**
+     * 这一次实际会用到的（UESC1216，按 start 的同一判断，物品在背包主区也算，出手前统一前奏取上来）：风弹能起跳 = 暴露 WIND_EXPOSURE、耗风弹，
+     * 珍珠也接得上再耗一颗珍珠；起不了跳就只扔珍珠，同士兵珍珠
+     */
+    io.github.noncontextual.playerecho.brain.skill.style.Displacement displacement(Snapshot s) {
+        if (pearlOnly || !s.self.onGround || !windHas(s) || s.mace.headroom < 4) return SoldierPearlEscape.THROW;
+        return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(GapTechnique.WIND_EXPOSURE,
+                io.github.noncontextual.playerecho.brain.skill.style.Displacement.SAFE_GAP, ItemIds.WIND, pearlHas(s) && PearlPlan.survivable(s) ? ItemIds.PEARL : null);
+    }
+
     /** 可行性（hotbar_v2 §1）：风弹在身上任何地方（快捷栏，或只在背包主区、出手前由统一前奏取上来）、不冷却 */
     boolean windHas(Snapshot s) {
         return (windSlot.applyAsInt(s) >= 0 || s.inv.where(ItemIds.WIND).pack()) && s.self.cooldownTicks(ItemIds.WIND) == 0;

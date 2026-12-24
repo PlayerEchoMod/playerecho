@@ -885,8 +885,7 @@ public final class McBlockGrid implements BlockGrid {
                     BlockState s = chunk.getBlockState(pos);
                     if (s.isAir()) continue;
                     // 徒手能开的门、栅栏门：寻路按开着算（同 liveCollisionClear），开着还挡路的门板不挖、不关
-                    if (s.getBlock() instanceof DoorBlock && DoorBlock.isWoodenDoor(s)) s = s.setValue(DoorBlock.OPEN, true);
-                    else if (s.getBlock() instanceof FenceGateBlock) s = s.setValue(FenceGateBlock.OPEN, true);
+                    s = asOpen(s);
                     VoxelShape shape = s.getCollisionShape(w, pos);
                     if (shape.isEmpty()) continue;
                     boolean hit = false;
@@ -898,6 +897,15 @@ public final class McBlockGrid implements BlockGrid {
                 }
             }
         return out.isEmpty() ? null : out.toLongArray();
+    }
+
+    /** 徒手能开的门、栅栏门 */
+    private static boolean handOpens(BlockState s) {
+        return s.getBlock() instanceof DoorBlock && DoorBlock.isWoodenDoor(s) || s.getBlock() instanceof FenceGateBlock;
+    }
+
+    private static BlockState asOpen(BlockState s) {
+        return !handOpens(s) ? s : s.setValue(s.getBlock() instanceof DoorBlock ? DoorBlock.OPEN : FenceGateBlock.OPEN, true);
     }
 
     private boolean liveCollisionClear(AABB body) {
@@ -921,8 +929,7 @@ public final class McBlockGrid implements BlockGrid {
                     BlockPos pos = m.set(x, y, z);
                     BlockState s = chunk.getBlockState(pos);
                     if (s.isAir()) continue;
-                    if (s.getBlock() instanceof DoorBlock && DoorBlock.isWoodenDoor(s)) s = s.setValue(DoorBlock.OPEN, true);
-                    else if (s.getBlock() instanceof FenceGateBlock) s = s.setValue(FenceGateBlock.OPEN, true);
+                    s = asOpen(s);
                     VoxelShape shape = collisionShape(s);
                     if (shape.isEmpty()) continue;
                     if (shape == Shapes.block()) {
@@ -1075,7 +1082,7 @@ public final class McBlockGrid implements BlockGrid {
      */
     private static boolean breakable(BlockState s) {
         Block b = s.getBlock();
-        return !s.hasBlockEntity() && !(b instanceof DoorBlock && DoorBlock.isWoodenDoor(s)) && !(b instanceof FenceGateBlock)
+        return !s.hasBlockEntity() && !handOpens(s)
                 && !(b instanceof BedBlock) && b != Blocks.OBSIDIAN && b != Blocks.CRYING_OBSIDIAN && b != Blocks.BEDROCK;
     }
 

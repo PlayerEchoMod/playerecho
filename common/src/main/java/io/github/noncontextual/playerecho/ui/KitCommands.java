@@ -85,7 +85,7 @@ final class KitCommands {
         }
         int i = StrikeInteractions.kitArg(src, kits, text);
         if (i < 0) return 0;
-        if (to != p && KitPacks.DEV_LEADER.equals(kits.get(i).builtin())) return StrikeInteractions.kitError(src, "这套 Kit 只能自己领");
+        if (to != p && KitPacks.DEV_LEADER.equals(kits.get(i).builtin())) return StrikeInteractions.kitError(src, "这套 Kit 只能领给自己，不能发给别人");
         String refused = ArmyKits.claim(to, kits.get(i));
         if (refused != null) return StrikeInteractions.kitError(src, refused);
         LeaderNotify.actionBar(to, Kits.claimReceipt(kits, i));

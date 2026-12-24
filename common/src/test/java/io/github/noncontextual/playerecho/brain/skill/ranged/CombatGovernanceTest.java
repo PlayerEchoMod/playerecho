@@ -142,6 +142,8 @@ class CombatGovernanceTest {
         unloaded.inv.slots.put(ItemIds.FLINT, 4);
         unloaded.inv.slots.put(ItemIds.CART_CROSSBOW, 5);
         unloaded.inv.arrows = 8;
+        assertFalse(TntCart.equipped(unloaded), "副手烟花优先时有箭也不能装箭");
+        unloaded.inv.canLoadCartArrow = true;
         assertTrue(TntCart.equipped(unloaded), "未装填弩 + 箭 + 打火石 + 铁轨 + 矿车应可触发 TNT 矿车");
     }
 }

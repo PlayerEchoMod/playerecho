@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.ranged;
 
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
@@ -29,9 +30,9 @@ class TntCartHoldTest {
         public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double protectedRadius) { return plan; }
         public boolean admit(long tick) { return true; }
         public TntCart.Click place(TntCart.Plan p, TntCart.Stage stage, boolean observeCart) { return new TntCart.Click(p.cartAim(), true, false); }
-        public Vec3 shot(TntCart.Plan p, boolean crossbow) { return null; }
+        public boolean preshot(TntCart.Plan p, double speed) { events.add("check preshot"); return false; }
+        public Vec3 shot(TntCart.Plan p, boolean crossbow, double speed) { return null; }
         public boolean safe(TntCart.Plan p, double protectedRadius) { return safe; }
-        public boolean canLoad(int slot) { return true; }
         public void event(String message) { events.add(message); }
     };
 
@@ -66,6 +67,7 @@ class TntCartHoldTest {
         };
         SkillContext c = new SkillContext(s, null, null, h, null, null, 0, null);
         set(cart, "phase", TntCart.Stage.CART);
+        set(cart, "busyAt", s.tick);
         set(cart, "targetId", foe.id);
         set(cart, "deadline", s.tick + 200);
         set(cart, "tuning", tiers.at(3));
@@ -83,21 +85,57 @@ class TntCartHoldTest {
         foe.visible = false;
         safe = true;
         out.clear();
-        for (int i = 0; i < 3; i++, s.tick++) assertEquals(Status.RUNNING, cart.tick(r, c, sink), "敌人被挡 blindGrace 内不算丢失");
+        for (int i = 0; i < 3; i++, s.tick++) assertEquals(Status.RUNNING, cart.tick(r, c, sink), "敌人被挡一两 tick 不算丢失");
         assertTrue(out.isEmpty());
         foe.visible = true;
         assertEquals(Status.RUNNING, cart.tick(r, c, sink));
         assertTrue(events.contains("click CART"), "队友走开后照常落车：" + events);
         assertTrue(events.stream().noneMatch(e -> e.startsWith("abort")), events.toString());
 
-        // CARTLOCK1212：锁住的出车链不因看不见目标放弃；CARTFALLBACK1212：只有数据定的兜底收得掉
+        // CARTIDLE1221：一直看不见就在 stageIdle 收，不等兜底
         foe.visible = false;
         set(cart, "deadline", s.tick + 200);
-        for (int i = 0; i < 200; i++) { s.tick++; cart.tick(r, c, sink); }
-        assertTrue(events.stream().noneMatch(e -> e.startsWith("lost setup") || e.startsWith("fallback")), "看不见目标不放弃：" + events);
-        s.tick += 2;
-        assertEquals(Status.FAILURE, cart.tick(r, c, sink));
-        assertTrue(events.stream().anyMatch(e -> e.startsWith("fallback")), "过了兜底收：" + events);
+        long blind = s.tick;
+        Status last = Status.RUNNING;
+        while (last == Status.RUNNING && s.tick < blind + 60) { s.tick++; last = cart.tick(r, c, sink); }
+        assertEquals(Status.FAILURE, last);
+        assertTrue(s.tick - blind >= 14 && s.tick - blind <= 23, "看不见目标等了 " + (s.tick - blind));
+        assertTrue(events.contains("abort CART"), events.toString());
+    }
+
+    @Test void failedIgnitionCheckNeverReleasesAndGivesUpAtFullDraw() throws Exception {
+        TierTable tiers = t -> ContentRegistry.get().skill("tntCart").tier(String.valueOf(t));
+        TntCart cart = new TntCart(tiers, port);
+        Snapshot s = new Snapshot();
+        s.self.eye = new Vec3(0, 1.62, 0);
+        s.self.activeItem = ItemIds.BOW;
+        s.self.usingItem = true;
+        s.self.useTicks = 5;
+        s.self.yaw = -90;
+        s.self.pitch = (float) Ballistics.arrowPitch(4, 0.35 - 1.62 + Ballistics.ARROW_EYE_DROP, Ballistics.bowSpeed(6));
+        s.inv.slots.put(ItemIds.FLAME_BOW, 1);
+        s.inv.slots.put(ItemIds.TNT_CART, 2);
+        s.inv.selected = 1;
+        var foe = new Snapshot.EnemyView();
+        foe.id = 7;
+        foe.visible = true;
+        foe.pos = plan.rail();
+        s.targets.add(foe);
+        set(cart, "phase", TntCart.Stage.PRESHOT);
+        set(cart, "targetId", foe.id);
+        set(cart, "deadline", s.tick + 20);
+        set(cart, "tuning", tiers.at(3));
+        set(cart, "plan", plan);
+        set(cart, "drawTicks", 5);
+        safe = true;
+        var c = new SkillContext(s, null, null, null, null, null);
+        var run = cart.start(c);
+        assertEquals(Status.RUNNING, cart.tick(run, c, i -> assertFalse(i.toString().contains("MOUSE_R=RELEASE"), i.toString())));
+        assertTrue(events.contains("check preshot"));
+        s.tick++;
+        s.self.useTicks = 20;
+        s.self.pitch = (float) Ballistics.arrowPitch(4, 0.35 - 1.62 + Ballistics.ARROW_EYE_DROP, Ballistics.bowSpeed(21));
+        assertEquals(Status.FAILURE, cart.tick(run, c, i -> fail("unsafe preshot " + i)));
     }
 
     @Test
@@ -121,6 +159,7 @@ class TntCartHoldTest {
             s.targets.add(foe);
             var c = new SkillContext(s, null, null, null, null, null);
             set(cart, "phase", stage);
+            set(cart, "busyAt", s.tick);
             set(cart, "targetId", foe.id);
             set(cart, "deadline", s.tick + 20);
             set(cart, "tuning", tiers.at(3));
@@ -136,6 +175,24 @@ class TntCartHoldTest {
             foe.visible = true;
             s.tick++;
             assertEquals(Status.FAILURE, cart.tick(run, c, i -> fail("wrong target " + i)));
+        }
+    }
+
+    /** 起跳、横移中射出的轻箭，抵掉继承的速度后仍落在车位上 */
+    @Test
+    void lightArrowAimCancelsTheShootersOwnMovement() {
+        double speed = Ballistics.bowSpeed(6), dx = 3, dy = 0.35 - 1.52;
+        for (Vec3 mv : List.of(Vec3.ZERO, new Vec3(0.1, 0.3, 0.1), new Vec3(-0.2, -0.3, 0))) {
+            double[] aim = Ballistics.arrowAim(dx, dy, 0, -mv.x(), -mv.y(), -mv.z(), 0, speed);
+            assertNotNull(aim, mv.toString());
+            Vec3 v = Ballistics.direction(aim[0], aim[1]).scale(speed).add(mv), at = Vec3.ZERO;
+            double miss = 9;
+            for (int k = 0; k < 20; k++) {
+                for (int j = 1; j <= 10; j++) miss = Math.min(miss, at.add(v.scale(j / 10.0)).sub(new Vec3(dx, dy, 0)).length());
+                at = at.add(v);
+                v = v.scale(Ballistics.ARROW_DRAG).add(new Vec3(0, -Ballistics.ARROW_GRAVITY, 0));
+            }
+            assertTrue(miss < 0.2, mv + " 偏 " + miss);
         }
     }
 }

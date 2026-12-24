@@ -336,7 +336,7 @@ public class TntMinecartGameTests {
                         && t.waves == 15, "preset load restores draft only");
                 var saved = leader.containerMenu.getSlot(preset).getItem();
                 String savedLore = LoreAsserts.dump(saved);
-                ctx.assertTrue("载入本页草稿".equals(LoreAsserts.left(saved)) && "保存本页参数".equals(LoreAsserts.right(saved))
+                ctx.assertTrue("载入到本页草稿".equals(LoreAsserts.left(saved)) && "保存本页参数".equals(LoreAsserts.right(saved))
                         && "第 2 批".equals(LoreAsserts.kv(saved,"使用门批次")) && "16".equals(LoreAsserts.kv(saved,"波数")),"saved TNT preset: "+savedLore);
                 ctx.assertTrue(StrikeDrafts.draftSettings(leader).tnt.batch == 2, "reopening keeps the saved batch rather than the current gate job");
                 ctx.assertTrue(TntDeployment.selectedJob(leader, LeaderArmy.nul(), StrikeDrafts.draftSettings(leader).tnt) == f.job,

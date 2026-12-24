@@ -126,7 +126,7 @@ public final class PanelFlow {
             new Flow("移动命令 · 跟随", List.of(pick(MAIN, "跟谁页"), pick("跟谁页", "选编队页 / 跟随某编队页 / 跟随某玩家页"),
                     pick("跟随某编队页 / 跟随某玩家页", SQUADS), act(SQUADS, APPLY, MAIN)), "跟随（首领 / 编队 / 玩家）"),
             new Flow("移动命令 · 跟随半径", List.of(choice("跟随半径页", "跟谁页")), "只记草稿"),
-            new Flow("移动命令 · 巡逻", List.of(pick(MAIN, SQUADS), next(SQUADS, NEXT_ROUTE, WORLD)), "巡逻"),
+            new Flow("移动命令 · 巡逻", List.of(pick(MAIN, "巡逻半径页"), pick("巡逻半径页", SQUADS), next(SQUADS, NEXT_ROUTE, WORLD)), "巡逻"),
             new Flow("仪态", List.of(next("仪态页", NEXT_SQUADS, SQUADS), act(SQUADS, APPLY, MAIN)), "改过的仪态子属性一起"),
             new Flow("仪态子属性", List.of(choice("仪态子属性页", "仪态页"), choice("朝某玩家页", "仪态页")), "只记草稿"),
             new Flow("预设", List.of(pick("预设页", SQUADS), act(SQUADS, APPLY, MAIN)), "所选预设（隐身行军 / 恢复战备）的装备和动作"),

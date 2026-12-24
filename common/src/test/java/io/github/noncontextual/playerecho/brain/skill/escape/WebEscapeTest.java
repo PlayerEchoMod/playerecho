@@ -1082,4 +1082,44 @@ class WebEscapeTest {
             assertTrue(io.github.noncontextual.playerecho.brain.SkillClaims.Item.WEB_TOOLS.has.test(only), b.name());
         }
     }
+
+    @Test void deferredPickupReleasesHandsAndCannotRenewItsDeadline() {
+        item(1, ItemIds.WATER_BUCKET, 1);
+        habits.put("webEscape.cut", 0.0);
+        habits.put("webEscape.pearl", 0.0);
+        tick();
+        s.inv.selected = 1;
+        s.web.waterAimed = true;
+        assertEquals(Button.CLICK, get(tick(), Channel.MOUSE_R));
+        clearSlot(1);
+        item(1, ItemIds.BUCKET, 1);
+        s.web.waterPlaced = s.web.feetWeb = true;
+        s.web.source = new Vec3(0, 2, 0);
+        skill.selfNet(snapshot -> true);
+        for (int i = 0; i <= P.pickupPatience() + 2; i++) {
+            assertTrue(tick().isEmpty());
+            assertFalse(skill.busy());
+        }
+        assertEquals(1, skill.poured);
+        assertEquals(1, skill.lost);
+        assertNull(skill.pouring());
+        skill.selfNet(snapshot -> false);
+        assertTrue(skill.feasible(new SkillContext(s, null, null, h, null, rng, 0, fails)));
+    }
+
+    @Test void protectedFeetYieldUntilCoverEnds() {
+        trapped(true);
+        s.web.feetWeb = true;
+        skill.selfNet(snapshot -> !snapshot.web.headWeb);
+        var c = new SkillContext(s, null, null, h, null, rng, 0, fails);
+        assertFalse(skill.feasible(c));
+        assertFalse(skill.maintains(c));
+        assertNull(skill.moveItem(c));
+        assertTrue(tick().isEmpty());
+        s.web.headWeb = true;
+        assertTrue(skill.feasible(c));
+        s.web.headWeb = false;
+        s.web.lava = true;
+        assertTrue(skill.feasible(c));
+    }
 }

@@ -33,11 +33,22 @@ final class FactionTemplateCards {
                 .kv(PanelLore.tr("position.reserve"), PanelLore.tr("summon.people", reserve), PanelCell.Tone.count(reserve));
     }
 
-    /** 首队首领的皮肤头；没有首领用地图 */
+    static Position representative(FactionTemplate template) {
+        if (template.squads().isEmpty()) return null;
+        var leader = template.squads().getFirst().commander();
+        if (leader != null || template.size() != 1) return leader;
+        for (var squad : template.squads()) for (var row : squad.positions())
+            if (row.count() == 1) return row;
+        return null;
+    }
+
     static ItemStack icon(ServerPlayer viewer, FactionTemplate template) {
-        var squad = template.squads().isEmpty() ? null : template.squads().getFirst();
-        var leader = squad == null ? null : squad.commander();
-        return leader == null ? new ItemStack(Items.FILLED_MAP) : botIcon(viewer, leader.bot(), Items.FILLED_MAP);
+        return icon(viewer, template, Items.FILLED_MAP);
+    }
+
+    static ItemStack icon(ServerPlayer viewer, FactionTemplate template, net.minecraft.world.item.Item fallback) {
+        var row = representative(template);
+        return row == null ? new ItemStack(fallback) : botIcon(viewer, row.bot(), fallback);
     }
 
     static ItemStack botIcon(ServerPlayer viewer, String ref) {

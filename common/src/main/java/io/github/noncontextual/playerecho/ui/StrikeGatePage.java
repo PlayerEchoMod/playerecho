@@ -187,7 +187,7 @@ final class StrikeGatePage extends StrikePanel {
             if (b == null) {
                 GateBatches.Resume r = GateBatches.resume(viewer.getUUID(), army, n);
                 put(at, r == null ? cell(Items.OBSIDIAN, "第 " + n + " 批", ChatFormatting.GRAY).count(n).kv("当前", "关", Tone.OFF)
-                        : cell(Items.CRYING_OBSIDIAN, "第 " + n + " 批", ChatFormatting.YELLOW).count(n).kv("当前", "关（没出完）", Tone.OFF).intro("重开 接着出没出完的 Bot"));
+                        : cell(Items.CRYING_OBSIDIAN, "第 " + n + " 批", ChatFormatting.YELLOW).count(n).kv("当前", "关（没出完）", Tone.OFF).intro("重新开门，接着出剩下的 Bot"));
                 continue;
             }
             StrikeJob j = b.job;

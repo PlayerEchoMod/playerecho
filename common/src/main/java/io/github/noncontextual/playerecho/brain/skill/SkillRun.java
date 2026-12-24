@@ -39,6 +39,9 @@ public class SkillRun implements IntentOwner {
         this.startedIn = startedIn;
     }
 
+    @Override public String inputName() { return skill.id(); }
+    @Override public boolean combatMovement() { return purpose == Purpose.ATTACK || purpose == Purpose.ENGAGE; }
+
     public SkillRun param(String key, double value) {
         params.put(key, value);
         return this;

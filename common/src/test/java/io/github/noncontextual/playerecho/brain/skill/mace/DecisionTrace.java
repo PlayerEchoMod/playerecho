@@ -15,7 +15,7 @@ import java.util.*;
  *     机会招 pCrit 按选招三步：低于其余可用招的最高档不启动，同档按 w / (w + 同档其余)；</li>
  * <li>EngageSlot 主选择：真实 EngageSlot.weight 的每个候选（被击增益 0 / 1）+ 选项整数档 + TierPick；逃生做法（EscapeSlot.techniques）的可行性与 CandidateSets.weight（四种可用集 × 标签位全无 / 全有）；</li>
  * <li>AirEscape.begin、Descend 失足 / 虚空自救、WindLunge 起跳（真实 pickWind）：选项档、TierPick 三步后的概率与选中项（每种可用集）；</li>
- * <li>③④ 类（AirStrike 持来源武器 spearFall.hold、下高处顺序 descend.order）：读到的值。</li>
+ * <li>③④ 类（AirStrike 持来源武器 spearFall.hold）：读到的值。</li>
  * </ul>
  */
 public final class DecisionTrace {
@@ -132,7 +132,7 @@ public final class DecisionTrace {
         // ③④ 类：只读习惯
         StringBuilder rest = new StringBuilder("hold ");
         for (String k : new String[]{"spear", "sword", "axe", "mace"}) rest.append(k).append('=').append(bits(p.num("spearFall.hold." + k, -1))).append(';');
-        out.add(rest.append(" order ").append(p.str("descend.order", "-")).toString());
+        out.add(rest.toString());
         return out;
     }
 

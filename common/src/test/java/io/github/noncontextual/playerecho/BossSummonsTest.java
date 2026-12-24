@@ -22,19 +22,19 @@ class BossSummonsTest {
     @Test
     void devPresetsUseTheSummonListAndResolveTheWholeRoster() {
         var presets = FactionTemplateLoader.builtins();
-        assertEquals(6, presets.size(), "Wemmbu / FlameFrags are standalone Bots now (protocols_1217 §7)");
+        assertEquals(22, presets.size());
         var kinds = SummonRequests.presetKinds().stream().map(JamatoBoss.Summonable::id).sorted().toList();
         assertEquals(presets.stream().map(t -> t.id()).sorted().toList(), kinds.stream().filter(id -> !id.startsWith("preset:")).toList());
-        assertEquals(List.of("preset:person:FlameFrags.law_war", "preset:person:Wemmbu.kingdoms"), kinds.stream().filter(id -> id.startsWith("preset:")).toList());
+        assertEquals(List.of(), kinds.stream().filter(id -> id.startsWith("preset:")).toList());
         for (var template : presets) for (var squad : template.squads()) {
             assertTrue(template.size() > 0, template.name());
             assertNull(io.github.noncontextual.playerecho.army.Positions.check(squad.positions(), null, new java.util.HashSet<>()));
         }
         var spoke = FactionTemplateLoader.builtin("spokeishere");
-        assertEquals(39, spoke.size());
+        assertEquals(51, spoke.size());
         var def = BossSummons.spec(spoke.id());
-        assertEquals(7, BossFixtures.reserveCap(def), "首批待命 = min(30 − 14, ⌈1.5 × 14⌉ − 14)（ontology §9.4），其余 9 名留在剩余数里");
-        assertEquals(14, def.squad().positions().stream().filter(p -> "soldier".equals(io.github.noncontextual.playerecho.army.TroopFixture.key(p)) && !p.reserveOnly()).findFirst().orElseThrow().field());
+        assertEquals(13, BossFixtures.reserveCap(def), "首批待命 = min(41 − 25, ⌈1.5 × 25⌉ − 25)（ontology §9.4），其余 3 名留在剩余数里");
+        assertEquals(25, def.squad().positions().stream().filter(p -> "soldier".equals(io.github.noncontextual.playerecho.army.TroopFixture.key(p)) && !p.reserveOnly()).findFirst().orElseThrow().field());
     }
 
     @Test
@@ -45,7 +45,7 @@ class BossSummonsTest {
         assertEquals("nether", clown.army());
         assertEquals("clownpierce", clown.preset());
         assertEquals("pairs", clown.deploy());
-        assertEquals(8, BossFixtures.reserveCap(clown), "min(32 − 16, ⌈1.5 × 16⌉ − 16)");
+        assertEquals(18, BossFixtures.reserveCap(clown), "min(58 − 40, ⌈1.5 × 40⌉ − 40)");
         assertFalse(clown.recipes().contains("gate.raid"));
         assertEquals(io.github.noncontextual.playerecho.deploy.GateSkills.Deploy.PAIRS, io.github.noncontextual.playerecho.boss.GateSkillRunner.config("nether").deploy());
         assertEquals(12, io.github.noncontextual.playerecho.boss.GateSkillRunner.config("nether").gates());
@@ -57,7 +57,7 @@ class BossSummonsTest {
         assertEquals("LettuceK", law.name());
         assertEquals("law", law.army());
         assertEquals("horn", BossFixtures.entranceMode(law));
-        assertEquals(32, BossFixtures.reserveCap(law), "没有补兵门技能也按 §9.4 首批：m1 7 + m12 25");
+        assertEquals(56, BossFixtures.reserveCap(law), "没有补兵门技能也按 §9.4 首批：m1 2 + m12 54");
         assertTrue(law.recipes().contains("hornRaid"));
         // P-117：Boss 模板首领在 law:LettuceK 之上 10、12 两格各一个普通图腾；玩家拿这套 kit 组的自定义阵营不带
         assertEquals("person:LettuceK.law_leader", io.github.noncontextual.playerecho.army.EntryFixtures.preset(law.squad().commander().value().bot(), null, null, null, 2).kit());
@@ -71,7 +71,7 @@ class BossSummonsTest {
         assertEquals("SpokeIsHere", spoke.name());
         assertEquals("null", spoke.army());
         assertEquals("spokeishere", spoke.preset());
-        assertEquals(7, BossFixtures.reserveCap(spoke));
+        assertEquals(13, BossFixtures.reserveCap(spoke));
         assertFalse(spoke.recipes().contains("antiMaceGate"), "防空门是门技能，不是配方（ontology §9.2）");
         assertTrue(spoke.recipes().contains("mobOrbital"));
         assertTrue(spoke.recipes().contains("tntMinecart"));
@@ -88,12 +88,12 @@ class BossSummonsTest {
 
         BossSummons.Spec saps = BossSummons.spec("saparata");
         assertNotNull(saps);
-        assertEquals("Saparata", saps.name());
+        assertEquals("saparata", saps.name());
         assertEquals("cinder", saps.army());
         assertEquals("saparata", saps.preset());
-        assertEquals(io.github.noncontextual.playerecho.boss.FactionTemplate.Mode.INSTANT, saps.squad().arrival(saps.squad().commander()).mode());
+        assertEquals(io.github.noncontextual.playerecho.boss.FactionTemplate.Mode.HORN, saps.squad().arrival(saps.squad().commander()).mode());
         assertEquals(io.github.noncontextual.playerecho.boss.FactionTemplate.Mode.AIRDROP, saps.squad().entrance().mode());
-        assertEquals(8, BossFixtures.reserveCap(saps), "min(32 − 16, ⌈1.5 × 16⌉ − 16)");
+        assertEquals(19, BossFixtures.reserveCap(saps), "min(61 − 42, ⌈1.5 × 42⌉ − 42)");
         assertTrue(saps.squad().positions().stream().anyMatch(p -> "ShoeBilly_".equals(p.aux())));
         assertTrue(saps.recipes().contains("hornRaid"));
         assertTrue(saps.recipes().contains("hornReinforce"));
@@ -133,11 +133,10 @@ class BossSummonsTest {
         spokeFireworkIsBase(spoke);
         assertTrue(((Number) spokeBot.habits().get("style.crossbow")).doubleValue() > 2);
 
-        // Wemmbu 烟花直拉/俯冲最大化，高空致密锤偏好，风弹偏好小
+        // Wemmbu 烟花直拉/俯冲最大化，风弹偏好小
         assertEquals(3.0, ((Number) wemmbuBot.habits().get("tier.firework")).doubleValue());
         assertEquals(1.0, ((Number) wemmbuBot.habits().get("dive.boost.use")).doubleValue());
         assertEquals(2.0, ((Number) wemmbuBot.habits().get("elytra.steepScale")).doubleValue());
-        assertEquals(1.0, ((Number) wemmbuBot.habits().get("densityHighFall.use")).doubleValue());
         assertTrue(((Number) wemmbuBot.habits().get("mace.opener.elytra")).doubleValue() > 0.8);
         assertTrue(((Number) wemmbuBot.habits().get("mace.opener.windJump")).doubleValue() < 0.1);
     }
@@ -173,7 +172,7 @@ class BossSummonsTest {
         assertEquals(SpecialItemsCatalog.CAT_WEAPON, SpecialItemsCatalog.category("mace"));
         assertEquals(SpecialItemsCatalog.CAT_ARMOR, SpecialItemsCatalog.category("netherite_helmet"));
         assertEquals(SpecialItemsCatalog.CAT_ARMOR, SpecialItemsCatalog.category("elytra"));
-        assertEquals(SpecialItemsCatalog.CAT_ARMOR, SpecialItemsCatalog.category("shield"));
+        assertEquals(SpecialItemsCatalog.CAT_SHIELD, SpecialItemsCatalog.category("shield"));
         assertEquals(SpecialItemsCatalog.CAT_UTILITY, SpecialItemsCatalog.category("netherite_pickaxe"));
 
         assertTrue(SpecialItemsCatalog.subOrder("netherite_sword") < SpecialItemsCatalog.subOrder("netherite_axe"));

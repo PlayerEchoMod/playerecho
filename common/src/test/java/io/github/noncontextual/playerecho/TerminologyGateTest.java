@@ -172,7 +172,7 @@ class TerminologyGateTest {
         return out;
     }
 
-    /** 色盲安全色门禁（owner_rules 红绿色盲规则；REALITY_VS_IDEAL A4）：ui/ 面板代码禁止使用 RED / DARK_RED / DARK_GREEN */
+    /** 色盲安全色门禁（owner_rules 红绿色盲规则）：ui/ 面板代码禁止使用 RED / DARK_RED / DARK_GREEN */
     @Test void uiAvoidsRedGreenFormatting() throws IOException {
         Pattern bad = Pattern.compile("ChatFormatting\\.(RED|DARK_RED|DARK_GREEN)\\b");
         List<String> hits = new ArrayList<>();
@@ -216,7 +216,7 @@ class TerminologyGateTest {
         assertTrue(old.isEmpty(), "old-style 「不可用 …」 lines (use StrikePanel.unavailable):\n  " + String.join("\n  ", old));
     }
 
-    /** 退役词规则（12-16 登记，ENGINEERING_RULES 第 8 条）自己不失灵：12-16 审计列的漏报 / 误报写法逐条钉住 */
+    /** 退役词规则（12-16 登记，CONSTRAINTS C26）自己不失灵：12-16 审计列的漏报 / 误报写法逐条钉住 */
     @Test void retiredTermRulesCatchVariantsAndSpareOtherWords() throws IOException {
         java.util.Map<String, Rule> byWord = new java.util.HashMap<>();
         for (Rule r : rules(config())) byWord.put(r.word(), r);
@@ -249,7 +249,7 @@ class TerminologyGateTest {
         // AI 助手按作者 11-17「统一大写 Bot」裁定的用词区分：别人家的 Carpet 假人 / 地图 NPC 叫「假人」，小写 bot 不再有白名单
         assertTrue(bot.bad("地图 bot 摔伤"));
         assertTrue(bot.bad("Carpet bot摔落"));
-        assertFalse(bot.bad("地图假人摔伤"));
+        assertFalse(bot.bad("Carpet 假人摔伤"));
         assertFalse(bot.bad("Carpet 假人摔落"));
         assertFalse(bot.bad("VexBot 和 robot"));
         assertFalse(bot.bad("bot packet off server thread"));

@@ -19,7 +19,7 @@ deploy/GlideCall.java 5
 deploy/NullStrike.java 2
 deploy/PearlDeployment.java 10
 deploy/PearlRodStorage.java 1
-deploy/StealthDeployment.java 12
+deploy/StealthDeployment.java 13
 dev/DeveloperCommands.java 1
 kits/Kits.java 1
 unit/UnitCap.java 1

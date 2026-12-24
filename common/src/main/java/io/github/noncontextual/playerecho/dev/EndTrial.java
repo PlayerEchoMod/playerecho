@@ -727,7 +727,7 @@ public final class EndTrial {
         }
         if (t0 >= 0) summary(t, why);
         else log("seed %d FAILED: %s", seed, why);
-        // 末地待命平台上的兵不是这一局的（0.9.7 起待命平台在末地）
+        // 待命区里的兵不是这一局的
         Dismissal.dismissWhere(server, q -> WorldScope.same(q, end) && !q.getTags().contains(StrikeJob.DEPLOY_TAG));
         if (server.getPlayerList().getPlayerByName(LEADER_NAME) != null) {
             BotInput.remove(server.getPlayerList().getPlayerByName(LEADER_NAME).getUUID());

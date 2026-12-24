@@ -302,8 +302,8 @@ class LeaderRegistryTest {
         assertEquals(28, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0s")[0]);
         assertEquals(29, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0g")[0]);
         assertEquals(30, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0c")[0]);
-        assertArrayEquals(new int[]{36, 37}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0p"));
-        assertArrayEquals(new int[]{36, 37}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0特殊"));
+        assertArrayEquals(new int[]{36, 37, 159}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0p"));
+        assertArrayEquals(new int[]{36, 37, 159}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0特殊"));
         assertArrayEquals(new int[]{36}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0slicee"));
         assertArrayEquals(new int[]{37}, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0underscore"));
         assertEquals(31, LeaderDispatcher.parseSquad(LeaderArmy.ROOT_KEYED, "0w")[0]);
@@ -320,7 +320,7 @@ class LeaderRegistryTest {
         assertEquals(6, Squad.readOrder(o.json()).radius());
         assertFalse(o.same(o.withRadius(5)));
         assertTrue(o.same(o.withAnchor(9)));
-        assertEquals("驻扎，半径 6 格", io.github.noncontextual.playerecho.army.SquadOps.orderLabel(o));
+        assertEquals("区域，半径 6 格", io.github.noncontextual.playerecho.army.SquadOps.orderLabel(o));
         assertEquals("跟随第 3 队，半径 12 格", io.github.noncontextual.playerecho.army.SquadOps.orderLabel(new UnitOrders.Order("follow", null, null, 0, 3).withRadius(12)));
     }
 }

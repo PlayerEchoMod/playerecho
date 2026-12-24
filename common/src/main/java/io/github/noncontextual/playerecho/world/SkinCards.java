@@ -144,6 +144,12 @@ public final class SkinCards {
         return person(name, period).era();
     }
 
+    // roster_sustain_1223
+    public Look forKit(Look look, String kit) {
+        if (look == null || look.person() == null || look.era() != null || look.signed() != null || look.skin() != null) return look;
+        return person(look.person(), kit);
+    }
+
     /** Local texture the client draws for this profile (marker, or a table skin's signed textures), or null */
     public String local(GameProfile profile) {
         for (Property p : profile.properties().get(MARKER)) return skins.containsKey(p.value()) ? skin(p.value()).local() : null;

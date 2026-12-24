@@ -68,19 +68,10 @@ class SkinBundleTest {
         for (String m : bundle.missing()) assertNull(bundle.byName(m), m + " is both bundled and missing");
     }
 
-    @Test void everyEntryHasItsPngAt64Wide() throws IOException {
+    @Test void everyEntryHasValidSignedTextures() {
         for (SkinBundle.Entry e : SkinBundle.get().entries()) {
             assertEquals(4, e.uuid().version(), e.name() + " source account id");
             assertNotNull(Base64.getDecoder().decode(e.signature()));
-            try (InputStream in = SkinBundleTest.class.getClassLoader().getResourceAsStream(SkinBundle.PNG_DIR + e.textureHash() + ".png")) {
-                assertNotNull(in, e.name() + " png");
-                DataInputStream d = new DataInputStream(in);
-                byte[] head = d.readNBytes(16);
-                assertEquals((byte) 0x89, head[0]);
-                assertEquals("IHDR", new String(head, 12, 4, StandardCharsets.US_ASCII));
-                int w = d.readInt(), h = d.readInt();
-                assertTrue(w == 64 && (h == 64 || h == 32), e.name() + " " + w + "x" + h);
-            }
             SkinBundle.Skin skin = SkinBundle.decode(e.value());
             assertNotNull(skin);
             assertEquals(e.textureHash(), skin.textureHash());
@@ -149,8 +140,8 @@ class SkinBundleTest {
         for (String m : SkinBundle.get().missing()) assertFalse(KitIcons.headProfile(m) instanceof ResolvableProfile.Static, m);
     }
 
-    /** AC-SKIN-BUNDLE-2: every tools/skins/overrides/<name>.png is in the jar byte for byte, named by its sha256, with the model its arms show */
-    @Test void everyOverrideFileIsBundledWithItsModel() throws Exception {
+    /** AC-SKIN-BUNDLE-2: every tools/skins/overrides/<name>.png has a matching signed entry in skins.json (no PNG packaged in jar) */
+    @Test void everyOverrideFileIsSignedWithItsModel() throws Exception {
         DevTree.only();
         Path dir = Path.of("tools/skins/overrides");
         List<String> sources = new ArrayList<>();
@@ -162,10 +153,7 @@ class SkinBundleTest {
                 assertNotNull(o, name + " override missing; run python -I tools/skins/fetch_skins.py --overrides-only");
                 byte[] src = Files.readAllBytes(f);
                 assertEquals(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(src)), o.texture(), name);
-                try (InputStream in = SkinBundleTest.class.getClassLoader().getResourceAsStream(o.png())) {
-                    assertNotNull(in, name + " png");
-                    assertArrayEquals(src, in.readAllBytes(), name + " copied unchanged");
-                }
+                assertNotNull(o.signed(), name + " must carry a MineSkin signature now that PNGs are not bundled");
                 var img = javax.imageio.ImageIO.read(f.toFile());
                 assertEquals(io.github.noncontextual.playerecho.world.SkinLibrary.slim(img.getWidth(), img.getHeight(), img::getRGB), o.slim(), name + " model");
             }
@@ -218,23 +206,18 @@ class SkinBundleTest {
         assertThrows(IllegalArgumentException.class, () -> SkinBundle.parse(root));
     }
 
-    /** What fetch_skins.py's cleanup keeps: every PNG in the skins dir is referenced by a signed entry or an override, and vice versa */
-    @Test void everyBundledPngIsReferenced() throws IOException {
-        java.util.Set<String> referenced = new java.util.HashSet<>();
-        for (SkinBundle.Entry e : SkinBundle.get().entries()) referenced.add(e.textureHash());
-        for (SkinBundle.LocalSkin o : WorldFixtures.overrides(SkinBundle.get())) referenced.add(o.texture());
-        java.util.Set<String> files = new java.util.HashSet<>();
-        try (var list = Files.list(RES.resolve(SkinBundle.PNG_DIR))) {
-            list.forEach(p -> files.add(p.getFileName().toString().replaceFirst("\\.png$", "")));
+    /** Zero-PNG skin bundle: no third-party skin PNGs are packaged under assets/playerecho/textures/skins/ */
+    @Test void noBundledSkinPngsInJar() throws IOException {
+        Path dir = RES.resolve(SkinBundle.PNG_DIR);
+        if (!Files.exists(dir)) return;
+        try (var list = Files.list(dir)) {
+            assertEquals(List.of(), list.filter(p -> p.toString().endsWith(".png")).toList());
         }
-        assertEquals(referenced, files);
     }
 
     @Test void runtimeCodeNeverFetches() throws IOException {
         String src = Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/world/SkinBundle.java"));
         for (String banned : List.of("http", "URL", "HttpClient", "SessionService"))
             assertFalse(src.contains(banned + "(") || src.contains("new " + banned), banned);
-        String mixin = Files.readString(Path.of("common/src/main/java/io/github/noncontextual/playerecho/mixin/client/PlayerSkinProviderMixin.java"));
-        assertTrue(mixin.contains("filter(Files::isRegularFile)"), "only hands the downloader a local file it will read, never a download");
     }
 }

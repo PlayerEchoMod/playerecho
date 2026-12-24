@@ -32,9 +32,13 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
         this.extra = extra;
     }
 
-    /** 主面板 31 */
+    /** 高级页 Bot 目录 */
     public static void open(ServerPlayer p) {
-        open(p, State.FIRST, null, () -> EntryPanel.open(p), PanelTitle.page("home.bot.name"), null);
+        open(p, () -> EntryPanel.openAdvanced(p));
+    }
+
+    public static void open(ServerPlayer p, Runnable back) {
+        open(p, State.FIRST, null, back, PanelTitle.page("home.bot.name"), null);
     }
 
     /** 选择一名 Bot（阵营位置、生成格）；pick.chosen 自己回发起格 */
@@ -51,7 +55,7 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
         var all = PresetCatalog.catalog(p.getUUID(), EntryStore.BOTS);
         int at = 0;
         for (int i = 0; i < all.size(); i++) if (all.get(i).key().id().equals(ref)) at = i;
-        open(p, new State(0, at / PER_PAGE, 0), null, () -> EntryPanel.open(p), PanelTitle.page("home.bot.name"), null);
+        open(p, new State(0, at / PER_PAGE, 0), null, () -> EntryPanel.openAdvanced(p), PanelTitle.page("home.bot.name"), null);
     }
 
     private static void open(ServerPlayer p, State state, PanelPick pick, Runnable back, Component title, Extra extra) {
@@ -130,7 +134,7 @@ public final class BotPanel extends PanelList<PresetCatalog.Entry> {
     @Override protected List<Component> filters() { return PanelCatalog.filterNames(pick != null && pick.presetsOnly()); }
 
     @Override protected Component backTo() {
-        return PanelLore.tr(pick == null ? "home.bot.name" : "nav.back");
+        return PanelLore.tr(pick == null ? "home.advanced.name" : "nav.back");
     }
 
     @Override protected List<Component> help() {

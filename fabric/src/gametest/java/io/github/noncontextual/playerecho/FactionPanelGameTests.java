@@ -71,6 +71,7 @@ public class FactionPanelGameTests {
             try {
                 clear(p);
                 CommandGameTests.run(p.createCommandSourceStack(), "pecho");
+                GtFixtures.click(p, HomeModel.Dest.ADVANCED.slot);
                 GtFixtures.click(p, HomeModel.Dest.ARMIES.slot);
                 ctx.assertTrue(p.containerMenu instanceof FactionPanel, "40 opens the army list");
                 body.accept(p);
@@ -90,7 +91,7 @@ public class FactionPanelGameTests {
             String row = preset.squads().getFirst().positions().getFirst().id();
             int base = preset.squads().getFirst().positions().getFirst().count();
             String idLine = tr("hint.field", tr("position.id"), row);
-            GtFixtures.click(p, named(ctx, p, preset.name()));
+            GtFixtures.click(p, named(ctx, p, io.github.noncontextual.playerecho.ui.SummonPanel.cardTitle(preset)));
             GtFixtures.click(p, named(ctx, p, tr("faction.squad", 1)));
             GtFixtures.click(p, withLine(ctx, p, idLine));
             GtFixtures.click(p, withLine(ctx, p, idLine));
@@ -113,7 +114,7 @@ public class FactionPanelGameTests {
             ctx.assertTrue(saved.has("factions"), "the troop replacement is saved per faction: " + saved);
             ctx.assertTrue(FactionTemplateLoader.builtin("ashswagg").equals(preset), "the preset itself is unchanged");
 
-            GtFixtures.click(p, named(ctx, p, preset.name()));
+            GtFixtures.click(p, named(ctx, p, io.github.noncontextual.playerecho.ui.SummonPanel.cardTitle(preset)));
             GtFixtures.click(p, named(ctx, p, tr("faction.squad", 1)));
             GtFixtures.click(p, withLine(ctx, p, idLine));
             GtFixtures.click(p, withLine(ctx, p, idLine), 1);
@@ -123,7 +124,7 @@ public class FactionPanelGameTests {
             var cleared = CustomFactions.edit(p.getUUID(), preset.id()).row(0, row);
             ctx.assertTrue(cleared != null && !cleared.has("bot") && cleared.get("count").getAsInt() == base + 2,
                     "clearing the Bot keeps the count override: " + cleared);
-            GtFixtures.click(p, named(ctx, p, preset.name()));
+            GtFixtures.click(p, named(ctx, p, io.github.noncontextual.playerecho.ui.SummonPanel.cardTitle(preset)));
             GtFixtures.click(p, named(ctx, p, tr("faction.squad", 1)));
             GtFixtures.click(p, withLine(ctx, p, idLine));
             GtFixtures.click(p, named(ctx, p, tr("position.reset")));

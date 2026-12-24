@@ -3,6 +3,7 @@
   "note": "mace.json 的 \"pearlThrow.<键>\" 各档参数（vexbot_mpr_1116 批 1 拆出；加载时并回 mace 表同一档，读者照旧按前缀键读）",
   "tiers": {
     "0": {
+      "angledControl": 0.002,
       "aimSd": 4.0,
       "settle": {
         "dist": "uniform",
@@ -12,6 +13,7 @@
       }
     },
     "1": {
+      "angledControl": 0.01,
       "aimSd": 2.5,
       "settle": {
         "dist": "uniform",
@@ -21,6 +23,7 @@
       }
     },
     "2": {
+      "angledControl": 0.05,
       "aimSd": 1.5,
       "settle": {
         "dist": "uniform",
@@ -30,6 +33,7 @@
       }
     },
     "3": {
+      "angledControl": 1.0,
       "aimSd": 0.3,
       "settle": {
         "dist": "fixed",

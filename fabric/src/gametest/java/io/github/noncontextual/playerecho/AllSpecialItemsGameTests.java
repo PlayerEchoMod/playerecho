@@ -35,6 +35,8 @@ public class AllSpecialItemsGameTests {
         player.level().getServer().getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "pecho kit");
         ctx.assertTrue(player.containerMenu instanceof KitPanel, "real command opens kit list");
         player.containerMenu.clicked(KitPanel.SPECIAL,0,ClickType.PICKUP,player);
+        ctx.assertTrue(player.containerMenu instanceof io.github.noncontextual.playerecho.ui.PanelOptions,"real entry opens the category page");
+        player.containerMenu.clicked(io.github.noncontextual.playerecho.ui.PanelClick.cell(0),0,ClickType.PICKUP,player);
         ctx.assertTrue(player.containerMenu instanceof SpecialItemsPanel,"real entry opens full catalog");
         return (SpecialItemsPanel)player.containerMenu;
     }
@@ -100,7 +102,7 @@ public class AllSpecialItemsGameTests {
                 ctx.assertTrue(tokenId().equals(id),"page navigation/catalog/render leave NULL identity untouched: "+id+" -> "+tokenId());
                 ctx.assertTrue(root.get(KitStore.KEY).equals(overrides),"page navigation/catalog/render leave custom Kit untouched");
                 panel.clicked(SpecialItemsPanel.BACK,0,ClickType.PICKUP,player);
-                ctx.assertTrue(player.containerMenu instanceof KitPanel,"return still leads to equipment list");
+                ctx.assertTrue(player.containerMenu instanceof io.github.noncontextual.playerecho.ui.PanelOptions,"return leads to the category page");
                 });
                 SoldierGameTests.log("AC-ALL-SPECIAL "+named.size()+" distinct named component templates +"+functional+" functional ="+entries.size()+"; every page real PICKUP/QUICK_MOVE preserves all default components including Karma; user overrides untouched");
                 return true;

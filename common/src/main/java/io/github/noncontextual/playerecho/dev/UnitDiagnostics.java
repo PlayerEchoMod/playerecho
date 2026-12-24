@@ -22,6 +22,11 @@ public final class UnitDiagnostics implements UnitObserver {
     }
 
     @Override
+    public void note(ServerPlayer player, String tag, String message) {
+        BotTrace.note(player, tag, message);
+    }
+
+    @Override
     public void selected(ServerPlayer player, int target, String change) {
         HumanStats.selected(player, target, change);
     }

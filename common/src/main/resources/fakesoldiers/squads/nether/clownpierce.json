@@ -5,8 +5,8 @@
     {
       "id": "m1",
       "bot": "preset:troop:nether_soldier.clown",
-      "count": 32,
-      "field": 16
+      "count": 58,
+      "field": 40
     },
     {
       "id": "m2",
@@ -31,6 +31,11 @@
     {
       "id": "m6",
       "bot": "preset:person:TorrinTheTitan.nether",
+      "count": 1
+    },
+    {
+      "id": "m7",
+      "bot": "preset:person:ShoeBilly_.nether",
       "count": 1
     }
   ],

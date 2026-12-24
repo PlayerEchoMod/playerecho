@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "pyramid": {
+    "1": 0.55,
+    "2": 0.35,
+    "3": 0.1
+  },
+  "floor": 1,
+  "skills": null,
+  "habits": {},
+  "ranks": {
+    "soldier": {
+      "status": "Zam 帝国 士兵"
+    }
+  }
+}

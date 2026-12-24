@@ -98,15 +98,15 @@ final class StrikeDevPage extends StrikePanel {
         PanelCell mspt = devToggle(Items.CLOCK, "MSPT 保护", MsptGuard.STATE.enabled);
         for (String d : msptDetail()) mspt.intro(d);
         put(slot(DEV_L, Control.MSPT), mspt);
-        put(slot(DEV_L, Control.CARPETFALL), devToggle(Items.FEATHER, "地图假人摔伤", CarpetFall.fakeFall()).kv("开", "地图假人吃摔伤、失去放宽暴击", Tone.VALUE));
+        put(slot(DEV_L, Control.CARPETFALL), devToggle(Items.FEATHER, "Carpet 假人摔伤", CarpetFall.fakeFall()).kv("开", "Carpet 假人会摔伤，暴击条件与原版相同", Tone.VALUE));
         put(slot(DEV_L, Control.CONFIG_SCOPE), cell(Items.WRITABLE_BOOK, "配置", ChatFormatting.AQUA)
                 .kv("共享", "沿用本实例的共享设置", Tone.VALUE).kv("隔离", "恢复本存档原有设置", Tone.VALUE));
         put(slot(DEV_L, Control.MIGRATE_LEGACY), cell(Items.CHEST, "迁移旧版配置", ChatFormatting.GOLD)
-                .intro("手动迁移旧版存档、凋零炮/TNT 预设与个人 kit")
+                .intro("手动迁移旧版存档、凋零轨道炮 / TNT 预设和个人 Kit")
                 .kv("备份", "迁前自动保留 .legacy.bak / .bak", Tone.VALUE)
                 .kv("合并", "补迁旧 kit 与覆盖，不覆盖新版已有项", Tone.VALUE));
         put(slot(DEV_L, Control.ITEM_DESCRIPTIONS), devToggle(Items.WRITTEN_BOOK, "道具说明", DevTools.itemDescriptions).intro("特殊物品悬停时的说明").kv("范围", "全服", Tone.VALUE));
-        put(slot(DEV_L, Control.DEBUG), devToggle(Items.SPYGLASS, "调试", InputSession.debug).intro("调试日志（重复行限频）；物理审计要 /playerecho dev diag"));
+        put(slot(DEV_L, Control.DEBUG), devToggle(Items.SPYGLASS, "调试", InputSession.debug).intro("调试日志（重复行限频）；物理诊断用 /playerecho dev diag"));
         var friendlyFire = TeamFriendlyFire.state(viewer.level().getServer().getScoreboard());
         put(slot(DEV_L, Control.FRIENDLY_FIRE), devToggle(Items.SHIELD, "队内伤害",
                 friendlyFire == TeamFriendlyFire.State.OPEN).kv("范围", "全部计分板队伍", Tone.VALUE));
@@ -128,6 +128,7 @@ final class StrikeDevPage extends StrikePanel {
         put(slot(DEV_L, Control.JOIN_NOTICE), devToggle(Items.OAK_SIGN, "进入世界提示", JoinNotice.enabled).intro("管理员每个版本第一次进世界时，聊天栏发两行入口提示").kv("范围", "管理员", Tone.VALUE));
         put(slot(DEV_L, Control.QUIET_JOIN), devToggle(Items.PLAYER_HEAD, "简化 Bot 进服提示", BotJoinLines.enabled)
                 .kv("开", "Bot 进服、被解散退出不进聊天栏，召唤者动作栏显示生成进度", Tone.VALUE).kv("关", "恢复原版的加入 / 退出消息", Tone.VALUE).kv("范围", "本模组的 Bot", Tone.VALUE));
+        put(PanelClick.BACK, PanelClick.backCell("回到主面板"));
         put(slot(DEV_L, Control.QUIET_DEATH), devToggle(Items.SKELETON_SKULL, "简化 Bot 阵亡退出提示", BotJoinLines.deathQuiet)
                 .kv("开", "Bot 阵亡、信物触发坠入虚空后的退出不进聊天栏", Tone.VALUE).kv("关", "恢复原版的退出消息", Tone.VALUE).kv("范围", "本模组的 Bot", Tone.VALUE));
         var team = viewer.getTeam();

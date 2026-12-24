@@ -286,8 +286,8 @@ public final class PickupNeeded implements Skill {
         }
         active = true;
         double dx = to.x() - s.self.pos.x(), dz = to.z() - s.self.pos.z(), h = Math.hypot(dx, dz);
-        if (h > prm.direct()) {
-            // 远：寻路服务走过去（同补给回程）
+        if (!prm.straight(s.self.pos, to)) {
+            // 远、或在沿下：寻路服务走过去（同补给回程）
             walking = to;
             if (nav != null) nav.walk(r, to);
             return Status.RUNNING;

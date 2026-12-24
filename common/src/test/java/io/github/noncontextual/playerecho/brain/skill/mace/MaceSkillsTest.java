@@ -38,23 +38,22 @@ public class MaceSkillsTest {
         for(tick=100;tick<130 && o==WindLift.Out.RUNNING;tick++){s.tick=tick;o=stuck.tick(r,ctx,out::add);}
         assertEquals(WindLift.Out.FAILED,o);
     }
-    /** AC-P2-53：档 3 竖直珍珠要视角停稳（误差 ≤ 0.5° 且上一 tick 起变化 < 0.3°）才扔，扔那一 tick 的视线停在当前视角；档 2 误差 3° 照扔 */
-    @Test void acP2_53_tier3PearlWaitsForSettledView() {
+    // AC-P2-53 / SPAR9
+    @Test void tier3PearlUsesCurrentIntercept() {
         s.mace.pearl=5;s.self.onGround=true;s.self.usingItem=false;s.self.ownPearls=0;var r=owner();
         java.util.function.Predicate<Intent> rclick=i->i.get(Channel.MOUSE_R)==Button.CLICK;
         h.override("tier.pearlThrow",3);
-        var lift=new PearlLift(tiers);s.tick=100;s.self.yaw=0;s.self.pitch=-88;lift.start(ctx,false);
-        // 第 1 tick：误差 ≈ 1.5°（没到门），第 2 tick：误差 0.4° 但视角刚变了 1.1° → 不扔；第 3 tick：停住 → 扔
-        out.clear();s.tick=101;lift.tick(r,ctx,out::add);assertEquals(0,out.stream().filter(rclick).count(),"tier 3 threw while 1.5 deg off");
-        out.clear();s.tick=102;s.self.pitch=-89.1f;lift.tick(r,ctx,out::add);
-        double target=-89.5;
-        boolean close=Math.abs(s.self.pitch-target)<=0.5;
-        assertEquals(0,out.stream().filter(rclick).count(),"tier 3 threw while the view was still moving (close "+close+")");
-        out.clear();s.tick=103;lift.tick(r,ctx,out::add);
-        // 目标俯仰带随机偏移（≥ −89.5）：停在 −89.1 时误差是否 ≤ 0.5 取决于抽签；循环停稳直到扔出，最多 5 tick
-        for(int k=0;k<5 && out.stream().noneMatch(rclick);k++){s.self.pitch=Math.min(-89.0f,s.self.pitch);out.clear();s.tick++;lift.tick(r,ctx,out::add);}
+        h.override("tier.windThrow",3);
+        h.override("tier.maceSmash",3);
+        var lift=new PearlLift(tiers);s.tick=100;s.self.yaw=0;s.self.pitch=80;lift.start(ctx,false);
+        out.clear();s.tick=101;lift.tick(r,ctx,out::add);
+        assertTrue(out.stream().noneMatch(rclick),"no upward intercept");
+        var plan=PearlWindAim.best(s,s.target());
+        assertNotNull(plan);
+        s.self.yaw=(float)plan.yaw();s.self.pitch=(float)plan.pitch();
+        out.clear();s.tick=102;lift.tick(r,ctx,out::add);
         var thrown=out.stream().filter(rclick).findFirst();
-        assertTrue(thrown.isPresent(),"tier 3 never threw once the view was still");
+        assertTrue(thrown.isPresent(),"tier 3 waited despite a valid intercept");
         {
             var look=out.stream().filter(i->i.get(Channel.LOOK)!=null).findFirst().orElseThrow();
             Aim a=(Aim)look.get(Channel.LOOK);
@@ -281,6 +280,20 @@ public class MaceSkillsTest {
         // R7-2（作者 11-06「血量低可以起飞回血啊」）：起飞没有血量门，残血飞不飞由需要层定；原断言「hp 10 < windJump.minHp 14 不 ready」按裁决反过来
         h.override("windJump.minHp",14);s.self.hp=10;assertTrue(wind.ready(ctx),"low hp still takes off");assertTrue(dive.ready(ctx),"low hp still takes off");s.self.hp=20;
     }
+    // SPAR12
+    @Test void angledControlTracksWeakestAtom() {
+        h.override("tier.pearlThrow", 3);
+        h.override("tier.maceSmash", 3);
+        double[] expected = {0.002, 0.01, 0.05, 1};
+        for (int i = 0; i <= 3; i++) {
+            h.override("tier.windThrow", i);
+            double control = PearlWindAim.control(h);
+            assertEquals(1, PearlWindAim.angleFactor(-90, control), 1e-9);
+            assertEquals(expected[i], PearlWindAim.angleFactor(PearlLift.ANGLED_PITCH, control), 1e-9);
+            assertTrue(PearlWindAim.angleFactor(-80, control) >= control);
+        }
+    }
+
     @Test void pearlWindKitAndAtomGates() {
         var vertical=air.entry(MaceAir.Lift.PEARL);var angled=air.entry(MaceAir.Lift.PEARL_ANGLED);
         s.mace.pearl=5;h.override("windJump.minHp",8);h.override("tier.pearlThrow",0);
@@ -327,30 +340,15 @@ public class MaceSkillsTest {
         out.clear();h.override("tier.quickSwap",1);strike.begin(ctx,0);strike.tick(owner(),ctx,out::add);
         assertFalse(out.stream().anyMatch(i->new HotbarSlot(4).equals(i.get(Channel.HOTBAR))));
     }
-    @Test void attributeSwapUsesOtherActualMaceAndNeedsTierTwo() {
-        falling();s.mace.maceBreach=8;s.inv.selected=0;h.override("attrSwap.use",1);
+    @Test void strikePicksTheMaceThatHitsHarderFromThisFall() {
+        falling();s.mace.maceBreach=8;s.mace.density=5;s.mace.breach=4;s.target().armor=20;s.target().toughness=12;h.override("chain.use",0);
         var strike=new AirStrike(tiers);strike.begin(ctx,0);
-        assertEquals(8,strike.strikeMace(s));
-        s.inv.selected=8;strike.begin(ctx,0);assertEquals(0,strike.strikeMace(s));
-        s.inv.selected=0;h.override("tier.quickSwap",1);strike.begin(ctx,0);assertEquals(0,strike.strikeMace(s));
-    }
-    /** R6-7：破甲锤只在背包主区也可行（hotbar_v2 §1）；用时先取上快捷栏（作者 11-06「要用时当场拿 1 tick」，空中同样），取到后命中那下切过去，一段只取一次 */
-    @Test void attributeSwapFetchesABreachMaceFromThePack() {
-        falling();h.override("attrSwap.use",1);h.override("stunSlam.use",0);
-        s.mace.maceBreach=-1;s.mace.maceBreachInv=10;s.inv.mainKinds[0]="MACE";s.inv.mainKinds[10]="MACE";s.inv.selected=0;
-        var strike=new AirStrike(tiers);strike.begin(ctx,0);
-        assertEquals(0,strike.strikeMace(s),"not on the hotbar yet: main mace");
-        s.tick=1;strike.tick(owner(),ctx,out::add);
-        var fetch=out.stream().map(i->i.get(Channel.HOTBAR)).filter(o->o instanceof InvTxn).map(o->(InvTxn)o).findFirst().orElseThrow();
-        assertEquals(List.of(InvOp.swapPlayer(10,3)),fetch.clicks(),"pack slot 10 -> first empty hotbar slot (fixture emptySlot=3)");
-        fetch.finish(AtomResult.DONE);
-        s.mace.maceBreach=3;s.mace.maceBreachInv=-1;
-        out.clear();s.tick=2;strike.tick(owner(),ctx,out::add);
-        assertFalse(out.stream().anyMatch(i->i.get(Channel.HOTBAR) instanceof InvTxn),"fetched once");
-        assertEquals(3,strike.strikeMace(s));
-        s.mace.maceBreach=-1;s.mace.maceBreachInv=10;h.override("tier.quickSwap",1);strike.begin(ctx,0);
-        out.clear();s.tick=3;strike.tick(owner(),ctx,out::add);
-        assertFalse(out.stream().anyMatch(i->i.get(Channel.HOTBAR) instanceof InvTxn),"quickSwap < 2: no attribute swap, nothing fetched");
+        s.self.fallDistance=4;assertEquals(8,strike.strikeMace(s));
+        s.self.fallDistance=8;assertEquals(0,strike.strikeMace(s));
+        s.self.fallDistance=4;s.target().armor=0;s.target().toughness=0;assertEquals(0,strike.strikeMace(s),"bare target");
+        s.target().armor=20;s.target().toughness=12;h.override("chain.use",1);s.mace.windBurst=1;strike.begin(ctx,0);
+        assertEquals(0,strike.strikeMace(s),"the bounce is worth more");
+        h.override("tier.quickSwap",1);h.override("chain.use",0);strike.begin(ctx,0);assertEquals(0,strike.strikeMace(s));
     }
     @Test void sourceWeaponQuickSwapNeedsTierOneAndWaitsThere() {
         s.self.onGround=false;s.self.vel=new Vec3(0,.4,0);s.mace.sword=4;

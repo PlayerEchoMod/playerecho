@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.army;
 
 import com.google.gson.JsonElement;
+import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.DistJson;
@@ -60,6 +61,10 @@ public final class Styles {
             for (var e : (habits == null ? Map.<String, JsonElement>of() : habits).entrySet()) {
                 JsonElement def = DEFAULT_HABITS.get().get(e.getKey());
                 if (def == null && openerShare(e.getKey())) def = new JsonPrimitive(0.0);
+                if (def == null && retiredHabit(e.getKey())) {
+                    ModLog.dataRetired("habits." + e.getKey());
+                    continue;
+                }
                 if (def == null) throw new IllegalArgumentException("unknown habit: " + e.getKey());
                 checkHabit(e.getKey(), def, e.getValue());
                 h.put(e.getKey(), e.getValue().deepCopy());
@@ -70,6 +75,17 @@ public final class Styles {
         /** mace.opener.&lt;做法&gt; 是 MaceDraw 抽出的开场份额（结果键，不在 defaults.json），做法须是 prefs.maceOpener 的候选 */
         private static boolean openerShare(String key) {
             return key.startsWith(OPENER) && ContentRegistry.get().prefCandidates.getOrDefault("maceOpener", Set.of()).contains(key.substring(OPENER.length()));
+        }
+
+        /** UESC1216 删掉的 12 个习惯键（珍珠落点 / 弧线、下落顺序、随之缩短的 choiceJitter 清单）：旧打法里出现只丢这一项，别的未知键照旧报错 */
+        private static final Set<String> RETIRED_HABITS = Set.of("pearl.escapeTarget.away", "pearl.escapeTarget.cover", "pearl.escapeTarget.ally",
+                "pearl.engageTarget", "pearl.arc", "descend.order", "choiceJitter.prefs.1", "choiceJitter.prefs.2", "choiceJitter.prefs.3",
+                "choiceJitter.prefs.4", "choiceJitter.prefs.5", "choiceJitter.items.3");
+        /** UESC1216 删掉的偏好组 */
+        private static final Set<String> RETIRED_PREF_GROUPS = Set.of("escape", "heal", "approach", "chase", "idle");
+
+        static boolean retiredHabit(String key) {
+            return RETIRED_HABITS.contains(key);
         }
 
         private static void checkHabit(String key, JsonElement def, JsonElement v) {
@@ -142,6 +158,10 @@ public final class Styles {
             var candidates = ContentRegistry.get().prefCandidates;
             for (var e : (prefs == null ? Map.<String, Double>of() : prefs).entrySet()) {
                 var key = ResolvedProfile.PrefKey.parse(e.getKey());
+                if (RETIRED_PREF_GROUPS.contains(key.group())) {
+                    ModLog.dataRetired("prefs." + e.getKey());
+                    continue;
+                }
                 var group = candidates.containsKey(key.group()) ? candidates.get(key.group()) : candidates.getOrDefault(key.group().toLowerCase(java.util.Locale.ROOT), Set.of());
                 if (!group.contains(key.candidate()))
                     throw new IllegalArgumentException("pref " + e.getKey() + ": " + key.group() + " has no candidate " + key.candidate());

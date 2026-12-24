@@ -34,6 +34,7 @@ public class PechoProficiencyGameTests {
         asOp(ctx, "GtProfEdit", p -> {
             clear(p);
             try {
+                GtFixtures.click(p, HomeModel.Dest.ADVANCED.slot);
                 GtFixtures.click(p, HomeModel.Dest.PROFICIENCY.slot);
                 ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "14 opens the proficiency list");
                 GtFixtures.click(p, PanelList.CREATE);

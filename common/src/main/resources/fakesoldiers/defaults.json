@@ -43,6 +43,13 @@
       "stepGapAtom": "armorSwap",
       "stepGapLo": [3, 2, 1, 0],
       "stepGapHi": [5, 3, 2, 0],
+      "container": {
+        "lookLo": [9, 8, 6, 5], "lookHi": [14, 12, 9, 7],
+        "clickLo": [5, 4, 3, 2], "clickHi": [9, 7, 5, 4],
+        "leaveLo": [4, 3, 2, 2], "leaveHi": [6, 5, 4, 3],
+        "look": 5, "click": 2, "leave": 2, "jitter": 0.25,
+        "status": "潜影盒、末影箱的手速（tick）：打开到第一下点击 look、两下点击之间 click、点完到关 leave。每名 Bot 按 tier.<stepGapAtom> 在 Lo..Hi 里各抽一个，每一步再上下浮动 jitter。估计值，没有录像数据"
+      },
       "evidence": "作者 11-04「背包、容器相关的完美默认只需要 1 tick」；低档沿用现有分布 skills/mace.json armorSwap.clickGap（档 0 U{4..6}、1 U{3..4}、2 U{2..3}、3 固定 1，旧协议两步间至少 1 tick），映射 stepGap = clickGap − 1；backpack.swapLo/Hi（U{1..2}，与档无关）落在档 2 的区间内，并入本项不另抽",
       "status": "背包 / 容器事务节奏（first_principles_1104 S2-6，invTxn 原子）：开、各点击、关之间每两步额外隔 stepGap tick，档 3 = 0 即整个事务 1 tick。每兵按 tier.<stepGapAtom> 取 U{stepGapLo[档]..stepGapHi[档]}，浮点档在相邻两档的上下界间插值；assign/InvPaceDraw 在抽签链最后用自己的随机流（seed ^ 0x57E96A9），不改动已有习惯的抽值。stepGap 0 是抽签前的占位值。映射口径 AI 助手代定（11-04 晚），无录像数据",
       "fetchTicks": {
@@ -249,12 +256,10 @@
     },
     "descend": {
       "draw": {
-        "weights": {"elytra": 0.35, "pearl": 0.30, "wind": 0.20, "water": 0.15},
         "hesitate": {"dist": "uniform", "lo": 10, "hi": 30, "int": true},
-        "evidence": "无真人数据：顺序权重 AI 助手代定（作者鞘翅锤为主，鞘翅先；落地水失手代价最大，最后）",
-        "status": "设计值（DESCEND.md §5）；出兵时由 assign/DescendDraw 用另一条随机流抽，写成 descend.order / descend.hesitate；原子的档走统一继承链（param_layers §2.1，assign/TierChain）"
+        "evidence": "无真人数据",
+        "status": "设计值（DESCEND.md §5）；出兵时由 assign/DescendDraw 用另一条随机流抽，写成 descend.hesitate；原子的档走统一继承链（param_layers §2.1，assign/TierChain）。原每兵做法顺序 descend.order（Plackett–Luce）11-21 起由 Descents + RouteScorer 取代、没有读取方，12-16 删除"
       },
-      "order": "elytra,pearl,wind,water",
       "only": "",
       "hesitate": 15
     },
@@ -318,7 +323,6 @@
       "k": {"golden_apple": 32, "enchanted_golden_apple": 32, "food": 16},
       "status": "现行值；k = 承诺 1 的兵剩余 tick ≤ k 就吃完（REALISM §7.1b），32 tick 的金苹果 / 牛排下与旧写法\"吃了不到 16 tick 放下、金苹果吃完\"逐 tick 相同；附魔金苹果也是 32 tick，k 同普通金苹果；11-05 夜 D3 起生效打断线 = k × commit.eat（Eat.line，AI 助手代定（11-05 夜，作者授权）：承诺低的兵剩多少都肯丢，承诺 1 的兵开吃就吃完金苹果）；个体分布待测"
     },
-    "pearl": {"escapeTarget": {"away": 0.7, "cover": 0.2, "ally": 0.1}, "engageTarget": "behindTarget", "arc": "low"},
     "escapeExtraTrigger": {"hitsInRow": 4},
     "terrain": {"willingness": 1.0},
     "lungeSwap": {"methodPref": {"sameTick": 0.5, "hold": 0.5}},
@@ -558,9 +562,9 @@
       "use": 0
     },
     "choiceJitter": {
-      "prefs": ["engage", "escape", "heal", "approach", "chase", "idle"],
+      "prefs": ["engage"],
       "prefsSigma": 0.4,
-      "items": ["airEscape", "windLunge.via", "pearl.escapeTarget", "maceDef.response"],
+      "items": ["airEscape", "windLunge.via", "maceDef.response"],
       "itemSigma": 0.5,
       "status": "0.7.9 part 6（AC-WEIGHT-4，TODO 4u G2①）：出兵时 assign/ChoiceDraw 抽每兵倍数，独立随机流、不动已有抽签。prefs 列出的表里每个候选 × LogNormal(中位 1, prefsSigma) 写成 prefsUnit.<表>.<候选>（ResolvedProfile.prefs 取表时乘）；items 列出的物品 / 做法选择表每项 × LogNormal(1, itemSigma) 写回；选的时候去掉用不了的再归一。σ AI 助手代定（prefs 0.4、物品 0.5 同 fallRescue）"
     },
@@ -633,7 +637,7 @@
       "response": {"sidestep": 0.50, "shield": 0.35, "cover": 0.15, "web": 0.55, "landingWeb": 0.50},
       "web": {"roofBonus": 1.0, "distanceCost": 0.5, "preferredRange": 4.5, "counterGain": 0.25},
       "evidence": "design/mace_defence_drift_design.md A6；response = 应对的基础权重（侧闪 / 盾 / 顶棚沿用 S07，自网和落点网按时间余量及反打收益加权，无录像，可改），× ChoiceDraw 每兵倍数 LogNormal(1, itemSigma 0.5)（choiceJitter.items 末尾追加 maceDef.response）× 战中漂移，缺盾 / 不可行项去掉再归一；cover（顶棚）v1 未实现、恒不可行；height / near = SITUATIONS S07 的 maceHeight / maceNear U[3, 6]（S07 未实现，此处是唯一定义）",
-      "status": "0.8.0 part 7（AC-MDEF-10）：GaitDraw 末尾追加（chainDive 之后）。mainTotemUse 只对 offhand.default ∈ {shield, mixed} 的兵生效，totem 兵由 DefenceDraw 写 0；lateness 只影响档 2 侧闪起步；tier.maceDefence 走统一继承链（param_layers §2.1）。全部临时设计值，无作者防锤数据"
+      "status": "0.8.0 part 7（AC-MDEF-10）：GaitDraw 末尾追加（chainDive 之后）。mainTotemUse 在副手实际不是图腾时才用（MaceDefence 当时看副手；12-16 UESC1216 起副手按效用换，不再按 offhand.default = totem 写 0）；lateness 只影响档 2 侧闪起步；tier.maceDefence 走统一继承链（param_layers §2.1）。全部临时设计值，无作者防锤数据"
     },
     "drift": {
       "draw": {
@@ -882,7 +886,7 @@
       "draw": {
         "use": {"dist": "zeroInflatedBeta", "p0": 0.3, "a": 2, "b": 2},
         "evidence": "地图 Wemmbu / LettuceK 残血先珍珠后吃（research/lawfight_npcs.md §3.5）；作者 10-27 被围时风弹 → 空中珍珠 → 吃；无士兵群战录像份额",
-        "status": "临时设计值（AI 助手代定，0.7.8，TODO 4g，AC-PE-1）：assign/GaitDraw 末尾追加；use = 每段残血里掷中就珍珠拉开再吃（30% 的兵从不这样做，其余 Beta(2, 2) 均值 0.5）"
+        "status": "临时设计值（AI 助手代定，0.7.8，TODO 4g，AC-PE-1）：assign/GaitDraw 末尾追加；use = 珍珠拉开再吃的偏好（30% 的兵为 0，其余 Beta(2, 2) 均值 0.5）；12-16 起（UESC1216）避险 / 回血按期望血量差选，偏好 0 = 使用代价扣满（needs.json prefCost），不再是从不使用"
       },
       "use": 0,
       "near": 6
@@ -896,7 +900,7 @@
         "eatSwap": {"dist": "uniform", "lo": 5, "hi": 7, "int": true},
         "eatGap": {"dist": "uniform", "lo": 2, "hi": 3, "int": true},
         "evidence": "地图 Wemmbu / LettuceK 逃生珍珠偏航 +110°、俯仰 -4°（research/lawfight_npcs.md §3.5），原版弹道平地落在 20.9 格外；作者 10-27「扔的有点近」",
-        "status": "临时设计值（AI 助手代定，0.7.9，TODO 4s①②，AC-PE-5 / AC-WL-1）：assign/GaitDraw 末尾追加；pearlDist = 逃生珍珠想要的落点距离（格，U[24, 34]，作者录像 2026-10-29T06_21_05 出手点 → 落点中位 27.6、落点离最近敌中位 30.9，owner_spear_mace_1029.md §4）；side = 扔向选侧后 110° 的份额（均值 0.2，作者正背向为主 5 / 9）；walkAway = 落地后背对敌人走着吃的份额（均值 0.8，作者 10-29 更正）；eatSwap / eatGap = 出手到切苹果 / 切苹果到开吃（作者 5–7 / 8–10 tick）；windLunge = 逃生入口里选风弹长矛的份额（50% 的兵从不选，其余 Beta(2, 3) 均值 0.4）"
+        "status": "临时设计值（AI 助手代定，0.7.9，TODO 4s①②，AC-PE-5 / AC-WL-1）：assign/GaitDraw 末尾追加；pearlDist = 逃生珍珠想要的落点距离（格，U[24, 34]，作者录像 2026-10-29T06_21_05 出手点 → 落点中位 27.6、落点离最近敌中位 30.9，owner_spear_mace_1029.md §4）；side = 扔向选侧后 110° 的份额（均值 0.2，作者正背向为主 5 / 9）；walkAway = 落地后背对敌人走着吃的份额（均值 0.8，作者 10-29 更正）；eatSwap / eatGap = 出手到切苹果 / 切苹果到开吃（作者 5–7 / 8–10 tick）；windLunge = 逃生入口里选风弹长矛的份额（50% 的兵为 0，其余 Beta(2, 3) 均值 0.4；12-16 起（UESC1216）为 0 时风弹长矛扣满使用代价，不再是从不选）"
       },
       "emptyCare": 1,
       "emptyCareTier": [0.5, 1.5, 3, 6],
@@ -970,6 +974,7 @@
     "mace": {
       "riptideBias": 1.0,
       "rocketBias": 1.0,
+      "windWithRockets": {"perUnit": {"dist": "uniform", "lo": 0.15, "hi": 0.45}, "evidence": "作者 12-23：能用烟花时珍珠、风弹的偏好没那么大；中心 0.3 与每兵的宽度由 AI 助手定，无真人样本", "status": "设计值"},
       "canon": 0,
       "spearBias": 1.0,
       "draw": {
@@ -1291,12 +1296,6 @@
         "status": "0.9.3 F4（AC-BREACH-SWAP-1，AI 助手代定，design/shield_axe_093.md F4）：每兵抽，1 = 会在地面跳劈下落出手 / 疾跑一击出手那一 tick 切破甲锤（对手看得见的护甲 ≥ 3 件钻石或下界合金），0 = 不会；会的按 tier.quickSwap 档：档 3 每次、档 2 每次 0.5、档 0–1 不切（BreachSwap.RATE）。perUnit 按路径一条独立随机流，新加这一条不改别的习惯的抽值"
       }
     },
-    "densityHighFall": {
-      "use": {
-        "value": 0.0,
-        "status": "高空下落锤击致密锤偏好：下落距离 >= 8 格时优先使用致密锤而非属性切破甲锤（默认 0.0 不改变既有兵行为，由 Wemmbu 等特定角色在 bosses/*.json 覆写）"
-      }
-    },
     "maceShield": {
       "use": {
         "perUnit": {"dist": "bernoulli", "p": 0.8},
@@ -1337,7 +1336,7 @@
       "use": {
         "perUnit": {"dist": "zeroInflatedBeta", "p0": 0.2, "a": 4, "b": 1.5},
         "bestBot": 1,
-        "status": "放网（作者 12-09：蜘蛛网偏好设为 80%）：八成兵会用网（p0=0.2，非零 Beta(4, 1.5) 均值约 0.73），并结合 WebPlay 里的爆发/追击/存量情境效用调制。bestBot 1 = 最好的兵与评测台档 3 一方（评测台的 kit 没有网，钉住不改基线）"
+        "status": "放网（作者 12-09：蜘蛛网偏好设为 80%；12-16 UESC1216 起避险 / 回血里的拉开放网 WebGap 中偏好 0 = 使用代价扣满而非不用，打中后放网与锤兵放网 use = 0 仍不放）：八成兵会用网（p0=0.2，非零 Beta(4, 1.5) 均值约 0.73），并结合 WebPlay 里的爆发/追击/存量情境效用调制。bestBot 1 = 最好的兵与评测台档 3 一方（评测台的 kit 没有网，钉住不改基线）"
       },
       "hit": {
         "perUnit": {"dist": "beta", "a": 3, "b": 2},
@@ -1396,43 +1395,6 @@
         "status": "原 _base.prefs.engage，没有代码读；按 param_layers §4.5 / §10.4 保留（对手举盾且自己在空中时的空中破盾桶、waitOut 的来源）"
       }
     },
-    "escape": {
-      "w": {
-        "pearlThrow:escape": 0.5,
-        "windJump:escape": 0.3,
-        "lungeSwap:escape": 0.2,
-        "webPlace:webSelf": 0.1,
-        "webPlace:webEnemy": 0.1,
-        "windChargeShot:escape": 0.1,
-        "retreat:escape": 0.2
-      },
-      "status": "设计值"
-    },
-    "heal": {"w": {"eat:heal": 1.0, "retreat:gap": 0.5}, "status": "设计值"},
-    "approach": {
-      "w": {
-        "arcApproach": 0.6,
-        "lungeSwap:approach": 0.2,
-        "windJump:approach": 0.1,
-        "elytraDive": 0.3,
-        "pearlWindBoost:approach": 0.05,
-        "crossbowVolley": 1.0,
-        "keepRange": 1.0,
-        "eat:buff": 0.1
-      },
-      "status": "设计值；弩两项只在有弩时门控为真"
-    },
-    "chase": {
-      "w": {
-        "pursue": 1.0,
-        "lungeSwap:chase": 0.3,
-        "pearlThrow:chase": 0.2,
-        "elytraDive": 0.3,
-        "pearlWindBoost:chase": 0.1,
-        "crossbowVolley": 1.0
-      },
-      "status": "设计值；地形手段在 Pursue 内部"
-    },
     "maceWebShape": {
       "w": {"single": 1.0, "double": 1.4, "triple": 1.6, "spam": 1.2},
       "status": "俯冲落点网的形状偏好，按余量、网存量和贴面条件过滤。自网固定脚、头两格后出珠。"
@@ -1441,7 +1403,6 @@
       "w": {"elytra": 0.6, "windJump": 0.3, "ground": 0.15, "pearlWind": 0.1},
       "status": "锤兵开局份额的群体中心（原 mace.draw.opener 的 alpha）；每兵 × LogNormal(1, choiceJitter.prefsSigma × habitSpread) 再归一写进 mace.opener（I18，0.8.3 第 6 步取代 Dirichlet 浓度 4，param_layers §4.5）；阵营 / 兵种只写 mul（指挥官 ground × 0.2，作者 10-31 Q6）。pearlWind（一套大脑 S4，design/one_brain.md §3）：珍珠风弹独立成一项（原 = windJump × pearlWind.use，额外加一份），中心按作者录像打击序列首次起飞里珍珠起飞的份额 27 / 161 = 0.168（research/owner_elytra_mace.md §2 表 1c，CI 0.12–0.23）定：0.168 / (1 − 0.168) × (elytra + windJump) = 0.171；pearlWindAngled 是它的子选项（竖直 × (1 − pearlWind.angled)、斜角 × pearlWind.angled）。11-01 作者次序裁决（MACE §4.4.9「烟花适用任何空战，风弹其次，珍珠风弹应该概率最低」）：三种拉升的中心改为 elytra 0.6 / windJump 0.3 / pearlWind 0.1（AI 助手代定），ground 0.15 不变；原中心 0.45 / 0.4 / 0.171"
     },
-    "idle": {"w": {"followSlot": 0.7, "wander": 0.2, "eat:feed": 1.0, "eat:buff": 0.0}},
     "idleFidget": {"w": {"frequency": 1}}
   },
   "_requiredNumericHabits": "AG1128 R18：null 引用上面的内置习惯值，数字是该习惯未解析为数值时的旧行为。",
@@ -1489,7 +1450,6 @@
     "crit.postHitJump": null,
     "crit.shieldJump.sd": null,
     "crit.shieldJump.use": null,
-    "densityHighFall.use": null,
     "descend.hesitate": null,
     "dive.aimAbove": 3.5,
     "dive.angle": 30,

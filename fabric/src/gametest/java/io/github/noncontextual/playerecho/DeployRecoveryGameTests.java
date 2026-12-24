@@ -46,7 +46,7 @@ public class DeployRecoveryGameTests {
             var roster = units(owner);
             if (roster.size() != 2) { ctx.assertTrue(tick < 200, "staged units did not come online"); return false; }
             if (phase[0] == 1) {
-                ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配") && StealthTrace.start(owner).startsWith("已提交"), "horn deploy squad 4");
+                ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配") && StealthTrace.start(owner).startsWith("已开始"), "horn deploy squad 4");
                 mark[0] = tick; phase[0] = 2; return false;
             }
             if (phase[0] == 2) {
@@ -106,7 +106,7 @@ public class DeployRecoveryGameTests {
             var roster = units(owner);
             if (roster.size() != 2) { ctx.assertTrue(tick < 200, "staged units did not come online"); return false; }
             if (phase[0] == 1) {
-                ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配") && StealthTrace.start(owner).startsWith("已提交"), "horn deploy squad 4");
+                ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配") && StealthTrace.start(owner).startsWith("已开始"), "horn deploy squad 4");
                 mark[0] = tick; phase[0] = 2; return false;
             }
             if (phase[0] == 2) {

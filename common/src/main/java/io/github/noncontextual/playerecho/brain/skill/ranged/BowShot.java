@@ -49,7 +49,7 @@ public final class BowShot implements FightStyle {
     private final ShieldHold shield = new ShieldHold();
     private final ShieldTiming shieldTiming = new ShieldTiming();
     private final ShieldHold allyHold = new ShieldHold();
-    private boolean allyBlocked;
+    private boolean allyBlocked, mountedFire;
     private int allyTarget = Integer.MIN_VALUE;
     private long allyRecheck;
     private int phase, back = -1, usesBefore, arrowsBefore;
@@ -79,6 +79,10 @@ public final class BowShot implements FightStyle {
     }
 
     @Override public String id() { return "bowShot"; }
+    @Override public boolean supportsMountedFire() { return true; }
+    @Override public boolean maintains(SkillContext c) {
+        return c.self().firingFromSeat() && (phase == DRAW || phase == SENT);
+    }
     @Override public io.github.noncontextual.playerecho.brain.core.Need serves() {
         return io.github.noncontextual.playerecho.brain.core.Need.FIGHT;
     }
@@ -112,12 +116,15 @@ public final class BowShot implements FightStyle {
 
     /** 宿主填完本帧侧翼后更新一次，候选轮询只读。 */
     public void observe(Snapshot s, HabitView habit) {
+        if (mountedFire && !s.self.mountedFire) forceEnd(s);
+        mountedFire = s.self.mountedFire;
         if (observed == s.tick) return;
         observed = s.tick;
         observeShield(s);
         var e = s.target();
         if (e == null || !e.visible || s.inv.bowSlot < 0 && s.inv.bowInv < 0) return;
         track.add(e.id, s.tick - e.viewDelay, e.pos);
+        if (s.self.firingFromSeat()) return;
         ProfParams p = params(habit);
         if (p == null) return;
         if (band(s, habit, e, p) == Zone.MELEE) outSince = -1;
@@ -196,7 +203,7 @@ public final class BowShot implements FightStyle {
     }
 
     private void chase(SkillRun r, SkillContext c) {
-        if (approach != null) approach.full(r, c, this, id());
+        if (!c.self().firingFromSeat() && approach != null) approach.full(r, c, this);
     }
     @Override public double suitability(SkillContext c) {
         if (c == null || c.snap == null) return 1;
@@ -237,6 +244,7 @@ public final class BowShot implements FightStyle {
 
     /** 本 tick 对目标 e 的距离分档，含回弓滞回与多敌逼近切换（design/bow_switch_habit_1203.md §2）；同一输入重复调用结果不变 */
     Zone meleeZone(SkillContext c, Snapshot.EnemyView e, ProfParams p) {
+        if (c.self().firingFromSeat()) return e.dist <= p.need("maxRange") ? Zone.STAND : Zone.OUT;
         if (latched(c.snap, e, p) && outSince >= 0 && c.snap.tick - outSince < c.habit.required("bow.reachPatience"))
             return Zone.MELEE;
         return band(c.snap, c.habit, e, p);
@@ -281,7 +289,8 @@ public final class BowShot implements FightStyle {
         if (s.inv.bowSlot < 0 && s.inv.bowInv < 0) return "noBow";
         if (s.inv.arrows <= 0) return "noArrows";
         if (s.self.gliding) return "gliding";
-        if (s.self.vehicle) return "vehicle";
+        if (s.self.vehicle && !s.self.mountedFire) return "vehicle";
+        if (s.self.firingFromSeat() && s.inv.bowSlot < 0) return "noHotbarBow";
         if (s.situation == Situation.ESCAPE) return "escape";
         if (s.self.itemCooldowns.containsKey(ItemIds.BOW)) return "cooldown";
         return null;
@@ -294,6 +303,11 @@ public final class BowShot implements FightStyle {
         observe(s, c.habit);
         ProfParams p = params(c.habit);
         boolean drawing = s.self.usingItem && ItemIds.BOW.equals(s.self.activeItem);
+        boolean seated = s.self.firingFromSeat();
+        if (seated && phase == FETCH) {
+            phase = IDLE;
+            fetch = null;
+        }
         if (phase == FETCH) {
             // 取弓的背包事务一口气做完（几 tick），中途不丢下开着的背包
             AtomResult res = fetch.result();
@@ -313,7 +327,7 @@ public final class BowShot implements FightStyle {
                 shots++;
                 listener.shot(s.tick, AtomResult.DONE);
                 phase = IDLE;
-                planShift(c, c.target(), p);
+                if (!seated) planShift(c, c.target(), p);
             } else if (s.tick - sentAt >= pendingParams(p).need("confirmTicks")) {
                 fails++;
                 listener.shot(s.tick, AtomResult.failed("noArrow"));
@@ -358,15 +372,15 @@ public final class BowShot implements FightStyle {
         if (phase == SENT) {
             // 等原版出箭的回报：握着弓、不按右键、站着
             holdTick = s.tick;
-            out.submit(Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, Button.RELEASE));
-            stand(r, out);
+            out.submit(selectBow(r, slot, seated).put(Channel.MOUSE_R, Button.RELEASE));
+            if (!seated) stand(r, out);
             return Status.RUNNING;
         }
         if (wait) {
             chase(r, c);
             return Status.RUNNING;
         }
-        if (phase != DRAW && s.tick < shiftUntil && shift(r, c, out, e, slot)) return Status.RUNNING;
+        if (!seated && phase != DRAW && s.tick < shiftUntil && shift(r, c, out, e, slot)) return Status.RUNNING;
         if (z == Zone.CHASE && phase != DRAW && s.tick < walkUntil) {
             // 边追边射的"追"：移动与视角交给共用接近原子，手里一直拿着弓（不来回切剑：弓的这一捆先交，同 owner 同 band 先到先得）
             out.submit(Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, Button.RELEASE));
@@ -405,13 +419,12 @@ public final class BowShot implements FightStyle {
             }
         }
         double[] sol = aim(s, e, velocity, p.need("inputLag") + remain, p.need("lead"), p.need("bodyAim"),
-                expert ? s.bowLaunchMovement : Vec3.ZERO, vertical, verticalAcceleration, verticalOffset, verticalAge);
+                expert || seated ? s.bowLaunchMovement : Vec3.ZERO, vertical, verticalAcceleration, verticalOffset, verticalAge);
         solution = sol;
         if (sol == null) {
             abandonDraw(r, c, out, drawing, e, p, "unreachable");
             return Status.RUNNING;
         }
-        Move footwork = tier(c.habit) >= 2 ? drawMove(c, e, p, velocity, fullDraw, sol[2], drawStrafe ? shiftSide : 0) : Move.NONE;
         Vec3 eye = s.self.eye;
         double reach = Math.max(4, Math.hypot(e.pos.x() - eye.x(), e.pos.z() - eye.z()));
         double visionPitch = sol[1];
@@ -463,14 +476,17 @@ public final class BowShot implements FightStyle {
             }
         }
         holdTick = s.tick;
-        // 水中目标在同层/上方时上浮，目标潜到脚下深水区时放开空格允许下潜；陆地上只在已经后撤的这一步起跳（保留后撤初速）
-        boolean waterUp = MovementPolicy.waterFloat(s.self.inWater, s.self.pos.y(), e.pos.y());
-        boolean hop = waterUp || (!s.self.inWater && footwork.forward() < 0
-                && MovementPolicy.bowKiteHop(e.dist, closing(e, s.self.pos, velocity), c.habit.required("bow.meleeWithin"),
-                        drawing, s.self.onGround, false));
-        out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, footwork).put(Channel.JUMP, hop).put(Channel.SPRINT, false));
+        if (!seated) {
+            Move footwork = tier(c.habit) >= 2 ? drawMove(c, e, p, velocity, fullDraw, sol[2], drawStrafe ? shiftSide : 0) : Move.NONE;
+            // 水中目标在同层/上方时上浮，目标潜到脚下深水区时放开空格允许下潜；陆地上只在已经后撤的这一步起跳（保留后撤初速）
+            boolean waterUp = MovementPolicy.waterFloat(s.self.inWater, s.self.pos.y(), e.pos.y());
+            boolean hop = waterUp || (!s.self.inWater && footwork.forward() < 0
+                    && MovementPolicy.bowKiteHop(e.dist, closing(e, s.self.pos, velocity), c.habit.required("bow.meleeWithin"),
+                            drawing, s.self.onGround, false));
+            out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, footwork).put(Channel.JUMP, hop).put(Channel.SPRINT, false));
+        }
         out.submit(Intent.of(r).put(Channel.LOOK, Aim.track(eye.add(Ballistics.direction(sol[0], visionPitch).scale(reach)), Aim.angularRadius(0.3, reach))));
-        Intent bowInput = Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_L, Button.RELEASE);
+        Intent bowInput = selectBow(r, slot, seated);
         bowInput.chargedItem = ItemIds.BOW;
         if (release) {
             shield.reset();
@@ -485,6 +501,11 @@ public final class BowShot implements FightStyle {
             out.submit(bowInput.put(Channel.MOUSE_R, Button.HOLD));
         }
         return Status.RUNNING;
+    }
+
+    private static Intent selectBow(SkillRun r, int slot, boolean seated) {
+        Intent hand = Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(slot));
+        return seated ? hand : hand.put(Channel.MOUSE_L, Button.RELEASE);
     }
 
     private void abandonDraw(SkillRun r, SkillContext c, IntentSink out, boolean drawing, Snapshot.EnemyView e,
@@ -523,6 +544,21 @@ public final class BowShot implements FightStyle {
             listener.shot(s.tick, AtomResult.premiseLost(why));
         }
         if (phase != SENT) phase = IDLE;
+        clearDraw();
+    }
+
+    @Override public void suspend(SkillRun r, SkillContext c) { forceEnd(c.snap); }
+
+    @Override public void forceEnd(Snapshot s) {
+        phase = IDLE;
+        fetch = null;
+        solution = null;
+        holdTick = engagedTick = shiftUntil = Long.MIN_VALUE / 2;
+        drawStrafe = false;
+        clearDraw();
+    }
+
+    private void clearDraw() {
         shield.reset();
         resetAllyHold();
         back = -1;

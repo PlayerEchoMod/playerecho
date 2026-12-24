@@ -163,7 +163,7 @@ public final class PanelSpec {
         put(StrikePanel.Control.STAGE_RUN, "按本页草稿生成");
         put(StrikePanel.Control.REINFORCE, "按缺额填进本页");
         put(StrikePanel.Control.AUXILIARIES, "选择外援");
-        put(StrikePanel.Control.CARD, c -> cardCount(c) + (card(c) != null && card(c).startsWith(StrikeSettings.TEMPLATE_PREFIX) ? " 份编成" : " 名"), null, plus, minus);
+        put(StrikePanel.Control.CARD, c -> cardCount(c) + (card(c) != null && card(c).startsWith(StrikeSettings.TEMPLATE_PREFIX) ? " 份阵营预设" : " 名"), null, plus, minus);
         put(StrikePanel.Control.ADD_CARD, "选择卡");
         // 单军队面板和多军队的预设子页共用同一个预设按钮，由该按钮生成点击说明。
         put(StrikePanel.Control.GEN_PRESET, null);
@@ -177,7 +177,7 @@ public final class PanelSpec {
         // 凋零轨道炮（design/wither_cannon.md；panel_rules 主面板：点了进它的设置 + 确认页，确认才开火）
         put(StrikePanel.Control.CANNON, null, null, "按当前参数开炮", "编辑开炮参数");
         put(StrikePanel.Control.CANNON_FIRE, "保存参数并开炮");
-        put(StrikePanel.Control.ORDNANCE_PRESET, null, null, "载入本页草稿", "保存本页参数");
+        put(StrikePanel.Control.ORDNANCE_PRESET, null, null, "载入到本页草稿", "保存本页参数");
         put(StrikePanel.Control.TNT_STOP, "停止当前任务");
         put(StrikePanel.Control.CANNON_STOP, "停止打击"); // WCSTOP1213
         put(StrikePanel.Control.CANNON_PATTERN, c -> s(c).cannon.pattern.label, () -> d().cannon.pattern.label, "选择图样", null);
@@ -197,7 +197,7 @@ public final class PanelSpec {
         put(StrikePanel.Control.TNT_SPEED, c -> TntPlan.speedLabel(s(c).tnt.speed), () -> TntPlan.speedLabel(d().tnt.speed), next, prev);
         put(StrikePanel.Control.TNT_SPREAD, c -> s(c).tnt.spread + "°", () -> d().tnt.spread + "°", plus, minus);
         put(StrikePanel.Control.TNT_BATCH, c -> TntPlan.batchLabel(s(c).tnt.batch), () -> TntPlan.batchLabel(d().tnt.batch), "选择使用哪批地狱门", null);
-        put(StrikePanel.Control.BACK, "回到上一级");
+        put(StrikePanel.Control.BACK, "回到上一层");
         // 主面板第 3 行（stance_v3 §7）：编队的五格，各进自己的属性页（下一步 → 选编队 → 应用到编队）
         put(StrikePanel.Control.STANCE, "打开交战姿态页");
         put(StrikePanel.Control.POSTURE, "打开仪态页");
@@ -233,7 +233,7 @@ public final class PanelSpec {
         put(StrikePanel.Control.TPL_RANK, null, null, plus, minus);
         put(StrikePanel.Control.RANK, c -> rank(c) == null ? "0 名" : s(c).count(rank(c).bot()) + " 名", null, plus, minus);
         put(StrikePanel.Control.POSITION, c -> accountCount(c) + " 名", null, plus, minus);
-        put(StrikePanel.Control.TPL_EDIT, "点两次 删除");
+        put(StrikePanel.Control.TPL_EDIT, "点两次删除");
 
         // ---------------- 开发者工具（0.8.1，design/leader_vs_devtool.md） ----------------
         into = DEV;

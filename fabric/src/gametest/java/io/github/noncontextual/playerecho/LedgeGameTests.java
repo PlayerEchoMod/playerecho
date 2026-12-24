@@ -305,11 +305,13 @@ public class LedgeGameTests {
                 StringBuilder seen = new StringBuilder();
                 for (boolean over : new boolean[]{true, false}) {
                     LedgeGuard.SNEAK_OVER_CEREMONY = over;
-                    // 挂边：身体中心过了塔的西边 0.2 格（悬崖列上），碰撞箱还压着塔顶 0.1 格，站着不按键
-                    var hang = drive(ctx, p, tx0 - 0.2, top, tz + 0.5, 90f, null);
+                    // 挂边：身体中心过了塔的西边 0.2 格（悬崖列上），碰撞箱还压着塔顶 0.1 格，不按键；带着朝外的余速要按潜行，站定了不按（EDGE1223）
+                    var hang = drive(ctx, p, tx0 - 0.2, top, tz + 0.5, 90f, null, -0.15);
+                    var still = drive(ctx, p, tx0 - 0.2, top, tz + 0.5, 90f, null, 0);
+                    ctx.assertTrue(!still.shift(), "a bot at rest on an edge must not crouch");
                     // 跳坑停在坑边：中心离塔边 0.3 格、朝西（塔外），疾跑跳的计划落点在 5 格外的空中（偏 ±12° 都落到 8 格下的地面）
                     Vec3 land = ctx.absoluteVec(new Vec3(tx0 - 5.5, top, tz + 0.5));
-                    var stop = drive(ctx, p, tx0 + 0.3, top, tz + 0.5, 90f, new io.github.noncontextual.playerecho.brain.core.Vec3(land.x, land.y, land.z));
+                    var stop = drive(ctx, p, tx0 + 0.3, top, tz + 0.5, 90f, new io.github.noncontextual.playerecho.brain.core.Vec3(land.x, land.y, land.z), 0);
                     seen.append(String.format(Locale.ROOT, " over=%s: hang sneak=%s, leap-stop sneak=%s jump=%s forward=%s (%s);", over, hang.shift(), stop.shift(), stop.jump(), stop.forward(), last));
                     ctx.assertTrue(!stop.jump() && !stop.forward(), "a leap whose landing fails the check must not take off or run on:" + seen);
                     ctx.assertTrue(hang.shift() == over && stop.shift() == over,
@@ -325,13 +327,13 @@ public class LedgeGameTests {
         });
     }
 
-    /** 把兵放到 rel（脚高 y、朝 yaw、着地、静止），驱动一 tick 输入层；leapTo != null 时这一 tick 按疾跑跳坑（声明 LEAVE path.leap 到 leapTo）。返回最终移动包 */
-    private static net.minecraft.world.entity.player.Input drive(GameTestHelper ctx, ServerPlayer p, double x, double y, double z, float yaw, io.github.noncontextual.playerecho.brain.core.Vec3 leapTo) {
+    /** 把兵放到 rel（脚高 y、朝 yaw、着地、水平速度 vx），驱动一 tick 输入层；leapTo != null 时这一 tick 按疾跑跳坑（声明 LEAVE path.leap 到 leapTo）。返回最终移动包 */
+    private static net.minecraft.world.entity.player.Input drive(GameTestHelper ctx, ServerPlayer p, double x, double y, double z, float yaw, io.github.noncontextual.playerecho.brain.core.Vec3 leapTo, double vx) {
         var at = ctx.absoluteVec(new Vec3(x, y, z));
         p.teleportTo(ctx.getLevel(), at.x, at.y, at.z, java.util.Set.of(), yaw, 0, false);
         // 碰撞箱跟着位置走（后果检查与靠边姿态按碰撞箱取位置）
         p.snapTo(at);
-        p.setDeltaMovement(Vec3.ZERO);
+        p.setDeltaMovement(new Vec3(vx, 0, 0));
         p.setOnGround(true);
         BotInput input = BotInput.of(p);
         input.release(p);

@@ -113,6 +113,13 @@ public final class GroundMaceDefence {
             groundDecided = true;
             double ws = shieldOk ? Math.max(0, c.habit.required("maceDef.response.shield")) : 0;
             double wb = p == null ? 1 : Math.max(0, c.habit.required("maceDef.response.sidestep"));
+            var target = s.target();
+            if (ws > 0 && v.onGround && target != null && target.id == v.id && target.visible && Double.isFinite(target.reachDist)) {
+                double gap = Math.max(0, target.reachDist - DiveForecast.REACH);
+                double closing = Math.max(0, io.github.noncontextual.playerecho.brain.skill.style.AttackUtility.closingSpeed(s));
+                double eta = gap / (closing + 1 / io.github.noncontextual.playerecho.brain.control.route.Primitives.SPRINT);
+                ws *= MaceDefence.lead(0) / (MaceDefence.lead(0) + eta);
+            }
             groundShield = ws > 0 && (wb <= 0 || c.rng.nextDouble() * (ws + wb) < ws);
             groundSide = c.rng.nextDouble() < 0.5 ? -1 : 1;
         }
@@ -120,6 +127,9 @@ public final class GroundMaceDefence {
         // 跑起来就跑到他落地：他在顶点附近那几 tick 也算
         boolean hop = hopRun != null || hop(v, s, height);
         if (!hop) {
+            var target = s.target();
+            if (s.mace.carries && v.onGround && target != null && target.id == v.id && target.visible
+                    && target.inReach && !s.hpLow && !s.combatDefendOnly && s.need == io.github.noncontextual.playerecho.brain.core.Need.FIGHT) return;
             // 不在小跳：只有他站在地上时按后撤窗口应对（起跳后高到俯冲那一层的门、或下落还没到 hopDy 的，不另起反应）
             if (!v.onGround) return;
             if (now >= groundCoolUntil && now >= groundBackUntil) {

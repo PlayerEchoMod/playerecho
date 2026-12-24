@@ -195,6 +195,12 @@ public class BlastDefenceGameTests {
                     if (live[0] != null && !live[0].isRemoved()) {
                         blocking[0] = p.isBlocking();
                         main[0] = p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND && p.getUseItem().is(Items.SHIELD);
+                        if (!cur.off && age[0] >= 60 && age[0] % 2 == 0) {
+                            var view = BrainProbe.of(NullArmy.unitOf(p)).legacy("shadow.snap", io.github.noncontextual.playerecho.brain.core.Snapshot.class);
+                            log("AC-BLAST %s hand trial=%d age=%d using=%s %s left=%d main=%s off=%s food=%d hp=%.1f | snap using=%s active=%s | choice=%s useHeld=%s", c.tag, trial[0], age[0],
+                                    p.isUsingItem(), p.getUseItem().getItem(), p.getUseItemRemainingTicks(), p.getMainHandItem().getItem(), p.getOffhandItem().getItem(), p.getFoodData().getFoodLevel(), p.getHealth(),
+                                    view.self.usingItem, view.self.activeItem, skill(p) == null ? null : skill(p).choice(), io.github.noncontextual.playerecho.input.BotInput.of(p).frame());
+                        }
                         if (age[0] > c.maxTicks) throw new AssertionError(c.tag + ": explosive still there after " + age[0] + " ticks");
                         return;
                     }

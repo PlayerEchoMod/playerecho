@@ -102,6 +102,10 @@ public final class WebPlacer {
         return state == State.AIM;
     }
 
+    public boolean clicked() {
+        return clicked;
+    }
+
     public boolean placed() {
         return placed;
     }

@@ -27,7 +27,7 @@ public final class WitherCannonPattern {
     public static final int MAX_WAVES = 8, MIN_DELAY = 0, MAX_DELAY = 200, DELAY_STEP = 5;
 
     /** 随机散布：每颗沿自己的飞行方向往回错开 0–SCATTER_DEPTH 格，落点不变，先后落地 */
-    static final double SCATTER_DEPTH = 12;
+    static final double SCATTER_DEPTH = 3;
     static final double DISC_RADIUS = 24;
     static final double HEMI_SHELL = 15, HEMI_MAX_POLAR = Math.toRadians(45);
     public static final int[] MULTI_LAYERS = {0, 10, 20, 29, 41};
@@ -301,13 +301,17 @@ public final class WitherCannonPattern {
             return new Template(id, name, tracking, waves());
         }
 
-        public void applyTemplate(Template t) {
-            if (t == null || t.waves().isEmpty()) return;
-            Wave first = t.waves().getFirst();
+        public void primaryWave(Wave first) {
             pattern = first.pattern();
             counts.put(pattern, first.count());
             heightOffsets.put(pattern, first.heightOffset());
             if (pattern.hasDiameter()) diameters.put(pattern, first.diameter());
+        }
+
+        public void applyTemplate(Template t) {
+            if (t == null || t.waves().isEmpty()) return;
+            Wave first = t.waves().getFirst();
+            primaryWave(first);
             tracking = t.tracking();
             extraWaves.clear();
             for (int i = 1; i < t.waves().size() && extraWaves.size() < MAX_WAVES - 1; i++) {

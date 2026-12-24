@@ -15,7 +15,7 @@ import net.minecraft.world.item.Items;
 
 /** 自建阵营技能勾选页（3 行）：10–14 五项阵营技能开关，18 返回阵营编辑页。 */
 final class FactionSkillsPage extends PanelMenu {
-    static final int ROWS = 3, START = 10, BACK = 18;
+    static final int ROWS = 3, START = 10, BACK = 18, SAVE = 26;
     private final SimpleContainer inv;
     private final PanelDraft<Edit> draft;
 
@@ -35,16 +35,24 @@ final class FactionSkillsPage extends PanelMenu {
         for (int i = 0; i < FactionTemplate.FACTION_SKILLS.size(); i++) {
             String key = FactionTemplate.FACTION_SKILLS.get(i);
             boolean on = enabled.contains(key);
-            var cell = PanelCell.of(icon(key)).name(Component.literal(label(key)), on ? ChatFormatting.GREEN : ChatFormatting.GRAY)
+            var cell = PanelCell.of(icon(key)).name(Component.literal(label(key)), on ? ChatFormatting.GREEN : ChatFormatting.GRAY).glint(on)
                     .kv(Component.literal("状态"), Component.literal(on ? "已启用" : "未启用"), on ? PanelCell.Tone.VALUE : PanelCell.Tone.MUTED);
             if (!draft.readOnly()) cell.left(Component.literal(on ? "关闭" : "启用"));
             inv.setItem(START + i, cell.build());
         }
-        inv.setItem(BACK, PanelClick.backCell(PanelLore.tr("faction.squads")).build());
+        inv.setItem(BACK, PanelClick.backButton(PanelLore.tr(draft.readOnly() ? "nav.back" : "nav.cancel"))
+                .about(draft.readOnly() ? PanelLore.tr("faction.squads") : PanelLore.tr("edit.discard"))
+                .left(PanelLore.tr("nav.back")).build());
+        if (!draft.readOnly()) {
+            var save = PanelCell.of(Items.EMERALD).name(PanelLore.tr("nav.ok"), ChatFormatting.AQUA).left(PanelLore.tr("nav.ok"));
+            if (draft.dirty()) save.mark(PanelLore.tr("edit.changed"));
+            inv.setItem(SAVE, save.build());
+        }
     }
 
     @Override protected PanelClick.Kind kindAt(int slot) {
         if (slot == BACK) return PanelClick.Kind.ENTRY;
+        if (slot == SAVE && !draft.readOnly()) return PanelClick.Kind.ACTION;
         int i = slot - START;
         return i >= 0 && i < FactionTemplate.FACTION_SKILLS.size() ? PanelClick.Kind.STATE : null;
     }
@@ -55,6 +63,10 @@ final class FactionSkillsPage extends PanelMenu {
 
     @Override protected boolean onClick(int slot, PanelClick.Click click) {
         if (slot == BACK) {
+            draft.back.run();
+            return true;
+        }
+        if (slot == SAVE && !draft.readOnly()) {
             draft.save();
             return true;
         }

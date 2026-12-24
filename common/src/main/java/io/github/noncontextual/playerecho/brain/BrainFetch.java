@@ -9,6 +9,26 @@ import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 /** 提前把要用的物品换到快捷栏 */
 public final class BrainFetch {
     private final Brain brain;
+    final java.util.BitSet blocked = new java.util.BitSet();
+    final java.util.BitSet issued = new java.util.BitSet();
+    private boolean issuedPrefetch;
+
+    void beginFrame() {
+        blocked.clear();
+        issued.clear();
+        issuedPrefetch = false;
+    }
+
+    // skill_handoff_1223
+    void settle() {
+        if (issued.isEmpty() && !issuedPrefetch) return;
+        Object granted = brain.arbiter.get(io.github.noncontextual.playerecho.brain.core.Channel.HOTBAR);
+        for (int i = issued.nextSetBit(0); i >= 0; i = issued.nextSetBit(i + 1)) {
+            var txn = fetches.get(i).txn();
+            if (txn != granted) txn.finish(io.github.noncontextual.playerecho.brain.core.AtomResult.failed("denied"));
+        }
+        if (issuedPrefetch && prefetch.txn() != granted) prefetch = null;
+    }
 
     BrainFetch(Brain brain) {
         this.brain = brain;
@@ -81,7 +101,7 @@ public final class BrainFetch {
         HabitView habit = null;
         int planFrom = -1, planTo = -1;
         for (int i = 0; i < brain.runs.size(); i++) {
-            if (brain.snap.tick < fetchRetryAt.getOrDefault(i, Long.MIN_VALUE)) continue;
+            if (blocked.get(i) || brain.snap.tick < fetchRetryAt.getOrDefault(i, Long.MIN_VALUE)) continue;
             SkillContext c = brain.contexts.get(i);
             int[] fill = brain.runs.get(i).skill.underlying().prefetchSlot(c);
             if (fill != null && io.github.noncontextual.playerecho.brain.control.Fetch.PLAN_FILL > best) {
@@ -109,6 +129,7 @@ public final class BrainFetch {
         if (sel != null) f.txn().work(io.github.noncontextual.playerecho.brain.core.InvTxn.Work.PREFETCH);
         f.txn().expect(from, brain.snap.inv.mainKinds[from]);
         prefetch = f;
+        issuedPrefetch = true;
         var log = fetchLog;
         if (io.github.noncontextual.playerecho.brain.core.DebugCat.HOTBAR.on) io.github.noncontextual.playerecho.brain.core.HotbarCensus.prefetched(brain.host.name());
         if (log != null) log.accept(brain.host, "prefetch " + (sel != null ? sel : "plan:" + brain.snap.inv.mainKinds[planFrom]) + " " + f.from() + "->" + f.to() + " w=" + best);

@@ -14,4 +14,9 @@ public final class ModLog {
     public static void dataFailure(String key, Throwable cause) {
         if (DATA_FAILURES.pass(key)) LOG.warn("[save] {} 无法读取", key, cause);
     }
+
+    /** 存档 / 数据包里已退役的键：丢掉这一项、其余照读 */
+    public static void dataRetired(String key) {
+        if (DATA_FAILURES.pass("retired:" + key)) LOG.warn("[save] {} 已退役，读入时忽略", key);
+    }
 }

@@ -64,7 +64,7 @@ public class StealthManualRevealGameTests {
             if (phase[0] == 1) {
                 roster.forEach(GtFixtures::disableArrivalBuffs);
                 ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配")
-                        && StealthTrace.start(owner).startsWith("已提交"), "manual self-mode batch");
+                        && StealthTrace.start(owner).startsWith("已开始"), "manual self-mode batch");
                 for (var u : roster) {
                     var body = server.getPlayerList().getPlayer(u.id);
                     id[0] = EquipmentEscrow.data(body).task();
@@ -174,7 +174,7 @@ public class StealthManualRevealGameTests {
                     LeaderOrderGameTests.look(owner, Vec3.atCenterOf(block));
                 }
                 ctx.assertTrue(StealthTrace.prep(owner, Set.of(4)).startsWith("已分配")
-                        && StealthTrace.start(owner).startsWith("已提交"), "start native attack-input case");
+                        && StealthTrace.start(owner).startsWith("已开始"), "start native attack-input case");
                 id[0] = EquipmentEscrow.data(bot).task(); StealthTestClicks.arm(owner); phase[0] = 2; return false;
             }
             if (phase[0] == 2) {

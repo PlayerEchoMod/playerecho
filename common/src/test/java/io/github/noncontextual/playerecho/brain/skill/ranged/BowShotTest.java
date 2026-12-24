@@ -273,6 +273,69 @@ class BowShotTest {
         assertEquals(0.3, t.velocity(5).z(), 1e-9);
     }
 
+    private List<Intent> seatedTick() {
+        var intents = tick();
+        var allowed = java.util.EnumSet.of(Channel.LOOK, Channel.HOTBAR, Channel.MOUSE_R);
+        for (var it : intents) assertTrue(allowed.containsAll(it.channels()), it::toString);
+        return intents;
+    }
+
+    @Test void passengerDrawsReleasesAndConfirmsWithoutTakingTheLegs() {
+        snap.self.vehicle = true;
+        snap.self.onGround = false;
+        place(0, 30);
+        assertTrue(tick().isEmpty());
+        snap.self.mountedFire = true;
+        var first = seatedTick();
+        assertEquals(new HotbarSlot(2), get(first, Channel.HOTBAR));
+        assertInstanceOf(Aim.class, get(first, Channel.LOOK));
+        assertEquals(Button.HOLD, get(first, Channel.MOUSE_R));
+        drawn(20, true);
+        assertEquals(Button.RELEASE, get(seatedTick(), Channel.MOUSE_R));
+        assertEquals(Button.RELEASE, get(seatedTick(), Channel.MOUSE_R));
+        snap.self.usingItem = false;
+        snap.inv.arrows--;
+        assertEquals(Button.HOLD, get(seatedTick(), Channel.MOUSE_R));
+        assertEquals(1, skill.shots());
+    }
+
+    @Test void seatVelocityAppliesAtEveryTierAndLosingTheSeatClearsSelection() {
+        snap.self.vehicle = snap.self.mountedFire = true;
+        snap.self.onGround = false;
+        for (double tier : new double[]{1, 2, 3}) {
+            habits.put("tier.bowShot", tier);
+            snap.bowLaunchMovement = new Vec3(0.4, 0, 0);
+            seatedTick();
+            assertTrue(skill.solution()[0] > 0, "compensate sideways movement at tier " + tier);
+            assertTrue(skill.holdsSelection(null));
+            skill.suspend(run, new SkillContext(snap, null, null, null, null, null));
+            assertFalse(skill.holdsSelection(null));
+        }
+        seatedTick();
+        snap.self.mountedFire = false;
+        e.visible = false;
+        skill.observe(snap, null);
+        assertFalse(skill.holdsSelection(null));
+        assertNull(skill.solution());
+    }
+
+    @Test void passengerDoesNotFetchOrChaseAndCanShootAtCloseRange() {
+        snap.self.vehicle = snap.self.mountedFire = true;
+        snap.inv.bowInv = 12;
+        snap.inv.bowSlot = -1;
+        assertTrue(seatedTick().isEmpty());
+        snap.inv.bowSlot = 2;
+        place(0, 40);
+        assertTrue(seatedTick().isEmpty());
+        place(0, 4);
+        assertEquals(Button.HOLD, get(seatedTick(), Channel.MOUSE_R));
+        drawn(20, true);
+        e.visible = false;
+        var cancelled = seatedTick();
+        assertEquals(Button.RELEASE, get(cancelled, Channel.MOUSE_R));
+        assertNotEquals(new HotbarSlot(2), get(cancelled, Channel.HOTBAR));
+    }
+
     @Test
     void standsDrawsAndReleasesOnlyWhenFullAndAligned() {
         List<Intent> first = tick();

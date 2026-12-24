@@ -41,7 +41,7 @@ final class BuiltinKits {
     }
 
     static Row row(String id) {
-        return id == null ? null : rows().get(id);
+        return id == null ? null : rows().get(KitIds.canonical(KitIds.Type.KIT, id));
     }
 
     private static Map<String, Row> load() {

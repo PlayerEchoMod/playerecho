@@ -3,7 +3,7 @@
 army/BotSpawning.java 1
 army/CommanderLetters.java 1
 army/Dismissal.java 1
-army/LeaderArmy.java 16
+army/LeaderArmy.java 15
 army/LeaderCalls.java 2
 army/LeaderClick.java 2
 army/LeaderDispatcher.java 3
@@ -19,7 +19,7 @@ army/SmpNames.java 2
 army/SquadOps.java 4
 army/SquadPersons.java 1
 army/TemplateCommands.java 1
-army/TokenItems.java 2
+army/TokenItems.java 1
 army/Tokens.java 11
 army/ToolTag.java 1
 boss/AutoSkills.java 4
@@ -52,7 +52,7 @@ brain/control/nav/StandCells.java 6
 brain/control/nav/StuckWatch.java 1
 brain/control/route/BuildGlide.java 2
 brain/control/route/ClimbSlotTable.java 1
-brain/control/route/Elytra.java 2
+brain/control/route/Elytra.java 1
 brain/control/route/Features.java 1
 brain/control/route/Goals.java 1
 brain/control/route/MeansKind.java 1
@@ -122,7 +122,7 @@ brain/skill/idle/Idle.java 4
 brain/skill/idle/IdleCompose.java 1
 brain/skill/idle/MarchTurn.java 3
 brain/skill/mace/AirSmash.java 7
-brain/skill/mace/AirStrike.java 19
+brain/skill/mace/AirStrike.java 18
 brain/skill/mace/DivePlan.java 3
 brain/skill/mace/ElytraFlight.java 6
 brain/skill/mace/ElytraSpear.java 2
@@ -132,7 +132,7 @@ brain/skill/mace/FollowLift.java 10
 brain/skill/mace/HopTakeoff.java 3
 brain/skill/mace/LiftDrop.java 2
 brain/skill/mace/MaceAir.java 5
-brain/skill/mace/PearlLift.java 3
+brain/skill/mace/PearlLift.java 2
 brain/skill/mace/StunSlam.java 2
 brain/skill/mace/TravelPearl.java 1
 brain/skill/mace/WindLift.java 7

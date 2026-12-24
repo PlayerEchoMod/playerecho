@@ -61,6 +61,7 @@ public class SpecialItemsGameTests {
         player.level().getServer().getCommands().performPrefixedCommand(CommandGameTests.asOp(player).withSuppressedOutput(), "pecho kit");
         ctx.assertTrue(player.containerMenu instanceof KitPanel, "real command opens kit list");
         player.containerMenu.clicked(KitPanel.SPECIAL, 0, shift ? ClickType.QUICK_MOVE : ClickType.PICKUP, player);
+        player.containerMenu.clicked(PanelClick.cell(0), 0, ClickType.PICKUP, player);
         ctx.assertTrue(player.containerMenu instanceof SpecialItemsPanel, "kit entry opens the special item panel");
         return (SpecialItemsPanel) player.containerMenu;
     }
@@ -204,7 +205,7 @@ public class SpecialItemsGameTests {
             unchanged(ctx,player.getInventory(),issued,false,"forbidden operations cannot take or issue previews");
             ctx.assertTrue(tokenId().equals(id)&&panel.getCarried().isEmpty(),"forbidden token clicks/render never issue identity");
             panel.clicked(SpecialItemsPanel.BACK,0,ClickType.PICKUP,player);
-            ctx.assertTrue(player.containerMenu instanceof KitPanel,"return goes to equipment list");
+            ctx.assertTrue(player.containerMenu instanceof io.github.noncontextual.playerecho.ui.PanelOptions,"return goes to the category page");
             player.closeContainer();
             unchanged(ctx,player.getInventory(),issued,false,"closing leaks no preview stack");
             ctx.assertTrue(player.level().getEntitiesOfClass(ItemEntity.class,player.getBoundingBox().inflate(8),e->true).size()==drops,"no preview is dropped on close");

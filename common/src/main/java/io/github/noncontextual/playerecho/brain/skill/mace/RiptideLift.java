@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho.brain.skill.mace;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 
 import io.github.noncontextual.playerecho.brain.control.Fetch;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
@@ -11,7 +12,7 @@ import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import java.util.function.BiPredicate;
 
-final class RiptideLift {
+public final class RiptideLift {
     static final String ID = "riptideMace";
 
     enum Result { RUNNING, AIRBORNE, FAILED }
@@ -29,6 +30,50 @@ final class RiptideLift {
     private double timing;
     private String why = "";
     private BiPredicate<Vec3, Vec3> clear = (a, b) -> true;
+
+    private java.util.function.BooleanSupplier admission;
+    private long order = Long.MIN_VALUE;
+    private boolean travelling, finished;
+
+    RiptideLift() {}
+
+    public RiptideLift(java.util.function.BooleanSupplier admission, BiPredicate<Vec3, Vec3> clear) {
+        this.admission = admission;
+        this.clear = clear;
+    }
+
+    public boolean travel(long until, SkillRun run, SkillContext c, IntentSink out) {
+        Snapshot s = c.snap;
+        if (order != until) {
+            order = until;
+            travelling = finished = false;
+            pourCell = null;
+        }
+        if (finished) return false;
+        if (!travelling) {
+            Vec3 dest = s.command.anchor();
+            if (!s.self.onGround || s.self.usingItem || !ready(c) || fatal(s, dest, true)) return false;
+            if (travelSaving(c, dest) <= 0) return false;
+            start(c, -1, dest, new Vec3(0, 0, 0));
+            travelling = true;
+        }
+        Result result = tick(run, c, out);
+        finished = result != Result.RUNNING;
+        return !finished || result == Result.FAILED && ItemIds.TRIDENT.equals(s.self.activeItem);
+    }
+
+    private static double travelSaving(SkillContext c, Vec3 dest) {
+        Snapshot s = c.snap;
+        double dist = Vec3.horizontalDistance(s.self.pos, dest);
+        double speed = s.mace.riptideStrength;
+        double pitch = Math.toRadians(-travelPitch(s, dist));
+        int flight = Ballistics.ticksToLand(Ballistics.RIPTIDE_GROUND_LIFT + Math.max(0, s.self.pos.y() - dest.y()), speed * Math.sin(pitch));
+        double advance = speed * Math.cos(pitch) * Ballistics.airDrift(flight);
+        double saved = (dist - Math.abs(dist - advance)) * Primitives.SPRINT;
+        double wet = s.mace.riptideWet ? 1 : params(c).need("bucketWet");
+        double bucket = wet > 0 ? -Math.log(wet) * Primitives.RIPTIDE_POUR : Double.POSITIVE_INFINITY;
+        return saved - flight - exposure(s) - bucket;
+    }
 
     void clear(BiPredicate<Vec3, Vec3> check) {
         clear = check;
@@ -84,8 +129,18 @@ final class RiptideLift {
 
     /** 落地会摔死（没有副手图腾）：选招与蓄力中共用这一处（C4） */
     static boolean fatal(Snapshot s, Vec3 at) {
+        return fatal(s, at, false);
+    }
+
+    private static double travelPitch(Snapshot s, double dist) {
+        double speed = s.mace.riptideStrength;
+        return -Math.toDegrees(0.5 * Math.asin(Math.min(0.8, Ballistics.GLIDE_GRAVITY * dist / (speed * speed))));
+    }
+
+    private static boolean fatal(Snapshot s, Vec3 at, boolean travel) {
         double dist = Vec3.horizontalDistance(s.self.pos, at);
-        double rise = Ballistics.RIPTIDE_GROUND_LIFT + Ballistics.rise(s.mace.riptideStrength * vertical(dist, range(s).hi()));
+        double up = travel ? Math.sin(Math.toRadians(-travelPitch(s, dist))) : vertical(dist, range(s).hi());
+        double rise = Ballistics.RIPTIDE_GROUND_LIFT + Ballistics.rise(s.mace.riptideStrength * up);
         double possibleFall = rise + Math.max(0, s.self.pos.y() - at.y());
         return Ballistics.protectedFallDamage(possibleFall, s.mace.protection) >= s.self.hp + s.self.absorption && !ItemIds.TOTEM.equals(s.inv.offhand);
     }
@@ -114,14 +169,18 @@ final class RiptideLift {
     }
 
     void start(SkillContext c) {
+        start(c, c.target().id, c.target().pos, c.target().estVel);
+    }
+
+    private void start(SkillContext c, int id, Vec3 pos, Vec3 velocity) {
         params = params(c);
         if (timing == 0) timing = params.dist("timing").sample(c.rng);
         beganAt = c.snap.tick;
         releasedAt = Long.MIN_VALUE;
         armedAt = pourAt = Long.MIN_VALUE;
-        target = c.target().id;
-        seenPos = c.target().pos;
-        seenVel = c.target().estVel;
+        target = id;
+        seenPos = pos;
+        seenVel = velocity;
         seenAt = beganAt;
         chargeTicks = Ballistics.TRIDENT_MIN_USE + (int) Math.round(timing * params.dist("chargeExtra").sample(c.rng));
         next = beganAt + Math.round(timing * params.dist("cooldown").sample(c.rng));
@@ -163,6 +222,12 @@ final class RiptideLift {
         return Math.toDegrees(Math.atan2(steer, Math.max(1, dist)));
     }
 
+    private void cancelCharge(SkillRun run, Snapshot s, IntentSink out) {
+        int slot = s.mace.mace >= 0 ? s.mace.mace : travelling ? s.mace.sword : -1;
+        if (slot >= 0 && slot < 9)
+            out.submit(Intent.of(run).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_R, Button.RELEASE));
+    }
+
     Result tick(SkillRun run, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         if (releasedAt != Long.MIN_VALUE) {
@@ -173,26 +238,25 @@ final class RiptideLift {
             }
             return Result.RUNNING;
         }
-        var t = c.target();
+        var t = travelling ? null : c.target();
         if (t != null && t.id == target && t.visible) {
             seenPos = t.pos;
             seenVel = t.estVel;
             seenAt = s.tick;
         }
-        boolean recall = s.tick - seenAt <= MaceKit.RECALL_TICKS;
+        boolean recall = travelling || s.tick - seenAt <= MaceKit.RECALL_TICKS;
         boolean waitingWet = pourAt != Long.MIN_VALUE && s.tick - pourAt <= POUR_GRACE;
         int slot = s.mace.riptideSlot;
         // 蓄力中只退「做不到 / 会死」（A0）：戟 / 湿 / 净空、换了目标或看不见超过记忆、上了手之后超时、落地会摔死
         String fail = !stocked(s) && !waitingWet ? (s.mace.riptideWet || pourAt == Long.MIN_VALUE ? "stock" : "dry")
                 : t != null && t.id != target ? "target"
+                : travelling && s.tick - beganAt > params.need("timeout") ? "timeout.travel"
                 : !recall ? "invisible"
                 : armedAt != Long.MIN_VALUE && s.tick - armedAt > params.need("timeout") ? (s.self.useTicks >= chargeTicks ? "timeout.align" : "timeout.charge")
-                : fatal(s, seenPos) ? "unsuit.fall" : null;
+                : fatal(s, seenPos, travelling) ? "unsuit.fall" : null;
         if (fail != null) {
             why = fail;
-            if (s.mace.mace >= 0 && ItemIds.TRIDENT.equals(s.self.activeItem)) {
-                out.submit(Intent.of(run).put(Channel.HOTBAR, new HotbarSlot(s.mace.mace)).put(Channel.MOUSE_R, Button.RELEASE));
-            }
+            if (ItemIds.TRIDENT.equals(s.self.activeItem)) cancelCharge(run, s, out);
             return Result.FAILED;
         }
         if (!s.mace.riptideWet) return pour(run, c, out, waitingWet);
@@ -212,15 +276,16 @@ final class RiptideLift {
         int left = Math.max(0, chargeTicks - (ItemIds.TRIDENT.equals(s.self.activeItem) ? s.self.useTicks : 0));
         Vec3 at = seenPos.add(seenVel.scale(left));
         double dist = Vec3.horizontalDistance(s.self.pos, at);
-        double pitch = -Math.toDegrees(Math.asin(vertical(dist, range(s).hi())));
+        double pitch = travelling ? travelPitch(s, dist) : -Math.toDegrees(Math.asin(vertical(dist, range(s).hi())));
         double yaw = Ballistics.yawTo(at.x() - s.self.pos.x(), at.z() - s.self.pos.z());
         double tolerance = tolerance(s, pitch, dist, s.self.pos.y() - at.y());
         var direction = Ballistics.direction(yaw, pitch);
         var aim = new Aim(s.self.eye.add(direction.scale(Ballistics.REACH)), tolerance, true);
         boolean aligned = Math.abs(Angles.wrap(s.self.yaw - yaw)) < tolerance && Math.abs(Angles.wrap(s.self.pitch - pitch)) < tolerance;
         boolean release = aligned && s.inv.selected == holdSlot && ItemIds.TRIDENT.equals(s.self.activeItem) && s.self.useTicks >= chargeTicks;
+        if (release && travelling && !admission.getAsBoolean()) release = false;
         if (release && !clear.test(s.self.eye, s.self.eye.add(direction.scale(2 * s.mace.riptideStrength)))) {
-            if (s.mace.mace >= 0) out.submit(Intent.of(run).put(Channel.HOTBAR, new HotbarSlot(s.mace.mace)).put(Channel.MOUSE_R, Button.RELEASE));
+            cancelCharge(run, s, out);
             why = "blocked";
             return Result.FAILED;
         }

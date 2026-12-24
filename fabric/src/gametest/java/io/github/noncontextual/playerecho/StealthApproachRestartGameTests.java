@@ -69,7 +69,7 @@ public class StealthApproachRestartGameTests {
                 var prefs = HornControl.preferences(owner);
                 prefs.addProperty("targetKind", "player"); prefs.addProperty("targetPlayer", target.getStringUUID());
                 ctx.assertTrue(StealthDeployment.prepareBatch(owner, ContentRegistry.NULL, Set.of(4)).startsWith("已分配")
-                        && StealthDeployment.start(owner, ContentRegistry.NULL).startsWith("已提交"), "commit approach with native escrow");
+                        && StealthDeployment.start(owner, ContentRegistry.NULL).startsWith("已开始"), "commit approach with native escrow");
                 phase[0] = 2; return;
             }
             if (GtStaging.standing(bot)) return;

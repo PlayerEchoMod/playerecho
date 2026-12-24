@@ -25,6 +25,10 @@ class CandidateSetsTest {
         final String id;
         final Need serves;
         double pref = 1, tagFactor = 1, commit;
+        /** 偏好在人群中心的参考值（HabitCentre 下报它） */
+        double reference = 1;
+        /** 期望血量差（只在避险 / 回血下读）；NaN = 没有血量口径 */
+        double value = Double.NaN;
         int tier = 3;
         /** 另外也服务的需要（null = 只 serves）；兜底层 */
         Need also;
@@ -42,7 +46,7 @@ class CandidateSetsTest {
         public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }
         public Need serves() { return serves; }
-        public double preference(HabitView h) { return pref; }
+        public double preference(HabitView h) { return h instanceof io.github.noncontextual.playerecho.brain.data.HabitCentre ? reference : pref; }
         public int tier(HabitView h) { return tier; }
         public double tagWeight(long tags) { return (tags & tagBit) != 0 ? tagFactor : 1; }
         public boolean servesNeed(Need n) { return n != null && (n == serves || n == also); }
@@ -66,7 +70,7 @@ class CandidateSetsTest {
 
     private static CandidateSets sets(Style... ss) {
         List<CandidateSets.Entry> out = new ArrayList<>();
-        for (Style s : ss) out.add(new CandidateSets.Entry(s, null, () -> s.feasible, () -> s.commit));
+        for (Style s : ss) out.add(new CandidateSets.Entry(s, null, () -> s.feasible, () -> s.commit, () -> false, () -> 1, () -> s.value));
         return new CandidateSets(out);
     }
 
@@ -219,5 +223,168 @@ class CandidateSetsTest {
         for (int i = 0; i < 5; i++) assertEquals(x.nextDouble(), y.nextDouble());
         assertEquals(before, Rng.DRAWS[0], "the selection stream is not counted as a decision draw (AC-CMD-1)");
         assertNotEquals(CandidateSets.seed("NULL_1"), CandidateSets.seed("NULL_2"));
+    }
+
+    /** UESC1216：避险 / 回血下期望血量差明显最好的那个（比别的高出使用代价 + 近似平手带以上）一定选它，偏好再低（含 0）也一样 */
+    @Test
+    void aClearlyBestOptionIsChosenWhateverThePreference() {
+        Style pearl = new Style("pearl", Need.AVOID), walk = new Style("walk", Need.AVOID);
+        pearl.pref = 0;
+        pearl.value = -3;
+        walk.pref = 50;
+        walk.value = -12;
+        FixedRng rng = new FixedRng(0.99);
+        assertSame(pearl, sets(pearl, walk).choose(Need.AVOID, snap, null, rng, null), "preference 0 does not veto the clearly best option");
+        assertEquals(0, rng.calls, "only one option left inside the tie band: no draw");
+        assertTrue(CandidateSets.viable(pearl, Need.AVOID, null, 0, () -> true), "preference 0 still counts for the need's feasibility (R4-7)");
+    }
+
+    /** 近似平手（扣完偏好代价后差 ≤ 1 生命点）之间按偏好 × 档 × 标签抽：份额跟着偏好走；带外的从不选 */
+    @Test
+    void nearTiesFollowThePreferenceDistribution() {
+        Style a = new Style("a", Need.AVOID), b = new Style("b", Need.AVOID), far = new Style("far", Need.AVOID);
+        a.pref = 3;
+        a.value = -5;
+        b.pref = 1;
+        b.value = -5;
+        far.pref = 1;
+        far.value = -6.5;
+        Rng rng = CandidateSets.stream(7);
+        int na = 0, n = 4000;
+        for (int i = 0; i < n; i++) {
+            Skill k = sets(a, b, far).choose(Need.AVOID, snap, null, rng, null);
+            assertNotSame(far, k, "1.5 below the best: outside the band");
+            if (k == a) na++;
+        }
+        assertEquals(0.75, na / (double) n, 0.03, "inside the band the split is the preference split 3 : 1");
+    }
+
+    /** 带内全是偏好 0 也不空：取期望值最高的（不会出现需要可行、主技能空） */
+    @Test
+    void zeroPreferenceTiesNeverLeaveTheSelectionEmpty() {
+        Style a = new Style("a", Need.HEAL), b = new Style("b", Need.HEAL);
+        a.pref = b.pref = 0;
+        a.value = 2;
+        b.value = 2.5;
+        assertSame(b, sets(a, b).choose(Need.HEAL, snap, null, new FixedRng(0), null));
+        b.value = Double.NaN;
+        assertSame(a, sets(a, b).choose(Need.HEAL, snap, null, new FixedRng(0), null), "no value = a tie member, but a valued option ranks first");
+    }
+
+    /** 在跑的那个放宽到两倍带宽才换（不在带边上每拍进出）；掉出两倍带宽就换成更好的；新做法进了平手不重抽 */
+    @Test
+    void theRunningOptionKeepsUntilItFallsTwoBandsBehind() {
+        Style a = new Style("a", Need.AVOID), b = new Style("b", Need.AVOID);
+        a.value = -5;
+        b.value = -20;
+        CandidateSets c = sets(a, b);
+        FixedRng rng = new FixedRng(0.99);
+        assertSame(a, c.choose(Need.AVOID, snap, null, rng, null));
+        b.value = -3.5;
+        assertSame(a, c.choose(Need.AVOID, snap, null, rng, a), "1.5 behind: still within twice the band");
+        b.value = -4.5;
+        assertSame(a, c.choose(Need.AVOID, snap, null, rng, a), "b entering the tie does not trigger a redraw");
+        assertEquals(0, rng.calls);
+        b.value = -2.5;
+        assertSame(b, c.choose(Need.AVOID, snap, null, rng, a), "2.5 behind: dropped, the better option takes over");
+    }
+
+    /** 承诺期间进来的做法把在跑的份额压到一半以下：承诺一过照份额重判，权重没变不算留着的理由 */
+    @Test
+    void aShareThatCollapsedDuringACommitmentIsRedrawnWhenItEnds() {
+        Style a = new Style("a", Need.AVOID), b = new Style("b", Need.AVOID);
+        a.value = b.value = -5;
+        b.pref = 3;
+        b.feasible = false;
+        CandidateSets c = sets(a, b);
+        FixedRng rng = new FixedRng(0.99);
+        assertSame(a, c.choose(Need.AVOID, snap, null, rng, null));
+        b.feasible = true;
+        a.commit = 1;
+        assertSame(a, c.choose(Need.AVOID, snap, null, rng, a), "committed: kept");
+        a.commit = 0;
+        b.value = -4.5;
+        assertSame(b, c.choose(Need.AVOID, snap, null, rng, a), "commitment over, a holds a quarter of the share and is not the best: redrawn");
+        assertEquals(1, rng.calls);
+    }
+
+    /** 在跑的是扣完代价后最好的：份额塌了也不换，对手在带边上来回时不每 tick 切 */
+    @Test
+    void theBestRunningOptionDoesNotFlipWhenARivalHoversAtTheBandEdge() {
+        Style a = new Style("a", Need.AVOID), b = new Style("b", Need.AVOID);
+        a.pref = 0;
+        a.value = -5;
+        CandidateSets c = sets(a, b);
+        FixedRng rng = new FixedRng(0.5);
+        double aCharged = -5 - 1.5;
+        b.value = aCharged - 0.99;
+        Skill run = c.choose(Need.AVOID, snap, null, rng, null);
+        assertSame(b, run, "a at preference 0 carries no weight in the tie");
+        b.value = aCharged - 2.01;
+        run = c.choose(Need.AVOID, snap, null, rng, run);
+        assertSame(a, run, "b fell two bands behind");
+        for (int i = 0; i < 6; i++) {
+            b.value = aCharged - (i % 2 == 0 ? 0.99 : 2.01);
+            run = c.choose(Need.AVOID, snap, null, rng, run);
+            assertSame(a, run, "tick " + i);
+        }
+    }
+
+    /** 打仍按 CART1211 权重抽（待作者裁弓偏好），偏好 0 照旧不进候选 */
+    @Test
+    void fightStillUsesTheWeightedDraw() {
+        Style a = new Style("a", Need.FIGHT);
+        a.pref = 0;
+        a.value = 30;
+        assertFalse(CandidateSets.viable(a, Need.FIGHT, null, 0, () -> true));
+        assertNull(sets(a).choose(Need.FIGHT, snap, null, new FixedRng(0), null));
+    }
+
+    /** 偏好 → 使用代价（UESC1216）：偏好 0 的只有比最好的高出代价 1.5 + 带宽 1 以上才选 */
+    @Test
+    void aZeroPreferenceOptionMustBeatTheBestByItsCostPlusTheBand() {
+        Style web = new Style("web", Need.AVOID), walk = new Style("walk", Need.AVOID);
+        web.pref = 0;
+        walk.pref = 1;
+        walk.value = -10;
+        FixedRng rng = new FixedRng(0);
+        web.value = -8;
+        assertSame(walk, sets(web, walk).choose(Need.AVOID, snap, null, rng, null), "2 better: after the 1.5 cost still a near tie, and it weighs 0");
+        web.value = -7.6;
+        assertSame(walk, sets(web, walk).choose(Need.AVOID, snap, null, rng, null), "2.4 better: still inside cost + band");
+        web.value = -7.4;
+        assertSame(web, sets(web, walk).choose(Need.AVOID, snap, null, rng, null), "2.6 better: clearly best even after the cost");
+    }
+
+    /** N1：代价只看各做法自己的偏好对参考值，别的做法的权重和档不进来——偏好在参考值上的不扣，档 1 也不扣 */
+    @Test
+    void costIgnoresOtherOptionsAndTier() {
+        Style net = new Style("net", Need.AVOID), walk = new Style("walk", Need.AVOID);
+        net.pref = net.reference = 0.37;
+        net.tier = 1;
+        walk.pref = 5;
+        net.value = -5.9;
+        walk.value = -5;
+        Rng rng = CandidateSets.stream(3);
+        int nNet = 0, n = 2000;
+        for (int i = 0; i < n; i++) if (sets(net, walk).choose(Need.AVOID, snap, null, rng, null) == net) nNet++;
+        double w = 0.37 / 3;
+        assertEquals(w / (w + 5), nNet / (double) n, 0.02, "0.9 behind, no cost: still inside the band");
+    }
+
+    /** 效用相同时偏好低的明显少选：参考值 1 时偏好 0.4 扣 0.9 生命点仍在带内、按权重抽；偏好低于参考值的三分之一时代价超过带宽 */
+    @Test
+    void equalValueLowPreferenceIsChosenClearlyLess() {
+        Style hi = new Style("hi", Need.AVOID), lo = new Style("lo", Need.AVOID);
+        hi.pref = 1;
+        lo.pref = 0.4;
+        hi.value = lo.value = -5;
+        Rng rng = CandidateSets.stream(11);
+        int nLo = 0, n = 4000;
+        for (int i = 0; i < n; i++) if (sets(hi, lo).choose(Need.AVOID, snap, null, rng, null) == lo) nLo++;
+        assertEquals(0.4 / 1.4, nLo / (double) n, 0.03, "inside the band the split is still the weight split");
+        assertTrue(nLo / (double) n < 0.35, "well below an even split");
+        lo.pref = 0.1;
+        for (int i = 0; i < 200; i++) assertSame(hi, sets(hi, lo).choose(Need.AVOID, snap, null, rng, null), "cost 1.35 > band: dropped");
     }
 }

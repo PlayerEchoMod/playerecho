@@ -70,7 +70,7 @@ class EatTest {
         assertEquals(Button.HOLD, f.get(Channel.MOUSE_R));
     }
 
-    /** AC-C6-7、AC-C6-11 back / toward：每 tick 占住右键，视角对着对手眼睛，移动方向 = 自己 − 对手；从不交左键 */
+    /** AC-C6-7、AC-C6-11 back / toward：每 tick 占住右键，视角偏离对手 10–60°，移动方向 = 自己 − 对手；从不交左键 */
     @Test
     void holdKeepsRightAndBacksOff() {
         SkillRun r = holding(Purpose.HEAL, ItemIds.GOLDEN_APPLE, 31);
@@ -80,7 +80,7 @@ class EatTest {
             assertNull(f.get(Channel.MOUSE_L));
             // 按住时同捆申请当前格：仲裁里持有快捷栏到吃完（AC-HOTBAR-1），不换格
             assertEquals(new io.github.noncontextual.playerecho.brain.core.HotbarSlot(f.snap.inv.selected), f.get(Channel.HOTBAR));
-            assertEquals(new Aim(f.snap.target().eye), f.get(Channel.LOOK));
+            offTarget(10, 60);
             Steer s = (Steer) f.get(Channel.MOVE_PLANAR);
             assertEquals(0, s.dx(), 1e-9);
             assertEquals(-f.snap.target().dist, s.dz(), 1e-9);
@@ -361,7 +361,7 @@ class EatTest {
         assertEquals(4, flips, "每 5 tick 换一次向");
     }
 
-    /** AC-C6-11 none / away：不交移动；视角水平方向与"自己 → 对手"相反 */
+    /** AC-C6-11 none / away：不交移动；视角偏离对手 110–160° */
     @Test
     void noneStandsAndAwayLooksAway() {
         f.habits.strs.put("heal.moveWhileEating", "none");
@@ -370,12 +370,18 @@ class EatTest {
         eat.tick(r, f.ctx(Purpose.HEAL), f);
         assertNull(f.get(Channel.MOVE_PLANAR));
         assertFalse(eat.moved());
+        assertEquals(f.snap.self.eye.y(), offTarget(110, 160).at().y(), 1e-9, "俯仰水平");
+    }
+
+    /** 视角水平偏离对手 lo–hi 度（HUM1223） */
+    private Aim offTarget(double lo, double hi) {
         Aim a = (Aim) f.get(Channel.LOOK);
         double lx = a.at().x() - f.snap.self.eye.x(), lz = a.at().z() - f.snap.self.eye.z();
         double tx = f.snap.target().eye.x() - f.snap.self.eye.x(), tz = f.snap.target().eye.z() - f.snap.self.eye.z();
         double cos = (lx * tx + lz * tz) / Math.hypot(lx, lz) / Math.hypot(tx, tz);
-        assertEquals(180, Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, cos)))), 1);
-        assertEquals(f.snap.self.eye.y(), a.at().y(), 1e-9, "俯仰水平");
+        double off = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, cos))));
+        assertTrue(off >= lo - 1 && off <= hi + 1, "off " + off);
+        return a;
     }
 
     @Test

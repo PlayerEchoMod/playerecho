@@ -30,40 +30,40 @@ public final class Approach {
     }
 
     /** 近战族（击退流 / 暴击流 / 游击）：脱困、追龙环格，然后接近 / 交战；游击的后撤窗口这一 tick 交后撤按键 */
-    public FightPort.Step melee(IntentOwner o, SkillContext c, Object who, String id, boolean skirmish) {
+    public FightPort.Step melee(IntentOwner o, SkillContext c, FightStyle who, boolean skirmish) {
         if (!usable(c)) return FightPort.Step.NONE;
         FightPort.Step p = prefix(o);
         if (p == null) {
-            p = port.melee(o, id, skirmish, wasEngaged(c.snap.tick));
+            p = port.melee(o, who.motion(), skirmish, wasEngaged(c.snap.tick));
             if (p.phase() == Snapshot.FightView.Phase.RETREAT) port.retreatKeys(o);
         }
-        return record(c, who, id, p);
+        return record(c, who, p);
     }
 
     /** 弩打法：脱困、追龙环格（按射得着判够不着），然后装填 / 对准 / 齐射（打不了的那一 tick 顺手近战） */
-    public FightPort.Step crossbow(IntentOwner o, SkillContext c, Object who, String id) {
+    public FightPort.Step crossbow(IntentOwner o, SkillContext c, FightStyle who) {
         if (!usable(c)) return FightPort.Step.NONE;
         FightPort.Step p = prefix(o);
-        return record(c, who, id, p != null ? p : port.crossbow(o, id, wasEngaged(c.snap.tick)));
+        return record(c, who, p != null ? p : port.crossbow(o, who.motion(), wasEngaged(c.snap.tick)));
     }
 
     /** 等高空龙：脱困、追龙环格，然后走向命令目的地或看着龙等 */
-    public FightPort.Step dragonWait(IntentOwner o, SkillContext c, Object who, String id) {
+    public FightPort.Step dragonWait(IntentOwner o, SkillContext c, FightStyle who) {
         if (!usable(c)) return FightPort.Step.NONE;
         FightPort.Step p = prefix(o);
-        return record(c, who, id, p != null ? p : port.dragonWait(o, id));
+        return record(c, who, p != null ? p : port.dragonWait(o, who.motion()));
     }
 
     /** 弓追射、锤地面组共用接近，只有选中 CrossbowStyle 才走弩分支。 */
-    public FightPort.Step full(IntentOwner o, SkillContext c, Object who, String id) {
+    public FightPort.Step full(IntentOwner o, SkillContext c, FightStyle who) {
         if (!usable(c)) return FightPort.Step.NONE;
         FightPort.Step p = prefix(o);
         if (p == null) {
             Snapshot s = c.snap;
-            if (!s.host.onFire && DragonWait.wanted(s)) p = port.dragonWait(o, id);
-            else p = port.melee(o, id, false, wasEngaged(s.tick));
+            if (!s.host.onFire && DragonWait.wanted(s)) p = port.dragonWait(o, who.motion());
+            else p = port.melee(o, who.motion(), false, wasEngaged(s.tick));
         }
-        return record(c, who, id, p);
+        return record(c, who, p);
     }
 
     /** 有目标、不是只自卫（只自卫还手归指令技能的公共部分，改前 act 的只自卫支不动腿） */
@@ -77,11 +77,11 @@ public final class Approach {
         return null;
     }
 
-    private FightPort.Step record(SkillContext c, Object who, String id, FightPort.Step p) {
+    private FightPort.Step record(SkillContext c, FightStyle who, FightPort.Step p) {
         Snapshot s = c.snap;
         long t = s.tick;
         owner = who;
-        s.fight.set(id, p.phase());
+        s.fight.set(who.id(), p.phase());
         s.host.chaseCrit = port.chaseCrit();
         if (p.walk()) movedAt = t;
         if (p.phase() == Snapshot.FightView.Phase.ENGAGE) engagedAt = t;

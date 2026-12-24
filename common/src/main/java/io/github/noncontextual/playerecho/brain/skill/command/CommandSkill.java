@@ -74,6 +74,13 @@ public abstract class CommandSkill implements Skill {
         if (run != null) return answer(r, c, run);
         // 命令已不归本技能（到站转闲置、换了模式）：续做 / 承诺不再替旧命令走路（S0 旧命令段按当 tick 的命令走，当场换分支；AC-HOME-3）
         if (!ready(c)) return Status.FAILURE;
+        if (common.approach != null && c.snap.need == Need.COMMAND && chosen(c)
+                && fallback(Need.COMMAND) == TRAVEL && !c.snap.command.starting() && !c.snap.command.paused()
+                && c.snap.command.anchor() != null && common.approach.tick(r, c, out)) {
+            movedAt = c.snap.tick;
+            steps++;
+            return Status.RUNNING;
+        }
         return body(r, c, out);
     }
 

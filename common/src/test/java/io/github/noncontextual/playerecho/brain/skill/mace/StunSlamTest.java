@@ -19,6 +19,7 @@ class StunSlamTest {
     void tier(int t, boolean perfect, double use) {
         h.override("tier.axeBreak", t);
         h.override("tier.quickSwap", t);
+        h.override("tier.maceSmash", t);
         h.set("tier.perfect", perfect ? 1 : 0);
         h.override("stunSlam.use", use);
     }
@@ -53,12 +54,12 @@ class StunSlamTest {
         assertEquals(0.85, share, 0.03);
     }
 
-    /** 档 2：一半、没矛 × 0.3；从不下一 tick（作者木桩 2–5）；档 0–1、习惯关：不会 */
+    // SPAR12
     @Test
     void lowerTiersAndHabit() {
         tier(2, false, 1);
-        assertEquals(0.5, StunSlam.decide(h, true), 1e-9);
-        assertEquals(0.15, StunSlam.decide(h, false), 1e-9);
+        assertEquals(0.05, StunSlam.decide(h, true), 1e-9);
+        assertEquals(0.015, StunSlam.decide(h, false), 1e-9);
         assertEquals(0.0, nextShare(500));
         for (int t = 0; t <= 1; t++) {
             tier(t, false, 1);
@@ -66,8 +67,9 @@ class StunSlamTest {
         }
         tier(3, true, 0);
         assertEquals(0.0, StunSlam.decide(h, true), "habit off");
-        // 两个档取低的：斧 3、快切 1 → 档 1 不会
         tier(3, false, 1);
+        h.override("tier.maceSmash", 2);
+        assertEquals(0.05, StunSlam.decide(h, true), 1e-9);
         h.override("tier.quickSwap", 1);
         assertEquals(0.0, StunSlam.decide(h, true));
     }

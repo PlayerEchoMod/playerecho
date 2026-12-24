@@ -1018,7 +1018,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         double dx = p.getX() - s.at().x(), dz = p.getZ() - s.at().z();
         double d2 = dx * dx + dz * dz;
         boolean stood = d2 < HoldSpot.HOLD_FOLLOW_RADIUS * HoldSpot.HOLD_FOLLOW_RADIUS && p.onGround() && p.getDeltaMovement().horizontalDistanceSqr() < GateStep.STILL_V2;
-        if (now >= s.until() || !s.at().world().equals(WorldScope.id(p)) || d2 < GateStep.ARRIVE * GateStep.ARRIVE || stood) {
+        if (s.arrived(d2) || now >= s.until() || !s.at().world().equals(WorldScope.id(p)) || stood) {
             u.gateStep = null;
             return null;
         }
@@ -1030,7 +1030,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         int no = squadOf(name);
         LeaderOrderSpec spec = LeaderOrderSpec.get();
         LeaderOrderSpec.Option so = spec.stance(squads[no].state.stance());
-        return new OrderView(OrderView.Anchor.SELF, leader(u.anchorId(0), s.at()), OrderView.Station.FORMATION, LeaderOrderSpec.gate(so == null ? spec.stances.get(0) : so),
+        return new OrderView(OrderView.Anchor.SELF, leader(u.anchorId(0), s.at()), OrderView.Station.FORMATION, s.approach() ? OrderView.Gate.RECALL : LeaderOrderSpec.gate(so == null ? spec.stances.get(0) : so),
                 OrderView.Scan.DYNAMIC, null, null, 0, u.heardSeq, counter, now, leaderTargets, primaryPick.primary.get(no));
     }
 
@@ -1121,9 +1121,9 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         boolean solo = FactionDefs.soloArmy(faction);
         Vec3 leash = at == null || pts.travel || solo && o.radius() == 0 ? null : LeashZoneBand.centre(k, at.vec(), k == OrderView.Anchor.ROUTE ? route(o.route()) : null,
                 o.route() != null && o.route().loop(), new Vec3(p.getX(), p.getY(), p.getZ()));
-        // 自由活动：牵引半径至少比本兵闲逛范围大 3 格（作者 11-05 夜），闲逛范围内遇敌照常打，追太远才放掉回去
-        double roamR = o.radius() > 0 ? o.radius() : u.roamRadius(), holdR = o.radius() > 0 ? o.radius() : u.holdLeash;
-        double leashR = station == OrderView.Station.WANDER ? LeashZoneBand.freeLeash(holdR, roamR) : holdR;
+        double roamR = o.radius() > 0 ? o.radius() : u.roamRadius();
+        // 写了半径：圈里获取、追到 chase 放弃；没写按每兵牵引半径，会走动的至少比走动范围大 3 格
+        double leashR = o.radius() > 0 ? LeashZoneBand.chase(o.radius()) : station == OrderView.Station.WANDER ? LeashZoneBand.freeLeash(u.holdLeash, roamR) : u.holdLeash;
         OrderView v = new OrderView(k, null, station, gate, LeaderOrderSpec.scan(oo), null,
                 leash, leashR, u.heardSeq, counter, now);
         // 自由活动（到了中心以后）：锚点换成本兵在活动半径内取的漫步目的地，站位正好落在目的地上（作者 10-31 Q13）
@@ -1207,7 +1207,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
         order(server, stale, new UnitOrders.Order(followOrder(), null, null, 0), now);
         WorldState.markDirty();
         ModLog.LOG.info("[leader] {} 新领袖上任：{} 个编队的系统退回（卸任）改为跟随我", faction, stale.size());
-        if (server != null && hasAnyMember()) tell(server, "卸任时改的自由活动已恢复为跟随你（" + stale.size() + " 个编队）");
+        if (server != null && hasAnyMember()) tell(server, "卸任时编队改成了就地活动，现已恢复为跟随你（" + stale.size() + " 个编队）");
         return stale.size();
     }
 
@@ -1697,7 +1697,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             BotUnit u = NullArmy.unitOf(sp);
             if (u != null && !u.standalone() && sameHolder(LeaderArmy.ofUnit(u))) return true;
         }
-        if (enrolled(e)) return true;
+        if (enrolled(e) || ArmyBossFacts.current().allied().test(this, e)) return true;
         ServerPlayer l = leader == null ? null : server.getPlayerList().getPlayer(leader);
         return l != null && TeamCache.teammate(l, e);
     }

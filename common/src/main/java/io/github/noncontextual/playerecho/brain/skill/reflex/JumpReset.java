@@ -125,7 +125,7 @@ public final class JumpReset extends Reflex {
                 && read.sprinting && !(facing(read.yaw, read.self, read.target) <= num(c.prof, id(), "selfFaceDot"))
                 && timeToJump(read, c, pending, earlyBy, prev);
         return new Step(new State(pending, earlyBy, spent || fire, read.id, read.est), drawn,
-                fire ? Intent.of(r).put(Channel.JUMP, true) : null);
+                fire ? Intent.of(r).motor(Intent.Motor.IMPACT_JUMP).put(Channel.JUMP, true) : null);
     }
 
     private boolean timeToJump(Read read, SkillContext c, Outcome pending, int earlyBy, float prev) {

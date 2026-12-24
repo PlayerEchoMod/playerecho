@@ -12,7 +12,6 @@ import io.github.noncontextual.playerecho.deploy.StrikeJob;
 import io.github.noncontextual.playerecho.unit.MacePack;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.unit.UnitOrders;
-import io.github.noncontextual.playerecho.move.ColumnClimb;
 import io.github.noncontextual.playerecho.kits.KitStore;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.InventoryInput;
@@ -96,9 +95,9 @@ public class CommanderBuildGameTests {
                 if((tick-began[0])%80==0)SoldierGameTests.log("AC-MIXED-WIDE elapsed=%d pos=%s mixed=%s wide=%s ladder=%s path=%s triggers=%s",tick-began[0],ctx.relativeVec(actor.position()),mixed[0],wide[0],ladder[0],nav.pathKind(),nav.trigDebug());
                 boolean arrived=actor.onGround()&&Math.abs(actor.getY()-top.y)<.15&&actor.position().distanceTo(top)<12;
                 stable[0]=arrived?stable[0]+1:0;if(stable[0]<20)return false;
-                // 爬回去（ColumnClimb，docs/design/climb_back.md）开着时不先跑带改地形的搜索：第一条就是放宽的只走路搜索（PROBE），没块的兵有路就走——要看到它没选列、没判做不到
-                if(ColumnClimb.ON)ctx.assertTrue(nav.columnClimb().chosen==0&&nav.columnClimb().infeasible==0,"the column climb's walk probe must take the distant ladder without choosing a column: "+nav.columnDebug()+" infeasible="+nav.columnClimb().infeasible);
-                ctx.assertTrue((ColumnClimb.ON||mixed[0])&&wide[0]&&ladder[0]&&nav.trig[18]>0,"actual mixed failure must fall back to a wider complete walking route and native ladder ascent");
+                // 爬回去（ColumnClimb，docs/design/climb_back.md）不先跑带改地形的搜索：第一条就是放宽的只走路搜索（PROBE），没块的兵有路就走——要看到它没选列、没判做不到
+                ctx.assertTrue(nav.columnClimb().chosen==0&&nav.columnClimb().infeasible==0,"the column climb's walk probe must take the distant ladder without choosing a column: "+nav.columnDebug()+" infeasible="+nav.columnClimb().infeasible);
+                ctx.assertTrue(wide[0]&&ladder[0]&&nav.trig[18]>0,"actual mixed failure must fall back to a wider complete walking route and native ladder ascent");
                 SoldierGameTests.log("AC-MIXED-WIDE PASS mixed=%s wide=%s nativeLadder=%s stable=%d elapsed=%d",mixed[0],wide[0],ladder[0],stable[0],tick-began[0]);restore.run();return true;
             }catch(RuntimeException ex){restore.run();throw ex;}
         });

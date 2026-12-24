@@ -150,6 +150,16 @@ public final class FollowCombatScope {
         if (inside || station) ret.release();
     }
 
+    private double pick;
+
+    /** 跟随指令写的半径：进了它才获取新目标，追击仍到圈边；0 = 没写，圈内都取 */
+    public void pick(double radius) { pick = radius; }
+
+    /** 在追击圈里、还没进指令写的半径：新目标先不取（攻击指令的目标、只自卫时另算） */
+    public boolean tooFarToPick(UUID id, Vec3 at) {
+        return pick > 0 && scoped() && at != null && centre != null && !explicit(id) && !defendOnly(id) && Hypot.gt(at.x() - centre.x(), at.z() - centre.z(), pick);
+    }
+
     private boolean outside(Vec3 at) {
         if (at == null || centre == null) return true;
         if (!Hypot.gt(at.x() - centre.x(), at.z() - centre.z(), radius)) return false;

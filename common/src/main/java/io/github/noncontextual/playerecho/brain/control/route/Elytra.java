@@ -2,15 +2,12 @@ package io.github.noncontextual.playerecho.brain.control.route;
 
 import io.github.noncontextual.playerecho.brain.control.route.Primitives.Prim;
 
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.ItemValue;
+
 import java.util.List;
 
-/**
- * 鞘翅 + 烟花直飞目标。T = Primitives.elytra（水平距离 + 高差）；烟花数 = ceil(水平 / rocketRange)，不够不可行。
- * 变体按航线形状分（不是「多远必飞」，§9-4：是否飞由效用定、距离经 T 进来）：水平 ≥ HOP_MAX（40，FlightRoutes.MIN_LEG）出常规航线「direct」；更近的常规航线要先爬到巡航高度，
- * 弧线高、实测用时远超 T（11-21 ac_flight_bridge_1 18 格飞了 98 tick、顶点高出起飞面 13.9 格），只出「hop」（近处有起飞沿：走到沿上低弧线过去，作者 11-17）
- * 与「climb」（目标高出 CommandLayer.VERTICAL 3.5 以上：竖直爬升到台面落点，FollowLift 的 CLIMB 段，落点由宿主 LiftProbe 挑）。
- * verify = 航线排得出（RouteContext.flightRoute：调用方从 FlightRoutes 现成的结果给；null = 没算，按可行，选中后排不出由执行层报失败）。
- */
+/** SPAR15 */
 public final class Elytra implements Means {
     public MeansKind kind() { return MeansKind.ELYTRA; }
 
@@ -21,7 +18,8 @@ public final class Elytra implements Means {
     public List<Candidate> propose(Affordances a, RouteContext c) {
         if (!available(c)) return List.of();
         java.util.ArrayList<Candidate> out = new java.util.ArrayList<>();
-        if (c.horiz() >= HOP_MAX) out.add(Candidate.of(MeansKind.ELYTRA, c.goal, "direct", c.horiz()));
+        boolean pursuit = c.situation == Situation.CHASE && c.dy() < CLIMB_DY;
+        if (c.horiz() >= HOP_MAX || pursuit && c.horiz() >= RouteParams.SHORT_FLIGHT) out.add(Candidate.of(MeansKind.ELYTRA, c.goal, "direct", c.horiz()));
         else if (c.dy() >= CLIMB_DY) out.add(Candidate.of(MeansKind.ELYTRA, c.goal, "climb", c.horiz()));
         // 短程跳（作者 11-17「很近的距离滑过来」，FlightRoutes.hop）：近处有起飞沿（坑沿 / 栏杆后，机会表 edges）、不到常规航线的分界，走到沿上起跳开翼、低弧线过去，烟花按需
         if (c.horiz() >= RouteParams.GAP_MIN && c.horiz() < HOP_MAX)
@@ -47,7 +45,16 @@ public final class Elytra implements Means {
         if ("hop".equals(cand.detail()))
             return new Features(Primitives.walk(c.from, cand.via(), c) + Primitives.time(Prim.EDGE_GLIDE, cand.span(), c),
                     t.risk(MeansKind.ELYTRA, Math.min(c.tiers.glide(), c.tiers.firework()), 1), 0, 1);
-        return new Features(Primitives.elytra(cand.span(), c.goal.y() - c.from.y(), c), t.risk(MeansKind.ELYTRA, Math.min(c.tiers.glide(), c.tiers.firework()), 1), 0, rockets);
+        double time = Primitives.elytra(cand.span(), c.dy(), c);
+        double keep = 0;
+        if (c.situation == Situation.CHASE && "direct".equals(cand.detail())) {
+            // SPAR15
+            double shortfall = Math.max(0, HOP_MAX - cand.span()) / (HOP_MAX - RouteParams.SHORT_FLIGHT);
+            time += shortfall * Primitives.ELYTRA_DIVE_TICKS;
+            keep = RouteParams.keepWeight(c.situation) * RouteParams.WASTED_ROCKET_TICKS * rockets
+                    * ItemValue.consumeCost(ItemIds.ROCKET, c.stock.n(Stock.Item.ROCKET) - rockets + 1);
+        }
+        return new Features(time, t.risk(MeansKind.ELYTRA, Math.min(c.tiers.glide(), c.tiers.firework()), 1), keep, rockets);
     }
 
     @Override

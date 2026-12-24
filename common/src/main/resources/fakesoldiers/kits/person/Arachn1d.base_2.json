@@ -1,9 +1,0 @@
-{
- "format": 1,
- "name": "Arachn1d（基础）",
- "era": "基础",
- "items": {
-  "9": {"id":"minecraft:cobblestone","count":64}
- },
- "ender": {}
-}

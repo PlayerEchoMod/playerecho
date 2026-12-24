@@ -101,6 +101,7 @@ public class PechoStyleGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_name_2", structure = "fakesoldiers-gametest:arena", maxTicks = 100)
     public void stylePresetAndHabitOverride(GameTestHelper ctx) {
         asOp(ctx, "GtStyleNew", p -> {
+            GtFixtures.click(p, HomeModel.Dest.ADVANCED.slot);
             GtFixtures.click(p, HomeModel.Dest.PREFERENCE.slot);
             ctx.assertTrue(p.containerMenu instanceof StylePanel, "16 opens the preference (style) list");
             GtFixtures.click(p, PanelList.CREATE);
@@ -130,6 +131,7 @@ public class PechoStyleGameTests {
     public void preferencePreviewDoesNotDraw(GameTestHelper ctx) {
         asOp(ctx, "GtStylePref", p -> {
             String before = WorldState.players().read(p.getUUID()).toString();
+            GtFixtures.click(p, HomeModel.Dest.ADVANCED.slot);
             GtFixtures.click(p, HomeModel.Dest.PREFERENCE.slot);
             GtFixtures.click(p, entry(ctx, p, "preset:troop:null_soldier.spoke"));
             GtFixtures.click(p, named(ctx, p, "style.prefs"));
@@ -156,6 +158,7 @@ public class PechoStyleGameTests {
 
     /** 13→47→预设 soldier→铁砧命名，停在新打法详情 */
     private static void newStyle(GameTestHelper ctx, ServerPlayer p, String name) {
+        GtFixtures.click(p, HomeModel.Dest.ADVANCED.slot);
         GtFixtures.click(p, HomeModel.Dest.PREFERENCE.slot);
         GtFixtures.click(p, PanelList.CREATE);
         GtFixtures.click(p, entry(ctx, p, "preset:troop:null_soldier.spoke"));
@@ -254,6 +257,7 @@ public class PechoStyleGameTests {
     @GameTest(environment = "fakesoldiers-gametest:ac_name_2", structure = "fakesoldiers-gametest:arena", maxTicks = 100)
     public void proficiencyThreeViewsRespectCaps(GameTestHelper ctx) {
         asOp(ctx, "GtProf", p -> {
+            GtFixtures.click(p, HomeModel.Dest.ADVANCED.slot);
             GtFixtures.click(p, HomeModel.Dest.PROFICIENCY.slot);
             ctx.assertTrue(p.containerMenu instanceof ProficiencyPanel, "14 opens the proficiency list");
 

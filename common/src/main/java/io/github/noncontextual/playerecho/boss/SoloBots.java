@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.unit.Position;
 import io.github.noncontextual.playerecho.army.BotProfiles;
 import io.github.noncontextual.playerecho.army.NullArmy;
+import io.github.noncontextual.playerecho.deploy.EntryRides;
 import io.github.noncontextual.playerecho.deploy.StealthSites;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
@@ -15,11 +16,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -61,16 +62,10 @@ final class SoloBots {
     static boolean blowHeldHorn(ServerPlayer self, FactionDefs.HornDef horn, int slot, BotInput.ItemFrame frame) {
         if (slot < 0 || self.getCooldowns().isOnCooldown(self.getInventory().getItem(slot))) return false;
         if (!frame.swing(slot, BotInput.ItemGesture.HOLD)) return false;
-        int idx = switch (horn.variant()) {
-            case "call" -> 5;
-            case "dream" -> 7;
-            default -> 0; // ponder
-        };
-        if (idx < SoundEvents.GOAT_HORN_SOUND_VARIANTS.size()) {
-            var world = self.level();
-            world.playSound(null, self.getX(), self.getY(), self.getZ(),
-                    SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(idx).value(), SoundSource.RECORDS, 16.0f, 1.0f);
-        }
+        var world = self.level();
+        var id = net.minecraft.resources.Identifier.tryParse(horn.instrument());
+        if (id != null) world.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.INSTRUMENT).get(id).ifPresent(i ->
+                world.playSound(null, self.getX(), self.getY(), self.getZ(), i.value().soundEvent().value(), SoundSource.RECORDS, 16.0f, 1.0f));
         self.getCooldowns().addCooldown(self.getMainHandItem(), 140);
         return true;
     }
@@ -78,11 +73,26 @@ final class SoloBots {
     /** 首批、增援与突袭共用同一套号角入场仪态。 */
     static int deployPicked(ServerLevel world, BlockPos centre, List<ServerPlayer> picked, ServerPlayer boss,
                                     String faction, FactionDefs.EntrySheet sheet) {
+        return deployPicked(world, centre, picked, boss, faction, sheet, Float.NaN);
+    }
+
+    static int deployPicked(ServerLevel world, BlockPos centre, List<ServerPlayer> picked, ServerPlayer boss,
+                            String faction, FactionDefs.EntrySheet sheet, float heading) {
         var horn = FactionDefs.horn(faction);
         if (picked.isEmpty()) return 0;
+        if (sheet.path() == FactionDefs.EntryPath.HORN && horn.ride() instanceof FactionDefs.BurstRide burst
+                && picked.size() > burst.perTick()) picked = picked.subList(0, burst.perTick());
         List<Vec3> sites = StealthSites.find(world, centre, picked.size(), boss == null ? picked.getFirst() : boss,
                 new StealthSites.Spacing(horn.spacing(), horn.rings()));
         Vec3 centerVec = Vec3.atCenterOf(centre);
+        if (sheet.path() == FactionDefs.EntryPath.HORN && horn.ride() != null) {
+            var riders = new ArrayList<EntryRides.Rider>();
+            for (int i = 0; i < Math.min(picked.size(), sites.size()); i++) {
+                BotUnit u = NullArmy.unitOf(picked.get(i));
+                if (u != null) riders.add(new EntryRides.Rider(picked.get(i), u, sites.get(i), heading));
+            }
+            return EntryRides.send(world, centerVec, riders, horn.ride());
+        }
         int sent = 0;
         for (int i = 0; i < picked.size(); i++) {
             ServerPlayer bot = picked.get(i);

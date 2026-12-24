@@ -18,7 +18,7 @@ import java.util.UUID;
 
 /**
  * 编队模板的在场一侧（design/squad_templates.md §4、§5）：从在场单位与待上线预定拼出编成快照、从模板建队、补充兵力、手动分配、闲散兵补缺、
- * 编队的种类说明。落队与缺额的算法在 SquadTemplates（纯逻辑）；生成走现有出兵流程（末地待命 → 门 → 派出），这里只决定生成多少、生成什么、预定进哪一队
+ * 编队的种类说明。落队与缺额的算法在 SquadTemplates（纯逻辑）；生成走现有出兵流程（待命区 → 派出），这里只决定生成多少、生成什么、预定进哪一队
  */
 public final class SquadOps {
     private SquadOps() {}
@@ -351,7 +351,7 @@ public final class SquadOps {
             }
             if (!generic && !persons.isEmpty()) l.add(label(sq.no) + "只有 " + String.join("、", persons));
         }
-        return l.isEmpty() ? null : String.join("、", l) + "，编队命令待 4z2e";
+        return l.isEmpty() ? null : String.join("、", l) + "，暂不执行编队命令";
     }
 
     // ---------------- 闲散兵补缺（§5.6） ----------------
@@ -392,7 +392,7 @@ public final class SquadOps {
 
     /** 常驻指令的名字；跟随第 N 队写「跟随第 N 队」（leader_commands §4.1） */
     public static String orderLabel(UnitOrders.Order o) {
-        return orderName(o) + (o.radius() > 0 ? "，半径 " + o.radius() + " 格" : "");
+        return orderName(o) + (o.radius() > 0 || o.type().equals("stand") ? "，半径 " + o.radius() + " 格" : "");
     }
 
     private static String orderName(UnitOrders.Order o) {

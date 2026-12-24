@@ -1,47 +1,52 @@
 bot/preset:person:4Blaze.nether	kit	person:4Blaze.nether@1.0 preview=preset:person:4Blaze.nether
+bot/preset:person:Agyl.base	kit	person:Agyl.base@1.0 preview=preset:person:Agyl.base
 bot/preset:person:ApexPoint.bat	kit	person:ApexPoint.bat@1.0 preview=preset:person:ApexPoint.bat
 bot/preset:person:Arachn1d.base	kit	person:Arachn1d.base@1.0 preview=preset:person:Arachn1d.base
+bot/preset:person:Arachn1d.player	kit	person:Arachn1d.player@1.0 preview=preset:person:Arachn1d.player
 bot/preset:person:Ashswagg.mafia_leader	kit	person:Ashswagg.mafia_leader@1.0 preview=preset:person:Ashswagg.mafia_leader
 bot/preset:person:Baablu.base	kit	person:Baablu.base@1.0 preview=preset:person:Baablu.base
-bot/preset:person:Blueinvisguy.base	kit	person:Blueinvisguy.base@1.0 preview=preset:person:Blueinvisguy.base
 bot/preset:person:Boosfer.kings_arc	kit	person:Boosfer.kings_arc@1.0 preview=preset:person:Boosfer.kings_arc
 bot/preset:person:Canary.base	kit	person:Canary.base@1.0 preview=preset:person:Canary.base
 bot/preset:person:Chimericu.base	kit	person:Chimericu.base@1.0 preview=preset:person:Chimericu.base
 bot/preset:person:ClownPierce.nether_leader	kit	person:ClownPierce.nether_leader@1.0 preview=preset:person:ClownPierce.nether_leader
+bot/preset:person:CondemnedOyster.base	kit	person:CondemnedOyster.base@1.0 preview=preset:person:CondemnedOyster.base
 bot/preset:person:Deputy_Ace.law	kit	person:Deputy_Ace.law@1.0 preview=preset:person:Deputy_Ace.law
 bot/preset:person:Derapchu.vsbat	kit	person:Derapchu.vsbat@1.0 preview=preset:person:Derapchu.vsbat
 bot/preset:person:Dimofyy.uvsw	kit	person:Dimofyy.uvsw@1.0 preview=preset:person:Dimofyy.uvsw
 bot/preset:person:EmberRat.nether	kit	person:EmberRat.nether@1.0 preview=preset:person:EmberRat.nether
-bot/preset:person:Evourai.base	kit	person:Evourai.base@1.0 preview=preset:person:Evourai.base
-bot/preset:person:Evpark.uvsw	kit	person:Evpark.uvsw@1.0 preview=preset:person:Evpark.uvsw
 bot/preset:person:Fantst.s4	kit	person:Fantst.s4@1.0 preview=preset:person:Fantst.s4
 bot/preset:person:FerreMC.nether	kit	person:FerreMC.nether@1.0 preview=preset:person:FerreMC.nether
+bot/preset:person:FlameFrags.cart_s2	kit	person:FlameFrags.cart_s2@1.0 preview=preset:person:FlameFrags.cart_s2
 bot/preset:person:FlameFrags.law_war	kit	person:FlameFrags.law_war@1.0 preview=preset:person:FlameFrags.law_war
+bot/preset:person:FlameFrags.old_flame	kit	person:FlameFrags.old_flame@1.0 preview=preset:person:FlameFrags.old_flame
 bot/preset:person:Flowtives.base	kit	person:Flowtives.base@1.0 preview=preset:person:Flowtives.base
 bot/preset:person:Fymada.law_war	kit	person:Fymada.law_war@1.0 preview=preset:person:Fymada.law_war
-bot/preset:person:Galaxy.isdumuvsw	kit	person:Galaxy.isdumuvsw@1.0 preview=preset:person:Galaxy.isdumuvsw
 bot/preset:person:Horace_Altman.law_war	kit	person:Horace_Altman.law_war@1.0 preview=preset:person:Horace_Altman.law_war
-bot/preset:person:IamStormz.base	kit	person:IamStormz.base@1.0 preview=preset:person:IamStormz.base
-bot/preset:person:Invis.mace	kit	person:Invis.mace@1.0 preview=preset:person:Invis.mace
 bot/preset:person:ItzRealMe.base	kit	person:ItzRealMe.base@1.0 preview=preset:person:ItzRealMe.base
+bot/preset:person:Jaden_MAN.cave	kit	person:Jaden_MAN.cave@1.0 preview=preset:person:Jaden_MAN.cave
 bot/preset:person:Jaden_MAN.farlands	kit	person:Jaden_MAN.farlands@1.0 preview=preset:person:Jaden_MAN.farlands
+bot/preset:person:Jaden_MAN.pirates	kit	person:Jaden_MAN.pirates@1.0 preview=preset:person:Jaden_MAN.pirates
 bot/preset:person:JamatoP.null_leader	kit	person:JamatoP.null_leader@1.0 preview=preset:person:JamatoP.null_leader
 bot/preset:person:JumperWho.vael	kit	person:JumperWho.vael@1.0 preview=preset:person:JumperWho.vael
 bot/preset:person:Leow0ok.law_war	kit	person:Leow0ok.law_war@1.0 preview=preset:person:Leow0ok.law_war
 bot/preset:person:LettuceK.law_leader	kit	person:LettuceK.law_leader@1.0 preview=preset:person:LettuceK.law_leader
+bot/preset:person:Lomedy.cinder	kit	person:Lomedy.cinder@1.0 preview=preset:person:Lomedy.cinder
 bot/preset:person:Lomedy.law_war	kit	person:Lomedy.law_war@1.0 preview=preset:person:Lomedy.law_war
 bot/preset:person:ManePear.spear_master	kit	person:ManePear.spear_master@1.0 preview=preset:person:ManePear.spear_master
 bot/preset:person:Mapicc.null_maze	kit	person:Mapicc.null_maze@1.0 preview=preset:person:Mapicc.null_maze
 bot/preset:person:Marlowww.mafia	kit	person:Marlowww.mafia@1.0 preview=preset:person:Marlowww.mafia
 bot/preset:person:MinuteTech.end_guardian	kit	person:MinuteTech.end_guardian@1.0 preview=preset:person:MinuteTech.end_guardian
+bot/preset:person:Mistrul.mist	kit	person:Mistrul.mist@1.0 preview=preset:person:Mistrul.mist
 bot/preset:person:Morr0w.law	kit	person:Morr0w.law@1.0 preview=preset:person:Morr0w.law
 bot/preset:person:Mugm_.nether	kit	person:Mugm_.nether@1.0 preview=preset:person:Mugm_.nether
 bot/preset:person:NITENLY.base	kit	person:NITENLY.base@1.0 preview=preset:person:NITENLY.base
+bot/preset:person:NITENLY.wraith	kit	person:NITENLY.wraith@1.0 preview=preset:person:NITENLY.wraith
 bot/preset:person:Nufuli.base	kit	person:Nufuli.base@1.0 preview=preset:person:Nufuli.base
 bot/preset:person:OrionCat.law	kit	person:OrionCat.law@1.0 preview=preset:person:OrionCat.law
 bot/preset:person:ParrotX2.unstable_king	kit	person:ParrotX2.unstable_king@1.0 preview=preset:person:ParrotX2.unstable_king
 bot/preset:person:PearitX2.law_war	kit	person:PearitX2.law_war@1.0 preview=preset:person:PearitX2.law_war
 bot/preset:person:PrinceZam.empire	kit	person:PrinceZam.empire@1.0 preview=preset:person:PrinceZam.empire
+bot/preset:person:PrinceZam.zam_leader	kit	person:PrinceZam.zam_leader@1.0 preview=preset:person:PrinceZam.zam_leader
 bot/preset:person:Purpled.law	kit	person:Purpled.law@1.0 preview=preset:person:Purpled.law
 bot/preset:person:Saparata.cinder_leader	kit	person:Saparata.cinder_leader@1.0 preview=preset:person:Saparata.cinder_leader
 bot/preset:person:SargeLAW.bot	kit	person:SargeLAW.bot@1.0 preview=preset:person:SargeLAW.bot
@@ -49,8 +54,7 @@ bot/preset:person:SargeLAW.law	kit	person:SargeLAW.law@1.0 preview=preset:person
 bot/preset:person:SargeLAW.missions	kit	person:SargeLAW.missions@1.0 preview=preset:person:SargeLAW.missions
 bot/preset:person:SargeRaxby.law	kit	person:SargeRaxby.law@1.0 preview=preset:person:SargeRaxby.law
 bot/preset:person:ShoeBilly_.cinder	kit	person:ShoeBilly_.cinder@1.0 preview=preset:person:ShoeBilly_.cinder
-bot/preset:person:Silva.r27	kit	person:Silva.r27@1.0 preview=preset:person:Silva.r27
-bot/preset:person:Slushly.base	kit	person:Slushly.base@1.0 preview=preset:person:Slushly.base
+bot/preset:person:ShoeBilly_.nether	kit	person:ShoeBilly_.nether@1.0 preview=preset:person:ShoeBilly_.nether
 bot/preset:person:SpokeIsHere.null_leader	kit	person:SpokeIsHere.null_leader@1.0 preview=preset:person:SpokeIsHere.null_leader
 bot/preset:person:Swight.banditcart	kit	person:Swight.banditcart@1.0 preview=preset:person:Swight.banditcart
 bot/preset:person:Swight.banditsmp	kit	person:Swight.banditsmp@1.0 preview=preset:person:Swight.banditsmp
@@ -59,12 +63,18 @@ bot/preset:person:Th3Blurpinstein.prison	kit	person:Th3Blurpinstein.prison@1.0 p
 bot/preset:person:ThatMidnight.hh	kit	person:ThatMidnight.hh@1.0 preview=preset:person:ThatMidnight.hh
 bot/preset:person:TheG0DofWar.law	kit	person:TheG0DofWar.law@1.0 preview=preset:person:TheG0DofWar.law
 bot/preset:person:TheLobsterMan.base	kit	person:TheLobsterMan.base@1.0 preview=preset:person:TheLobsterMan.base
+bot/preset:person:TheOathBinder.leader	kit	person:TheOathBinder.leader@1.0 preview=preset:person:TheOathBinder.leader
 bot/preset:person:The_BanditKing.base	kit	person:The_BanditKing.base@1.0 preview=preset:person:The_BanditKing.base
 bot/preset:person:TheobaldTheBird.unstable	kit	person:TheobaldTheBird.unstable@1.0 preview=preset:person:TheobaldTheBird.unstable
 bot/preset:person:TorrinTheTitan.nether	kit	person:TorrinTheTitan.nether@1.0 preview=preset:person:TorrinTheTitan.nether
+bot/preset:person:Wato.base	kit	person:Wato.base@1.0 preview=preset:person:Wato.base
+bot/preset:person:Wemmbu.cave	kit	person:Wemmbu.cave@1.0 preview=preset:person:Wemmbu.cave
+bot/preset:person:Wemmbu.farewell	kit	person:Wemmbu.farewell@1.0 preview=preset:person:Wemmbu.farewell
+bot/preset:person:Wemmbu.invis_knight	kit	person:Wemmbu.invis_knight@1.0 preview=preset:person:Wemmbu.invis_knight
 bot/preset:person:Wemmbu.kingdoms	kit	person:Wemmbu.kingdoms@1.0 preview=preset:person:Wemmbu.kingdoms
 bot/preset:person:Wifies.thedirector	kit	person:Wifies.thedirector@1.0 preview=preset:person:Wifies.thedirector
 bot/preset:person:WyLL_.s4	kit	person:WyLL_.s4@1.0 preview=preset:person:WyLL_.s4
+bot/preset:person:_Kenadian_.base	kit	person:_Kenadian_.base@1.0 preview=preset:person:_Kenadian_.base
 bot/preset:person:antaggg.base	kit	person:antaggg.base@1.0 preview=preset:person:antaggg.base
 bot/preset:person:conexion.s4_av	kit	person:conexion.s4_av@1.0 preview=preset:person:conexion.s4_av
 bot/preset:person:eggchan.forge	kit	person:eggchan.forge@1.0 preview=preset:person:eggchan.forge
@@ -72,7 +82,6 @@ bot/preset:person:falconu.base	kit	person:falconu.base@1.0 preview=preset:person
 bot/preset:person:firestar2008.base	kit	person:firestar2008.base@1.0 preview=preset:person:firestar2008.base
 bot/preset:person:geegeegamer.base	kit	person:geegeegamer.base@1.0 preview=preset:person:geegeegamer.base
 bot/preset:person:loppezz.base	kit	person:loppezz.base@1.0 preview=preset:person:loppezz.base
-bot/preset:person:rangers.base	kit	person:rangers.base@1.0 preview=preset:person:rangers.base
 bot/preset:person:serpentbound333.base	kit	person:serpentbound333.base@1.0 preview=preset:person:serpentbound333.base
 bot/preset:person:slicee.null	kit	person:slicee.null@1.0 preview=preset:person:slicee.null
 bot/preset:person:smokebomb_.base	kit	person:smokebomb_.base@1.0 preview=preset:person:smokebomb_.base
@@ -82,6 +91,10 @@ bot/preset:person:the_Oroboros.law	kit	person:the_Oroboros.law@1.0 preview=prese
 bot/preset:person:truoriginal.base	kit	person:truoriginal.base@1.0 preview=preset:person:truoriginal.base
 bot/preset:person:underscore.null	kit	person:underscore.null@1.0 preview=preset:person:underscore.null
 bot/preset:person:yungyx.base	kit	person:yungyx.base@1.0 preview=preset:person:yungyx.base
+bot/preset:person:yungyx.player	kit	person:yungyx.player@1.0 preview=preset:person:yungyx.player
+bot/preset:troop:cave_soldier.diamond	kit	troop:cave_soldier.diamond@1.0 preview=preset:troop:cave_soldier.diamond
+bot/preset:troop:cave_soldier.iron	kit	troop:cave_soldier.iron@1.0 preview=preset:troop:cave_soldier.iron
+bot/preset:troop:cave_soldier.netherite	kit	troop:cave_soldier.netherite@1.0 preview=preset:troop:cave_soldier.netherite
 bot/preset:troop:cinder_captain.saparata	kit	troop:cinder_captain.saparata@1.0 preview=preset:troop:cinder_captain.saparata
 bot/preset:troop:cinder_soldier.saparata	kit	troop:cinder_soldier.saparata@1.0 preview=preset:troop:cinder_soldier.saparata
 bot/preset:troop:law_elite.lettuce	kit	troop:law_elite.lettuce@1.0 preview=preset:troop:law_elite.lettuce
@@ -93,6 +106,7 @@ bot/preset:troop:mafia_diamond.ashswagg	kit	troop:mafia_diamond.ashswagg@1.0 pre
 bot/preset:troop:mafia_gold.ashswagg	kit	troop:mafia_gold.ashswagg@1.0 preview=preset:troop:mafia_gold.ashswagg
 bot/preset:troop:mafia_iron.ashswagg	kit	troop:mafia_iron.ashswagg@1.0 preview=preset:troop:mafia_iron.ashswagg
 bot/preset:troop:mafia_untrimmed.ashswagg	kit	troop:mafia_untrimmed.ashswagg@1.0 preview=preset:troop:mafia_untrimmed.ashswagg
+bot/preset:troop:mist_soldier.base	kit	troop:mist_soldier.base@1.0 preview=preset:troop:mist_soldier.base
 bot/preset:troop:nether_soldier.clown	kit	troop:nether_soldier.clown@1.0 preview=preset:troop:nether_soldier.clown
 bot/preset:troop:null_commander.jamato	kit	troop:null_commander.jamato@1.0 preview=preset:troop:null_commander.jamato
 bot/preset:troop:null_commander.spoke	kit	troop:null_commander.spoke@1.0 preview=preset:troop:null_commander.spoke
@@ -103,6 +117,9 @@ bot/preset:troop:null_soldier.spoke	kit	troop:null_soldier.spoke@1.0 preview=pre
 bot/preset:troop:null_wraith.spoke	kit	troop:null_wraith.spoke@1.0 preview=preset:troop:null_wraith.spoke
 bot/preset:troop:null_wraith_cart.spoke	kit	troop:null_wraith_cart.spoke@1.0 preview=preset:troop:null_wraith_cart.spoke
 bot/preset:troop:null_wraith_spear.spoke	kit	troop:null_wraith_spear.spoke@1.0 preview=preset:troop:null_wraith_spear.spoke
+bot/preset:troop:pirates_soldier.base	kit	troop:pirates_soldier.base@1.0 preview=preset:troop:pirates_soldier.base
+bot/preset:troop:soul_keeper.warden	kit	troop:soul_keeper.warden@1.0 preview=preset:troop:soul_keeper.warden
+bot/preset:troop:zam_soldier.base	kit	troop:zam_soldier.base@1.0 preview=preset:troop:zam_soldier.base
 kit/mctiers:axe.standard	version=3 sha=b76aa7d96e336420 random=null tokenOnly=false leaderOf=- unused
 kit/mctiers:mace.standard	version=3 sha=20b89a39271ef04a random=null tokenOnly=false leaderOf=- unused
 kit/mctiers:nethop.standard	version=3 sha=a28c2f132e693cd5 random=null tokenOnly=false leaderOf=- unused
@@ -110,401 +127,130 @@ kit/mctiers:pot.standard	version=3 sha=5659072c020c1bf1 random=null tokenOnly=fa
 kit/mctiers:smp.standard	version=3 sha=56498476d18496ac random=null tokenOnly=false leaderOf=- unused
 kit/mctiers:sword.standard	version=3 sha=cde497484c635baa random=null tokenOnly=false leaderOf=- unused
 kit/mctiers:uhc.standard	version=3 sha=fc280f69cd3eded8 random=null tokenOnly=false leaderOf=- unused
-kit/person:4Blaze.nether	version=7 sha=6bd4b6397cd30c6d random=null tokenOnly=false leaderOf=-
-kit/person:ApexPoint.bat	version=6 sha=c2699e373b0b8498 random=null tokenOnly=false leaderOf=-
-kit/person:Arachn1d.1	version=6 sha=4b67953e4bf0f618 random=null tokenOnly=false leaderOf=- unused
-kit/person:Arachn1d.arachn1d	version=6 sha=16378311e94aae1a random=null tokenOnly=false leaderOf=- unused
-kit/person:Arachn1d.base	version=6 sha=cf2801dadae32df7 random=null tokenOnly=false leaderOf=-
-kit/person:Arachn1d.base_2	version=6 sha=feb8633a00f0797c random=null tokenOnly=false leaderOf=- unused
-kit/person:Arachn1d.nd_chungie	version=6 sha=0c9eb79e7abe53ab random=null tokenOnly=false leaderOf=- unused
-kit/person:Arachn1d.nd_jaden	version=6 sha=812ac9a9d1a9748f random=null tokenOnly=false leaderOf=- unused
-kit/person:Arachn1d.ndfightswemmbu	version=6 sha=47f4bfbc57e9e955 random=null tokenOnly=false leaderOf=- unused
-kit/person:Arachn1d.player	version=6 sha=abbf6b9cedf65b9a random=null tokenOnly=false leaderOf=- unused
+kit/person:4Blaze.nether	version=9 sha=4890dc2fd39972c8 random=null tokenOnly=false leaderOf=-
+kit/person:Agyl.base	version=1 sha=fce72093ceb3fa0f random=null tokenOnly=false leaderOf=-
+kit/person:ApexPoint.bat	version=7 sha=6adbf166aa8e25ec random=null tokenOnly=false leaderOf=-
+kit/person:Arachn1d.base	version=7 sha=1f4d9892003c2eaa random=null tokenOnly=false leaderOf=-
+kit/person:Arachn1d.player	version=8 sha=fd190ee393881b64 random=null tokenOnly=false leaderOf=cave/arachn1d
 kit/person:Ashswagg.mafia_leader	version=5 sha=d7a497b5fc2cc921 random=null tokenOnly=true leaderOf=mafia/ashswagg
-kit/person:Baablu.avengers	version=6 sha=f14a6473c9933002 random=null tokenOnly=false leaderOf=- unused
-kit/person:Baablu.base	version=6 sha=1ab56767b4f2d64d random=null tokenOnly=false leaderOf=-
-kit/person:Baablu.farlandsw	version=6 sha=c3d5fc74984e7d0b random=null tokenOnly=false leaderOf=- unused
-kit/person:Baablu.s4	version=6 sha=c04e119e0fcc5ecf random=null tokenOnly=false leaderOf=- unused
-kit/person:Blueinvisguy.base	version=6 sha=ec43418628c0057a random=null tokenOnly=false leaderOf=-
-kit/person:Boosfer.boomie_crew	version=6 sha=b85abce7668858a9 random=null tokenOnly=false leaderOf=- unused
-kit/person:Boosfer.crew	version=6 sha=7c77deb6c0e336b8 random=null tokenOnly=false leaderOf=- unused
-kit/person:Boosfer.crew_2	version=7 sha=24306cdcd8dc8c81 random=null tokenOnly=false leaderOf=- unused
-kit/person:Boosfer.kings_arc	version=8 sha=2b848c9f30e202a8 random=null tokenOnly=false leaderOf=-
-kit/person:Boosfer.u	version=6 sha=b28412e3475cc584 random=null tokenOnly=false leaderOf=- unused
-kit/person:Canary.base	version=6 sha=17cf24d4eb2aa7b2 random=null tokenOnly=false leaderOf=-
-kit/person:Canary.dia	version=6 sha=bc5a898001c37170 random=null tokenOnly=false leaderOf=- unused
-kit/person:Canary.neth	version=6 sha=ee81ed5f5d7a7158 random=null tokenOnly=false leaderOf=- unused
-kit/person:Canary.s	version=6 sha=d57d43f5066b12ed random=null tokenOnly=false leaderOf=- unused
-kit/person:Chimericu.base	version=7 sha=b5157d16eed552ac random=null tokenOnly=false leaderOf=-
-kit/person:ClownPierce.base	version=6 sha=f4bb21d8e52a7bb4 random=null tokenOnly=false leaderOf=- unused
-kit/person:ClownPierce.nether_leader	version=11 sha=d98adc161ae987c0 random=null tokenOnly=false leaderOf=nether/clownpierce
-kit/person:Deputy_Ace.base	version=9 sha=84aed569036b5a25 random=null tokenOnly=false leaderOf=- unused
-kit/person:Deputy_Ace.law	version=10 sha=27c53c44ba4257da random=null tokenOnly=false leaderOf=-
-kit/person:Deputy_Ace.rankup	version=9 sha=7d7659c4e74842b8 random=null tokenOnly=false leaderOf=- unused
-kit/person:Deputy_Ace.rankup2	version=7 sha=f891443afc7a14d5 random=null tokenOnly=false leaderOf=- unused
-kit/person:Derapchu.vsbat	version=6 sha=41934d2df1bf8e69 random=null tokenOnly=false leaderOf=-
-kit/person:Dimofyy.uvsw	version=6 sha=c86c23c73dc23e26 random=null tokenOnly=false leaderOf=-
-kit/person:EmberRat.nether	version=7 sha=746d7cc61ce0a7da random=null tokenOnly=false leaderOf=-
-kit/person:Evourai.base	version=6 sha=28098bf70aea897e random=null tokenOnly=false leaderOf=-
-kit/person:Evourai.crossbow	version=6 sha=feb0f543d1c86125 random=null tokenOnly=false leaderOf=- unused
-kit/person:Evourai.em	version=6 sha=15c1fe9433ac1b0f random=null tokenOnly=false leaderOf=- unused
-kit/person:Evourai.sm	version=6 sha=be21fb5d8389cc9c random=null tokenOnly=false leaderOf=- unused
-kit/person:Evpark.uvsw	version=6 sha=a00725e2b7d404d1 random=null tokenOnly=false leaderOf=-
-kit/person:Fantst.avengers	version=6 sha=2a9de8934fc6a648 random=null tokenOnly=false leaderOf=- unused
-kit/person:Fantst.farlands	version=6 sha=7b27dbd7aa3f7db0 random=null tokenOnly=false leaderOf=- unused
-kit/person:Fantst.s4	version=6 sha=df2db0d868344e58 random=null tokenOnly=false leaderOf=-
-kit/person:FerreMC.base	version=10 sha=f535531b9cbde021 random=null tokenOnly=false leaderOf=- unused
-kit/person:FerreMC.nether	version=11 sha=7e7f5573a809b2a2 random=null tokenOnly=false leaderOf=-
-kit/person:FlameFrags.1strematch	version=6 sha=e4b1e213263c63d5 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.2	version=6 sha=7373eecdbedc1155 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.2v1000	version=6 sha=3073034385520a43 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.ajtournament	version=6 sha=fc7ecbe89ebc0006 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.arachn1d	version=6 sha=ae5c63524a51706f random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.base	version=6 sha=851526d8f6dd9399 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.base_2	version=8 sha=49f81156f3e36e9b random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.blackmarketgow	version=6 sha=e2cf8908867b727f random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.cart	version=6 sha=1016512016feae9f random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.cave	version=6 sha=01e57557d8868807 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.cindercrest	version=6 sha=db161f6634243539 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.diaspear	version=6 sha=17f387380fbe788a random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.fightswemmbu	version=6 sha=4164dab29c105b84 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.forestfight	version=7 sha=66ef2d2772e700fd random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.hq	version=6 sha=ccb59dd6edd59575 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.kitinv	version=6 sha=c102595ab7ebab86 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.law	version=6 sha=8034a0227ac11aa0 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.law_war	version=9 sha=3ab4b13fa76d2681 random=null tokenOnly=false leaderOf=-
-kit/person:FlameFrags.mace	version=6 sha=a93c058972f5285a random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.mafia	version=6 sha=f45a96e0a96a48bc random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.mafiamesa	version=6 sha=d3c3b0519f55d268 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.mane	version=7 sha=4b33eeb846d70da5 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.player	version=6 sha=e2891b7a004b9ed0 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.post2v1000	version=6 sha=eae3f93813ccd7ae random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.prison	version=7 sha=8949790ea5544925 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.prison_fight	version=7 sha=33f28ad478e8c1da random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.prison_mace	version=6 sha=4be29ca1f8cc6f97 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.prison_xbow	version=7 sha=db8e2e7e332b1b01 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.real	version=6 sha=a9350079836826cb random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.s	version=6 sha=8ad0175b1531c3d3 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.s4	version=6 sha=57ddc945113e0a6c random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.s_cart	version=6 sha=cd76d202d3f076eb random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.smp	version=6 sha=aeed560491cfe12d random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.spear	version=6 sha=7a20287b47d69819 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.spearcart	version=7 sha=b7e2bc2258864a33 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.spearmace	version=6 sha=61b2a4b6d8c54a5b random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.sword	version=6 sha=ec8a4d657e23e2ca random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.swordcave	version=6 sha=9db278a3b494bb72 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.swordinvis	version=6 sha=088984ac2fcbc2c1 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.uusmp_1	version=6 sha=917d68f2c82c950f random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.uusmp_s1_1	version=6 sha=cbbf3d79026e7572 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.uvsw	version=6 sha=947f021cb7b19683 random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.vsbat	version=6 sha=c02d574bf097c8ad random=null tokenOnly=false leaderOf=- unused
-kit/person:FlameFrags.vswemmbumafia	version=6 sha=a674fec96812cfca random=null tokenOnly=false leaderOf=- unused
-kit/person:Flowtives.base	version=6 sha=74a2cd6fbc207408 random=null tokenOnly=false leaderOf=-
-kit/person:Flowtives.base_2	version=6 sha=6dbe832c6dd57403 random=null tokenOnly=false leaderOf=- unused
-kit/person:Fymada.law_war	version=5 sha=6772bdcef317497f random=null tokenOnly=false leaderOf=-
-kit/person:Galaxy.isdumuvsw	version=6 sha=7ae718238b316d58 random=null tokenOnly=false leaderOf=-
-kit/person:Galaxy.vsslushly	version=6 sha=e2d9e0beee8c7466 random=null tokenOnly=false leaderOf=- unused
-kit/person:Horace_Altman.finale	version=6 sha=a42b96a23d859afd random=null tokenOnly=false leaderOf=- unused
-kit/person:Horace_Altman.law_war	version=7 sha=cb2fcbb7a7881197 random=null tokenOnly=false leaderOf=-
-kit/person:IamStormz.base	version=6 sha=d2fb91d4cac7f0b2 random=null tokenOnly=false leaderOf=-
-kit/person:IamStormz.vsslushly	version=6 sha=66f96a3a700843cb random=null tokenOnly=false leaderOf=- unused
-kit/person:Invis.bluetrim	version=6 sha=d48f4e1dcd3233cd random=null tokenOnly=false leaderOf=- unused
-kit/person:Invis.knightbot	version=6 sha=2b211a1f31f028fe random=null tokenOnly=false leaderOf=- unused
-kit/person:Invis.knightgreatsea	version=6 sha=7858bc73d2647b8b random=null tokenOnly=false leaderOf=- unused
-kit/person:Invis.knightplayer	version=6 sha=09479470906ef39d random=null tokenOnly=false leaderOf=- unused
-kit/person:Invis.knightu	version=6 sha=4c0dcb61ae84f251 random=null tokenOnly=false leaderOf=- unused
-kit/person:Invis.mace	version=6 sha=88c63f97a740280a random=null tokenOnly=false leaderOf=-
-kit/person:Invis.player	version=6 sha=dfca34e7261152b2 random=null tokenOnly=false leaderOf=- unused
-kit/person:ItzRealMe.base	version=6 sha=358146286a4b9a40 random=null tokenOnly=false leaderOf=-
-kit/person:ItzRealMe.mace	version=6 sha=660ffb7a55002c79 random=null tokenOnly=false leaderOf=- unused
-kit/person:ItzRealMe.uusmp_1	version=6 sha=4b2eb8164e1f5669 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.arachn1d	version=6 sha=1a0ace9e5a617361 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.avengers	version=6 sha=43615a403607a02d random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.base	version=6 sha=8072821921e0bf78 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.bot	version=6 sha=0ec53ab3ffbf36da random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.cave	version=7 sha=6407f1d854124682 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.eggcivbot	version=7 sha=7d1d0bdd31cc2137 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.farlands	version=7 sha=e79fc21bcf65b87c random=null tokenOnly=false leaderOf=-
-kit/person:Jaden_MAN.farlands_2	version=6 sha=a2b5fe7f4e54edcb random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.firstfight	version=6 sha=8d20b916fa18f5c3 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.hq	version=6 sha=65eefe5738383481 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.null	version=6 sha=a9b85c6c9f65ee28 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.player	version=6 sha=cd1330781a7dd00d random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.prison	version=7 sha=feb8633a00f0797c random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.prison_geared	version=6 sha=4640995fd92c143e random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.riptidemace	version=6 sha=12ce754a7745baff random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.s4	version=6 sha=e95db3587d4483c6 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.s4jadav	version=6 sha=8f00cf103b7b03d2 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.sea	version=6 sha=8d0f873e3454a05b random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.uusmp_1	version=6 sha=9cb260c0b410edea random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.vsflame	version=7 sha=0bd3f8449a92a557 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.vswemmbuorbitalvsunstable	version=6 sha=18a2ab67e1668698 random=null tokenOnly=false leaderOf=- unused
-kit/person:Jaden_MAN.wemmbu	version=6 sha=84cadeaf14695112 random=null tokenOnly=false leaderOf=- unused
-kit/person:JamatoP.base	version=11 sha=b0f1002600866302 random=null tokenOnly=false leaderOf=- unused
-kit/person:JamatoP.defeated	version=12 sha=d5b6b4dd3ae50907 random=null tokenOnly=false leaderOf=- unused
-kit/person:JamatoP.fixed	version=6 sha=09b316ff80833206 random=null tokenOnly=false leaderOf=- unused
-kit/person:JamatoP.jacobsim	version=6 sha=541d4d048a805a0b random=null tokenOnly=false leaderOf=- unused
+kit/person:Baablu.base	version=7 sha=9a0cb2c38687fd43 random=null tokenOnly=false leaderOf=-
+kit/person:Boosfer.kings_arc	version=10 sha=4d64eb0369d14401 random=null tokenOnly=false leaderOf=-
+kit/person:Canary.base	version=7 sha=1ae70a312a8be6cf random=null tokenOnly=false leaderOf=-
+kit/person:Chimericu.base	version=8 sha=5f390fc8b710ed35 random=null tokenOnly=false leaderOf=-
+kit/person:ClownPierce.base	version=7 sha=c2d18b249c36603f random=null tokenOnly=false leaderOf=- unused
+kit/person:ClownPierce.nether_leader	version=12 sha=bfc93bd06e7146eb random=null tokenOnly=false leaderOf=nether/clownpierce
+kit/person:CondemnedOyster.base	version=3 sha=53b427f1035335d4 random=null tokenOnly=false leaderOf=-
+kit/person:Deputy_Ace.law	version=12 sha=905d5fa4f6c2e517 random=null tokenOnly=false leaderOf=-
+kit/person:Derapchu.vsbat	version=7 sha=facb8c0ac5c58b72 random=null tokenOnly=false leaderOf=-
+kit/person:Dimofyy.uvsw	version=7 sha=08e1ed2f16aeeadc random=null tokenOnly=false leaderOf=-
+kit/person:EmberRat.nether	version=9 sha=bc9a2db6a64e78b4 random=null tokenOnly=false leaderOf=-
+kit/person:Fantst.s4	version=7 sha=6387ebf1d4d70f49 random=null tokenOnly=false leaderOf=-
+kit/person:FerreMC.nether	version=13 sha=c7f236c7242d7934 random=null tokenOnly=false leaderOf=-
+kit/person:FlameFrags.cart_s2	version=1 sha=d945200d7355c4bd random=null tokenOnly=false leaderOf=-
+kit/person:FlameFrags.law_war	version=11 sha=cac21a190656401e random=null tokenOnly=false leaderOf=-
+kit/person:FlameFrags.old_flame	version=1 sha=03dda07d8e38ded6 random=null tokenOnly=false leaderOf=-
+kit/person:Flowtives.base	version=7 sha=7f53ca487b701eaf random=null tokenOnly=false leaderOf=-
+kit/person:Fymada.law_war	version=7 sha=69b9a2315f70b049 random=null tokenOnly=false leaderOf=-
+kit/person:Horace_Altman.law_war	version=9 sha=982a99ea4d6a342d random=null tokenOnly=false leaderOf=-
+kit/person:ItzRealMe.base	version=8 sha=b41d49fb752fcf55 random=null tokenOnly=false leaderOf=-
+kit/person:Jaden_MAN.cave	version=9 sha=71ed2f8f0893911e random=null tokenOnly=false leaderOf=-
+kit/person:Jaden_MAN.farlands	version=10 sha=d9d478603d0ed9b6 random=null tokenOnly=false leaderOf=-
+kit/person:Jaden_MAN.pirates	version=1 sha=026bbf877fbfa343 random=null tokenOnly=false leaderOf=pirates/jaden_man
 kit/person:JamatoP.null_leader	version=11 sha=50f5b2425cddf490 random=null tokenOnly=false leaderOf=null/jamatop
-kit/person:JamatoP.p	version=7 sha=9cfe5e637f90c8c4 random=null tokenOnly=false leaderOf=- unused
-kit/person:JamatoP.s4	version=6 sha=a4c753020f370478 random=null tokenOnly=false leaderOf=- unused
-kit/person:JumperWho.d	version=6 sha=56c446e4a5b517c5 random=null tokenOnly=false leaderOf=- unused
-kit/person:JumperWho.hq	version=6 sha=1574b02ed33a0c63 random=null tokenOnly=false leaderOf=- unused
-kit/person:JumperWho.prison	version=6 sha=bb75a15fb72a7549 random=null tokenOnly=false leaderOf=- unused
-kit/person:JumperWho.t	version=6 sha=347be10acfa167f7 random=null tokenOnly=false leaderOf=- unused
-kit/person:JumperWho.vael	version=7 sha=d11dfcdd0ef1056d random=null tokenOnly=false leaderOf=-
-kit/person:Leow0ok.base	version=7 sha=3addfe5f9f6cfe82 random=null tokenOnly=false leaderOf=- unused
-kit/person:Leow0ok.base_2	version=8 sha=05a8756dc84c126b random=null tokenOnly=false leaderOf=- unused
-kit/person:Leow0ok.law_war	version=8 sha=785f34c24f208e2c random=null tokenOnly=false leaderOf=-
-kit/person:Leow0ok.sl	version=6 sha=3d29cb4aa9a8c137 random=null tokenOnly=false leaderOf=- unused
-kit/person:LettuceK.base	version=6 sha=1c0ed48f6550f257 random=null tokenOnly=false leaderOf=- unused
-kit/person:LettuceK.cinder_captain	version=7 sha=fbfbecf0d9cef586 random=null tokenOnly=false leaderOf=- unused
-kit/person:LettuceK.hq	version=6 sha=deb06bf79ba1f8f9 random=null tokenOnly=false leaderOf=- unused
-kit/person:LettuceK.law_leader	version=10 sha=638f135e6c3a2a3b random=null tokenOnly=false leaderOf=law/lettucek
-kit/person:LettuceK.orbitalvsunstable	version=6 sha=bcec0dca146f4569 random=null tokenOnly=false leaderOf=- unused
-kit/person:LettuceK.prison	version=6 sha=74342bf5a544d006 random=null tokenOnly=false leaderOf=- unused
-kit/person:LettuceK.prison_rod	version=6 sha=7e015b63bad20186 random=null tokenOnly=false leaderOf=- unused
-kit/person:LettuceK.rewardkitinv	version=7 sha=e860ca232852489e random=null tokenOnly=false leaderOf=- unused
-kit/person:Lomedy.base	version=7 sha=4eb1907ace4facd3 random=null tokenOnly=false leaderOf=- unused
-kit/person:Lomedy.law_war	version=8 sha=4e549bf4d9f90457 random=null tokenOnly=false leaderOf=-
-kit/person:Lomedy.prison	version=6 sha=f2b783cec71d5a06 random=null tokenOnly=false leaderOf=- unused
-kit/person:ManePear.base	version=6 sha=e78a73d53c820a23 random=null tokenOnly=false leaderOf=- unused
-kit/person:ManePear.mane	version=6 sha=4632b36814cb934a random=null tokenOnly=false leaderOf=- unused
-kit/person:ManePear.spear_master	version=7 sha=a9d3643318f659c9 random=null tokenOnly=false leaderOf=-
-kit/person:ManePear.uusmp_1	version=6 sha=c9002464c310ffb7 random=null tokenOnly=false leaderOf=- unused
-kit/person:Mapicc.null_maze	version=6 sha=f530c0eb27b93ab5 random=null tokenOnly=false leaderOf=-
-kit/person:Mapicc.poor	version=6 sha=699c46226d6282d1 random=null tokenOnly=false leaderOf=- unused
-kit/person:Marlowww.mafia	version=8 sha=08b5b03578ebbc79 random=null tokenOnly=false leaderOf=-
-kit/person:Marlowww.uusmp_1	version=7 sha=71a50b414046b543 random=null tokenOnly=false leaderOf=- unused
-kit/person:MinuteTech.base	version=6 sha=457434045005e363 random=null tokenOnly=false leaderOf=- unused
-kit/person:MinuteTech.bot	version=6 sha=46adc843416b58be random=null tokenOnly=false leaderOf=- unused
-kit/person:MinuteTech.end_guardian	version=7 sha=12394b9a28c8896a random=null tokenOnly=false leaderOf=-
-kit/person:MinuteTech.null	version=6 sha=1c4b83ae3579c985 random=null tokenOnly=false leaderOf=- unused
-kit/person:MinuteTech.null2	version=6 sha=efd4714e11653a0f random=null tokenOnly=false leaderOf=- unused
-kit/person:MinuteTech.null_3	version=6 sha=e9ba73adfa7f71eb random=null tokenOnly=false leaderOf=- unused
-kit/person:MinuteTech.vswar	version=6 sha=76d4349e9a3c43ed random=null tokenOnly=false leaderOf=- unused
-kit/person:Morr0w.law	version=7 sha=b48aa63b03af08e2 random=null tokenOnly=false leaderOf=-
-kit/person:Mugm_.blissneth	version=6 sha=1452fcef9b5867e4 random=null tokenOnly=false leaderOf=- unused
-kit/person:Mugm_.nether	version=9 sha=5cd795cca03634e3 random=null tokenOnly=false leaderOf=-
-kit/person:Mugm_.vsnufuli	version=8 sha=4f3c88e4c65d81ab random=null tokenOnly=false leaderOf=- unused
-kit/person:NITENLY.base	version=6 sha=385a8e7d3591b076 random=null tokenOnly=false leaderOf=-
-kit/person:NITENLY.base_2	version=6 sha=a2a3591a5a1e1cd9 random=null tokenOnly=false leaderOf=- unused
-kit/person:NITENLY.s4	version=6 sha=59f4ce35d5ae3265 random=null tokenOnly=false leaderOf=- unused
-kit/person:Nufuli.base	version=6 sha=54bff114f84ec0b3 random=null tokenOnly=false leaderOf=-
-kit/person:Nufuli.d	version=6 sha=25022a8200d1aa95 random=null tokenOnly=false leaderOf=- unused
-kit/person:Nufuli.vsbat	version=6 sha=1b29e033e21347fa random=null tokenOnly=false leaderOf=- unused
-kit/person:Nufuli.vsmugm	version=7 sha=695843552c913c22 random=null tokenOnly=false leaderOf=- unused
-kit/person:Nufuli.vsslushly	version=7 sha=60de1336cc2f46ea random=null tokenOnly=false leaderOf=- unused
-kit/person:OrionCat.law	version=7 sha=fbe79216c6381975 random=null tokenOnly=false leaderOf=-
-kit/person:ParrotX2.d	version=6 sha=c0183a7591b6cb8a random=null tokenOnly=false leaderOf=- unused
-kit/person:ParrotX2.direc	version=6 sha=f2ce1820f6f23571 random=null tokenOnly=false leaderOf=- unused
-kit/person:ParrotX2.finale	version=6 sha=f39baec5c44315e2 random=null tokenOnly=false leaderOf=- unused
-kit/person:ParrotX2.unstable_king	version=7 sha=7a37d7b0bd70968b random=null tokenOnly=false leaderOf=-
-kit/person:ParrotX2.uusmp_1	version=6 sha=844d3bb8aa766c76 random=null tokenOnly=false leaderOf=- unused
-kit/person:ParrotX2.uvsw	version=6 sha=a054ed7c788df660 random=null tokenOnly=false leaderOf=- unused
-kit/person:ParrotX2.vsbat	version=6 sha=82df03677c3f9e8e random=null tokenOnly=false leaderOf=- unused
-kit/person:PearitX2.law_war	version=5 sha=9c0bd42da31d28ab random=null tokenOnly=false leaderOf=-
-kit/person:PrinceZam.base	version=6 sha=f8def29c6118b6af random=null tokenOnly=false leaderOf=- unused
-kit/person:PrinceZam.empire	version=7 sha=82de79c1a6e8e9cf random=null tokenOnly=false leaderOf=-
-kit/person:PrinceZam.hq	version=7 sha=d40a6b33bc1254ac random=null tokenOnly=false leaderOf=- unused
-kit/person:PrinceZam.prison	version=6 sha=2917061890049ace random=null tokenOnly=false leaderOf=- unused
-kit/person:Purpled.base	version=8 sha=25386c8339a5904e random=null tokenOnly=false leaderOf=- unused
-kit/person:Purpled.law	version=9 sha=7f754daa1b13c6eb random=null tokenOnly=false leaderOf=-
-kit/person:Saparata.cinder_leader	version=8 sha=ce99378a793508a6 random=null tokenOnly=false leaderOf=cinder/saparata
-kit/person:SargeLAW.base	version=10 sha=d2f319e735378c79 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeLAW.bot	version=6 sha=efd6b220fd21c7ca random=null tokenOnly=false leaderOf=-
-kit/person:SargeLAW.hq	version=6 sha=be5b22b8622f2603 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeLAW.law	version=10 sha=4f8b15aceeca1676 random=null tokenOnly=false leaderOf=-
+kit/person:JumperWho.vael	version=9 sha=d9ab721a8298eff0 random=null tokenOnly=false leaderOf=-
+kit/person:Leow0ok.law_war	version=10 sha=c6503c67ed4aa1d2 random=null tokenOnly=false leaderOf=-
+kit/person:LettuceK.cinder_captain	version=10 sha=52ff2330bd2ece4c random=null tokenOnly=false leaderOf=- unused
+kit/person:LettuceK.law_leader	version=11 sha=aa697957c995bccc random=null tokenOnly=false leaderOf=law/lettucek
+kit/person:Lomedy.cinder	version=1 sha=35418ca446a8d933 random=null tokenOnly=false leaderOf=-
+kit/person:Lomedy.law_war	version=10 sha=594dae8834d20339 random=null tokenOnly=false leaderOf=-
+kit/person:ManePear.spear_master	version=9 sha=6b6bdba7c119a710 random=null tokenOnly=false leaderOf=-
+kit/person:Mapicc.null_maze	version=8 sha=1ec07911dca05fb5 random=null tokenOnly=false leaderOf=-
+kit/person:Marlowww.mafia	version=11 sha=95f7c8577863c2f2 random=null tokenOnly=false leaderOf=-
+kit/person:MinuteTech.end_guardian	version=10 sha=2fc87b36adc588e6 random=null tokenOnly=false leaderOf=-
+kit/person:Mistrul.mist	version=1 sha=4ce01259a6de2455 random=null tokenOnly=false leaderOf=mist/mistrul
+kit/person:Morr0w.law	version=9 sha=0df1469fb8c6425d random=null tokenOnly=false leaderOf=-
+kit/person:Mugm_.nether	version=11 sha=367968f1bae503d7 random=null tokenOnly=false leaderOf=-
+kit/person:NITENLY.base	version=8 sha=37e72a26857a6a61 random=null tokenOnly=false leaderOf=-
+kit/person:NITENLY.wraith	version=1 sha=633f65037ebed125 random=null tokenOnly=false leaderOf=-
+kit/person:Nufuli.base	version=7 sha=dbf2a9c95e9769ef random=null tokenOnly=false leaderOf=-
+kit/person:OrionCat.law	version=9 sha=5c364a9df7c63f01 random=null tokenOnly=false leaderOf=-
+kit/person:ParrotX2.unstable_king	version=9 sha=43f48e8d1eb42ae9 random=null tokenOnly=false leaderOf=-
+kit/person:PearitX2.law_war	version=7 sha=05becfad8783748e random=null tokenOnly=false leaderOf=-
+kit/person:PrinceZam.empire	version=10 sha=378fd1fea783208e random=null tokenOnly=false leaderOf=-
+kit/person:PrinceZam.zam_leader	version=1 sha=ec7446d68fbd6863 random=null tokenOnly=false leaderOf=zam/princezam
+kit/person:Purpled.law	version=11 sha=e9c82b10ae96c099 random=null tokenOnly=false leaderOf=-
+kit/person:Saparata.cinder_leader	version=10 sha=8eeeaf70bbcbb679 random=null tokenOnly=false leaderOf=cinder/saparata
+kit/person:SargeLAW.bot	version=7 sha=589595352223d4aa random=null tokenOnly=false leaderOf=-
+kit/person:SargeLAW.law	version=12 sha=ab8d192bfc35365a random=null tokenOnly=false leaderOf=-
 kit/person:SargeLAW.missions	version=7 sha=3f1b8e6d983f7ad1 random=null tokenOnly=false leaderOf=-
-kit/person:SargeLAW.missons_harder	version=7 sha=4a76f1296ce4e369 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeLAW.prison	version=7 sha=15cc38a2615b8f82 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeLAW.prison_botprison	version=7 sha=3b6b3e497ee6ab33 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeLAW.prison_prison	version=7 sha=ddb068616a23e428 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeLAW.uusmp_1	version=6 sha=8fd648caefd83d52 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeRaxby.base	version=8 sha=55a2374eb489ea72 random=null tokenOnly=false leaderOf=- unused
-kit/person:SargeRaxby.law	version=9 sha=2408d28d906e9826 random=null tokenOnly=false leaderOf=-
-kit/person:ShoeBilly_.base	version=6 sha=2cdee74f95ae6f11 random=null tokenOnly=false leaderOf=- unused
-kit/person:ShoeBilly_.base_2	version=2 sha=080db3a8b19abaa5 random=null tokenOnly=false leaderOf=- unused
-kit/person:ShoeBilly_.botkit	version=6 sha=f0fc87e8defe565c random=null tokenOnly=false leaderOf=- unused
-kit/person:ShoeBilly_.cinder	version=3 sha=964d67b830caa3ae random=null tokenOnly=false leaderOf=-
-kit/person:ShoeBilly_.kit	version=6 sha=fb753795011f84a8 random=null tokenOnly=false leaderOf=- unused
-kit/person:Silva.cart	version=6 sha=1e30c032449bff01 random=null tokenOnly=false leaderOf=- unused
-kit/person:Silva.r27	version=6 sha=0960cac6f37faf87 random=null tokenOnly=false leaderOf=-
-kit/person:Silva.spear	version=6 sha=513f1ffd4b5200c2 random=null tokenOnly=false leaderOf=- unused
-kit/person:Silva.sword	version=6 sha=bf46baafd1afd356 random=null tokenOnly=false leaderOf=- unused
-kit/person:Slushly.base	version=7 sha=31252d0e78c689f8 random=null tokenOnly=false leaderOf=-
-kit/person:Slushly.base_2	version=6 sha=7d97036e16648627 random=null tokenOnly=false leaderOf=- unused
-kit/person:Slushly.uvsw	version=7 sha=604052e8654362ba random=null tokenOnly=false leaderOf=- unused
-kit/person:Slushly.vsgalaxy	version=6 sha=11f0b41af70e710a random=null tokenOnly=false leaderOf=- unused
-kit/person:Slushly.vsnuf	version=6 sha=2fcb4b6dfcc1b37b random=null tokenOnly=false leaderOf=- unused
-kit/person:Slushly.vsstormz	version=7 sha=af333f9f1217b131 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.base	version=7 sha=6ea58d002f485dcb random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.bat	version=6 sha=6da7c55e2d9130c8 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.bat_2	version=7 sha=91e5af032fe12e33 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.clown	version=6 sha=3f56e6952e36372e random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.end	version=7 sha=e43434a0df949cce random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.farlands	version=6 sha=10e36f20a8add891 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.farlands_2	version=6 sha=095e4fd5de0a43d1 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.hq	version=6 sha=933219c4f6aba0c1 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.law_war	version=7 sha=7e00e624582e2dbe random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.null	version=6 sha=2e66f8ce12743ab4 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.null_2	version=7 sha=36a24aeea6b51b03 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.null_leader	version=8 sha=2b8370a0400114f5 random=null tokenOnly=false leaderOf=null/spokeishere
-kit/person:SpokeIsHere.poor	version=6 sha=a6c9cd9cadf30f77 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.prison	version=6 sha=339a074a3662ab48 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.purgatory	version=6 sha=0171df2486ac4b16 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.purgatory_2	version=6 sha=62fad77fd5eaf807 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.purgatorykit	version=6 sha=3b41d68fc5860442 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.s4	version=6 sha=114dae38c1c7ad1f random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.sl	version=6 sha=a15ed1cc83cfb56a random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.strong	version=6 sha=4c7ce1eb6036be04 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.uusmp_1	version=6 sha=4b9c16d877458c22 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.uusmp_null	version=6 sha=935ce98a03299293 random=null tokenOnly=false leaderOf=- unused
-kit/person:SpokeIsHere.uvsw	version=6 sha=0707bd0b1a4006d3 random=null tokenOnly=false leaderOf=- unused
-kit/person:Swight.banditcart	version=6 sha=fd42eed80137e53a random=null tokenOnly=false leaderOf=-
-kit/person:Swight.banditsmp	version=6 sha=de6971a210a3379e random=null tokenOnly=false leaderOf=-
-kit/person:Swight.botdiamond	version=6 sha=b44d5e9354237a3a random=null tokenOnly=false leaderOf=- unused
-kit/person:Swight.diamondkit	version=6 sha=c6a3722224dc70bc random=null tokenOnly=false leaderOf=-
+kit/person:SargeRaxby.law	version=11 sha=a01cdce65ce2fac1 random=null tokenOnly=false leaderOf=-
+kit/person:ShoeBilly_.cinder	version=6 sha=b0f4444682849795 random=null tokenOnly=false leaderOf=-
+kit/person:ShoeBilly_.nether	version=1 sha=af7a1bc16b2b51ae random=null tokenOnly=false leaderOf=-
+kit/person:SpokeIsHere.null_leader	version=9 sha=7624499f71580480 random=null tokenOnly=false leaderOf=null/spokeishere
+kit/person:Swight.banditcart	version=7 sha=c6bad0ec004024fc random=null tokenOnly=false leaderOf=-
+kit/person:Swight.banditsmp	version=7 sha=26aa5bc2b3ce4844 random=null tokenOnly=false leaderOf=-
+kit/person:Swight.diamondkit	version=7 sha=9bb174997bc88df3 random=null tokenOnly=false leaderOf=-
 kit/person:Th3Blurpinstein.prison	version=6 sha=ecf5fb5b514a0047 random=null tokenOnly=false leaderOf=-
-kit/person:ThatMidnight.hh	version=6 sha=c11d9e2dc573cdd5 random=null tokenOnly=false leaderOf=-
-kit/person:TheG0DofWar.base	version=9 sha=5dac23e0c71cd29a random=null tokenOnly=false leaderOf=- unused
-kit/person:TheG0DofWar.bot	version=6 sha=3fdd09047ff25c0f random=null tokenOnly=false leaderOf=- unused
-kit/person:TheG0DofWar.bot_2	version=6 sha=f61a061dba40e481 random=null tokenOnly=false leaderOf=- unused
-kit/person:TheG0DofWar.law	version=10 sha=d6696099c1c90b3d random=null tokenOnly=false leaderOf=-
-kit/person:TheG0DofWar.vswm	version=6 sha=e828c0825fd96737 random=null tokenOnly=false leaderOf=- unused
-kit/person:TheLobsterMan.base	version=6 sha=27df90a8c6e362cd random=null tokenOnly=false leaderOf=-
-kit/person:The_BanditKing.base	version=6 sha=7b5578e5df94b929 random=null tokenOnly=false leaderOf=-
-kit/person:TheobaldTheBird.bot	version=6 sha=5eb636ab21817ec4 random=null tokenOnly=false leaderOf=- unused
-kit/person:TheobaldTheBird.botkit	version=6 sha=858587390c4222e7 random=null tokenOnly=false leaderOf=- unused
-kit/person:TheobaldTheBird.kit	version=6 sha=80e8d1e5a602df07 random=null tokenOnly=false leaderOf=- unused
-kit/person:TheobaldTheBird.real	version=6 sha=b6aa149734964d89 random=null tokenOnly=false leaderOf=- unused
-kit/person:TheobaldTheBird.unstable	version=7 sha=96ecd945ac62530d random=null tokenOnly=false leaderOf=-
-kit/person:TheobaldTheBird.uusmp_1	version=6 sha=ea1dd79a5f11766c random=null tokenOnly=false leaderOf=- unused
-kit/person:TheobaldTheBird.vstheoroboros	version=6 sha=8ce044b54cba6b5e random=null tokenOnly=false leaderOf=- unused
-kit/person:TorrinTheTitan.nether	version=10 sha=417509e7e1109650 random=null tokenOnly=false leaderOf=-
-kit/person:Wemmbu.1	version=6 sha=ab4d1f82efc2430c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.1strematch	version=6 sha=8ba1bd8fed4f146c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.2	version=6 sha=e903c265d6d5aeea random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.2v1000	version=6 sha=66834cf0b88ef58c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.ajtournament	version=6 sha=21061504acdafdc7 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.arachn1d	version=6 sha=40579f9b36546656 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.avengers	version=6 sha=9cc0f4458e0f998e random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.base	version=6 sha=86f9c5d685a9eedd random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.boosfercrew	version=6 sha=cc9fedc1d1a5368a random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.broken	version=6 sha=eef8619dbe385a75 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.cave	version=6 sha=3f181aa6337fd500 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.dia	version=6 sha=a6a227634e6df62e random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.eggempire	version=6 sha=1cc8ed3e39fe36ce random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.end	version=6 sha=54df2969edf4d9b6 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.farlands	version=6 sha=0365c776630a920c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.farlands_2	version=6 sha=d1e4494137e8d216 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.fightfortheorbitalsj	version=6 sha=7a3f87f4898fd2c1 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.fightseveryone	version=6 sha=e8b7a97b1bcae4a9 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.fightsflowtives	version=6 sha=961dd94bacf6066e random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.fightsgodofwar	version=6 sha=6bcf0c89e090e794 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.finalebot	version=6 sha=b49246fe7dcd3e66 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.forestfight	version=6 sha=4d1ea855b2baa34d random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.jaden	version=6 sha=f27fd50907503023 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.jaden_2	version=6 sha=b27ee8053e5ffc1f random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.kingdoms	version=9 sha=43a04ee1b8904b21 random=null tokenOnly=false leaderOf=-
-kit/person:Wemmbu.lawhq	version=6 sha=354409439b844a01 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.mace	version=6 sha=be1bd55d494f49ed random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.mane	version=6 sha=0fb25cf7f95c70c0 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.mesamafia	version=6 sha=1c1aec4d4535cc20 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.nitenly	version=6 sha=0021684cb464c338 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.null	version=6 sha=cfad17ccb4c466d5 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.null2	version=6 sha=38f79d0059ca2a7c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.null_3	version=6 sha=ca486553cea1c594 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.orbitals	version=6 sha=f09b7d2c5562fccd random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.orbitalvsunstable	version=6 sha=a6a029cbb05dddc5 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.player	version=6 sha=85856a772843a93c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.post2v1000	version=6 sha=b490a7a22d78e580 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.prison	version=6 sha=2ebfb66843816517 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.prison_midgame	version=6 sha=7ffcca13c9b3e962 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.purpletrim	version=6 sha=8098bbc659a552ac random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.s4_avengers	version=6 sha=00b4a78ae1cdc913 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.s4_botcog	version=6 sha=3cf786b04be07473 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.s4_farciv	version=6 sha=32f339fdcfdb6f8c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.s4_jam	version=6 sha=041f8b1e02cba533 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.s4_lak	version=6 sha=2c2f78af57b8019e random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.s4_null	version=6 sha=93b2bd3478e77191 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.steampunk	version=6 sha=b0148aff5835fea9 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.steampunk_bot	version=6 sha=d2a46b5f1d496621 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.team	version=6 sha=73fa809bfefd21fd random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.uusmp_1	version=6 sha=dac7aff0f8316e3e random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.uusmp_4_orbital	version=6 sha=3063c6f628814ac7 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.uvsw	version=6 sha=2c4152ccdc6bd2ba random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.vsaracn1d	version=6 sha=bccfe26924f9928f random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.vsflamemafia	version=6 sha=2fccac7ae7ded474 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.vsjaden	version=6 sha=45fef35bc1312e3c random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.vsjaden_2	version=6 sha=18f0f1e9dc11875f random=null tokenOnly=false leaderOf=- unused
-kit/person:Wemmbu.vsyungy	version=7 sha=77817126529070f3 random=null tokenOnly=false leaderOf=- unused
-kit/person:Wifies.thedirector	version=6 sha=dc6928464b8f1f7b random=null tokenOnly=false leaderOf=-
-kit/person:WyLL_.avengers	version=6 sha=b4f3222487d8b611 random=null tokenOnly=false leaderOf=- unused
-kit/person:WyLL_.farlands	version=6 sha=b1ecf1ee3fca93eb random=null tokenOnly=false leaderOf=- unused
-kit/person:WyLL_.s4	version=6 sha=ac4af3eb2312b3c1 random=null tokenOnly=false leaderOf=-
-kit/person:antaggg.base	version=6 sha=1a88fde6b25f4f9d random=null tokenOnly=false leaderOf=-
-kit/person:antaggg.s	version=6 sha=157f6d1903020028 random=null tokenOnly=false leaderOf=- unused
-kit/person:conexion.farlnads	version=6 sha=9bbe83f378aaf645 random=null tokenOnly=false leaderOf=- unused
-kit/person:conexion.hh	version=6 sha=5ddbd9a5d965fa67 random=null tokenOnly=false leaderOf=- unused
-kit/person:conexion.s4_av	version=6 sha=7df0f8015728a701 random=null tokenOnly=false leaderOf=-
-kit/person:eggchan.avengers	version=6 sha=b4f9ad3971fc2ab5 random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.base	version=6 sha=425ab61c5ba1303b random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.base_2	version=6 sha=f57f0bd1ee6f8da0 random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.base_3	version=6 sha=554fa288d1ed7f59 random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.cave	version=7 sha=ff931702c6193848 random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.forge	version=7 sha=0661d871df5e7107 random=null tokenOnly=false leaderOf=-
-kit/person:eggchan.mane	version=6 sha=16693921b36d8027 random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.s4_av	version=6 sha=7815b089c06523fa random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.s4_farciv	version=6 sha=089e78308bcf5ca1 random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.s4_fire	version=6 sha=024b2e86fb616cee random=null tokenOnly=false leaderOf=- unused
-kit/person:eggchan.spoke	version=6 sha=fb2da3310fe74c8b random=null tokenOnly=false leaderOf=- unused
-kit/person:falconu.base	version=6 sha=ad3a67e6e6a67308 random=null tokenOnly=false leaderOf=-
-kit/person:falconu.neth	version=6 sha=6763363e6746d2e7 random=null tokenOnly=false leaderOf=- unused
-kit/person:falconu.s	version=6 sha=7534fea06dcda963 random=null tokenOnly=false leaderOf=- unused
-kit/person:firestar2008.base	version=6 sha=97306a3a9a371741 random=null tokenOnly=false leaderOf=-
-kit/person:firestar2008.s4	version=6 sha=319319da5ae994e4 random=null tokenOnly=false leaderOf=- unused
-kit/person:geegeegamer.base	version=6 sha=53070873fe271c3d random=null tokenOnly=false leaderOf=-
-kit/person:geegeegamer.s4	version=6 sha=6712d5c8633bbf0a random=null tokenOnly=false leaderOf=- unused
-kit/person:loppezz.1	version=7 sha=e71fa9f354016673 random=null tokenOnly=false leaderOf=- unused
-kit/person:loppezz.base	version=6 sha=27e9d0f9a9f0c19c random=null tokenOnly=false leaderOf=-
-kit/person:rangers.base	version=6 sha=06bc4caae6e4ad81 random=null tokenOnly=false leaderOf=-
-kit/person:serpentbound333.base	version=6 sha=0091ccb06449f4ab random=null tokenOnly=false leaderOf=-
-kit/person:serpentbound333.s4	version=6 sha=d04401136b95be2d random=null tokenOnly=false leaderOf=- unused
-kit/person:slicee.null	version=10 sha=591203b03a937593 random=null tokenOnly=false leaderOf=-
-kit/person:smokebomb_.base	version=8 sha=b5bf3738afff43e2 random=null tokenOnly=false leaderOf=-
-kit/person:spongsandwillsion.base	version=6 sha=ffdc2b8b8f65f97e random=null tokenOnly=false leaderOf=-
-kit/person:spongsandwillsion.s4	version=6 sha=0fb06da0579bd67e random=null tokenOnly=false leaderOf=- unused
-kit/person:sylbol.base	version=7 sha=e30d8689cbccef77 random=null tokenOnly=false leaderOf=-
-kit/person:the_Oroboros.base	version=8 sha=5dfd209639310b9d random=null tokenOnly=false leaderOf=- unused
-kit/person:the_Oroboros.law	version=9 sha=41b0b899e3a033e5 random=null tokenOnly=false leaderOf=-
-kit/person:truoriginal.base	version=6 sha=1906c719665d4c16 random=null tokenOnly=false leaderOf=-
-kit/person:underscore.null	version=11 sha=c55a90e0dbb8f1cf random=null tokenOnly=false leaderOf=-
-kit/person:underscore.vexbot	version=10 sha=610f8948a0286040 random=null tokenOnly=false leaderOf=- unused
-kit/person:yungyx.base	version=6 sha=9f80722a75fe1db8 random=null tokenOnly=false leaderOf=-
-kit/person:yungyx.player	version=6 sha=2b266b058c034814 random=null tokenOnly=false leaderOf=- unused
-kit/person:yungyx.swight	version=6 sha=ed9a2fe149a2194b random=null tokenOnly=false leaderOf=- unused
-kit/person:yungyx.wraith	version=6 sha=7bcc29f694d8b515 random=null tokenOnly=false leaderOf=- unused
-kit/troop:cinder_captain.saparata	version=8 sha=0ce52da5ed5566be random=null tokenOnly=false leaderOf=-
-kit/troop:cinder_soldier.saparata	version=7 sha=df271a9044938033 random=null tokenOnly=false leaderOf=-
-kit/troop:law_elite.lettuce	version=8 sha=86227894840d7046 random=null tokenOnly=false leaderOf=-
-kit/troop:law_elytramacer.lettuce	version=9 sha=a925f602adbd7cbd random=null tokenOnly=false leaderOf=-
-kit/troop:law_grunt.lettuce	version=6 sha=97655fa9501f24fd random=preset:grunt tokenOnly=false leaderOf=-
-kit/troop:law_lawman.lettuce	version=8 sha=286b288719098afd random=null tokenOnly=false leaderOf=-
-kit/troop:mafia_copper.ashswagg	version=7 sha=44139f67f4bcd203 random=null tokenOnly=false leaderOf=-
-kit/troop:mafia_diamond.ashswagg	version=7 sha=f0921e753b8b486e random=null tokenOnly=false leaderOf=-
-kit/troop:mafia_gold.ashswagg	version=6 sha=6a71fa2df77f0bf9 random=null tokenOnly=false leaderOf=-
-kit/troop:mafia_iron.ashswagg	version=7 sha=d9430eb926544f15 random=null tokenOnly=false leaderOf=-
-kit/troop:mafia_untrimmed.ashswagg	version=6 sha=c80c40c40ca3ded3 random=null tokenOnly=false leaderOf=-
-kit/troop:nether_soldier.clown	version=7 sha=3b670606eb34e658 random=null tokenOnly=false leaderOf=-
-kit/troop:null_commander.jamato	version=11 sha=51f6ebd3d53d07e0 random=null tokenOnly=false leaderOf=-
-kit/troop:null_commander.spoke	version=10 sha=31874ff62f5c6462 random=null tokenOnly=false leaderOf=-
-kit/troop:null_general.jamato	version=9 sha=5a9dd4761cc5bd06 random=null tokenOnly=false leaderOf=-
-kit/troop:null_general.spoke	version=9 sha=4baf61969612ed64 random=null tokenOnly=false leaderOf=-
-kit/troop:null_soldier.jamato	version=9 sha=ee712923293bc252 random=null tokenOnly=false leaderOf=-
-kit/troop:null_soldier.spoke	version=9 sha=dd2d6f5673648fe7 random=null tokenOnly=false leaderOf=-
-kit/troop:null_wraith.pre_null	version=6 sha=f8e6944187fcb651 random=null tokenOnly=false leaderOf=- unused
-kit/troop:null_wraith.spoke	version=11 sha=eb155fd9b4c6e494 random=null tokenOnly=false leaderOf=-
-kit/troop:null_wraith_cart.pre_null	version=7 sha=e4255adc95eb41d7 random=null tokenOnly=false leaderOf=- unused
-kit/troop:null_wraith_cart.spoke	version=7 sha=bfbcdaec094db03e random=null tokenOnly=false leaderOf=-
-kit/troop:null_wraith_spear.pre_null	version=5 sha=7c8e92c004abd208 random=null tokenOnly=false leaderOf=- unused
-kit/troop:null_wraith_spear.spoke	version=5 sha=8a9ef896184d97e9 random=null tokenOnly=false leaderOf=-
+kit/person:ThatMidnight.hh	version=7 sha=b5de3f077757f16c random=null tokenOnly=false leaderOf=-
+kit/person:TheG0DofWar.law	version=12 sha=ba24664806e081bf random=null tokenOnly=false leaderOf=-
+kit/person:TheLobsterMan.base	version=7 sha=959bec14d7fb6ce1 random=null tokenOnly=false leaderOf=-
+kit/person:TheOathBinder.leader	version=3 sha=53b427f1035335d4 random=null tokenOnly=false leaderOf=soul/theoathbinder
+kit/person:The_BanditKing.base	version=7 sha=c01425c9a0be9b3a random=null tokenOnly=false leaderOf=-
+kit/person:TheobaldTheBird.unstable	version=8 sha=fcb43246459a564f random=null tokenOnly=false leaderOf=-
+kit/person:TorrinTheTitan.nether	version=11 sha=e5a1e70dc19537ab random=null tokenOnly=false leaderOf=-
+kit/person:Wato.base	version=1 sha=b981b66e8b97ddfb random=null tokenOnly=false leaderOf=-
+kit/person:Wemmbu.cave	version=8 sha=b8c3323c02259a03 random=null tokenOnly=false leaderOf=-
+kit/person:Wemmbu.farewell	version=1 sha=16e2f9183ac251a1 random=null tokenOnly=false leaderOf=-
+kit/person:Wemmbu.invis_knight	version=1 sha=2aec6aca35c8624a random=null tokenOnly=false leaderOf=-
+kit/person:Wemmbu.kingdoms	version=10 sha=cba29ac1a2bdf6ce random=null tokenOnly=false leaderOf=-
+kit/person:Wifies.thedirector	version=7 sha=34e885ecd5ec28ee random=null tokenOnly=false leaderOf=-
+kit/person:WyLL_.s4	version=7 sha=085e65beadb3a06b random=null tokenOnly=false leaderOf=-
+kit/person:_Kenadian_.base	version=1 sha=b912dec0f887f2dc random=null tokenOnly=false leaderOf=-
+kit/person:antaggg.base	version=7 sha=6f67f2942d07a446 random=null tokenOnly=false leaderOf=-
+kit/person:conexion.s4_av	version=7 sha=fb2c7d6a0750dab0 random=null tokenOnly=false leaderOf=-
+kit/person:eggchan.forge	version=10 sha=87156b8b0baa745d random=null tokenOnly=false leaderOf=-
+kit/person:falconu.base	version=7 sha=eb1c544ee404ebe3 random=null tokenOnly=false leaderOf=-
+kit/person:firestar2008.base	version=8 sha=3bb7840c1a5c7f50 random=null tokenOnly=false leaderOf=-
+kit/person:geegeegamer.base	version=7 sha=d82dd4bab329f671 random=null tokenOnly=false leaderOf=-
+kit/person:loppezz.base	version=7 sha=32f4e735b0507394 random=null tokenOnly=false leaderOf=-
+kit/person:serpentbound333.base	version=7 sha=48264f23df2eee42 random=null tokenOnly=false leaderOf=-
+kit/person:slicee.null	version=11 sha=df7a68a4c9c647e1 random=null tokenOnly=false leaderOf=-
+kit/person:smokebomb_.base	version=9 sha=94665835ad35bb96 random=null tokenOnly=false leaderOf=-
+kit/person:spongsandwillsion.base	version=7 sha=37b5c7d6d896147e random=null tokenOnly=false leaderOf=-
+kit/person:sylbol.base	version=8 sha=65eb3ec7ab48e813 random=null tokenOnly=false leaderOf=-
+kit/person:the_Oroboros.law	version=11 sha=314c835af91261bc random=null tokenOnly=false leaderOf=-
+kit/person:truoriginal.base	version=7 sha=aea52ea9a0d14034 random=null tokenOnly=false leaderOf=-
+kit/person:underscore.null	version=12 sha=18c5c92d42a2b61a random=null tokenOnly=false leaderOf=-
+kit/person:yungyx.base	version=7 sha=7445b1b547de7ff1 random=null tokenOnly=false leaderOf=-
+kit/person:yungyx.player	version=7 sha=28bfd358eb638990 random=null tokenOnly=false leaderOf=cave/yungyx
+kit/troop:cave_soldier.diamond	version=2 sha=1e39a1f19b51250d random=null tokenOnly=false leaderOf=-
+kit/troop:cave_soldier.iron	version=2 sha=bbaac396794ee6f5 random=null tokenOnly=false leaderOf=-
+kit/troop:cave_soldier.netherite	version=2 sha=ad658e8a0e3b74cf random=null tokenOnly=false leaderOf=-
+kit/troop:cinder_captain.saparata	version=10 sha=b1ab5167fca6606b random=null tokenOnly=false leaderOf=-
+kit/troop:cinder_soldier.saparata	version=9 sha=490d8b75996a96dd random=null tokenOnly=false leaderOf=-
+kit/troop:law_elite.lettuce	version=9 sha=9e5658041fff128f random=null tokenOnly=false leaderOf=-
+kit/troop:law_elytramacer.lettuce	version=10 sha=f0596c9071e87877 random=null tokenOnly=false leaderOf=-
+kit/troop:law_grunt.lettuce	version=7 sha=07499d54e685e9cc random=preset:grunt tokenOnly=false leaderOf=-
+kit/troop:law_lawman.lettuce	version=9 sha=df962e6f97b422bf random=null tokenOnly=false leaderOf=-
+kit/troop:mafia_copper.ashswagg	version=8 sha=18b198b74afe6ea0 random=null tokenOnly=false leaderOf=-
+kit/troop:mafia_diamond.ashswagg	version=8 sha=ce99758e86f19d88 random=null tokenOnly=false leaderOf=-
+kit/troop:mafia_gold.ashswagg	version=7 sha=102507fdd441d143 random=null tokenOnly=false leaderOf=-
+kit/troop:mafia_iron.ashswagg	version=8 sha=6db2eb54d6c36ff5 random=null tokenOnly=false leaderOf=-
+kit/troop:mafia_untrimmed.ashswagg	version=7 sha=36cd8dc4c4ba48af random=null tokenOnly=false leaderOf=-
+kit/troop:mist_soldier.base	version=1 sha=499dad9063c4dc78 random=null tokenOnly=false leaderOf=-
+kit/troop:nether_soldier.clown	version=9 sha=432bda4bf054f1b2 random=null tokenOnly=false leaderOf=-
+kit/troop:null_commander.jamato	version=12 sha=f222043abc26c58c random=null tokenOnly=false leaderOf=-
+kit/troop:null_commander.spoke	version=11 sha=78afafab632e4098 random=null tokenOnly=false leaderOf=-
+kit/troop:null_general.jamato	version=10 sha=c90d63b356e1304d random=null tokenOnly=false leaderOf=-
+kit/troop:null_general.spoke	version=10 sha=c98f8ae45b3b9139 random=null tokenOnly=false leaderOf=-
+kit/troop:null_soldier.jamato	version=10 sha=d6461bfc090bee7d random=null tokenOnly=false leaderOf=-
+kit/troop:null_soldier.spoke	version=10 sha=b7929740ded419bc random=null tokenOnly=false leaderOf=-
+kit/troop:null_wraith.pre_null	version=7 sha=47a5a4341f626b1b random=null tokenOnly=false leaderOf=- unused
+kit/troop:null_wraith.spoke	version=12 sha=90454dde417d9ba4 random=null tokenOnly=false leaderOf=-
+kit/troop:null_wraith_cart.pre_null	version=8 sha=9e7560b3cfaf2970 random=null tokenOnly=false leaderOf=- unused
+kit/troop:null_wraith_cart.spoke	version=8 sha=fc977491f46e082f random=null tokenOnly=false leaderOf=-
+kit/troop:null_wraith_spear.pre_null	version=6 sha=f0c9e068e7478419 random=null tokenOnly=false leaderOf=- unused
+kit/troop:null_wraith_spear.spoke	version=6 sha=b702a13589d8a01a random=null tokenOnly=false leaderOf=-
+kit/troop:pirates_soldier.base	version=1 sha=30395bf8547254f9 random=null tokenOnly=false leaderOf=-
+kit/troop:soul_keeper.warden	version=3 sha=96704b4903c7bd19 random=null tokenOnly=false leaderOf=-
+kit/troop:zam_soldier.base	version=1 sha=2da3e67addc3af79 random=null tokenOnly=false leaderOf=-

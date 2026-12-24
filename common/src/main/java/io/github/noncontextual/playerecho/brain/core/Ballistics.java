@@ -642,6 +642,9 @@ public final class Ballistics {
         return DiveForecast.maceBonus(d) + per * d;
     }
 
+    /** 风爆每级把砸中的人弹起约几格（原版重锤附魔） */
+    public static final double WIND_BURST_RISE = 7;
+
     /**
      * 护甲之后的伤害（DamageUtil.getDamageLeft）：有效护甲 g = clamp(armor − dmg / (2 + 韧性 / 4), 0.2 armor, 20)，减伤比例 g / 25，
      * 破甲每级把这个比例减 0.15（EnchantmentHelper.getArmorEffectiveness，夹在 [0, 1]）；再乘保护附魔的 (1 − min(点数, 20) / 25)

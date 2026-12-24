@@ -197,7 +197,7 @@ public final class PearlRodPanel {
         String previous = DeploymentRod.binding(stack);
         JsonObject previousRecord = all.get(previous) instanceof JsonObject old ? old.deepCopy() : null;
         if (previousRecord != null && !PearlDeployment.army(previousRecord).equals(army.faction)) {
-            LeaderNotify.actionBar(player, "这根投送竿属于另一支军队");
+            LeaderNotify.actionBar(player, "这根珍珠投送竿属于另一支军队");
             return;
         }
         if (previousRecord != null && !PearlRecord.text(previousRecord, "state").equals("bound")) { LeaderNotify.actionBar(player, "这根投送竿已经使用过"); return; }

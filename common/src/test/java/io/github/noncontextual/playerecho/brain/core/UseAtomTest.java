@@ -104,7 +104,7 @@ class UseAtomTest {
         s.self.usingItem = true;
         UseAtom free = UseAtom.consume(true, APPLE::equals, null);
         assertNotNull(free.tick(s, owner, null, true));
-        s.tick += Arbiter.SHIELD_HOLD + 2;
+        s.tick += Arbiter.SHIELD_HOLD_MAX + 2;
         assertNull(free.tick(s, owner, null, true));
         assertEquals(AtomResult.failed("releaseTimeout"), free.result());
 

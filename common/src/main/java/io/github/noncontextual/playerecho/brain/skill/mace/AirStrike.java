@@ -23,9 +23,8 @@ import io.github.noncontextual.playerecho.brain.skill.TierTable;
  *     每段下落只点一次（反面 A5）；被仲裁拒绝 / 执行时丢弃才重点。</li>
  * <li>切锤：习惯 mace.swapLead——常拿锤 / 离地后第 swapDelay tick 切 / 出手那一 tick 才切；同 tick 切锤出手的概率按 quickSwap 档，
  *     不同 tick 时先切、隔 quickSwap.delay tick 再出手。</li>
- * <li>命中时换锤：身上有两把锤（破甲锤在快捷栏或背包主区）、quickSwap ≥ 2、习惯 attrSwap.use 抽中时，切到另一把实际物品；
- *     破甲锤只在背包主区时本段先取物（Fetch，inv.fetchTicks）上快捷栏再切（R6-7）。
- *     附魔在命中时解析，不继承上一把的附魔，也不假定未知敌人的护甲。</li>
+ * <li>命中时选锤：快捷栏里另有一把破甲锤、quickSwap ≥ 2 时，按这一下的摔落距离和看得见的护甲算两把锤各打多少，
+ *     致密锤带风爆的再算上弹起接着砸的那一下，用多的那把（{@link #chooseMace}）。附魔不从另一把继承。</li>
  * <li>斧破盾接锤（§4.4 StunSlam，0.9.4 F8）：做不做与斧 → 锤间隔 g 由 {@link StunSlam} 定（档表 skills/stunSlam.json）；看见对手举盾满 axeBreak.judge tick、
  *     在盾那一侧、第 g tick 仍在空中且够得着：斧左键 → 下一 tick 切锤 → 第 g tick 锤左键（完全体 g = 1）。快捷栏有长矛且会 reachSwap（§4.10）时斧击前一 tick 先拿长矛，斧击的准星按长矛射程（4.5 格）。斧打空 = 本段不再出手。</li>
  * <li>风爆连砸（§4.3.4）：打中后被弹起，新的一段下落；每次按习惯 chain.use 决定是否接着砸，否则交还调用方（落地保护）。</li>
@@ -47,12 +46,7 @@ public final class AirStrike {
     private String swapLead;
     private double minFall, minHp;
     private double chainProbability, stunStandoff;
-    private boolean attrSwap, reachSwap;
-    /** 换属性这段切向破甲锤（开始时没拿着它）；false = 拿着破甲锤，切回主锤。格号每 tick 按快照解析（取物后破甲锤换了格） */
-    private boolean attrToBreach;
-    /** 本段取破甲锤的那笔（R6-7）；tried = 本段已交过一次，没做成就这段只用主锤 */
-    private io.github.noncontextual.playerecho.brain.control.Fetch attrFetch;
-    private boolean attrFetchTried;
+    private boolean pickByFall, reachSwap;
     /** 这次腾空下落手上拿的来源武器（AC-SF-5：长矛 / 剑 / 斧，−1 = 一直拿锤）；spearAt = 这一段从哪个 tick 起切过去 */
     private int fallHold = -1;
     private long spearAt = Long.MAX_VALUE;
@@ -115,17 +109,10 @@ public final class AirStrike {
                 && swapTier>=3 && axeTier>=3 && h.required("elytraStun.use")>0 && rng.nextDouble()<h.required("elytraStun.use");
         // 这次下落做不做斧破盾接锤：唯一判断处 StunSlam（0.9.4 F8，档表 skills/stunSlam.json + 每兵 stunSlam.use；没长矛按档打折）
         double stunP = StunSlam.decide(h, c.snap.mace.spear >= 0);
-        stunUse = (!holdMace || elytraChain) && rng.nextDouble() < stunP;
-        // 会破盾的档 3 不抽：他朝我举着盾，锤砸上去没有伤害（出不出斧看 stun 里的那几条）；完全体换完甲也破
         boolean perfect = io.github.noncontextual.playerecho.brain.data.Perfect.on(h);
-        if (stunP > 0 && Math.min(swapTier, axeTier) >= 3 && (!holdMace || elytraChain || perfect)) stunUse = true;
+        stunUse = (!holdMace || elytraChain || perfect) && rng.nextDouble() < stunP;
         MaceView m = c.snap.mace;
-        // 可行 = 破甲锤在身上（hotbar_v2 §1）：只在背包主区的用时再取（R6-7）
-        densityHighFall = h.required("densityHighFall.use") > 0;
-        attrSwap = m.mace >= 0 && (m.maceBreach >= 0 || m.maceBreachInv >= 0) && swapTier >= 2 && rng.nextDouble()<h.num("attrSwap.use",.4);
-        attrToBreach = !MaceKit.holding(c.snap,m.maceBreach);
-        attrFetch = null;
-        attrFetchTried = false;
+        pickByFall = m.mace >= 0 && m.maceBreach >= 0 && swapTier >= 2 && (rng.nextDouble() < h.num("attrSwap.use", .4) || swapTier >= 3);
         // 快捷栏有长矛就默认走长矛射程切斧破盾（作者 10-27：平地斧破盾人也难，有矛时这条是主路；平斧破盾留作低权重的另一条）
         reachSwap = m.spear >= 0 && m.axe >= 0 && m.mace >= 0 && swapTier >= 2 && axeTier >= 2
                 && (rng.nextDouble() < reachSwapUse(h) || perfect || reachSwapUse(h) > 0 && Math.min(swapTier, axeTier) >= 3);
@@ -498,7 +485,7 @@ public final class AirStrike {
         if (!afterGlide || hitSeg || vy > 0) landedAt = -1;
         if (vy > 0.05) {
             if (!rising && hitSeg) {
-                // 风爆弹起：新的一段下落（§4.3.4）。弹起这段一直瞄着、拿锤、按 WASD 把身体落到人头上，不做"够不着"判断
+                // 风爆弹起：新的一段下落（§4.3.4）。弹起这段一直瞄着、拿锤、按 WASD 把身体落到人头上
                 segments++;
                 bounced = true;
                 bounceSeg = true;
@@ -534,6 +521,9 @@ public final class AirStrike {
         unseenTicks = t.visible ? 0 : unseenTicks + 1;
         if (unseenTicks > UNSEEN_LIMIT) return Result.GIVE_UP;
         if (stunPhase == 3) return Result.GIVE_UP;
+        // SPAR9
+        if (!clickedSeg && !hitSeg && vy < 0 && !t.inReach && hopeless(s, t)
+                && s.mace.others.stream().noneMatch(e -> e.visible && (e.inReach || !hopeless(s, e)))) return Result.GIVE_UP;
         // Reach the near face first so the axe gets its full range window before the follow-up.
         // 下落时预瞄进触及那一刻的方向（档 ≥ 2 连目标速度一起外推；档 1 只推自己；档 0 照常跟当前位置）
         // 鞘翅换甲之后已经在俯冲线上瞄着目标，照常跟踪
@@ -566,16 +556,10 @@ public final class AirStrike {
             MaceKit.keys(r, out, 0, 0, false, false);
         }
         boolean falling = vy < 0 && me.fallDistance > minFall && now >= holdUntil;
-        // 这段下落注定够不着（按惯性与看到的目标速度推到落地，最近也离触及 3 格以上，算上空中 WASD 能补的距离）：
-        // 交给调用方的落地保护，不硬吃摔落
-        if (!afterGlide && !bounceSeg && !clickedSeg && !hitSeg && vy < -0.3 && airTicks > 3 && t.dist > 6 && hopeless(s, t)) return Result.GIVE_UP;
         // 出锤的左键由常驻的 AirSmash 反射发（mace063 S2：不受这里的阶段影响）；这里只管斧破盾两拍、预瞄、空中 WASD、平时拿什么
         if (stun(r, c, out, falling, t)) return Result.RUNNING;
-        // 不出手的 tick：按习惯拿锤（常拿 / 离地后 swapDelay tick）；属性切换 / 快切的兵拿着另一件，等反射同 tick 切锤
-        // 换属性要切向的破甲锤只在背包主区（R6-7，作者 11-06「要用时当场拿 1 tick（含战斗中）」，空中同样）：先取上快捷栏，这一 tick 不切格
-        if (attrSwap && attrToBreach && !hitSeg && fetchBreach(r, c, out)) return Result.RUNNING;
+        // 不出手的 tick：按习惯拿锤（常拿 / 离地后 swapDelay tick）；快切的兵拿着另一件，等反射同 tick 切锤
         int want = "alwaysHeld".equals(swapLead) || "afterJump".equals(swapLead) && airTicks >= swapDelay ? m.mace : -1;
-        if(attrSwap && !hitSeg)want=attrToBreach?m.mace:m.maceBreach;
         // 持来源武器下落（AC-SF-1 / AC-SF-5）：延迟到了切过去并一直拿着，出手那一 tick 由 AirSmash 同捆切锤；延迟之前手上的东西不动（风弹 / 刚砸完的锤）
         if (fallHold >= 0 && !hitSeg) want = now >= spearAt ? fallHold : -1;
         if (want >= 0 && !MaceKit.holding(s, want) && stunPhase == 0) MaceKit.select(r, out, want);
@@ -701,12 +685,11 @@ public final class AirStrike {
         return stunPhase == 1 || stunPhase == 0 && (stunUse && preSpear || stunArmed);
     }
 
-    /** AirSmash 这一下用哪把锤：属性切换抽中时用另一把实际物品 */
+    /** AirSmash 这一下用哪把锤 */
     public int strikeMace(Snapshot s) {
         return chooseMace(s);
     }
 
-    private boolean densityHighFall;
     private boolean riptide;
 
     void beginRiptide(SkillContext c) {
@@ -714,33 +697,17 @@ public final class AirStrike {
         riptide = true;
     }
 
-    /** 空中下砸优先致密锤（破甲锤留给地面 BreachSwap 剑切跳劈）；无致密锤时才按偏好/备选切破甲锤。 */
+    /** 保护附魔看不见，两把锤同乘一个系数，不影响比较 */
     private int chooseMace(Snapshot s) {
         MaceView m = s.mace;
-        if (m.mace >= 0 && m.density > 0) return m.mace;
-        if (!attrSwap || m.maceBreach < 0) return m.mace;
-        return attrToBreach ? m.maceBreach : m.mace;
+        var t = s.target();
+        if (!pickByFall || m.mace < 0 || m.maceBreach < 0 || t == null) return m.mace;
+        double follow = m.windBurst > 0 ? chainProbability * smash(Ballistics.WIND_BURST_RISE * m.windBurst, m.density, 0, t) : 0;
+        return smash(s.self.fallDistance, 0, m.breach, t) > smash(s.self.fallDistance, m.density, 0, t) + follow ? m.maceBreach : m.mace;
     }
 
-    /**
-     * 破甲锤从背包主区取上快捷栏（Fetch.toHotbar，目标格 LoadoutPlan.target）：在取 / 刚交出返回 true（这一 tick 的按键交给取物）。
-     * 已在快捷栏、身上没有、或本段取过一次没做成（背包事务忙）返回 false——没做成时 strikeMace 找不到破甲锤格，这段用主锤
-     */
-    private boolean fetchBreach(SkillRun r, SkillContext c, IntentSink out) {
-        MaceView m = c.snap.mace;
-        if (attrFetch != null) {
-            if (!attrFetch.finished()) {
-                out.submit(attrFetch.intent(r));
-                return true;
-            }
-            attrFetch = null;
-        }
-        if (m.maceBreach >= 0 || m.maceBreachInv < 0 || attrFetchTried) return false;
-        attrFetchTried = true;
-        attrFetch = io.github.noncontextual.playerecho.brain.control.Fetch.toHotbar(c.snap, m.maceBreachInv, "attrSwap", c.habit, null);
-        if (attrFetch == null) return false;
-        out.submit(attrFetch.intent(r));
-        return true;
+    private static double smash(double fall, int density, int breach, Snapshot.EnemyView t) {
+        return io.github.noncontextual.playerecho.brain.core.DiveForecast.maceDamage(fall, density, breach, t.armor, t.toughness, 0, -1);
     }
 
     /**

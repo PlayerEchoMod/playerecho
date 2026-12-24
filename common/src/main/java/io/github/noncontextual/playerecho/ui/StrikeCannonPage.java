@@ -113,7 +113,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
         WitherCannonPattern.Settings c = StrikeDrafts.draftSettings(viewer).cannon;
         put(slot(CANNON_L, Control.CANNON_PATTERN), cell(cannonItem(c.pattern), "图样", ChatFormatting.AQUA));
         put(slot(CANNON_L, Control.CANNON_COUNT), cell(Items.WITHER_SKELETON_SKULL, "弹头数", ChatFormatting.AQUA).intro("只改当前图样的数").intro("改直径或高度不改数量"));
-        PanelCell heightCell = cell(Items.FEATHER, "高度抬升", ChatFormatting.AQUA).intro("相对基准高度向上抬升（不往下调）");
+        PanelCell heightCell = cell(Items.FEATHER, "抬升高度", ChatFormatting.AQUA).intro("相对基准高度向上抬升（不往下调）");
         if (c.pattern == WitherCannonPattern.Pattern.HEMISPHERE) {
             int cov = WitherCannonPattern.hemisphereCoverageDiameter(WitherCannon.DROP_HEIGHT, c.heightOffset());
             heightCell.kv("预计覆盖直径", "约 " + cov + " 格", Tone.VALUE);
@@ -151,7 +151,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
                 .kv("剩余连发", run.salvos() + " 组", Tone.count(run.salvos())).kv("在飞弹头", run.skulls() + " 发", Tone.count(run.skulls())));
     }
 
-    private static Item cannonItem(WitherCannonPattern.Pattern p) {
+    static Item cannonItem(WitherCannonPattern.Pattern p) {
         return switch (p) {
             case DISC -> Items.HEAVY_WEIGHTED_PRESSURE_PLATE;
             case HEMISPHERE -> Items.BOWL;
@@ -195,65 +195,7 @@ final class StrikeCannonPage extends StrikeOrdnancePage {
     }
 
     private void openCannonWaves() {
-        WitherCannonPattern.Settings d = StrikeDrafts.draftSettings(viewer).cannon;
-        List<LeaderChoices.Choice> choices = new ArrayList<>();
-        // 1. 切换追踪模式
-        choices.add(new LeaderChoices.Choice(cell(Items.COMPASS, "追踪模式", ChatFormatting.AQUA)
-                .kv("当前模式", d.tracking.label, Tone.VALUE)
-                .intro("锁定首发坐标 = 连炸同一片阵地；每波追踪 = 每波重采目标位置")
-                .left("切换追踪模式").build(), () -> {
-            d.tracking = d.tracking == WitherCannonPattern.Tracking.LOCK_FIRST ? WitherCannonPattern.Tracking.RETRACK : WitherCannonPattern.Tracking.LOCK_FIRST;
-            openCannonWaves();
-        }));
-        // 2. 追加当前主波（默认间隔 20 tick）
-        choices.add(new LeaderChoices.Choice(cell(Items.LIME_DYE, "追加当前波到序列", ChatFormatting.GREEN)
-                .intro("将当前图样/弹头/高度/直径追加为下一波（默认间隔 20 tick）")
-                .kv("当前波数", d.waves().size() + " / " + WitherCannonPattern.MAX_WAVES, Tone.count(d.waves().size()))
-                .left("追加一波").build(), () -> {
-            if (d.extraWaves.size() >= WitherCannonPattern.MAX_WAVES - 1) {
-                LeaderNotify.actionBar(viewer, unavailable("最多 " + WitherCannonPattern.MAX_WAVES + " 波"));
-                return;
-            }
-            WitherCannonPattern.Wave base = d.primaryWave();
-            d.extraWaves.add(new WitherCannonPattern.Wave(base.pattern(), base.count(), base.heightOffset(), base.diameter(), 20));
-            openCannonWaves();
-        }));
-        // 3. 调整末波间隔 / 0-tick 叠加
-        if (!d.extraWaves.isEmpty()) {
-            WitherCannonPattern.Wave last = d.extraWaves.getLast();
-            choices.add(new LeaderChoices.Choice(cell(Items.CLOCK, "末波延迟", ChatFormatting.YELLOW)
-                    .kv("当前延迟", last.delayTicks() + " tick", Tone.VALUE)
-                    .intro("左键 +5 tick（超过 200 回到 0 tick 同刻叠加）")
-                    .left("调整末波延迟").build(), () -> {
-                int next = last.delayTicks() + WitherCannonPattern.DELAY_STEP;
-                if (next > WitherCannonPattern.MAX_DELAY) next = 0;
-                d.extraWaves.set(d.extraWaves.size() - 1, new WitherCannonPattern.Wave(last.pattern(), last.count(), last.heightOffset(), last.diameter(), next));
-                openCannonWaves();
-            }));
-            choices.add(new LeaderChoices.Choice(cell(Items.BARRIER, "移除最后一波", ChatFormatting.YELLOW)
-                    .left("删除末波").build(), () -> {
-                d.extraWaves.removeLast();
-                openCannonWaves();
-            }));
-            choices.add(new LeaderChoices.Choice(cell(Items.BUCKET, "清空追加波（恢复单发）", ChatFormatting.YELLOW)
-                    .left("清空追加波").build(), () -> {
-                d.extraWaves.clear();
-                openCannonWaves();
-            }));
-        }
-        // 4. 展示当前全部波次
-        List<WitherCannonPattern.Wave> all = d.waves();
-        for (int i = 0; i < all.size(); i++) {
-            WitherCannonPattern.Wave w = all.get(i);
-            PanelCell wc = cell(cannonItem(w.pattern()), w.pattern().label, ChatFormatting.GRAY).count(i + 1)
-                    .kv("波次", (i + 1) + " / " + all.size(), Tone.VALUE)
-                    .kv("弹头", w.count() + " 发", Tone.count(w.count()))
-                    .kv("高度抬升", "+" + w.heightOffset() + " 格", Tone.VALUE);
-            if (w.pattern().hasDiameter()) wc.kv("圆盘直径", w.diameter() + " 格", Tone.VALUE);
-            if (i > 0) wc.kv("相对上波延迟", w.delayTicks() + " tick", Tone.VALUE);
-            choices.add(new LeaderChoices.Choice(wc.build(), () -> {}));
-        }
-        LeaderChoices.single(viewer, PanelTitle.CANNON_WAVES, choices, () -> openView(viewer, View.CANNON), false);
+        new CannonWaves(viewer, StrikeDrafts.draftSettings(viewer).cannon, false, () -> openView(viewer, View.CANNON)).open();
     }
 
     private void openCannonCentre(Centre now) {

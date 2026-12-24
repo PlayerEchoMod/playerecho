@@ -10,7 +10,6 @@ import io.github.noncontextual.playerecho.access.Perm;
 import io.github.noncontextual.playerecho.platform.Hooks;
 import io.github.noncontextual.playerecho.platform.Platform;
 import io.github.noncontextual.playerecho.bot.Bots;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.ChatFormatting;
@@ -53,48 +52,58 @@ public final class JoinNotice {
         var current = Kits.builtinVersions(p.level().getServer());
         JoinNoticeStore.markSeen(root, uuid, mod, current);
         WorldState.markDirty();
-        return List.of(render(text().getAsJsonObject("entry").get("text").getAsString()),
-                render(text().getAsJsonObject("dev").get("text").getAsString()));
+        return shortcuts(English.wants(p));
+    }
+
+    static List<Component> shortcuts(boolean english) {
+        return List.of("entry", "dev").stream()
+                .<Component>map(key -> render(template(text().getAsJsonObject(key).get("text"), english))).toList();
     }
 
     /** /pecho welcome：不看开关、不记已看过；kit 那行列这个 mod 版本里升过的 */
     public static List<Component> welcome(ServerPlayer p) {
         String mod = Platform.I.modVersion();
-        return lines(p, mod, JoinNoticeStore.bumpedIn(WorldState.root(), Kits.builtinVersions(p.level().getServer()), mod));
+        return lines(Perm.op(p), English.wants(p), mod, JoinNoticeStore.bumpedIn(WorldState.root(), Kits.builtinVersions(p.level().getServer()), mod));
     }
 
     /** 拼装：管理员全部行，非管理员只有 ops = false 的行；kit 那行只在 bumped 非空时出 */
-    static List<Component> lines(ServerPlayer p, String mod, List<String> bumped) {
-        boolean op = Perm.op(p);
+    static List<Component> lines(boolean op, boolean english, String mod, List<String> bumped) {
         List<Component> out = new ArrayList<>();
         for (var e : text().entrySet()) {
-            if (!(e.getValue() instanceof JsonObject line) || !(line.get("text") instanceof JsonElement t)) continue;
+            if (!(e.getValue() instanceof JsonObject line) || !line.has("text")) continue;
             if (!op && line.has("ops") && line.get("ops").getAsBoolean()) continue;
-            String s = t.getAsString();
+            String s = template(line.get("text"), english);
             if (e.getKey().equals("header")) {
                 out.add(Component.literal(s.replace("%s", mod)).withStyle(ChatFormatting.AQUA));
                 continue;
             }
             if (e.getKey().equals("kitUpdate")) {
                 if (bumped.isEmpty()) continue;
-                s = s.replace("%s", kitParts(line, bumped));
+                s = s.replace("%s", kitParts(line, bumped, english));
             }
             out.add(render(s));
         }
         return out;
     }
 
-    private static String kitParts(JsonObject line, List<String> bumped) {
+    /** 翻译表按整句匹配。填参数或拆开可点击的指令后，原句就匹配不到了。 */
+    private static String template(com.google.gson.JsonElement value, boolean english) {
+        String raw = value.getAsString();
+        return english ? English.text(raw) : raw;
+    }
+
+    private static String kitParts(JsonObject line, List<String> bumped, boolean english) {
         var root = WorldState.root();
         var split = JoinNoticeStore.split(bumped, id -> KitStore.hasOverride(root, id));
         List<String> parts = new ArrayList<>();
-        if (!split.fresh().isEmpty()) parts.add(line.get("fresh").getAsString().replace("%s", names(split.fresh())));
-        if (!split.kept().isEmpty()) parts.add(line.get("kept").getAsString().replace("%s", names(split.kept())));
-        return String.join(line.get("sep").getAsString(), parts);
+        if (!split.fresh().isEmpty()) parts.add(template(line.get("fresh"), english).replace("%s", names(split.fresh(), english)));
+        if (!split.kept().isEmpty()) parts.add(template(line.get("kept"), english).replace("%s", names(split.kept(), english)));
+        return String.join(english ? " " : line.get("sep").getAsString(), parts);
     }
 
-    private static String names(List<String> ids) {
-        return String.join("、", ids.stream().map(Kits::builtinName).distinct().toList());
+    private static String names(List<String> ids, boolean english) {
+        return String.join(english ? ", " : "、", ids.stream().map(id -> Kits.builtinName(id, english ? "en_us" : "zh_cn"))
+                .map(name -> english ? English.text(name) : name).distinct().toList());
     }
 
     /** {…} 里的是指令：青色、可点（填进输入框，不执行）；{https://…} 是网址，点了打开；其余灰色 */

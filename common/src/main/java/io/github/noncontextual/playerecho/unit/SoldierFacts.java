@@ -89,17 +89,19 @@ final class SoldierFacts {
         soldier.senseDescend(s, tick, soldier.u.nav());
         pt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("host:senseDescend", pt);
         // WebEscape（0.8.6 第 6 项）：脚、头两格是不是网；被困或还有事没做完时才算倒水 / 收水的准星
-        io.github.noncontextual.playerecho.brain.mech.WebProbe.fill(s, soldier.p, soldier.webEscape != null && soldier.webEscape.busy() || soldier.douse != null && soldier.douse.busy(), soldier.webEscape == null ? null : soldier.webEscape.pouring(),
+        io.github.noncontextual.playerecho.brain.mech.WebProbe.fill(s, soldier.p, soldier.douse != null && soldier.douse.busy(), soldier.webEscape == null ? null : soldier.webEscape.pouring(),
                 soldier.webEscape != null && !soldier.webEscape.lavaGaveUp(soldier.p.level().getServer().getTickCount()), web);
         if (s.web.cutTicks > 0 && !soldier.u.nav().clutter.webCuttable(soldier.p, s.web.cutTicks)) s.web.cutTicks = 0;
-        if (s.web.trapped && !s.web.lava) soldier.u.nav().clutter.webTrapped(soldier.p, soldier.p.level().getServer().getTickCount());
+        if (s.web.trapped && !s.web.lava && (soldier.webEscape == null || !soldier.webEscape.protectedNet(s))) soldier.u.nav().clutter.webTrapped(soldier.p, soldier.p.level().getServer().getTickCount());
         io.github.noncontextual.playerecho.brain.core.Prof.lap("host:webProbe", pt);
         if (soldier.observesMace()) { long mt = io.github.noncontextual.playerecho.brain.core.Prof.t0(); soldier.mace.fill(s, tick); io.github.noncontextual.playerecho.brain.core.Prof.lap("host:maceFill", mt); }
         pt = io.github.noncontextual.playerecho.brain.core.Prof.t0();
         s.mace.airSkillActive |= soldier.mace.lift.active() || soldier.descend.active() || soldier.escape.busy();
+        if (s.target() != null) s.target().pearlFlight = soldier.u.memory.flight(s.target().id, tick);
         soldier.flightIntake.liftView(s, tick); OthersView.touchingLater(soldier.p, s.mace); // PT1210 贴身名单（珍珠弹道读）
         soldier.flightIntake.routeEta(s, tick);
         s.attention = soldier.attention;
+        if (soldier.maceDefence != null) soldier.maceDefence.observe(s, soldier.u.habits.profile());
         if (!staged) fillLeaderDistance(s);
         io.github.noncontextual.playerecho.brain.core.Prof.lap("host:liftView", pt);
         if (!staged) ceremonyFacts(s, EquipmentEscrow.held(soldier.p));
@@ -137,6 +139,7 @@ final class SoldierFacts {
         s.host.opening = soldier.u.nav().mining(soldier.p.level().getServer().getTickCount(), 20);
         s.host.closeEnter = soldier.u.closeEnter();
         s.host.onFire = soldier.p.isOnFire();
+        s.buff.healInFlight = soldier.buffHeal != null && soldier.buffHeal.healInFlight(s);
         ft = io.github.noncontextual.playerecho.brain.core.Prof.lap2("facts:localCombat", ft);
         // 追击留暴击先按上次的寻路器状态写，接近原子执行后再更新。
         s.host.chaseCrit = soldier.u.meleeKeys.chaseCritGate(soldier.p);

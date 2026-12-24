@@ -128,6 +128,7 @@ public class PlayerEcho {
         io.github.noncontextual.playerecho.platform.CommonEvents.install();
         CarpetFall.controlledBy(p -> BotInput.active(p) != null);
         Hooks.observation = new RuntimeDiagnostics();
+        Hooks.outgoing = io.github.noncontextual.playerecho.ui.English::outgoing;
         io.github.noncontextual.playerecho.army.TokenItems.wireDeaths(io.github.noncontextual.playerecho.boss.GateSkillRunner::died);
         InputBindings.installMovementReflexes();
         BotUnit.wireDeploymentFacts(StealthDeployment::following, io.github.noncontextual.playerecho.deploy.GateBatches::isGateBlock);
@@ -142,7 +143,7 @@ public class PlayerEcho {
         ArmyBossFacts.install(new ArmyBossFacts(BossSummons::leads, BossSummons::isBoss, BossSummons::isBossArmy,
                 JamatoBoss::hasHostileArmies, JamatoBoss::hostileArmy, BossSummons::hostilePlayer, BossBlockRule::editAllowed,
                 BossSummons::locks, BossSummons::tokenCarrier, BossSummons::targetGone, BossSummons::refill, JamatoBoss::popped,
-                SummonStaging::cancelArmy, GateSkillRunner::voided));
+                SummonStaging::cancelArmy, GateSkillRunner::voided, BossSummons::allied, BossSummons::march));
         io.github.noncontextual.playerecho.army.GenerationDraft.wireDevTemplates(io.github.noncontextual.playerecho.ui.StrikeCards::deployDevTemplate);
         BotUnit.wireBossFacts(new UnitBossFacts(JamatoBoss::lockFor,
                 BossSummons::isBoss));
@@ -180,6 +181,7 @@ public class PlayerEcho {
         McBlockGrid.changeListener = (w, pos) -> io.github.noncontextual.playerecho.brain.control.route.Affordances.blockChanged(io.github.noncontextual.playerecho.brain.mt.WorldScope.id(w), pos.getX(), pos.getZ(), w.getServer().getTickCount());
         TotemRecall.register(DevTools::devAbility, BossSummons::jamatoRecall);
         // 首领出门的记录排在兵决策之前（AC-PORTAL-1）
+        PortalFollow.networkGate = io.github.noncontextual.playerecho.deploy.GateNetwork::routes;
         PortalFollow.register();
         io.github.noncontextual.playerecho.deploy.GateNetwork.entrant = LeaderArmy::gateEntrant;
         io.github.noncontextual.playerecho.deploy.GateNetwork.personal = LeaderArmy::gateDestOf;
@@ -224,6 +226,7 @@ public class PlayerEcho {
         PerfTicks.register();
         StateProfRecorder.register();
         io.github.noncontextual.playerecho.dev.SelfPlayTrace.install();
+        io.github.noncontextual.playerecho.dev.BotTrace.install();
         // AC-END-9 末地测量（dev endtrial）：排在兵决策之后，读的是本 tick 决策完的状态
         EndTrial.register();
         SwimControl.register();
@@ -256,6 +259,8 @@ public class PlayerEcho {
         NullCrew.register();
         EquipmentEscrow.register(new EquipmentRecoveryBindings());
         StealthDeployment.register(ArmyStealth.roster(), ArmyStealth.horns());
+        io.github.noncontextual.playerecho.deploy.GhastFlight.register();
+        io.github.noncontextual.playerecho.deploy.SilkDrop.register();
         HornControl.register();
         JoinNotice.register();
         LawFightPatches.register();

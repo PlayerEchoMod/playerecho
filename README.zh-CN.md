@@ -8,7 +8,7 @@
 
 **PlayerEcho**（mod id：`playerecho`）是一个面向 **Minecraft 1.21.11 Fabric** 的开源模组：通过自有假人连接（`bot/BotPlayer`，不依赖 Carpet）实现"像真人一样战斗与移动"的 Bot 玩家。所有动作严格通过原版客户端能发出的输入（按键、点击、切格、视角）完成，既适合 1v1 PvP 陪练，也支持指挥多编队军团作战。
 
-**当前版本**：`0.9.9+mc1.21.11-fabric` · [GitHub Releases](https://github.com/PlayerEchoMod/playerecho/releases) · [命令手册](docs/COMMANDS.md) · [Kit 公开协议](https://github.com/PlayerEchoMod/protocol) · [架构说明](ARCHITECTURE.md) · [文档索引](docs/README.md)
+**当前版本**：`0.9.10+mc1.21.11-fabric` · [GitHub Releases](https://github.com/PlayerEchoMod/playerecho/releases) · [命令手册](docs/COMMANDS.md) · [Kit 公开协议](https://github.com/PlayerEchoMod/protocol) · [架构说明](ARCHITECTURE.md) · [文档索引](docs/README.md)
 
 觉得好玩的话，欢迎给这个仓库点个 star，能让更多玩家看到它。
 
@@ -45,11 +45,11 @@
 **常用生成 / 陪练参数**（顺序随意，支持 **Tab** 自动补全）：
 - `player <预设>` — 继承指定预设 Bot 的装备、打法、熟练度与皮肤（如 `preset:person:Wemmbu`、`preset:null:commander`）。
 - `kit <套装>` — 单独指定装备（`mctiers sword|mace|nethop|pot|axe|uhc|smp`、`person:Wemmbu`、`eras <家族> <时期>` 或 `custom <编号>`）。
-- `tier <1–5>` — 强度等级（`1` 最强，`5` 最弱）。
+- `tier <0–5>` — 强度等级（`1` 最强，`5` 最弱；`0` 没有失误和反应时间，测试中）。
 - `style <id>` / `proficiency <id>` — 单独覆盖打法或熟练度（`preset:<id>` 或 `custom:<编号>`）。
-- `skin <皮肤>` — `vanilla`（原版）、`null`、`wraith`、内置人物名或正版玩家 ID（`0.9.10+` 支持后台异步向 Mojang 拉取，离线回退原版皮肤）。
+- `skin <皮肤>` — `vanilla`（原版）、`null`、`wraith`、内置人物名或正版玩家 ID（后台向 Mojang 拉取，查不到时用原版皮肤）。
 - `at <x> <y> <z>` / `tag <标签>` / `team <队伍>` — 生成坐标、原版实体标签与原版计分板队伍（同队不互打）。
-- `ffa`（`0.9.10+`）— 自由混战开关：落地自动对所有非同原版 `/team` 的存活玩家与 Bot 开战。
+- `ffa` — 自由混战开关：落地自动对所有非同原版 `/team` 的存活玩家与 Bot 开战。
 
 **方式二：持信物指挥军团与首领面板**
 
@@ -63,8 +63,8 @@
 ### 核心功能
 
 - **一套共享大脑**：所有 Bot 共用同一套大脑，差别只在 kit、熟练度等级（`1` 最强到 `5` 最弱）与个体习惯。覆盖近战（暴击时机、疾跑重置、斧破盾、侧移、控距）、空战重锤与烟花长矛（风弹跳砸、珍珠风弹、鞘翅烟花俯冲与再拉升、致密/破甲切锤、秒切胸甲）、举盾防爆、吃金苹果与风弹/珍珠逃生。
-- **多编队与军团指挥**：最多 27 个编队，独立控制交战姿态（主动 / 被动 / 停火 + 首要目标）、移动命令（区域 / 跟随 / 巡逻，区域和跟随可以写半径）与仪态；支持跨维度跟首领过门、模板编队与缺额补兵。
-- **攻城与特殊武器**：NULL 门阵出兵、凋零轨道炮、TNT 矿车轰炸、珍珠炮队员投送、轨道炮/狼炮钓竿，以及多阵营多时期 kit（NULL、JamatoP、LAW、Cindercrest、黑手党、Wraith 与自建 kit）。
+- **多编队与军团指挥**：最多 27 个编队，独立控制交战姿态（主动 / 被动 / 停火 + 首要目标）、移动命令（区域 / 跟随 / 巡逻，都可以写半径）与仪态；支持跨维度跟首领过门、模板编队与缺额补兵。
+- **攻城与特殊武器**：NULL 门阵出兵、凋零轨道炮、TNT 矿车轰炸、珍珠炮队员投送、轨道炮/狼炮钓竿，以及十个内置阵营（NULL、下界王国、LAW、Cindercrest、黑手党、洞穴王国、灵魂守护者、迷雾文明、海盗、Zam 帝国）与自建阵营、自建 kit。
 - **地形与寻路**：支持走路、搭路、垫柱、挖路、防坠落边缘保护、下高处（水桶/珍珠/风弹/鞘翅滑翔）以及末地主岛作战。
 - **数据包自定义 Kit**：支持通过数据包定义装备与随机规则，详见公开协议仓库 [PlayerEchoMod/protocol](https://github.com/PlayerEchoMod/protocol)（MIT 许可，含 Kit v1 规范、JSON Schema、示例包与校验脚本）。
 - **旧版存档与配置迁移**：如果加载 `0.9.9` 之前的旧存档（`fakesoldiers.json` 或旧版 `playerecho.json` / `config-scope.json`），打开开发者面板（`/pecho dev`）点击 **「迁移旧版配置」** 即可自动留 `.bak` / `.legacy.bak` 备份并将存档、凋零炮/TNT 预设及个人 kit 升级到 `1.0.0` 格式。

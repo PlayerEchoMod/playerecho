@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.brain.core.CommandLayer;
+import io.github.noncontextual.playerecho.brain.core.LeashZoneBand;
 import io.github.noncontextual.playerecho.brain.core.OrderView;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,7 +23,7 @@ final class FollowRadius {
     }
 
     static double limit(UnitOrders.State heard, double scope) {
-        return of(heard) > 0 ? Math.min(scope, of(heard)) : scope;
+        return of(heard) > 0 ? Math.min(scope, LeashZoneBand.chase(of(heard))) : scope;
     }
 
     /** 首领在线、和这名兵同维度 */

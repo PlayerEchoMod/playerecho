@@ -577,4 +577,27 @@ class NeedLayerTest {
         assertEquals(2, calls[0], "onGround change must invalidate infeasible cache");
         assertTrue(s.needUrgency[Need.AVOID.ordinal()] > 0, "AVOID must not stay zeroed after landing");
     }
+
+    @Test void changingSeatsInvalidatesPositiveAndNegativeFeasibility() {
+        NeedLayer layer = new NeedLayer(reactTable());
+        Snapshot s = snap();
+        s.targets.add(enemy(true));
+        s.self.hp = 5;
+        int[] calls = {0};
+        NeedLayer.Feasibility f = n -> {
+            if (n != Need.AVOID) return null;
+            calls[0]++;
+            return s.self.firingFromSeat() ? "passenger" : null;
+        };
+        layer.update(s, CTX, null, 0, f);
+        s.self.vehicle = true;
+        layer.update(s, CTX, null, 1, f);
+        s.self.mountedFire = true;
+        layer.update(s, CTX, null, 2, f);
+        assertEquals("passenger", layer.infeasible(Need.AVOID, 2));
+        s.self.mountedFire = false;
+        layer.update(s, CTX, null, 3, f);
+        assertNull(layer.infeasible(Need.AVOID, 3));
+        assertEquals(4, calls[0]);
+    }
 }

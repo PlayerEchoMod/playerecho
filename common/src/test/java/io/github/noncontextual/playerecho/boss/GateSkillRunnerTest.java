@@ -78,10 +78,10 @@ class GateSkillRunnerTest {
         assertTrue(HandRecipes.tntFires(id -> true));
     }
 
-    /** 套用选中的领袖卡：JamatoP 的士兵维持 22，不是当前领袖 Spoke 的 14 */
+    /** 套用选中的领袖卡：JamatoP 的士兵维持 34，不是当前领袖 Spoke 的 25 */
     @Test void applyUsesTheChosenLeadersSquad() {
-        assertEquals(22, HumanMaintain.table(FactionTemplateLoader.builtin("jamatop")).get("m1"));
-        assertEquals(14, HumanMaintain.table(FactionTemplateLoader.builtin("spokeishere")).get("m1"));
+        assertEquals(34, HumanMaintain.table(FactionTemplateLoader.builtin("jamatop")).get("m1"));
+        assertEquals(25, HumanMaintain.table(FactionTemplateLoader.builtin("spokeishere")).get("m1"));
     }
 
     /** Bot 首领死时信物按军队文件：nether drop（掉在地上仍有效），null vanish */

@@ -3,7 +3,7 @@
 army/BotSpawning.java 3
 army/CommanderLetters.java 1
 army/Dismissal.java 1
-army/LeaderArmy.java 18
+army/LeaderArmy.java 17
 army/LeaderCalls.java 3
 army/LeaderClick.java 1
 army/LeaderDispatcher.java 4
@@ -22,7 +22,7 @@ army/SquadPersons.java 1
 army/SquadTravel.java 1
 army/TeamFriendlyFire.java 1
 army/TemplateCommands.java 1
-army/TokenItems.java 2
+army/TokenItems.java 1
 army/Tokens.java 14
 army/ToolTag.java 1
 boss/AutoSkills.java 4
@@ -74,7 +74,7 @@ brain/control/nav/SwimSteer.java 1
 brain/control/nav/WaterExit.java 3
 brain/control/route/Affordances.java 2
 brain/control/route/ClimbSlotTable.java 1
-brain/control/route/Elytra.java 2
+brain/control/route/Elytra.java 1
 brain/control/route/ExecLog.java 2
 brain/control/route/ExitClaimTable.java 1
 brain/control/route/Features.java 1
@@ -182,7 +182,7 @@ brain/skill/idle/IdleCompose.java 2
 brain/skill/idle/MarchTurn.java 3
 brain/skill/mace/AirRecovery.java 2
 brain/skill/mace/AirSmash.java 5
-brain/skill/mace/AirStrike.java 10
+brain/skill/mace/AirStrike.java 9
 brain/skill/mace/ElytraFlight.java 4
 brain/skill/mace/ElytraSpear.java 1
 brain/skill/mace/ElytraTiming.java 1
@@ -193,7 +193,6 @@ brain/skill/mace/HopTakeoff.java 5
 brain/skill/mace/LiftDrop.java 3
 brain/skill/mace/MaceAir.java 3
 brain/skill/mace/OpenRisk.java 1
-brain/skill/mace/PearlLift.java 3
 brain/skill/mace/RiptideLift.java 1
 brain/skill/mace/StunSlam.java 2
 brain/skill/mace/TravelPearl.java 3
@@ -227,7 +226,7 @@ brain/skill/reflex/TotemSwap.java 2
 brain/skill/style/CritStyle.java 1
 brain/skill/style/KnockStyle.java 1
 brain/skill/style/StyleDecl.java 2
-brain/skill/sustain/BuffSplash.java 5
+brain/skill/sustain/BuffSplash.java 4
 brain/skill/sustain/Eat.java 2
 brain/skill/sustain/HitGap.java 2
 brain/skill/sustain/Loadout.java 7
@@ -296,7 +295,7 @@ move/DescendWish.java 2
 move/FlightRoutes.java 5
 move/GaitControl.java 2
 move/GroundIntent.java 1
-move/LeaderDeck.java 7
+move/LeaderDeck.java 6
 move/LeaderFooting.java 2
 move/LeaderStands.java 6
 move/LeaderTrails.java 1
@@ -313,7 +312,7 @@ move/StuckDig.java 5
 move/Survival.java 1
 move/SwimControl.java 8
 move/TrailFollow.java 2
-move/TravelIntent.java 3
+move/TravelIntent.java 2
 move/Unstick.java 2
 move/WebCutter.java 3
 move/WorldColumns.java 1

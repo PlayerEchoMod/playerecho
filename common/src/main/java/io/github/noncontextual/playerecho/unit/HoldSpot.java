@@ -9,6 +9,13 @@ import net.minecraft.server.level.ServerPlayer;
 public final class HoldSpot {
     private final BotUnit unit;
 
+    io.github.noncontextual.playerecho.brain.core.Vec3 station(io.github.noncontextual.playerecho.brain.core.CommandLayer.Leader leader) {
+        if (leader == null || unit.anchor != null || unit.huntTrail.huntUnknown != null || unit.ceremonySlot < 0) return null;
+        var layout = unit.summonMarch == null ? unit.posture() : unit.summonMarch.layout();
+        return io.github.noncontextual.playerecho.brain.core.CeremonyFormation.offset(layout.formation(), unit.ceremonySlot,
+                unit.ceremonyCount, layout.spacing(), leader.yaw(), layout.columns());
+    }
+
     HoldSpot(BotUnit unit) {
         this.unit = unit;
     }

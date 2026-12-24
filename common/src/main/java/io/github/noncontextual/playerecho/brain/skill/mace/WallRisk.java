@@ -32,11 +32,17 @@ final class WallRisk {
         var t = s.target();
         MaceView m = s.mace;
         double fall = t == null ? 0 : Math.max(0, s.self.pos.y() - t.pos.y());
-        return Ballistics.smashVsNetherite(fall, m.density, m.breach);
+        return smash(m, fall);
     }
 
     static double ground(Snapshot s) {
-        return Ballistics.smashVsNetherite(0, s.mace.density, s.mace.breach);
+        return smash(s.mace, 0);
+    }
+
+    /** 致密和破甲在两把锤上时不叠加，取打得多的那把 */
+    static double smash(MaceView m, double fall) {
+        if (m.maceBreach < 0) return Ballistics.smashVsNetherite(fall, m.density, m.breach);
+        return Math.max(Ballistics.smashVsNetherite(fall, m.density, 0), Ballistics.smashVsNetherite(fall, 0, m.breach));
     }
 
     static Choice choose(Snapshot s, HabitView h, boolean canClimb) {
