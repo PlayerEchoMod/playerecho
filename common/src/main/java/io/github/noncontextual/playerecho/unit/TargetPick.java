@@ -12,6 +12,8 @@ import io.github.noncontextual.playerecho.brain.core.Notice;
 import io.github.noncontextual.playerecho.brain.perception.WorldTape;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.TargetSelector;
+import io.github.noncontextual.playerecho.brain.core.PvpTargetPriority;
+import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -99,7 +101,8 @@ public final class TargetPick {
         CallOut.Heard acquiringCall = unit.calloutAnswer.listen(p, heard, retain ? cur : null, now, tp);
         long acquired = unit.targeting.simple.lastAcquiredTick();
         boolean pinned = searching || bossLock != null || unit.targeting.source() == SimpleTargetPolicy.Source.EXPLICIT; SimpleTargetPolicy.Choice near = retain && !unit.hostAirBusy && !pinned && !curAir && cur.onGround() && Math.floorMod(now + p.getId(), Math.max(1, tp.considerEvery())) == 0 ? nearestAcquisition(p, now, tp, rays, acquiringCall) : null; int nearId = near != null && near.id() >= 0 && near.id() != cur.getId() && p.level().getEntity(near.id()) instanceof LivingEntity ne && unit.bodySeen(p, ne) ? near.id() : -1;
-        int threatTo = !retain || unit.hostAirBusy ? -1 : unit.targeting.threat.challenger(cur.getId(), now, acquired == Long.MIN_VALUE ? Long.MAX_VALUE : now - acquired, t -> t == cur.getId() && pinned ? 0 : t == nearId || t == cur.getId() ? p.distanceTo(t == nearId ? p.level().getEntity(t) : cur) : unit.hitFrom.containsKey(t) ? p.position().distanceTo(unit.hitFrom.get(t).at()) : Double.MAX_VALUE,
+        int urgent = urgentRetaliation(p, cur, retain, now);
+        int threatTo = urgent >= 0 ? urgent : !retain || unit.hostAirBusy ? -1 : unit.targeting.threat.challenger(cur.getId(), now, acquired == Long.MIN_VALUE ? Long.MAX_VALUE : now - acquired, t -> t == cur.getId() && pinned ? 0 : t == nearId || t == cur.getId() ? p.distanceTo(t == nearId ? p.level().getEntity(t) : cur) : unit.hitFrom.containsKey(t) ? p.position().distanceTo(unit.hitFrom.get(t).at()) : Double.MAX_VALUE,
                 t -> t == nearId || threatLegal(p, t, now), nearId);
         SimpleTargetPolicy.Choice found = retain && threatTo < 0 && arrived ? nearestAcquisition(p, now, tp, rays, acquiringCall) : null, instead = found == null || found.id() < 0 || found.id() == cur.getId() || p.level().getEntity(found.id()) instanceof LivingEntity alt && unit.bodySeen(p, alt) ? found : null; // SR1210 TURN1212
         var choice = SimpleTargetPolicy.chooseNearest(() -> -1,
@@ -116,6 +119,46 @@ public final class TargetPick {
             if (before < 0 && chosen != null) BotUnit.observer.acquired(p, p.distanceTo(chosen), unit.targets.sight.body(id) ? 0 : unit.targets.sight.visual(id) ? 1 : 2);
         }
         return chosen;
+    }
+
+    private boolean normalAcquisition(SimpleTargetPolicy.Candidates candidates) {
+        for (int i = 0; i < candidates.size(); i++)
+            if (candidates.get(i).source() != SimpleTargetPolicy.Source.NEAREST) return false;
+        return true;
+    }
+
+    private double pvpScore(ServerPlayer p, LivingEntity target, double distance, boolean melee, int now) {
+        BotUnit.HitFrom hit = unit.hitFrom.get(target.getId());
+        double recentHit = hit == null ? 0.0 : PvpTargetPriority.hitBonus(now - hit.tick());
+        int focus = managedBot(target) && distance <= PvpTargetPriority.FOCUS_RANGE && melee ? pvpFocus(p, target) : 0;
+        return PvpTargetPriority.score(distance, melee, recentHit, focus);
+    }
+
+    private boolean managedBot(LivingEntity entity) {
+        return entity instanceof ServerPlayer player && BotUnit.directory.player(player) != null;
+    }
+
+    private int pvpFocus(ServerPlayer p, LivingEntity target) {
+        int[] focus = {0};
+        if (!(target.level() instanceof ServerLevel world)) return 0;
+        PlayerIndex.query(world, target.getX(), target.getY(), target.getZ(), PvpTargetPriority.FOCUS_RANGE, entity -> {
+            if (!(entity instanceof ServerPlayer ally) || ally == p) return;
+            BotUnit other = BotUnit.directory.player(ally);
+            if (other == null || other.target != target || unit.standalone() || other.standalone()) return;
+            if (LeaderArmy.ofUnit(unit)
+                    .sameHolder(LeaderArmy.ofUnit(other))) focus[0]++;
+        });
+        return focus[0];
+    }
+
+    private int urgentRetaliation(ServerPlayer p, LivingEntity current, boolean retain, int now) {
+        LivingEntity attacker = unit.combatScope.freshAttacker;
+        if (!retain || current == null || attacker == null || attacker == current || !attacker.isAlive()) return -1;
+        if (!CalloutAnswer.enemyOf(p, attacker) || unit.targeting.simple.marked(attacker.getId(), now)
+                || !unit.targets.allows(p, attacker, false) || airRestricted(p, attacker, now)) return -1;
+        boolean currentInReach = unit.targetSeen() && Crosshair.inReach(p, current, Range.MELEE_REACH);
+        boolean attackerInReach = unit.bodySeen(p, attacker) && Crosshair.inReach(p, attacker, Range.MELEE_REACH);
+        return !currentInReach && attackerInReach ? attacker.getId() : -1;
     }
 
     /** 仇恨换目标的候选：知道它在哪（受击位置记录在）、是敌人、战斗设置允许打、值得打、不是受限空中目标 */
@@ -249,6 +292,23 @@ public final class TargetPick {
         if (scan != null) for (int i = 0; i < scan.size() && examined[i]; i++) scan.examined(i);
         if (viable.size() == 0) return new SimpleTargetPolicy.Choice(-1, SimpleTargetPolicy.Source.NONE);
         var picked = viable.get(0);
+        if (normalAcquisition(viable)) {
+            double bestScore = -1.0;
+            SimpleTargetPolicy.Candidate best = null;
+            for (int i = 0; i < viable.size(); i++) {
+                var candidate = viable.get(i);
+                TargetOffer offer = offers.get(candidate.id());
+                LivingEntity e = offer.entity();
+                double distance = Math.sqrt(candidate.distanceSquared());
+                boolean melee = Crosshair.inReach(p, e, Range.MELEE_REACH) && unit.bodySeen(p, e);
+                double score = pvpScore(p, e, distance, melee, now);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+            if (best != null) picked = best;
+        }
         if (picked.source() == SimpleTargetPolicy.Source.CALLOUT) BotUnit.observer.commandEvent(p, UnitObserver.Cmd.SEEN);
         if (unit.calloutAnswer.leaderAttacker != null && picked.id() == unit.calloutAnswer.leaderAttacker.getId()) leaderAttackerPicks++;
         return new SimpleTargetPolicy.Choice(picked.id(), picked.source());
