@@ -84,15 +84,14 @@
 构建需 **JDK 21**。
 
 ```bash
-# 全量构建：编译 common + fabric、运行约 4,200+ 项单测与架构守卫、
-# 检查大脑纯度、重锤输入与产物加载检查
+# 编译、单元测试与架构检查、大脑纯度检查、产物加载检查
 ./gradlew build
 
 # 运行 GameTest 冒烟集（19 个测试环境）
 ./gradlew runGameTest -PgtOrder=tools/gt/smoke.txt
 ```
 
-> **关于 GameTest 地形夹具**：公开源码仓库排除了三份私有/第三方地形夹具（`city_gods_1120.bin.gz`、`tower_1115.txt.gz`、`roof_1115b.txt.gz`）。冒烟测试可直接通过；受影响的 11 个开发测试环境清单见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+> **关于 GameTest 地形夹具**：公开源码仓库排除了三份私有/第三方地形夹具（`city_gods_1120.bin.gz`、`tower_1115.txt.gz`、`roof_1115b.txt.gz`）。冒烟集不需要它们；受影响的 11 个开发测试环境清单见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
 ### 仓库导航与阅读顺序
 
@@ -111,7 +110,7 @@
 ## 致谢与开发方式
 
 - **社区贡献**：鸣谢 **Elenisil-星辰月**（珍珠炮、凋零轨道炮及 PlayerEcho-Plus 中合入的九项机制，见 [`THIRD_PARTY.md`](THIRD_PARTY.md)），以及众多制作并分享 kit 的社区玩家；如需补充署名欢迎在本仓库开 Issue。
-- **开发方式**：本项目大部分代码由 AI 编码助手在作者的玩法设计、实战校准与最终验收下完成；拟人表现对照真实玩家对局录像调优，每次改动需通过约 4,200+ 项单元测试与游戏内 GameTest。
+- **开发方式**：本项目大部分代码由 AI 编码助手在作者的玩法设计、实战校准与最终验收下完成；拟人表现对照真实玩家对局录像调优，并用单元测试和游戏内 GameTest 检查。
 
 ## 许可协议
 

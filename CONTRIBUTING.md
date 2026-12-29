@@ -1,27 +1,33 @@
 # 参与开发
 
-先读 `ARCHITECTURE.md`（模块、分层、一个 tick 的数据流），命令见 `docs/COMMANDS.md`。
+从最新的 `dev` 建分支，PR 也提到 `dev`。`main` 只放正式版、测试版和文档更新。
+
+- **改打架或选目标**：先开 issue，写清场景和打算怎么改，等作者确认方向后再写，PR 里附上链接。这部分代码常在开发仓库重写，没有确认过的先不审。
+- **只改文档或翻译**：不用开 issue，不用实机证明，也不用跑 GameTest。改中文原句时同步检查 `fakesoldiers/i18n/en.json`，英文表用中文原句做键。
+- **安全漏洞**：按 `SECURITY.md` 私下报告，不要开公开 issue。
+
+代码结构见 `ARCHITECTURE.md`（模块、分层、一个 tick 的数据流），命令见 `docs/COMMANDS.md`。
 
 ## 环境
 
 - JDK 21；Gradle 用仓库里的 wrapper（`./gradlew`）。
-- 只需要原版 Minecraft 1.21.11 + Fabric Loader / Fabric API；不需要 Carpet。
+- 运行模组只需要 Minecraft 1.21.11、Fabric Loader 和 Fabric API。开发环境默认会下载 Carpet，部分 GameTest 用它，发行的 jar 不依赖它。
 - 开发服务端要走代理时，在用户目录的 `~/.gradle/gradle.properties` 写 `devProxy=主机:端口`，不要写进仓库。
 
 ## 构建与测试
 
 ```bash
-./gradlew build                              # jar 在 build/libs/
-./gradlew :common:test checkBrainPurity      # 单元测试 + 大脑纯净检查，提交前必须全绿
-./gradlew runGameTest -PgtOrder=order.txt    # 只跑 order.txt 里列出的 GameTest 环境（每行一个环境名）
-./gradlew runGameTest                        # 全部 GameTest，很久
+./gradlew build                              # 单元测试、架构和纯净检查、打包；jar 在 build/libs/
+./gradlew runGameTest -PgtOrder=order.txt    # 只跑 order.txt 里的 GameTest 环境，每行一个环境名，如 ac_bow_shot
 ```
 
-- GameTest 的环境名在 `fabric/src/gametest/resources/data/fakesoldiers-gametest/test_environment/`，测试代码在 `fabric/src/gametest/java/`。
-- 公开源码不包含三份本地录像与第三方地图提取的地形夹具（均不进发行 JAR），因此以下 11 个依赖它们的 GameTest 环境仅在开发仓库可运行：`ac_city_a`、`ac_city_b`、`ac_city_c`、`ac_city_load`、`ac_city_m`、`ac_w5_city_chase`、`ac_w5_air_chase`、`ac_replay_tower_down`、`ac_replay_tower_rim_shallow`、`ac_replay_tower_rim_deep`、`ac_replay_roof_stay`；常规冒烟集（`tools/gt/smoke.txt`）不受影响。
-- 同一个工作目录一次只跑一个 Gradle 任务。
 - 改了 Bot 的行为，PR 必须带实机证明：同一场景、同样的人数和装备，改前改后各打一样多的局，附录像或日志，写明结果。没有证明的先不审。
-- 这块行为有对应的 GameTest 就一起跑；跑没跑、结果如何，在 PR 里写明。
+- 只跑和改动直接相关的 GameTest，写明跑了哪些、结果如何。没有对应的，或者跑不了，说明原因。
+- 不要引入新的失败，不要求全绿。有测试没过，就在分支起点的原版 `dev` 上用同样的条件再跑一次。报错相同，把基线提交号和两边的报错写进 PR，不用你修；报错不同，或者只有你的分支没过，先查清楚。
+- `tools/gt/quarantine.txt` 是常规回归跳过的环境，里面有已知没过的，也有只供测量或要特殊跑法的。直接跑全部 GameTest 不会自动跳过它们。
+- GameTest 的环境名在 `fabric/src/gametest/resources/data/fakesoldiers-gametest/test_environment/`，测试代码在 `fabric/src/gametest/java/`。
+- 公开源码不含三份本地录像和第三方地图提取的地形夹具（都不进发行 JAR），下面 11 个环境缺文件，跑了必定报错：`ac_city_a`、`ac_city_b`、`ac_city_c`、`ac_city_load`、`ac_city_m`、`ac_w5_city_chase`、`ac_w5_air_chase`、`ac_replay_tower_down`、`ac_replay_tower_rim_shallow`、`ac_replay_tower_rim_deep`、`ac_replay_roof_stay`。
+- 同一个工作目录一次只跑一个 Gradle 任务。
 
 ## 规则（大多由测试强制）
 
@@ -36,13 +42,11 @@
 
 ## 提交
 
-- 一个提交做一件事，说明写清楚改了什么、为什么、跑了哪些测试。
-- 打架、选目标这些代码常在开发仓库重写，改之前先开 issue 问一句，免得白写。
-- 外部贡献请走 Pull Request；提交时附 `Signed-off-by`（`git commit -s`），表示你有权提交这段代码，并同意按本仓库的许可发布。
+- 一个提交做一件事，说明写清楚改了什么、为什么。测试结果写在 PR 里。
+- 提交时附 `Signed-off-by`（`git commit -s`），表示你有权提交这段代码，并同意按本仓库的许可发布。署名可以用 GitHub 的 noreply 邮箱。
+- 文件和日志里不要留本机路径、邮箱、QQ 号等私人信息。
 
 ## 公开仓库与 PR
 
-- 本仓库由作者的开发仓库导出，开发历史不公开。`main` 是正式版，每个发布版本对应一个提交；`dev` 是开发中的代码，每做完一块导出一次，可能不稳定。
-- PR 请提到 `dev`，并在最新的 `dev` 上改。
-- PR 不直接在本仓库合并：作者把改动应用到开发仓库，跑过同一套测试后，随下一个版本发布，提交里用 `Co-authored-by` 署名贡献者。
-- 请不要在提交里放本机路径、邮箱、QQ 号等私人信息；开发仓库的测试（`PublicExportGuardTest`）会拦下这类内容。
+- 本仓库由作者的开发仓库导出，开发历史不公开。`dev` 是开发中的代码，不定期导出，可能不稳定。导出前跑过编译和单元测试，GameTest 没有全跑，可能有还没记录的失败。
+- PR 不直接在本仓库合并。采纳的改动由作者应用到开发仓库，随后续版本发布，提交里用 `Co-authored-by` 署名贡献者。

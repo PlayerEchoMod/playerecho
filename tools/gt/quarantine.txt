@@ -76,3 +76,12 @@ ac_loiter_wall	DISABLED
 ac_loiter_exhaust	DISABLED
 ac_loiter_moving	DISABLED
 ac_loiter_expiry	DISABLED
+ac_bow_draw_pressure	A?
+ac_bow_friendly	A?
+ac_bow_melee_lane	A?
+ac_bow_pinned_cancel	A?
+ac_bow_shot	A?
+ac_bow_tier_one	A?
+ac_simple_target_blocked	A?
+ac_cmd_target_ordered	A?
+ac_team_friendly_fire	A?
