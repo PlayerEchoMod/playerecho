@@ -1,3 +1,4 @@
+<!-- PR 请提到 dev 分支。 / Please open the pull request against the dev branch. -->
 <!-- 打架、选目标这些代码正在开发仓库重写，想改先开 issue 问一句。
      Combat and target choice are being rewritten in the development repository. Please open an issue before changing them. -->
 
