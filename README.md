@@ -84,15 +84,14 @@ See [`docs/COMMANDS.md`](docs/COMMANDS.md) for the complete command reference.
 Requires **JDK 21**.
 
 ```bash
-# Full build: compiles common + fabric, runs ~4,200+ unit & architecture tests,
-# verifies brain purity, mace inputs, and JAR load check
+# Compile, unit and architecture tests, brain purity, and JAR load check
 ./gradlew build
 
 # Fast GameTest smoke suite (19 environments)
 ./gradlew runGameTest -PgtOrder=tools/gt/smoke.txt
 ```
 
-> **Note on GameTests**: The public repository excludes three private/third-party terrain fixtures (`city_gods_1120.bin.gz`, `tower_1115.txt.gz`, `roof_1115b.txt.gz`). The smoke suite passes out of the box; the 11 affected dev-only GameTest environments are listed in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+> **Note on GameTests**: The public repository excludes three private/third-party terrain fixtures (`city_gods_1120.bin.gz`, `tower_1115.txt.gz`, `roof_1115b.txt.gz`). The smoke suite does not need them; the 11 affected dev-only GameTest environments are listed in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Repository Map & Reading Order
 
@@ -111,7 +110,7 @@ Requires **JDK 21**.
 ## Credits & Development Notes
 
 - **Community Contributions**: Thanks to **Elenisil-星辰月** (pearl cannon, wither orbital cannon, and nine mechanics adopted from PlayerEcho-Plus; see [`THIRD_PARTY.md`](THIRD_PARTY.md)) and to the many community players who authored kits. If you would like to be added to the credits, please open an Issue.
-- **Development Process**: Most of the code is written with AI coding assistants under the author's game design, behavioral tuning, and final acceptance. Realism is calibrated against recorded human matches and enforced by ~4,200+ unit tests and in-game GameTests.
+- **Development Process**: Most of the code is written with AI coding assistants under the author's game design, behavioral tuning, and final acceptance. Realism is calibrated against recorded human matches and checked with unit tests and in-game GameTests.
 
 ## License
 
