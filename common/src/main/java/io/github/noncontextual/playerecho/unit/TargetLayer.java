@@ -209,6 +209,10 @@ public final class TargetLayer {
         PURSUERS.mark(unit.id, unit.owner, WorldScope.id(p), id, since, now);
     }
 
+    int ahead(ServerPlayer p, LivingEntity e, long now) {
+        return PURSUERS.ahead(unit.id, unit.owner, WorldScope.id(p), e.getId(), e.getId() == id ? since : now, now);
+    }
+
     /**
      * 同目标人数饱和（R1126 H7）：按同军排在前面的人数算追它的收益，与留在原处比（PursuerRanks.worth，参数每兵习惯 crowd.joinHalf / joinStay）。
      * 当前目标按自己入场的 tick 排，别的按此刻加入排；玩家（作者 11-26「只对生物饱和」）、指定攻击 / 呼救放行的目标、近期打过我的（自卫）不吃饱和
@@ -216,7 +220,7 @@ public final class TargetLayer {
     boolean worth(ServerPlayer p, LivingEntity e) {
         if (unit.followCombat.explicit(e.getUUID()) || unit.combatScope.attackedRecently(p, e)) return true;
         long now = p.level().getServer().getTickCount();
-        int ahead = PURSUERS.ahead(unit.id, unit.owner, WorldScope.id(p), e.getId(), e.getId() == id ? since : now, now);
+        int ahead = ahead(p, e, now);
         var h = unit.habits.profile();
         return PursuerRanks.worth(e instanceof Player, ahead, h.num("crowd.joinHalf", 4), h.num("crowd.joinStay", 0.15));
     }

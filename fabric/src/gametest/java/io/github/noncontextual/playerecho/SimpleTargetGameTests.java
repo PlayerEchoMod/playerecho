@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho;
 
 
+import io.github.noncontextual.playerecho.dev.PvpBench;
+import io.github.noncontextual.playerecho.kits.McTiers;
 import io.github.noncontextual.playerecho.army.TroopFixture;
 import io.github.noncontextual.playerecho.unit.UnitFixtures;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
@@ -191,6 +193,75 @@ public class SimpleTargetGameTests {
                 if(u.target==target[0]&&tick-mark[0]>=12){ctx.assertTrue(airFrames[0]>=4&&u.targeting.source()==SimpleTargetPolicy.Source.EXPLICIT,"real explicit target acquired while continuing observed physical air frames");target[0].discard();BotUnit.testSeed=oldSeed;return true;}
                 ctx.assertTrue(tick-mark[0]<120,"explicit command was not acquired during flight");return false;
             }catch(RuntimeException|Error e){BotUnit.testSeed=oldSeed;throw e;}
+        });
+    }
+
+
+    @GameTest(environment = "fakesoldiers-gametest:ac_melee_choice", structure = "fakesoldiers-gametest:arena_open", maxTicks = 3000)
+    public void meleeChoice(GameTestHelper ctx) {
+        LeaderOrderGameTests.rounds(ctx, 6, r -> 291200L + r, r -> "gt_foe_l" + r, new TroopFixture[0], r -> {
+            boolean split = r < 3;
+            String[] names = {"gt_pick" + r, "gt_busy" + r, "gt_free" + r, "gt_mate" + r};
+            Vec3[] feet = {new Vec3(40.5, 1, 40.5), new Vec3(40, 1, split ? 43 : 53),
+                    new Vec3(41.4, 1, 43), new Vec3(38.5, 1, 40.5)};
+            ServerPlayer[] bots = new ServerPlayer[split ? 4 : 3];
+            int[] stage = {0};
+            long[] start = {0};
+            return (leader, tick) -> {
+                var level = ctx.getLevel();
+                if (stage[0] == 0) {
+                    for (int i = 0; i < bots.length; i++) {
+                        var src = i == 0 || i == 3 ? leader.createCommandSourceStack() : level.getServer().createCommandSourceStack();
+                        ctx.assertTrue(PvpBench.spawn(src, level, ctx.absoluteVec(feet[i]), i == 0 || i == 3 ? 0 : 180,
+                                names[i], McTiers.kitId("sword"), 3), "出兵失败");
+                    }
+                    stage[0]++;
+                    return false;
+                }
+                if (stage[0] == 1) {
+                    for (int i = 0; i < bots.length; i++) {
+                        bots[i] = PvpBench.online(level.getServer(), names[i]);
+                        if (bots[i] == null || bots[i].tickCount < PvpBenchGameTests.JOIN_AGE) return false;
+                    }
+                    PvpBench.team(level.getServer(), PvpBenchGameTests.TEAM_B, net.minecraft.ChatFormatting.BLUE);
+                    PvpBench.configure(bots[1], PvpBenchGameTests.TEAM_B, null);
+                    PvpBench.configure(bots[2], PvpBenchGameTests.TEAM_B, null);
+                    PvpBench.release(bots[1]);
+                    PvpBench.release(bots[2]);
+                    bots[1].addTag("sr.enemy");
+                    if (split) {
+                        bots[2].addTag("sr.enemy");
+                        PvpBench.configure(bots[3], null, bots[1].getUUID());
+                        PvpBench.release(bots[3]);
+                    } else PvpBench.release(bots[0]);
+                    stage[0]++;
+                    start[0] = tick;
+                    return false;
+                }
+                var actor = bots[0];
+                var u = NullArmy.unitOf(actor);
+                ctx.assertTrue(tick - start[0] < 80, "选敌超时 " + r + " " + stage[0]);
+                if (stage[0] == 2) {
+                    if (NullArmy.unitOf(split ? bots[3] : actor).target != bots[1]) return false;
+                    if (split) PvpBench.release(actor);
+                    else {
+                        bots[2].addTag("sr.enemy");
+                        ctx.assertTrue(bots[2].hasLineOfSight(actor) && bots[2].distanceTo(actor) <= 3, "近战攻击者必须能命中");
+                        float hp = actor.getHealth();
+                        bots[2].attack(actor);
+                        ctx.assertTrue(actor.getHealth() < hp, "未造成近战伤害");
+                    }
+                    stage[0]++;
+                    start[0] = tick;
+                    return false;
+                }
+                if (split && u.target == null) return false;
+                ctx.assertTrue(u.target == bots[2], split ? "应优先选择无人接战的对手" : "应在受击后首个决策刻转向近身攻击者");
+                if (split) ctx.assertTrue(NullArmy.unitOf(bots[3]).target == bots[1], "显式目标必须保留");
+                SoldierGameTests.log("[melee-choice] seed=%d scene=%s picked=other ticks=%d source=%s", 291200 + r,
+                        split ? "split" : "counter", tick - start[0], u.targeting.source());
+                return true;
+            };
         });
     }
 }

@@ -434,6 +434,26 @@ class NeedValueTest {
         assertEquals(1, pick(s, front, behind), "the front one ran");
     }
 
+    @Test
+    void onlyBreakMeleeTiesBetweenEligibleFoes() {
+        Snapshot s = scene(20, 2, "sword", 2.5);
+        s.self.yaw = -90;
+        s.lift.flightTurnTicks = degrees -> degrees / 30;
+        var a = s.targets.getFirst();
+        var b = s.targets.getLast();
+        a.share = b.share = 0.5;
+        var busy = new FoeChoice.Foe(a, a.dist, 2);
+        var free = new FoeChoice.Foe(b, b.dist, 0);
+        assertEquals(1, FoeChoice.pick(s, java.util.List.of(busy, free)));
+        assertEquals(0, FoeChoice.pick(s, java.util.List.of(busy)));
+        assertEquals(0, FoeChoice.pick(s, java.util.List.of(busy, new FoeChoice.Foe(b, b.dist, 2))));
+        assertEquals(0, FoeChoice.pick(s, java.util.List.of(new FoeChoice.Foe(a, a.dist), free)));
+        assertEquals(0, FoeChoice.pick(s, java.util.List.of(busy, new FoeChoice.Foe(b, b.dist))));
+        a.foeEhp = 4;
+        assertEquals(0, FoeChoice.pick(s, java.util.List.of(busy, free)));
+        assertEquals(1, FoeChoice.pick(s, java.util.List.of(free, busy)));
+    }
+
     private static int pick(Snapshot s, Snapshot.EnemyView fighting, Snapshot.EnemyView other) {
         return FoeChoice.pick(s, java.util.List.of(new FoeChoice.Foe(fighting, fighting.dist), new FoeChoice.Foe(other, other.dist)));
     }
