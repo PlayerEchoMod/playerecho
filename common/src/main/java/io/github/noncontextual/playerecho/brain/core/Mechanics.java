@@ -4,6 +4,40 @@ package io.github.noncontextual.playerecho.brain.core;
 public final class Mechanics {
     private Mechanics() {}
 
+    public static int cancelSlot(int selected, int count, java.util.function.IntPredicate differentStack) {
+        for (int i = 1; i < count; i++) {
+            int slot = (selected + i) % count;
+            if (differentStack.test(slot)) return slot;
+        }
+        return (selected + 1) % count;
+    }
+
+    public static boolean ranged(String cls) {
+        return "bow".equals(cls) || "crossbow".equals(cls);
+    }
+
+    // LOOP1226
+    public static final int SPLASH_FALL = 3;
+    private static final double REACH_XZ = 4, REACH_Y = 2, TOLERANCE = 0.3;
+
+    public static double splashStrength(Vec3 impact, Vec3 feet, Vec3 eye, double gap) {
+        return splashStrength(impact, feet, Math.max(0.5, (eye.y() - feet.y()) / 0.9), gap);
+    }
+
+    static double splashStrength(Vec3 impact, Vec3 feet, double height, double gap) {
+        double x = Math.abs(impact.x() - feet.x()) - Thrown.HALF - Ballistics.BODY_HALF_WIDTH;
+        double z = Math.abs(impact.z() - feet.z()) - Thrown.HALF - Ballistics.BODY_HALF_WIDTH;
+        double y = Math.max(impact.y() - feet.y() - height, feet.y() - impact.y() - 2 * Thrown.HALF);
+        if (x >= REACH_XZ || z >= REACH_XZ || y >= REACH_Y) return 0;
+        double dx = Math.max(0, x - TOLERANCE), dy = Math.max(0, y - TOLERANCE), dz = Math.max(0, z - TOLERANCE);
+        return Math.max(0, 1 - (gap + Math.sqrt(dx * dx + dy * dy + dz * dz)) / REACH_XZ);
+    }
+
+    public static Vec3 splashDrift(Snapshot s, double pitch) {
+        var v = Thrown.POTION.launch(s.self.projectileMotion, s.self.onGround, s.self.yaw, pitch);
+        return new Vec3(v.x() * SPLASH_FALL, 0, v.z() * SPLASH_FALL);
+    }
+
     /** 原版盾的 block_delay_seconds 换算为 tick。 */
     public static final int SHIELD_DELAY = 5;
 
@@ -17,6 +51,14 @@ public final class Mechanics {
             case "sword", "spear" -> 12.5f;
             default -> 5f;
         };
+    }
+
+    /** 一件东西拿在主手的原版属性：满蓄力一下的基础伤害，两下之间的冷却 tick */
+    public record Blade(double damage, float ticks) {
+        /** 只知道类别时按钻石那一档 */
+        static Blade of(String cls) {
+            return new Blade(baseDamage(cls), attackCooldownTicks(cls));
+        }
     }
 
     /** 武器类别满蓄力一下的基础伤害（原版属性，不计附魔与材质差；剑按钻石）；空手和其他类别 = 拳头 1。全仓唯一一张表（C4 WEAPONONE1212） */

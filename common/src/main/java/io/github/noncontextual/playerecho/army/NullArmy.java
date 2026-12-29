@@ -684,9 +684,13 @@ public final class NullArmy {
                 u.attackTick(p, LeaderArmy.ofUnit(u), -1, null, server.getTickCount());
                 u.command.roaming(false); u.holdSpot.holdCell = false; u.squadLead = null;
                 master = stealthTarget;
-                u.view = new io.github.noncontextual.playerecho.brain.core.OrderView(io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER, null,
-                        io.github.noncontextual.playerecho.brain.core.OrderView.Station.FORMATION, io.github.noncontextual.playerecho.brain.core.OrderView.Gate.HOSTILE,
-                        io.github.noncontextual.playerecho.brain.core.OrderView.Scan.DYNAMIC, null, null, 0, u.view.seq(), null, server.getTickCount());
+                // GROUP1226
+                var v = u.view;
+                u.view = approach != null
+                        ? new io.github.noncontextual.playerecho.brain.core.OrderView(io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER, null, io.github.noncontextual.playerecho.brain.core.OrderView.Station.FORMATION,
+                                io.github.noncontextual.playerecho.brain.core.OrderView.Gate.HOSTILE, io.github.noncontextual.playerecho.brain.core.OrderView.Scan.DYNAMIC, null, null, 0, v.seq(), null, server.getTickCount())
+                        : new io.github.noncontextual.playerecho.brain.core.OrderView(io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER, null, io.github.noncontextual.playerecho.brain.core.OrderView.Station.FORMATION,
+                                v.gate(), v.scan(), null, null, 0, v.seq(), v.counter(), v.tick(), v.leading(), v.primary());
             }
             // 跟随指定玩家 = 把那名玩家当首领跟（作者 11-14「跟随指定玩家就像跟随首领」；群友 11-13：对方鞘翅飞开 2–4 个区块就不跟了，
             // 跟随首领却能跟几千格）。原来是「围着一个每 tick 更新的固定点站」，没有跟随首领的那套（远了起飞 / 赶路、跨维度过门、搭上高处）。

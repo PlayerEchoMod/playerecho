@@ -11,55 +11,79 @@ public final class ArrowRisk {
     private ArrowRisk() {}
 
     /** 原版 Projectile.getMovementToShoot：弓 / 三叉戟 inaccuracy 1，单位方向每个分量加 triangle(0, 0.0172275)，偏出量随飞行距离线性增长 */
-    static final double SPREAD = 0.0172275;
+    static final double SPREAD = io.github.noncontextual.playerecho.brain.core.Thrown.SPREAD;
     /** 预测碰不到目标盒子的那一支照样往前飞：目标距离后再查这么多格（12-01 乱战录像，目标身后 1–4 格的自己人中箭） */
     static final double PAST = 4;
 
+    public record MovingBox(BodyBox box, double vx, double vy, double vz) {}
+
     public static boolean blocked(Vec3 muzzle, Vec3 velocity, double range, BodyBox target, List<BodyBox> allies) {
-        if (allies.isEmpty() || !(range > 0)) return false;
-        Vec3 at = muzzle, v = velocity;
-        double travelled = 0, limit = target == null ? range : range + PAST;
+        return blocked(muzzle, velocity, range, target, allies, null);
+    }
+
+    public static boolean blockedBolt(Vec3 muzzle, Vec3 direction, double range, BodyBox target, List<MovingBox> allies) {
+        return blocked(muzzle, direction.scale(Ballistics.CROSSBOW_ARROW_SPEED), range, target, null, allies);
+    }
+
+    private static boolean blocked(Vec3 muzzle, Vec3 velocity, double range, BodyBox target,
+                                   List<BodyBox> fixed, List<MovingBox> moving) {
+        int count = moving == null ? fixed.size() : moving.size();
+        if (count == 0 || !(range > 0)) return false;
+        double x = muzzle.x(), y = muzzle.y(), z = muzzle.z();
+        double vx = velocity.x(), vy = velocity.y(), vz = velocity.z();
+        double travelled = 0, limit = target == null && moving == null ? range : range + PAST;
         for (int age = 1; age <= 200; age++) {
-            double horizontal = v.horizontalLength();
-            double fraction = horizontal > 0 ? Math.min(1, (limit - travelled) / horizontal) : 1;
-            Vec3 next = at.add(v.scale(fraction));
+            double step = Math.sqrt(vx * vx + vz * vz + (moving == null ? 0 : vy * vy));
+            double fraction = step > 0 ? Math.min(1, (limit - travelled) / step) : 1;
+            double dx = vx * fraction, dy = vy * fraction, dz = vz * fraction;
             // ProjectileUtil.getToleranceMargin: a new arrow has no extra margin for its first two ticks.
             double margin = Math.max(0f, Math.min(.3f, (age - 2) / 20f));
-            double spread = SPREAD * (travelled + horizontal * fraction);
-            double enemy = target == null ? Double.POSITIVE_INFINITY : hit(at, next, target, margin);
-            for (BodyBox ally : allies) if (hit(at, next, ally, margin + spread) <= Math.min(1, enemy)) return true;
-            if (enemy <= 1 || fraction < 1 || (travelled += horizontal) >= limit) return false;
-            at = next;
-            v = new Vec3(v.x() * Ballistics.ARROW_DRAG, v.y() * Ballistics.ARROW_DRAG - Ballistics.ARROW_GRAVITY, v.z() * Ballistics.ARROW_DRAG);
+            double pad = margin + SPREAD * (travelled + step * fraction);
+            double enemy = target == null ? Double.POSITIVE_INFINITY : hit(x, y, z, dx, dy, dz, target, margin);
+            double stop = Math.min(1, enemy);
+            for (int i = 0; i < count; i++) {
+                if (moving == null) {
+                    if (hit(x, y, z, dx, dy, dz, fixed.get(i), pad) <= stop) return true;
+                } else {
+                    var m = moving.get(i);
+                    double t = age - 1;
+                    if (hit(x - t * m.vx, y - t * m.vy, z - t * m.vz,
+                            dx - fraction * m.vx, dy - fraction * m.vy, dz - fraction * m.vz, m.box, pad) <= stop) return true;
+                }
+            }
+            if (enemy <= 1 || fraction < 1 || (travelled += step) >= limit) return false;
+            x += dx;
+            y += dy;
+            z += dz;
+            vx *= Ballistics.ARROW_DRAG;
+            vy = vy * Ballistics.ARROW_DRAG - Ballistics.ARROW_GRAVITY;
+            vz *= Ballistics.ARROW_DRAG;
         }
         return false;
     }
 
     /** First contact fraction on this movement segment; infinity means no intersection. */
-    private static double hit(Vec3 from, Vec3 to, BodyBox b, double margin) {
+    private static double hit(double x, double y, double z, double dx, double dy, double dz, BodyBox b, double margin) {
         double lo = 0, hi = 1;
-        double d = to.x() - from.x();
-        if (Math.abs(d) < 1e-12) {
-            if (from.x() < b.minX() - margin || from.x() > b.maxX() + margin) return Double.POSITIVE_INFINITY;
+        if (Math.abs(dx) < 1e-12) {
+            if (x < b.minX() - margin || x > b.maxX() + margin) return Double.POSITIVE_INFINITY;
         } else {
-            double a = (b.minX() - margin - from.x()) / d, z = (b.maxX() + margin - from.x()) / d;
-            lo = Math.max(lo, Math.min(a, z)); hi = Math.min(hi, Math.max(a, z));
+            double a = (b.minX() - margin - x) / dx, end = (b.maxX() + margin - x) / dx;
+            lo = Math.max(lo, Math.min(a, end)); hi = Math.min(hi, Math.max(a, end));
             if (lo > hi) return Double.POSITIVE_INFINITY;
         }
-        d = to.y() - from.y();
-        if (Math.abs(d) < 1e-12) {
-            if (from.y() < b.minY() - margin || from.y() > b.maxY() + margin) return Double.POSITIVE_INFINITY;
+        if (Math.abs(dy) < 1e-12) {
+            if (y < b.minY() - margin || y > b.maxY() + margin) return Double.POSITIVE_INFINITY;
         } else {
-            double a = (b.minY() - margin - from.y()) / d, z = (b.maxY() + margin - from.y()) / d;
-            lo = Math.max(lo, Math.min(a, z)); hi = Math.min(hi, Math.max(a, z));
+            double a = (b.minY() - margin - y) / dy, end = (b.maxY() + margin - y) / dy;
+            lo = Math.max(lo, Math.min(a, end)); hi = Math.min(hi, Math.max(a, end));
             if (lo > hi) return Double.POSITIVE_INFINITY;
         }
-        d = to.z() - from.z();
-        if (Math.abs(d) < 1e-12) {
-            if (from.z() < b.minZ() - margin || from.z() > b.maxZ() + margin) return Double.POSITIVE_INFINITY;
+        if (Math.abs(dz) < 1e-12) {
+            if (z < b.minZ() - margin || z > b.maxZ() + margin) return Double.POSITIVE_INFINITY;
         } else {
-            double a = (b.minZ() - margin - from.z()) / d, z = (b.maxZ() + margin - from.z()) / d;
-            lo = Math.max(lo, Math.min(a, z)); hi = Math.min(hi, Math.max(a, z));
+            double a = (b.minZ() - margin - z) / dz, end = (b.maxZ() + margin - z) / dz;
+            lo = Math.max(lo, Math.min(a, end)); hi = Math.min(hi, Math.max(a, end));
             if (lo > hi) return Double.POSITIVE_INFINITY;
         }
         return lo;

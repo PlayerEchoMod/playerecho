@@ -90,6 +90,7 @@ public final class LeaderCommands {
             v("army", "dismiss", "faction", List.of("dismiss"), List.of(), null, "", "解散这支军队在场的 Bot"),
             v("army", "pause", "faction", List.of("pause"), List.of(Slot.bool("paused")), null, "<on|off|toggle>", "出兵暂停 / 继续"),
             v("army", "reinforce", "reinforce", List.of(), List.of(), SELECTOR, "[@编队]", "模板队按缺额从未编队池补兵（不生成）"),
+            v("army", "autofill", "autofill", List.of(), List.of(Slot.bool("on")), SELECTOR, "<on|off|toggle> @<编队>", "模板队自动补兵：每 2 分钟按缺额生成，从地狱门出来，直接进这一队"),
             v("army", "returnstage", "returnstage", List.of(), List.of(), SELECTOR, "@<编队>", "把已出兵的编队撤回待命区"),
             v("army", "unassign", "unassign", List.of(), List.of(), null, "", "解除分配给号角的隐身投送"),
             v("army", "reclaim", "reclaim", List.of(), List.of(Slot.of("player", (c, f, d) -> EquipmentEscrow.reclaimable(c.getSource().getPlayer()))), null,

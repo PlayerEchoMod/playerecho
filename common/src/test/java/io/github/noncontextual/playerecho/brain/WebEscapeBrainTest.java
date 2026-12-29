@@ -45,6 +45,8 @@ class WebEscapeBrainTest {
             s.inv.slots.put("minecraft:diamond_sword", 0);
             s.inv.slots.put("#sword", 0);
             s.inv.counts.put("minecraft:diamond_sword", 1);
+            s.inv.heldDamage = s.inv.bestMeleeDmg = 7;
+            s.inv.bestMeleeCd = 12.5f;
             s.web.trapped = web != null;
             s.web.cutCell = web;
             s.web.cutTicks = web != null ? 9 : 0;
@@ -74,6 +76,7 @@ class WebEscapeBrainTest {
         WebEscape skill = new WebEscape(o -> cutting[0], () -> false, null,
                 WebEscape.Params.of(ContentRegistry.get().skill("webEscape").json), null);
         host.mounts.add(new BrainHost.Mount(skill, Band.ESCAPE, null, null, Rng.seeded(1)).as(SkillLayout.R_UNTRAP));
+        host.mounts.add(new BrainHost.Mount(new BrainSelectTest.F("melee", Need.FIGHT), Band.MAIN, null, null, Rng.seeded(1)).as(SkillLayout.R_FIGHT));
         Brain b = new Brain(host);
         long t = 1;
         host.web = new Vec3(0, 1, 0);

@@ -8,6 +8,7 @@ import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.kits.Abilities;
+import io.github.noncontextual.playerecho.kits.FactionDefs;
 import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
 import io.github.noncontextual.playerecho.weapons.WolfCannon;
@@ -74,9 +75,14 @@ public final class CannonRods {
         STATES.clear();
     }
 
-    /** 谁自己放竿：独立 Bot（/pecho summon Wemmbu、FlameFrags 经 SoloBots.spawn 生成），判定与 SoloBots 同一条 */
+    /**
+     * 谁自己放竿：独立 Bot（/pecho summon Wemmbu、FlameFrags 经 SoloBots.spawn 生成），和召唤面板点出来的内置单人模板
+     * （FactionTemplateLoader.solo）：它没有首领行，领袖技能那条路不替它放
+     */
     static boolean fires(BotUnit u) {
-        return SoloBots.is(u);
+        if (SoloBots.is(u)) return true;
+        var b = SummonLedger.deployment(u.incarnation);
+        return b != null && FactionDefs.customArmy(b.spec.army()) && FactionTemplateLoader.builtin(b.spec.id()) != null;
     }
 
     /** 背包里的竿给的能力：有轨道炮竿（或装轨道炮的潜影盒）= 轨道炮，否则有狼炮竿 = 狼炮，都没有为 null */

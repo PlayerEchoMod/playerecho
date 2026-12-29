@@ -88,6 +88,39 @@ public class OrbitalWolfCannonGameTests {
         });
     }
 
+    /** 群友 12-24：召唤面板点出来的 Wemmbu 不放轨道炮（命令召唤的会放） */
+    @GameTest(environment = ENV + "panel_wemmbu_orbital", structure = "fakesoldiers-gametest:arena", maxTicks = 700)
+    public void ac_panel_summoned_wemmbu_fires_his_orbital_rod(GameTestHelper ctx) {
+        LeaderPanelGameTests.run(ctx, "gt_panel_wemmbu", (target, tick) -> {
+            var server = ctx.getLevel().getServer();
+            try {
+                if (tick == 0) {
+                    CommandGameTests.op(target, true);
+                    target.setGameMode(GameType.SURVIVAL);
+                    target.setInvulnerable(true);
+                    CommandGameTests.run(target.createCommandSourceStack(), "pecho summon");
+                    var card = target.containerMenu.slots.stream().filter(s -> s.getItem().getHoverName().getString().startsWith("Wemmbu")).findFirst().orElse(null);
+                    ctx.assertTrue(card != null, "the catalog lists Wemmbu");
+                    target.containerMenu.clicked(card.index, 0, net.minecraft.world.inventory.ClickType.PICKUP, target);
+                    ctx.assertTrue(target.containerMenu instanceof io.github.noncontextual.playerecho.ui.SummonActions, "the card opens the summon page");
+                    target.containerMenu.clicked(io.github.noncontextual.playerecho.ui.SummonActions.SUMMON, 0, net.minecraft.world.inventory.ClickType.PICKUP, target);
+                    target.closeContainer();
+                }
+                var boss = server.getPlayerList().getPlayerByName("Wemmbu");
+                if (boss != null && !tnts(ctx, target.blockPosition()).isEmpty()) {
+                    for (var tnt : tnts(ctx, target.blockPosition())) tnt.discard();
+                    BossSummons.removeAll(server);
+                    return true;
+                }
+                ctx.assertTrue(tick < 500, "panel-summoned Wemmbu never fired: online=" + (boss != null));
+                return false;
+            } catch (RuntimeException failed) {
+                BossSummons.removeAll(server);
+                throw failed;
+            }
+        });
+    }
+
     /** 图腾挪到第 10 格，竿拿在主手；生存模式（一次性损坏只在非创造） */
     private static ItemStack hold(ServerPlayer player, ItemStack rod) {
         player.setGameMode(GameType.SURVIVAL);

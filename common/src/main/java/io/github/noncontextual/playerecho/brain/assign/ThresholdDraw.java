@@ -10,7 +10,7 @@ import java.util.TreeMap;
 
 /**
  * 写死阈值改每兵数值习惯（param_layers §6、I16，作者 10-31 Q5「改」）：threshold.groups 每组抽一个倍数 m ~ LogNormal(中位 1, habitSpread × sigma)，
- * 组内每个路径 = 中心 × m 写回。成对阈值共用一个倍数，所以每兵的近门永远小于远门（10-31 审计 #9）；组与组之间各一条独立随机流。
+ * 组内每个路径 = 中心 × m 写回。成对阈值共用一个倍数，所以每兵的内圈永远小于外圈（10-31 审计 #9）；组与组之间各一条独立随机流。
  */
 public final class ThresholdDraw {
     public static final long SEED = 0x7E5401DL;

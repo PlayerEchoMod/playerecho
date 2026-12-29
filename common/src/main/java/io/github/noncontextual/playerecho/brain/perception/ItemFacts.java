@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.brain.mt.MtWorld;
 import io.github.noncontextual.playerecho.brain.core.MtGuard;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.MeleeArm;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import java.util.Map;
@@ -24,7 +25,7 @@ public final class ItemFacts {
         into.putIfAbsent(m.id, slot);
         if (m.cls != null) into.putIfAbsent("#" + m.cls, slot);
         if (m.invis) into.putIfAbsent(ItemIds.SPLASH_INVIS, slot);
-        if (m.buff >= 0) into.putIfAbsent(Snapshot.BuffView.SELECTORS[m.buff], slot);
+        if (m.bottle != null) into.putIfAbsent(m.bottle.selector(), slot);
         if ("FLIGHT_FIREWORK".equals(m.kind)) into.putIfAbsent(ItemIds.FLIGHT_ROCKET, slot);
         if ("GLIDER".equals(m.kind)) into.putIfAbsent(ItemIds.GLIDER, slot);
         if (m.flameBow) into.putIfAbsent(ItemIds.FLAME_BOW, slot);
@@ -149,21 +150,21 @@ public final class ItemFacts {
     }
 
     /** 统一进攻效用：单次近战武器伤害（基础属性 + 锋利，只读自己物品组件，C2/C21） */
-    static float meleeDamage(ItemStack st, String cls) {
-        if (st == null || st.isEmpty() || ItemCaps.weaponClass(st) == null) return 0f;
-        double base = 1.0;
-        var mods = st.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
-        if (mods != null) {
-            for (var e : mods.modifiers()) {
-                if (e.attribute().is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)
-                        && e.modifier().operation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) {
-                    base += e.modifier().amount();
-                }
-            }
-        }
+    static float meleeDamage(ItemStack st, double base) {
+        if (Double.isNaN(base)) return 0f;
         int sharp = SnapshotBuilder.enchantLevel(st, net.minecraft.world.item.enchantment.Enchantments.SHARPNESS);
-        if (sharp > 0) base += 0.5 * sharp + 0.5;
-        return (float) Math.max(1.0, base);
+        return (float) Math.max(1.0, base + ItemCaps.sharpness(sharp));
+    }
+
+    /** 左键能打人的那件（穿刺、蓄力冲刺的另有自己的招）；不是为 null */
+    static MeleeArm arm(ItemStack st, int slot, String id, String cls, double damage, double cooldown) {
+        return damage <= 0 || ItemCaps.reachWeapon(st) ? null : new MeleeArm(slot, cls, id, damage, cooldown,
+                SnapshotBuilder.enchantLevel(st, net.minecraft.world.item.enchantment.Enchantments.BREACH), ItemCaps.disableTicks(st));
+    }
+
+    /** 没有快照时现读一格 */
+    public static MeleeArm arm(ItemStack st, int slot) {
+        return arm(st, slot, id(st), ItemCaps.weaponClass(st), meleeDamage(st, ItemCaps.meleeBase(st)), ItemCaps.meleePeriod(st));
     }
 
     /** 统一进攻效用：满弓平均箭伤（含力量附魔与原版满拉暴击期望，只读自己物品组件） */
@@ -197,14 +198,26 @@ public final class ItemFacts {
         return SnapshotBuilder.IDS.computeIfAbsent(item, i -> BuiltInRegistries.ITEM.getKey(i).toString());
     }
 
-    static final EquipmentSlot[] MEND_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+    static final EquipmentSlot[] MEND_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
+
     static void mend(Snapshot.MendView m, ServerPlayer p, int uses) {
-        for (int i = 0; i < 4; i++) {
+        m.pickupDelay = p.takeXpDelay;
+        m.otherReceiver = false;
+        for (int i = 0; i < MEND_SLOTS.length; i++) {
             ItemStack st = p.getItemBySlot(MEND_SLOTS[i]);
-            boolean wear = !st.isEmpty() && st.isDamageableItem() && st.getMaxDamage() > 0;
-            m.armor[i] = wear ? 1f - (float) st.getDamageValue() / st.getMaxDamage() : 1f;
-            m.mending[i] = wear && net.minecraft.world.item.enchantment.EnchantmentHelper.has(st,
+            int max = !st.isEmpty() && st.isDamageableItem() ? st.getMaxDamage() : 0;
+            boolean repair = max > 0 && net.minecraft.world.item.enchantment.EnchantmentHelper.has(st,
                     net.minecraft.world.item.enchantment.EnchantmentEffectComponents.REPAIR_WITH_XP);
+            if (repair && i == Snapshot.MendView.OFFHAND) {
+                var equip = st.get(DataComponents.EQUIPPABLE);
+                repair = equip != null && equip.slot().getType() == EquipmentSlot.Type.HUMANOID_ARMOR;
+                m.otherReceiver = !repair && st.isDamaged();
+            }
+            m.armor[i] = max > 0 ? 1f - (float) st.getDamageValue() / max : 1f;
+            m.mending[i] = repair;
+            m.maximum[i] = max;
+            // MEND1228
+            m.stack[i] = repair ? 31 * id(st.getItem()).hashCode() + max : 0;
         }
         int n = 0, inv = -1;
         for (int i = 0; i < 36; i++) {

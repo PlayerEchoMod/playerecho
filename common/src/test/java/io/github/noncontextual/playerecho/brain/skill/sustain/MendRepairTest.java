@@ -3,7 +3,10 @@ package io.github.noncontextual.playerecho.brain.skill.sustain;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
+import io.github.noncontextual.playerecho.brain.skill.ActionBook;
+import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
+import io.github.noncontextual.playerecho.brain.skill.style.Composition;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import org.junit.jupiter.api.Test;
 
@@ -13,9 +16,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * MendRepair（pvp_skills_0806 §3）：开修 / 停修阈值（滞回）、首瓶预备与每 3 tick 一瓶、敌人门（6 格不修、6–16 格先背离、危急件直接修）、连续 5 瓶没修上判失败；
- * pvp_092b E2（AC-MEND-KITE-1）：kiteRange 内背离敌人跑着扔（疾跑 / 饥饿 ≤ 6 走、跑跳按 mend.kiteJump、视线顺着跑的方向俯仰 pitchKite、腾空不挡），外面站住扔；
- * v3_contracts §6 M5-A：被选为回血主技能才开修、修到一半照修完，可行性含 noRepairRange 内没有看得见的敌人
+ * MendRepair（pvp_skills_0806 §3）：开修 / 停修阈值（滞回）、首瓶预备与每 3 tick 一瓶、近敌边跑边修、连续 5 瓶没修上判失败；
+ * pvp_092b E2（AC-MEND-KITE-1）：修完之前够得着我的敌人，背离他跑着扔（疾跑 / 饥饿 ≤ 6 走、跑跳按 mend.kiteJump、视线顺着跑的方向、腾空不挡），够不着就站住扔；
+ * v3_contracts §6 M5-A：被选为回血主技能才开修、修到一半按滞回续做
  */
 class MendRepairTest {
     static final String BOTTLE = ItemIds.EXP_BOTTLE;
@@ -38,6 +41,7 @@ class MendRepairTest {
         s.mend.bottles = 64;
         s.mend.mending[1] = true;
         s.mend.armor[1] = 0.5f;
+        s.mend.maximum[1] = 528;
     }
 
     /** 跑一 tick；扔出（右键单击）的那一 tick 之后模拟原版：USED 统计 +1，瓶数 −1 */
@@ -45,20 +49,20 @@ class MendRepairTest {
         return new SkillContext(s, null, null, kiteJump, null, Rng.seeded(1), 0, fails);
     }
 
-    /** 习惯只钉 mend.kiteJump（null = 没有习惯树，同改前的夹具） */
-    io.github.noncontextual.playerecho.brain.data.HabitView kiteJump;
+    static final double FOV = 90, DOWN = Notice.verticalHalf(FOV);
+    io.github.noncontextual.playerecho.brain.data.HabitView kiteJump = kiteJump(false);
 
     static io.github.noncontextual.playerecho.brain.data.HabitView kiteJump(boolean jump) {
         return new io.github.noncontextual.playerecho.brain.data.HabitView() {
-            @Override public double num(String path, double fallback) { return fallback; }
+            @Override public double num(String path, double fallback) { return path.equals("view.fov") ? FOV : fallback; }
             @Override public String str(String path, String fallback) { return path.equals("mend.kiteJump") ? String.valueOf(jump) : fallback; }
         };
     }
 
-    /** 朝 −x（敌人在 +x，跑的方向）看、俯仰 pitchKite：跑着扔的准星对上 */
+    /** 朝 −x（敌人在 +x，跑的方向）看：跑着扔的准星对上 */
     void faceAway() {
         s.self.yaw = 90;
-        s.self.pitch = (float) prm.pitchKite();
+        s.self.pitch = (float) DOWN;
     }
 
     static Intent moveBundle(List<Intent> out) {
@@ -105,6 +109,108 @@ class MendRepairTest {
         return k;
     }
 
+    // MEND1228 当前航向指向一格下的地面；胸甲在副手，主手选瓶。
+    private SkillContext flight() {
+        s.primary = null;
+        s.steeringOnly = s.self.gliding = true;
+        s.self.onGround = false;
+        s.self.hp = 20;
+        s.self.eye = s.self.pos.add(new Vec3(0, .4, 0));
+        s.self.projectileMotion = s.self.vel = new Vec3(0, .15, 0);
+        s.descend.probed = true;
+        s.descend.groundY = 63;
+        s.projectileTerrain = (x, y, z) -> y < 63;
+        s.inv.counts.put(BOTTLE, s.mend.bottles);
+        s.mend.mending[1] = false;
+        int off = Snapshot.MendView.OFFHAND;
+        s.mend.mending[off] = true;
+        s.mend.armor[off] = .04f;
+        s.mend.maximum[off] = 528;
+        var book = new ActionBook();
+        var c = new SkillContext(s, null, null, null, Rng.seeded(1), 0, fails, book);
+        skill.registerActions(c);
+        book.seal();
+        return c;
+    }
+
+    private Skill pick(SkillContext c) {
+        s.parallel = null;
+        Skill best = Composition.partner(c, k -> k.handsFeasible(c));
+        if (best != null) s.parallel = best.id();
+        return best;
+    }
+
+    @Test void glideUsesOnlyFreeHandsAndConfirmsTheSamePiece() {
+        var c = flight();
+        s.inv.selected = 0;
+        assertFalse(skill.feasible(c), "flight keeps the primary action");
+        assertEquals(java.util.Set.of(Skill.Resource.HANDS), skill.requested(java.util.EnumSet.allOf(Skill.Resource.class), s));
+        for (int t = 0; t <= prm.windup(); t++) {
+            assertSame(skill, pick(c));
+            List<Intent> intents = tick();
+            assertTrue(intents.stream().noneMatch(i -> i.has(Channel.LOOK) || i.has(Channel.MOVE_PLANAR) || i.has(Channel.JUMP)));
+            assertEquals(t == prm.windup(), throwsBottle(intents));
+            var selected = (HotbarSlot) intents.getFirst().get(Channel.HOTBAR);
+            assertEquals(t == prm.windup(), selected.lock(), "leave the hands free to compete during windup");
+            s.inv.selected = selected.slot();
+        }
+        int off = Snapshot.MendView.OFFHAND;
+        s.mend.stack[off]++;
+        s.mend.armor[off] += .01f;
+        s.parallel = null;
+        assertFalse(throwsBottle(tick()));
+        assertEquals(1, skill.thrown());
+        assertEquals(0, skill.repairs(), "replacing gear is not a repair");
+        s.mend.armor[off] += .01f;
+        tick();
+        assertEquals(1, skill.repairs());
+    }
+
+    // THRUST1228
+    @Test void aBottleUsesTheLastMovementAndTheRocketUsesTheLastHeading() {
+        flight();
+        s.self.pitch = 45;
+        s.self.projectileMotion = s.self.vel = new Vec3(0, .15, .25);
+        assertNotNull(SplashPath.experience(s, 1, 8));
+        s.tick++;
+        s.self.fireworkBoostLeft = 1;
+        assertNull(SplashPath.experience(s, 1, 8));
+
+        s.tick++;
+        s.self.pitch = 90;
+        s.self.projectileMotion = s.self.vel = new Vec3(0, -.1, 0);
+        s.lift.flightTurnTicks = angle -> 2;
+        var aim = Aim.steady(s.self.eye.add(new Vec3(0, 0, 1)));
+        var hit = SplashPath.shared(s, aim);
+        assertNotNull(hit);
+        assertEquals(2, hit.ticks());
+        assertEquals(1, hit.strength());
+    }
+
+    @Test void anImpactAloneDoesNotBuyTheHands() {
+        var c = flight();
+        assertSame(skill, pick(c));
+        tick();
+        s.self.projectileMotion = s.self.vel = new Vec3(0, .15, 2);
+        assertNull(pick(c), "the bottle still hits the floor but the pilot leaves the orbs behind");
+        assertFalse(throwsBottle(tick()));
+        s.self.projectileMotion = s.self.vel = new Vec3(0, .15, 0);
+        s.mend.pickupDelay = prm.effectWindow() + prm.windup() + 1;
+        assertNull(pick(c));
+        s.tick++;
+        s.mend.pickupDelay = 0;
+        s.mend.bottles = 1;
+        s.inv.counts.put(BOTTLE, 1);
+        assertTrue(skill.handsFeasible(c), "same trajectory");
+        assertNull(pick(c), "the last bottle costs more than the expected repair");
+        s.mend.bottles = 64;
+        s.inv.counts.put(BOTTLE, 64);
+        assertSame(skill, pick(c));
+        s.mend.mending[Snapshot.MendView.OFFHAND] = false;
+        s.mace.chestHotbar = 0;
+        assertNull(pick(c), "a stowed chestplate cannot receive experience");
+    }
+
     @Test void startsAtFifteenPercentAndStopsAboveNinety() {
         assertEquals(0, run(40, true), "50% 不开修");
         s.mend.armor[1] = 0.16f;
@@ -142,23 +248,22 @@ class MendRepairTest {
         assertEquals(0, run(30, false), "没瓶不修");
     }
 
-    @Test void visibleEnemyWithinSixBlocksBlocksRepair() {
+    @Test void nearbyEnemyChangesExposureWithoutVetoingRepair() {
+        s.self.hp = 20;
+        s.self.armor = 20;
         s.mend.armor[1] = 0.05f;
-        var e = enemy(5, true);
-        assertFalse(skill.feasible(ctx()), "noRepairRange 内看得见的敌人：不可行，先由拉开做法拉开");
-        assertEquals(0, run(40, true), "看得见的敌人在 6 格内：危急件也不修");
-        assertEquals("enemyNear", skill.blockedBy());
-        assertFalse(skill.active(s.tick));
-        e.visible = false;
+        var e = enemy(2, true);
+        e.mainHandClass = "sword";
         assertTrue(skill.feasible(ctx()));
-        assertTrue(run(40, true) > 0, "看不见的敌人不算");
-        // 修的途中敌人出现在 6 格内：立刻停
+        double near = skill.value(ctx());
+        e.visible = false;
+        assertTrue(skill.value(ctx()) > near);
         e.visible = true;
-        assertEquals(0, run(20, true));
-        assertFalse(skill.active(s.tick));
+        faceAway();
+        assertTrue(run(10, true) > 0);
     }
 
-    @Test void enemyInSixToSixteenRetreatsThirtyTicksFirst() {
+    @Test void movementOverlapsWindup() {
         s.mend.armor[1] = 0.10f;
         enemy(10, true);
         faceAway();
@@ -171,12 +276,12 @@ class MendRepairTest {
             if (throwsBottle(out)) first = now - t0;
             else if (moves(out)) retreatMoves++;
         }
-        assertTrue(first >= prm.retreatTicks(), "先背离 " + prm.retreatTicks() + " tick 再扔，实际第 " + first + " tick");
-        assertTrue(retreatMoves >= prm.retreatTicks(), "背离期间在走：" + retreatMoves);
-        assertTrue(moves(tick()), "敌人仍在 kiteRange 内：边跑边扔");
+        assertEquals(prm.windup(), first);
+        assertEquals(first, retreatMoves);
+        assertTrue(moves(tick()), "他还追得上：边跑边扔");
     }
 
-    @Test void criticalPieceSkipsTheRetreat() {
+    @Test void criticalPieceStillWaitsForWindup() {
         s.mend.armor[1] = 0.05f;
         enemy(10, true);
         faceAway();
@@ -185,7 +290,7 @@ class MendRepairTest {
             long now = s.tick;
             if (throwsBottle(tick())) first = now - t0;
         }
-        assertEquals(prm.windup(), first, "≤ 8% 只要 6 格内没人就直接修");
+        assertEquals(prm.windup(), first);
     }
 
     @Test void fiveBottlesWithoutRepairFailsAndRemembers() {
@@ -267,8 +372,8 @@ class MendRepairTest {
         assertEquals(0, run(20, true), "这一轮修完了，没被选中不再开修");
     }
 
-    /** AC-MEND-KITE-1：看得见的敌人在 kiteRange 内（16 格外，不先背离）：首瓶照 windup 扔，每 tick 背离敌人疾跑（饥饿 ≤ 6 回落到走）、视线顺着跑的方向俯仰 pitchKite */
-    @Test void kiteRangeRunsAwayWhileThrowing() {
+    /** AC-MEND-KITE-1：修完之前他走得到：首瓶照 windup 扔，每 tick 背离敌人疾跑（饥饿 ≤ 6 回落到走）、视线顺着跑的方向，地平线还在屏幕上 */
+    @Test void runsAwayWhileThrowingFromSomeoneWhoWouldArriveInTime() {
         s.mend.armor[1] = 0.10f;
         enemy(30, true);
         faceAway();
@@ -282,10 +387,10 @@ class MendRepairTest {
             Steer d = (Steer) m.get(Channel.MOVE_PLANAR);
             assertTrue(d.dx() < 0 && Math.abs(d.dz()) < 1e-9, "背离 +x 的敌人");
             assertEquals(Boolean.TRUE, m.get(Channel.SPRINT));
-            assertEquals(Boolean.FALSE, m.get(Channel.JUMP), "没有习惯树 = 不跑跳");
+            assertEquals(Boolean.FALSE, m.get(Channel.JUMP), "习惯说不跳");
             for (Intent x : out) if (x.get(Channel.LOOK) instanceof Aim a) {
                 Vec3 v = a.at().sub(s.self.eye);
-                assertEquals(prm.pitchKite(), Math.toDegrees(Math.atan2(-v.y(), Math.hypot(v.x(), v.z()))), 1e-6, "俯仰 pitchKite");
+                assertEquals(DOWN, Math.toDegrees(Math.atan2(-v.y(), Math.hypot(v.x(), v.z()))), 1e-6);
                 assertTrue(v.x() < 0 && Math.abs(v.z()) < 1e-9, "顺着跑的方向看");
             }
         }
@@ -295,14 +400,29 @@ class MendRepairTest {
         assertTrue(moves(tick()));
     }
 
-    /** kiteRange 外（或看不见）照旧站住扔：不交移动方向、俯仰 ≥ pitchStill 才扔 */
-    @Test void beyondKiteRangeStandsStill() {
+    /** 站着修也看得见走近的人：同一个对手，低头盯脚下时不在屏幕上，修甲时的视线里在 */
+    @Test void standingRepairKeepsTheHorizonOnScreen() {
         s.mend.armor[1] = 0.10f;
-        var e = enemy(prm.kiteRange() + 5, true);
+        double wide = Notice.horizontalHalf(FOV, Notice.ASPECT);
+        var foe = s.self.eye.add(new Vec3(0, -.5, 15));
+        assertFalse(Notice.onScreen(s.self.eye, 0, 90, foe, wide, DOWN));
+        int looks = 0;
+        for (int i = 0; i < 6; i++) for (Intent x : tick()) if (x.get(Channel.LOOK) instanceof Aim a) {
+            Vec3 v = a.at().sub(s.self.eye);
+            assertTrue(Notice.onScreen(s.self.eye, (float) Ballistics.yawTo(v.x(), v.z()), (float) Ballistics.pitchTo(v.x(), v.y(), v.z()), foe, wide, DOWN));
+            looks++;
+        }
+        assertTrue(looks > 0);
+    }
+
+    /** 修完他还走不到（或看不见他）：站住扔，不交移动方向 */
+    @Test void someoneTooFarToArriveInTimeIsNotWorthRunningFrom() {
+        s.mend.armor[1] = 0.10f;
+        var e = enemy(45, true);
         int n = 0;
         for (int i = 0; i < 12; i++) {
             List<Intent> out = tick();
-            assertFalse(moves(out), "kiteRange 外站住");
+            assertFalse(moves(out), "走不到就站住");
             if (throwsBottle(out)) { n++; s.mend.armor[1] += 0.01f; }
         }
         assertTrue(n > 0, "站着照扔");

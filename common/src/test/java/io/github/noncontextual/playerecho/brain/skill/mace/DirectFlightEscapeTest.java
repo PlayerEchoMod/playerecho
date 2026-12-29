@@ -5,6 +5,9 @@ import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 import io.github.noncontextual.playerecho.brain.skill.escape.*;
+import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
+import io.github.noncontextual.playerecho.brain.skill.style.Composition;
+import io.github.noncontextual.playerecho.brain.skill.sustain.Sustain;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,10 +25,86 @@ class DirectFlightEscapeTest {
         // 敌压逃生（fix-designs C3）= 避险 ∧ 情境 pressed：夹具的「逃生情境」两样都给（换成别的需要时 pressedAvoid 自然为假）
         f.s.situation = Situation.ESCAPE; f.s.hpLow = true; f.s.need = Need.AVOID; f.s.needTags |= 1L << SituationTags.index("pressed");
     }
-    AirEscape.Out tick(long now) { f.s.tick = now; f.out.clear(); return flight.tick(owner, f.ctx, f.out::add); }
+    /** 距离由感知给，夹具挪了位置要跟着算 */
+    void measure() { for (var e : f.s.targets) e.dist = e.pos.sub(f.s.self.pos).length(); }
+    AirEscape.Out tick(long now) { measure(); f.s.tick = now; f.out.clear(); return flight.tick(owner, f.ctx, f.out::add); }
     boolean click(int slot) { return f.out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK && new HotbarSlot(slot).equals(i.get(Channel.HOTBAR))); }
     boolean jump() { return f.out.stream().anyMatch(i -> Boolean.TRUE.equals(i.get(Channel.JUMP))); }
     void airborne() { f.s.self.onGround = false; f.s.self.gliding = true; f.s.mace.wearingElytra = true; f.s.self.pos = new Vec3(0, 12, 0); f.s.self.eye = new Vec3(0, 13.62, 0); }
+    static final class Hands {
+        final MaceSkillsTest f;
+        final Sustain meal = new Sustain(Sustain.SILENT);
+        final SkillRun mount = new SkillRun(meal, Purpose.HEAL, Band.MAIN, 1, 0, Situation.ESCAPE);
+        final SkillContext ctx;
+        final Arbiter arbiter = new Arbiter();
+
+        Hands(MaceSkillsTest f) {
+            this.f = f;
+            var actions = new ActionBook();
+            ctx = new SkillContext(f.s, ContentRegistry.get().skill("eat").shared(), f.h, Purpose.HEAL, f.ctx.rng, 1, null, actions);
+            meal.registerActions(ctx);
+            actions.seal();
+            var s = f.s;
+            s.self.hp = 6;
+            s.self.food = 20;
+            s.inv.slots.put(ItemIds.HEAL, 4);
+            s.inv.slots.put(ItemIds.GOLDEN_APPLE, 4);
+            s.inv.hotbarItems[4] = ItemIds.GOLDEN_APPLE;
+            s.inv.counts.put(ItemIds.GOLDEN_APPLE, 1);
+        }
+
+        Skill select(boolean free) {
+            var s = f.s;
+            s.steeringOnly = free;
+            s.parallel = null;
+            if (!free || !s.handsFree() || s.self.usingItem && !s.self.activeConsumable) return null;
+            var t = s.target();
+            t.dist = t.pos.sub(s.self.pos).length();
+            t.inReach = t.crosshair = t.dist <= Range.MELEE_REACH;
+            Skill pick = Composition.partner(ctx, k -> k.feasible(ctx));
+            if (pick != null) s.parallel = pick.id();
+            return pick;
+        }
+
+        void hold(SkillRun owner) {
+            var s = f.s;
+            assertEquals(meal.id(), s.parallel);
+            assertTrue(f.out.stream().noneMatch(i -> i.has(Channel.HOTBAR) || i.has(Channel.MOUSE_R)));
+            assertEquals(Status.RUNNING, meal.tick(mount, ctx, f.out::add));
+            arbiter.hotbar(s.inv.selected, v -> v instanceof HotbarSlot h ? h.slot() : s.inv.slotOf((String) v));
+            arbiter.resolve(s.tick, f.out, java.util.List.of(owner, mount), s.self.usingItem);
+            assertEquals(Button.HOLD, arbiter.get(Channel.MOUSE_R));
+            assertTrue(arbiter.granted().stream().anyMatch(i -> i.owner() == meal.current() && i.has(Channel.MOUSE_R)));
+            assertTrue(arbiter.granted().stream().anyMatch(i -> i.owner() == owner && i.has(Channel.LOOK)));
+            assertTrue(arbiter.granted().stream().anyMatch(i -> i.owner() == owner && i.has(Channel.MOVE_PLANAR)));
+        }
+
+        void using(boolean use) {
+            var s = f.s;
+            s.inv.selected = s.inv.slotOf(ItemIds.HEAL);
+            s.self.usingItem = s.self.activeConsumable = use;
+            s.self.activeItem = use ? ItemIds.GOLDEN_APPLE : null;
+            s.self.useTicks = use ? 1 : 0;
+            s.self.useLeft = use ? HealingFood.EAT_TICKS - 1 : 0;
+        }
+
+        void receipt() {
+            using(false);
+            var s = f.s;
+            s.self.ate = ItemIds.GOLDEN_APPLE;
+            s.self.hp = 10;
+            s.inv.slots.remove(ItemIds.HEAL);
+            s.inv.slots.remove(ItemIds.GOLDEN_APPLE);
+            s.inv.hotbarItems[4] = null;
+            s.inv.counts.remove(ItemIds.GOLDEN_APPLE);
+            s.tick++;
+            meal.tick(mount, ctx, i -> fail("finished meal issued another input"));
+            assertEquals(Eat.Outcome.FINISHED, meal.eat().outcome());
+            assertNull(meal.current());
+            assertNull(select(true));
+        }
+    }
+
     @Test void readinessUsesRealFlightResourcesAndSpaceWithoutWeaponOrFood() {
         assertTrue(skill.ready(f.ctx)); assertFalse(f.s.inv.slots.containsKey(ItemIds.HEAL));
         f.h.override("tier.glide", 0); assertFalse(skill.ready(f.ctx)); f.h.override("tier.glide", 3);
@@ -90,21 +169,35 @@ class DirectFlightEscapeTest {
     }
     @Test void bothYawAndPitchMustTurnAwayBeforeRocketUse() {
         f.h.override("firework.mace", 0);
-        airborne(); f.s.self.yaw = 0; assertTrue(flight.beginFlight(f.ctx)); tick(0); assertFalse(click(3));
-        f.s.self.yaw = 180; tick(1); assertTrue(click(3));
+        airborne(); assertTrue(flight.beginFlight(f.ctx));
+        f.s.self.yaw = 90; tick(0); assertFalse(click(3), "still turning onto the course");
+        f.s.self.yaw = 180; f.s.self.pitch = 30; tick(1); assertFalse(click(3), "still pulling up");
+        f.s.self.pitch = -10; tick(2); assertTrue(click(3));
     }
     @Test void requestAloneDoesNotPermitAppleAndNativeMealInterruptionIsNotCompletion() {
-        airborne(); f.s.inv.slots.put(ItemIds.HEAL, 4); assertTrue(flight.beginFlight(f.ctx));
-        tick(0); assertTrue(click(3)); tick(1); assertFalse(click(3)); assertFalse(click(4));
-        f.s.report.consumed = "minecraft:firework_rocket"; f.s.self.fireworkBoostLeft = 20; f.s.mace.rocketStock = 31;
+        airborne(); var hands = new Hands(f); assertTrue(flight.beginFlight(f.ctx));
+        tick(0); assertTrue(click(3)); tick(1); assertFalse(click(3));
+        assertNull(hands.select(flight.steering(f.s)));
+        f.s.report.consumed = ItemIds.ROCKET; f.s.self.fireworkBoostLeft = 20; f.s.mace.rocketStock = 31;
         f.s.self.pos = new Vec3(0, 12, -10); f.s.self.eye = new Vec3(0, 13.62, -10);
-        assertEquals(AirEscape.Out.RUNNING, tick(2)); assertTrue(click(4));
-        f.s.report.consumed = null; f.s.self.usingItem = f.s.self.activeConsumable = true; f.s.self.activeItem = ItemIds.GOLDEN_APPLE;
-        assertEquals(AirEscape.Out.RUNNING, tick(3)); assertTrue(f.out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.HOLD));
-        f.s.self.usingItem = f.s.self.activeConsumable = false; f.s.self.activeItem = null;
-        assertEquals(AirEscape.Out.RUNNING, tick(9)); assertTrue(click(4), "interrupted food must retry rather than claim completion");
-        f.s.self.ate = ItemIds.GOLDEN_APPLE; f.s.hpLow = false; assertEquals(AirEscape.Out.DONE, tick(10));
+        assertEquals(AirEscape.Out.RUNNING, tick(2));
+        assertTrue(f.out.stream().noneMatch(i -> i.has(Channel.HOTBAR) || i.has(Channel.MOUSE_R)));
+        f.s.report.consumed = null;
+        assertSame(hands.meal, hands.select(flight.steering(f.s)));
+        assertEquals(AirEscape.Out.RUNNING, tick(3)); hands.hold(owner);
+        var first = hands.meal.current();
+        hands.using(true);
+        assertEquals(AirEscape.Out.RUNNING, tick(4)); hands.hold(owner);
+        hands.using(false);
+        assertSame(hands.meal, hands.select(flight.steering(f.s)));
+        assertEquals(AirEscape.Out.RUNNING, tick(9)); hands.hold(owner);
+        assertNotSame(first, hands.meal.current(), "a broken use can restart without claiming a receipt");
+        hands.using(true);
+        assertEquals(AirEscape.Out.RUNNING, tick(10)); hands.hold(owner);
+        hands.receipt(); f.s.hpLow = false;
+        assertEquals(AirEscape.Out.DONE, tick(11));
     }
+
     @Test void unresolvedEarlierRocketIsInheritedWithoutAnotherClick() {
         airborne(); var pending = new FireworkRequest(); pending.submit(0, 32, 1, false);
         flight.firework(pending); f.s.tick = 1; assertTrue(flight.beginFlight(f.ctx)); tick(1);
@@ -119,10 +212,12 @@ class DirectFlightEscapeTest {
         assertTrue(f.out.stream().allMatch(i -> i.owner() == owner));
     }
     @Test void noFoodPhaseKeepsTheSameOwnerUntilActualDown() {
-        airborne(); SkillRun run = skill.start(f.ctx);
+        airborne(); measure(); f.s.target().mainHandClass = "sword"; SkillRun run = skill.start(f.ctx);
         f.s.self.fireworkBoostLeft = 20; f.out.clear();
         assertEquals(Status.RUNNING, skill.tick(run, f.ctx, f.out::add)); assertFalse(skill.recovering(), "a rocket proof alone is not actual separation");
-        f.s.self.pos = new Vec3(0, 12, -10); f.s.self.eye = new Vec3(0, 13.62, -10); f.s.tick = 1;
+        f.s.self.pos = new Vec3(0, 12, -10); f.s.self.eye = new Vec3(0, 13.62, -10); f.s.tick = 1; measure();
+        f.s.steeringOnly = skill.held(java.util.Set.of(Skill.Resource.HANDS), f.s).equals(MaceKit.STEERING);
+        assertTrue(f.s.steeringOnly);
         assertEquals(Status.RUNNING, skill.tick(run, f.ctx, f.out::add)); assertTrue(skill.recovering(), "completed separation without food hands the airborne owner to safe recovery");
         assertTrue(f.out.stream().allMatch(i -> i.owner() == run));
         f.s.tick = 201; f.out.clear(); assertEquals(Status.RUNNING, skill.tick(run, f.ctx, f.out::add)); assertTrue(skill.recovering());
@@ -161,6 +256,7 @@ class DirectFlightEscapeTest {
 
     @Test void emergencyRocketReleasesFoodAndWaitsForActualStopBeforeChangingHands() {
         airborne(); f.s.inv.slots.put(ItemIds.HEAL, 4); assertTrue(flight.beginFlight(f.ctx));
+        f.s.target().mainHandClass = "sword"; f.s.target().facingDot = 1;
         f.s.self.fireworkBoostLeft = 20; f.s.self.pos = new Vec3(0, 12, -10); tick(0);
         f.s.self.activeConsumable = f.s.self.usingItem = true; f.s.self.activeItem = ItemIds.GOLDEN_APPLE;
         f.s.self.fireworkBoostLeft = 0; f.s.targets.getFirst().pos = new Vec3(0, 12, -9);
@@ -176,7 +272,7 @@ class DirectFlightEscapeTest {
     }
     @Test void genericEscapeOwnerContinuesBeforeThePhysicalMaceSplit() {
         var low = new SoldierPearlEscape(new WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> q.mace.height(q.self.pos.y())));
-        var slot = new EscapeSlot(low, () -> false).flight(new EscapeSlot.Candidate(skill.id(), skill), () -> true);
+        var slot = new EscapeSlot(low).add(skill, () -> true);
         var mount = new SkillRun(slot, null, Band.ESCAPE, 0, 0, Situation.ESCAPE);
         // sword_092 D1：夹具没有回血手段，避险的拉开做法要近处有自己人才可行
         f.s.host.mateNear = true;
@@ -188,7 +284,7 @@ class DirectFlightEscapeTest {
     @Test void unavailableNewCandidateLeavesTheOldRandomStreamUntouched() {
         f.s.mace.elytraUsable = false;
         var low = new SoldierPearlEscape(new WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> q.mace.height(q.self.pos.y())));
-        var slot = new EscapeSlot(low, () -> false).flight(new EscapeSlot.Candidate(skill.id(), skill), () -> true);
+        var slot = new EscapeSlot(low).add(skill, () -> true);
         var mount = new SkillRun(slot, null, Band.ESCAPE, 0, 0, Situation.ESCAPE);
         f.s.primary = skill.id(); long before = Rng.DRAWS[0]; slot.tick(mount, f.ctx, x -> {});
         assertEquals(before, Rng.DRAWS[0]); assertFalse(slot.busy());
@@ -202,14 +298,16 @@ class DirectFlightEscapeTest {
         assertTrue(pending.pending()); assertFalse(click(3)); assertFalse(click(4));
         assertTrue(f.out.stream().anyMatch(i -> i.has(Channel.LOOK)));
     }
-    @Test void nonAppleUseIsReleasedAndObservedStoppedBeforeAppleSelection() {
-        airborne(); f.s.inv.slots.put(ItemIds.HEAL, 4); assertTrue(flight.beginFlight(f.ctx));
+    @Test void anotherUseMustActuallyStopBeforeTheHandIsAvailable() {
+        airborne(); var hands = new Hands(f); assertTrue(flight.beginFlight(f.ctx));
         f.s.self.pos = new Vec3(0, 12, -10); f.s.self.fireworkBoostLeft = 20;
         f.s.self.usingItem = true; f.s.self.activeItem = "minecraft:bow";
-        tick(1); assertTrue(f.out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.RELEASE));
-        assertFalse(click(4)); assertFalse(f.out.stream().anyMatch(i -> i.has(Channel.HOTBAR)));
-        tick(2); assertFalse(click(4));
-        f.s.self.usingItem = false; tick(3); assertTrue(click(4));
+        tick(1); assertNull(hands.select(flight.steering(f.s)));
+        assertTrue(f.out.stream().noneMatch(i -> i.has(Channel.HOTBAR) || i.has(Channel.MOUSE_R)));
+        tick(2); assertNull(hands.select(flight.steering(f.s)));
+        f.s.self.usingItem = false; f.s.self.activeItem = null;
+        assertSame(hands.meal, hands.select(flight.steering(f.s)));
+        tick(3); hands.hold(owner);
     }
     @Test void bodyCorridorIsIndependentOfPearlLosAndRecheckedBeforeRocket() {
         assertTrue(AirEscape.flight((a,b) -> false).flightClear((a,b) -> true).flightReady(f.ctx));
@@ -245,8 +343,8 @@ class DirectFlightEscapeTest {
         f.s.self.pos=new Vec3(0,7,0); f.s.self.eye=new Vec3(0,8.62,0); f.s.self.vel=new Vec3(0,-1,0);
         f.s.target().inReach=f.s.target().crosshair=false;
         var air=new MaceAir(f.tiers).flightClear((a,b)->true); var run=air.beginFromGlide(skill,f.ctx);
-        var control=new AirSmash(q->0,()->false,q->Double.NaN,()->false).glideSwap(q->AirSmash.GLIDE_ANY);
-        var reflex=new AirSmash(q->0,()->false,q->Double.NaN,()->air.willEscape(f.s,f.h)).glideSwap(q->AirSmash.GLIDE_ANY);
+        var control=new AirSmash(q->0,()->false,()->false).glideSwap(q->AirSmash.GLIDE_ANY);
+        var reflex=new AirSmash(q->0,()->false,()->air.willEscape(f.s,f.h)).glideSwap(q->AirSmash.GLIDE_ANY);
         var reflectRun=new SkillRun(reflex,null,Band.STRIKE,0,0,Situation.ESCAPE);
         f.out.clear();control.tick(reflectRun,f.ctx,f.out::add);
         assertTrue(f.out.stream().anyMatch(i->i.get(Channel.MOUSE_R)==Button.CLICK),"fixture must really predict the old chest swap");
@@ -263,22 +361,21 @@ class DirectFlightEscapeTest {
     @Test void abortingAnUnchosenDirectFlightReleasesItsContinuation() {
         var cont = new FlightContinuation(new MaceAir(f.tiers), new FollowLift(f.tiers, null), q -> new FlightContinuation.Plan(java.util.List.of(), null));
         skill.continuation(cont);
-        var slot = new EscapeSlot(null, () -> false).flight(new EscapeSlot.Candidate(skill.id(), skill), () -> true);
+        var slot = new EscapeSlot(null).add(skill, () -> true);
         var mount = new SkillRun(slot, Purpose.ESCAPE, Band.ESCAPE, 0, 0, Situation.ESCAPE);
-        airborne(); f.s.inv.slots.put(ItemIds.HEAL, 4); f.s.primary = skill.id(); f.s.self.hp = 8;
-        java.util.function.LongConsumer at = now -> { f.s.tick = now; f.out.clear(); slot.tick(mount, f.ctx, f.out::add); };
+        airborne(); f.s.primary = skill.id(); f.s.self.hp = 8;
+        f.s.inv.slots.put(ItemIds.HEAL, 4);
+        java.util.function.LongConsumer at = now -> { measure(); f.s.tick = now; f.out.clear(); slot.tick(mount, f.ctx, f.out::add); };
         // 同 requestAloneDoesNotPermitAppleAndNativeMealInterruptionIsNotCompletion 的节拍：放烟花 → 推进确认 → 开吃 → 吃完 DONE
         at.accept(0); assertTrue(slot.busy(), "the chosen direct flight started");
         at.accept(1);
-        f.s.report.consumed = "minecraft:firework_rocket"; f.s.self.fireworkBoostLeft = 20; f.s.mace.rocketStock = 31;
+        f.s.report.consumed = ItemIds.ROCKET; f.s.self.fireworkBoostLeft = 20; f.s.mace.rocketStock = 31;
         f.s.self.pos = new Vec3(0, 12, -10); f.s.self.eye = new Vec3(0, 13.62, -10);
         at.accept(2);
-        f.s.report.consumed = null; f.s.self.usingItem = f.s.self.activeConsumable = true; f.s.self.activeItem = ItemIds.GOLDEN_APPLE;
+        f.s.report.consumed = null;
+        f.s.steeringOnly = slot.held(java.util.Set.of(Skill.Resource.HANDS), f.s).equals(MaceKit.STEERING);
+        assertTrue(f.s.steeringOnly);
         at.accept(3);
-        f.s.self.usingItem = f.s.self.activeConsumable = false; f.s.self.activeItem = null;
-        at.accept(9);
-        f.s.self.ate = ItemIds.GOLDEN_APPLE; f.s.hpLow = false;
-        at.accept(10);
         assertTrue(cont.active() && cont.from(FlightContinuation.Source.DIRECT), "fixture: the escape handed over to its DIRECT continuation");
         // 需要换走（主技能不再是它）、人落地：续做 NONE → 放下
         f.s.primary = null; f.s.self.onGround = true; f.s.self.gliding = false;

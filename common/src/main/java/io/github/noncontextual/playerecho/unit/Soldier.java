@@ -16,6 +16,7 @@ import io.github.noncontextual.playerecho.input.Crosshair;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.BrainHost;
 import io.github.noncontextual.playerecho.brain.SkillClaims;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.SkillLayout;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
@@ -40,7 +41,7 @@ import io.github.noncontextual.playerecho.brain.skill.mobility.Descend;
 import io.github.noncontextual.playerecho.brain.mech.LandingProbe;
 import io.github.noncontextual.playerecho.brain.mech.VoidZones;
 import io.github.noncontextual.playerecho.brain.skill.melee.CritTiming;
-import io.github.noncontextual.playerecho.brain.skill.melee.ShieldUse;
+import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldUse;
 import io.github.noncontextual.playerecho.brain.skill.melee.SprintHit;
 import io.github.noncontextual.playerecho.brain.skill.reflex.EquipmentNormalizer;
 import io.github.noncontextual.playerecho.brain.skill.reflex.TotemSwap;
@@ -105,7 +106,6 @@ public final class Soldier extends SoldierHost {
     /** 仪式 v2 的姿态车道（GameTest 读计数） */
     io.github.noncontextual.playerecho.brain.skill.idle.CeremonyPosture ceremonyPosture;
     /** 进食的 共用段参数（sustain 挂载的 prof；门事实 EAT_PENDING 读 feed 门用） */
-    ProfParams eatProf;
     /** 防连击（pvp_skills_0806 §4）：被连 ≥ 2 下起跳、≥ 4 下交给珍珠逃生；GameTest 读计数 */
     io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak comboBreak;
     /** 残血没有开吃窗口时拉开（first_principles_1104 A2）；GameTest 读计数 */
@@ -134,7 +134,7 @@ public final class Soldier extends SoldierHost {
     /** 逃生决策（S4，design/one_brain.md §3）：没锤 = pearlEscape，有锤 = 风弹珍珠 / 风弹长矛；两组共用这一个挂载 */
     public io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot escape;
     final io.github.noncontextual.playerecho.brain.mech.MaceProbe maceProbe = new io.github.noncontextual.playerecho.brain.mech.MaceProbe();
-    /** 背包指纹（S1）与按它缓存的选择器扫描：0–2 快捷栏 #heal / #heal.enchanted / #food，3–5 背包主区同三项，6 胸甲或快捷栏有鞘翅 / 风弹 */
+    /** 背包指纹（S1）与按它缓存的选择器扫描：0–2 快捷栏 #heal / #heal.enchanted / #food，3–5 背包主区同三项，6 胸甲或快捷栏有鞘翅、快捷栏有风弹 / 珍珠 */
     final InvPrint invPrint = new InvPrint();
     static final boolean THREAT_TEAMS = !"false".equalsIgnoreCase(SwitchRegistry.property("playerecho.snapThreatTeams"));
     static final int SCAN = 7;
@@ -150,8 +150,8 @@ public final class Soldier extends SoldierHost {
         out[4] = Survival.packSlot(p, ItemCaps::enchantedApple);
         out[5] = Survival.packSlot(p, ItemCaps::food);
         out[6] = ItemCaps.glider(p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST))
-                || java.util.stream.IntStream.range(0, 9).anyMatch(i -> ItemCaps.glider(p.getInventory().getItem(i))
-                        || p.getInventory().getItem(i).is(net.minecraft.world.item.Items.WIND_CHARGE)) ? 1 : 0;
+                || p.getInventory().getNonEquipmentItems().subList(0, 9).stream().anyMatch(st -> ItemCaps.glider(st)
+                        || st.is(net.minecraft.world.item.Items.WIND_CHARGE) || st.is(net.minecraft.world.item.Items.ENDER_PEARL)) ? 1 : 0;
     }
     final io.github.noncontextual.playerecho.brain.mech.ArmorProbe armorProbe = new io.github.noncontextual.playerecho.brain.mech.ArmorProbe();
     public io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence maceDefence;
@@ -323,6 +323,9 @@ public final class Soldier extends SoldierHost {
     }
 
     private void endSoldierSnapshot(Snapshot s, long tick, CombatScope.ContractFacts contract) {
+        builder.crossbowStats(s, p);
+        u.volley.observe(s);
+        s.host.volleyReady = u.volley.ready();
         long ht = io.github.noncontextual.playerecho.brain.core.Prof.t0();
         shulkerProbe.fill(s.restock, p, restock, s.inv.version);
         io.github.noncontextual.playerecho.brain.core.Prof.lap("host:shulker", ht);
@@ -351,7 +354,7 @@ public final class Soldier extends SoldierHost {
             boolean label = u.targetLabelOnly(), hit = u.st.freshHit;
             float maxHit = u.st.maxHit;
             var team = THREAT_TEAMS ? TeamCache.team(player) : null;
-            var prepared = builder.prepare(s, tick, player, target, unseen == null && !label, e -> u.hostileTo(player, e),
+            var prepared = builder.prepare(s, tick, player, target, unseen == null && !label, e -> u.hostileTo(player, e), u.holdSpot.standing(),
                     team, TeamCache.epoch(), TeamCache.LOOKUP);
             var reach = unseen != null || label ? null : Sight.prepareReach(player, target, Range.MELEE_REACH);
             var terrain = new SnapshotTerrain(player);
@@ -361,7 +364,8 @@ public final class Soldier extends SoldierHost {
             double bottom = chunks == null ? Double.NaN : VoidZones.bottom(player.level(), player.getX(), player.getZ());
             boolean escrow = EquipmentEscrow.held(player);
             float attackCharge = player.getAttackStrengthScale(0);
-            var mateJob = u.meleeKeys.prepareMateCandidates(player);
+            var mateJob = u.meleeKeys.prepareMateCandidates(player, s);
+            var foesJob = u.othersSeen.prepare(u, player, tick, observesMace(), soldierFacts::around);
             boolean blast = io.github.noncontextual.playerecho.brain.perception.ExplosiveIndex.prepare(player);
             int mateEpoch = TeamCache.epoch();
             return new SnapshotWork() {
@@ -391,9 +395,8 @@ public final class Soldier extends SoldierHost {
                     soldierFacts.ceremonyFacts(s, escrow);
                     if (blast) io.github.noncontextual.playerecho.brain.perception.ExplosiveIndex.draft(s, player, tick,
                             builder.threatDelay(s, target), u.noticeFov, blastEye);
-                    long mates = io.github.noncontextual.playerecho.brain.core.Prof.t0();
                     var candidates = mateJob == null ? null : mateJob.get();
-                    io.github.noncontextual.playerecho.brain.core.Prof.lap("facts:mateCandidates", mates);
+                    if (foesJob != null) foesJob.run();
                     built = new StagedSnapshot(prepared, reach, terrain, invGen, mateEpoch, candidates, contractFacts);
                 }
 
@@ -408,14 +411,14 @@ public final class Soldier extends SoldierHost {
     }
 
     record StagedSnapshot(SnapshotBuilder.Prepared prepared, Crosshair.ReachRead reach, SnapshotTerrain terrain,
-                                  long invGen, int mateEpoch, List<Player> mates, CombatScope.ContractFacts contract) {}
+                                  long invGen, int mateEpoch, MeleeKeys.Neighbors mates, CombatScope.ContractFacts contract) {}
 
     private void commitSnapshot(Snapshot s, long tick, StagedSnapshot built) {
         if (io.github.noncontextual.playerecho.brain.core.Prof.PROF_BY_NEED)
             io.github.noncontextual.playerecho.brain.core.Prof.lapTag = s.need == null ? "@-" : NEED_TAGS[s.need.ordinal()];
         try {
             var terrain = built.terrain();
-            builder.finishGeometry(s, p, built.prepared());
+            builder.finishThreats(s, p, tick, built.prepared()); builder.finishGeometry(s, p, built.prepared());
             boolean validTerrain = terrain.valid(p);
             if (io.github.noncontextual.playerecho.brain.core.Prof.profile) {
                 io.github.noncontextual.playerecho.brain.core.Prof.count(validTerrain && terrain.web != null ? "snapshotWeb:commit" : "snapshotWeb:recompute", 1);
@@ -458,7 +461,7 @@ public final class Soldier extends SoldierHost {
             long start = io.github.noncontextual.playerecho.brain.core.Prof.t0();
             try {
                 web = io.github.noncontextual.playerecho.brain.mech.WebProbe.readBody(chunks, head, feet, lava);
-                walls = CombatScope.walledSides(feet, chunks::emptyCollision);
+                walls = CombatScope.wallMask(feet, chunks::emptyCollision);
             } catch (io.github.noncontextual.playerecho.brain.mt.MtAbort unavailable) {
                 walls = null;
             } finally {
@@ -575,7 +578,7 @@ public final class Soldier extends SoldierHost {
             int nt = p.level().getServer().getTickCount();
             ModLog.LOG.warn("[stall] {} {} held {} {} | column {} | {}", name(), st.skill(), st.resources(), st.ticks(), u.nav().columnDebug(), u.nav().pillarDebug(nt));
             int until = (int) (snap.tick + io.github.noncontextual.playerecho.brain.SkillGates.BENCH);
-            for (SkillClaims.Resource r : st.resources())
+            for (Resource r : st.resources())
                 if (SkillClaims.BODY.contains(r)) u.atomFails.fail(io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.valueOf(r.name()), st.block(), until);
         }
         if (w.stuck() != null) {
@@ -588,7 +591,7 @@ public final class Soldier extends SoldierHost {
     private void holderProbe() {
         if (snap == null || p == null || gates == null || snap.need == null) return;
         io.github.noncontextual.playerecho.brain.HolderProbe.unitTick();
-        for (SkillClaims.Resource r : io.github.noncontextual.playerecho.brain.HolderProbe.RESOURCES) {
+        for (Resource r : io.github.noncontextual.playerecho.brain.HolderProbe.RESOURCES) {
             String k = gates.holder(r);
             if (k != null) io.github.noncontextual.playerecho.brain.HolderProbe.hold(snap.need, r, k,
                     SkillClaims.HOST.equals(k) ? "host" : servedBy.getOrDefault(k, "?"));
@@ -596,7 +599,7 @@ public final class Soldier extends SoldierHost {
     }
 
     /** W4 idle watch：当前视图里持有 r 的技能键；大脑没建好为 ? */
-    String holder(SkillClaims.Resource r) {
+    String holder(Resource r) {
         if (gates == null) return "?";
         String k = gates.holder(r);
         return k == null ? "-" : k;
@@ -623,9 +626,9 @@ public final class Soldier extends SoldierHost {
         }
     }
 
-    /** 外部回读（鞘翅接网、俯冲交接）：当前视图里除这些技能键外有没有谁持有 r；大脑还没建好或没有快照时为假 */
-    boolean holdsExcept(SkillClaims.Resource r, String... skills) {
-        return gates != null && snap != null && p != null && gates.anyHolds(r, skills);
+    /** 外部回读（鞘翅接网、俯冲交接）：当前视图里除这些技能键外有没有谁占着手或载体；大脑还没建好或没有快照时为假 */
+    boolean holdsExcept(String... skills) {
+        return gates != null && snap != null && p != null && (gates.anyHolds(Resource.HANDS, skills) || gates.anyHolds(Resource.CARRIER, skills));
     }
 
     /** 锤列两个 Engage 挂载的分流键（门表事实 SLOT_SIT）：续做中保留开始时的值（fix-designs C4） */
@@ -636,11 +639,9 @@ public final class Soldier extends SoldierHost {
         long t = snap.tick;
         return switch (f) {
             case BACKPACK -> HostFetch.of(p).busy();
-            case SUSTAIN -> sustain.active(t) && !walkEat();
-            case EAT_WALK -> sustain.active(t) && walkEat();
-            case SUSTAIN_RAW -> sustain.active();
+            case SUSTAIN -> sustain.active(t);
             case SUSTAIN_HEAL -> sustain.healing(t);
-            case EAT_PENDING -> Sustain.feedPending(snap, eatProf);
+            case EAT_PENDING -> Sustain.feedPending(snap);
             case RETREAT -> retreat.active(t);
             case RESTOCK -> restock.active();
             case RESTOCK_WORKING -> restock.working();
@@ -660,14 +661,12 @@ public final class Soldier extends SoldierHost {
             case DESCEND -> descend.active();
             case DESCEND_VOID -> descend.voidActive();
             case DESCEND_RESCUE -> descend.rescuing();
-            case ESCAPE -> escape.busy();
+            case ESCAPE -> escape.holds();
             case ESCAPE_WIND_LAUNCH -> escape.windLaunching();
             case PEARL -> pearlEscape.active();
             case SLOT -> mace.slot.busy();
             case SLOT_PREPARING -> mace.slot.preparing();
             case MACE_WEB -> maceDefence.web().busy();
-            case SLOT_GROUND -> mace.slot.ground();
-            case SLOT_APPROACH -> mace.slot.approach();
             case CHASE_CARRY -> mace.lift.chaseCarries(snap, u.habits.profile());
             case RECOVERY -> mace.recovery.active();
             case LOADOUT -> mace.loadout.active();
@@ -676,7 +675,6 @@ public final class Soldier extends SoldierHost {
             case TOTEM -> totemSwap != null && totemSwap.swapping(t);
             case ON_GROUND -> snap.self.onGround;
             case GLIDING -> snap.self.gliding;
-            case HAS_TARGET -> u.target != null;
             case VOID_FALL -> snap.descend.voidFall;
             case GLIDE_VOID -> snap.descend.glideVoid;
             case AIR_ENTRY -> snap.lift.airEntry;
@@ -695,12 +693,11 @@ public final class Soldier extends SoldierHost {
     }
 
     void postureStep(IntentOwner owner) {
-        if (snap == null || !(snap.primaryControlsUse || mace.slot.controlsUse())) {
+        if (snap == null || !(snap.handAssigned() || mace.slot.controlsUse())) {
             segment(() -> u.postureStep(p), owner);
         }
     }
 
-    /** 边走边吃的条件（Sustain.walkEat）：命令赶路这一 tick 或上一 tick 动过腿；门事实 SUSTAIN / EAT_WALK 与 Eat 跳过 EatMove 读同一处 */
     boolean walkEat() {
         long t = snap.tick;
         return Sustain.walkEat(follow != null && follow.moving(t) || moveTo != null && moveTo.moving(t) || regroup != null && regroup.moving(t), snap);
@@ -784,8 +781,9 @@ public final class Soldier extends SoldierHost {
     long windAfter, aimRevision = -1;
 
     void resetPerception() {
+        u.volley.resetShot();
         builder.memory(u.memory.params());
-        builder.fromBehind(id -> u.target != null && u.target.getId() == id && u.memory.tracked(u.target.level().getServer().getTickCount())
+        builder.fromBehind(id -> io.github.noncontextual.playerecho.brain.perception.Seen.Camera.allowed(u.habits.profile()) && u.target != null && u.target.getId() == id && u.memory.tracked(u.target.level().getServer().getTickCount())
                 || p != null && io.github.noncontextual.playerecho.brain.data.Perfect.on(u.habits.profile()) && u.targets.overhead(p, id));
         windAfter = Long.MIN_VALUE;
     }
@@ -841,7 +839,7 @@ public final class Soldier extends SoldierHost {
     void observeBow(Snapshot s, long tick) {
         s.self.mountedFire = s.self.vehicle && u.mountedFire;
         bowSight.bind(s, p, u, tick);
-        if (bow != null) bow.observe(s, u.habits.profile());
+        if (bow != null) soldierFacts.observe(s, bow);
     }
 
     /** 每 tick 写进快照的事实：连击、背包、仪式、准星、人群 */
@@ -892,7 +890,6 @@ public final class Soldier extends SoldierHost {
             BotInput.of(p).restore(base);
             return;
         }
-        if (snap != null && (snap.inv.releasePrefetch || snap.inv.forgetLoan >= 0)) HostFetch.of(p).settle(snap.inv);
         if (snap != null) io.github.noncontextual.playerecho.brain.skill.melee.WallGuard.apply(snap, granted);
         BotInput.of(p).guard.holdY = io.github.noncontextual.playerecho.brain.skill.melee.WallGuard.holdY(snap, granted);
         if (io.github.noncontextual.playerecho.brain.core.DebugCat.LEDGE.on) BotInput.of(p).guard.holdWhy = io.github.noncontextual.playerecho.brain.skill.melee.WallGuard.holdWhy(snap, granted);
@@ -902,6 +899,7 @@ public final class Soldier extends SoldierHost {
                 if (it.has(Channel.LOOK)) look = it.owner() instanceof SkillRun r ? r.skill.id() : String.valueOf(it.owner());
             mace.lookOwner = look;
         }
+        if (snap != null) u.volley.granted(snap, granted, queued);
         super.write(granted);
         mace.confirmVoidTakeover(granted);
     }

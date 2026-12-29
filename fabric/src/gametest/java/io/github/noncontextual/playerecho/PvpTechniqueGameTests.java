@@ -99,7 +99,7 @@ public class PvpTechniqueGameTests {
                 ctx.assertTrue(!actor.isInWaterOrRain(), "fixture must start dry");
                 var h = mace.habits.profile();
                 for (String key : List.of("windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving",
-                        "pearlWind:height", "pearlWind:approach", "elytraDive", "elytraSpear", "windLunge:entry", "lungeChase"))
+                        "pearlWind:height", "elytraDive", "elytraSpear", "windLunge:entry", "lungeChase"))
                     h.overridePref("mace", key, 0);
                 h.overridePref("mace", "riptideMace", 1);
                 h.overridePref("mace", "groundMelee", 0);
@@ -322,7 +322,7 @@ public class PvpTechniqueGameTests {
                 }
                 var h = unit.habits.profile();
                 if (!normal) {
-                    for (String style : List.of("knock", "crit", "bow", "crossbow", "skirmish", "dragonWait", "mace", "chase")) h.override("style." + style, 0);
+                    for (String style : List.of("knock", "crit", "bow", "crossbow", "skirmish", "dragonWait", "mace")) h.override("style." + style, 0);
                     h.override("heal.enchantedApple", "emergency");
                 }
                 PvpBench.configure(actor, null, target.getUUID());

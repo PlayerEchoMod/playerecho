@@ -75,6 +75,21 @@ class MigrationFixturesTest {
         assertIdempotent(root, r -> Migrations.world(r, "again"));
     }
 
+    @Test void oldSquadTemplatesAndArmyDraftsKeepTheirTroops() {
+        JsonObject root = JsonParser.parseString("""
+                {"leaderTemplates":{"u":{"null":[{"name":"A","soldier":3,"general":1,"commander":0,"wraith":0,"persons":[]}]}},
+                 "leaderOrders":{"nether":{"squads":[{"template":{"name":"B","soldier":5,"general":0,"commander":0,"persons":[],"owner":"u"}}]}},
+                 "strikeSettings":{"u":{"armies":{"nether":{"soldiers":0,"counts":{"soldier":60},"persons":[]}}}}}""").getAsJsonObject();
+        Migrations.world(root, "templates");
+        var a = Position.read(root.getAsJsonObject("leaderTemplates").getAsJsonObject("u").getAsJsonArray("null").get(0).getAsJsonObject().getAsJsonArray("positions"), true);
+        assertEquals(List.of(3, 1), a.stream().map(Position::count).toList());
+        var b = root.getAsJsonObject("leaderOrders").getAsJsonObject("nether").getAsJsonArray("squads").get(0).getAsJsonObject().getAsJsonObject("template");
+        assertEquals("u", b.get("owner").getAsString());
+        var c = root.getAsJsonObject("strikeSettings").getAsJsonObject("u").getAsJsonObject("armies").getAsJsonObject("nether");
+        for (JsonObject o : List.of(b, c)) for (var row : Position.read(o.getAsJsonArray("positions"), true))
+            assertTrue(row.bot().contains("nether_soldier"), row.bot());
+    }
+
     @Test void sharedSettings() throws IOException {
         JsonObject doc = resource("/migrate/config_scope_rc4.json");
         JsonObject settings = doc.getAsJsonObject("settings");

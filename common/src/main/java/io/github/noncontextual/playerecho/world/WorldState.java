@@ -104,13 +104,22 @@ public final class WorldState {
         Path dir = s.getWorldPath(LevelResource.ROOT);
         file = dir.resolve(FILE);
         Migration.worldOpened(dir);
+        Path shared = Platform.I.configDir().resolve("playerecho/config-scope.json");
+        try {
+            if (LegacyConfigMigration.pending(file, shared)) {
+                var host = s.getSingleplayerProfile();
+                LegacyConfigMigration.migrateAll(dir, shared, Platform.I.configDir().resolve("playerecho/players"), players,
+                        host == null ? null : host.id(), null);
+            }
+        } catch (IOException | RuntimeException e) {
+            ModLog.dataFailure("migrateLegacyConfigs", e);
+        }
         try {
             root = read(dir);
             migrate(file, root, Migration.version(root), Migration.world(root));
             epoch++;
             writable = true;
             try {
-                Path shared = Platform.I.configDir().resolve("playerecho/config-scope.json");
                 migrateShared(shared);
                 scope = new ConfigurationScope(shared, root);
             } catch(IOException invalidShared) {

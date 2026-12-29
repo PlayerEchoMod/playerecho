@@ -28,6 +28,7 @@ import io.github.noncontextual.playerecho.world.DeathSound;
 import io.github.noncontextual.playerecho.world.MsptGuard;
 import io.github.noncontextual.playerecho.world.SpokeNight;
 import io.github.noncontextual.playerecho.world.LawFightPatches;
+import io.github.noncontextual.playerecho.world.SpentLava;
 import io.github.noncontextual.playerecho.unit.BlastZones;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.dev.DescendLog;
@@ -197,6 +198,7 @@ public final class RuntimeState {
         stopped("GlideCall", GlideCall::runtimeStopped);
         stopped("HornControl", HornControl::runtimeStopped);
         stopped("LawFightPatches", LawFightPatches::runtimeStopped);
+        stopped("SpentLava", SpentLava::runtimeStopped);
         stopped("MapSupplies", MapSupplies::clear);
         stopped("SkinLibrary", io.github.noncontextual.playerecho.world.SkinLibrary::clear);
         stopped("SignedSkins", io.github.noncontextual.playerecho.world.SignedSkins::stopped);
@@ -241,6 +243,7 @@ public final class RuntimeState {
         stopped("LeaderDispatcher", LeaderDispatcher::clearMemory);
         stopped("Stagger", io.github.noncontextual.playerecho.brain.core.Stagger::reset);
         stopped("NavBudget", io.github.noncontextual.playerecho.brain.control.nav.NavBudget::reset);
+        stopped("IdleFacts", io.github.noncontextual.playerecho.unit.IdleFacts::reset);
         stopped("DescendLog", DescendLog::clear);
         stopped("PhysicsAudit", PhysicsAudit::clear);
 

@@ -1,7 +1,13 @@
 package io.github.noncontextual.playerecho.unit;
 
+import io.github.noncontextual.playerecho.brain.control.ArrowRisk;
 import io.github.noncontextual.playerecho.brain.control.VolleyRisk;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
+import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.ShotReceipt;
+import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
@@ -24,6 +30,9 @@ final class SoldierVolley {
     private int volleyCooldown = 20;
     private int holdFire;
     private int volleySide;
+    private BotInput.Action request;
+    private Intent direct;
+    private ShotReceipt shot;
 
     SoldierVolley(double allyRisk, Rng rng) {
         this.allyRisk = allyRisk;
@@ -35,34 +44,82 @@ final class SoldierVolley {
         if (holdFire > 0) holdFire--;
     }
 
-    boolean ready() { return volleyCooldown == 0 && holdFire == 0; }
-    int cooldown() { return volleyCooldown; }
+    boolean ready() { return cooldown() == 0 && holdFire == 0; }
+    int cooldown() { return request != null || direct != null || shot != null ? Math.max(1, volleyCooldown) : volleyCooldown; }
     int holdTicks() { return holdFire; }
     int side() { return volleySide; }
-    void fired() { volleyCooldown = NullTuning.get().volleyCooldown; }
+    void fire(ServerPlayer p) {
+        if (ready()) request = BotInput.requestUse(p, "soldier");
+    }
+
+    void request(Intent input) {
+        if (ready()) direct = input;
+    }
+
+    void granted(Snapshot s, List<Intent> granted, java.util.Map<Intent, List<BotInput.Action>> queued) {
+        if (request == null && direct == null) return;
+        var token = request;
+        var input = direct;
+        request = null;
+        direct = null;
+        for (var it : granted) {
+            if (it.deniedUse()) continue;
+            if (it == input) {
+                if (it.has(io.github.noncontextual.playerecho.brain.core.Channel.HOTBAR))
+                    shot = ShotReceipt.CROSSBOW.grantedUse(s, it);
+                return;
+            }
+            if (token == null) continue;
+            var actions = queued.get(it);
+            if (actions == null) continue;
+            for (var action : actions) if (action == token) {
+                shot = ShotReceipt.CROSSBOW.grantedUse(s, it);
+                return;
+            }
+        }
+    }
+
+    void observe(Snapshot s) {
+        request = null;
+        direct = null;
+        boolean perfect = s.host.shots != null;
+        if (perfect) volleyCooldown = 0;
+        if (shot == null) return;
+        var state = shot.observe(s);
+        if (state == ShotReceipt.State.PENDING) return;
+        if (!perfect && state == ShotReceipt.State.FIRED)
+            volleyCooldown = Math.max(0, NullTuning.get().volleyCooldown - (int) (s.tick - shot.sentAt()));
+        shot = null;
+    }
+
+    void resetShot() {
+        request = null;
+        direct = null;
+        shot = null;
+    }
 
     /**
      * 齐射前看一眼自己人（非敌对的玩家）与自己：按支算爆点（命中目标 / 第一块方块 / 寿命到，R1126 H3 / H4，VolleyRisk.burstPoint），
      * 弹道旁的记 1、某一支爆点 BLAST 格内（自己人按开火时速度外推到爆炸 tick）的记 2、射手本人在爆点 BLAST 格内记 2，按 allyRisk^权重 决定这一发射不射
      * （docs/SKILLS.md §4.7 CrossbowVolley）。方块射线只在这里（真要开火的那一刻）做，每支一条；侧移候选不做射线
      */
-    boolean canFire(ServerPlayer p, LivingEntity target, ItemStack bow, net.minecraft.world.phys.Vec3 at, int strafeDir) {
+    boolean canFire(ServerPlayer p, LivingEntity target, ItemStack bow, net.minecraft.world.phys.Vec3 at, int strafeDir, double seenHeight) {
         net.minecraft.world.phys.Vec3 eye = p.getEyePosition();
         var load = bow.get(DataComponents.CHARGED_PROJECTILES);
         if (load == null || load.getItems().isEmpty()) return false;
         var projectiles = load.getItems();
         int count = projectiles.size();
         ItemStack rocket = projectiles.stream().filter(item -> item.is(net.minecraft.world.item.Items.FIREWORK_ROCKET)).findFirst().orElse(ItemStack.EMPTY);
-        if (rocket.isEmpty()) return arrowShot(p, target, eye, at, count, strafeDir);
+        if (rocket.isEmpty()) return arrowShot(p, target, bow, eye, at, count, strafeDir, seenHeight);
         var fw = rocket.get(DataComponents.FIREWORKS);
         int flight = fw == null ? 0 : fw.flightDuration();
         // R1126 H3
-        net.minecraft.world.phys.Vec3 launch = eye.add(0, -0.15, 0);
+        net.minecraft.world.phys.Vec3 launch = eye.add(0, -VolleyRisk.EYE_DROP, 0);
         Vec3 start = vec(launch), dir = vec(p.getViewVector(1f)), up = vec(p.getUpVector(1f));
         List<Vec3> dirs = VolleyRisk.spread(dir, up, count);
         double reach = VolleyRisk.reach(flight);
         var world = p.level();
-        var tb = target.getBoundingBox().move(target.position().subtract(target.xo, target.yo, target.zo).scale(eye.distanceTo(at) / VolleyRisk.SPEED));
+        var tb = seenHeight > 0 ? seenBox(at, seenHeight) : target.getBoundingBox().move(target.position().subtract(target.xo, target.yo, target.zo).scale(eye.distanceTo(at) / VolleyRisk.SPEED));
         VolleyRisk.Box box = new VolleyRisk.Box(new Vec3(tb.minX, tb.minY, tb.minZ), new Vec3(tb.maxX, tb.maxY, tb.maxZ));
         List<VolleyRisk.Burst> bursts = new ArrayList<>(dirs.size());
         int cells0 = volleyCells;
@@ -101,14 +158,17 @@ final class SoldierVolley {
         return fire;
     }
 
-    /** 箭（不炸）：弹道旁的自己人记 1，弹道只算到目标 */
-    private boolean arrowShot(ServerPlayer p, LivingEntity target, net.minecraft.world.phys.Vec3 eye, net.minecraft.world.phys.Vec3 at, int count, int strafeDir) {
+    /** COMPOSE1227 */
+    private boolean arrowShot(ServerPlayer p, LivingEntity target, ItemStack bow, net.minecraft.world.phys.Vec3 eye,
+                              net.minecraft.world.phys.Vec3 at, int count, int strafeDir, double seenHeight) {
         List<Player> near = p.level().getEntitiesOfClass(Player.class, p.getBoundingBox().inflate(eye.distanceTo(at) + VolleyRisk.BLAST),
                 e -> e != p && e != target && e.isAlive() && !e.isSpectator() && mate(p, e));
+        if (near.isEmpty()) return true;
         List<Vec3> allies = new ArrayList<>(near.size());
         for (Player e : near) allies.add(vec(e.getBoundingBox().getCenter()));
         Vec3 start = vec(eye), end = vec(at);
         int n = VolleyRisk.riskWeight(start, end, allies, NullTuning.get().volleyLineClearance, count, false);
+        if (n == 0 && boltBlocked(p, target, bow, start, at, count, near, seenHeight)) n = 1;
         if (n > 0) {
             holdFire = NullTuning.get().volleyHoldTicks;
             Vec3 side = vec(new net.minecraft.world.phys.Vec3(-(at.z - eye.z), 0, at.x - eye.x).normalize().scale(3));
@@ -118,6 +178,37 @@ final class SoldierVolley {
         }
         if (InputSession.debug && n > 0) ModLog.LOG.info("[volley] {} allies={} tolerance={} -> hold", p.getName().getString(), n, String.format("%.2f", allyRisk));
         return n == 0;
+    }
+
+    private static boolean boltBlocked(ServerPlayer p, LivingEntity target, ItemStack bow, Vec3 eye,
+                                       net.minecraft.world.phys.Vec3 at, int count, List<Player> near, double seenHeight) {
+        var allies = new ArrayList<ArrowRisk.MovingBox>(near.size());
+        for (Player e : near) {
+            var v = e.getKnownMovement();
+            var box = body(e.getBoundingBox());
+            allies.add(v.lengthSqr() > 1e-8 ? new ArrowRisk.MovingBox(box, v.x, e.onGround() ? 0 : v.y, v.z)
+                    : new ArrowRisk.MovingBox(box, e.getX() - e.xo, e.getY() - e.yo, e.getZ() - e.zo));
+        }
+        var bounds = seenHeight > 0 ? seenBox(at, seenHeight) : target.getBoundingBox();
+        var stop = body(bounds.move(at.subtract(bounds.getCenter())));
+        for (var key : bow.getEnchantments().keySet())
+            if (key.is(net.minecraft.world.item.enchantment.Enchantments.PIERCING)) stop = null;
+        var muzzle = new Vec3(eye.x(), eye.y() - Ballistics.ARROW_EYE_DROP, eye.z());
+        double range = vec(at).sub(muzzle).length();
+        var dir = vec(p.getViewVector(1f));
+        if (count == 1) return ArrowRisk.blockedBolt(muzzle, dir, range, stop, allies);
+        for (var d : VolleyRisk.spread(dir, vec(p.getUpVector(1f)), count))
+            if (ArrowRisk.blockedBolt(muzzle, d, range, stop, allies)) return true;
+        return false;
+    }
+
+    private static net.minecraft.world.phys.AABB seenBox(net.minecraft.world.phys.Vec3 at, double height) {
+        double width = 2 * Ballistics.BODY_HALF_WIDTH;
+        return net.minecraft.world.phys.AABB.ofSize(at, width, height, width);
+    }
+
+    private static Snapshot.BodyBox body(net.minecraft.world.phys.AABB box) {
+        return new Snapshot.BodyBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
     }
 
     /** 要避开的人：不是敌人的（关系里自己人压过表，记分板同队即自己人，relations_1207 §2；12-03 A/B 镜像混战） */

@@ -294,6 +294,8 @@ public abstract class SoldierHost implements UnitHost {
             for (int i = 0; i < rw.length; i++) if (rw[i] != null) bundle.put(CHANNELS[i], rw[i]);
             it.remove();
         }
+        if (!bundle.has(Channel.HOTBAR) && (bundle.get(Channel.MOUSE_R) == Button.HOLD
+                || bundle.get(Channel.MOUSE_R) == Button.CLICK)) bundle.keepSelection();
         queued.put(bundle, acts);
         pending.add(bundle);
     }

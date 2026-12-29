@@ -28,7 +28,7 @@ public final class MiningInput {
         java.util.function.IntToDoubleFunction progress = i -> ItemCaps.digSpeed(p, inv.getItem(i), state);
         var hotbar = MiningChoice.best(inv.getSelectedSlot(), 9, 0, progress);
         int best = hotbar.slot() < 0 ? inv.getSelectedSlot() : hotbar.slot();
-        // 背包主区里算上取物开销（inv.fetchTicks）还更快的工具：请求取物（HostFetch → Fetch，hotbar_v2 §2）；取来的那把挖完 20 tick 没再挖换回原物
+        // 背包主区里算上取物开销（inv.fetchTicks）还更快的工具：请求取物（HostFetch → Fetch，hotbar_v2 §2）
         int fetch = HostFetch.fetchTicks(p);
         var all = MiningChoice.best(best, 36, fetch, progress);
         HostFetch host = HostFetch.of(p);
@@ -38,7 +38,6 @@ public final class MiningInput {
             if (MiningChoice.waitForTool(host.busy(), host.toolWait(now), fetch)) return -1;
         } else host.toolWait(Integer.MIN_VALUE);
         Hands.hold(p, "nav", best);
-        host.mined(best, now);
         return best;
     }
 }

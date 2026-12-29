@@ -36,17 +36,21 @@ public final class Dig implements Means {
         double dig = digTicks(m, c);
         if (!Double.isFinite(dig)) return Features.NONE;
         Tuning t = Tuning.get();
-        double left = c.goal.sub(m.exit()).horizontalLength(), drop = m.exit().y() - c.goal.y();
+        double left = m.lip().sub(c.goal).horizontalLength(), drop = m.lip().y() - c.goal.y();
         double out = dig + Primitives.walk(c.from, m.lip(), c);
         // W3 R3 L2
         boolean toward = Affordances.firstColumn(m.lip(), c.goal, m.exit());
-        boolean direct = m.lip().sub(c.goal).horizontalLength() >= Elytra.HOP_MAX;
+        double direct = Primitives.directTicks(left, -drop, c);
         int rockets = (int) Math.max(1, Math.ceil(left / t.m("rocketRange")));
-        if (c.stock.n(Stock.Item.ROCKET) >= rockets && (direct || toward))
-            return new Features(out + Primitives.elytra(left, -drop, c), t.risk(MeansKind.ELYTRA, Math.min(c.tiers.glide(), c.tiers.firework()), 1), 0, rockets);
-        if (toward && drop > 0 && drop * t.m("edgeGlideRatio") >= left)
-            return new Features(out + Primitives.time(Prim.EDGE_GLIDE, left + drop, c), t.risk(MeansKind.WIND_GLIDE, c.tiers.glide(), 1), 0, 0);
-        return Features.NONE;
+        Features powered = Features.NONE;
+        if (c.stock.n(Stock.Item.ROCKET) >= rockets && (Double.isFinite(direct) || toward))
+            powered = new Features(out + (Double.isFinite(direct) ? direct : Primitives.elytra(left, -drop, c)),
+                    t.risk(MeansKind.ELYTRA, Math.min(c.tiers.glide(), c.tiers.firework()), 1), Double.isFinite(direct) ? Elytra.rocketCost(c, rockets) : 0, rockets);
+        if (toward && WindGlide.edgeReaches(drop, left)) {
+            Features glide = new Features(out + Primitives.time(Prim.EDGE_GLIDE, left, c), t.risk(MeansKind.WIND_GLIDE, c.tiers.glide(), 1), 0, 0);
+            if (glide.net() > powered.net()) return glide;
+        }
+        return powered;
     }
 
     /** W3-4：Σ 每块挖掘用时 + 块数 × breakPenalty × digVsDetour；有一块挖不动为 ∞ */

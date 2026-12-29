@@ -8,7 +8,6 @@ import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.DescendView;
-import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -203,7 +202,7 @@ public final class VoidCrossing {
         }
         // The episode identity is stable even when the probe returns a fresh nearest-foothold object.
         descend.voidTravel.observe(descend.voidLandingEpisode, s);
-        if((descend.inheritedFirework==null||!descend.inheritedFirework.pending())&&Descend.exhaustedGlideGoal(s,descend.voidGoal)){
+        if(!descend.inheritedFirework.pending()&&Descend.exhaustedGlideGoal(s,descend.voidGoal)){
             if(descend.voidFailedGoal==null){
                 descend.voidFailedGoal=descend.voidGoal;
                 descend.listener.event("void approach failed: no propulsion below "+descend.voidGoal,s);
@@ -272,16 +271,14 @@ public final class VoidCrossing {
         // 进近中几乎停住、推演落点偏出 STALL_MISS 以上（滑不过去）也放：原来进近一律不放，兵悬在 10 格外慢慢沉到落点平面才放，
         // 这时太低、冲过平台落不下来（AC-END-1 ① 11-17：推演偏 9.5 格仍不放，来回冲过平台到超时）
         boolean stalledMiss = course != null && hv < 0.4 && (!course.complete() || course.miss() > Descend.STALL_MISS);
-        boolean rocket = !s.self.usingItem && (descend.inheritedFirework == null || !descend.inheritedFirework.pending()) && !d.rocketBoost && d.fireworkSlot >= 0 && (!approach || stalledMiss) && dist > 2 && yawErr < 25 && now - descend.rocketAt >= rocketGap
+        boolean rocket = !s.self.usingItem && !descend.inheritedFirework.pending() && !d.rocketBoost && d.fireworkSlot >= 0 && (!approach || stalledMiss) && dist > 2 && yawErr < 25 && now - descend.rocketAt >= rocketGap
                 && (above < 1 || hv < 0.4);
-        Intent use = Intent.of(mount).put(Channel.MOUSE_R, rocket ? Button.CLICK : Button.RELEASE);
-        if (rocket) use.put(Channel.HOTBAR, new HotbarSlot(d.fireworkSlot));
-        out.submit(use);
+        var use = rocket ? descend.inheritedFirework.use(mount, s, d.fireworkSlot, d.fireworkFlight, false) : null;
+        out.submit(use == null ? io.github.noncontextual.playerecho.brain.core.UseAtom.release(mount) : use);
         if ((now - descend.phaseAt) % 5 == 0)
             descend.listener.event(String.format(Locale.ROOT, "void glide goal %s dist %.1f above %.1f hv %.2f yawErr %.0f pitch %.0f wantedPitch %.0f approach %s landing %s predictedComplete %s predictedMiss %.2f predictedSteps %d boost %s rockets %d", descend.voidGoal, dist, above, hv, yawErr, s.self.pitch, pitch, approach, landing, course != null && course.complete(), course == null ? Double.NaN : course.miss(), course == null ? 0 : course.steps(), d.rocketBoost, d.fireworks), s);
         if(admission!=null&&(now-descend.phaseAt)%5==0)descend.listener.event(String.format(Locale.ROOT,"void steering admission descend %s closing %.3f radialTicks %.2f early %s",admission.descend(),admission.closing(),admission.radialTicks(),early),s);
-        if (rocket) {
-            if (descend.inheritedFirework != null) descend.inheritedFirework.submit(now,s.mace.rocketStock,d.fireworkFlight,s.self.fireworkBoostLeft>0);
+        if (use != null) {
             descend.rocketAt = now;
             descend.listener.event(String.format(Locale.ROOT, "void rocket dist %.1f above %.1f hv %.2f", dist, above, hv), s);
         }

@@ -32,12 +32,16 @@ public final class WaterBucket implements Means {
 
     public Features estimate(Candidate cand, RouteContext c) {
         if (!available(c)) return Features.NONE;
-        Tuning t = Tuning.get();
         if ("web".equals(cand.detail())) return new Features(Primitives.walk(c.from, c.goal, c) + Primitives.time(Prim.BUCKET, cand.span(), c), 0, 0, 0);
         double drop = cand.span();
         Vec3 below = cand.via().add(new Vec3(0, -drop, 0));
-        double time = Primitives.walk(c.from, cand.via(), c) + Primitives.time(Prim.FALL, drop, c) + Primitives.time(Prim.BUCKET, 1, c)
-                + Primitives.walk(below, c.goal, c);
+        return descent(c, drop, Primitives.walk(c.from, cand.via(), c), Primitives.rest(below, c.goal, c));
+    }
+
+    // BUCKET1228
+    static Features descent(RouteContext c, double drop, double walkOut, double below) {
+        Tuning t = Tuning.get();
+        double time = walkOut + Primitives.time(Prim.FALL, drop, c) + Primitives.time(Prim.BUCKET, 1, c) + below;
         double hurt = Math.max(0, drop - t.m("fallSafe")) * t.m("hpTicks");
         return new Features(time, t.pFail(MeansKind.WATER_BUCKET, c.tiers.place()) * hurt, 0, 0);
     }

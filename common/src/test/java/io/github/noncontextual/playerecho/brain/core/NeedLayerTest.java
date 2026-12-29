@@ -9,13 +9,12 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 需要层 N1（brain_model §9）：矩阵求和、argmax、防抖（余量 / 最短保持）、前提失效即重选、从 JSON 读 */
+/** 需要层 N1（brain_model §9）：矩阵求和、argmax、换需要要赢过平手带与手上的承诺、前提失效即重选、从 JSON 读 */
 class NeedLayerTest {
     private static final SituationTags.Context CTX = new SituationTags.Context(8, 6, 4, 200);
 
     private static final String JSON = """
-            {"switchMargin": {"value": 0.1, "status": "t"}, "minDwell": 5,
-             "needs": {"avoid": {"base": 0, "requires": ["voidOrLethalFall"]},
+            {"needs": {"avoid": {"base": 0, "requires": ["voidOrLethalFall"]},
                        "heal": {"base": 0, "requires": ["lowHealth"]},
                        "fight": {"base": 0, "requires": ["hasTarget"]},
                        "command": {"base": 0, "requires": ["commandMove"]},
@@ -81,7 +80,7 @@ class NeedLayerTest {
                 inlineCalls.add(n);
                 return n == Need.HEAL ? "noFeasibleMount" : null;
             }, 0);
-            var found = split.finish(b, h, tick, n -> {
+            var found = split.finish(b, tick, n -> {
                 splitCalls.add(n);
                 return n == Need.HEAL ? "noFeasibleMount" : null;
             }, 0, detached);
@@ -108,8 +107,7 @@ class NeedLayerTest {
         assertEquals(Double.NEGATIVE_INFINITY, s.needUrgency[Need.COMMAND.ordinal()]);
         assertEquals(Need.HEAL, s.need);
         long want = 1L << SituationTags.index("lowHealth") | 1L << SituationTags.index("lowHp") | 1L << SituationTags.index("hasTarget")
-                | 1L << SituationTags.index("targetVisible") | 1L << SituationTags.index("eating") | 1L << SituationTags.index("enemyNear")
-                | 1L << SituationTags.index("pressed");
+                | 1L << SituationTags.index("targetVisible") | 1L << SituationTags.index("eating") | 1L << SituationTags.index("enemyNear");
         assertEquals(want, s.needTags);
     }
 
@@ -150,38 +148,22 @@ class NeedLayerTest {
     }
 
     @Test
-    void switchNeedsMarginAndDecayingCommitment() {
-        NeedLayer.Table t = table();
-        NeedLayer l = new NeedLayer(t);
-        Snapshot s = snap();
-        assertEquals(Need.IDLE, l.update(s, CTX, null, 0));
-        // At tick 1 the current need still adds 0.24 to idle 0.1 + margin 0.1.
-        s.commandMove = true;
-        assertEquals(Need.IDLE, l.update(s, CTX, null, 1));
-        assertEquals(-1, l.lastDwell());
-        assertEquals(Need.COMMAND, l.update(s, CTX, null, 4));
-        assertEquals(4, l.lastDwell());
-        assertEquals(4, l.since());
-        // The switch margin remains after the commitment decays.
-        s.targets.add(enemy(false));
-        assertEquals(Need.COMMAND, l.update(s, CTX, null, 20));
-        // visible adds 0.1: fight 0.55 ≥ 0.4 + 0.1
-        s.targets.set(0, enemy(true));
-        assertEquals(Need.FIGHT, l.update(s, CTX, null, 21));
-        assertEquals(17, l.lastDwell());
-    }
-
-    @Test
-    void habitOverridesMarginAndDwell() {
+    void switchNeedsMoreThanANearTieAndNoWaiting() {
         NeedLayer l = new NeedLayer(table());
         Snapshot s = snap();
-        HabitView h = habits(Map.of("need.minDwell", 0.0, "need.switchMargin", 0.5));
-        l.update(s, CTX, h, 0);
+        assertEquals(Need.IDLE, l.update(s, CTX, null, 0));
         s.commandMove = true;
-        // 0.4 < 0.1 + 0.5
-        assertEquals(Need.IDLE, l.update(s, CTX, h, 1));
-        HabitView loose = habits(Map.of("need.minDwell", 0.0, "need.switchMargin", 0.0));
-        assertEquals(Need.COMMAND, l.update(s, CTX, loose, 1));
+        assertEquals(Need.COMMAND, l.update(s, CTX, null, 1));
+        assertEquals(1, l.lastDwell());
+        assertEquals(1, l.since());
+        // 打 0.43 对命令 0.4：差不到 1 生命点（0.05），不换
+        HabitView shy = habits(Map.of("need.fight.offset", -0.02));
+        s.targets.add(enemy(false));
+        assertEquals(Need.COMMAND, l.update(s, CTX, shy, 2));
+        assertEquals(-1, l.lastDwell());
+        s.targets.set(0, enemy(true));
+        assertEquals(Need.FIGHT, l.update(s, CTX, shy, 3));
+        assertEquals(2, l.lastDwell());
     }
 
     @Test
@@ -190,11 +172,10 @@ class NeedLayerTest {
         Snapshot s = snap();
         s.targets.add(enemy(true));
         assertEquals(Need.FIGHT, l.update(s, CTX, null, 0));
-        // target gone one tick later: inside minDwell, still reselected at once
+        // target gone one tick later
         s.targets.clear();
         assertEquals(Need.IDLE, l.update(s, CTX, null, 1));
         assertEquals(1, l.lastDwell());
-        // v3.1 §2.4：致死预测不等最短保持（改前要等到 since + minDwell）
         s.descend.voidFall = true;
         assertEquals(Need.AVOID, l.update(s, CTX, null, 2));
         assertEquals(1, l.lastDwell());
@@ -202,7 +183,7 @@ class NeedLayerTest {
 
     @Test
     void lethalFallPreservesExistingResponseAndAHighScoreCanSwitchEarly() {
-        // v3.1 §2.4（修 NeedLayer 最短保持对致死也生效）：当前需要刚切换 1 tick、承诺 5，致死预测成立当 tick 切到避险
+        // 当前需要刚切换 1 tick、承诺 5，致死预测成立当 tick 切到避险
         NeedLayer l = new NeedLayer(table());
         Snapshot s = snap();
         s.commandMove = true;
@@ -219,13 +200,12 @@ class NeedLayerTest {
         s.self.hp = 20;
         assertEquals(Need.FIGHT, l.update(s, CTX, null, since + 2, null, 0), "lost precondition still reselects at once");
         s.self.hp = 5;
-        assertEquals(Need.HEAL, l.update(s, CTX, null, since + 3, null, 0), "heal 0.7 clears fight 0.35 plus margin 0.1 and bonus 0.24");
+        assertEquals(Need.HEAL, l.update(s, CTX, null, since + 3, null, 0), "heal 0.7 clears fight 0.35 plus the near-tie band");
     }
 
     /** 带残血 / 连击 / 敌近权重的小表（同发货表的形状，数值钉死，不随发货表调参变） */
     private static final String REACT_JSON = """
-            {"switchMargin": 0.1, "minDwell": 10,
-             "needs": {"avoid": {"base": 0, "requires": ["voidOrLethalFall", "lowHp", "comboed"]},
+            {"needs": {"avoid": {"base": 0, "requires": ["voidOrLethalFall", "lowHp", "comboed"]},
                        "heal": {"base": 0, "requires": ["lowHealth", "lowHp"]},
                        "fight": {"base": 0, "requires": ["hasTarget"]},
                        "command": {"base": 0, "requires": ["commandMove"]},
@@ -241,19 +221,38 @@ class NeedLayerTest {
                          "enemyNear": {"avoid": 0.8}}}
             """;
 
+    /** TAIL1226 */
+    @Test
+    void unavailableEscapeCannotPriceFightingBelowIdle() {
+        Snapshot s = snap();
+        s.self.hp = 3;
+        s.targets.add(enemy(true));
+        s.needValue[Need.AVOID.ordinal()] = -11.42;
+        s.needValue[Need.FIGHT.ordinal()] = -21.22;
+        NeedLayer.Feasibility blocked = n -> n == Need.AVOID || n == Need.HEAL ? "noFeasibleMount" : null;
+        NeedLayer layer = new NeedLayer(reactTable());
+        assertEquals(Need.FIGHT, layer.update(s, CTX, null, 0, blocked));
+        assertEquals(0.4, s.needUrgency[Need.FIGHT.ordinal()], 1e-9);
+        assertEquals(Need.AVOID, new NeedLayer(reactTable()).update(s, CTX, null, 0, n -> null));
+        var scores = layer.prepare(s, CTX, null).compute();
+        s.needValue[Need.AVOID.ordinal()] = Double.NaN;
+        assertEquals(Need.FIGHT, layer.finish(s, 1, blocked, 0, scores));
+        assertEquals(0.4, s.needUrgency[Need.FIGHT.ordinal()], 1e-9);
+    }
+
     private static NeedLayer.Table reactTable() {
         return NeedLayer.Table.parse(JsonParser.parseString(REACT_JSON).getAsJsonObject());
     }
 
-    /** fix-designs C1【代定】：残血新进入引起的切向避险当 tick 切，不等最短保持；承诺锁照算；不是新进入（敌人后到）的照等最短保持 */
+    /** 明显更好的需要当 tick 就换；手上做到一半的动作按它自己的承诺留 */
     @Test
-    void lowHpEnteringSwitchesWithoutWaitingMinDwell() {
+    void aClearlyBetterNeedTakesOverAtOnceUnlessTheHandsAreCommitted() {
         NeedLayer l = new NeedLayer(reactTable());
         Snapshot s = snap();
         s.targets.add(enemy(true));
         assertEquals(Need.FIGHT, l.update(s, CTX, null, 0, null, 0));
         s.self.hp = 5;
-        assertEquals(Need.AVOID, l.update(s, CTX, null, 1, null, 0), "lowHp entered this tick: avoid 1.2 wins at once although FIGHT began 1 tick ago");
+        assertEquals(Need.AVOID, l.update(s, CTX, null, 1, null, 0));
         assertEquals(1, l.lastDwell());
 
         NeedLayer locked = new NeedLayer(reactTable());
@@ -261,32 +260,17 @@ class NeedLayerTest {
         k.targets.add(enemy(true));
         locked.update(k, CTX, null, 0, null, 0);
         k.self.hp = 5;
-        assertEquals(Need.FIGHT, locked.update(k, CTX, null, 1, null, 1.0), "the commitment lock still counts (only minDwell is bypassed)");
+        assertEquals(Need.FIGHT, locked.update(k, CTX, null, 1, null, 1.0), "the running action still counts");
 
         NeedLayer late = new NeedLayer(reactTable());
         Snapshot h = snap();
         h.self.hp = 5;
         assertEquals(Need.HEAL, late.update(h, CTX, null, 0, null, 0));
         h.targets.add(enemy(true));
-        for (long t = 1; t < 4; t++) assertEquals(Need.HEAL, late.update(h, CTX, null, t, null, 0), "lowHp was already on: commitment still counts (t" + t + ")");
-        assertEquals(Need.AVOID, late.update(h, CTX, null, 4, null, 0));
+        assertEquals(Need.AVOID, late.update(h, CTX, null, 1, null, 0));
     }
 
-    /** C1：被连击新进入引起的切向避险同样不等（敌人后到本身不算） */
-    @Test
-    void comboedEnteringBypassesMinDwellForAvoid() {
-        NeedLayer l = new NeedLayer(reactTable());
-        Snapshot s = snap();
-        s.self.hp = 5;
-        assertEquals(Need.HEAL, l.update(s, CTX, null, 0, null, 0));
-        s.targets.add(enemy(true));
-        l.update(s, CTX, null, 1, null, 0);
-        assertEquals(Need.HEAL, l.current(), "enemy arrival alone waits");
-        s.self.hitsInRow = 4;
-        assertEquals(Need.AVOID, l.update(s, CTX, null, 2, null, 0), "comboed entered and raises avoid: switch now");
-    }
-
-    /** fix-designs D1：不可行冷却内局面键（该需要的情境位、快捷栏 / 副手物品、当前目标）变了就重问，不变沿用冷却；与该需要无关的标签不算 */
+    /** fix-designs D1：不可行冷却内局面键（该需要的情境位、快捷栏 / 副手物品、当前目标、整点血量）变了就重问，不变沿用冷却；与该需要无关的标签不算 */
     @Test
     void infeasibleCacheIsInvalidatedWhenTheSceneChanges() {
         NeedLayer l = new NeedLayer(reactTable());
@@ -327,6 +311,9 @@ class NeedLayerTest {
         assertEquals(5, asked[a], "unchanged until the cooldown (20) runs out");
         l.update(s, CTX, null, 27, f, 0);
         assertEquals(6, asked[a]);
+        s.self.hp = 4;
+        l.update(s, CTX, null, 28, f, 0);
+        assertEquals(7, asked[a], "lost a point of health: asked again");
     }
 
     /**
@@ -352,7 +339,7 @@ class NeedLayerTest {
 
     @Test
     void armorLowMakesHealEligibleButLosesToAVisibleTarget() {
-        // N3 §2.5：穿着的修补护甲 ≤ 15% → 回血成立、+0.5：没敌人时回血（修甲），看得见目标时打（0.6+）；经验瓶不进标签
+        // N3 §2.5：穿着的修补护甲 ≤ 15% → 回血成立：没敌人时回血（修甲），看得见目标时打；经验瓶不进标签
         NeedLayer.Table t = NeedLayer.Table.get();
         Snapshot s = snap();
         s.mend.mending[1] = true;
@@ -372,12 +359,12 @@ class NeedLayerTest {
 
     @Test
     void commitmentRaisesTheBarExceptForLethalAvoid() {
-        // N3 §2.2：被急迫度超过而切换要 新 ≥ 当前 + 余量 + 承诺；致死预测的避险不看承诺；当前需要前提失效照旧立即重选
+        // N3 §2.2：被急迫度超过而切换要 新 ≥ 当前 + 平手带 + 承诺；致死预测的避险不看承诺；当前需要前提失效照旧立即重选
         NeedLayer l = new NeedLayer(table());
         Snapshot s = snap();
         s.commandMove = true;
         assertEquals(Need.COMMAND, l.update(s, CTX, null, 0, null, 0));
-        // fight 0.55 ≥ command 0.4 + 0.1，但再加承诺 0.2 就不够
+        // fight 0.55 ≥ command 0.4 + 0.05，但再加承诺 0.2 就不够
         s.targets.add(enemy(true));
         assertEquals(Need.COMMAND, l.update(s, CTX, null, 10, null, 0.2), "commitment 0.2 holds the current need");
         assertEquals(-1, l.lastDwell());
@@ -405,8 +392,6 @@ class NeedLayerTest {
     @Test
     void shippedTableLoadsFromJson() {
         NeedLayer.Table t = NeedLayer.Table.get();
-        assertTrue(t.switchMargin() >= 0);
-        assertTrue(t.minDwell() >= 0);
         assertEquals(0, t.requires[Need.IDLE.ordinal()], "idle must always be eligible");
         for (Need n : Need.values())
             if (n != Need.IDLE) assertNotEquals(0, t.requires[n.ordinal()], n + " needs a precondition");
@@ -417,61 +402,63 @@ class NeedLayerTest {
         Snapshot f = snap();
         f.targets.add(enemy(true));
         assertEquals(Need.FIGHT, new NeedLayer(t).update(f, CTX, null, 0));
-        // N3 §2.5：残血（5 < 逃逸线 6）且看得见的敌人贴身 → 避险（0.4 + enemyNear 0.8 > 回血 0.7 + 0.2）；敌人在 6 格外 → 回血
-        Snapshot a = snap();
-        a.targets.add(enemy(true));
-        a.self.hp = 5;
-        assertEquals(Need.AVOID, new NeedLayer(t).update(a, CTX, null, 0));
-        Snapshot h = snap();
-        Snapshot.EnemyView far = enemy(true);
-        far.pos = new Vec3(7, 0, 0);
-        h.targets.add(far);
-        h.self.hp = 5;
-        assertEquals(Need.HEAL, new NeedLayer(t).update(h, CTX, null, 0));
+    }
+
+    /** 打 / 回血 / 避险只比估值：满血照样能选回血，残血照样能选打，比「手占着干别的」还差的不参选 */
+    @Test
+    void worthDecidesBetweenTheCombatNeedsAtAnyHealth() {
+        double[][] worth = {{-10, -12, -15}, {-12, -9, -15}, {-12, -13, -5}, {-22, -21, -15}};
+        Need[] want = {Need.AVOID, Need.HEAL, Need.FIGHT, Need.FIGHT};
+        for (double hp : new double[]{20, 5}) for (int i = 0; i < want.length; i++) {
+            Snapshot s = snap();
+            s.self.hp = (float) hp;
+            s.targets.add(enemy(true));
+            for (int n = 0; n < 3; n++) s.needValue[n] = worth[i][n];
+            s.needValue[Need.SUPPLY.ordinal()] = -20;
+            assertEquals(want[i], new NeedLayer().update(s, CTX, null, 0), "hp " + hp + " case " + i);
+            if (i == 3) assertEquals(Double.NEGATIVE_INFINITY, s.needUrgency[Need.HEAL.ordinal()]);
+        }
+    }
+
+    /** 回血只比打好不到 1 生命点：不为它离开打；已经在回血的也不为这点差回去打 */
+    @Test
+    void nearTiesStayWithTheCurrentNeedAndThenWithTheFight() {
+        Snapshot s = snap();
+        s.targets.add(enemy(true));
+        s.needValue[Need.SUPPLY.ordinal()] = -20;
+        s.needValue[Need.AVOID.ordinal()] = -4.5;
+        s.needValue[Need.FIGHT.ordinal()] = -5;
+        NeedLayer l = new NeedLayer();
+        assertEquals(Need.FIGHT, l.update(s, CTX, null, 0));
+        s.needValue[Need.AVOID.ordinal()] = -3.5;
+        assertEquals(Need.AVOID, l.update(s, CTX, null, 1));
+        s.needValue[Need.AVOID.ordinal()] = -5.5;
+        assertEquals(Need.AVOID, l.update(s, CTX, null, 2));
+        s.needValue[Need.AVOID.ordinal()] = -6.5;
+        assertEquals(Need.FIGHT, l.update(s, CTX, null, 3));
+        s.needValue[Need.AVOID.ordinal()] = Double.NaN;
+        s.needValue[Need.HEAL.ordinal()] = -4.9;
+        assertEquals(Need.HEAL, l.update(s, CTX, null, 4), "a meal that is worth it is not put off");
     }
 
     @Test
-    void shippedNumericWeightsRetainOriginalBitsAndLethalFallWins() {
-        var old = JsonParser.parseString("""
-                {"switchMargin": 0.1, "minDwell": 10,
-                 "needs": {"avoid": {"base": 0, "requires": ["voidOrLethalFall", "lowHp", "comboed", "trapped"]},
-                           "heal": {"base": 0, "requires": ["lowHealth", "lowHp", "armorLow"]},
-                           "fight": {"base": 0, "requires": ["hasTarget"]},
-                           "command": {"base": 0, "requires": ["commandMove", "leaderLeftWorld"]},
-                           "supply": {"base": 0, "requires": ["supplyDue", "wantedItemNearby"]}, "idle": {"base": 0.1}},
-                 "weights": {"lowHealth": {"heal": 0.7, "fight": -0.2}, "lowHp": {"heal": 0.2, "avoid": 0.4},
-                             "comboed": {"avoid": 0.3}, "hasTarget": {"fight": 0.5, "command": -0.1},
-                             "targetVisible": {"fight": 0.1}, "targetInReach": {"fight": 0.1}, "voidOrLethalFall": {"avoid": 2.0},
-                             "commandMove": {"command": 0.4}, "supplyDue": {"supply": 0.75, "fight": -0.15}, "eating": {"heal": 0.1},
-                             "enemyNear": {"avoid": 0.8, "supply": -1.2}, "armorLow": {"heal": 0.5}, "leaderLeftWorld": {"command": 1.0},
-                             "wantedItemNearby": {"supply": 0.4}, "trapped": {"avoid": 1.0}}}
-                """).getAsJsonObject();
-        var original = NeedLayer.Table.parse(old);
+    void aLethalFallWinsOverEveryMixOfOtherFacts() {
         var shipped = NeedLayer.Table.get();
-        int[] rows = old.getAsJsonObject("weights").keySet().stream().mapToInt(SituationTags::index).sorted().toArray();
-        double[] want = new double[Need.values().length], got = want.clone();
-        double[] values = new double[SituationTags.TABLE.size()];
-        var transitions = NeedTransitions.get();
-        long lethal = 1L << SituationTags.index("voidOrLethalFall");
-        long buffLow = 1L << SituationTags.index("buffLow");
+        int[] rows = java.util.stream.Stream.of("trapped", "commandMove", "leaderLeftWorld", "supplyDue", "buffLow", "wantedItemNearby", "hasTarget", "armorLow")
+                .mapToInt(SituationTags::index).toArray();
+        double[] got = new double[Need.values().length], worth = got.clone();
+        Arrays.fill(worth, Double.NaN);
+        worth[Need.AVOID.ordinal()] = -40;
+        worth[Need.HEAL.ordinal()] = 10;
+        worth[Need.FIGHT.ordinal()] = 5;
+        worth[Need.SUPPLY.ordinal()] = 0;
         for (int combination = 0; combination < (1 << rows.length); combination++) {
-            long tags = 0;
+            long tags = 1L << SituationTags.index("voidOrLethalFall");
             for (int i = 0; i < rows.length; i++) if ((combination & (1 << i)) != 0) tags |= 1L << rows[i];
-            for (Need need : Need.values()) {
-                int n = need.ordinal();
-                want[n] = Double.NEGATIVE_INFINITY;
-                if (original.requires[n] != 0 && (original.requires[n] & tags) == 0) continue;
-                double score = original.base[n];
-                for (int row : rows) if ((tags & (1L << row)) != 0) score += original.weight[row][n];
-                want[n] = score;
-            }
-            NeedLayer.score(shipped, transitions, null, tags, values, false, false, false, null, null, got);
-            assertArrayEquals(want, got);
-            if ((tags & lethal) != 0) {
-                NeedLayer.score(shipped, transitions, null, tags | buffLow, values, false, false, false, null, null, got);
-                double other = Arrays.stream(got, Need.AVOID.ordinal() + 1, got.length).max().orElseThrow();
-                assertTrue(got[Need.AVOID.ordinal()] > other, "tag combination " + combination);
-            }
+            NeedLayer.score(shipped, NeedTransitions.get(), null, tags, new double[SituationTags.TABLE.size()], worth, false, false, false, null, null, got);
+            NeedLayer.rank(worth, tags, got);
+            double other = Arrays.stream(got, Need.AVOID.ordinal() + 1, got.length).max().orElseThrow();
+            assertTrue(got[Need.AVOID.ordinal()] > other, "tag combination " + combination);
         }
     }
 
@@ -489,16 +476,19 @@ class NeedLayerTest {
             assertEquals(0.75 + 0.75 * Math.clamp((600 - ticks) / 600.0, 0, 1), s.needUrgency[supply], 1e-9);
         }
         s.self.invisibilityTicks = 600;
-        s.inv.slots.put(Snapshot.BuffView.STRENGTH, 2);
+        var strength = Snapshot.BuffView.Bottle.of(new Snapshot.BuffView.Dose(1800, 0, 0, 6, 0, 0, false));
+        s.inv.slots.put(strength.selector(), 2);
+        s.buff.bottles.add(strength);
         s.buff.strengthTicks = 300;
         var detached = layer.prepare(s, SituationTags.Context.NONE, null);
         s.buff.strengthTicks = 0;
         layer.update(s, SituationTags.Context.NONE, null, ++s.tick);
         assertEquals(1.50, s.needUrgency[supply], 1e-9);
-        layer.finish(s, null, s.tick, null, 0, detached.compute());
+        layer.finish(s, s.tick, null, 0, detached.compute());
         assertEquals(1.125, s.needUrgency[supply], 1e-9, "parallel scoring owns the observed duration");
         s.inv.invisibilityInv = -1;
         s.inv.slots.clear();
+        s.buff.bottles.clear();
         s.restock.boxReady = false;
         layer.update(s, SituationTags.Context.NONE, null, ++s.tick);
         assertEquals(Double.NEGATIVE_INFINITY, s.needUrgency[supply]);

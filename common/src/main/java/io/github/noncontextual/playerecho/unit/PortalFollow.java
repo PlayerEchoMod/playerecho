@@ -41,7 +41,22 @@ import java.util.UUID;
 public final class PortalFollow {
     /** 首领的一次出门：起点维度、整扇门的方块、首领进的那一格、是不是末地门、出门 tick；出发 tick 已被占用的集合（兵两两不同 tick 出发） */
     public record Exit(ResourceKey<Level> from, LongSet blocks, BlockPos at, boolean end, boolean gateway, boolean companion,
-                       long tick, Set<Long> taken) {}
+                       long tick, Set<Long> taken) {
+        // GATEFOLLOW1228
+        public Entry entry(boolean leaderHere, Exit crossed) {
+            if ((gateway || companion) && crossed != null && crossed.tick >= tick && crossed.from == from
+                    && (companion && crossed.companion || blocks.contains(crossed.at.asLong()))) return Entry.DONE;
+            return companion && leaderHere ? Entry.TRAVEL : Entry.FOLLOW;
+        }
+    }
+
+    public enum Entry { FOLLOW, TRAVEL, DONE }
+
+    public record Departure(Exit exit, long earliest) {
+        public boolean start(long tick) {
+            return tick >= earliest && exit.taken().add(tick);
+        }
+    }
 
     /** 一名兵对一次出门的安排：分到的门格；active = 最近一次正在走这一段的 tick */
     static final class Leg {
@@ -401,6 +416,25 @@ public final class PortalFollow {
         return Math.max(1, Math.round(base * delayK * Math.exp(sigma * r.nextGaussian())));
     }
 
+    private static long earliest(Exit e, UUID id, HabitView h) {
+        Random r = new Random(id.getMostSignificantBits() ^ id.getLeastSignificantBits() ^ e.tick() * 0x9E3779B97F4A7C15L);
+        return e.tick() + delay(h.num("tier.reaction", h.num("tier.base", 1)), h.required("portalFollow.delayK"), r);
+    }
+
+    // GATEFOLLOW1228
+    static Departure waitForGate(ServerPlayer u, UUID leader, HabitView h, long[] cells, Departure pending) {
+        Ride active = ride(u);
+        if (active != null && active.cells().contains(cells[0])) return null;
+        Exit e = EXITS.get(leader);
+        UUID id = u.getUUID();
+        if (e == null || !WorldScope.is(u, e.from())
+                || e.entry(WorldScope.is(u, lastWorld.get(leader)), EXITS.get(id)) != Entry.TRAVEL
+                || !companionFollower(u, leader)
+                || Vec3.atCenterOf(e.at()).distanceTo(u.position()) > h.required("portalFollow.radius")) return null;
+        if (pending == null || pending.exit() != e) pending = new Departure(e, earliest(e, id, h));
+        return pending.start(now) ? null : pending;
+    }
+
     /** 在已占用的出发 tick 里挪到第一个空的（兵两两不同 tick 出发） */
     public static long distinct(Set<Long> taken, long t) {
         while (!taken.add(t)) t++;
@@ -426,11 +460,8 @@ public final class PortalFollow {
             else return returnTarget(u, returning, h, following);
         }
         Exit e = EXITS.get(leader);
-        Exit crossed = EXITS.get(id);
-        // 折跃的落点可能还在入口半径内，实际穿过同一入口的兵不用再走回去。
-        if (e != null && (e.gateway() || e.companion()) && crossed != null && crossed.tick() >= e.tick()
-                && crossed.from() == e.from() && (e.blocks().contains(crossed.at().asLong()) || e.companion() && crossed.companion())) return null;
-        if (e == null || !WorldScope.is(u, e.from()) || gone(u.level(), e)
+        if (e == null || !WorldScope.is(u, e.from())
+                || e.entry(WorldScope.is(u, lastWorld.get(leader)), EXITS.get(id)) != Entry.FOLLOW || gone(u.level(), e)
                 || e.companion() && !companionFollower(u, leader)
                 || Vec3.atCenterOf(e.at()).distanceTo(u.position()) > h.required("portalFollow.radius")) {
             LEGS.remove(id);
@@ -439,11 +470,9 @@ public final class PortalFollow {
         Leg leg = LEGS.get(id);
         if (leg == null || leg.exit != e) {
             if (!following) return null;
-            Random r = new Random(id.getMostSignificantBits() ^ id.getLeastSignificantBits() ^ e.tick() * 0x9E3779B97F4A7C15L);
-            long d = delay(h.num("tier.reaction", h.num("tier.base", 1)), h.required("portalFollow.delayK"), r);
             BlockPos cell = cell(e, u.position());
             if (cell == null) return null;
-            LEGS.put(id, leg = new Leg(e, distinct(e.taken(), e.tick() + d), cell));
+            LEGS.put(id, leg = new Leg(e, distinct(e.taken(), earliest(e, id, h)), cell));
         }
         if (!following || now < leg.departAt) return null;
         leg.active = now;

@@ -44,7 +44,6 @@ defaults.json	/requiredNumericHabits/dive.rediveDelay	6.0
 defaults.json	/requiredNumericHabits/dive.swapDist	7.0
 defaults.json	/requiredNumericHabits/dive.wallAversion	1.0
 defaults.json	/requiredNumericHabits/diveRedive.use	0.9
-defaults.json	/habits/eatInterrupt/dist	3.5
 defaults.json	/habits/eatInterrupt/k/food	16.0
 defaults.json	/requiredNumericHabits/elytra.holdChest	0.5
 defaults.json	/requiredNumericHabits/elytra.steepScale	1.0
@@ -55,7 +54,6 @@ defaults.json	/habits/elytraSpear/leadErr	0.0
 defaults.json	/habits/elytraSpear/rocketBelow	1.2
 defaults.json	/habits/elytraSpear/secondPass	0.5
 defaults.json	/habits/elytraSpear/use	0.3
-defaults.json	/requiredNumericHabits/elytraStun.use	0.0
 defaults.json	/habits/engage/air	0.5
 defaults.json	/habits/equipment/groundElytra	0.0
 defaults.json	/requiredNumericHabits/escape.comboWindow	60.0
@@ -139,24 +137,18 @@ defaults.json	/habits/realism/pillarRestK	1.0
 defaults.json	/habits/realism/queueGap	3.5
 defaults.json	/habits/realism/queuePatience	1.0
 defaults.json	/habits/realism/routeJitter	0.3
-defaults.json	/requiredNumericHabits/recover.minDamage	2.0
 defaults.json	/requiredNumericHabits/regroup.delay	0.0
 defaults.json	/habits/regroup/followRadius	2.5
 defaults.json	/habits/retreat/patience	20.0
 defaults.json	/habits/retreatHp/enter	8.0
 defaults.json	/habits/retreatHp/exit	14.0
-defaults.json	/habits/select/commitment	0.3
-defaults.json	/habits/select/cutFrac	0.25
 defaults.json	/habits/select/failCooldown	10.0
-defaults.json	/habits/select/k/value	0.0
 defaults.json	/habits/shield/faceDot	0.5
 defaults.json	/habits/shield/preRaiseDistance	4.5
 defaults.json	/habits/shield/rhythm/p	1.0
 defaults.json	/habits/spacing/closeTicks/value	10.0
 defaults.json	/requiredNumericHabits/spacing.hitDistance	2.0
 defaults.json	/habits/spacing/hitTolerance/value	0.4
-defaults.json	/habits/spearFall/heightHabit	1.0
-defaults.json	/habits/spearFall/heightMedian	1.3
 defaults.json	/requiredNumericHabits/spearFall.hold.spear	0.0
 defaults.json	/habits/strafe/adTap/holdW	0.0
 defaults.json	/habits/strafe/adTap/intensity	0.5
@@ -171,7 +163,6 @@ defaults.json	/habits/strafe/reversalTicks/1	20.0
 defaults.json	/requiredNumericHabits/strike.retryGap	4.0
 defaults.json	/requiredNumericHabits/strike.spamGap	2.0
 defaults.json	/requiredNumericHabits/stun.standoff	1.8
-defaults.json	/requiredNumericHabits/stunSlam.use	0.0
 defaults.json	/habits/supply/abandonPatience	400.0
 defaults.json	/habits/supply/recoverRange	24.0
 defaults.json	/requiredNumericHabits/tap.noResetRate	0.0
@@ -198,7 +189,6 @@ defaults.json	/requiredNumericHabits/webPlay.cooldown	140.0
 defaults.json	/requiredNumericHabits/webPlay.gap	0.0
 defaults.json	/requiredNumericHabits/webPlay.hit	1.0
 defaults.json	/requiredNumericHabits/windJump.escapeUse	0.6
-defaults.json	/requiredNumericHabits/windJump.minHp	14.0
 defaults.json	/requiredNumericHabits/windJump.runUp	0.8
 defaults.json	/requiredNumericHabits/windJump.shieldLow	0.75
 defaults.json	/habits/windLunge/entryMax	16.0

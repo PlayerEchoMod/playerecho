@@ -592,10 +592,10 @@ public class SoldierGameTests {
                         log("AC-C6-16: backed off %.2f -> %.2f blocks while eating", d0[0], d);
                         NullArmy.setHabit(name, "eatInterrupt.k.golden_apple", "8");
                     }
-                    // k = 8 之后的下一口：刚开吃（剩余 > 8）就把目标挪到本兵近门的 0.7 倍（中心 3.5 时 = 2.45 格；放下距离 = 每兵近门，Q5）
+                    // k = 8 之后的下一口：刚开吃（剩余 > 8）就把目标挪到 2.45 格
                     if (now - t[1] > 20 && started) {
                         apples[0] = count(p, s -> s.is(Items.GOLDEN_APPLE));
-                        net.minecraft.world.phys.Vec3 to = target.position().subtract(p.position()).multiply(1, 0, 1).normalize().scale(0.7 * NullArmy.soldier(p.getUUID()).habits.profile().need("eatInterrupt.dist"));
+                        net.minecraft.world.phys.Vec3 to = target.position().subtract(p.position()).multiply(1, 0, 1).normalize().scale(2.45);
                         net.minecraft.world.phys.Vec3 at = p.position().add(to);
                         target.teleportTo(at.x, at.y, at.z);
                         t[2] = now;
@@ -621,7 +621,7 @@ public class SoldierGameTests {
                 case 4 -> {
                     if (started) {
                         apples[0] = count(p, s -> s.is(Items.GOLDEN_APPLE));
-                        net.minecraft.world.phys.Vec3 to = target.position().subtract(p.position()).multiply(1, 0, 1).normalize().scale(0.7 * NullArmy.soldier(p.getUUID()).habits.profile().need("eatInterrupt.dist"));
+                        net.minecraft.world.phys.Vec3 to = target.position().subtract(p.position()).multiply(1, 0, 1).normalize().scale(2.45);
                         net.minecraft.world.phys.Vec3 at = p.position().add(to);
                         target.teleportTo(at.x, at.y, at.z);
                         t[4] = now;
@@ -4229,9 +4229,9 @@ public class SoldierGameTests {
             if(bot[0]==null && (bot[0]=unit(ctx))==null)return;
             ServerPlayer p=bot[0];MacePack host=MacePack.LIVE.get(p.getUUID());if(host==null)return;
             if(!configured[0]){
-                configured[0]=true;forceMace(host,elytra?"elytraDive":"windJumpSmash:height");host.habits.profile().override("stunSlam.use",1);host.habits.profile().override("windJump.shieldLow",1);
+                configured[0]=true;forceMace(host,elytra?"elytraDive":"windJumpSmash:height");host.habits.profile().override("windJump.shieldLow",1);
                 if(elytra){host.habits.profile().override("knows.reachSwap",1);host.habits.profile().override("reachSwap.use",1);}
-                host.habits.profile().override("chain.use",0);host.habits.profile().override("elytraStun.use",elytra?1:0);host.habits.profile().override("diveRedive.use",0);io.github.noncontextual.playerecho.brain.BrainSystem.add(p.getUUID(),new io.github.noncontextual.playerecho.brain.Brain(host.shell.shadow));if(!elytra){p.getInventory().setItem(9,ItemStack.EMPTY);p.getInventory().setItem(7,ItemStack.EMPTY);}
+                host.habits.profile().override("chain.use",0);host.habits.profile().override("diveRedive.use",0);io.github.noncontextual.playerecho.brain.BrainSystem.add(p.getUUID(),new io.github.noncontextual.playerecho.brain.Brain(host.shell.shadow));if(!elytra){p.getInventory().setItem(9,ItemStack.EMPTY);p.getInventory().setItem(7,ItemStack.EMPTY);}
                 if(round[0]>=6){host.habits.profile().override("tier.axeBreak",1);host.habits.profile().override("tier.quickSwap",1);}
                 NullArmy.unitOf(p).command.hold(true);
             }
@@ -4457,7 +4457,7 @@ public class SoldierGameTests {
             if(trial[0]>=6)return;
             if(bot[0]==null && (bot[0]=unit(ctx))==null)return;var p=bot[0];var host=MacePack.LIVE.get(p.getUUID());if(host==null)return;
             if(!configured[0]){
-                configured[0]=true;start[0]=ctx.getTick();airTrialItems(p);forceMace(host,trial[0]<3?"pearlWind:height":"pearlWind:approach");
+                configured[0]=true;start[0]=ctx.getTick();airTrialItems(p);forceMace(host,"pearlWind:height");
                 host.habits.profile().override("pearlWind.k",2);host.habits.profile().override("tier.pearlThrow",3);
                 p.getInventory().setItem(7,ItemStack.EMPTY);p.getInventory().setItem(9,ItemStack.EMPTY);
                 io.github.noncontextual.playerecho.brain.BrainSystem.add(p.getUUID(),new io.github.noncontextual.playerecho.brain.Brain(host.shell.shadow));
@@ -4542,7 +4542,7 @@ public class SoldierGameTests {
                 ItemStack breach = new ItemStack(Items.MACE);
                 breach.enchant(registry.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.BREACH), 4);
                 p.getInventory().setItem(10, breach);
-                forceMace(host[0],"windJumpSmash:height");var h=host[0].habits.profile();h.override("attrSwap.use",1);h.override("stunSlam.use",0);
+                forceMace(host[0],"windJumpSmash:height");var h=host[0].habits.profile();h.override("attrSwap.use",1);
                 for(String k:java.util.List.of("spear","sword","axe","mace"))h.override("spearFall.hold."+k,k.equals("mace")?1:0);
                 target[0]=dummy(ctx,new net.minecraft.world.phys.Vec3(43.5,1,40.5));target[0].setSilent(true);target[0].getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);mark[0]=ctx.getTick();
                 io.github.noncontextual.playerecho.brain.BrainSystem.add(p.getUUID(),new io.github.noncontextual.playerecho.brain.Brain(host[0].shell.shadow));
@@ -4608,7 +4608,7 @@ public class SoldierGameTests {
             if(trial[0]>=3)return;if(bot[0]==null && (bot[0]=unit(ctx))==null)return;var p=bot[0];var host=MacePack.LIVE.get(p.getUUID());if(host==null)return;
             String source=sources[trial[0]];
             if(!configured[0]){
-                configured[0]=true;start[0]=ctx.getTick();forceMace(host,"windJumpSmash:height");for(String k:java.util.List.of("spear","sword","axe","mace"))host.habits.profile().override("spearFall.hold."+k,k.equals(source)?1:0);host.habits.profile().override("spearFall.heightHabit",1000);host.habits.profile().override("chain.use",0);host.habits.profile().override("stunSlam.use",0);
+                configured[0]=true;start[0]=ctx.getTick();forceMace(host,"windJumpSmash:height");for(String k:java.util.List.of("spear","sword","axe","mace"))host.habits.profile().override("spearFall.hold."+k,k.equals(source)?1:0);host.habits.profile().override("chain.use",0);
                 p.getInventory().setItem(7,ItemStack.EMPTY);p.getInventory().setItem(9,ItemStack.EMPTY);
                 if(!source.equals("axe"))p.getInventory().setItem(4,new ItemStack(source.equals("sword")?Items.NETHERITE_SWORD:Items.NETHERITE_SPEAR));
                 if(source.equals("spear"))p.getInventory().getItem(4).enchant(ctx.getLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(net.minecraft.world.item.enchantment.Enchantments.LUNGE),3);
@@ -4791,7 +4791,7 @@ public class SoldierGameTests {
             if(trial[0]>=3)return;if(bot[0]==null && (bot[0]=unit(ctx))==null)return;var p=bot[0];var host=MacePack.LIVE.get(p.getUUID());if(host==null)return;
             if(!configured[0]){
                 configured[0]=true;start[0]=ctx.getTick();forceMace(host,"windJumpSmash:height");
-                var h=host.habits.profile();h.override("spearFall.hold.spear",1);h.override("spearFall.hold.mace",0);h.override("chain.use",0);h.override("stunSlam.use",0);h.override("spearFall.heightHabit",1000);
+                var h=host.habits.profile();h.override("spearFall.hold.spear",1);h.override("spearFall.hold.mace",0);h.override("chain.use",0);
                 // ①④ 的 3–6 / ≤ 2 tick 是作者（档 2）的节奏；档 3 起跳下一 tick 切矛、蓄力不够时等（AC-CRIT-3），本条钉 maceSmash 档 2（0.8.0 part 4，AI 助手代定）
                 h.override("tier.maceSmash",2);
                 if(control)h.override("mistake.scale",0);
@@ -4851,7 +4851,7 @@ public class SoldierGameTests {
             long t0=-1;boolean maceNext,smashAfter,decided;String outcome="";final StringBuilder trace=new StringBuilder();
             public void configure(ServerPlayer p,MacePack host){
                 forceMace(host,"windJumpSmash:height");
-                var h=host.habits.profile();h.override("spearFall.hold.spear",1);h.override("spearFall.hold.mace",0);h.override("chain.use",0);h.override("stunSlam.use",0);h.override("spearFall.heightHabit",1000);
+                var h=host.habits.profile();h.override("spearFall.hold.spear",1);h.override("spearFall.hold.mace",0);h.override("chain.use",0);
                 h.override("tier.quickSwap",2.0);h.override("mistake.scale",100);
                 p.getInventory().setItem(9,ItemStack.EMPTY);p.getInventory().setItem(7,ItemStack.EMPTY);p.getInventory().setItem(6,new ItemStack(Items.WIND_CHARGE,16));
                 p.getInventory().setItem(4,new ItemStack(Items.NETHERITE_SPEAR));
@@ -4942,19 +4942,19 @@ public class SoldierGameTests {
         });
     }
 
-    /** AC-SF-6：风弹跳持下界合金剑下落、同 tick 切锤砸（剑没有 attack_range，出手按普通准星 3.0；h_ep 照默认分布抽）；3 回合 */
+    /** AC-SF-6：风弹跳持下界合金剑下落、同 tick 切锤砸（剑没有 attack_range，出手按普通准星 3.0）；3 回合 */
     @GameTest(environment="fakesoldiers-gametest:ac_sf_6",structure="fakesoldiers-gametest:arena_open",maxTicks=2400)
     public void ac_sf_6_sword_fall(GameTestHelper ctx){
         reset(ctx,343);arena(ctx,2);
         var target=dummy(ctx,new net.minecraft.world.phys.Vec3(23.5,1,40.5));target.setSilent(true);target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         spawnHeld(ctx,new net.minecraft.world.phys.Vec3(20.5,1,40.5),-90,TroopFixture.COMMANDER,null);
         ServerPlayer[] bot={null};boolean[] configured={false},prevSword={false},smash={false},swapped={false};int[] trial={0},fallTicks={0},swordTicks={0};
-        long[] start={0},swordAt={-1},strikeAt={-1};double[] strikeDist={0},strikeHeight={0},prevGeo={0,0},hep={Double.NaN};StringBuilder trace=new StringBuilder();
+        long[] start={0},swordAt={-1},strikeAt={-1};double[] strikeDist={0},strikeHeight={0},prevGeo={0,0};StringBuilder trace=new StringBuilder();
         ctx.failIfEver(()->{
             if(trial[0]>=3)return;if(bot[0]==null && (bot[0]=unit(ctx))==null)return;var p=bot[0];var host=MacePack.LIVE.get(p.getUUID());if(host==null)return;
             if(!configured[0]){
                 configured[0]=true;start[0]=ctx.getTick();airTrialItems(p);forceMace(host,"windJumpSmash:height");
-                var h=host.habits.profile();for(String k:java.util.List.of("spear","sword","axe","mace"))h.override("spearFall.hold."+k,k.equals("sword")?1:0);h.override("chain.use",0);h.override("stunSlam.use",0);
+                var h=host.habits.profile();for(String k:java.util.List.of("spear","sword","axe","mace"))h.override("spearFall.hold."+k,k.equals("sword")?1:0);h.override("chain.use",0);
                 p.getInventory().setItem(9,ItemStack.EMPTY);p.getInventory().setItem(7,ItemStack.EMPTY);p.getInventory().setItem(6,new ItemStack(Items.WIND_CHARGE,16));
                 p.getInventory().setItem(11,ItemStack.EMPTY);p.getInventory().setItem(4,new ItemStack(Items.NETHERITE_SWORD));
                 for(int i=0;i<9;i++)if(i!=4 && (p.getInventory().getItem(i).is(ItemTags.SPEARS)||p.getInventory().getItem(i).is(ItemTags.AXES)))p.getInventory().setItem(i,ItemStack.EMPTY);
@@ -4965,7 +4965,6 @@ public class SoldierGameTests {
             double vy=p.getDeltaMovement().y;
             if(swordAt[0]<0 && !p.onGround() && swordNow){swordAt[0]=now;}
             if(swordAt[0]>=0 && strikeAt[0]<0 && !p.onGround() && vy<0){fallTicks[0]++;if(swordNow)swordTicks[0]++;}
-            if(host.air!=null && Double.isNaN(hep[0]))hep[0]=host.air.strike().swapHeight();
             var report=BotInput.of(p).report;
             // 逐 tick 记录（失败时附在消息里；0.8.1 G1 一次没同 tick 切锤，协调者要逐 tick 证据）
             if(swordAt[0]>=0 && strikeAt[0]<0 && !p.onGround() && host.smash!=null)trace.append(String.format(Locale.ROOT," [%d sel%d %s ch%.2f sp%s blk%s why%s atk%s hit%s x%s y%.2f eb%.2f %s]",now-swordAt[0],p.getInventory().getSelectedSlot(),
@@ -4979,35 +4978,35 @@ public class SoldierGameTests {
             if(strikeAt[0]>=0 && src!=null && src.getEntity()==p && src.typeHolder().getRegisteredName().equals("minecraft:mace_smash"))smash[0]=true;
             prevSword[0]=swordNow;
             boolean done=strikeAt[0]>=0 && (smash[0] || now-strikeAt[0]>3);
-            if(!done){ctx.assertTrue(now-start[0]<500,"AC-SF-6: no strike, state="+UnitFixtures.state(host)+" sword="+swordAt[0]+" hep="+hep[0]);return;}
+            if(!done){ctx.assertTrue(now-start[0]<500,"AC-SF-6: no strike, state="+UnitFixtures.state(host)+" sword="+swordAt[0]);return;}
             double share=fallTicks[0]==0?0:swordTicks[0]/(double)fallTicks[0];
-            log("AC-SF-6 trial=%d sword share while falling %.2f (%d/%d), swapped same tick %s, smash %s, eye-box %.2f, height %.2f (the tick before the strike), segment h_ep %.2f",
-                    trial[0]+1,share,swordTicks[0],fallTicks[0],swapped[0],smash[0],strikeDist[0],strikeHeight[0],hep[0]);
+            log("AC-SF-6 trial=%d sword share while falling %.2f (%d/%d), swapped same tick %s, smash %s, eye-box %.2f, height %.2f (the tick before the strike)",
+                    trial[0]+1,share,swordTicks[0],fallTicks[0],swapped[0],smash[0],strikeDist[0],strikeHeight[0]);
             ctx.assertTrue(share>=0.9,"AC-SF-6: sword held only "+share+" of falling ticks"+trace);
             ctx.assertTrue(swapped[0],"AC-SF-6: mace was not swapped in from the sword on the strike tick"+trace);
             ctx.assertTrue(smash[0],"AC-SF-6: strike was not a mace smash");
             ctx.assertTrue(PhysicsAudit.VIOLATIONS.isEmpty(),"AC-SF-6 audit "+PhysicsAudit.VIOLATIONS);
             UUID id=p.getUUID();Dismissal.dismissWhere(ctx.getLevel().getServer(),q->q.getUUID().equals(id));trial[0]++;
             if(trial[0]>=3){finish(ctx);return;}
-            bot[0]=null;configured[0]=prevSword[0]=smash[0]=swapped[0]=false;fallTicks[0]=swordTicks[0]=0;trace.setLength(0);swordAt[0]=strikeAt[0]=-1;hep[0]=Double.NaN;
+            bot[0]=null;configured[0]=prevSword[0]=smash[0]=swapped[0]=false;fallTicks[0]=swordTicks[0]=0;trace.setLength(0);swordAt[0]=strikeAt[0]=-1;
             target.setHealth(1024);target.snapTo(ctx.absoluteVec(new net.minecraft.world.phys.Vec3(23.5,1,40.5)),0,0);
             spawnHeld(ctx,new net.minecraft.world.phys.Vec3(20.5,1,40.5),-90,TroopFixture.COMMANDER,null);
         });
     }
 
     /**
-     * AC-CHAIN-1：连砸中第一次 mace_smash 后把兵的 HP 设成 6（门槛 8）：到落地前不再砸，落地活着；3 回合
+     * AC-CHAIN-1：连砸中第一次 mace_smash 后把兵的 HP 设成 6，对手不还手：落地活着，照报之后又砸几次；3 回合
      */
     @GameTest(environment="fakesoldiers-gametest:ac_chain_1",structure="fakesoldiers-gametest:arena_open",maxTicks=3000)
     public void ac_chain_1_hp_gate(GameTestHelper ctx){
         reset(ctx,342);arena(ctx,2);
         var target=dummy(ctx,new net.minecraft.world.phys.Vec3(23.5,1,40.5));target.setSilent(true);target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         spawnHeld(ctx,new net.minecraft.world.phys.Vec3(20.5,1,40.5),-90,TroopFixture.COMMANDER,null);
-        ServerPlayer[] bot={null};boolean[] configured={false},armed={false},left={false},lowHp={false};int[] trial={0},again={0},healedSmash={0};long[] start={0};double[] hp={1024};String[] phases={""};
+        ServerPlayer[] bot={null};boolean[] configured={false},armed={false},left={false};int[] trial={0},again={0};long[] start={0};double[] hp={1024};String[] phases={""};
         ctx.failIfEver(()->{
             if(trial[0]>=3)return;if(bot[0]==null && (bot[0]=unit(ctx))==null)return;var p=bot[0];var host=MacePack.LIVE.get(p.getUUID());if(host==null)return;
             if(!configured[0]){
-                configured[0]=true;start[0]=ctx.getTick();airTrialItems(p);forceMace(host,"windJumpSmash:height");host.habits.profile().override("chain.use",1);host.habits.profile().override("stunSlam.use",0);
+                configured[0]=true;start[0]=ctx.getTick();airTrialItems(p);forceMace(host,"windJumpSmash:height");host.habits.profile().override("chain.use",1);
                 p.getInventory().setItem(9,ItemStack.EMPTY);p.getInventory().setItem(7,ItemStack.EMPTY);p.getInventory().setItem(6,new ItemStack(Items.WIND_CHARGE,16));
                 hp[0]=target.getHealth();
                 BotInput.of(p).audit.reset();io.github.noncontextual.playerecho.brain.BrainSystem.add(p.getUUID(),new io.github.noncontextual.playerecho.brain.Brain(host.shell.shadow));
@@ -5016,22 +5015,19 @@ public class SoldierGameTests {
             boolean smashed=target.getHealth()<hp[0] && src!=null && src.getEntity()==p && src.typeHolder().getRegisteredName().equals("minecraft:mace_smash");
             if(target.getHealth()<hp[0])hp[0]=target.getHealth();
             if(!armed[0]){
-                if(smashed){armed[0]=true;p.setHealth(6);p.setAbsorptionAmount(0);phases[0]="";lowHp[0]=true;}
+                if(smashed){armed[0]=true;p.setHealth(6);p.setAbsorptionAmount(0);phases[0]="";}
                 else ctx.assertTrue(ctx.getTick()-start[0]<500,"AC-CHAIN-1: no first smash, state="+UnitFixtures.state(host));
                 return;
             }
             if(!p.onGround())left[0]=true;
-            if(smashed && !p.onGround() && !lowHp[0])healedSmash[0]++;
             String ph=host.air==null?"?":host.air.phase();if(!phases[0].endsWith(ph))phases[0]+=(phases[0].isEmpty()?"":">")+ph;
-            if(smashed && !p.onGround() && lowHp[0]){again[0]++;phases[0]+=String.format(Locale.ROOT," {smash why=%s blk=%s fd=%.1f hp=%.1f prot=%.0f h=%.1f wind=%d}",host.smash.clickWhy(),host.smash.block(),p.fallDistance,p.getHealth(),host.snap.mace.protection,host.snap.mace.height(host.snap.self.pos.y()),host.snap.mace.wind);}
-            lowHp[0]=p.getHealth()+p.getAbsorptionAmount()<8;
+            if(smashed && !p.onGround()){again[0]++;phases[0]+=String.format(Locale.ROOT," {smash why=%s blk=%s fd=%.1f hp=%.1f prot=%.0f h=%.1f wind=%d}",host.smash.clickWhy(),host.smash.block(),p.fallDistance,p.getHealth(),host.snap.mace.protection,host.snap.mace.height(host.snap.self.pos.y()),host.snap.mace.wind);}
             if(!(left[0] && p.onGround()) && p.isAlive()){ctx.assertTrue(ctx.getTick()-start[0]<900,"AC-CHAIN-1: never landed");return;}
-            log("AC-CHAIN-1 trial=%d smashes below the gate %d (after healing back above it %d), landed hp %.1f alive %s, phases %s",trial[0]+1,again[0],healedSmash[0],p.getHealth(),p.isAlive(),phases[0]);
-            ctx.assertTrue(again[0]==0,"AC-CHAIN-1: smashed "+again[0]+" more times below the hp gate");
+            log("AC-CHAIN-1 trial=%d smashes after the first %d, landed hp %.1f alive %s, phases %s",trial[0]+1,again[0],p.getHealth(),p.isAlive(),phases[0]);
             ctx.assertTrue(p.isAlive() && p.getHealth()>0,"AC-CHAIN-1: died on landing");
             UUID id=p.getUUID();Dismissal.dismissWhere(ctx.getLevel().getServer(),q->q.getUUID().equals(id));trial[0]++;
             if(trial[0]>=3){finish(ctx);return;}
-            bot[0]=null;configured[0]=armed[0]=left[0]=lowHp[0]=false;again[0]=healedSmash[0]=0;
+            bot[0]=null;configured[0]=armed[0]=left[0]=false;again[0]=0;
             target.setHealth(1024);target.snapTo(ctx.absoluteVec(new net.minecraft.world.phys.Vec3(23.5,1,40.5)),0,0);
             spawnHeld(ctx,new net.minecraft.world.phys.Vec3(20.5,1,40.5),-90,TroopFixture.COMMANDER,null);
         });
@@ -5209,13 +5205,13 @@ public class SoldierGameTests {
                     if (sn != null) {
                         StringBuilder who = new StringBuilder();
                         int stray = 0;
-                        for (var e : io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.visibleEnemies(sn)) {
+                        for (var e : io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.knownEnemies(sn)) {
                             boolean mine = ring.stream().anyMatch(v -> v.getId() == e.id);
                             if (!mine) stray++;
                             net.minecraft.world.phys.Vec3 rel = ctx.relativeVec(new net.minecraft.world.phys.Vec3(e.pos.x(), e.pos.y(), e.pos.z()));
                             who.append(String.format(Locale.ROOT, " %s#%d@%.1f,%.1f", mine ? "ring" : "STRAY", e.id, rel.x, rel.z));
                         }
-                        log("AC-P2-34 pearl enemies=%d stray=%d%s", io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.visibleEnemies(sn).size(), stray, who);
+                        log("AC-P2-34 pearl enemies=%d stray=%d%s", io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.knownEnemies(sn).size(), stray, who);
                     }
                 }
                 boolean eating = p.isUsingItem() && p.getUseItem().is(Items.GOLDEN_APPLE);
@@ -5298,7 +5294,7 @@ public class SoldierGameTests {
                 var h = host.habits.profile();
                 tryOverride(host, "tier.reaction", 3);tryOverride(host, "tier.maceSmash", 3);
                 for (String k : src) h.override("spearFall.hold." + k, k.equals(src[i / perSource]) ? 1 : 0);
-                h.override("chain.use", 0);h.override("spearFall.heightHabit", 1000);tryOverride(host, "mistake.scale", 0);
+                h.override("chain.use", 0);tryOverride(host, "mistake.scale", 0);
                 p.getInventory().setItem(9, ItemStack.EMPTY);p.getInventory().setItem(7, ItemStack.EMPTY);
                 p.getInventory().setItem(4, new ItemStack(Items.NETHERITE_SPEAR));p.getInventory().setItem(5, new ItemStack(Items.NETHERITE_SWORD));
                 unitName[0] = p.getName().getString();unitId[0] = p.getUUID();mine.add(unitId[0]);
@@ -5766,15 +5762,15 @@ public class SoldierGameTests {
         h.override("aim.sensitivity", 0.45);
         if (host.p != null) BotInput.of(host.p).aim = UnitFixtures.aim(host);
         for (String atom : java.util.List.of("maceSmash", "windThrow", "glide", "firework", "armorSwap", "quickSwap", "axeBreak")) h.override("tier." + atom, 3);
-        for (String k : java.util.List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height", "pearlWind:approach", "lungeChase", "windLunge:entry", "elytraSpear", "groundMelee", "pursue"))
+        for (String k : java.util.List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height", "lungeChase", "windLunge:entry", "elytraSpear", "groundMelee", "pursue"))
             // 地面近战 / 追击留极小的正权重（0.8.3 第 6 步起权重 0 = 不能用、空集不按距离兜底）、追击档钉 0：强制的候选可用时总是它
             // （追击档 0 被最高档筛掉；地面近战按挥手档，强制的空中招钉档 3，至多同档、份额 1e-9），用不了时兵照旧追 / 近战，同改前夹具的意思
             h.overridePref("mace", k, k.equals(candidate) ? 1 : k.equals("pursue") || k.equals("groundMelee") ? 1e-9 : 0);
         if (!candidate.equals("pursue")) h.override("tier.pursuit", 0);
         h.set("escape.windLunge", 0);
-        h.override("windJump.minHp", 8);h.override("mace.minFall", 1.51);h.override("chain.use", 0);h.override("mace.swapLead", "alwaysHeld");
+        h.override("mace.minFall", 1.51);h.override("chain.use", 0);h.override("mace.swapLead", "alwaysHeld");
         h.override("knows.reachSwap", 0);h.override("reachSwap.use", 0);h.override("attrSwap.use", 0);h.override("quickMace.use", 0);
-        h.override("elytraStun.use", 0);h.override("lunge.use", 0);h.override("stunSlam.use", 0);
+        h.override("lunge.use", 0);
         h.override("dive.takeoff", "ground");h.override("dive.minDist", 0);
         tryOverride(host, "strike.style", "timed");tryOverride(host, "dive.boost.use", NO_DIVE_BOOST);tryOverride(host, "pearlWind.elytra", 0);
     }
@@ -6023,7 +6019,7 @@ public class SoldierGameTests {
     }
 
     /**
-     * P5 原为「血量低于 windJump.minHp 不上天」（录像里 _slicee 2 血烟花起飞摔死）。R7-2 按作者 11-06「血量低可以起飞回血啊」删起飞血量门、断言反过来：
+     * P5 原为「血量低不上天」（录像里 _slicee 2 血烟花起飞摔死）。R7-2 按作者 11-06「血量低可以起飞回血啊」删起飞血量门、断言反过来：
      * 残血但需要层仍是交战（回血 / 避险线压到 2）时照常空中起手；残血要不要飞改由需要层定（默认回血线下走回血 / 避险）。
      * 作者 11-06 追加「不对啊不一定上天，风弹跳珍珠投也可以吧」：空中起手不限鞘翅——鞘翅、风弹跳、珍珠风弹四种拉升权重都放开，任一种起手都算。
      * 判据 = 锤宏在拉升段（MaceAir 阶段 lift.*）且已离地，普通跳跃不进锤宏、不算
@@ -6037,9 +6033,9 @@ public class SoldierGameTests {
             public void configure(ServerPlayer p, MacePack host) {
                 maceFixPrep(host, "elytraDive");
                 var h = host.habits.profile();
-                for (String k : java.util.List.of("windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height", "pearlWind:approach"))
+                for (String k : java.util.List.of("windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height"))
                     h.overridePref("mace", k, 1);
-                h.override("windJump.minHp", 14);h.override("retreatHp.enter", 2);h.override("retreatHp.exit", 4);
+                h.override("retreatHp.enter", 2);h.override("retreatHp.exit", 4);
                 h.override("drift.k", 0);  // Test low-HP admission while FIGHT remains selected.
                 h.override("healAt.enter", 2);h.override("healAt.exit", 4);p.setHealth(9);
             }
@@ -6499,7 +6495,7 @@ public class SoldierGameTests {
                 int tier = round[0] < 6 ? 2 : 3;
                 h.override("tier.maceSmash", tier);h.override("tier.quickSwap", tier);
                 for (String k : java.util.List.of("spear", "sword", "axe", "mace")) h.override("spearFall.hold." + k, k.equals("axe") ? 1 : 0);
-                h.override("chain.use", 0);h.override("stunSlam.use", 0);tryOverride(host, "mistake.scale", 0);
+                h.override("chain.use", 0);tryOverride(host, "mistake.scale", 0);
                 p.getInventory().setItem(9, ItemStack.EMPTY);p.getInventory().setItem(7, ItemStack.EMPTY);
             }
             public Boolean tick(ServerPlayer p, MacePack host, long age) {
@@ -6683,7 +6679,7 @@ public class SoldierGameTests {
                 maceFixPrep(host, n[0] < 6 ? "pursue" : "elytraDive");
                 var h = host.habits.profile();
                 h.override("dive.takeoff", "wind");h.override("tier.maceDefence", 3);h.override("maceDef.response.sidestep", 1);h.override("maceDef.response.shield", 0);
-                h.override("maceDef.height", 4.5);h.override("maceDef.mainTotemUse", 0);h.override("maceShield.use", 0);
+                h.override("maceDef.mainTotemUse", 0);h.override("maceShield.use", 0);
                 at = ctx.absoluteVec(new net.minecraft.world.phys.Vec3(33.5, 1, 40.5));
                 target.setItemInHand(InteractionHand.MAIN_HAND, mace.copy());
             }
@@ -6709,7 +6705,7 @@ public class SoldierGameTests {
                 if (v.y < 0 && above < 4) target.setItemInHand(InteractionHand.MAIN_HAND, mace.copy());
                 ticks++;
                 if (p.onGround() && p.getDeltaMovement().horizontalDistance() < 0.03) still++;
-                String def = host.maceDefence.traceState(0);
+                String def = host.maceDefence.traceState();
                 if (!said.endsWith(def)) said += " " + ticks + ":" + def;
                 var eye = at.add(0, 1.62, 0);
                 boolean hit = v.y < -0.5 && p.getBoundingBox().distanceToSqr(eye) <= 9;
@@ -6888,10 +6884,10 @@ public class SoldierGameTests {
             boolean pearl, up;
             double peak, ran, base = 20.5;
             public void configure(ServerPlayer p, MacePack host) {
-                maceFixPrep(host, "pearlWind:approach");
+                maceFixPrep(host, "pearlWind:height");
                 var h = host.habits.profile();
                 h.override("tier.pearlThrow", 3);h.override("diveRedive.use", 0);h.override("pearlWind.elytra", 0);
-                if (shield) {h.override("tier.axeBreak", 3);h.override("stunSlam.use", 1);h.override("reachSwap.use", 1);h.set("tier.perfect", 1);}
+                if (shield) {h.override("tier.axeBreak", 3);h.override("reachSwap.use", 1);h.set("tier.perfect", 1);}
                 if (spear) {
                     var inv = p.getInventory();
                     for (int i = 0; i < 36; i++) if (inv.getItem(i).is(Items.ELYTRA) || inv.getItem(i).is(Items.FIREWORK_ROCKET)) inv.setItem(i, ItemStack.EMPTY);
@@ -7526,17 +7522,17 @@ public class SoldierGameTests {
         });
     }
 
-    /** 残血被风爆弹起（作者 10-27）：用这段高度逃。method = glide：鞘翅滑走 ≥ 10 格、滑翔中吃上；pearl：珍珠落点离敌人 ≥ 8 格、扔完 3 tick 内开吃 */
+    /** 残血被风爆弹起（作者 10-27）、不会连砸和重新展翅：用这段高度逃。method = glide：鞘翅滑走 ≥ 10 格、滑翔中吃上；pearl：珍珠落点离敌人 ≥ 8 格、扔完 3 tick 内开吃 */
     private static void airEscape(GameTestHelper ctx, long seed, boolean glide) {
         reset(ctx, seed);bestBot();nameSeed(ctx, glide ? "ac_m3_air_escape_glide" : "ac_m3_air_escape_pearl");arena(ctx, 30);
         var target = dummy(ctx, new net.minecraft.world.phys.Vec3(23.5, 1, 40.5));target.setSilent(true);target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         var foes = GtFixtures.enemyRing(ctx, "gt_m3_aesc", new double[][]{{25.0, 42.0}, {22.5, 38.5}});
         int[] escaped = {0}, bounced = {0};
         maceTrials(ctx, new net.minecraft.world.phys.Vec3(20.5, 1, 40.5), 6, 400, new MaceTrial() {
-            boolean hit, ateGliding, thrown;long throwAt = -1, eatAt = -1;net.minecraft.world.phys.Vec3 hitAt;int pearls;double awayAtEat = -1;
+            boolean hit, ateGliding, thrown;long throwAt = -1, eatAt = -1;net.minecraft.world.phys.Vec3 hitAt;int pearls;double awayAtEat = -1, nearAtLanding = -1;
             public void configure(ServerPlayer p, MacePack host) {
                 maceFixPrep(host, "windJumpSmash:height");var h = host.habits.profile();
-                h.override("chain.use", 1);h.override("windJump.minHp", 8);h.override("tier.pearlThrow", 3);
+                h.override("chain.use", 0);h.override("diveRedive.use", 0);h.override("tier.pearlThrow", 3);
                 // 只留一种逃法的物品：滑翔版拿走珍珠，珍珠版拿走鞘翅
                 for (int i = 0; i < p.getInventory().getContainerSize(); i++) {var st = p.getInventory().getItem(i);if (glide ? st.is(Items.ENDER_PEARL) : st.is(Items.ELYTRA)) p.getInventory().setItem(i, ItemStack.EMPTY);}
                 // 鞘翅放进快捷栏（空中来不及开背包整理）
@@ -7545,8 +7541,7 @@ public class SoldierGameTests {
                 pearls = count(p, s -> s.is(Items.ENDER_PEARL));
             }
             public Boolean tick(ServerPlayer p, MacePack host, long age) {
-                if (roseFromArenaFloor(ctx, p) && !hit) p.setHealth(Math.min(p.getHealth(), 6));
-                if (!hit && (smashedBy(target, p) || foes.stream().anyMatch(v -> smashedBy(v, p)))) {hit = true;hitAt = p.position();bounced[0]++;target.setHealth(1024);}
+                if (!hit && (smashedBy(target, p) || foes.stream().anyMatch(v -> smashedBy(v, p)))) {hit = true;hitAt = p.position();bounced[0]++;target.setHealth(1024);p.setHealth(Math.min(p.getHealth(), 6));}
                 if (!hit) return age > 200 ? false : null;
                 if (p.isFallFlying() && p.isUsingItem() && p.getUseItem().is(Items.GOLDEN_APPLE)) ateGliding = true;
                 // 滑走距离量在逃生结束（滑翔中吃完）那一 tick：烟花飞行时长 3（AC-FW-1，0.8.0 part 8）推得远，吃完后人还在空中、锤兵照常回头接着打，
@@ -7554,6 +7549,9 @@ public class SoldierGameTests {
                 if (glide && ateGliding && awayAtEat < 0 && !(p.isUsingItem() && p.getUseItem().is(Items.GOLDEN_APPLE)))
                     awayAtEat = Math.hypot(p.getX() - hitAt.x, p.getZ() - hitAt.z);
                 if (!thrown && count(p, s -> s.is(Items.ENDER_PEARL)) < pearls) {thrown = true;throwAt = age;}
+                // 逃了多远在珍珠落地传送那一刻量，之后吃完就会回头接着打
+                if (thrown && nearAtLanding < 0 && last != null && p.position().distanceTo(last) > 5) nearAtLanding = near(p);
+                last = p.position();
                 if (thrown && eatAt < 0 && p.isUsingItem() && p.getUseItem().is(Items.GOLDEN_APPLE)) eatAt = age;
                 // 滑翔版的判据在"滑翔中吃完"那一 tick 就定了（awayAtEat）：不再等落地。烟花推得远的那次吃完后还在天上飞，原来等落地、400 tick 到点算作失败
                 //（flake 专项 10-31：两次超时时兵还在滑翔，一次在 63 格外 18 格高）
@@ -7565,12 +7563,18 @@ public class SoldierGameTests {
                 // 珍珠还在飞（扔出 40 tick 内）：等它落地传送再量
                 if (!glide && thrown && age - throwAt < 40) return null;
                 double away = Math.hypot(p.getX() - hitAt.x, p.getZ() - hitAt.z);
-                double nearest = away;for (var v : foes) nearest = Math.min(nearest, Math.hypot(p.getX() - v.getX(), p.getZ() - v.getZ()));
+                double nearest = nearAtLanding >= 0 ? nearAtLanding : near(p);
                 boolean ok = glide ? (awayAtEat >= 0 ? awayAtEat : away) >= 10 && ateGliding : thrown && nearest >= 8 && eatAt >= 0 && eatAt - throwAt <= 3;
                 log("M3 air escape %s away=%.2f awayAtEat=%.2f nearestEnemy=%.2f ateGliding=%s pearl@%d eat@%d phase=%s", glide ? "glide" : "pearl", away, awayAtEat, nearest, ateGliding, throwAt, eatAt, UnitFixtures.state(host));
                 return ok;
             }
-            public void reset() {hit = ateGliding = thrown = false;throwAt = eatAt = -1;hitAt = null;awayAtEat = -1;}
+            net.minecraft.world.phys.Vec3 last;
+            double near(ServerPlayer p) {
+                double d = Math.hypot(p.getX() - hitAt.x, p.getZ() - hitAt.z);
+                for (var v : foes) d = Math.min(d, Math.hypot(p.getX() - v.getX(), p.getZ() - v.getZ()));
+                return d;
+            }
+            public void reset() {hit = ateGliding = thrown = false;throwAt = eatAt = -1;hitAt = last = null;awayAtEat = nearAtLanding = -1;}
         }, ok -> {
             GtFixtures.enemyTeam("gt_m3_aesc", false);
             log("M3 air escape %s: ok=%d bounced=%d", glide ? "glide" : "pearl", ok, bounced[0]);
@@ -7633,7 +7637,7 @@ public class SoldierGameTests {
     }
 
     /**
-     * AC-AIREAT-1（0.8.0 part 6）：airEat.glide 钉 1 的锤兵（珍珠与鞘翅都带、鞘翅在快捷栏）风弹跳砸中后残血弹起（空中血压到 6、windJump.minHp 8）：
+     * AC-AIREAT-1（0.8.0 part 6）：airEat.glide 钉 1 的锤兵（珍珠与鞘翅都带、鞘翅在快捷栏）风弹跳砸中后残血弹起（空中血压到 6，不会连砸和重新展翅）：
      * 弹起段走空中逃生，滑翔中出现"正在用金苹果"的 tick 的回合 ≥ 2 且 ≥ 弹起回合的一半（阈值 AI 助手代定）
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_aireat_1", structure = "fakesoldiers-gametest:arena_open", maxTicks = 4000)
@@ -7645,7 +7649,7 @@ public class SoldierGameTests {
             boolean hit, ateGliding;int pearls;
             public void configure(ServerPlayer p, MacePack host) {
                 maceFixPrep(host, "windJumpSmash:height");var h = host.habits.profile();
-                h.override("chain.use", 1);h.override("windJump.minHp", 8);h.override("airEat.glide", 1);
+                h.override("chain.use", 0);h.override("diveRedive.use", 0);h.override("airEat.glide", 1);
                 var inv = p.getInventory();
                 for (int i = 9; i < 36; i++) if (inv.getItem(i).is(Items.ELYTRA)) {var t = inv.getItem(5);inv.setItem(5, inv.getItem(i));inv.setItem(i, t);break;}
                 pearls = count(p, s -> s.is(Items.ENDER_PEARL));
@@ -8077,15 +8081,15 @@ public class SoldierGameTests {
         var h=host.habits.profile();
         h.override("tier.aim",3);if(host.p!=null)BotInput.of(host.p).aim=UnitFixtures.aim(host);
         for(String atom:java.util.List.of("maceSmash","windThrow","glide","firework","armorSwap","quickSwap","axeBreak"))h.override("tier."+atom,3);
-        for(String k:java.util.List.of("elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","pearlWind:approach","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))h.overridePref("mace",k,k.equals(candidate)?1:k.equals("pursue")||k.equals("groundMelee")?1e-9:0);if(!candidate.equals("pursue"))h.override("tier.pursuit",0);h.set("escape.windLunge",0);  // 地面近战 / 追击留极小正权重、追击档 0，同 maceFixPrep
+        for(String k:java.util.List.of("elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))h.overridePref("mace",k,k.equals(candidate)?1:k.equals("pursue")||k.equals("groundMelee")?1e-9:0);if(!candidate.equals("pursue"))h.override("tier.pursuit",0);h.set("escape.windLunge",0);  // 地面近战 / 追击留极小正权重、追击档 0，同 maceFixPrep
         h.override("dive.takeoff","ground");h.override("dive.minDist",0);h.override("dive.cruiseAbove",12);
         h.override("dive.angle",40);h.override("dive.swapDist",8);h.override("firework.climbPitch",-35);
-        h.override("windJump.minHp",8);h.override("mace.minFall",1.51);h.override("chain.use",1);
+        h.override("mace.minFall",1.51);h.override("chain.use",1);
         h.override("elytra.steepScale",1);h.override("diveRedive.use",1);h.override("strike.style","timed");h.override("windJump.runUp",1);h.override("dive.boost.use",NO_DIVE_BOOST);h.override("pearlWind.elytra",0);h.override("mace.swapLead","alwaysHeld");
         h.override("knows.reachSwap",0);h.override("reachSwap.use",0);
         h.override("attrSwap.use",0);
         h.override("quickMace.use",0);
-        h.override("elytraStun.use",0);
+        
         h.override("lunge.use",0);
         // 持矛下落（AC-SF-1，0.7.9）默认对有矛的兵开着；这些用例按"一直拿锤"写，钉成拿锤，持矛下落由 ac_sf_3 单独验
         h.override("spearFall.hold.spear",0);h.override("spearFall.hold.sword",0);h.override("spearFall.hold.axe",0);
@@ -9290,9 +9294,7 @@ public class SoldierGameTests {
                 setup[0] = ctx.getTick();
                 return;
             }
-            int flex = HostFetch.of(p).flexSlot();
-            ctx.assertTrue(flex == 4, "4r: flex slot should be the kit's block slot 4, got " + flex);
-            // SUITE1207 回归修复：换下哪格由 LRU 定（hotbar_lru_1207 §3 b），夹具刚放进 6–8 的杂物与 kit 格同龄时取格号大的；只要求 kit 的 0–5 不动、食物进的是杂物格
+            // 夹具放的杂物 0 分，先被换下
             for (int i = 0; i < 6; i++) {
                 ctx.assertTrue(ItemStack.isSameItem(inv.getItem(i), fixed[i]), "4r: hotbar slot " + i + " changed from " + fixed[i] + " to " + inv.getItem(i));
             }
@@ -9311,7 +9313,6 @@ public class SoldierGameTests {
             for (int i = 0; i < 36; i++) if (inv.getItem(i).is(Items.FEATHER)) feathers += inv.getItem(i).getCount();
             ctx.assertTrue(BotInput.hotbar(p, ItemCaps::food) >= 6 && sticks == 2 && feathers == 1,
                     "the food came up into a fixture slot (LoadoutPlan.target) and the displaced item stayed in the inventory, sticks=" + sticks + " feathers=" + feathers);
-            ctx.assertTrue(ItemCaps.block(inv.getItem(flex)), "blocks never leave their slot");
             finish(ctx);
         });
     }
@@ -10722,7 +10723,6 @@ public class SoldierGameTests {
         // 0.8.0 part 7：防锤对照开关、事件监听、漂移探针不带进下一个测试
         io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence.enabled=true;
         GtInput.maceDefenceLog=null;
-        io.github.noncontextual.playerecho.brain.skill.melee.MainSlot.driftProbe=null;
         io.github.noncontextual.playerecho.brain.Brain.healProbe=null;
         io.github.noncontextual.playerecho.brain.skill.mace.MaceAir.DEBUG=false;
         // 听觉（hearing_off.md）：回到 -Phearing / defaults.json 的值；要听的用例在 reset 之后自己设 override

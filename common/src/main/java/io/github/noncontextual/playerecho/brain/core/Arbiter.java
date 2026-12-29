@@ -73,7 +73,7 @@ public final class Arbiter {
     private IntentOwner shieldOwner;
     /** 本 tick 快照：准星停在目标前一格要清好几 tick 的方块（蛛网）上（EnemyView.clearTicks &gt; 1），由 {@link #clearing} 每 tick 设 */
     private boolean clearing;
-    /** 上一 tick 左键按住剪准星前那张网（AttackAtom 的 HOLD）的技能；没有为 null */
+    /** 上一 tick 左键按住剪准星前那张网（ItemAttack 的 HOLD）的技能；没有为 null */
     private IntentOwner clearOwner;
 
     /**
@@ -187,6 +187,7 @@ public final class Arbiter {
      * 按"上一 tick 已放下"记，之后 noTap 的举盾照样等满 MIN_DOWN（AC-Q4-2）
      */
     public void resolve(long tick, List<Intent> intents, List<? extends IntentOwner> planners, boolean using) {
+        boolean pressed = using || holdingUse;
         if (holdingUse && !using && tick - holdSince >= 2) {
             holdingUse = false;
             shieldAt = Long.MIN_VALUE;
@@ -237,6 +238,7 @@ public final class Arbiter {
         // 原来只保 SHIELD_DELAY 且合成松盾照常，举起的盾在举满那一 tick 就被松掉、只挡 1 tick（作者 11-13「闪盾」）
         boolean young = holdingUse && shieldAt != Long.MIN_VALUE && tick - shieldAt < shieldHold;
         boolean keepShield = young;
+        boolean retained = false, changed = false;
         for (Intent it : work) {
             it.denyReason = null;
             if (young && it.get(Channel.MOUSE_R) == Button.RELEASE
@@ -253,6 +255,14 @@ public final class Arbiter {
                 it.owner().denied(it);
                 continue;
             }
+            boolean switchHand = changesHotbar(it);
+            if (retained && switchHand || changed && it.keepsSelection) {
+                it.denyReason = "hotbar";
+                if (!it.synthetic) it.owner().denied(it);
+                continue;
+            }
+            if (it.has(Channel.LOOK) && taken.contains(Channel.LOOK) && out.get(Channel.LOOK) instanceof Aim aim && it.accepts(aim))
+                it.without(Channel.LOOK);
             boolean raise = !holdingUse && it.get(Channel.MOUSE_R) == Button.HOLD;
             boolean newRaise = raise && guard != null && it.owner() != guard
                     && outranks(guard, it.band(), it.subPriority(), it.owner().regOrder());
@@ -261,6 +271,8 @@ public final class Arbiter {
             boolean tap = raise && it.noTap && tick - downAt < MIN_DOWN;
             if (!newRaise && !afterRelease && !tap && disjoint(it, taken)) {
                 granted.add(it);
+                retained |= it.keepsSelection;
+                changed |= switchHand;
                 taken.addAll(it.channels());
                 for (Channel c : it.channels()) out.put(c, it.get(c));
                 if (it.owner() != hotOwner && (changesHotbar(it) || usesHotbar(it))) {
@@ -274,7 +286,7 @@ public final class Arbiter {
                     keepShield = false;
                     shieldAt = Long.MIN_VALUE;
                 }
-                if (!it.synthetic && it.get(Channel.MOUSE_R) == Button.RELEASE) {
+                if (!it.synthetic && pressed && it.get(Channel.MOUSE_R) == Button.RELEASE) {
                     relOwner = it.owner();
                     relBand = it.band();
                     relSub = it.subPriority();
@@ -286,7 +298,7 @@ public final class Arbiter {
                 it.owner().denied(it);
             }
         }
-        if (keepShield && !taken.contains(Channel.MOUSE_R)) {
+        if (keepShield && !changed && !taken.contains(Channel.MOUSE_R)) {
             // 没人申请也按住：以举盾技能的名义补一捆 HOLD 进授予列表（输入层只照授予的捆写键；0.7.9 起这里只改了 out，实际没按住，0.8.3 查到）
             Intent keep = Intent.of(shieldOwner).put(Channel.MOUSE_R, Button.HOLD);
             keep.synthetic = true;

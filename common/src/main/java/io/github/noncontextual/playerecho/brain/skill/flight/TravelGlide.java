@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.flight;
 
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives.Arrival;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
@@ -10,11 +12,10 @@ import java.util.function.IntUnaryOperator;
 
 /** Navigation only. Bounded kinematic estimates do not certify terrain clearance or native contact. */
 public final class TravelGlide {
-    static final int HORIZON = 96, CANDIDATES = 8;
+    static final int HORIZON = Primitives.APPROACH_HORIZON, CANDIDATES = 8;
     public static final int MAX_STEPS = HORIZON * CANDIDATES * 2;
     private static final double[] PITCHES = {-25, -15, -5, 5, 15, 30, 50, 70};
     public record Choice(double yaw, double pitch, boolean complete, double miss, double peak, int steps) {}
-    record Trace(boolean complete, double miss, double peak, int steps) {}
     private Object route;
     private long observedAt = Long.MIN_VALUE, boostAt = Long.MIN_VALUE;
     private int cadence = 4;
@@ -53,10 +54,8 @@ public final class TravelGlide {
     }
 
     public static int turn(IntUnaryOperator estimate, int cadence, double angle) {
-        int decisions = estimate == null ? (int) Math.ceil(angle / Ballistics.PITCH_RATE)
-                : estimate.applyAsInt((int) Math.ceil(angle));
-        // AimModel.turnTicks already includes the profile's speed multiplier.
-        return (int) Math.min(HORIZON + 1L, (long) Math.max(1, decisions) * Math.max(1, cadence));
+        int decisions = Ballistics.turnTicks(estimate, angle);
+        return (int) Math.min(HORIZON + 1L, (long) decisions * Math.max(1, cadence));
     }
 
     public double approachDistance(Snapshot s) {
@@ -70,11 +69,11 @@ public final class TravelGlide {
         Choice best = new Choice(yaw, 15, false, Double.POSITIVE_INFINITY, s.self.pos.y(), 0);
         double score = Double.POSITIVE_INFINITY;
         for (double pitch : PITCHES) {
-            Trace low = trace(s, goal, yaw, pitch, 0);
-            Trace high = boost == 0 ? low : trace(s, goal, yaw, pitch, boost);
-            work += low.steps + (boost == 0 ? 0 : high.steps);
-            boolean complete = low.complete && high.complete;
-            double miss = Math.max(low.miss, high.miss), peak = Math.max(low.peak, high.peak);
+            Arrival low = trace(s, goal, yaw, pitch, 0);
+            Arrival high = boost == 0 ? low : trace(s, goal, yaw, pitch, boost);
+            work += low.steps() + (boost == 0 ? 0 : high.steps());
+            boolean complete = low.complete() && high.complete();
+            double miss = Math.max(low.miss(), high.miss()), peak = Math.max(low.peak(), high.peak());
             // Prefer a completed approach; a high arc is not a substitute for reaching the landing area.
             double candidate = miss + .15 * Math.max(0, peak - s.self.pos.y()) + (complete ? 0 : 10000);
             if (Double.isFinite(candidate) && candidate < score) {
@@ -85,32 +84,10 @@ public final class TravelGlide {
         return new Choice(yaw, best.complete ? best.pitch : 15, best.complete, best.miss, best.peak, work);
     }
 
-    Trace trace(Snapshot s, Vec3 goal, double yaw, double pitch, int boost) {
-        double[] v = {s.self.vel.x(), s.self.vel.y(), s.self.vel.z()};
-        double x = s.self.pos.x(), y = s.self.pos.y(), z = s.self.pos.z(), peak = y;
-        double yawDelta = Angles.signedDiff(yaw, s.self.yaw), pitchDelta = pitch - s.self.pitch;
-        int turning = turn(s, Math.hypot(yawDelta, pitchDelta));
-        boolean above = y > goal.y() + .1;
-        for (int tick = 1; tick <= HORIZON; tick++) {
-            double u = Math.min(1, (double) tick / turning), blend = smooth(u);
-            double actualYaw = s.self.yaw + yawDelta * blend;
-            double actualPitch = s.self.pitch + pitchDelta * blend;
-            // Assume post-tick snapshots and glide movement before the rocket velocity update.
-            // Native trajectory validation is required; this is never a collision certificate.
-            Ballistics.glideStep(v, actualYaw, actualPitch);
-            double oldX = x, oldY = y, oldZ = z;
-            x += v[0]; y += v[1]; z += v[2]; peak = Math.max(peak, y);
-            if (above && y <= goal.y() && v[1] < 0) {
-                double f = Math.clamp((oldY - goal.y()) / (oldY - y), 0, 1);
-                x = oldX + (x - oldX) * f; z = oldZ + (z - oldZ) * f;
-                return new Trace(true, Math.hypot(x - goal.x(), z - goal.z()), peak, tick);
-            }
-            above |= y > goal.y() + .1;
-            if (tick <= boost) Ballistics.fireworkStep(v, Ballistics.direction(actualYaw, actualPitch));
-            if (!Double.isFinite(x + y + z + v[0] + v[1] + v[2])) break;
-        }
-        return new Trace(false, Math.hypot(x - goal.x(), z - goal.z()), peak, HORIZON);
+    // DIRECTROUTE1228
+    Arrival trace(Snapshot s, Vec3 goal, double yaw, double pitch, int boost) {
+        double dyaw = Angles.signedDiff(yaw, s.self.yaw), dpitch = pitch - s.self.pitch;
+        return Primitives.arrival(s.self.pos, s.self.vel, goal, s.self.yaw, s.self.pitch, dyaw, dpitch,
+                turn(s, Math.hypot(dyaw, dpitch)), boost, false, s.self.hp);
     }
-
-    private static double smooth(double t) { return t * t * t * (10 + t * (-15 + 6 * t)); }
 }

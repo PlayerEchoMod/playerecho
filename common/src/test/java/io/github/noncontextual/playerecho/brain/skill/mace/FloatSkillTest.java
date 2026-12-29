@@ -1,5 +1,11 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
+import io.github.noncontextual.playerecho.brain.control.route.Affordances;
+import io.github.noncontextual.playerecho.brain.control.route.Lunge;
+import io.github.noncontextual.playerecho.brain.control.route.MeansKind;
+import io.github.noncontextual.playerecho.brain.control.route.RouteContext;
+import io.github.noncontextual.playerecho.brain.control.route.RouteScorer;
+import io.github.noncontextual.playerecho.brain.control.route.Tuning;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
@@ -23,7 +29,7 @@ class FloatSkillTest {
         s.mace.probed = s.mace.column = true; s.mace.mace = 0; s.mace.wind = 6; s.mace.spear = 4; s.mace.lunge = 3; s.mace.fed = true; s.mace.headroom = 30;
         s.self.hp = 20; s.inv.selected = 0;
         h.override("tier.maceSmash", 3); h.override("tier.spearStab", 3); h.override("strike.style", "timed"); h.override("strike.retryGap", 4);
-        h.override("mace.minFall", 1.51); h.override("lungeSwap.methodPref.sameTick", 1);
+        h.override("lungeSwap.methodPref.sameTick", 1);
         var t = new Snapshot.EnemyView(); t.id = 1; t.visible = true; t.pos = new Vec3(0, 0, 2); t.eye = new Vec3(0, 1.62, 2); s.targets.add(t);
     }
 
@@ -134,6 +140,91 @@ class FloatSkillTest {
     private void airborne() {
         s.self.onGround = false;
         s.self.pitch = (float) LungeChase.throttle(LungeChase.intercept(s, s.target(), s.mace.lunge).horizontalLength(), s.mace.lunge, LungeChase.JUMP_AIR);
+    }
+
+    private RouteContext travel(float charge) {
+        s.self.onGround = s.self.canSprint = true;
+        s.mace.attackCharge = charge;
+        s.mace.spearUses = 100;
+        s.inv.hotbarItems[s.mace.spear] = "minecraft:iron_spear";
+        s.inv.counts.put(ItemIds.SPEAR, 1);
+        s.inv.counts.put(ItemIds.FOOD, 32);
+        var c = new RouteContext();
+        c.from = s.self.pos;
+        c.goal = new Vec3(0, 0, 24);
+        TravelLunge.offer(s, h, c);
+        return c;
+    }
+
+    private static Snapshot.LiftView.Dash chosen(RouteContext c) {
+        var options = RouteScorer.candidates(Affordances.EMPTY, c, x -> x.kind() == MeansKind.WALK || x.kind() == MeansKind.LUNGE, null);
+        var selected = RouteScorer.choose(options, RouteScorer.Offsets.population(Tuning.get()), 3, RouteScorer.verifier(c, Affordances.EMPTY)).chosen();
+        assertEquals(MeansKind.LUNGE, selected.kind());
+        var step = Lunge.step(selected, c);
+        assertEquals(step.end(), selected.via());
+        assertEquals(step.swap() && (step.jump() ? c.quickLeap : c.quickStride) != null, selected.features().R() > 0);
+        return step;
+    }
+
+    @Test
+    void travelChoosesQuickOrDrawnSpearByTimeSavedAndTheRealEarlyClickRate() {
+        h.override("tier.quickSwap", 2.5);
+        h.override("mistake.scale", 1);
+        var ready = travel(1);
+        assertEquals(0.23, ready.quickLeap.early(), 1e-9);
+        assertEquals(ready.leap.ticks(), ready.quickLeap.missTicks(), "recovery overlaps flight");
+        assertEquals(LungeInput.EARLY_RETURN, ready.quickStride.missTicks());
+        assertTrue(chosen(ready).swap(), "a full draw saved");
+        var late = travel(0.05f);
+        assertEquals(1, late.leap.setup() - late.quickLeap.step().setup());
+        assertFalse(chosen(late).swap(), "one tick saved does not cover the missed impulse");
+        h.override("mistake.scale", 0);
+        assertTrue(chosen(travel(0.05f)).swap());
+        h.override("tier.quickSwap", 1.9);
+        assertFalse(chosen(travel(1)).swap());
+        s.inv.selected = s.mace.spear;
+        assertEquals(0, chosen(travel(1)).setup());
+    }
+
+    @Test
+    void travelReofferCannotTurnAStaleJumpSwapIntoAStride() {
+        h.override("tier.quickSwap", 2.5);
+        h.override("mistake.scale", 1);
+        var c = travel(1);
+        var means = new Lunge();
+        var old = means.propose(Affordances.EMPTY, c).stream().filter(x -> Lunge.step(x, c) == c.quickLeap.step()).findFirst().orElseThrow();
+        s.self.canSprint = false;
+        TravelLunge.offer(s, h, c);
+        assertNotNull(c.stride);
+        assertNull(c.quickLeap);
+        assertNull(Lunge.step(old, c));
+        assertFalse(means.estimate(old, c).feasible());
+        var flat = means.propose(Affordances.EMPTY, c).getFirst();
+        assertSame(c.quickStride.step(), Lunge.step(flat, c));
+        s.self.usingItem = true;
+        TravelLunge.offer(s, h, c);
+        assertNull(c.quickStride);
+        assertNull(Lunge.step(flat, c));
+        assertFalse(means.available(c));
+    }
+
+    @Test
+    void travelDrawOverlapsTheTurnAndAnEarlyClickReallyNeedsAnExtraTick() {
+        h.override("tier.quickSwap", 2);
+        h.override("mistake.scale", 1);
+        s.self.yaw = 90;
+        s.lift.flightTurnTicks = ignored -> 13;
+        assertFalse(chosen(travel(1)).swap());
+        h.override("mistake.scale", 100);
+        var input = new LungeInput();
+        var run = owner();
+        assertFalse(input.press(run, ctx(Rng.seeded(47)), out::add, tiers, true, true));
+        assertTrue(input.early());
+        s.tick++;
+        assertEquals(Status.RUNNING, input.finish(run, s, out::add, 0, 0, 0));
+        s.tick++;
+        assertEquals(Status.FAILURE, input.finish(run, s, out::add, 0, 0, 0));
+        assertEquals(2, LungeInput.EARLY_RETURN);
     }
 
     /** AC-FSK-4：换矛突进 clickEarly 0.46 / 0.23 / 0（LungeChase 同 tick 做法）；门控：x = 1.9 时没有同 tick 尝试 */

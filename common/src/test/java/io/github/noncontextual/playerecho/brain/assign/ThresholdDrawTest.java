@@ -11,14 +11,14 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Q5（作者 10-31「改」，param_layers §6、I16）：开吃门、被围判定、珍珠逃生的阈值改每兵数值习惯（AC-C6-3 / AC-PE-1 / 被围判定改写稿，AC §22.3 末段）：
- * 2,000 兵中位与现行值差 ≤ 2%、10–90 分位宽度 > 0；成对阈值共用一个倍数，逐兵近门 &lt; 远门、内圈 &lt; 外圈（含 habitSpread ≠ 1 的测试阵营）；
+ * Q5（作者 10-31「改」，param_layers §6、I16）：被围判定、残血拉开的阈值改每兵数值习惯（AC-C6-3 / 被围判定改写稿，AC §22.3 末段）：
+ * 2,000 兵中位与现行值差 ≤ 2%、10–90 分位宽度 > 0；成对阈值共用一个倍数，逐兵内圈 &lt; 外圈（含 habitSpread ≠ 1 的测试阵营）；
  * 两组 ln 倍数的样本相关与 0 的差 ≤ z 个标准误（Fisher，z = 4.89）。
  */
 class ThresholdDrawTest {
     static final int N = 2000;
-    static final String[] PATHS = {"gapGate.near", "gapGate.far", "surround.inner", "surround.outer", "escapePearl.near"};
-    static final double[] CENTER = {3.5, 6, 4, 6, 6};
+    static final String[] PATHS = {"surround.inner", "surround.outer", "retreat.patience"};
+    static final double[] CENTER = {4, 6, 20};
 
     @Test
     void perUnitThresholds() throws Exception {
@@ -27,7 +27,7 @@ class ThresholdDrawTest {
         ContentRegistry tight = PatchedRegistry.load("layers/null.json", o -> o.addProperty("habitSpread", 0.3));
         for (var e : Map.of("habitSpread 1", reg, "habitSpread 3", wide, "habitSpread 0.3", tight).entrySet()) {
             double[][] v = new double[PATHS.length][N];
-            double[] lg = new double[N], ls = new double[N], lp = new double[N];
+            double[] ls = new double[N], lr = new double[N];
             int bad = 0;
             for (String rank : new String[]{"soldier", "commander"}) {
                 for (int i = 0; i < N; i++) {
@@ -37,18 +37,13 @@ class ThresholdDrawTest {
                         v[k][i] = r.profile().num(PATHS[k], -1);
                         assertEquals(r.drawn().get(PATHS[k]), v[k][i], 0, PATHS[k] + " drawn = habit");
                     }
-                    if (!(v[0][i] < v[1][i]) || !(v[2][i] < v[3][i])) bad++;
-                    // 放下距离 = 本兵近门（协调者 10-31：同一条规则的另一面）
-                    assertEquals(v[0][i], r.profile().num("eatInterrupt.dist", -1), 1e-12, "eatInterrupt.dist = gapGate.near");
+                    if (!(v[0][i] < v[1][i])) bad++;
                     // 成对阈值的倍数逐位相同（10-31 审计 #9）
-                    double mg = r.drawn().get("threshold.m.gap"), ms = r.drawn().get("threshold.m.surround");
-                    assertEquals(v[0][i] / 3.5, mg, 1e-12);
-                    assertEquals(v[1][i] / 6, mg, 1e-12);
-                    assertEquals(v[2][i] / 4, ms, 1e-12);
-                    assertEquals(v[3][i] / 6, ms, 1e-12);
-                    lg[i] = Math.log(r.drawn().get("threshold.m.gap"));
+                    double ms = r.drawn().get("threshold.m.surround");
+                    assertEquals(v[0][i] / 4, ms, 1e-12);
+                    assertEquals(v[1][i] / 6, ms, 1e-12);
                     ls[i] = Math.log(r.drawn().get("threshold.m.surround"));
-                    lp[i] = Math.log(r.drawn().get("threshold.m.pearl"));
+                    lr[i] = Math.log(r.drawn().get("threshold.m.retreat"));
                 }
                 assertEquals(0, bad, e.getKey() + " " + rank + ": order violations");
                 StringBuilder sb = new StringBuilder(String.format("Q5 %s %s n=%d order violations 0;", e.getKey(), rank, N));
@@ -61,15 +56,15 @@ class ThresholdDrawTest {
                     if (!e.getKey().equals("habitSpread 3")) assertEquals(CENTER[k], med, CENTER[k] * 0.02, e.getKey() + " " + rank + " " + PATHS[k] + " median");
                     assertTrue(p90 - p10 > 0, PATHS[k] + " width");
                 }
-                double rgs = corr(lg, ls), rgp = corr(lg, lp), rsp = corr(ls, lp), sq = Math.sqrt(N - 3);
-                sb.append(String.format(" r(gap,surround) %.4f r(gap,pearl) %.4f r(surround,pearl) %.4f; sd(ln m) %.4f", rgs, rgp, rsp, sd(lg)));
+                double rsp = corr(ls, lr), sq = Math.sqrt(N - 3);
+                sb.append(String.format(" r(surround,retreat) %.4f; sd(ln m) %.4f", rsp, sd(ls)));
                 // sd(ln m) = 0.15 × habitSpread：样本标准差的标准误 ≈ σ / √(2(n − 1))，按 §22.0 的 z
                 double hs = e.getKey().equals("habitSpread 1") ? 1 : e.getKey().equals("habitSpread 3") ? 3 : 0.3, want = 0.15 * hs;
-                for (double[] l : new double[][]{lg, ls, lp}) {
+                for (double[] l : new double[][]{ls, lr}) {
                     double zsd = (sd(l) - want) / (want / Math.sqrt(2.0 * (N - 1)));
                     assertTrue(Math.abs(zsd) <= 4.89, e.getKey() + " sd(ln m) " + sd(l) + " want " + want + " z " + zsd);
                 }
-                for (double r : new double[]{rgs, rgp, rsp}) assertTrue(Math.abs(0.5 * Math.log((1 + r) / (1 - r))) * sq <= 4.89, e.getKey() + " groups independent r = " + r);
+                assertTrue(Math.abs(0.5 * Math.log((1 + rsp) / (1 - rsp))) * sq <= 4.89, e.getKey() + " groups independent r = " + rsp);
                 System.out.println(sb);
                 bad = 0;
             }

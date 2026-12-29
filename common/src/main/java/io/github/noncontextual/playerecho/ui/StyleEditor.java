@@ -208,7 +208,7 @@ final class StyleEditor extends PanelEditor<StyleEditor.Shown> {
             case HABITS -> StyleHabitPage.open(viewer, draft.child(s -> s.own() == null ? Map.of() : s.own().habits(),
                     (s, h) -> s.with(new Styles.Style(s.own().name(), s.own().icon(), s.own().base(), h, s.own().prefs(), s.own().actions())), here), chain, 0, null);
             case PREFS -> StylePrefPage.open(viewer, draft.child(s -> s.own() == null ? Map.of() : s.own().prefs(),
-                    (s, x) -> s.with(new Styles.Style(s.own().name(), s.own().icon(), s.own().base(), s.own().habits(), x, s.own().actions())), here), chain, 0, 0, 0);
+                    (s, x) -> s.with(new Styles.Style(s.own().name(), s.own().icon(), s.own().base(), s.own().habits(), x, s.own().actions())), here), chain, 0, 0);
             case BASE -> view(viewer, own().base(), false, here);
             default -> {
                 return false;

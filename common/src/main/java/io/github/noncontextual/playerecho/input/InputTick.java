@@ -27,7 +27,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.UseEffects;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -90,6 +89,23 @@ public final class InputTick {
         applyHeadMovement(p, in, now, phase);
     }
 
+    private static boolean needsCrosshair(ServerPlayer p, BotInput in) {
+        if (!in.reissue.isEmpty()) return true;
+        if (in.useHeld) {
+            return !in.rightDown || !p.isUsingItem() || in.swap || !in.actions.isEmpty()
+                    || in.select >= 0 && in.select != p.getInventory().getSelectedSlot()
+                    || in.drawItem != null || !in.drawingItem.isEmpty() || in.txns.busy() || in.screen.busy()
+                    || p.containerMenu != p.inventoryMenu || p.getUseItem() != p.getItemInHand(p.getUsedItemHand());
+        }
+        for (int i = 0; i < in.actions.size(); i++) {
+            switch (in.actions.get(i).kind()) {
+                case CLICK, BLOCK, USE, USE_ON_BLOCK -> { return true; }
+                default -> {}
+            }
+        }
+        return false;
+    }
+
     static int beginHead(ServerPlayer p, BotInput in) {
         var connection = (io.github.noncontextual.playerecho.mixin.ServerPlayNetworkHandlerAccessor) p.connection;
         // ClientPlayNetworkHandler.onPlayerPositionLook: acknowledge our own correction before new inputs.
@@ -116,8 +132,7 @@ public final class InputTick {
         }
         in.tickAttackRange = p.getActiveItem().get(DataComponents.ATTACK_RANGE);
         // 无点击 / 右键时不射线；有输入时结果在切格、F 和界面动作之前固定。
-        in.tickCrosshair = in.useHeld || !in.reissue.isEmpty() || in.actions.stream().anyMatch(a -> a.kind() == BotInput.Kind.CLICK || a.kind() == BotInput.Kind.BLOCK || a.kind() == BotInput.Kind.USE || a.kind() == BotInput.Kind.USE_ON_BLOCK)
-                ? Sight.crosshair(p, in.tickAttackRange) : null;
+        in.tickCrosshair = needsCrosshair(p, in) ? Sight.crosshair(p, in.tickAttackRange) : null;
         in.handlingInputs = true;
         in.motion.begin(p);
         in.headWorld = p.level();
@@ -186,26 +201,34 @@ public final class InputTick {
             todo.addAll(carried);
             in.reissue.clear();
         }
-        if (in.useHeld && !in.rightDown && todo.stream().noneMatch(a -> a.kind() == BotInput.Kind.USE || a.kind() == BotInput.Kind.USE_ON_BLOCK)) {
-            todo.add(new BotInput.Action(BotInput.Kind.USE, Mouse::doItemUse));
+        // TAPHOLD1228: a tap ends between samples. Only an actual hold continues into the next tick.
+        boolean pressed = false, tap = false;
+        for (int i = 0; i < todo.size(); i++) {
+            var kind = todo.get(i).kind();
+            if (kind == BotInput.Kind.USE_ON_BLOCK) tap = true;
+            if (kind == BotInput.Kind.USE || kind == BotInput.Kind.USE_ON_BLOCK) pressed = true;
         }
-        in.rightDown = acts && in.useHeld;
+        if (in.useHeld && !in.rightDown && !pressed) {
+            todo.add(new BotInput.Action(BotInput.Kind.USE, Mouse::doItemUse));
+            pressed = true;
+        }
+        in.rightDown = acts && in.useHeld && !tap;
         in.actions.clear();
         // 容器守卫（S2-3）：这一 tick 会发出右键、意图不是"开这个方块"、准星落在受守卫的方块上 → 按住潜行（原版潜行右键跳过方块交互，物品照用）。
         // 潜行要等移动包（本 tick 动作之后才发）到了服务端才算数：没在潜行就先只按潜行，右键推迟到下一 tick
         BotInput.Action open = in.openUse;
         in.openUse = null;
         boolean deferUse = false;
-        // 规则本身在 use 原子（UseAtom.guard，atoms_framework §5 第 2 步），这里只执行
-        var menuGuard = io.github.noncontextual.playerecho.brain.core.UseAtom.guard(
-                acts && (todo.stream().anyMatch(a -> a.kind() == BotInput.Kind.USE || a.kind() == BotInput.Kind.USE_ON_BLOCK) || in.useHeld && !p.isUsingItem()),
+        // 规则本身在物品使用分子（ItemUse.guard，atoms_framework §5 第 2 步），这里只执行
+        var menuGuard = io.github.noncontextual.playerecho.brain.core.ItemUse.guard(
+                acts && (pressed || in.useHeld && !p.isUsingItem()),
                 todo.stream().anyMatch(a -> a == open),
                 () -> in.tickCrosshair instanceof BlockHitResult gbh && gbh.getType() == HitResult.Type.BLOCK && Sight.menuGuarded(p, in, gbh.getBlockPos(), now),
                 p.isShiftKeyDown());
-        if (menuGuard != io.github.noncontextual.playerecho.brain.core.UseAtom.Guard.NONE) {
+        if (menuGuard != io.github.noncontextual.playerecho.brain.core.ItemUse.Guard.NONE) {
             in.require(io.github.noncontextual.playerecho.brain.control.KeyArbiter.Key.SNEAK, io.github.noncontextual.playerecho.brain.control.KeyArbiter.Need.MUST, "menuGuard");
             in.menuSneaks++;
-            if (menuGuard == io.github.noncontextual.playerecho.brain.core.UseAtom.Guard.SNEAK_DEFER) {
+            if (menuGuard == io.github.noncontextual.playerecho.brain.core.ItemUse.Guard.SNEAK_DEFER) {
                 deferUse = true;
                 in.menuDeferred++;
                 in.rightDown = false;
@@ -230,13 +253,14 @@ public final class InputTick {
             BotInput.selectSlot(p, in.select);
             rep.select = Snapshot.Outcome.EXECUTED;
         }
-        if (in.swap && acts && !p.isSpectator()) HostFetch.of(p).observeTransaction(() -> BotInput.swapHands(p));
+        if (in.swap && acts && !p.isSpectator()) BotInput.swapHands(p);
         in.hotbar.observe(now, HotbarAudit.item(in.srcItem.equals("null") ? null : in.srcItem), HotbarAudit.item(ItemFacts.id(p.getMainHandItem())),
                 in.selectBy == null ? "?" : in.selectBy, p);
         if (acts) for (BotInput.Action a : todo) if (a.kind() == BotInput.Kind.KEY) a.run().accept(p);
         // handleInputEvents 617: selection and F/Q may have stopped the active item already.
         boolean using = p.isUsingItem();
-        InteractionHand drawHand = BotInput.drawHand(in.drawItem, ItemFacts.id(p.getMainHandItem()), ItemFacts.id(p.getOffhandItem()));
+        // A passing main stack may have the same item id as the active offhand.
+        InteractionHand drawHand = BotInput.drawHand(in.drawItem, in.drawOffhand ? null : ItemFacts.id(p.getMainHandItem()), ItemFacts.id(p.getOffhandItem()));
         boolean requestedDraw = acts && in.drawSlot == p.getInventory().getSelectedSlot() && drawHand != null;
         if (requestedDraw && !in.drawFire) in.drawingItem = p.getItemInHand(drawHand);
         boolean managedDraw = using && !in.drawingItem.isEmpty() && p.getUseItem() == in.drawingItem;
@@ -246,7 +270,7 @@ public final class InputTick {
         if (managedDraw && !requestedDraw) {
             if (p.getItemInHand(p.getUsedItemHand()) != in.drawingItem) p.stopUsingItem();
             else if (in.slotLock == 0 && InventoryScreen.selects(ph) && !p.isSpectator() && p.getUsedItemHand() == InteractionHand.MAIN_HAND) BotInput.selectSlot(p, BotInput.otherSlot(p));
-            else if (in.slotLock == 0 && InventoryScreen.selects(ph) && !p.isSpectator()) HostFetch.of(p).observeTransaction(() -> { BotInput.swapHands(p); BotInput.swapHands(p); });
+            else if (in.slotLock == 0 && InventoryScreen.selects(ph) && !p.isSpectator()) { BotInput.swapHands(p); BotInput.swapHands(p); }
             stuckDraw = using = p.isUsingItem();
         }
         in.drawSlot = -1;
@@ -577,7 +601,7 @@ public final class InputTick {
             ModLog.LOG.info("[push] {} pushed out x{} at {} ground={}", p.getName().getString(), pushed, p.position(), p.onGround());
         }
         // 用物品只挡开始疾跑，不停止疾跑（shouldStopSprinting 里没有 isBlockedFromSprinting）
-        boolean blocked = p.isUsingItem() && !p.getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).canSprint();
+        boolean blocked = !MovementAxes.useAllowsSprint(p);
         // ClientPlayerEntity.shouldStopSprinting does not inspect the sprint key (INPUT.md).
         boolean sprintBefore = in.sprinting.client();
         sprintRules(p, in.sprinting, sprintKey, sneak, fwd > 0, blocked);
@@ -750,7 +774,7 @@ public final class InputTick {
     /** 同 tick 多个同类动作时，执行过一次就算执行 */
     static void note(Snapshot.ActionReport r, BotInput.Kind kind, Snapshot.Outcome o) {
         if (kind == BotInput.Kind.CLICK && r.attack != Snapshot.Outcome.EXECUTED) r.attack = o;
-        else if (kind == BotInput.Kind.USE && r.use != Snapshot.Outcome.EXECUTED) r.use = o;
+        else if ((kind == BotInput.Kind.USE || kind == BotInput.Kind.USE_ON_BLOCK) && r.use != Snapshot.Outcome.EXECUTED) r.use = o;
     }
 
     /**

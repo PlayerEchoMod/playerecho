@@ -172,7 +172,7 @@ public class BuffSplashGameTests {
         });
     }
 
-    /** ② 点燃兵 → 100 tick 内有抗火 */
+    /** ② 点燃兵、手边没有水桶（有的话倒水更省）→ 100 tick 内有抗火 */
     @GameTest(environment = "fakesoldiers-gametest:ac_buff_fire", structure = "fakesoldiers-gametest:arena", maxTicks = 400)
     public void ac_buff_fire_resistance_when_burning(GameTestHelper ctx) {
         reset(ctx, 80602);
@@ -187,6 +187,8 @@ public class BuffSplashGameTests {
             long now = ctx.getTick();
             if (start[0] < 0) {
                 potions(p, Potions.LONG_FIRE_RESISTANCE);
+                var inv = p.getInventory();
+                for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(Items.WATER_BUCKET)) inv.setItem(i, ItemStack.EMPTY);
                 p.removeEffect(MobEffects.FIRE_RESISTANCE);
                 p.setRemainingFireTicks(200);
                 start[0] = now;
@@ -215,7 +217,10 @@ public class BuffSplashGameTests {
         ServerPlayer[] bot = {null};
         long[] start = {-1};
         int[] heal = {0};
-        java.util.function.Predicate<ItemStack> healing = s -> SnapshotBuilder.buffPotion(s) == 0;
+        java.util.function.Predicate<ItemStack> healing = s -> {
+            var dose = SnapshotBuilder.dose(s);
+            return dose != null && dose.healing() > 0;
+        };
         ctx.failIfEver(() -> {
             if (bot[0] == null && (bot[0] = unit(ctx)) == null) return;
             ServerPlayer p = bot[0];

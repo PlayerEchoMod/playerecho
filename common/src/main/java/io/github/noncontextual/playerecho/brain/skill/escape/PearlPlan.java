@@ -1,7 +1,10 @@
 package io.github.noncontextual.playerecho.brain.skill.escape;
 
+
 import io.github.noncontextual.playerecho.brain.core.Angles;
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.Thrown;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 
@@ -17,7 +20,42 @@ import java.util.function.BiPredicate;
  * 最远的那个，最近的敌人也要 ≥ minAway 格才扔，否则不扔（不扔比扔进人堆强）。纯计算，可复用（士兵 TODO 4g）。
  */
 public final class PearlPlan {
-    public record Pick(double yaw, double pitch, Vec3 landing, double away, double score) {}
+    public record Pick(double yaw, double pitch, Vec3 landing, double away, double score, int ticks) {
+        public Pick(double yaw, double pitch, Vec3 landing, double away, double score) {
+            this(yaw, pitch, landing, away, score, 0);
+        }
+    }
+
+    public record Destination(Vec3 feet, long by) {
+        public double[] aim(Snapshot s) {
+            if (s.tick >= by || s.mace.pearl < 0 || !s.handsFree() || s.mainHeld() || s.self.usingItem
+                    || s.self.cooldownTicks(ItemIds.PEARL) > 0 || !survivable(s)) return null;
+            return aimAt(s, feet, Math.clamp(by - s.tick - 1, 0, Integer.MAX_VALUE));
+        }
+
+        public boolean aligned(Snapshot s) {
+            var me = s.self;
+            var impact = Ballistics.pearlLanding(release(me.eye), launch(me.projectileMotion, me.onGround, me.yaw, me.pitch), feet.y());
+            return impact != null && s.tick + 1 + Math.ceil(impact.ticks()) <= by
+                    && Math.floor(impact.at().x()) == Math.floor(feet.x()) && Math.floor(impact.at().z()) == Math.floor(feet.z());
+        }
+    }
+
+    public static double[] aimAt(Snapshot s, Vec3 feet) {
+        return aimAt(s, feet, Integer.MAX_VALUE);
+    }
+
+    public static double distance(Snapshot s, Vec3 dir, double y, int ticks) {
+        var me = s.self;
+        return Ballistics.PEARL_AIR.distance(ticks, dir, y - me.eye.y() + Ballistics.PEARL_EYE_DROP, me.projectileMotion, me.onGround);
+    }
+
+    public static double[] aimAt(Snapshot s, Vec3 feet, int ticks) {
+        var me = s.self;
+        var v = me.projectileMotion;
+        return Ballistics.pearlAim(feet.x() - me.eye.x(), feet.y() - me.eye.y() + Ballistics.PEARL_EYE_DROP,
+                feet.z() - me.eye.z(), v.x(), me.onGround ? 0 : v.y(), v.z(), ticks);
+    }
 
     private PearlPlan() {}
 
@@ -27,8 +65,7 @@ public final class PearlPlan {
 
     /** 计入吸收与保护，落地后须有剩余生命。 */
     public static boolean survivable(Snapshot s) {
-        double hurt = Ballistics.protect(Ballistics.PEARL_DAMAGE, s.mace.column ? s.mace.protection : 0);
-        return s.self.hp + s.self.absorption - hurt > 0;
+        return s.self.hp + s.self.absorption - Ballistics.pearlDamage(s) > 0;
     }
 
     /** 偏向扔向的扣分（分 / 度，AC-PE-1） */
@@ -40,23 +77,27 @@ public final class PearlPlan {
         return SIDE_PENALTY * Math.min(da, db);
     }
 
-    public static List<Snapshot.EnemyView> visibleEnemies(Snapshot s) {
-        return s.visibleEnemies();
+    public static List<Snapshot.EnemyView> knownEnemies(Snapshot s) {
+        return s.locatedEnemies();
     }
 
     /** 弹道上会挡珍珠的身体：看得见的敌人 + BODY_ALLY 格内看得见的自己人 + 贴身的所有人（原版珍珠撞上谁都传送到那里；PT1210：壕沟里贴身的人挡住出手方向，珍珠出手 0–1 tick 就撞上；
      *  bm_v13_ptdiag：挡路的 0.1–0.7 格贴身者不论敌友都不在"看得见"的名单里） */
     static List<Snapshot.EnemyView> bodies(Snapshot s) {
         List<Snapshot.EnemyView> out = new ArrayList<>(s.visibleEnemies());
-        List<Vec3> extra = new ArrayList<>(s.mace.touching());
-        for (Vec3 a : s.mace.allies()) if (a.sub(s.self.pos).length() <= BODY_ALLY) extra.add(a);
-        for (Vec3 a : extra) {
+        for (Vec3 a : nearby(s)) {
             Snapshot.EnemyView v = new Snapshot.EnemyView();
             v.pos = a;
             v.eye = a.add(new Vec3(0, Ballistics.EYE, 0));
             out.add(v);
         }
         return out;
+    }
+
+    public static List<Vec3> nearby(Snapshot s) {
+        List<Vec3> extra = new ArrayList<>(s.mace.touching());
+        for (Vec3 a : s.mace.allies()) if (a.sub(s.self.pos).length() <= BODY_ALLY) extra.add(a);
+        return extra;
     }
 
     static final double BODY_ALLY = 8;
@@ -121,7 +162,7 @@ public final class PearlPlan {
     public record Impact(Vec3 support, Vec3 teleport, Vec3 step, boolean top, boolean entity, int ticks) {
         /** 原版每轴三角散布随飞行时间累积的位移上界。 */
         public double spread() {
-            return .0172275 * Ballistics.PEARL_SPEED * (1 - Math.pow(Ballistics.PEARL_DRAG, ticks)) / (1 - Ballistics.PEARL_DRAG);
+            return Ballistics.PEARL_AIR.spread(ticks);
         }
     }
 
@@ -148,12 +189,12 @@ public final class PearlPlan {
 
     /** 出手点：眼睛下 PEARL_EYE_DROP */
     public static Vec3 release(Vec3 eye) {
-        return eye.add(new Vec3(0, -Ballistics.PEARL_EYE_DROP, 0));
+        return Thrown.release(eye);
     }
 
     /** 出手速度：朝向 × PEARL_SPEED 加扔的人的速度（着地时不加竖直分量） */
     public static Vec3 launch(Vec3 selfVel, boolean onGround, double yaw, double pitch) {
-        return Ballistics.direction(yaw, pitch).scale(Ballistics.PEARL_SPEED).add(new Vec3(selfVel.x(), onGround ? 0 : selfVel.y(), selfVel.z()));
+        return Thrown.PEARL.launch(selfVel, onGround, yaw, pitch);
     }
 
     /** 一次飞行的结果：impact 为 null 时 portal 说明是进门（否则 100 tick 没落）；last = 最后一段的终点、ticks = 飞了几 tick（BF1129 #1 诊断也读） */
@@ -207,7 +248,7 @@ public final class PearlPlan {
 
     /** 诊断（BF1129 #1，DebugCat.PEARL）：按此刻朝向扔出去的模拟——终点种类、落点、tick 数 */
     public static String explainNow(Snapshot s, double groundY, BiPredicate<Vec3, Vec3> clear) {
-        List<Snapshot.EnemyView> enemies = visibleEnemies(s);
+        List<Snapshot.EnemyView> enemies = knownEnemies(s);
         List<Snapshot.EnemyView> bodies = bodies(s);
         Flight f = fly(release(s.self.eye), launch(s.self.projectileMotion, s.self.onGround, s.self.yaw, s.self.pitch),
                 Double.isNaN(groundY) ? s.self.pos.y() : groundY, bodies, terrain(clear));
@@ -241,7 +282,7 @@ public final class PearlPlan {
 
     /** 按此刻的朝向扔出去，落点离看得见的敌人是否都 ≥ minAway 格（转头没完全到位也可以扔：看的是真落点） */
     public static boolean safeNow(Snapshot s, double groundY, double minAway, BiPredicate<Vec3, Vec3> clear) {
-        List<Snapshot.EnemyView> enemies = visibleEnemies(s);
+        List<Snapshot.EnemyView> enemies = knownEnemies(s);
         Impact l = land(s.self.eye, s.self.projectileMotion, s.self.onGround, s.self.yaw, s.self.pitch, Double.isNaN(groundY) ? s.self.pos.y() : groundY, bodies(s), terrain(clear));
         return l != null && nearest(l.support(), enemies) >= minAway && usable(l, s.self.eye, clear);
     }
@@ -289,7 +330,7 @@ public final class PearlPlan {
      * 与较近的那个差每度扣 SIDE_PENALTY 分，所以够远的落点里挑侧后方的
      */
     public static Pick choose(Snapshot s, double groundY, double minAway, double target, BiPredicate<Vec3, Vec3> clear, double side) {
-        List<Snapshot.EnemyView> enemies = visibleEnemies(s);
+        List<Snapshot.EnemyView> enemies = knownEnemies(s);
         if (enemies.isEmpty()) return null;
         double prefA = Double.NaN, prefB = Double.NaN;
         if (!Double.isNaN(side)) {
@@ -299,21 +340,69 @@ public final class PearlPlan {
             prefA = toward + side;
             prefB = toward - side;
         }
-        return best(s, enemies, groundY, minAway, target, clear, prefA, prefB, null);
+        return best(s, enemies, groundY, minAway, target, clear, prefA, prefB, null, minAway);
     }
 
     /**
      * 每个扔向（每 20° 一个，下标 a 对应偏航 a × 20 − 180）各自得分最高、落点离敌 ≥ minAway 的扔法；挑不到的为 null（WindPearlEscape 按敌人密度挑扔向，AC-PE-4）
      */
     public static Pick[] bestPerYaw(Snapshot s, double groundY, double minAway, double target, BiPredicate<Vec3, Vec3> clear) {
-        List<Snapshot.EnemyView> enemies = visibleEnemies(s);
+        return perYaw(s, groundY, minAway, minAway, target, clear);
+    }
+
+    // CHOICE1227
+    static Pick preferred(Snapshot s, double groundY, BiPredicate<Vec3, Vec3> clear) {
+        var enemies = knownEnemies(s);
+        return enemies.isEmpty() ? null : best(s, enemies, groundY, PREFERRED_AWAY, DEFAULT_DIST, clear,
+                Double.NaN, Double.NaN, null, MIN_AWAY);
+    }
+
+    // AIRPEARL1227
+    private static final int LOOKS = 12;
+
+    static io.github.noncontextual.playerecho.brain.skill.style.Displacement move(Snapshot s, double up, double vy, double at, double floor, double target,
+                                                                                 BiPredicate<Vec3, Vec3> clear, io.github.noncontextual.playerecho.brain.skill.style.Displacement.Motion motion,
+                                                                                 String item, String extra) {
+        var enemies = knownEnemies(s);
+        if (enemies.isEmpty()) return null;
+        boolean grounded = up == 0 && s.self.onGround;
+        Vec3 eye = s.self.eye.add(new Vec3(0, up, 0)), carried = new Vec3(s.self.projectileMotion.x(), vy, s.self.projectileMotion.z());
+        double ground = Double.isNaN(floor) ? s.self.pos.y() : floor, dy = ground - eye.y() + Ballistics.PEARL_EYE_DROP;
+        double[] pitches = {Ballistics.pearlPitch(target, dy, 0, grounded ? 0 : vy), Ballistics.pearlPitch(target - 8, dy, 0, grounded ? 0 : vy)};
+        var terrain = terrain(clear);
+        var bodies = bodies(s);
+        int tried = 0, blocked = 0, ticks = 0;
+        double away = 0;
+        for (int a = 0; a < LOOKS; a++) for (double pitch : pitches) {
+            if (Double.isNaN(pitch)) continue;
+            tried++;
+            var hit = land(eye, carried, grounded, a * 360.0 / LOOKS - 180, pitch, ground, bodies, terrain);
+            if (hit == null) continue;
+            if (hit.entity()) { blocked++; continue; }
+            double far = nearest(hit.support(), enemies);
+            if (far < MIN_AWAY || far <= away || !usable(hit, eye, clear)) continue;
+            away = far;
+            ticks = hit.ticks();
+        }
+        double height = s.self.pos.y() + up - ground, low = 0;
+        for (int t = 0; t < ticks; t++) {
+            if (height < io.github.noncontextual.playerecho.brain.skill.style.Displacement.REACH_UP) low++;
+            height = Math.max(0, height + vy);
+            vy = Ballistics.nextFallVy(vy);
+        }
+        return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(at + low, Math.max(0, away - nearest(s.self.pos, enemies)),
+                item, extra, motion, away == 0 ? 0 : 1 - blocked / (double) tried);
+    }
+
+    static Pick[] perYaw(Snapshot s, double groundY, double minAway, double fallback, double target, BiPredicate<Vec3, Vec3> clear) {
+        List<Snapshot.EnemyView> enemies = knownEnemies(s);
         Pick[] out = new Pick[18];
-        if (!enemies.isEmpty()) best(s, enemies, groundY, minAway, target, clear, Double.NaN, Double.NaN, out);
+        if (!enemies.isEmpty()) best(s, enemies, groundY, minAway, target, clear, Double.NaN, Double.NaN, out, fallback);
         return out;
     }
 
     private static Pick best(Snapshot s, List<Snapshot.EnemyView> enemies, double groundY, double minAway, double target, BiPredicate<Vec3, Vec3> clear,
-                             double prefA, double prefB, Pick[] perYaw) {
+                             double prefA, double prefB, Pick[] perYaw, double fallback) {
         Vec3 eye = s.self.eye, motion = s.self.projectileMotion;
         Terrain terrain = terrain(clear);
         List<Snapshot.EnemyView> bodies = bodies(s);
@@ -324,23 +413,40 @@ public final class PearlPlan {
         double[] pitches = {target - 8, target - 4, target - 2, target, target + 3, target + 6, -30, -15, 0, 15, 30};
         for (int i = 0; i < 6; i++) pitches[i] = Ballistics.pearlPitch(pitches[i], dy, 0, vy);
         Pick best = null;
-        for (int a = 0; a < 18; a++) {
-            double yaw = a * 20 - 180;
-            if (perYaw != null) best = null;
-            for (double pitch : pitches) {
-                if (Double.isNaN(pitch)) continue;
-                Impact l = land(eye, motion, s.self.onGround, yaw, pitch, floor, bodies, terrain);
-                if (l == null) continue;
-                Vec3 land = l.support();
-                double away = nearest(land, enemies);
-                if (away < minAway) continue;
-                // 最近敌人距离封顶 minAway + 6 后比；离 target 太近或太远都扣分，平手取落点近的
-                double dist = land.sub(s.self.pos).length();
-                double score = Math.min(away, minAway + 6) - (dist < target ? SHORT_PENALTY : 0.05) * Math.abs(dist - target) - 0.01 * dist - sidePenalty(yaw, prefA, prefB);
-                if (best != null && score <= best.score()) continue;
-                if (usable(l, eye, clear)) best = new Pick(yaw, pitch, land, away, score);
+        Impact[] deferred = null;
+        boolean found = false;
+        for (int pass = 0; pass < 2; pass++) {
+            double minimum = pass == 0 ? minAway : fallback;
+            for (int a = 0; a < 18; a++) {
+                double yaw = a * 20 - 180;
+                if (perYaw != null) best = null;
+                for (int i = 0; i < pitches.length; i++) {
+                    double pitch = pitches[i];
+                    if (Double.isNaN(pitch)) continue;
+                    int index = a * pitches.length + i;
+                    Impact l = pass == 0 ? land(eye, motion, s.self.onGround, yaw, pitch, floor, bodies, terrain) : deferred[index];
+                    if (l == null) continue;
+                    Vec3 land = l.support();
+                    double away = nearest(land, enemies);
+                    if (away < minimum) {
+                        if (!found && away >= fallback) {
+                            if (deferred == null) deferred = new Impact[18 * pitches.length];
+                            deferred[index] = l;
+                        }
+                        continue;
+                    }
+                    double dist = land.sub(s.self.pos).length();
+                    double score = Math.min(away, minimum + 6) - (dist < target ? SHORT_PENALTY : 0.05)
+                            * Math.abs(dist - target) - 0.01 * dist - sidePenalty(yaw, prefA, prefB);
+                    if (best != null && score <= best.score()) continue;
+                    if (usable(l, eye, clear)) {
+                        best = new Pick(yaw, pitch, land, away, score, l.ticks());
+                        found = true;
+                    }
+                }
+                if (perYaw != null) perYaw[a] = best;
             }
-            if (perYaw != null) perYaw[a] = best;
+            if (found || deferred == null) break;
         }
         return best;
     }
@@ -384,7 +490,7 @@ public final class PearlPlan {
         if (t == null) return outs;
         Vec3 pos = s.self.pos, eye = s.self.eye;
         int bx = (int) Math.floor(pos.x()), by = (int) Math.floor(pos.y() + 0.01), bz = (int) Math.floor(pos.z());
-        List<Snapshot.EnemyView> enemies = visibleEnemies(s);
+        List<Snapshot.EnemyView> enemies = knownEnemies(s);
         Vec3 away = wallAway(pos, eye, t);
         int r = (int) Math.ceil(w.radius());
         List<double[]> cands = new ArrayList<>();
@@ -418,7 +524,7 @@ public final class PearlPlan {
     /** 按此刻的朝向扔，真落点能不能当网里逃生的落点（转头没完全到位时出手用：看的是真落点） */
     public static Impact webLandingNow(Snapshot s, Terrain t) {
         if (t == null) return null;
-        Impact l = land(s.self.eye, s.self.projectileMotion, s.self.onGround, s.self.yaw, s.self.pitch, s.self.pos.y(), visibleEnemies(s), t);
+        Impact l = land(s.self.eye, s.self.projectileMotion, s.self.onGround, s.self.yaw, s.self.pitch, s.self.pos.y(), knownEnemies(s), t);
         return webOut(s.self.pos, l, t) ? l : null;
     }
 

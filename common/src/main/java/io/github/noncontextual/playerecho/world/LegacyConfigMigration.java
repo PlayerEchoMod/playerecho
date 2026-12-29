@@ -25,7 +25,7 @@ import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 
 /**
- * 开发者面板「迁移旧版配置」的手动入口：读档本身不改写旧文件，只在 migrateAll 被调用时迁移（0.8.x / 0.9.7 / 0.9.8 → schemaVersion/format "1.0.0"）：
+ * 旧版配置迁移：打开世界时存档或共享配置是旧版（pending）就自动跑一次，开发者面板「迁移旧版配置」可再手动跑（0.8.x / 0.9.7 / 0.9.8 → schemaVersion/format "1.0.0"）：
  * 1. 旧存档 fakesoldiers.json 升级后成为 playerecho.json；playerecho.json 已存在且没有 fakesoldiers.json.migrated 完成标记时升级后并入（mergeMissing）；
  * 2. 旧版整型版本（format: 1 / schemaVersion: 1）或无版本但含已知旧配置键的文档升级到 "1.0.0"；当前文件是未知版本时拒绝合并；
  * 3. 旧版存于 config-scope.json / playerecho.json 的个人套件键（kits / kitOverrides / kitNextNo / kitRandom / kitCells）
@@ -74,7 +74,16 @@ public final class LegacyConfigMigration {
         }
     }
 
-    /** 手动执行一次完整旧版配置迁移。generation：旧形状编制原地升级，返回跳过的项数，不是旧形状返回 -1 */
+    /** 存档或共享配置是不是旧版：是的话不迁移就读不了，整个存档不可写（开门、保存设置都会被拒） */
+    static boolean pending(Path world, Path shared) throws IOException {
+        return (Files.exists(world) ? isLegacy(readObject(world), SaveSchema.VERSION_KEY) : Files.exists(world.resolveSibling(LEGACY_WORLD_FILE)))
+                || Files.exists(shared) && isLegacy(readObject(shared), "format");
+    }
+
+    /**
+     * 执行一次完整旧版配置迁移。generation：旧形状编制原地升级，返回跳过的项数，不是旧形状返回 -1；
+     * null = 读档时自动跑：编制留给随后的 Migration 按军队与时期换，已有 playerecho.json 时不并入更早的 fakesoldiers.json（玩家后来删掉的会回来）
+     */
     public static Report migrateAll(Path worldDir, Path sharedPath, Path playersDir, PlayerStore store, UUID actor,
                                     ToIntFunction<JsonObject> generation) throws IOException {
         Tally tally = new Tally();
@@ -88,7 +97,7 @@ public final class LegacyConfigMigration {
             cur = worldDir.resolve(WorldState.FILE);
             old = worldDir.resolve(LEGACY_WORLD_FILE);
             boolean hasCur = Files.exists(cur);
-            pendingOld = Files.exists(old) && (!hasCur || Files.notExists(backupPath(old, DONE)));
+            pendingOld = Files.exists(old) && (!hasCur || generation != null && Files.notExists(backupPath(old, DONE)));
             worldDoc = hasCur ? readObject(cur) : null;
             boolean supported = worldDoc != null && new JsonPrimitive(SaveSchema.VERSION).equals(worldDoc.get(SaveSchema.VERSION_KEY));
             if (hasCur && isLegacy(worldDoc, SaveSchema.VERSION_KEY)) {
@@ -122,7 +131,7 @@ public final class LegacyConfigMigration {
                     && sharedDoc.get("settings") instanceof JsonObject settings) {
                 sharedChanged = upgradeGenerations(settings, generation, tally);
             }
-            if (worldChanged && worldDoc != null && worldDoc.get(PRESETS) instanceof JsonObject presets && sharedActive(sharedDoc)) {
+            if (generation != null && worldChanged && worldDoc != null && worldDoc.get(PRESETS) instanceof JsonObject presets && sharedActive(sharedDoc)) {
                 JsonObject settings = sharedDoc.getAsJsonObject("settings");
                 JsonObject before = settings.deepCopy();
                 if (settings.get(PRESETS) instanceof JsonObject live) tally.kept += mergeMissing(live, presets);
@@ -185,6 +194,7 @@ public final class LegacyConfigMigration {
         for (String hint : LEGACY_ROOT_HINTS) {
             if (doc.has(hint)) return true;
         }
+        for (var key : SaveSchema.WORLD) if (doc.has(key.name())) return true;
         return false;
     }
 

@@ -15,7 +15,7 @@ public final class RouteScorer {
     private static final org.slf4j.Logger LOG = io.github.noncontextual.playerecho.brain.core.ModLog.LOG;
 
     /** 全部手段与组合（Combos 里有估值实现的） */
-    public static final List<Means> MEANS = List.of(new Walk(), new EditPath(), new Dig(), new Pearl(), new WindPearl(), new Elytra(),
+    public static final List<Means> MEANS = List.of(new Walk(), new Lunge(), new EditPath(), new Dig(), new Pearl(), new WindPearl(), new Elytra(),
             new WindGlide(), new BuildGlide(), new WindJump(), new WaterBucket(), new GateRide());
     private static final EnumMap<MeansKind, Means> BY_KIND = new EnumMap<>(MeansKind.class);
 
@@ -47,18 +47,36 @@ public final class RouteScorer {
         }
     }
 
+    private static double value(Candidate c) {
+        return c.status() == Candidate.Status.INFEASIBLE || c.features() == null ? Double.NEGATIVE_INFINITY : c.features().net();
+    }
+
     public static double utility(Candidate c, Offsets o) {
-        Features f = c.features();
-        if (f == null || !f.feasible() || c.status() == Candidate.Status.INFEASIBLE) return Double.NEGATIVE_INFINITY;
-        return -(f.T() + f.R() + f.keep()) + o.get(c.family());
+        return value(c) + o.get(c.family());
     }
 
     /** 全部手段在这张机会表上出候选并做解析估计（状态 NOT_EVALUATED；不可行的为 INFEASIBLE） */
     public static List<Candidate> candidates(Affordances a, RouteContext c) {
+        return candidates(a, c, null, null);
+    }
+
+    /** PEARLBANK1228：同一种投法的家族偏移相同，先扣掉等待，再按净收益分配核验机会。 */
+    public static List<Candidate> candidates(Affordances a, RouteContext c, java.util.function.Predicate<Candidate> live, WaitTerm wait) {
         List<Candidate> out = new ArrayList<>();
         for (Means m : MEANS) {
             if (!m.available(c)) continue;
-            for (Candidate cand : m.propose(a, c)) out.add(cand.with(m.estimate(cand, c)));
+            int first = out.size();
+            for (Candidate cand : m.propose(a, c)) {
+                if (live != null && !live.test(cand)) continue;
+                out.add(withWait(cand.with(m.estimate(cand, c)), wait));
+            }
+            // PILLARHEIGHT1228 一轮只给一个柱高做实地核验，先排除前几轮已验过的失败高度。
+            int limit = m.kind() == MeansKind.BUILD_GLIDE ? 1 : m.kind().family == MeansFamily.PEARL ? Pearl.BANKS : Integer.MAX_VALUE;
+            if (out.size() - first > limit) {
+                var options = out.subList(first, out.size());
+                options.sort(Comparator.comparingDouble(RouteScorer::value).reversed());
+                options.subList(limit, options.size()).clear();
+            }
         }
         return out;
     }
@@ -109,24 +127,29 @@ public final class RouteScorer {
         }
     }
 
-    /** M7 等待项（§2.7 修订：Reservations.expectedWait 计入候选 T）：每个候选要等多少 tick；现只在影子量法里用（ReservationShadow），不进行为 */
+    /** M7 等待项（§2.7 修订）：Reservations.expectedWait 计入候选 T。 */
     public interface WaitTerm {
         double wait(Candidate c);
+    }
+
+    private static Candidate withWait(Candidate c, WaitTerm w) {
+        Features f = c.features();
+        double add = w == null || f == null || !f.feasible() ? 0 : w.wait(c);
+        return add > 0 ? c.with(f.delayed(add, 0, 0)) : c;
     }
 
     /** 候选的 T 各加上 wait（不可行 / 没有特征的照原样） */
     public static List<Candidate> withWait(List<Candidate> cs, WaitTerm w) {
         List<Candidate> out = new ArrayList<>(cs.size());
-        for (Candidate c : cs) {
-            Features f = c.features();
-            double add = f == null || !f.feasible() ? 0 : w.wait(c);
-            out.add(add > 0 ? new Candidate(c.kind(), c.via(), c.detail(), c.span(), new Features(f.T() + add, f.R(), f.keep(), f.items()), c.status()) : c);
-        }
+        for (Candidate c : cs) out.add(withWait(c, w));
         return out;
     }
 
     /** I4：精确可行性的结论；revised = 精确算过的特征（null = 沿用解析估计），reason = 不可行的原因（进 M0 失败记忆） */
     public record Verdict(boolean ok, Features revised, String reason) {
+        // ROUTELUNGE1228
+        public static final Verdict DEFERRED = no("probe:deferred");
+
         public static Verdict ok(Features revised) {
             return new Verdict(true, revised, null);
         }

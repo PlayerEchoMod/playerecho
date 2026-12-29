@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.brain;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Decl;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Fact;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Item;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -23,9 +23,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class SkillClaimsTest {
     @Test
     void tableCoversEveryRegistryEntryOnce() {
-        Set<String> entries = SkillLayoutTest.registry().entries().stream().map(SkillRegistry.Entry::id).collect(Collectors.toSet());
-        assertEquals(51, entries.size());
-        assertTrue(entries.contains("tridentThrow"));
+        var mounts = SkillLayoutTest.registry().entries();
+        Set<String> entries = mounts.stream().map(e -> e.decl().id()).collect(Collectors.toSet());
+        for (var e : mounts) assertEquals(e.slot.stage() == SkillRegistry.Stage.ATTACK ? SkillClaims.ATTACK : e.id(), e.decl().id());
         assertTrue(entries.add("escape#flight"));
         assertTrue(entries.add("escape#mace"));
         assertEquals(entries, SkillClaims.decls().stream().map(Decl::id).collect(Collectors.toSet()));
@@ -46,13 +46,15 @@ class SkillClaimsTest {
 
     @Test
     void rangedTechniquesCanStartDuringChaseAndYieldToSustain() {
-        for (String id : List.of("tntCart", "tridentThrow")) {
-            var plan = SkillClaims.plan(id);
+        for (var e : SkillLayoutTest.registry().entries()) {
+            if (e.slot.stage() != SkillRegistry.Stage.ATTACK) continue;
+            String id = e.id();
+            var plan = SkillClaims.plan(e.decl());
             var chase = EnumSet.of(Fact.FIGHTING, Fact.LOADOUT);
             assertTrue(plan.gate(chase::contains, false), id);
             chase.add(Fact.SUSTAIN);
             assertFalse(plan.gate(chase::contains, false), id);
-            assertEquals(SkillClaims.layer("fight"), SkillClaims.layer(id), id);
+            assertEquals(SkillClaims.layer("fight"), SkillClaims.layer(e.decl().id()), id);
         }
     }
 
@@ -142,11 +144,14 @@ class SkillClaimsTest {
         List<String> others = new ArrayList<>();
         for (Decl d : SkillClaims.decls()) if (!whenHolds(d, false).isEmpty()) others.add(d + " " + whenHolds(d, false));
         assertEquals(Set.of("maceDefence [SLOT]", "recovery [DESCEND, ESCAPE, PEARL, SLOT]", "descend [SLOT]", "bowl [SLOT]", "escape [SLOT]",
-                "portalExit [SLOT]", "jumpReset [SLOT]", "shieldReact [SLOT]", "comboBreak [SLOT]", "engage [SLOT]",
+                "jumpReset [SLOT]", "shieldReact [SLOT]", "comboBreak [SLOT]", "engage [SLOT]",
                 "sprintTail [SLOT]", "keepRange [SLOT]", "strafe [SLOT]", "shieldUse [SLOT]", "aimTrack [SLOT]"), Set.copyOf(others));
         List<String> own = new ArrayList<>();
         for (Decl d : SkillClaims.decls()) if (!whenHolds(d, true).isEmpty()) own.add(d.toString());
-        assertEquals(Set.of("sustain", "descend"), Set.copyOf(own));
+        assertTrue(own.isEmpty(), own.toString());
+        assertFalse(SkillClaims.plan("portalExit").free(f -> f == Fact.SLOT));
+        assertTrue(SkillClaims.plan("sustain").gate(f -> f == Fact.SUSTAIN || f == Fact.HEAL_PENDING, false));
+        assertTrue(SkillClaims.plan("descend").gate(f -> f == Fact.DESCEND || f == Fact.AIR_ENTRY, false));
     }
 
     /** R6-7 后续（r6a2）：解饿在等手（EAT_PENDING）时背包普通整理不开始，两个视图都是；已在做的一笔照做完（门只管开始） */
@@ -193,8 +198,8 @@ class SkillClaimsTest {
         Set<String> body = new TreeSet<>(), carrier = new TreeSet<>();
         for (SkillClaims.Holds h : SkillClaims.holds()) {
             if (h.skill().equals(SkillClaims.HOST)) continue;
-            if (h.resources().contains(SkillClaims.Resource.LEGS) || h.resources().contains(SkillClaims.Resource.CARRIER)) body.add(h.skill());
-            if (h.resources().contains(SkillClaims.Resource.CARRIER)) carrier.add(h.skill());
+            if (h.resources().contains(Resource.LEGS) || h.resources().contains(Resource.CARRIER)) body.add(h.skill());
+            if (h.resources().contains(Resource.CARRIER)) carrier.add(h.skill());
         }
         assertEquals(body, new TreeSet<>(SkillClaims.progress().keySet()), "progress lines = exactly the body holders");
         for (SkillClaims.Progress p : SkillClaims.progress().values()) {

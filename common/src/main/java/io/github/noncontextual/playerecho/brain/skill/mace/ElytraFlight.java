@@ -1,19 +1,17 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
+import io.github.noncontextual.playerecho.brain.skill.MaceCounter;
+import io.github.noncontextual.playerecho.brain.skill.flight.TravelGlide;
+import io.github.noncontextual.playerecho.brain.core.MoveGuard;
 import io.github.noncontextual.playerecho.brain.skill.flight.FireworkRequest;
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.skill.flight.FlightActions;
 import io.github.noncontextual.playerecho.brain.core.Aim;
-import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
-import io.github.noncontextual.playerecho.brain.core.Button;
-import io.github.noncontextual.playerecho.brain.core.Channel;
-import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.AtomResult;
-import io.github.noncontextual.playerecho.brain.core.InvOp;
-import io.github.noncontextual.playerecho.brain.core.InvTxn;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
+import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
@@ -40,7 +38,7 @@ import static io.github.noncontextual.playerecho.brain.skill.mace.ElytraTiming.*
  * 只用真物品与按键：鞘翅穿脱是右键换装，展开是空格边沿，烟花只在滑翔中右键才生效。
  */
 final class ElytraFlight {
-    enum Phase { WALK, PREP, EQUIP, JUMP, WIND, REDIVE, FLY }
+    enum Phase { WALK, LAUNCH, WIND, REDIVE, FLY }
 
     enum Out { RUNNING, SWAPPED, RECOVER, LANDED, FAILED }
 
@@ -49,23 +47,40 @@ final class ElytraFlight {
     private ElytraListener listener = ElytraListener.SILENT;
     private Phase phase = Phase.FLY;
     /** PREP 的背包事务（invTxn，S2-6）；结果出来前每 tick 重交 */
-    private InvTxn prepTxn;
-    private int glideTier, g, invFrom, invTo;
+    private final FlightActions launch = new FlightActions();
+    private int glideTier, g;
     private long seenAt = Long.MIN_VALUE, phaseAt, nextFirework = Long.MIN_VALUE, swapAt, rocketAt = Long.MIN_VALUE, rediveAt;
     private double swapDist, aimAbove, lastPitch;
     private GlideChoice opening = GlideChoice.KEEP;
     private long openingUntil = Long.MIN_VALUE;
 
+    // TURN1228
+    private GlideChoice.Climb turn;
+    private int turnTarget;
+    private long turnUntil;
+    private boolean turnSent;
+
     void steer(GlideChoice choice, long until) {
         opening = choice;
         openingUntil = until;
+        turn = null;
+    }
+
+    void climb(Snapshot s, GlideChoice.Climb plan, long until) {
+        steer(GlideChoice.CLIMB, until);
+        turn = plan;
+        turnTarget = s.target().id;
+        turnUntil = s.tick + plan.turn();
+        turnSent = false;
     }
 
     static double climbPitch(Snapshot s, Vec3 goal) {
         double hg = Vec3.horizontalDistance(s.self.pos, goal), vh = Math.max(0, hg - 5) / 7.2;
         return Math.max(-88, Math.min(T3_CLIMB_FLAT, -Math.toDegrees(Math.acos(Math.min(1, vh / 1.2)))));
     }
-    private boolean holdChest, jumpHeld, wasBoosting, firedFirework, stalls, boosts;
+    private boolean holdChest, wasBoosting, firedFirework, stalls, boosts;
+    private HabitView habit;
+    private Frame frame;
     /** 放出的那发烟花的平均推进寿命（按物品飞行时长）、这一趟要的顶点高度（高出预判目标脚下）、上一 tick 的 vy */
     private double rocketLife = Ballistics.fireworkLifeMean(1), needApex, lastVy;
     private FireworkRequest fireworkRequest=new FireworkRequest();
@@ -92,6 +107,31 @@ final class ElytraFlight {
         return (phase == Phase.FLY && lastMove != null ? lastMove : phase).name().toLowerCase(Locale.ROOT);
     }
 
+    boolean steering(Snapshot s) {
+        var t = s.target();
+        if (phase != Phase.FLY || habit == null || fireworkRequest.pending() || s.self.onGround || s.self.inWater
+                || s.descend.voidFall || s.descend.glideVoid || t == null || !t.visible || s.tick - phaseAt > FLY_LIMIT || s.mace.wearingElytra && s.mace.chestHotbar < 0)
+            return false;
+        var f = sample(s, habit);
+        var choice = f.opening(s);
+        if (f.reconsider(t, choice)) return false;
+        var move = f.move(s, choice, f.contact);
+        return switch (move) {
+            case WAIT, COAST, OPEN -> true;
+            case CLIMB -> f.boosting || !climbAligned(s.self.pitch, climbPitch(s, f.goal));
+            case DIVE -> !diveBoost(s, t) || rocketSlot(s, habit) < 0;
+            default -> false;
+        };
+    }
+
+    private boolean diveBoost(Snapshot s, Snapshot.EnemyView t) {
+        return boosts && s.self.pitch > 5 && s.self.vel.y() < 0 && Vec3.horizontalDistance(s.self.pos, t.pos) > 6;
+    }
+
+    static boolean climbAligned(double current, double pitch) {
+        return current < pitch + 20;
+    }
+
     boolean firedFirework() {
         return firedFirework;
     }
@@ -109,7 +149,7 @@ final class ElytraFlight {
     }
 
     boolean preparing() {
-        return phase == Phase.EQUIP || phase == Phase.WIND && wind.aiming();
+        return phase == Phase.LAUNCH && launch.preparing() || phase == Phase.WIND && wind.aiming();
     }
 
     boolean lifting() {
@@ -124,7 +164,8 @@ final class ElytraFlight {
      * 目标悬在虚空上（末影龙、虚空上空的玩家）就不选鞘翅俯冲（滑翔顺路锤砸、砸后再俯冲；起飞 11-01 起不看这一条，§4.4.9）
      */
     static boolean diveLands(Snapshot s) {
-        return s.target() != null && !Double.isNaN(s.mace.targetGroundY);
+        return s.target() != null && (Double.isFinite(s.mace.targetGroundY)
+                || !s.target().onGround && Double.isFinite(s.mace.groundY) && s.mace.groundY < s.self.pos.y());
     }
 
     /** wemmbu_1207 §6：脚下这一格起飞爬得到 rise（撞顶但到得了算代价不算门，C1；唯一判据，C4） */
@@ -172,7 +213,7 @@ final class ElytraFlight {
         return Math.max(Ballistics.SMASH_MIN_FALL, t.pos.y() - s.self.pos.y() + above);
     }
 
-    /** wemmbu_1207 §6：起飞格搜索半径（算力上限，C2；远处的格靠 walkKeep 自然出局，不是规则） */
+    /** wemmbu_1207 §6：起飞格搜索半径（算力上限，C2；远处的格走过去花的时间自然让它出局，不是规则） */
     static final int SITE_REACH = 8;
 
     /** wemmbu_1207 §6：在哪起飞。walk = 先走过去的格（null = 就地）；ticks = 比露天多花的 tick（走路或撞顶） */
@@ -202,21 +243,12 @@ final class ElytraFlight {
         return Vec3.horizontalDistance(s.self.pos, to) * Primitives.SPRINT;
     }
 
-    /** wemmbu_1207 §6：比露天多花的时间折进选择权重：T / (T + 多花的 tick)；走路时的挨打风险另由 OpenRisk 按走路 tick 算 */
-    static double siteKeep(Snapshot s, io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        Site site = site(s, h);
-        return site.ok() ? Primitives.ELYTRA_DIVE_TICKS / (Primitives.ELYTRA_DIVE_TICKS + site.ticks()) : 0;
-    }
-
-    /** wemmbu_1207 §6：走去起飞格要站着挨打的 tick（OpenRisk 的窗口）；就地起飞为 0 */
-    static int siteExposure(Snapshot s, io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        Site site = site(s, h);
-        return site.walk() == null ? 0 : (int) Math.ceil(site.ticks());
-    }
-
     private void draw(SkillContext c) {
         var h = c.habit;
         var rng = c.rng;
+        habit = h;
+        if (frame != null) frame.tick = Long.MIN_VALUE;
+        launch.reset();
         glideTier = MaceKit.tier(h, "glide");
         ProfParams sp = MaceKit.params(tiers, h, "armorSwap");
         g = critLead(Math.max(1, MaceKit.drawInt(sp, "armorSwap.g", rng, 2)), MaceKit.tier(h, "maceSmash"), MaceKit.tier(h, "quickSwap"));
@@ -226,13 +258,13 @@ final class ElytraFlight {
         needApex = drawNeedApex(glideTier, rng);
         stalls = h.required("elytra.steepScale") > 0;
         boosts = rng.nextDouble() < h.required("dive.boost.use");
-        seenAt = nextFirework = rocketAt = dodgeUntil = gearAt = Long.MIN_VALUE;
-        fireworkRequest.reset();
+        seenAt = nextFirework = rocketAt = dodgeUntil = Long.MIN_VALUE;
+        if (!fireworkRequest.pending()) fireworkRequest.reset();
         lastMove = null;
-        opening = GlideChoice.KEEP;
+        steer(GlideChoice.KEEP, Long.MIN_VALUE);
         lastVy = 0;
         seen = c.snap.target() == null ? -1 : c.snap.target().id;
-        jumpHeld = wasBoosting = firedFirework = false;
+        wasBoosting = firedFirework = false;
     }
 
     /** 看不见目标时升空找人 */
@@ -263,17 +295,38 @@ final class ElytraFlight {
     private Vec3 walkTo;
     private long walkLimit;
 
+    private static boolean windStart(Snapshot s, HabitView h) {
+        return WindLift.available(s) && (!groundOk(s, h) || h.str("dive.takeoff", "ground").equals("wind"));
+    }
+
+    static MaceCounter.Rise ascent(SkillContext c) {
+        var s = c.snap;
+        var site = site(s, c.habit);
+        if (!site.ok() || site.walk() != null) return null;
+        boolean wind = windStart(s, c.habit);
+        var launch = FlightActions.estimate(c, canBoost(s, c.habit), false);
+        if (launch == null) return null;
+        int wait = Math.max(0, launch.equipAt() - 1);
+        int jump = wind ? wait + Ballistics.WIND_PREP : launch.equipAt();
+        int equip = wind && launch.equipAt() > 0 ? jump + 1 : launch.equipAt();
+        int open = wind ? Math.max(equip, jump) + 1 : launch.openAt();
+        var goal = s.target().pos;
+        double pitch = climbPitch(s, goal), yaw = Ballistics.yawTo(s.self.pos, goal);
+        int turn = TravelGlide.turn(s.lift.flightTurnTicks, 1, MaceKit.aimError(s, yaw, pitch));
+        int boost = Math.max(launch.delay(), Math.max(open + 1, turn + 1));
+        var aim = Ballistics.direction(yaw, pitch);
+        return new MaceCounter.Rise(equip, (m, late) -> {
+            m.until(late + jump).launch(wind ? Ballistics.WIND_VY : MoveGuard.JUMP);
+            if (late + open < m.length()) m.until(late + open).glide(aim);
+            if (launch.rocket() && late + boost < m.length()) m.until(late + boost).boost(aim);
+            return m;
+        }, null);
+    }
+
     private void takeoffStart(SkillContext c) {
         Snapshot s = c.snap;
-        MaceView m = s.mace;
-        boolean w = WindLift.available(s);
-        boolean groundOk = groundOk(s, c.habit);
-        takeoff = c.habit.str("dive.takeoff", "ground");
-        if (takeoff.equals("ground") && !groundOk) takeoff = "wind";
-        if (takeoff.equals("wind") && !w) takeoff = "ground";
-        if (!m.wearingElytra && m.elytraHotbar < 0) enter(Phase.PREP, s);
-        else if (takeoff.equals("ground")) enter(m.wearingElytra ? Phase.JUMP : Phase.EQUIP, s);
-        else startWind(c);
+        takeoff = windStart(s, c.habit) ? "wind" : "ground";
+        enter(s.self.gliding ? Phase.FLY : Phase.LAUNCH, s);
         listener.event("start takeoff=" + takeoff, s);
     }
 
@@ -296,30 +349,163 @@ final class ElytraFlight {
         enter(Phase.FLY, c.snap);
     }
 
-    /** 砸中被风爆弹起：rediveDelay 后切回鞘翅、空格展开（作者砸 → 切回鞘翅 3/6/18 tick，96% 会切回） */
+    static int rediveDelay(HabitView h) {
+        return Math.max(3, (int) Math.round(h.required("dive.rediveDelay")));
+    }
+
     void beginRedive(SkillContext c, long hitAt) {
         draw(c);
-        rediveAt = hitAt + Math.max(3, Math.round(c.habit.required("dive.rediveDelay")));
+        rediveAt = hitAt + rediveDelay(c.habit);
         enter(Phase.REDIVE, c.snap);
     }
 
     private double dodgeYaw, dodgePitch;
-    private long dodgeUntil = Long.MIN_VALUE, gearAt = Long.MIN_VALUE;
-    /** 闪开的方向保持几 tick；换装交出去几 tick 没到账就重交；一直够不着几 tick 放弃 */
-    private static final int DODGE_HOLD = 8, GEAR_WAIT = 3, FLY_LIMIT = 400, BLIND = 25;
+    private long dodgeUntil = Long.MIN_VALUE;
+    private static final int FLY_LIMIT = 400, BLIND = 25;
 
     boolean rocketReady(SkillContext c) {
         return c.snap.self.gliding && rocketSlot(c.snap, c.habit) >= 0 && c.snap.self.fireworkBoostLeft <= 0 && !fireworkRequest.pending();
     }
 
-    /** 头顶有人砸下来（COUNTER1218）：先朝给定方向放一发闪开，之后照表重新抢高 */
-    void beginDodge(SkillContext c, double yaw, double pitch) {
-        draw(c);
+    // CONTACT1228
+    void beginDodge(SkillContext c, double yaw, double pitch, boolean boost, int contact) {
+        steer(GlideChoice.KEEP, Long.MIN_VALUE);
+        long now = c.snap.tick;
+        if (dodgeUntil <= now) {
+            if (phase != Phase.FLY || habit == null) {
+                draw(c);
+                enter(Phase.FLY, c.snap);
+            }
+            dodgeUntil = now + contact + 1;
+        }
         dodgeYaw = yaw;
         dodgePitch = pitch;
-        dodgeUntil = c.snap.tick + DODGE_HOLD;
-        nextFirework = c.snap.tick;
-        enter(Phase.FLY, c.snap);
+        nextFirework = boost ? now : dodgeUntil;
+    }
+
+    void endDodge(long now) {
+        if (now < dodgeUntil) {
+            if (nextFirework == dodgeUntil) nextFirework = now;
+            dodgeUntil = Long.MIN_VALUE;
+        }
+    }
+
+    /** COMPOSE1227 */
+    private final class Frame {
+        long tick = Long.MIN_VALUE;
+        Snapshot.EnemyView target;
+        Vec3 pos, velocity, targetPos, goal;
+        int boost, slot;
+        double pitch, above;
+        boolean pending, boosting, pushed, rocket, contact;
+        FlightTable.Body body;
+        FlightTable.Where position;
+        final double[] state = new double[8], motion = new double[3];
+        DivePlan.Touch immediate;
+        DivePlan.Result plan;
+        double fall;
+
+        void read(Snapshot s, HabitView h) {
+            var t = s.target();
+            var me = s.self;
+            var current = me.gliding ? FlightTable.Body.GLIDING : s.mace.wearingElytra ? FlightTable.Body.WINGS : FlightTable.Body.CHEST;
+            if (tick == s.tick && target == t && t.pos == targetPos && pos == me.pos && velocity == me.vel && body == current
+                    && pitch == me.pitch && fall == me.fallDistance && boost == me.fireworkBoostLeft && slot == s.mace.firework && pending == fireworkRequest.pending()) return;
+            tick = s.tick;
+            fall = me.fallDistance;
+            immediate = null;
+            plan = null;
+            target = t;
+            pos = me.pos;
+            velocity = me.vel;
+            targetPos = t.pos;
+            body = current;
+            pitch = me.pitch;
+            boost = me.fireworkBoostLeft;
+            slot = s.mace.firework;
+            pending = fireworkRequest.pending();
+            boosting = boost > 0;
+            pushed = boostedDiveAllowed(h, boost);
+            rocket = boosting || pending || canBoost(s, h);
+            goal = predicted(s, CLIMB_AHEAD);
+            above = pos.y() - t.pos.y();
+            double need = t.large ? Math.max(needApex, LARGE_ABOVE) : needApex;
+            double limit = chestCeiling(glideCeiling(s), pos.y());
+            double apex = apexNearest(s, lastVy, limit, state, motion) - goal.y();
+            if (lastMove != FlightTable.Move.CLIMB) need -= SLACK;
+            if (limit - goal.y() > Ballistics.SMASH_MIN_FALL) need = Math.min(need, limit - goal.y());
+            position = FlightTable.where(above, apex, velocity.y(), need, rocket);
+            contact = t.visible && velocity.y() < RISE_OK && (pushed || body != FlightTable.Body.GLIDING) && touches(s);
+        }
+
+        private boolean touches(Snapshot s) {
+            state[0] = pos.x(); state[1] = pos.y(); state[2] = pos.z();
+            state[3] = velocity.x(); state[4] = velocity.y(); state[5] = velocity.z();
+            state[6] = s.self.fallDistance; state[7] = s.self.yaw;
+            int delay = body == FlightTable.Body.CHEST ? 1 : above < FlightTable.HIGH + 2 ? Math.min(g, 2) : g;
+            if (body == FlightTable.Body.GLIDING) {
+                immediate = DivePlan.immediate(s, state, delay, pitch);
+                return immediate != null;
+            }
+            var hit = DivePlan.contact(s, state, 0, delay, pitch);
+            boolean falling = body == FlightTable.Body.CHEST && velocity.y() < 0 && s.self.fallDistance > Ballistics.SMASH_MIN_FALL;
+            return hit[0] > Double.NEGATIVE_INFINITY || falling && hit[1] < NEAR_MISS;
+        }
+
+        // DIVE1228
+        DivePlan.Result plan(Snapshot s) {
+            if (plan == null) plan = DivePlan.plan(s, g, 0, boostLeft(s), lastPitch);
+            return plan;
+        }
+
+        DivePlan.Touch forecast(Snapshot s) {
+            if (body != FlightTable.Body.GLIDING || !pushed || velocity.y() >= 0) return null;
+            if (immediate != null && above < FlightTable.HIGH + 2) return immediate;
+            return position == FlightTable.Where.BELOW ? plan(s).touch() : immediate;
+        }
+
+        GlideChoice opening(Snapshot s) {
+            if (body != FlightTable.Body.GLIDING || turn != null && target.id != turnTarget) return GlideChoice.KEEP;
+            if (target.visible) return s.tick < openingUntil ? ElytraFlight.this.opening : GlideChoice.KEEP;
+            if (turn == null || !target.remembered || lastMove != FlightTable.Move.CLIMB || !rocket
+                    || !MaceDive.glideReady(s, habit) || s.steeringOnly || s.parallel != null
+                    || s.need == Need.AVOID || s.need == Need.HEAL || s.self.usingItem || s.self.slowFalling || s.self.glideStalled
+                    || s.descend.voidFall || s.descend.glideVoid || s.descend.screenOpen) return GlideChoice.KEEP;
+            // IGNITE1228: hold through the first thrust step. A denied click cannot spend the same offer twice.
+            if (turnSent) return s.tick <= turnUntil && (pending || boosting) && velocity.y() <= 0 ? GlideChoice.CLIMB : GlideChoice.KEEP;
+            if (pending || s.tick >= turnUntil || turn.flight() >= 0 && turn.flight() != s.mace.fireworkFlight) return GlideChoice.KEEP;
+            if (climbAligned(pitch, turn.pitch()) && !turn.request(turnUntil - s.tick)) return GlideChoice.KEEP;
+            return GlideChoice.CLIMB;
+        }
+
+        boolean reconsider(Snapshot.EnemyView t, GlideChoice choice) {
+            return body == FlightTable.Body.GLIDING && t.visible && t.eating && choice == GlideChoice.KEEP && position == FlightTable.Where.LEVEL;
+        }
+
+        FlightTable.Where where(GlideChoice choice) {
+            if (choice == GlideChoice.DIVE) return FlightTable.Where.BELOW;
+            if (choice == GlideChoice.CLIMB && rocket) return FlightTable.Where.LEVEL;
+            return position;
+        }
+
+        FlightTable.Move move(Snapshot s, GlideChoice choice, boolean lands) {
+            if (s.tick < dodgeUntil && s.self.gliding) return FlightTable.Move.DODGE;
+            if (choice == GlideChoice.CLIMB && rocket) return FlightTable.Move.CLIMB;
+            // ROOF1228
+            boolean climb = rocket && glideCeiling(s) - goal.y() > Ballistics.SMASH_MIN_FALL;
+            var move = FlightTable.move(where(choice), body, velocity.y(), lands, climb);
+            return move == FlightTable.Move.STALL && !stalls || move == FlightTable.Move.DIVE && !pushed ? FlightTable.Move.COAST : move;
+        }
+    }
+
+    private Frame sample(Snapshot s, HabitView h) {
+        if (frame == null) frame = new Frame();
+        frame.read(s, h);
+        return frame;
+    }
+
+    GlideChoice.Scores scores(Snapshot s, HabitView h) {
+        return GlideChoice.flight(s, h, 1, boostLeft(s), sample(s, h).forecast(s), stalls ? g : 0);
     }
 
     private Out fly(SkillRun r, SkillContext c, IntentSink out) {
@@ -332,68 +518,65 @@ final class ElytraFlight {
         // 抬头爬升时他会离开视野
         if (t == null ? lastMove == FlightTable.Move.CLIMB && now - seenAt < BLIND : t.id != seen) return scout(r, c, out);
         if (t == null || lostSight(t, now, 45) || now - phaseAt > FLY_LIMIT || m.chestHotbar < 0 && m.wearingElytra) return giveUp("fly");
-        double need = t.large ? Math.max(needApex, LARGE_ABOVE) : needApex;
-        boolean boosting = s.self.fireworkBoostLeft > 0, pushed = boostedDiveAllowed(c.habit, s.self.fireworkBoostLeft);
-        Vec3 goal = predicted(s, CLIMB_AHEAD);
-        double vy = s.self.vel.y(), above = s.self.pos.y() - t.pos.y();
-        boolean rocket = boosting || fireworkRequest.pending() || canBoost(s, c.habit);
-        double apex = apexNearest(s.self.pos.y(), vy, lastVy, boosting, s.self.pitch) - goal.y();
+        var f = sample(s, c.habit);
+        var body = f.body;
+        boolean boosting = f.boosting, rocket = f.rocket;
+        Vec3 goal = f.goal;
+        double vy = s.self.vel.y();
         lastVy = vy;
-        var body = s.self.gliding ? FlightTable.Body.GLIDING : m.wearingElytra ? FlightTable.Body.WINGS : FlightTable.Body.CHEST;
-        double[] st = {s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.vel.x(), vy, s.self.vel.z(), s.self.fallDistance, s.self.yaw};
-        boolean up = lastMove == FlightTable.Move.CLIMB;
-        var where = FlightTable.where(above, apex, vy, up ? need : need - SLACK, rocket);
-        if (now >= openingUntil || !t.visible || body != FlightTable.Body.GLIDING) opening = GlideChoice.KEEP;
-        if (body == FlightTable.Body.GLIDING && t.visible) {
-            if (opening == GlideChoice.KEEP && t.eating && where == FlightTable.Where.LEVEL)
-                opening = GlideChoice.choose(s, c.habit);
-            if (opening == GlideChoice.DIVE) where = FlightTable.Where.BELOW;
-            if (opening == GlideChoice.CLIMB && rocket) where = FlightTable.Where.LEVEL;
+        opening = f.opening(s);
+        if (opening != GlideChoice.CLIMB) turn = null;
+        if (f.reconsider(t, opening)) opening = GlideChoice.choose(s, c.habit);
+        var where = f.where(opening);
+        var move = f.move(s, opening, t.visible && f.contact);
+        if (move == FlightTable.Move.SWAP && body == FlightTable.Body.GLIDING && where == FlightTable.Where.BELOW
+                && vy < RISE_OK && !(f.above < FlightTable.HIGH + 2)) {
+            if (!f.plan(s).swapNow()) move = f.move(s, opening, false);
         }
-        // 快到他头顶了就不再挑换甲到接触的间隔；胸甲已经往下掉时，推演差一点也接着砸
-        double[] hit = DivePlan.contact(s, st, 0, body == FlightTable.Body.CHEST ? 1 : above < FlightTable.HIGH + 2 ? Math.min(g, 2) : g, s.self.pitch);
-        boolean falling = body == FlightTable.Body.CHEST && vy < 0 && s.self.fallDistance > Ballistics.SMASH_MIN_FALL;
-        // 滑翔里：现在换，还是照推演再滑几 tick 换更准
-        DivePlan.Result plan = body == FlightTable.Body.GLIDING && where == FlightTable.Where.BELOW && vy < RISE_OK ? DivePlan.plan(s, g, 0, boostLeft(s), lastPitch) : null;
-        boolean lands = t.visible && vy < RISE_OK && (pushed || body != FlightTable.Body.GLIDING) && (plan == null || plan.swapNow() || above < FlightTable.HIGH + 2) && (hit[0] > Double.NEGATIVE_INFINITY || falling && hit[1] < NEAR_MISS);
-        var move = now < dodgeUntil && s.self.gliding ? FlightTable.Move.DODGE : FlightTable.move(where, body, vy, lands, rocket);
-        if (move == FlightTable.Move.STALL && !stalls || move == FlightTable.Move.DIVE && !pushed) move = FlightTable.Move.COAST;
         if (move != lastMove) listener.event("fly " + where.name().toLowerCase(Locale.ROOT) + " " + body.name().toLowerCase(Locale.ROOT) + " > " + move.name().toLowerCase(Locale.ROOT), s);
         lastMove = move;
-        boolean press = move == FlightTable.Move.OPEN && !jumpHeld;
-        jumpHeld = press;
+        boolean press = move == FlightTable.Move.OPEN && launch.pressJump(s);
         MaceKit.keys(r, out, 0, 0, press, false);
         switch (move) {
             case DODGE -> {
                 MaceKit.look(r, out, Aim.steady(MaceKit.along(s, dodgeYaw, dodgePitch)));
-                boolean aimed = Math.abs(Angles.wrap(dodgeYaw - s.self.yaw)) < 25 && Math.abs(dodgePitch - s.self.pitch) < 25;
+                boolean aimed = Ballistics.turnTicks(s.lift.flightTurnTicks, MaceKit.aimError(s, dodgeYaw, dodgePitch)) <= 1;
                 if (aimed && !boosting && rocketDue(c, now)) fire(r, out, c, "firework dodge");
             }
             case CLIMB -> {
-                double pitch = climbPitch(s, goal);
-                lookToward(r, out, s, goal, pitch);
-                if (s.self.pitch < pitch + 20 && !boosting && rocketDue(c, now)) fire(r, out, c, "firework");
+                boolean held = !t.visible && turn != null;
+                double pitch = held ? turn.pitch() : climbPitch(s, goal);
+                if (held) {
+                    MaceKit.look(r, out, Aim.steady(MaceKit.along(s, turn.yaw(), pitch)));
+                    if (turnSent || !turn.request(turnUntil - now)) return Out.RUNNING;
+                } else lookToward(r, out, s, goal, pitch);
+                if (climbAligned(s.self.pitch, pitch) && !boosting && rocketDue(c, now)
+                        && fire(r, out, c, "firework") && turn != null) {
+                    turnSent = true;
+                    turnUntil = now + Ballistics.THRUST_DELAY;
+                }
             }
             case COAST -> lookToward(r, out, s, goal, vy < -0.3 ? -10 : 2);
             case DIVE -> {
                 if (WallRisk.choose(s, c.habit, rocket) == WallRisk.Choice.ABORT) return giveUp("fly wall");
                 // 俯冲时再放一发加速：一趟一次，带着推进也砸得到才放
-                if (boosts && s.self.pitch > 5 && vy < 0 && Vec3.horizontalDistance(s.self.pos, t.pos) > 6 && (boosting || rocketDue(c, now))
-                        && rocketSlot(s, c.habit) >= 0 && DivePlan.plan(s, g, 1, Ballistics.fireworkLifeMin(m.fireworkFlight), lastPitch).ok() && fire(r, out, c, "boost")) {
+                if (diveBoost(s, t) && s.parallel == null && (boosting || rocketDue(c, now))
+                        && rocketSlot(s, c.habit) >= 0 && DivePlan.reachesAfterBoost(s, g, boostLeft(s), Ballistics.fireworkLifeMin(m.fireworkFlight), lastPitch)
+                        && fire(r, out, c, "boost")) {
                     boosts = false;
                     return Out.RUNNING;
                 }
-                var p = plan != null ? plan : DivePlan.plan(s, g, 0, boostLeft(s), lastPitch);
+                var p = f.plan(s);
                 lastPitch = p.pitch();
                 // 推演说够得着就照它的俯仰；够不着先对着人飞
                 if (p.ok()) MaceKit.look(r, out, Aim.steady(MaceKit.along(s, p.yaw(), p.pitch())));
                 else MaceKit.look(r, out, MaceKit.trackPoint(s, aimPoint(s), 0.5));
             }
-            case STALL, SWAP -> gear(r, out, s, m.chestHotbar);
+            case STALL, SWAP -> gear(r, out, s, move);
             case WINGS -> {
                 if (m.elytraHotbar < 0 || !m.elytraUsable) return giveUp("fly wings");
                 MaceKit.look(r, out, MaceKit.trackPoint(s, aimPoint(s), 0.5));
-                gear(r, out, s, m.elytraHotbar);
+                gear(r, out, s, move);
             }
             case OPEN -> MaceKit.look(r, out, MaceKit.trackPoint(s, aimPoint(s), 0.5));
             case WAIT -> {
@@ -412,26 +595,23 @@ final class ElytraFlight {
 
     /** 还没看见人：抬头直上，升够了换胸甲，往下掉着环视；看见人就回到 {@link #fly} */
     private Out scout(SkillRun r, SkillContext c, IntentSink out) {
+        steer(GlideChoice.KEEP, Long.MIN_VALUE);
         Snapshot s = c.snap;
         MaceView m = s.mace;
         long now = s.tick;
         double vy = s.self.vel.y(), top = m.height(apex(s.self.pos.y(), vy));
         boolean boosting = s.self.fireworkBoostLeft > 0 || fireworkRequest.pending();
         if (now - phaseAt > FLY_LIMIT || m.chestHotbar < 0 && m.wearingElytra) return giveUp("scout");
-        MaceKit.keys(r, out, 0, 0, false, false);
+        MaceKit.keys(r, out, 0, 0, !s.self.gliding && m.wearingElytra && launch.pressJump(s), false);
         if (s.self.gliding) {
             lastMove = FlightTable.Move.CLIMB;
             MaceKit.look(r, out, MaceKit.flick(s, s.self.yaw, SCOUT_PITCH, 2));
-            if (!(top < needApex) && vy > FlightTable.RISING) gear(r, out, s, m.chestHotbar);
+            if (!(top < needApex) && vy > FlightTable.RISING) gear(r, out, s, FlightTable.Move.STALL);
             else if (!boosting && rocketSlot(s, c.habit) < 0) return giveUp("scout rockets");
             else if (!boosting && s.self.pitch < SCOUT_PITCH + 20 && rocketDue(c, now)) fire(r, out, c, "firework");
             return Out.RUNNING;
         }
-        if (m.wearingElytra) {
-            jumpHeld = !jumpHeld;
-            MaceKit.keys(r, out, 0, 0, jumpHeld, false);
-            return Out.RUNNING;
-        }
+        if (m.wearingElytra) return Out.RUNNING;
         lastMove = FlightTable.Move.WAIT;
         if (vy < -0.55 || top < 8) return giveUp("scout unseen");
         MaceKit.look(r, out, MaceKit.flick(s, s.self.yaw + 42, 46, 8));
@@ -442,16 +622,20 @@ final class ElytraFlight {
     private FlightTable.Move lastMove;
     private static final double RISE_OK = 0.1, NEAR_MISS = 1.5, SLACK = 3;
 
-    private void gear(SkillRun r, IntentSink out, Snapshot s, int slot) {
-        if (gearAt != Long.MIN_VALUE && s.tick - gearAt < GEAR_WAIT) return;
-        gearAt = s.tick;
-        MaceKit.use(r, out, slot);
+    private boolean handAvailable(Snapshot s, boolean emergency) {
+        return !fireworkRequest.pending() && (s.parallel == null || emergency);
+    }
+
+    private void gear(SkillRun r, IntentSink out, Snapshot s, FlightTable.Move move) {
+        boolean wings = move == FlightTable.Move.WINGS;
+        if (!handAvailable(s, wings && (s.descend.voidFall || s.descend.glideVoid))) return;
+        if (wings) launch.equipWings(r, s, out, s.mace.elytraHotbar);
+        else launch.restoreChest(r, s, out);
     }
 
     private void enter(Phase p, Snapshot s) {
         phase = p;
         phaseAt = s.tick;
-        prepTxn = null;
         lastPitch = s.self.pitch;
         listener.event(p.name().toLowerCase(Locale.ROOT), s);
     }
@@ -463,13 +647,16 @@ final class ElytraFlight {
 
     Out tick(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
-        boolean pending=fireworkRequest.pending();
-        boolean confirmed=fireworkRequest.observe(s.tick,s.mace.rocketStock,ItemIds.ROCKET.equals(s.report.consumed),s.self.fireworkBoostLeft>0);
-        if(ItemIds.ROCKET.equals(s.report.consumed)||confirmed){
-            if(!firedFirework){firedFirework=true;listener.event("rocket confirmed",s);}
-            rocketAt=s.tick;
+        boolean asked = fireworkRequest.pending(), confirmed = fireworkRequest.observe(s);
+        if (asked && !confirmed && !fireworkRequest.pending()) nextFirework = s.tick;
+        if (!firedFirework && (confirmed || fireworkRequest.reported())) {
+            firedFirework = true;
+            listener.event("rocket consumed", s);
         }
-        if(pending&&!fireworkRequest.pending()&&s.self.fireworkBoostLeft>0)wasBoosting=true;
+        if (confirmed) {
+            rocketAt = s.tick;
+            wasBoosting = true;
+        }
         if(fireworkRequest.expired(s.tick)){
             fireworkRequest.reset();nextFirework=s.tick;
             listener.event("firework request expired; reevaluate current demand",s);
@@ -479,20 +666,18 @@ final class ElytraFlight {
             listener.event(String.format(Locale.ROOT, "el %s hd=%.1f above=%.1f vy=%.2f vh=%.2f yaw=%.0f pitch=%.1f dist=%.1f fd=%.1f boost=%d", phase(),
                     io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, t.pos), s.self.pos.y() - t.pos.y(), s.self.vel.y(), s.self.vel.horizontalLength(), s.self.yaw, s.self.pitch, t.dist, s.self.fallDistance, s.self.fireworkBoostLeft), s);
         }
-        if (s.self.onGround && (phase == Phase.PREP || phase == Phase.EQUIP || phase == Phase.JUMP || phase == Phase.WIND) && !takeoffClear(s, c.habit)) {
-            cancelFirework();
+        if (s.self.onGround && (phase == Phase.LAUNCH || phase == Phase.WIND) && !takeoffClear(s, c.habit)) {
+            stopFireworkRequests();
             return Out.FAILED;
         }
         Out result=switch (phase) {
             case WALK -> walk(r, c, out);
-            case PREP -> prep(r, c, out);
-            case EQUIP -> equip(r, c, out);
-            case JUMP -> jump(r, c, out);
+            case LAUNCH -> launch(r, c, out);
             case WIND -> windTakeoff(r, c, out);
             case REDIVE -> redive(r, c, out);
             case FLY -> fly(r, c, out);
         };
-        if(result!=Out.RUNNING)cancelFirework();
+        if (result != Out.RUNNING) stopFireworkRequests();
         return result;
     }
 
@@ -523,94 +708,34 @@ final class ElytraFlight {
         fireworkRequest.reset();nextFirework=Long.MIN_VALUE;
     }
 
-    private static void inv(SkillRun r, IntentSink out, Object op) {
-        out.submit(Intent.of(r).put(Channel.HOTBAR, op).put(Channel.MOUSE_R, Button.RELEASE));
-    }
-
-    /** 背包整理：取物原子（hotbar_v2 §2）把背包主区的鞘翅换进快捷栏空格（开 → 换 → 关，inv.fetchTicks tick） */
-    private Out prep(SkillRun r, SkillContext c, IntentSink out) {
+    private Out launch(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
-        MaceView m = s.mace;
-        long now = s.tick;
-        if (now - phaseAt > 120) return Out.FAILED;
-        MaceKit.keys(r, out, 0, 0, false, false);
-        if (prepTxn != null) {
-            AtomResult res = prepTxn.result();
-            if (res == null) {
-                inv(r, out, prepTxn);
-                return Out.RUNNING;
+        boolean lift = takeoff.equals("wind") && s.self.onGround;
+        if (s.tick - phaseAt > 160) return Out.FAILED;
+        if ((lift || !s.mace.wearingElytra && !s.self.gliding) && !handAvailable(s, s.descend.voidFall || s.descend.glideVoid)) {
+            MaceKit.keys(r, out, 0, 0, false, false);
+            lookAtTarget(r, out, s, 0);
+            return Out.RUNNING;
+        }
+        var step = launch.advance(r, c, out, lift ? FlightActions.Goal.ACCESS : FlightActions.Goal.GLIDE);
+        if (step == FlightActions.Result.FAILED) return Out.FAILED;
+        if (step == FlightActions.Result.DONE) {
+            if (lift) {
+                startWind(c);
+                return windTakeoff(r, c, out);
             }
-            prepTxn = null;
-            if (!res.done()) return Out.RUNNING;
-            listener.event("prep done", s);
-        }
-        if (m.elytraHotbar >= 0) {
-            afterPrep(c);
-            return Out.RUNNING;
-        }
-        if (s.descend.screenOpen) {
-            inv(r, out, InvOp.CLOSE);
-            return Out.RUNNING;
-        }
-        if (m.elytraInv < 0 || m.emptySlot < 0) return Out.FAILED;
-        invTo = m.emptySlot;
-        invFrom = m.elytraInv;
-        prepTxn = io.github.noncontextual.playerecho.brain.control.Fetch.of(invFrom, invTo, io.github.noncontextual.playerecho.brain.control.Fetch.ticks(c.habit), "elytra", null).borrow().txn();
-        inv(r, out, prepTxn);
-        return Out.RUNNING;
-    }
-
-    private void afterPrep(SkillContext c) {
-        if (takeoff.equals("ground")) enter(Phase.EQUIP, c.snap);
-        else startWind(c);
-    }
-
-    /** 地面穿鞘翅：选鞘翅格右键（胸甲换到这一格） */
-    private Out equip(SkillRun r, SkillContext c, IntentSink out) {
-        Snapshot s = c.snap;
-        MaceView m = s.mace;
-        long now = s.tick;
-        MaceKit.keys(r, out, 0, 0, false, false);
-        lookAtTarget(r, out, s, 0);
-        if (m.wearingElytra) {
-            enter(Phase.JUMP, s);
-            return Out.RUNNING;
-        }
-        if (now - phaseAt > 20 || m.elytraHotbar < 0 || overheadDiver(s)) return Out.FAILED;
-        if ((now - phaseAt) % 3 == 0) MaceKit.use(r, out, m.elytraHotbar);
-        return Out.RUNNING;
-    }
-
-    /** 仅在头顶临近致死俯冲（<6t 砸脸窗口）时暂缓脱胸甲穿鞘翅（F26） */
-    private static boolean overheadDiver(Snapshot s) {
-        for (Snapshot.EnemyView e : s.targets) {
-            if (!e.visible || !"mace".equals(e.mainHandClass)) continue;
-            double dy = e.pos.y() - s.self.pos.y();
-            if (dy > 4.0 && e.estVel.y() < -0.55 && Vec3.horizontalDistance(s.self.pos, e.pos) < 6.0) return true;
-        }
-        return false;
-    }
-
-    /** 地面烟花起飞：T 按空格起跳、T+1 松、T+2 再按（空中边沿 → 展开） */
-    private Out jump(SkillRun r, SkillContext c, IntentSink out) {
-        Snapshot s = c.snap;
-        long k = s.tick - phaseAt;
-        lookAtTarget(r, out, s, -20);
-        if (s.self.gliding) {
             listener.event("takeoff ground", s);
             enter(Phase.FLY, s);
             return fly(r, c, out);
         }
-        if (k > 20) return Out.FAILED;
-        boolean press = k <= 1 || k >= 3 && !s.self.onGround && !jumpHeld && (k == 3 || k % 3 == 0);
-        jumpHeld = press;
-        MaceKit.keys(r, out, 0, 0, press, false);
-        if (holdChest && s.mace.chestHotbar >= 0) MaceKit.select(r, out, s.mace.chestHotbar);
-        else MaceKit.select(r, out, rocketSlot(s, c.habit));
+        MaceKit.keys(r, out, 0, 0, step == FlightActions.Result.JUMP, false);
+        lookAtTarget(r, out, s, launch.preparing() ? 0 : -20);
+        if (!launch.preparing() && handAvailable(s, false) && !s.steeringOnly && !s.self.usingItem && s.handsFree())
+            MaceKit.select(r, out, holdChest && s.mace.chestHotbar >= 0 ? s.mace.chestHotbar : rocketSlot(s, c.habit));
         return Out.RUNNING;
     }
 
-    /** 风弹起飞：正下方风弹跳（WindLift.ELYTRA），离地后穿鞘翅 → open */
+    /** 地面烟花起飞：T 按空格起跳、T+1 松、T+2 再按（空中边沿 → 展开） */
     private Out windTakeoff(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         WindLift.Out w = wind.tick(r, c, out);
@@ -623,9 +748,13 @@ final class ElytraFlight {
     }
 
     /** 烟花：上一发推进结束（或还没放过）再等 firework.gap tick */
+    private boolean rocketAvailable(Snapshot s) {
+        return handAvailable(s, s.tick < dodgeUntil || s.descend.voidFall || s.descend.glideVoid);
+    }
+
     private boolean rocketDue(SkillContext c, long now) {
         int boost = c.snap.self.fireworkBoostLeft;
-        if(fireworkRequest.pending())return false;
+        if (!rocketAvailable(c.snap)) return false;
         if (boost > 0) {
             wasBoosting = true;
             return false;
@@ -639,15 +768,22 @@ final class ElytraFlight {
 
     /** 烟花还推几 tick：快照只知道推进有没有在（看得见尾焰），剩余按放出的那发的平均寿命估（飞行时长写在物品上，时长 1 = 25.5、3 = 45.5） */
     int boostLeft(Snapshot s) {
-        return s.self.fireworkBoostLeft == 0 ? 0 : (int) Math.max(1, Math.min(rocketLife + 5.5, rocketAt + rocketLife - s.tick));
+        if (s.self.fireworkBoostLeft == 0) return 0;
+        if (rocketAt == Long.MIN_VALUE) return 1;
+        return (int) Math.max(1, Math.round(rocketLife) + 1 - (s.tick - rocketAt));
     }
 
     private boolean fire(SkillRun r, IntentSink out, SkillContext c, String what) {
         Snapshot s = c.snap;
         int slot = rocketSlot(s, c.habit);
-        if (fireworkRequest.pending() || slot < 0 || s.self.glideStalled) return false;
-        MaceKit.use(r, out, slot);
-        fireworkRequest.submit(s.tick,s.mace.rocketStock,s.mace.fireworkFlight,s.self.fireworkBoostLeft>0);
+        if (slot < 0 || !rocketAvailable(s) || !s.handsFree()) return false;
+        if (s.self.usingItem) {
+            out.submit(UseAtom.release(r));
+            return false;
+        }
+        var action = fireworkRequest.use(r, s, slot, s.mace.fireworkFlight, true);
+        if (action == null) return false;
+        out.submit(action);
         rocketLife = Ballistics.fireworkLifeMean(s.mace.fireworkFlight);
         nextFirework = Long.MAX_VALUE;
         listener.event(what, s);
@@ -676,8 +812,9 @@ final class ElytraFlight {
         // 远处瞄目标上方 aimAbove 格（滑行线落在头顶），进到换甲距离附近渐渐改瞄上半身：换甲那一刻准星已经压在人身上
         // （作者换甲前 5 tick 平均俯仰中位 44°，比瞄头顶 3.5 格陡、比瞄身体缓）
         double blend = Math.max(0, Math.min(1, (t.dist - swapDist) / 6));
-        double eyeH = Math.max(0.5, t.eye.y() - t.pos.y());
-        return MaceKit.ahead(s, t, lead).add(new Vec3(0, eyeH * 0.8 + (aimAbove - eyeH * 0.8) * blend, 0));
+        Vec3 feet = MaceKit.ahead(s, t, lead);
+        Vec3 near = t.boxPoint(s.self.eye, feet);
+        return near.add(feet.add(new Vec3(0, aimAbove, 0)).sub(near).scale(blend));
     }
 
     /** 作者 11-14：接近可以用烟花，零俯冲推进权重时须先等尾焰结束再推杆，不把赶路变成烟花锤。 */

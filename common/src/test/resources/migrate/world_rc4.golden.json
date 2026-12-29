@@ -1015,19 +1015,33 @@
       "null": [
         {
           "name": "模板1",
-          "soldier": 3,
-          "general": 1,
-          "commander": 0,
-          "wraith": 0,
-          "persons": []
+          "positions": [
+            {
+              "id": "preset:troop:null_soldier.jamato",
+              "bot": "preset:troop:null_soldier.jamato",
+              "count": 3
+            },
+            {
+              "id": "preset:troop:null_general.jamato",
+              "bot": "preset:troop:null_general.jamato",
+              "count": 1
+            }
+          ]
         },
         {
           "name": "模板2",
-          "soldier": 0,
-          "general": 0,
-          "commander": 5,
-          "wraith": 5,
-          "persons": []
+          "positions": [
+            {
+              "id": "preset:troop:null_commander.jamato",
+              "bot": "preset:troop:null_commander.jamato",
+              "count": 5
+            },
+            {
+              "id": "preset:troop:null_wraith.spoke",
+              "bot": "preset:troop:null_wraith.spoke",
+              "count": 5
+            }
+          ]
         }
       ]
     }

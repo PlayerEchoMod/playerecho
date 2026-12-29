@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho.brain.skill.reflex;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.skill.style.StyleDecl;
 
 /**
@@ -40,7 +41,7 @@ public final class OffhandHome {
         boolean rockets = s.host.offhandClear == null && inv.has(ItemIds.STAR_ROCKET);
         if (target != null && s.usesRocketCrossbow && rockets) return ItemIds.STAR_ROCKET;
         // 空闲预装只在未上弦时占用副手
-        if (target == null && rockets && inv.slotOf(ItemIds.CROSSBOW) >= 0 && !s.host.crossbowCharged
+        if (target == null && rockets && inv.slotOf(ItemIds.CROSSBOW) >= 0 && inv.armedSlots == 0
                 && StyleDecl.CROSSBOW.tier(h) > 0 && StyleDecl.CROSSBOW.preference(h) > 0) return ItemIds.STAR_ROCKET;
         if (s.host.riptideOffhand) return ItemIds.TRIDENT;
         boolean shield = inv.has(ItemIds.SHIELD), totem = inv.has(ItemIds.TOTEM);
@@ -62,20 +63,21 @@ public final class OffhandHome {
         return us > ut + band ? ItemIds.SHIELD : ItemIds.TOTEM;
     }
 
-    /**
-     * 副手放盾 / 图腾在窗口 H 内的期望血量差 {盾, 图腾}：图腾 = DEATH × 这一窗口里的致死概率（高爆发暴露 ≥ 0.45 时不低于暴露风险）；
-     * 盾 = 举盾挡掉的一半来伤，破盾冷却中为 0；锤兵、穿鞘翅、空战技能进行中副手的盾举不了（盾走主手 MainHandShield），为负无穷
-     */
+    /** 副手放盾 / 图腾在窗口 H 内的期望血量差 {盾, 图腾} */
     static double[] values(Snapshot s) {
-        double in = io.github.noncontextual.playerecho.brain.skill.style.NeedValue.incoming(s), ehp = s.self.hp + s.self.absorption;
-        double die = in > 0 ? io.github.noncontextual.playerecho.brain.skill.style.NeedValue.death(in, ehp) : 0;
-        double burst = io.github.noncontextual.playerecho.brain.core.BurstThreat.openRisk(s, 8, 0, 12);
-        if (burst >= BURST) die = Math.max(die, burst);
-        boolean offhandShield = !(s.mace.carries || s.mace.wearingElytra || s.mace.airSkillActive);
-        double shield = !offhandShield ? Double.NEGATIVE_INFINITY : s.self.itemCooldowns.containsKey(ItemIds.SHIELD) ? 0 : 0.5 * in;
-        return new double[]{shield, io.github.noncontextual.playerecho.brain.skill.style.NeedValue.DEATH * die};
+        return new double[]{shield(s), totem(s, 0, NeedValue.incoming(s))};
     }
 
-    /** 高爆发暴露的门：暴露风险到这里就按致死算（沿用高爆发暴露优先副手图腾那条的阈值） */
-    static final double BURST = 0.45;
+    /** 锤兵、穿鞘翅、空战技能进行中副手的盾举不了（盾走主手 MainHandShield），为负无穷；破盾冷却中为 0 */
+    static double shield(Snapshot s) {
+        if (s.mace.carries || s.mace.wearingElytra || s.mace.airSkillActive) return Double.NEGATIVE_INFINITY;
+        return s.self.itemCooldowns.containsKey(ItemIds.SHIELD) ? 0 : NeedValue.shield(s);
+    }
+
+    /** 要挨的、正要摔的（fall）、记得的最重一下（没看见的人还会再来一下）取最重的，图腾挡住其中致死的那份。算得出哪一 tick 砸到的归 TotemDemand */
+    static double totem(Snapshot s, double fall, double incoming) {
+        double ehp = s.self.hp + s.self.absorption;
+        double in = Math.max(incoming, Math.max(fall, s.self.maxHit));
+        return in > 0 ? DefenceHands.saved(s, NeedValue.death(in, ehp), ehp) : 0;
+    }
 }

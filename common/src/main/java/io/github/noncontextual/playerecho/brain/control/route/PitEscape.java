@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.brain.control.route;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 
 /**
- * 坑底脱身（TNT 坑 10–25 格深）：地面路已用尽（RouteContext.noRoad）、剖面第一道台阶就在脚边、比风弹跳够得着的高（RouteParams.WIND_DY）还高时，
+ * 坑底脱身（WINDROUTE1228）：地面路已用尽（RouteContext.noRoad）、能从当前站立格走近坑壁、还有足够方块时，
  * 出一条「垫到坑沿」的改地形候选（EditPath，detail = {@link #DETAIL}），与珍珠 / 风弹珍珠一起打分；选中后坑沿那格交寻路器当途经点（TravelIntent.mouth），
  * 寻路器第二阶段搜索在墙根垫上去。改前坑里只有走路 / 远处改地形 / 落点候选，全不可行 → all-infeasible 原地等、执行层反复换道具
  */
@@ -16,16 +16,34 @@ public final class PitEscape {
     /** 垫到坑沿以外多备的块（站上柱顶后接到沿上、被打掉一块） */
     public static final int SPARE = 2;
 
-    /** 剖面里脚边的坑壁（第一道台阶，离 from 水平 ≤ NEAR）；没有为 null */
+    // PITDECK1228
     public static Affordances.Ledge wall(Affordances a, Vec3 from) {
-        if (a.empty() || a.ledges.isEmpty()) return null;
-        Affordances.Ledge l = a.ledges.getFirst();
-        return l.base().sub(from).horizontalLength() <= NEAR ? l : null;
+        if (a.ledges.isEmpty()) return null;
+        double x = Math.floor(from.x()) + 0.5, z = Math.floor(from.z()) + 0.5;
+        boolean here = false;
+        for (int i = 0; i + 1 < a.cells.size(); i++) {
+            Vec3 base = a.cells.get(i);
+            if (!here) {
+                if (base.x() != x || base.z() != z || base.y() != from.y()) continue;
+                here = true;
+            }
+            if (Vec3.horizontalDistance(from, base) > NEAR || !dry(a.profile.get(i)) || !dry(a.profile.get(i + 1))) return null;
+            Vec3 top = a.cells.get(i + 1);
+            double dy = top.y() - base.y();
+            if (dy < 0 && -dy > Tuning.get().m("fallSafe")) return null;
+            if (dy <= 1) continue;
+            for (var wall : a.ledges) if (base.equals(wall.base()) && top.equals(wall.top())) return wall;
+            return null;
+        }
+        return null;
     }
 
-    /** 要不要出垫到坑沿的候选：地面没路、坑沿比风弹跳的门高、块够垫满高差加 SPARE */
+    private static boolean dry(Affordances.Column col) {
+        return col.standable() && !col.water() && !col.web();
+    }
+
     public static boolean pillar(boolean noRoad, double rise, int blocks) {
-        return noRoad && rise > RouteParams.WIND_DY && blocks >= blocks(rise);
+        return noRoad && rise > 0 && blocks >= blocks(rise);
     }
 
     /** 垫到坑沿要的块数 */

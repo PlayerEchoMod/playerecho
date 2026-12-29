@@ -9,6 +9,7 @@ import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
+import io.github.noncontextual.playerecho.brain.skill.melee.Arms;
 
 /**
  * 装备不变量（docs/SKILLS.md §5.6）。副手：副手不是 OffhandHome 就换上（快捷栏的按 F，只在背包主区的取物直接进副手，hotbar_v2 §1/§2、R6-6），
@@ -69,7 +70,7 @@ public final class EquipmentNormalizer extends Reflex {
         Snapshot.Where at = OffhandHome.inPlace(inv, home) ? Snapshot.Where.NONE : inv.where(home);
         // 快捷栏格号；只在背包主区 = −1，由 OffhandSwap 取物进副手
         int slot = at.loc() == Snapshot.Where.Loc.HOTBAR ? at.slot() : -1;
-        boolean move = slot >= 0 || at.pack();
+        boolean move = slot >= 0 || at.pack() && !(ItemIds.TOTEM.equals(home) && swap.refilling(c.snap.tick));
         // 正在吃东西时不为常态副手或兜底盾换手（选格会打断进食）；只有空副手补图腾（REFLEX）照换（BEHIND1214 #4）
         boolean totemRefill = inv.offhand == null && ItemIds.TOTEM.equals(home);
         if (move && !totemRefill && (c.self().activeConsumable || c.self().usingItem)) {
@@ -131,7 +132,7 @@ public final class EquipmentNormalizer extends Reflex {
             if (!groundElytra.keep() || inv.selected != groundEquipSlot || m.chestHotbar != groundEquipSlot) groundEquipSlot = -1;
             else {
                 if (!c.self().usingItem && inv.slotLock == 0 && !m.inventoryBusy && c.snap.tick - lastBusyAt >= SETTLE) {
-                    String weapon = io.github.noncontextual.playerecho.brain.skill.style.StyleWeapon.of(c);
+                    Object weapon = io.github.noncontextual.playerecho.brain.skill.style.StyleWeapon.of(c);
                     if (weapon != null) out.submit(Intent.of(r).band(Band.BASELINE).put(Channel.HOTBAR, weapon));
                     groundEquipSlot = -1;
                 }
@@ -141,19 +142,23 @@ public final class EquipmentNormalizer extends Reflex {
         if (c.snap.mainHeld() || c.self().usingItem || inv.slotLock != 0 || c.snap.tick - lastBusyAt < SETTLE) return;
         // 手被空战 / 下降 / 拉升 / 逃生、滑翔或寻路放块 / 挖掘占着（R1126 I1）
         if (m.airSkillActive || c.self().gliding || c.snap.nav.handBusy) return;
-        String weapon = io.github.noncontextual.playerecho.brain.skill.style.StyleWeapon.of(c);
-        if (weapon == null || inv.selected == inv.slotOf(weapon) || io.github.noncontextual.playerecho.brain.skill.style.StyleWeapon.held(c)) return;
+        Object weapon = io.github.noncontextual.playerecho.brain.skill.style.StyleWeapon.of(c);
+        if (weapon == null || inv.selected == (weapon instanceof io.github.noncontextual.playerecho.brain.core.HotbarSlot h ? h.slot() : inv.slotOf((String) weapon)) || io.github.noncontextual.playerecho.brain.skill.style.StyleWeapon.held(c)) return;
         out.submit(Intent.of(r).band(Band.BASELINE).put(Channel.HOTBAR, weapon));
     }
 
     /**
-     * 剑只在背包主区、快捷栏没有（design/threat_1201.md §8：隐身入场穿完装备时手上那件放进背包，快捷栏满的黑手党剑就留在背包里，
-     * 近战按快捷栏选武器只剩斧）：由统一前奏取回快捷栏。仪态管着主手时不取
+     * 最疼的那件只在背包主区（design/threat_1201.md §8：隐身入场穿完装备时手上那件放进背包）：由统一前奏取回快捷栏。仪态管着主手时不取；
+     * 快捷栏已有同一种类的、类别表里没有的也不取：它们在快捷栏记 0 分（LoadoutPlan），取上来又会被换下去
      */
     @Override
     public String moveItem(SkillContext c) {
         if (c.snap.mainHeld()) return null;
-        return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, ItemIds.SWORD);
+        var best = Arms.best(c.snap, c.habit);
+        String[] kinds = c.snap.inv.mainKinds;
+        if (best == null || best.slot() < 9 || !io.github.noncontextual.playerecho.brain.core.ItemCategories.get().weapon(kinds[best.slot()])) return null;
+        for (int i = 0; i < 9; i++) if (kinds[i] != null && kinds[i].equals(kinds[best.slot()])) return null;
+        return Arms.fetch(c.snap, best);
     }
 
     @Override

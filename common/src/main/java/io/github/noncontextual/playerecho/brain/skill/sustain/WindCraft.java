@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.brain.core.Ceremony;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.InvTxn;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.ItemValue;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 
 /**
@@ -22,7 +23,19 @@ public final class WindCraft {
     /** 单次送入合成格的旋风棒上限（16 × 4 = 64 颗风弹 = 1 组） */
     static final int ROD_BATCH = 16;
 
-    public record Plan(int invSlot, int rodCount, InvTxn txn) {}
+    public record Plan(int invSlot, int rodCount, InvTxn txn) {
+        int consumed() {
+            if (rodCount <= ROD_BATCH) return rodCount;
+            int half = (rodCount + 1) / 2;
+            return half <= ROD_BATCH ? half : half / 2;
+        }
+
+        double gain(Snapshot s) {
+            int used = consumed();
+            return ItemValue.pickupGain(ItemIds.WIND, windCount(s), used * 4, s.inv)
+                    - ItemValue.dropLoss(ItemIds.BREEZE_ROD, s.inv.kindCount("BREEZE_ROD"), used, s.inv);
+        }
+    }
 
     private WindCraft() {}
 
@@ -37,7 +50,7 @@ public final class WindCraft {
         int wind = windCount(s);
         int limit = idle ? WIND_LOW : WIND_COMBAT_LOW;
         if (wind > limit) return null;
-        int slot = findRodSlot(s);
+        int slot = findRodSlot(s, s.inv.freeMain() > 0);
         if (slot < 0) return null;
         int count = s.inv.mainCounts[slot];
         if (count <= 0) return null;
@@ -76,15 +89,15 @@ public final class WindCraft {
         return s.inv.kindCount("WIND");
     }
 
-    private static int findRodSlot(Snapshot s) {
+    private static int findRodSlot(Snapshot s, boolean room) {
         boolean guardHand = s.handMain() != Ceremony.Hold.DEFAULT;
         // 优先取背包主区（9–35），不打扰快捷栏；若只有快捷栏有再取快捷栏
         for (int i = 9; i < 36; i++) {
-            if ("BREEZE_ROD".equals(s.inv.mainKinds[i]) && s.inv.mainCounts[i] > 0) return i;
+            if ("BREEZE_ROD".equals(s.inv.mainKinds[i]) && s.inv.mainCounts[i] > 0 && (room || s.inv.mainCounts[i] <= ROD_BATCH)) return i;
         }
         for (int i = 0; i < 9; i++) {
             if (guardHand && i == s.inv.selected) continue;
-            if ("BREEZE_ROD".equals(s.inv.mainKinds[i]) && s.inv.mainCounts[i] > 0) return i;
+            if ("BREEZE_ROD".equals(s.inv.mainKinds[i]) && s.inv.mainCounts[i] > 0 && (room || s.inv.mainCounts[i] <= ROD_BATCH)) return i;
         }
         return -1;
     }

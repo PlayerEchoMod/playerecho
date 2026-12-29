@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -44,7 +43,7 @@ public final class Crowd implements Skill {
         Vec3 to = t.pos.sub(s.self.pos);
         double d = Math.hypot(to.x(), to.z());
         if (d < 1e-9) return Status.RUNNING;
-        out.submit(Intent.of(r).subPriority(1).put(Channel.MOVE_PLANAR, new Steer(-to.z() / d * dir, to.x() / d * dir)));
+        out.submit(Intent.of(r).subPriority(1).put(Channel.MOVE_PLANAR, Footwork.lane(c, to.x() / d, to.z() / d, 0, dir, -1, false)));
         return Status.RUNNING;
     }
 }

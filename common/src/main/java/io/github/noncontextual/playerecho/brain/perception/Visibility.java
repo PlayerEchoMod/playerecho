@@ -147,7 +147,10 @@ public final class Visibility {
 
     /** Only the particles synced to the client carry this clue. Ambient particles have different alpha. */
     public static boolean slowFallParticles(LivingEntity target) {
-        int color = MobEffects.SLOW_FALLING.value().getColor();
+        return particles(target, MobEffects.SLOW_FALLING.value().getColor());
+    }
+
+    static boolean particles(LivingEntity target, int color) {
         for (var particle : target.getEntityData().get(LivingEntityAccessor.fakesoldiers$potionSwirls())) {
             if (particle instanceof net.minecraft.core.particles.ColorParticleOption c
                     && Math.round(c.getRed() * 255) == (color >> 16 & 255)

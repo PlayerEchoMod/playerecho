@@ -1,6 +1,5 @@
 {
   "id": "shieldUse", "purposes": ["ATTACK"], "channels": ["MOUSE_R"], "maxTier": 3, "keyAtoms": ["shieldUse"],
-  "shared": { "axeThreat": 4, "status": "各档共用（tier_table_mapping 协调者裁决 #7，0.8.3 第 6b 步从 共用段搬出）：对手拿斧且距离 < 4（斧触及 3 + 余量 1）时放盾，ShieldUse 与 ShieldReact 共用" },
   "tiers": {
     "0": null,
     "1": { "method": "preRaise", "status": "设计值" },

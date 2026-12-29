@@ -3,6 +3,8 @@ package io.github.noncontextual.playerecho.brain.skill.mace;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.*;
+import io.github.noncontextual.playerecho.brain.skill.escape.GapTechnique;
+import io.github.noncontextual.playerecho.brain.skill.style.Displacement;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -29,7 +31,15 @@ class DecisionEntryTest {
         }
     }
 
-    static final class Fake implements Skill {
+    interface FixtureMove extends Displacement.Source {
+        @Override default double preference(HabitView h) { return GapTechnique.windShare(h, "escape:windLunge".equals(id())); }
+        @Override default int tier(HabitView h) { return Proficiency.optionTier(h, id()); }
+        @Override default Displacement movement(SkillContext c) {
+            return new Displacement(GapTechnique.WIND_EXPOSURE, Displacement.SAFE_GAP, ItemIds.WIND);
+        }
+    }
+
+    static final class Fake implements FixtureMove {
         final String id;
         final double suit;
         boolean ok = true;
@@ -43,6 +53,7 @@ class DecisionEntryTest {
         public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
         public boolean ready(SkillContext c) { return ok; }
         public double suitability(SkillContext c) { return suit; }
+        public double value(SkillContext c) { return suit; }
         public SkillRun start(SkillContext c) { return new SkillRun(this, Purpose.ATTACK, Band.MAIN, 0, c.snap.tick, null); }
         public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
         public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }
@@ -72,33 +83,55 @@ class DecisionEntryTest {
         return new HashMap<>(slot.picks());
     }
 
+    private EngageSlot slot(double a, double b) {
+        return new EngageSlot(List.of(new EngageSlot.Candidate("optA", new Fake("a", a), "w.a"), new EngageSlot.Candidate("optB", new Fake("b", b), "w.b")), null, null, null);
+    }
+
     @Test
-    void maceMainPickSameTierByWeightSuitabilityOnlyGates() {
-        // optA 适合度 1、optB 适合度 0.1：同档时份额只看权重 0.3 : 0.1；远处的直接追击权重 0.6 档 3 也同档
-        h.m.put("w.a", 0.3);
-        h.m.put("w.b", 0.1);
+    void aClearlyBetterMoveIsTakenWhateverHeLikes() {
+        h.m.put("w.a", 0.05);
+        h.m.put("w.b", 0.9);
         h.m.put("mace.pursueWeight", 0.6);
-        for (String k : new String[]{"tier.optA", "tier.optB", "tier.pursuit"}) h.m.put(k, 3.0);
-        EngageSlot slot = new EngageSlot(List.of(new EngageSlot.Candidate("optA", new Fake("a", 1), "w.a"), new EngageSlot.Candidate("optB", new Fake("b", 0.1), "w.b")),
-                null, null, null);
-        Map<String, Integer> c1 = decide(slot);
-        for (String[] e : new String[][]{{"optA", "0.3"}, {"optB", "0.1"}, {"pursue", "0.6"}}) {
-            double p = Double.parseDouble(e[1]), fr = c1.getOrDefault(e[0], 0) / (double) N, se = Math.sqrt(p * (1 - p) / N);
-            System.out.printf(Locale.ROOT, "AC-PARAM-6⑪ EngageSlot %s: %.4f vs %.4f, n %d, z %.2f%n", e[0], fr, p, N, (fr - p) / se);
-            assertEquals(p, fr, Z * se, e[0]);
+        assertEquals(N, decide(slot(6, 1)).getOrDefault("optA", 0));
+        assertEquals(N, decide(slot(-4, -4)).getOrDefault("pursue", 0), "上天都不如留在地上");
+    }
+
+    @Test
+    void preferenceDecidesNearTies() {
+        h.m.put("w.a", 0.6);
+        h.m.put("w.b", 0.4);
+        Map<String, Integer> got = decide(slot(5, 5));
+        double fr = got.getOrDefault("optA", 0) / (double) N;
+        assertEquals(0.6, fr, Z * Math.sqrt(0.6 * 0.4 / N));
+        assertEquals(N, got.getOrDefault("optA", 0) + got.getOrDefault("optB", 0));
+    }
+
+    /** 不会的招不进比较；会得少的按做得成的概率打折 */
+    @Test
+    void proficiencyLowersTheWorthInsteadOfForbidding() {
+        h.m.put("w.a", 0.5);
+        h.m.put("w.b", 0.5);
+        h.m.put("tier.optA", 1.0);
+        h.m.put("tier.optB", 3.0);
+        var skilled = new double[1];
+        class Priced implements Opener {
+            final String id;
+            Priced(String id) { this.id = id; }
+            public String id() { return id; }
+            public double preference(HabitView h) { return .5; }
+            public double value(SkillContext c, double chance) { return skilled[0] = 9 * chance; }
+            public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
+            public boolean ready(SkillContext c) { return true; }
+            public double suitability(SkillContext c) { return 1; }
+            public SkillRun start(SkillContext c) { return new SkillRun(this, Purpose.ATTACK, Band.MAIN, 0, c.snap.tick, null); }
+            public Interruptibility interruptibility(SkillRun r) { return Interruptibility.ANY; }
+            public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }
         }
-        // optB 降到档 2：组内频率 = 0；追击降到档 1、optA 档 3：追击是另一组，按权重比不按档。
-        // AI 助手 11-01 按作者次序裁决改判据，不是放宽（MACE §4.4.9）：原判据"只剩 optA"（追击档 1 被空战档 3 挡掉）见 AC 附录 A；
-        // 空战组的权重和 0.4 整个给 optA，追击 0.6，optB 0
-        h.m.put("tier.optB", 2.0);
-        h.m.put("tier.pursuit", 1.0);
-        Map<String, Integer> c2 = decide(slot);
-        assertEquals(0, c2.getOrDefault("optB", 0).intValue(), "optB 低一档，组内去掉");
-        for (String[] e : new String[][]{{"optA", "0.4"}, {"pursue", "0.6"}}) {
-            double p = Double.parseDouble(e[1]), fr = c2.getOrDefault(e[0], 0) / (double) N, se = Math.sqrt(p * (1 - p) / N);
-            System.out.printf(Locale.ROOT, "AC-PARAM-6⑪ EngageSlot cross-group %s: %.4f vs %.4f, n %d, z %.2f%n", e[0], fr, p, N, (fr - p) / se);
-            assertEquals(p, fr, Z * se, e[0]);
-        }
+        var both = new EngageSlot(List.of(new EngageSlot.Candidate("optA", new Priced("a"), "w.a"), new EngageSlot.Candidate("optB", new Priced("b"), "w.b")), null, null, null);
+        assertEquals(N, decide(both).getOrDefault("optB", 0));
+        var alone = new EngageSlot(List.of(new EngageSlot.Candidate("optA", new Priced("a"), "w.a")), null, null, null);
+        assertEquals(N, decide(alone).getOrDefault("optA", 0), "只会一点也比留在原地强");
+        assertEquals(3, skilled[0], 1e-9);
     }
 
     @Test
@@ -122,37 +155,30 @@ class DecisionEntryTest {
         assertEquals(N, got.getOrDefault("optB", 0) + got.getOrDefault("pursue", 0));
     }
 
-    /**
-     * MACE §4.4.9（作者 11-01）：近处空战拉升档 3、地面近战档 2 时地面不被整组挡掉，两组按 engage.air 权重比（录像 11-01 20:14 指挥官只能往天上拉）；
-     * 空战组内仍按档：同组档 2 的选项 0
-     */
+    /** 近处空中组和地面按 engage.air 分偏好；只在差不多时有用 */
     @Test
-    void groupsCompareByWeightNotTier() {
+    void airHabitSplitsNearTiesUpClose() {
         Snapshot.EnemyView t = s.target();
         t.inReach = true;
         t.dist = 2.5;
         t.pos = new Vec3(0, 0, 2.5);
-        h.m.put("w.a", 0.3);
-        h.m.put("w.b", 0.3);
+        h.m.put("w.a", 0.1);
+        h.m.put("w.b", 0.1);
         h.m.put("mace.opener.ground", 0.1);
         h.m.put("engage.air", 0.5);
-        h.m.put("tier.optA", 3.0);
-        h.m.put("tier.optB", 2.0);
-        h.m.put("tier.swing", 2.0);
-        EngageSlot slot = new EngageSlot(List.of(new EngageSlot.Candidate("optA", new Fake("a", 1), "w.a"), new EngageSlot.Candidate("optB", new Fake("b", 1), "w.b")), null, null, null);
-        Map<String, Integer> got = decide(slot);
-        assertEquals(0, got.getOrDefault("optB", 0).intValue(), "空战组内低一档");
-        double p = 0.5 * 0.1 / (0.5 * 0.6 + 0.5 * 0.1), fr = got.getOrDefault("groundMelee", 0) / (double) N, se = Math.sqrt(p * (1 - p) / N);
-        System.out.printf(Locale.ROOT, "MACE 4.4.9 ground share with air tier 3 / ground tier 2: %.4f vs %.4f, n %d, z %.2f%n", fr, p, N, (fr - p) / se);
-        assertEquals(p, fr, Z * se);
+        Map<String, Integer> got = decide(slot(0, 0));
+        double p = 1 / 3.0;
+        assertEquals(p, got.getOrDefault("groundMelee", 0) / (double) N, Z * Math.sqrt(p * (1 - p) / N));
+        h.m.put("engage.air", 1.0);
+        assertEquals(0, decide(slot(0, 0)).getOrDefault("groundMelee", 0));
+        assertEquals(N, decide(slot(-9, -9)).getOrDefault("groundMelee", 0), "再爱上天，亏太多也不去");
     }
 
     /** M5-A 起逃生做法进候选集：同档两项权重比 = escape.windLunge（适合度只当门）；异档按 档 / 3 缩放，不再只留最高档 */
     @Test
     void escapeTechniqueWeightsSameTierByShareTierScales() {
         Fake pearl = new Fake("escape:windPearl", 1), lunge = new Fake("escape:windLunge", 0.2);
-        var slot = new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot(null, () -> true).mace(new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot.Candidate("escape:windPearl", pearl),
-                new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot.Candidate("escape:windLunge", lunge), () -> true);
+        var slot = new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot(null).add(pearl, () -> true).add(lunge, () -> true);
         Skill tp = technique(slot, "escape:windPearl"), tl = technique(slot, "escape:windLunge");
         assertTrue(tp.feasible(c) && tl.feasible(c));
         for (String k : new String[]{"tier.windThrow", "tier.pearlThrow", "tier.spearStab"}) h.m.put(k, 2.0);

@@ -88,15 +88,19 @@ public final class PickupRequests {
         /** design/item_categories.md §3.4；空护甲格（碎甲）对应的部位同样列为刚需 1 件，包满时丢便宜货腾格去捡 */
         Integer limit(Snapshot s, String kind) {
             if (INVIS.equals(kind)) return s.inv.invisKeep;
-            int armor = switch (kind) {
+            int armor = armorSlot(kind);
+            if (armor >= 0) return s.wear.open[armor] ? 1 : null;
+            return want.get(kind);
+        }
+
+        private static int armorSlot(String kind) {
+            return switch (kind) {
                 case "HELMET" -> 0;
                 case "CHESTPLATE" -> 1;
                 case "LEGGINGS" -> 2;
                 case "BOOTS" -> 3;
                 default -> -1;
             };
-            if (armor >= 0) return s.wear.open[armor] ? 1 : null;
-            return want.get(kind);
         }
 
         public boolean needed(Snapshot s, String kind) {
@@ -120,7 +124,9 @@ public final class PickupRequests {
 
         /** 同上，为一组 count 件腾格（增益按 ItemValue.pickupGain） */
         public int dropFor(Snapshot s, String kind, int count) {
-            double cap = ItemValue.pickupGain(kind, s.inv.kindCount(kind), Math.max(1, count), s.inv);
+            // GROUP1226
+            double cap = armorSlot(kind) >= 0 && needed(s, kind) ? Double.POSITIVE_INFINITY
+                    : ItemValue.pickupGain(kind, s.inv.kindCount(kind), Math.max(1, count), s.inv);
             int best = -1;
             double bestLoss = Double.POSITIVE_INFINITY;
             for (int i = 0; i < 36; i++) {

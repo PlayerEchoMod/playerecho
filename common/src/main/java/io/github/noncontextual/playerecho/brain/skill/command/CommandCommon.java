@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.brain.skill.command;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.core.Aim;
-import io.github.noncontextual.playerecho.brain.core.AttackAtom;
+import io.github.noncontextual.playerecho.brain.core.ItemAttack;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
@@ -34,7 +34,7 @@ public final class CommandCommon {
     final Approach approach;
     /** 这一 tick 的观察里只自卫的单击确认打中了（攻击原子回 DONE）；每次 defend 用完清掉 */
     private boolean landed;
-    private final AttackAtom defend = new AttackAtom(r -> landed |= r.done());
+    private final ItemAttack defend = new ItemAttack(r -> landed |= r.done());
     private final Glance glance = new Glance();
     /** 调试钩子（-PgtDebug 时由宿主装，打印只自卫还手的每 tick 条件） */
     public static java.util.function.Consumer<String> DEBUG;
@@ -81,7 +81,7 @@ public final class CommandCommon {
         boolean engage = s.targetFacts.id() >= 0 && t != null && t.id == s.targetFacts.id() && t.visible && t.inReach;
         boolean ready = s.self.attackProgress >= DEFEND_READY && !s.self.usingItem;
         boolean outranks = engage && glance.outranks(ready, hitLanded);
-        Intent hit = engage && ready ? defend.click(s, o, t, Button.CLICK, AttackAtom.Basis.CROSSHAIR) : null;
+        Intent hit = engage && ready ? defend.click(s, o, t, Button.CLICK, ItemAttack.Basis.CROSSHAIR) : null;
         // 诊断（11-07 回归修复：AC-LEASH hold 还手没打着时分清是没转过去（yawErr）、看向没压过（glance）还是原子没点（click））
         if (DEBUG != null) DEBUG.accept(String.format(java.util.Locale.ROOT, "[defend] t%d facts=%d target=%s vis=%s reach=%s dist=%.2f prog=%.2f using=%s yawErr=%.0f glance=%s click=%s",
                 s.tick, s.targetFacts.id(), t == null ? "-" : String.valueOf(t.id), t != null && t.visible, t != null && t.inReach, t == null ? -1.0 : t.dist, s.self.attackProgress, s.self.usingItem,

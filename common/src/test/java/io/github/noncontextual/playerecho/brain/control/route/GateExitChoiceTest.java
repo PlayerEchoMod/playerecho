@@ -80,6 +80,37 @@ class GateExitChoiceTest {
     }
 
     @Test
+    void predictionUsesTheQueueAndRefillsTheNearestExitsAfterExcludingTheEntrance() {
+        var target = new Vec3(0, 64, 0);
+        var closest = new GateExitChoice.Exit(0, new Vec3(1, 64, 0), 4, 0);
+        var open = new GateExitChoice.Exit(1, new Vec3(8, 64, 0), 0, 0);
+        var next = new GateExitChoice.Exit(2, new Vec3(10, 64, 0), 0, 0);
+        var all = List.of(next, closest, open);
+        var near = GateExitChoice.shortlist(all, target, 2);
+        assertEquals(List.of(closest, open), near);
+        assertSame(open, GateExitChoice.forecast(all, near, target, 2, next.id()));
+        assertSame(next, GateExitChoice.forecast(all, near, target, 2, open.id()));
+        assertSame(open, GateExitChoice.forecast(all, near, target, 2, closest.id()));
+        var clear = new GateExitChoice.Exit(0, closest.at(), 0, 0);
+        var later = List.of(next, clear, open);
+        assertSame(clear, GateExitChoice.forecast(later, GateExitChoice.shortlist(later, target, 2), target, 2, next.id()));
+        assertSame(closest, GateExitChoice.forecast(all, GateExitChoice.shortlist(all, target, 1), target, 1, next.id()));
+        assertEquals(List.of(closest, open), near);
+    }
+
+    @Test
+    void theOnlyLowGateCanBeTheEntranceButCannotBeItsOwnExit() {
+        var target = new Vec3(0, 64, 0);
+        var low = new GateExitChoice.Exit(0, target, 0, 0);
+        var sky = new GateExitChoice.Exit(1, new Vec3(0, 120, 0), 0, 0);
+        var all = List.of(sky, low);
+        var near = GateExitChoice.shortlist(all, target, 8);
+        assertSame(sky, GateExitChoice.forecast(all, near, target, 8, low.id()));
+        assertSame(low, GateExitChoice.forecast(all, near, target, 8, sky.id()));
+        assertNull(GateExitChoice.forecast(List.of(low), List.of(low), target, 8, low.id()));
+    }
+
+    @Test
     void riskPushesAway() {
         var safe = new GateExitChoice.Exit(1, new Vec3(10, 64, 0), 0, 0);
         var hot = new GateExitChoice.Exit(2, new Vec3(5, 64, 0), 0, 40);

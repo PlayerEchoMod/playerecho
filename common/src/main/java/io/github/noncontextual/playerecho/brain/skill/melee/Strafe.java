@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -93,11 +92,11 @@ public final class Strafe extends ControlSkill {
         // AD-tap 时按习惯同时按着 W：直接按本地键 W + A / W + D（不经世界方向量化，转头慢时也确实按着 W），在疾跑就另申请疾跑键；
         // 原版有前进输入就不停疾跑，而不另按疾跑键时 BotInput 会把疾跑中松疾跑键当成松 W（二审 #3）。不按 W 的纯 A / D 会停掉疾跑
         if (adNow && c.habit.required("strafe.adTap.holdW") >= 0.5) {
-            out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new io.github.noncontextual.playerecho.brain.core.Move(1, dir)));
+            out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new io.github.noncontextual.playerecho.brain.core.Move(1, Footwork.tap(c, dir))));
             if (s.self.sprinting && s.self.canSprint && !s.self.usingItem) out.submit(Intent.of(r).put(Channel.SPRINT, true));
             return Status.RUNNING;
         }
-        out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Steer(-fz * dir + fx * push, fx * dir + fz * push)));
+        out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, Footwork.lane(c, fx, fz, push, dir, -1, s.self.sprinting)));
         return Status.RUNNING;
     }
 
@@ -106,7 +105,7 @@ public final class Strafe extends ControlSkill {
 
     /**
      * AD-tap 模式的进出（习惯 strafe.adTap.*，2026-10-26 第 2 轮作者）：只有 use 为 1 的兵会；不在模式里时每 tick 以
-     * 0.25 × intensity × logistic((对手看起来的蓄力 − 0.7) / 0.1) 的概率进入（3.5 格外 × 0.2），在模式里每 tick 以 0.08 + 0.2 × (1 − 同一 logistic) 的概率退出：
+     * 0.25 × intensity × logistic((对手看起来的蓄力 − 0.7) / 0.1) 的概率进入（他够得着我时），在模式里每 tick 以 0.08 + 0.2 × (1 − 同一 logistic) 的概率退出：
      * 对手快能出手时多做，刚出过手时少做
      */
     private boolean adTap(SkillContext c, Snapshot.EnemyView t) {
@@ -121,8 +120,8 @@ public final class Strafe extends ControlSkill {
                 // 间隔统计只算模式里连续的换向
                 lastFlip = Long.MIN_VALUE;
             }
-        } else {
-            double p = 0.25 * c.habit.required("strafe.adTap.intensity") * ready * (t.dist <= 3.5 ? 1 : 0.2);
+        } else if (Exchange.reaches(t, TechniqueSkill.opponentReach(c))) {
+            double p = 0.25 * c.habit.required("strafe.adTap.intensity") * ready;
             if (c.rng.nextDouble() < p) ad = true;
         }
         return ad;

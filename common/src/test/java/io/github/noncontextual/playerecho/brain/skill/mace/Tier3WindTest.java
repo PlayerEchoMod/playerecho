@@ -58,7 +58,7 @@ class Tier3WindTest {
     }
 
     static HabitView habit(double windTier) {
-        Map<String, Double> m = Map.of("tier.windThrow", windTier, "surround.inner", 4.0, "surround.outer", 6.0, "escapePearl.near", 6.0);
+        Map<String, Double> m = Map.of("tier.windThrow", windTier, "surround.inner", 4.0, "surround.outer", 6.0);
         return new HabitView() {
             @Override
             public double num(String path, double fallback) {
@@ -96,6 +96,28 @@ class Tier3WindTest {
             var m = out.stream().map(i -> (io.github.noncontextual.playerecho.brain.core.Move) i.get(Channel.MOVE_PLANAR)).filter(java.util.Objects::nonNull).findFirst().orElseThrow();
             assertEquals(x[1], Math.abs(m.forward()) + Math.abs(m.strafe()), 1e-9, "pitch " + x[0]);
         }
+    }
+
+    @Test
+    void cofallUsesMovingFeetEvenAtHighSpeed() {
+        Snapshot s = snap();
+        s.predictTier = 3;
+        s.self.onGround = false;
+        s.self.pos = new Vec3(0, 76, 0);
+        s.self.vel = new Vec3(0, -1.4, 0);
+        var e = enemy(3, new Vec3(1, 80, 0));
+        e.onGround = false;
+        e.estVel = s.self.vel;
+        assertTrue(AirStrike.dropsOnto(s, e));
+        var drop = LiftReach.drop(s, e, s.self.pos, s.self.vel, 0);
+        assertEquals(2, drop.fall());
+        assertTrue(drop.descent() > Ballistics.SMASH_MIN_FALL);
+        assertEquals(1.0, drop.sure(), 0.05);
+        e.estVel = Vec3.ZERO;
+        assertFalse(AirStrike.dropsOnto(s, e));
+        assertEquals(0, LiftReach.drop(s, e, s.self.pos, s.self.vel, 0).sure());
+        e.estVel = new Vec3(0, -8, 0);
+        assertEquals(Vec3.ZERO, e.lead());
     }
 
     /** WIND1218：刚离地时人在脚边不算，要看落下来的时候 */

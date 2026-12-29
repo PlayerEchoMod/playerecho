@@ -2,12 +2,9 @@ package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx;
-import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
-import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.kits.Kits;
 import io.github.noncontextual.playerecho.kits.KitIssue;
 import io.github.noncontextual.playerecho.kits.KitPacks;
-import io.github.noncontextual.playerecho.kits.NullKits;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -104,7 +101,7 @@ public final class SoldierEquipment {
         // 出生时按大脑的同一份计划一次排好（v3_contracts §9：= 玩家上线前已整理好背包；所有兵同一条）
         settle(p, habits);
         applyHandedness(p);
-        p.getInventory().setSelectedSlot(Math.max(0, SoldierHands.weaponSlot(p, habits)));
+        p.getInventory().setSelectedSlot(Math.max(0, SoldierHands.weaponSlot(null, p, habits)));
     }
 
     /** 补给恢复的本体不重发 kit（NullArmy.resumeSupply）：kitClass 是背包事实，按实际物品恢复 */
@@ -134,15 +131,12 @@ public final class SoldierEquipment {
             old[i] = inv.getItem(i).copy();
             plan.kinds[i] = io.github.noncontextual.playerecho.brain.perception.ItemFacts.kind(old[i]);
         }
-        int flex = BotInput.hotbar(p, ItemCaps::block);
-        plan.reserved = flex >= 0 ? flex : NullKits.BLOCK_SLOT;
         plan.offhand = io.github.noncontextual.playerecho.brain.perception.ItemFacts.kind(p.getOffhandItem());
         var m = new io.github.noncontextual.playerecho.brain.core.MaceView();
         new io.github.noncontextual.playerecho.brain.mech.MaceProbe().fill(m, p, p.getMainHandItem(), false);
         plan.mark(m);
-        var ctx = new Ctx(habit, p.getFoodData().getFoodLevel(), true, false,
-                Ctx.carried(plan.kinds, plan.offhand, m.wearingElytra));
-        int[] perm = io.github.noncontextual.playerecho.brain.control.LoadoutPlan.plan(plan, ctx).perm();
+        var ctx = new Ctx(habit, Ctx.carried(plan.kinds, plan.offhand, m.wearingElytra));
+        int[] perm = io.github.noncontextual.playerecho.brain.control.LoadoutPlan.arrange(plan, ctx);
         for (int i = 0; i < 36; i++) inv.setItem(i, perm[i] < 0 ? ItemStack.EMPTY : old[perm[i]]);
     }
 

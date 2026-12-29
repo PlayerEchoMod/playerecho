@@ -1,10 +1,18 @@
 package io.github.noncontextual.playerecho.brain.skill.reflex;
 
 import io.github.noncontextual.playerecho.brain.assign.HabitDraw;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.DecisionRng;
+import io.github.noncontextual.playerecho.brain.core.Contact;
+import io.github.noncontextual.playerecho.brain.core.DiveForecast;
 import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.IntentOwner;
+import io.github.noncontextual.playerecho.brain.core.MeleeArm;
+import io.github.noncontextual.playerecho.brain.core.Range;
+import io.github.noncontextual.playerecho.brain.core.WeaponProfile;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
@@ -16,6 +24,7 @@ import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
 import io.github.noncontextual.playerecho.brain.data.SkillDef;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
+import io.github.noncontextual.playerecho.brain.skill.melee.Footwork;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -24,7 +33,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** §7.2 J 预判模型：准 / 早 / 晚按对手出手节奏起跳；看不见不预判；使用率 0 的兵从不卸力；总体卸力率（ENGINEERING AC-C5-5a 的模拟部分） */
+/** §7.2 J 预判模型：准 / 早 / 晚按对手出手节奏起跳；看不见不预判；比不出高下时使用率 0 的兵不卸力；总体卸力率（ENGINEERING AC-C5-5a 的模拟部分） */
 class JumpResetTest {
     private record Params(Map<String, Double> nums) implements ProfParams {
         @Override
@@ -57,6 +66,7 @@ class JumpResetTest {
         return new HabitView() {
             @Override
             public double num(String path, double fallback) {
+                if (path.equals("cooldownTarget")) return .9;
                 return path.equals("jumpReset.use") ? u : fallback;
             }
 
@@ -125,6 +135,106 @@ class JumpResetTest {
     private void rhythm(int cycle) {
         snap.target().swingIntervals = 5;
         snap.target().swingInterval = cycle;
+    }
+
+    private SkillContext exchange(double z, double y, float pitch) {
+        rhythm(16);
+        var t = snap.target();
+        t.swingAgo = 15;
+        t.estCooldown = 1;
+        t.onGround = true;
+        t.pos = new Vec3(0, y, z);
+        t.eye = t.pos.add(new Vec3(0, Ballistics.EYE, 0));
+        t.headYaw = 180;
+        t.dist = t.pos.length();
+        snap.self.eye = new Vec3(0, Ballistics.EYE, 0);
+        snap.self.pitch = pitch;
+        snap.self.vel = new Vec3(0, Ballistics.nextFallVy(0), Primitives.RUN_V);
+        snap.self.attackProgress = .68f;
+        t.reachDist = DiveForecast.eyeToBox(0, Ballistics.EYE, 0, 0, y, z);
+        t.inReach = t.reachDist <= Range.MELEE_REACH;
+        Vec3 ray = Ballistics.direction(0, pitch).scale(Range.MELEE_REACH);
+        t.crosshair = Double.isFinite(Contact.enter(0, Ballistics.EYE - y, -z, 0, ray.y(), ray.z(), t.height(), 0));
+        assertTrue(t.inReach && t.crosshair);
+        snap.fight.set("knock", Snapshot.FightView.Phase.ENGAGE);
+        snap.compose.melee = true;
+        snap.compose.plannedAttack = snap.tick + 4;
+        snap.mace.column = true;
+        snap.mace.headroom = 30;
+        t.mainHandClass = snap.self.mainHandClass = "sword";
+        int slot = snap.inv.selected;
+        snap.inv.arms = new MeleeArm[snap.inv.hotbarItems.length];
+        snap.inv.arms[slot] = new MeleeArm(slot, "sword", "diamond_sword", 7, 12.5, 0, 0);
+        snap.inv.hotbarItems[slot] = "diamond_sword";
+        snap.mace.strikes = List.of(new WeaponProfile(slot, 0, 0, 3, 0, 7, 12.5, 0, 0, false, false, null));
+        return new SkillContext(snap, null, prof(1, .5), use(1), null, DecisionRng.seeded(9));
+    }
+
+    @Test void runningJumpPreservesAnEdgeHit() {
+        var c = exchange(3.1, 0, 20);
+        assertTrue(Footwork.compareImpactJump(c) > 0);
+        var out = new ArrayList<Intent>();
+        jr.tick(run, c, out::add);
+        assertEquals(1, out.size());
+        assertEquals(Intent.Motor.IMPACT_JUMP, out.getFirst().motor());
+        assertEquals(Boolean.TRUE, out.getFirst().get(Channel.JUMP));
+    }
+
+    @Test void theBetterJumpNeedsNoHabitForIt() {
+        exchange(3.1, 0, 20);
+        var c = new SkillContext(snap, null, prof(1, .5), use(0), null, DecisionRng.seeded(9));
+        assertTrue(Footwork.compareImpactJump(c) > 0);
+        var out = new ArrayList<Intent>();
+        jr.tick(run, c, out::add);
+        assertEquals(1, out.size());
+    }
+
+    @Test void risingTooFarAboveTheTargetLosesTheLaterSwing() {
+        var c = exchange(1.07, -2, 68);
+        snap.compose.plannedAttack--;
+        assertEquals(0, Footwork.compareImpactJump(c));
+        int[] calls = new int[2];
+        jr.listener(new JumpReset.Listener() {
+            public void drawn(JumpReset.Outcome o) { calls[0]++; }
+            public void triggered(long tick, JumpReset.Outcome o) { calls[1]++; }
+        });
+        var draft = jr.draft(run, c);
+        snap.compose.plannedAttack++;
+        assertTrue(Footwork.compareImpactJump(c) < 0);
+        var out = new ArrayList<Intent>();
+        assertTrue(draft.commit(out::add));
+        assertEquals(JumpReset.Outcome.ACCURATE, jr.pending());
+        snap.compose.plannedAttack--;
+        jr.tick(run, c, out::add);
+        assertTrue(out.isEmpty());
+        assertArrayEquals(new int[]{1, 0}, calls);
+    }
+
+    @Test void noIndependentCounterstrikeEvidenceKeepsTheUsualPrediction() {
+        var c = exchange(1.07, -2, 68);
+        snap.target().crosshair = false;
+        assertEquals(0, Footwork.compareImpactJump(c));
+        snap.target().crosshair = true;
+        snap.compose.plannedAttack = snap.tick;
+        assertEquals(0, Footwork.compareImpactJump(c));
+        snap.compose.plannedAttack = snap.tick + 4;
+        snap.self.hurtTime = 1;
+        assertEquals(0, Footwork.compareImpactJump(c));
+        snap.self.hurtTime = 0;
+        snap.mace.column = false;
+        assertEquals(0, Footwork.compareImpactJump(c));
+        snap.mace.column = true;
+        snap.compose.escape = true;
+        assertEquals(0, Footwork.compareImpactJump(c));
+        snap.compose.escape = false;
+        var held = snap.mace.strikes;
+        snap.mace.strikes = List.of(new WeaponProfile(snap.inv.selected, 0, 2, 4.5, .125, 5, 12.5, 0, 0, true, true, null));
+        assertEquals(0, Footwork.compareImpactJump(c));
+        snap.mace.strikes = held;
+        snap.compose.plannedAttack = IntentOwner.NO_PLAN;
+        var out = new ArrayList<Intent>();
+        jr.tick(run, c, out::add);
+        assertEquals(1, out.size());
     }
 
     @Test

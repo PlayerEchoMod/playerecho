@@ -9,7 +9,6 @@ import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.brain.Brain;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.core.DiveForecast;
-import io.github.noncontextual.playerecho.brain.core.StyleDrift;
 import io.github.noncontextual.playerecho.brain.skill.melee.MainSlot;
 import io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -134,8 +133,6 @@ public class MaceDefenceGameTests {
                 h.override("tier.maceDefence", 3);
                 h.override("maceDef.response.shield", 1);
                 h.override("maceDef.response.sidestep", 0);
-                h.override("maceDef.response.cover", 0);
-                h.override("maceDef.height", 3);
                 h.override("maceDef.mainTotemUse", 0);
                 h.override("offhand.default", "shield");
                 p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
@@ -350,8 +347,6 @@ public class MaceDefenceGameTests {
                 h.override("tier.maceDefence", 3);
                 h.override("maceDef.response.shield", 0);
                 h.override("maceDef.response.sidestep", 1);
-                h.override("maceDef.response.cover", 0);
-                h.override("maceDef.height", 3);
                 h.override("maceDef.mainTotemUse", 0);
                 // 测侧闪：主手举盾（11-15 夜起副手图腾的兵也会）走在抽应对之前，这里关掉
                 h.override("maceShield.use", 0);
@@ -463,8 +458,6 @@ public class MaceDefenceGameTests {
                 h.override("tier.maceDefence", 3);
                 h.override("maceDef.response.shield", 1);
                 h.override("maceDef.response.sidestep", 0);
-                h.override("maceDef.response.cover", 0);
-                h.override("maceDef.height", 3);
                 h.override("maceDef.mainTotemUse", 1);
                 h.override("offhand.default", "shield");
                 p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
@@ -557,58 +550,6 @@ public class MaceDefenceGameTests {
                 ctx.assertTrue(swapped[2] <= 0.1 * done[2], "AC-MDEF-5 non-lethal totem swaps " + swapped[2] + "/" + done[2]);
                 SoldierGameTests.finish(ctx);
             }
-        });
-    }
-
-    /**
-     * AC-DRIFT-1 GameTest 部分：drift.k 钉成 0 的兵残血（6）对打假人 600 tick（拿掉食物 / 珍珠 / 风弹，免得转 HEAL / ESCAPE）：
-     * 每个决策点漂移后的权重表与漂移前是同一张表、情境层回血线 = 习惯值，且 |s| 最大值 &gt; 0.1
-     */
-    @GameTest(environment = "fakesoldiers-gametest:ac_drift_1", structure = "fakesoldiers-gametest:arena", maxTicks = 1200)
-    public void ac_drift_1_k0_trace(GameTestHelper ctx) {
-        SoldierGameTests.reset(ctx, 8401);
-        SoldierGameTests.arena(ctx, 6);
-        SoldierGameTests.dummy(ctx, new Vec3(13.5, 1, 12.5));
-        SoldierGameTests.spawn(ctx, new Vec3(10.5, 1, 12.5), -90f, TroopFixture.SOLDIER, null);
-        ServerPlayer[] bot = {null};
-        long[] start = {-1};
-        int[] points = {0}, bad = {0}, heal = {0}, badHeal = {0};
-        double[] maxS = {0};
-        ctx.failIfEver(() -> {
-            if (bot[0] == null && (bot[0] = SoldierGameTests.unit(ctx)) == null) return;
-            ServerPlayer p = bot[0];
-            BotUnit u = NullArmy.soldier(p.getUUID());
-            if (u == null) return;
-            if (start[0] < 0) {
-                start[0] = ctx.getTick();
-                u.habits.profile().override("drift.k", 0);
-                var inv = p.getInventory();
-                for (int i = 0; i < inv.getContainerSize(); i++) {
-                    ItemStack s = inv.getItem(i);
-                    if (s.has(net.minecraft.core.component.DataComponents.FOOD) || s.is(Items.ENDER_PEARL) || s.is(Items.WIND_CHARGE)) inv.setItem(i, ItemStack.EMPTY);
-                }
-                MainSlot.driftProbe = (base, w) -> {
-                    points[0]++;
-                    if (base != w || !base.equals(w)) bad[0]++;
-                };
-                Brain.healProbe = (enter, raw) -> {
-                    heal[0]++;
-                    if (!enter.equals(raw)) badHeal[0]++;
-                };
-                return;
-            }
-            if (p.getHealth() > 6) p.setHealth(6);
-            StyleDrift d = BrainSystem.drift(p.getUUID());
-            if (d != null) maxS[0] = Math.max(maxS[0], Math.abs(d.s()));
-            if (ctx.getTick() - start[0] < 600) return;
-            MainSlot.driftProbe = null;
-            Brain.healProbe = null;
-            log("AC-DRIFT-1 decision points=%d differing=%d heal checks=%d differing=%d max|s|=%.3f", points[0], bad[0], heal[0], badHeal[0], maxS[0]);
-            ctx.assertTrue(points[0] >= 50, "AC-DRIFT-1 decision points " + points[0]);
-            ctx.assertTrue(bad[0] == 0, "AC-DRIFT-1 weights changed with k = 0 at " + bad[0] + " points");
-            ctx.assertTrue(badHeal[0] == 0, "AC-DRIFT-1 healAt.enter shifted with k = 0 " + badHeal[0]);
-            ctx.assertTrue(maxS[0] > 0.1, "AC-DRIFT-1 s never moved: " + maxS[0]);
-            SoldierGameTests.finish(ctx);
         });
     }
 }

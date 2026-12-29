@@ -87,7 +87,7 @@ class FlightContinuationTest {
         f.s.tick=3;assertEquals(Status.RUNNING,c.tick(run,f.ctx,x->{}));
         f.s.tick=4;assertEquals(Status.FAILURE,c.tick(run,f.ctx,x->{}));assertFalse(c.owns(run));assertFalse(lift.active());
     }
-    @Test void delegatedEscapeOwnsItsMealInsteadOfTheDispatcherReleasingItEveryFrame() {
+    @Test void delegatedEscapeLeavesAMealInProgressAlone() {
         f.s.self.pitch=65;f.s.self.yaw=0;combatPreconditions();
         var c=setup(s->new FlightContinuation.Plan(List.of(),null));c.tick(run,f.ctx,x->{});
         f.s.hpLow=true;f.s.situation=Situation.ESCAPE;f.s.need=Need.AVOID;f.s.needTags|=1L<<SituationTags.index("pressed");f.s.self.fireworkBoostLeft=20;
@@ -97,8 +97,7 @@ class FlightContinuationTest {
         f.s.self.usingItem=f.s.self.activeConsumable=true;f.s.self.activeItem=ItemIds.GOLDEN_APPLE;
         f.s.situation=Situation.HEAL;f.s.need=Need.HEAL;f.s.target().visible=false;
         f.s.tick=2;f.out.clear();c.tick(run,f.ctx,f.out::add);
-        assertTrue(f.out.stream().anyMatch(i->i.get(Channel.MOUSE_R)==Button.HOLD));
-        assertFalse(f.out.stream().anyMatch(i->i.get(Channel.MOUSE_R)==Button.RELEASE));
+        assertFalse(f.out.stream().anyMatch(i->i.has(Channel.MOUSE_R)||i.has(Channel.HOTBAR)),"the bite belongs to Sustain");
         assertTrue(c.owns(run));
     }
     @Test void sourceOccupancyDoesNotMasqueradeAsAnActiveDelegatedBody() {
@@ -147,8 +146,8 @@ class FlightContinuationTest {
         f.s.target().visible=false;f.s.target().inReach=f.s.target().crosshair=false;
         var other=new Snapshot.EnemyView();other.id=2;other.visible=true;other.pos=new Vec3(0,0,2);other.eye=new Vec3(0,1.62,2);f.s.mace.others.add(other);
         f.s.self.pos=new Vec3(0,7,0);f.s.self.eye=new Vec3(0,8.62,0);f.s.self.vel=new Vec3(0,-1,0);f.s.self.pitch=0;
-        var old=new AirSmash(q->0,()->false,q->Double.NaN,()->false).glideSwap(q->1);
-        var reflex=new AirSmash(q->0,()->false,q->Double.NaN,()->c.protectsBody(f.s)).glideSwap(q->c.glideSwap(q,1));
+        var old=new AirSmash(q->0,()->false,()->false).glideSwap(q->1);
+        var reflex=new AirSmash(q->0,()->false,()->c.protectsBody(f.s)).glideSwap(q->c.glideSwap(q,1));
         var reflectOwner=new SkillRun(reflex,null,Band.STRIKE,0,0,Situation.IDLE);
         assertTrue(f.s.self.gliding&&f.s.mace.wearingElytra&&f.s.mace.chestHotbar>=0);
         assertTrue(MaceKit.tier(f.h,"armorSwap")>=1);assertFalse(f.s.self.usingItem);
@@ -171,7 +170,7 @@ class FlightContinuationTest {
         enemy.pos=new Vec3(0,0,2);enemy.eye=new Vec3(0,1.62,2);f.s.targets.add(enemy);
         f.s.self.gliding=false;f.s.mace.wearingElytra=false;f.s.self.pos=new Vec3(0,1,0);f.s.self.eye=new Vec3(0,2.62,0);
         f.s.self.vel=new Vec3(0,-1,0);f.s.self.fallDistance=5;f.s.inv.selected=0;
-        var reflex=new AirSmash(q->0,()->false,q->1.51,()->c.protectsBody(f.s)).glideSwap(q->c.glideSwap(q,AirSmash.GLIDE_ANY));
+        var reflex=new AirSmash(q->0,()->false,()->c.protectsBody(f.s)).glideSwap(q->c.glideSwap(q,AirSmash.GLIDE_ANY));
         var r=new SkillRun(reflex,null,Band.STRIKE,0,0,Situation.IDLE);f.out.clear();reflex.tick(r,f.ctx,f.out::add);
         assertTrue(f.out.stream().anyMatch(q->q.get(Channel.MOUSE_L)==Button.CLICK));
     }

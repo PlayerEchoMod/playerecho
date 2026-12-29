@@ -95,7 +95,7 @@ class BrainPreludeTest {
     }
 
     private InvTxn fetchGranted() {
-        for (Intent it : host.granted) if (it.get(Channel.HOTBAR) instanceof InvTxn t) return t;
+        for (Intent it : host.granted) if (it.owner() instanceof SkillRun && it.get(Channel.HOTBAR) instanceof InvTxn t) return t;
         return null;
     }
 
@@ -173,6 +173,7 @@ class BrainPreludeTest {
         second.finish(AtomResult.premiseLost("busy"));
         brain.tick(3, new long[5], false);
         assertNull(fetchGranted(), "two failures in a row: back off");
+        assertTrue(host.granted.stream().noneMatch(it -> it.get(Channel.HOTBAR) instanceof InvTxn), "tidying waits too");
         assertEquals(1, skill.ticks, "and the skill runs on its own meanwhile");
         brain.tick(3 + BrainFetch.FETCH_RETRY, new long[5], false);
         assertNotNull(fetchGranted(), "then the prelude tries again");

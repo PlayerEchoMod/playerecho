@@ -113,62 +113,35 @@ public class MendRepairGameTests {
     // ---------------- AC-MEND-KITE-1（design/pvp_092b.md E2）：跑着修与站着修每瓶修回的耐久 ----------------
 
     /** 追兵每 tick 朝兵走的格数、开追时离兵的格数；场地 arena_open 80 格，兵从 x = 25 朝 +x 跑 */
-    static final double KITE_CHASE = 0.25, KITE_START = 20;
+    static final double KITE_CHASE = 0.25, KITE_START = 20, KITE_GAP = 7;
     static final int KITE_LIMIT = 500;
 
     /** 对照：同样的甲和瓶、场上没有敌人，站着修 */
     @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
     public void mend_kite_1_standing_control(GameTestHelper ctx) {
-        kite(ctx, 80641, false, null, Double.NaN);
+        kite(ctx, 80641, false, null);
     }
 
     /** 验收：敌人在 20 格处追，抽到跑跳的兵 */
     @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
     public void mend_kite_1_run_jump(GameTestHelper ctx) {
-        kite(ctx, 80642, true, "true", Double.NaN);
+        kite(ctx, 80642, true, "true");
     }
 
     /** 验收：敌人在 20 格处追，没抽到跑跳的兵（只疾跑） */
     @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
     public void mend_kite_1_run_sprint(GameTestHelper ctx) {
-        kite(ctx, 80643, true, "false", Double.NaN);
-    }
-
-    /** 量法（作者 11-11「经验瓶投掷角度可以不一样」）：跑跳着扔，俯仰扫 20 / 35 / 50 / 65 / 80°，只量不判（evidence 见 mendRepair.json pitchKite） */
-    @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite_sweep", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
-    public void mend_kite_sweep_20(GameTestHelper ctx) {
-        kite(ctx, 80651, true, "true", 20);
-    }
-
-    @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite_sweep", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
-    public void mend_kite_sweep_35(GameTestHelper ctx) {
-        kite(ctx, 80652, true, "true", 35);
-    }
-
-    @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite_sweep", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
-    public void mend_kite_sweep_50(GameTestHelper ctx) {
-        kite(ctx, 80653, true, "true", 50);
-    }
-
-    @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite_sweep", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
-    public void mend_kite_sweep_65(GameTestHelper ctx) {
-        kite(ctx, 80654, true, "true", 65);
-    }
-
-    @GameTest(environment = "fakesoldiers-gametest:ac_mend_kite_sweep", structure = "fakesoldiers-gametest:arena_open", maxTicks = 900)
-    public void mend_kite_sweep_80(GameTestHelper ctx) {
-        kite(ctx, 80655, true, "true", 80);
+        kite(ctx, 80643, true, "false");
     }
 
     /**
-     * 胸甲 10%、主背包 64 瓶；chased 时兵扔出第一瓶那一 tick 在它身后（−x）KITE_START 格放敌对尸壳，之后每 tick 朝兵走 KITE_CHASE 格（停在 noRepairRange 外 1 格）。
+     * 胸甲 10%、主背包 64 瓶；chased 时兵扔出第一瓶那一 tick 在它身后（−x）KITE_START 格放敌对尸壳，之后每 tick 朝兵走 KITE_CHASE 格（停在 KITE_GAP）。
      * 修到全部 &gt; stopAbove 为止：记瓶数、胸甲修回的耐久点 / 瓶、修甲期间（第一瓶到修好）水平速度中位、与敌人的距离（第一瓶时 → 修好时）。
-     * jump = 钉 mend.kiteJump；pitch 不是 NaN 时用反射把这名兵的 pitchKite 换掉（量法用，正式值在 mendRepair.json）
+     * jump = 钉 mend.kiteJump
      */
-    private static void kite(GameTestHelper ctx, long seed, boolean chased, String jump, double pitch) {
+    private static void kite(GameTestHelper ctx, long seed, boolean chased, String jump) {
         SoldierGameTests.reset(ctx, seed);
         SoldierGameTests.arena(ctx, 6);
-        if (!Double.isNaN(pitch)) SoldierGameTests.bestBot();
         Vec3 at = new Vec3(25.5, 1, 40.5);
         Husk[] foe = {null};
         double groundY = ctx.absoluteVec(at).y;
@@ -179,7 +152,7 @@ public class MendRepairGameTests {
         double[] dist = {Double.NaN, Double.NaN};
         Vec3[] prev = {null};
         List<Double> speeds = new ArrayList<>();
-        String label = chased ? "run jump=" + jump + (Double.isNaN(pitch) ? "" : " pitch=" + pitch) : "standing";
+        String label = chased ? "run jump=" + jump : "standing";
         ctx.failIfEver(() -> {
             if (bot[0] == null) {
                 ServerPlayer p = SoldierGameTests.unit(ctx);
@@ -191,7 +164,6 @@ public class MendRepairGameTests {
                 bottles[0] = bottles(p);
                 damage[0] = p.getItemBySlot(EquipmentSlot.CHEST).getDamageValue();
                 if (jump != null) NullArmy.unitOf(p).habits.profile().override("mend.kiteJump", jump);
-                if (!Double.isNaN(pitch)) pitchKite(BrainProbe.of(NullArmy.unitOf(p)).legacy("shadow.mend", MendRepair.class), pitch);
                 return;
             }
             ServerPlayer p = bot[0];
@@ -212,9 +184,9 @@ public class MendRepairGameTests {
                 Husk husk = foe[0];
                 if (husk != null) {
                     Vec3 d = new Vec3(bp.x - husk.getX(), 0, bp.z - husk.getZ());
-                    double len = d.horizontalDistance(), keep = MendRepair.Params.of(io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().skill("mendRepair").json).noRepairRange() + 1;
-                    if (len > keep) {
-                        Vec3 to = husk.position().add(d.normalize().scale(Math.min(KITE_CHASE, len - keep)));
+                    double len = d.horizontalDistance();
+                    if (len > KITE_GAP) {
+                        Vec3 to = husk.position().add(d.normalize().scale(Math.min(KITE_CHASE, len - KITE_GAP)));
                         husk.snapTo(to.x, groundY, to.z, husk.getYRot(), husk.getXRot());
                     }
                 }
@@ -232,7 +204,7 @@ public class MendRepairGameTests {
                     label, done, t, used, points, used == 0 ? 0 : points / (double) used, median, dist[0], dist[1], mend.failures());
             if (foe[0] != null) foe[0].discard();
             ctx.assertTrue(done, "AC-MEND-KITE-1 " + label + ": not repaired within " + KITE_LIMIT + " ticks: " + fractions(p) + " bottles used " + used);
-            if (chased && Double.isNaN(pitch)) {
+            if (chased) {
                 ctx.assertTrue(median >= 0.2, "AC-MEND-KITE-1 " + label + ": median horizontal speed while repairing " + median + " < 0.2");
                 ctx.assertTrue(dist[1] >= dist[0] - 0.5, "AC-MEND-KITE-1 " + label + ": distance to the chaser " + dist[0] + " -> " + dist[1]);
                 ctx.assertTrue(used <= Math.ceil(1.3 * STANDING_BOTTLES), "AC-MEND-KITE-1 " + label + ": " + used + " bottles, standing " + STANDING_BOTTLES + " (limit 1.3x)");
@@ -243,25 +215,6 @@ public class MendRepairGameTests {
 
     /** 站着修到 stopAbove 的瓶数（同夹具 mend_kite_1_standing_control 11-11 实测；ac_mend_repairs_worn_armor 42） */
     static final int STANDING_BOTTLES = 41;
-
-    /** 换掉这名兵 MendRepair 的 pitchKite（Params 是 record，按分量重建） */
-    static void pitchKite(MendRepair mend, double pitch) {
-        try {
-            var f = MendRepair.class.getDeclaredField("prm");
-            f.setAccessible(true);
-            var old = (MendRepair.Params) f.get(mend);
-            var comps = MendRepair.Params.class.getRecordComponents();
-            Object[] args = new Object[comps.length];
-            Class<?>[] types = new Class<?>[comps.length];
-            for (int i = 0; i < comps.length; i++) {
-                types[i] = comps[i].getType();
-                args[i] = comps[i].getName().equals("pitchKite") ? pitch : comps[i].getAccessor().invoke(old);
-            }
-            f.set(mend, MendRepair.Params.class.getDeclaredConstructor(types).newInstance(args));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
-    }
 
     /** 穿上 4 件带经验修补的钻石甲（胸甲耐久打到 chest，其余满耐久），背包里原有的经验瓶清掉，主背包格 20 放 64 瓶（走取瓶事务） */
     static void gear(GameTestHelper ctx, ServerPlayer p, float chest) {

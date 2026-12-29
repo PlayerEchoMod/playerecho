@@ -12,4 +12,6 @@ public interface CartCounter {
     double setupRange(SkillContext c);
     boolean railFrom(Snapshot s, Vec3 feet, Vec3 enemy);
     void counter(SkillContext c, int id);
+    /** CARTWORTH1226 */
+    double punish(SkillContext c, int id, Vec3 stand, Vec3 feet, double wait, double held);
 }

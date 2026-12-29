@@ -179,6 +179,12 @@ final class SliceGeometry {
     void rememberStandable(long key,boolean standable) {rememberNode(key,4,8,standable);}
     int walk(long key,int direction) {int known=1<<(4+2*direction);return node(key,known,known<<1);}
     void rememberWalk(long key,int direction,boolean clear) {int known=1<<(4+2*direction);rememberNode(key,known,known<<1,clear);}
+    // DRAFTCOLUMN1228
+    private static final int FLAT = 1 << 12;
+    boolean draftFloorBand(int bottom,int top) {return !shared&&depth>0&&top==bottom+2;}
+    boolean draftFloor(long key) {return !shared&&node(key,FLAT,FLAT)==1;}
+    void rememberDraftFloor(long key) {if(!shared)rememberNode(key,FLAT,FLAT,true);}
+
     private int node(long key,int known,int value) {
         if(depth==0)return 0;
         Bucket b=bucket(shared?nodeSection(key):NONE,false);

@@ -360,7 +360,7 @@ public class T0MaceBrawlGameTests {
         int id = d.by.p.getId();
         boolean seen = s.threats.stream().anyMatch(t -> t.id == id), target = s.target() != null && s.target().id == id;
         boolean shield = v.p.getOffhandItem().is(Items.SHIELD);
-        return (seen ? "seen" : "unseen") + (target ? "/target" : "") + "/" + v.host.maceDefence.traceState(now) + (v.host.maceDefence.traceState(now).startsWith("-") ? "" : v.host.maceDefence.why()) + "/" + UnitFixtures.state(v.host)
+        return (seen ? "seen" : "unseen") + (target ? "/target" : "") + "/" + v.host.maceDefence.traceState() + (v.host.maceDefence.traceState().startsWith("-") ? "" : v.host.maceDefence.why()) + "/" + UnitFixtures.state(v.host)
                 + (v.p.onGround() ? "/ground" : v.p.isFallFlying() ? "/glide" : "/air") + (shield ? v.p.getCooldowns().isOnCooldown(v.p.getOffhandItem()) ? "/shieldCd" : "/shield" : "/noShield");
     }
 

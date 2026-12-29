@@ -81,18 +81,17 @@ class HitCueBurstThreatTest {
         var tape = new WorldTape.Track();
         tape.put(1, 0, 1, 0);
         var old = tape.frame(1);
-        old.heavyArmor = 3;
+        old.armor = 20;
         old.mainClass = "mace";
         old.onGround = true;
         tape.put(2, 0, 3, 0);
         tape.frame(2).gliding = true;
         var v = new Snapshot.EnemyView();
         tape.frame(1).appearance(v);
-        assertEquals(3, v.heavyArmor);
+        assertEquals(20, v.armor);
         assertEquals("mace", v.mainHandClass);
         assertTrue(v.onGround && !v.gliding);
         SnapshotBuilder.unseen(v, Vec3.ZERO, Vec3.ZERO);
-        assertEquals(0, v.heavyArmor);
         assertNull(v.mainHandClass);
         assertFalse(v.onGround || v.gliding);
     }

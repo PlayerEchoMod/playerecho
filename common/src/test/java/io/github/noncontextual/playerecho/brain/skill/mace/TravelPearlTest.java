@@ -107,9 +107,11 @@ class TravelPearlTest {
 
     @Test void teleportWithUpwardMomentumWaitsForTheNewFall() {
         aimAndClick();
-        s.tick += 15;
-        s.self.pearlTeleports++;
+        s.tick++;
         s.inv.counts.put(ItemIds.PEARL, 1);
+        assertEquals(Status.RUNNING, travel.tick(owner, c, intents::add, goal));
+        s.tick += 14;
+        s.self.pearlTeleports++;
         s.self.pos = goal.feet().add(new Vec3(0, .31, 0));
         s.self.vel = new Vec3(0, .85, 0);
         s.self.onGround = false;

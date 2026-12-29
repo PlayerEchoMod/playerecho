@@ -30,8 +30,6 @@ class TravelChestLandingTest {
             }).knownSupport(at -> support);
             var destination = FollowLift.class.getDeclaredField("goal");
             destination.setAccessible(true); destination.set(lift, goal);
-            var preference = FollowLift.class.getDeclaredField("landChest");
-            preference.setAccessible(true); preference.set(lift, true);
             var descend = FollowLift.class.getDeclaredMethod("descend", io.github.noncontextual.playerecho.brain.skill.SkillRun.class,
                     io.github.noncontextual.playerecho.brain.core.Snapshot.class, io.github.noncontextual.playerecho.brain.core.IntentSink.class);
             descend.setAccessible(true);

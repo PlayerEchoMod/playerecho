@@ -326,11 +326,11 @@ public final class JamatoBoss {
         }
     }
 
-    /** rc.4 army = none 的召唤名：改为独立生成的 Bot（protocols_1217 §7，KitIds.summonBot），命令名保留为别名 */
+    /** rc.4 army = none 的召唤名：改为独立生成的 Bot（protocols_1217 §7，KitIds.summonBot），命令名保留为别名；召唤出来的是敌人，带 ffa */
     private record BotKind(String name, String id) implements Summonable {
         public boolean summon(CommandSourceStack src, Vec3 at, ServerPlayer target, boolean fresh, Consumer<String> reply) {
             String bad = io.github.noncontextual.playerecho.army.SoloBots.spawn(src, name,
-                    new io.github.noncontextual.playerecho.army.SoloBots.Options(at, null, null, null, id, null, 0, null, null));
+                    new io.github.noncontextual.playerecho.army.SoloBots.Options(at, null, null, null, id, null, 0, null, null, true));
             reply.accept(bad == null ? name + " 已生成（独立 Bot " + id + "）" : bad);
             return bad == null;
         }

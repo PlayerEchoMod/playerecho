@@ -2,6 +2,8 @@ package io.github.noncontextual.playerecho.brain.skill.reflex;
 
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
+import io.github.noncontextual.playerecho.brain.core.InvTxn;
+import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
@@ -20,6 +22,7 @@ public final class OffhandSwap {
     private final EquipAttempt attempt = new EquipAttempt();
     private String before;
     private int wait = -1;
+    private long urgentAt = Long.MIN_VALUE;
     /** 背包主区的那件直接进副手的取物（hotbar_v2 §2，图腾）：反应倒计时数完后交，做完或放下清空 */
     private io.github.noncontextual.playerecho.brain.control.Fetch fetch;
     /** fetch 是本 tick 才建的（还没被授予过） */
@@ -27,8 +30,28 @@ public final class OffhandSwap {
     /** 本 tick 图腾占手（要图腾，且图腾已在副手或快捷栏里有） */
     boolean claimed;
 
+    private Dist refill = new Dist.Fixed(0);
+    private boolean hadTotem;
+    private long refillAt = Long.MIN_VALUE;
+
     public OffhandSwap(Dist reaction) {
         this.reaction = reaction;
+    }
+
+    /** REAL1225 §1 */
+    public OffhandSwap refill(Dist ticks) {
+        refill = ticks;
+        return this;
+    }
+
+    void watch(SkillContext c) {
+        boolean totem = io.github.noncontextual.playerecho.brain.core.ItemIds.TOTEM.equals(c.snap.inv.offhand);
+        if (hadTotem && c.snap.inv.offhand == null) refillAt = c.snap.tick + (long) refill.sample(c.rng);
+        hadTotem = totem;
+    }
+
+    boolean refilling(long now) {
+        return now < refillAt;
     }
 
     void reset() {
@@ -40,6 +63,14 @@ public final class OffhandSwap {
         attempt.reset();
         wait = -1;
         fetch = null;
+    }
+
+    // TOTEMWINDOW1228
+    int protectionIn(Snapshot s, int slot) {
+        if (slot >= 0 && slot == s.inv.selected) return 0;
+        boolean menu = slot < 0 || s.handMain() != io.github.noncontextual.playerecho.brain.core.Ceremony.Hold.DEFAULT;
+        int click = menu ? InvTxn.offset(Math.max(1, s.inv.fetchTicks), 1, 1) : 0;
+        return Math.max(wait, urgentAt > s.tick ? (int) (urgentAt - s.tick) : 0) + click + 1;
     }
 
     boolean cooling(long now) {
@@ -92,7 +123,10 @@ public final class OffhandSwap {
         }
         if (wait < 0) {
             // 线索出现为第 0 tick，第 r tick 选格。
-            wait = (int) reaction.sample(c.rng) - 1;
+            // TOTEMWINDOW1228
+            int delay = urgent && urgentAt >= now ? (int) (urgentAt - now) : (int) reaction.sample(c.rng);
+            if (urgent) urgentAt = now + delay;
+            wait = delay - 1;
             if (wait >= 0) return;
             wait = 0;
         }
@@ -140,6 +174,7 @@ public final class OffhandSwap {
     void denied(Intent intent) {
         Object v = intent.get(Channel.HOTBAR);
         if (!routine(intent.band())) {
+            if (fresh && fetch != null && v == fetch.txn()) fetch = null;
             if (F.equals(v)) wait = 0;
             return;
         }

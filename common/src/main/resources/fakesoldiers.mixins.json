@@ -66,6 +66,7 @@
     "SalmonBucketDataMixin",
     "TeamVisibilityMixin",
     "WorldChunkBlockChangeMixin",
+    "BucketPlacementMixin",
     "PlayerLimitMixin",
     "ServerStatusPlayersMixin",
     "EntityTrackerMixin",

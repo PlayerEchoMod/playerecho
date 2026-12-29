@@ -306,6 +306,22 @@ public final class KitRandom {
         return out;
     }
 
+    /** 有单格设置或绑了随机方案的 kit（spawnRef 写法，含自建） */
+    public static java.util.Set<String> touched(JsonObject root) {
+        var out = new java.util.LinkedHashSet<String>();
+        for (String key : List.of(CELLS, KEY)) if (root.get(key) instanceof JsonObject all) out.addAll(all.keySet());
+        return out;
+    }
+
+    /** 这套 kit 的单格设置和方案绑定都去掉 */
+    public static void clear(JsonObject root, String ref) {
+        for (String key : List.of(CELLS, KEY)) {
+            if (!(root.get(key) instanceof JsonObject all)) continue;
+            all.remove(ref);
+            if (all.isEmpty()) root.remove(key);
+        }
+    }
+
     /** 写这套 kit 的单格设置；空格上的设置不存，全空则删掉这一项 */
     public static void putCells(JsonObject root, String ref, JsonObject cells, List<ItemStack> items) {
         JsonObject all = root.get(CELLS) instanceof JsonObject saved ? saved : new JsonObject();

@@ -1,8 +1,9 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
 
-import io.github.noncontextual.playerecho.brain.core.AttackAtom;
+import io.github.noncontextual.playerecho.brain.core.ItemAttack;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
@@ -23,8 +24,14 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
  * （触及外续跑，MainSlot.near：6 格内、看得见），空中把疾跑松掉；推算到出手那一 tick 对手会在触及外时自己按 W（不按疾跑），否则移动照旧归接近段 / 侧移，
  * 落地还没打出就按 D4 地面出手、不再跳。
  */
-public final class CritTiming extends MeleeSkill {
-    private static final String WAIT = "wait";
+public final class CritTiming extends MeleeSkill implements ChaseUtility.Action {
+    @Override
+    public double bid(ChaseUtility.Prepared projection) { return projection.crit(); }
+
+    @Override
+    public int at(ChaseUtility.Prepared projection) { return Math.max(projection.ready(), projection.situation().fall()); }
+
+    private static final String WAIT = "wait", LEAPT = "leapt";
     /** SkillRun 参数（E3）：命中后第几 tick 起跳（只有 E3 运行有）、起跳的 tick、起跳后离过地、落了地 */
     private static final String JUMP_J = "jumpJ", E3_JUMP = "e3Jump", E3_AIR = "e3Air", E3_LANDED = "e3Landed";
     /** 本实例当前的运行是 E3 且还没落地：MainSlot 在触及外照常 tick 它 */
@@ -58,7 +65,7 @@ public final class CritTiming extends MeleeSkill {
         // F4：切破甲锤打中后这一 tick 手上还是锤、正切回剑，按剑算
         // 作者 11-17：档 3 按档 2 的冷却倒数起跳（暴击 0.18 → 档 2 的 0.96 量级），E3 的真人起跳延迟留给后续真实化，默认关（习惯 crit.postHitJump = 1 开）
         return c.snap.report.hitEntity && c.habit.required("crit.postHitJump") > 0 && c.habit.required("tier.jumpCrit") >= 3
-                && ItemIds.SWORD.equals(weapon(c)) && "sword".equals(heldClass(c));
+                && blade(c) && "sword".equals(heldClass(c));
     }
 
     @Override
@@ -70,7 +77,7 @@ public final class CritTiming extends MeleeSkill {
     @Override
     public boolean ready(SkillContext c) {
         Snapshot.SelfView s = c.self();
-        return c.prof != null && c.target() != null && !s.inWater && !s.climbing && !s.vehicle && !s.blind;
+        return c.prof != null && c.target() != null && critCapable(s);
     }
 
     /** SkillRun 参数：本次用举盾跳劈（1 / 0）、起跳的 tick、松盾的 tick */
@@ -96,8 +103,9 @@ public final class CritTiming extends MeleeSkill {
         return Math.max(1, Mechanics.ticksToReady(0f, perTick(c), 1.0f) + (long) r.param(DELAY));
     }
 
-    /** 离出手还有几 tick（≤ 0 = 该出手了）：抽了 delay 时按 critK，否则同 MeleeSkill */
+    /** 离出手还有几 tick（≤ 0 = 该出手了）：抽了 delay 时按 critK，否则同 MeleeSkill；人已经跳起来就只等武器 */
     int due(SkillRun r, SkillContext c) {
+        if (r.has(LEAPT) && !c.self().onGround) return ticksToReady(c);
         long k = critK(r, c);
         return k < 0 ? ticksToClick(r, c) : (int) k - (c.self().sinceSwing + 1);
     }
@@ -111,6 +119,13 @@ public final class CritTiming extends MeleeSkill {
     @Override
     protected boolean drawsClickK(SkillContext c) {
         return distOrNull(c.prof, "cooldownDelay") == null;
+    }
+
+    @Override
+    protected double usualClick(SkillContext c) {
+        Dist delay = distOrNull(c.prof, "cooldownDelay");
+        return delay == null ? super.usualClick(c) : Mechanics.ticksToReady(0f, perTick(c), 1.0f)
+                + delay.sample(io.github.noncontextual.playerecho.brain.core.Rng.Centre.RNG) * c.habit.required("crit.delayScale");
     }
 
     /**
@@ -134,7 +149,7 @@ public final class CritTiming extends MeleeSkill {
         if (r.param(SHIELD_JUMP) > 0) shieldJumps++;
         boolean e3 = r.param(SHIELD_JUMP) == 0 && postHit(c);
         // 举盾跳劈在触及外也照看（MainSlot.near：6 格内、看得见）：压近段由它定举不举盾、疾不疾跑
-        outside = e3 || r.param(SHIELD_JUMP) > 0;
+        outside = e3 || r.param(SHIELD_JUMP) > 0 || !c.target().inReach;
         // J 由 Footwork 定（拟真 R5：本兵的中心 postHitJump.mu，判断只在那一处）；没有共用走位状态的夹具按本兵习惯直接算，抽同一个正态
         if (e3) r.param(JUMP_J, footwork != null ? footwork.postHitJump(c, true) : Footwork.jumpDelay(c.habit, c.rng.nextGaussian()));
         return r;
@@ -157,10 +172,12 @@ public final class CritTiming extends MeleeSkill {
         observeAttack(c);
         if (!ready(c)) return Status.FAILURE;
         Snapshot.SelfView s = c.self();
+        boolean shieldJump = r.has(SHIELD_JUMP) && r.param(SHIELD_JUMP) > 0;
+        if (shieldJump && (c.snap.parallel != null || s.usingItem && !ItemUse.raising(s))) return Status.FAILURE;
         // 清障不等攻击冷却。落地就重跳会让每次出手都赶上离地减速。
         if (s.onGround && !s.usingItem && c.target().clearTicks > 1 && !c.target().allyInCrosshair
-                && hit(r, c, null, out, Button.CLICK, AttackAtom.Basis.CROSSHAIR, 0)) return Status.RUNNING;
-        String weapon = weapon(c);
+                && hit(r, c, null, out, Button.CLICK, ItemAttack.Basis.CROSSHAIR, 0)) return Status.RUNNING;
+        Object weapon = weapon(c);
         int rise = r.has(RISE) ? (int) r.param(RISE) : (int) c.prof.need("riseTicks");
         double waited = r.has(WAIT) ? r.param(WAIT) : 0;
         if (waited > c.prof.need("abortAfter")) return Status.FAILURE;
@@ -169,8 +186,26 @@ public final class CritTiming extends MeleeSkill {
         boolean e3 = r.has(JUMP_J);
         if (e3) e3Air(r, c, out);
         boolean landed = e3 && r.has(E3_LANDED), e3Jumped = e3 && e3Jumped(r);
-        boolean shieldJump = r.has(SHIELD_JUMP) && r.param(SHIELD_JUMP) > 0;
         if (shieldJump && shieldJumpStep(r, c, out, weapon, due, rise)) return Status.RUNNING;
+        if (!e3 && !shieldJump && !s.onGround && r.has(LEAPT)) noSprint(r, s, out);
+        // 估价按哪一跳算就哪一刻跳；还不到时候就往里跑，跳起来后在触及外也照看到落地
+        if (!e3 && !shieldJump && s.onGround && !s.usingItem && !landed) {
+            var leap = ChaseUtility.leap(c);
+            boolean far = !c.target().inReach;
+            outside = far && leap != null && leap.from() == 0 && Footwork.pays(jumpHere(c), due);
+            if (far && !outside || leap != null && leap.from() > 0 && due <= rise) {
+                hold(r, weapon, out);
+                closeIn(r, c, out, true);
+                r.plannedAttack = c.snap.tick + (leap == null ? Math.max(due, APEX + 1) : leap.arrival().tick());
+                return Status.RUNNING;
+            }
+            if (outside) {
+                hold(r, weapon, out);
+                jump(r, c, out);
+                r.plannedAttack = c.snap.tick + leap.arrival().tick();
+                return Status.RUNNING;
+            }
+        }
         if (due > 0) {
             hold(r, weapon, out);
             boolean jump;
@@ -206,11 +241,14 @@ public final class CritTiming extends MeleeSkill {
         }
         r.plannedAttack = c.snap.tick;
         Snapshot.EnemyView target = c.target();
-        // If the planned jump missed its timing, a charged sword hit now can beat another full jump cycle.
-        if (s.onGround && !s.usingItem && s.attackProgress >= 1.0f
-                && ItemIds.SWORD.equals(weapon) && "sword".equals(s.mainHandClass) && c.habit.required("tier.jumpCrit") >= 3
-                && target.visible && AttackAtom.aimed(target) && !target.raising && target.hurtTime <= 2
-                && hit(r, c, weapon, out, Button.CLICK, AttackAtom.Basis.CROSSHAIR, 0)) {
+        // WINDOW1226
+        boolean landedHit = s.onGround && !s.usingItem && s.attackProgress >= 1.0f
+                && blade(c) && "sword".equals(s.mainHandClass) && c.habit.required("tier.jumpCrit") >= 3
+                && target.visible && ItemAttack.aimed(target) && !target.raising && target.hurtTime <= 2;
+        var timing = s.onGround || e3 || shieldJump ? ChaseUtility.Timing.NORMAL : ChaseUtility.timing(c, 0);
+        if (timing == ChaseUtility.Timing.RELEASE) noSprint(r, s, out);
+        if ((landedHit || timing == ChaseUtility.Timing.STRIKE)
+                && hit(r, c, weapon, out, Button.CLICK, ItemAttack.Basis.CROSSHAIR, 0)) {
             return Status.SUCCESS;
         }
         if (e3 && !target.inReach) {
@@ -239,14 +277,14 @@ public final class CritTiming extends MeleeSkill {
         } else if (s.onGround) {
             // W3-6
             if (!Footwork.pays(jumpHere(c), 0)) {
-                if (AttackAtom.aimed(target) && hit(r, c, weapon, out, Button.CLICK, AttackAtom.Basis.CROSSHAIR, 0)) return Status.SUCCESS;
+                if (ItemAttack.aimed(target) && hit(r, c, weapon, out, Button.CLICK, ItemAttack.Basis.CROSSHAIR, 0)) return Status.SUCCESS;
                 hold(r, weapon, out);
                 return Status.RUNNING;
             }
             hold(r, weapon, out);
             jump(r, c, out);
         } else if (s.fallDistance > 0 && !s.sprinting && aimed(r, c)) {
-            strikeSwap(r, c, weapon, out);
+            strike(r, c, weapon, out);
             return Status.SUCCESS;
         } else {
             hold(r, weapon, out);
@@ -262,6 +300,7 @@ public final class CritTiming extends MeleeSkill {
     private void jump(SkillRun r, SkillContext c, IntentSink out) {
         out.submit(Intent.of(r).put(Channel.JUMP, true));
         jumped(c);
+        r.param(LEAPT, 1);
         if (r.has(JUMP_J)) r.param(E3_JUMP, c.snap.tick);
     }
 
@@ -320,8 +359,7 @@ public final class CritTiming extends MeleeSkill {
         if (Double.isNaN(t.reachDist)) return true;
         SprintHit.EdgeView e = SprintHit.edgeView(c);
         double carry = Math.max(0, e.inward()) * SLIDE + (SHIELD_WALK + e.approach()) * SHIELD_UP;
-        Snapshot.SelfView s = c.self();
-        double slack = s.usingItem && ItemIds.SHIELD.equals(s.activeItem) ? ENGAGE_HYST : 0;
+        double slack = ItemUse.raising(c.self()) ? ENGAGE_HYST : 0;
         return e.ahead() - carry > REACH_EDGE + slack;
     }
 
@@ -331,7 +369,7 @@ public final class CritTiming extends MeleeSkill {
     }
 
     /** 举盾跳劈：起跳前盾要先举够这么多 tick（原版盾 0.25 s 后才开始挡）；准备超过 PREP_MAX tick 还没举起来（盾没了）就改普通跳劈 */
-    static final int SHIELD_UP = 5, PREP_MAX = 20;
+    static final int SHIELD_UP = Mechanics.SHIELD_DELAY, PREP_MAX = 20;
     private static final String PREP = "shieldPrep";
 
     /**
@@ -343,14 +381,14 @@ public final class CritTiming extends MeleeSkill {
      * 移动层是 MICRO，距离按 MELEE 带：
      * 压近走 closeIn；起跳提前量与值不值得跳仍用 Footwork.lead / pays，JUMP 由这里发
      */
-    private boolean shieldJumpStep(SkillRun r, SkillContext c, IntentSink out, String weapon, int due, int rise) {
+    private boolean shieldJumpStep(SkillRun r, SkillContext c, IntentSink out, Object weapon, int due, int rise) {
         Snapshot.SelfView s = c.self();
         long now = c.snap.tick;
-        boolean usingShield = s.usingItem && ItemIds.SHIELD.equals(s.activeItem);
+        boolean usingShield = ItemUse.raising(s);
         if (s.onGround) {
             if (r.has(RELEASE_AT)) r.param(RELEASE_AT, -1);
             // 副手盾被图腾换走或进入斧劈冷却：立刻退出举盾跳劈，改走普通跳劈，不空等 PREP_MAX 期间按住右键
-            if (io.github.noncontextual.playerecho.brain.core.UseAtom.blockPremise(c.snap) != null) {
+            if (ItemUse.blockPremise(c.snap) != null) {
                 r.param(SHIELD_JUMP, 0);
                 outside = false;
                 return false;
@@ -377,10 +415,10 @@ public final class CritTiming extends MeleeSkill {
                 // 进了起跳压近距离、还没进触及：举盾走近，不起跳（举着盾在空中几乎走不动，触及外起跳落下来够不着）
                 closeIn(r, c, out, false);
                 r.plannedAttack = now + rise + SHIELD_UP;
-                out.submit(raiseNoTap(r));
+                out.submit(raiseNoTap(c.snap, r));
                 return true;
             }
-            boolean up = usingShield && s.useTicks >= SHIELD_UP;
+            boolean up = ItemUse.blocking(s);
             // W3-6
             int lead = rise;
             boolean worth = true;
@@ -390,11 +428,11 @@ public final class CritTiming extends MeleeSkill {
                 worth = Footwork.pays(j, due);
             }
             if (!up || due > lead || !worth) {
-                out.submit(raiseNoTap(r));
+                out.submit(raiseNoTap(c.snap, r));
                 r.plannedAttack = now + Math.max(due, (up ? 0 : SHIELD_UP - Math.max(0, s.useTicks)) + lead);
                 return true;
             }
-            out.submit(Intent.of(r).put(Channel.JUMP, true).put(Channel.MOUSE_R, Button.HOLD));
+            out.submit(ItemUse.offhandShield(c.snap, r).put(Channel.JUMP, true));
             noSprint(r, s, out);
             jumped(c);
             // 松盾时刻：最高点 + N(0, sd)，截到起跳后 [3, 10] tick（再晚就赶不上落地前出手）
@@ -409,7 +447,7 @@ public final class CritTiming extends MeleeSkill {
         if (now < r.param(RELEASE_AT) && usingShield) {
             // 空中、没到松盾时刻：举着（上升段、过了最高点都照这个时钟，二审 #6）
             hold(r, weapon, out);
-            out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.HOLD));
+            out.submit(ItemUse.offhandShield(c.snap, r));
             if (s.vel.y() > 0) shieldRiseTicks++;
             r.plannedAttack = (long) r.param(RELEASE_AT) + 1;
             return true;
@@ -456,16 +494,17 @@ public final class CritTiming extends MeleeSkill {
             guardRun = null;
             return;
         }
+        if (c.snap.parallel != null) return;
         noSprint(guardRun, s, out);
-        if (io.github.noncontextual.playerecho.brain.core.UseAtom.blockPremise(c.snap) != null) return;
-        Intent raise = raiseNoTap(guardRun);
+        if (ItemUse.blockPremise(c.snap) != null) return;
+        Intent raise = raiseNoTap(c.snap, guardRun);
         raise.minHold = true;
         out.submit(raise);
     }
 
     /** 举盾跳劈准备阶段的举盾：标 noTap——自己刚松盾出完手、下一 tick 又举起就是点按右键（AC-Q4-2；11-13 实测 critTiming 松盾后 1 tick 重举），等满 Arbiter.MIN_DOWN */
-    private static Intent raiseNoTap(SkillRun r) {
-        Intent it = Intent.of(r).put(Channel.MOUSE_R, Button.HOLD);
+    private static Intent raiseNoTap(Snapshot s, SkillRun r) {
+        Intent it = ItemUse.offhandShield(s, r);
         it.noTap = true;
         return it;
     }

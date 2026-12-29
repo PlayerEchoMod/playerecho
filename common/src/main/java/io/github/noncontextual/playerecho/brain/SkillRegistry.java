@@ -32,7 +32,7 @@ public final class SkillRegistry {
         /** Engage、起飞、下高处、碗、逃生、弓 */
         BODY,
         /** 车道（出门、姿态）→ 打法挂载 → 指令技能（原旧近战段 → 命令段的位置，R2、R3） */
-        FIGHT_COMMAND,
+        PREPARE_FIGHT, ATTACK, FIGHT_COMMAND,
         /** 读打法本 tick 写的阶段（Snapshot.fight，原「读旧段的门」R4、R5） */
         READS_FIGHT,
         /** "挂在最后，不改已有技能的先后"的惯例位（只为 R11） */
@@ -61,6 +61,7 @@ public final class SkillRegistry {
     public static final class Entry {
         final String id;
         final Skill skill;
+        private final String policy;
         Band band;
         ProfParams prof;
         HabitView habit;
@@ -75,13 +76,18 @@ public final class SkillRegistry {
         Predicate<io.github.noncontextual.playerecho.brain.core.Snapshot> feasible;
         Predicate<Set<Skill>> start;
 
-        private Entry(String id, Skill skill) {
+        private Entry(String id, Skill skill, String policy) {
             this.id = Objects.requireNonNull(id);
+            this.policy = policy;
             this.skill = Objects.requireNonNull(skill, id);
         }
 
         public static Entry of(String id, Skill skill) {
-            return new Entry(id, skill);
+            return new Entry(id, skill, id);
+        }
+
+        static Entry attack(io.github.noncontextual.playerecho.brain.skill.style.FightStyle style) {
+            return new Entry(style.id(), style, SkillClaims.ATTACK);
         }
 
         public Entry band(Band b) { band = b; return this; }
@@ -142,7 +148,7 @@ public final class SkillRegistry {
 
         public List<BooleanSupplier> gates() { return Collections.unmodifiableList(gates); }
 
-        public SkillClaims.Decl decl() { return SkillClaims.of(id); }
+        public SkillClaims.Decl decl() { return SkillClaims.of(policy); }
 
         public Set<EntryKind> kinds() {
             EnumSet<EntryKind> k = EnumSet.noneOf(EntryKind.class);
@@ -155,7 +161,9 @@ public final class SkillRegistry {
         /** 组装次序与改前手写一致：先 freeze 包技能，再按登记顺序叠 gated，再标角色；有可行性前提的最后带上 */
         Mount mount(BiFunction<Skill, BooleanSupplier, Skill> freezer) {
             BooleanSupplier f = freezeGate();
-            Mount m = new Mount(f == null ? skill : freezer.apply(skill, f), band, prof, habit, rng());
+            var declaration = decl();
+            Mount m = new Mount(f == null ? skill : freezer.apply(skill, f), band, prof, habit, rng(),
+                    declaration == null ? Set.of() : declaration.claims());
             for (BooleanSupplier g : gates()) m = m.gated(g);
             m = m.as(role);
             if (feasible != null) m = m.feasible(feasible);

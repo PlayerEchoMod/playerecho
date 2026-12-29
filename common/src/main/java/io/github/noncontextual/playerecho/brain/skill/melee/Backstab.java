@@ -1,11 +1,14 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.Aim;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
+import io.github.noncontextual.playerecho.brain.core.ShieldFront;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
@@ -20,16 +23,16 @@ import io.github.noncontextual.playerecho.brain.skill.Triggers;
  * 进入背后半平面（攻击者相对格挡者头朝向的水平夹角 &gt; 90° + margin；原版盾只挡 ≤ 90°）后转回对手，准星在目标上且出手时刻到就出手。
  * 对手放下盾 → FAILURE（交回常规出手）；超过 MAX_TICKS → FAILURE。
  * 0.9.3 F5c（design/shield_axe_093.md）：对手一直转身跟着我时背后那一点跟着转，绕背就成了转圈的发动机——开始后对手朝向与「它 → 我」的夹角
- * 连续 &lt; TRACK_DEG 超过 ABANDON_TICKS tick 就放弃（失败记忆半衰期 ABANDON_COOLDOWN，对手不再跟转即可重选）；它最近 TRACKED_TICKS tick 一直这样跟着我时适合度为 0。
+ * 连续 &lt; TRACK_DEG 超过 ABANDON_TICKS tick 就放弃（失败记忆半衰期 ABANDON_COOLDOWN，对手不再跟转即可重选）；它跟得越久，绕到背后的把握越小（{@link #slips}）。
  */
-public final class Backstab extends TechniqueSkill {
+public final class Backstab extends TechniqueSkill implements ChaseUtility.Action, MainSlot.Answer {
     private static final String SIDE = "side", MARGIN = "margin";
     static final int MAX_TICKS = 40;
     /** 背后那一点：离对手的距离、向一侧转的角度 */
     static final double BEHIND_DIST = 1.8, SIDE_DEG = 30;
-    /** F5c：算「跟着我」的夹角上限、开始后跟满多少 tick 放弃、放弃后的失败冷却、开始前跟满多少 tick 不选 */
+    /** F5c：算「跟着我」的夹角上限、开始后跟满多少 tick 放弃、放弃后的失败冷却 */
     static final double TRACK_DEG = 60;
-    static final int ABANDON_TICKS = 15, ABANDON_COOLDOWN = 100, TRACKED_TICKS = 20;
+    static final int ABANDON_TICKS = 15, ABANDON_COOLDOWN = 100;
     /** F5c：对手朝向与「它 → 我」夹角连续 &lt; TRACK_DEG 的 tick 数（每 tick 由 MainSlot 的 watch 记，中间断一 tick 或换目标从头数） */
     private int tracked, trackTarget = -1;
     private long trackTick = Long.MIN_VALUE;
@@ -45,13 +48,44 @@ public final class Backstab extends TechniqueSkill {
 
     @Override
     public boolean ready(SkillContext c) {
-        return capable(c) && c.target().blocking;
+        return capable(c) && c.target().blocking && c.target().visible;
     }
 
+    // MELEEBID1228
     @Override
-    public double suitability(SkillContext c) {
+    public double bid(ChaseUtility.Prepared p, SkillContext c) {
         watch(c);
-        return ready(c) && c.target().dist <= 3.5 && c.target().visible && tracked < TRACKED_TICKS ? 1 : 0;
+        var skill = params(c);
+        double margin = skill.need(MARGIN);
+        if (behindAngle(c) > ShieldFront.BLOCK_ANGLE + margin) return p.ground();
+        Vec3 left = behindPoint(c.target(), 1), right = behindPoint(c.target(), -1);
+        if ("shorterSide".equals(skill.method()))
+            return flank(p.situation(), c, sq(left, c.self().pos) <= sq(right, c.self().pos) ? left : right, margin);
+        return (flank(p.situation(), c, left, margin) + flank(p.situation(), c, right, margin)) / 2;
+    }
+
+    private static double crossed(Vec3 from, Vec3 to, double yaw) {
+        Vec3 n = Ballistics.direction(yaw, 0);
+        double a = from.x() * n.x() + from.z() * n.z(), b = to.x() * n.x() + to.z() * n.z();
+        return a <= 0 ? 0 : a / (a - b);
+    }
+
+    /** 走 ticks 这么久能不能甩开他的转身：他已经跟着我转了 tracked tick */
+    private double slips(int ticks) {
+        return ticks <= 0 ? 1 : (double) ticks / (ticks + tracked);
+    }
+
+    private double flank(ChaseUtility.Situation s, SkillContext c, Vec3 aim, double margin) {
+        var t = c.target();
+        Vec3 me = c.self().pos, from = me.sub(t.pos), to = aim.sub(t.pos);
+        double fraction = Math.max(crossed(from, to, t.headYaw + margin), crossed(from, to, t.headYaw - margin));
+        Vec3 at = me.add(aim.sub(me).scale(fraction));
+        double speed = c.self().canSprint && !c.self().usingItem ? Primitives.RUN : 1 / Primitives.WALK;
+        double yaw = Ballistics.yawTo(me, aim);
+        int around = Math.max(ChaseUtility.turn(c, yaw - c.self().yaw), (int) Math.ceil(Vec3.horizontalDistance(me, at) / speed));
+        int strike = Math.max(s.due(), around + ChaseUtility.turn(c, Ballistics.yawTo(at, t.pos) - yaw));
+        return slips(around) * Math.min(1, s.remaining()) - (double) strike / Math.max(1, s.cooldown())
+                - Exchange.risk(around - s.answerAt(), s.spread()) * s.counter();
     }
 
     @Override
@@ -119,9 +153,9 @@ public final class Backstab extends TechniqueSkill {
             return Status.FAILURE;
         }
         Snapshot.EnemyView t = c.target();
-        String weapon = weapon(c);
+        Object weapon = weapon(c);
         // 不在背后（或被对手转身甩出来）就跑向背后那一点
-        if (behindAngle(c) <= 90 + r.param(MARGIN)) {
+        if (behindAngle(c) <= ShieldFront.BLOCK_ANGLE + r.param(MARGIN)) {
             Vec3 p = behindPoint(t, (int) r.param(SIDE));
             out.submit(Intent.of(r).put(Channel.LOOK, new Aim(new Vec3(p.x(), c.self().eye.y(), p.z()))));
             out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.SPRINT, c.self().canSprint && !c.self().usingItem));

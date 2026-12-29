@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.sustain;
 
+import io.github.noncontextual.playerecho.brain.skill.style.Composition;
+import io.github.noncontextual.playerecho.brain.skill.style.SplashValue;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 import com.google.gson.JsonObject;
@@ -11,47 +13,20 @@ import static io.github.noncontextual.playerecho.brain.data.JsonReq.num;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
-/**
- * 增益与治疗药水（pvp_skills_0806 §1）：一个技能管四种喷溅药，机制同 SplashInvisibility——快捷栏有药直接选，在主背包用背包事务换到快捷栏，
- * 低头到 minPitch 以上单击扔在脚下，效果（身上出现对应状态效果；治疗看血量上升）是观察结果。
- * v3_contracts §6 M5-A：每兵两份——姿态那一份（{@link #withoutHeal}）管抗火 / 力量 / 迅捷，随时可丢；回血那一份（{@link #healOnly}，挂载 buffHeal）
- * 是回血需要的做法「喷治疗」：被需要层 + 候选集选中才丢，可行 = 有治疗药、没满血、不在失败记忆里；与吃 / 拉开再吃按期望血量差比
- * （UTIL1211 第 3 步之四，NeedValue.splashHeal；取代残血 × 100 / 否则 × 0.1）。两份抢同一只手：另一份在取药 / 瞄准时这一份不开始（{@link #peer}）。单独 new 出来的一份照旧管四种（单测）。
- * 兵不喝药：内置 kit 只有喷溅药（作者 11-08「kit 药水都换成喷的，不要喝的」），四个选择器也只认喷溅瓶（SnapshotBuilder.buffPotion）。
- * 仪态锁死手上（作者 11-08）：主手归仪态、药不在手上能用的格（{@link SplashAim#handLocked}）就不开始、在做的放弃（postureHand），不低头、不取药
- */
-public final class BuffSplash implements Skill {
-    /** 序号 = 触发优先级 = Snapshot.BuffView.SELECTORS 下标 */
-    public enum Kind {
-        HEAL, FIRE, STRENGTH, SWIFTNESS, TURTLE;
+/** 往自己脚下扔喷溅药：背包里每一瓶按它的属性算分（{@link SplashValue}），扔分数最高且大于 0 的那瓶 */
+public final class BuffSplash implements Skill.HandOffer {
+    private static final String HEALING = Snapshot.BuffView.HEALING;
 
-        public String selector() { return Snapshot.BuffView.SELECTORS[ordinal()]; }
-
-        /** 失败记忆的目标键（AtomFailMemory.USE） */
-        long key() { return selector().hashCode(); }
-    }
-
-    public record Params(double healHp, double healEnemyRange, int healHurtWindow, int fireRenewBelow, Strength strength, int strengthRenewBelow,
-                         double chaseBeyond, double leaderBeyond, int swiftnessRenewBelow, double maxFall, double minPitch, int settle,
-                         int effectWindow, int failTicks, int retryTicks, int timeout, Turtle turtle) {
+    public record Params(double minPitch, int settle, int effectWindow, int failTicks, int retryTicks, int timeout) {
         /** skills/buffSplash.json；缺键抛（AG1128 R6 S-T9：数值只在 JSON） */
         public static Params of(JsonObject o) {
-            return new Params(num(o, "heal.hpAtOrBelow"), num(o, "heal.enemyRange"), integer(o, "heal.hurtWindow"), integer(o, "fire.renewBelow"),
-                    new Strength(num(o, "strength.enemyRange"), num(o, "strength.near"), num(o, "strength.close"), num(o, "strength.hurt"), num(o, "strength.hurtTicks"), num(o, "strength.cost")), integer(o, "strength.renewBelow"), num(o, "swiftness.chaseBeyond"), num(o, "swiftness.leaderBeyond"),
-                    integer(o, "swiftness.renewBelow"), num(o, "maxFall"), num(o, "minPitch"), integer(o, "settle"),
-                    integer(o, "effectWindow"), integer(o, "failTicks"), integer(o, "retryTicks"), integer(o, "timeout"),
-                    new Turtle(num(o, "turtle.engageRange"), num(o, "turtle.farSpan"), num(o, "turtle.far"), num(o, "turtle.calmTicks"), num(o, "turtle.preEntry"),
-                            num(o, "turtle.close"), num(o, "turtle.chase"), num(o, "turtle.avoid"), num(o, "turtle.coverTicks"), num(o, "turtle.cover"), num(o, "turtle.cost")));
+            return new Params(num(o, "minPitch"), integer(o, "settle"),
+                    integer(o, "effectWindow"), integer(o, "failTicks"), integer(o, "retryTicks"), integer(o, "timeout"));
         }
     }
 
-    /** HUM1223：入场前喝。range 内有敌人记 1 分，贴近（near→0）减 close，刚挨打（hurtTicks 内线性消退）减 hurt，超过 cost 才扔 */
-    public record Strength(double range, double near, double close, double hurt, double hurtTicks, double cost) {}
-
-    /** 神龟的效用权重（DEP1206 第 3 轮；C1）：远处 / 入场前加分，贴脸 / 追击 / 避险减分，身上还有抗性减分，超过 cost 才扔 */
-    public record Turtle(double engageRange, double farSpan, double far, double calmTicks, double preEntry, double close, double chase, double avoid,
-                         double coverTicks, double cover, double cost) {}
-
+    /** 扔完能做什么（{@link SplashValue#follow}）隔几 tick 重算一次 */
+    private static final int FOLLOW_EVERY = 5;
     private static final int IDLE = 0, FETCH = 1, AIM = 2, WAIT = 3;
     private static final String[] PHASES = {"IDLE", "FETCH", "AIM", "WAIT"};
     /** 诊断（R2-5，11-05 夜）：治疗那一份失败 / 放弃 / 放下时交出一行（阶段、原因、tick），宿主 debug 时装上 */
@@ -62,17 +37,31 @@ public final class BuffSplash implements Skill {
     /** 瞄准中落不到脚下时先挪去的那一列（SplashAim，N35）；落得到 / 不在瞄准为 null */
     private Vec3 edgeStep;
     private final FetchClose inventory = new FetchClose(0);
-    private long lastTick = Long.MIN_VALUE / 2, started, sent, next = Long.MIN_VALUE / 2, aimSince, lastHurt = Long.MIN_VALUE / 2, lastClose = Long.MIN_VALUE / 2,
-            deniedAt = Long.MIN_VALUE / 2;
+    private long lastTick = Long.MIN_VALUE / 2, started, next = Long.MIN_VALUE / 2, aimSince, deniedAt = Long.MIN_VALUE / 2;
     private boolean restored, healing;
     private double before;
-    private Kind kind;
+    /** 手上这一瓶的选择器与属性；回血那一份只看选择器，bottle 为 null */
+    private String selector;
+    private Snapshot.BuffView.Bottle bottle, quoted;
+    private long quotedAt = Long.MIN_VALUE;
+    private record Follow(long tick, double value) {}
+    private final java.util.Map<String, Follow> follows = new java.util.HashMap<>();
     private io.github.noncontextual.playerecho.brain.control.Fetch fetch;
-    private UseAtom toss;
+    private ItemUse toss;
+    private SplashPath.Hit released;
+    private int useWindow;
+    private double power;
+
+    @Override public Set<Resource> requested(Set<Resource> declared, Snapshot s) {
+        return declared.isEmpty() ? declared : SplashAim.requested(declared, s, phase == FETCH);
+    }
+
+    @Override public Set<Resource> held(Set<Resource> declared, Snapshot s) {
+        return SplashAim.requested(declared, s, phase == FETCH);
+    }
     private String blockedBy, pendingTrace;
-    private final int[] thrown = new int[Kind.values().length];
-    private java.util.Set<Kind> kinds = java.util.EnumSet.allOf(Kind.class);
-    private boolean healOnly;
+    private int thrown;
+    private boolean healOnly, lastingOnly;
     private BuffSplash peer;
 
     public BuffSplash(BooleanSupplier handsFree, Params p) {
@@ -80,15 +69,14 @@ public final class BuffSplash implements Skill {
         this.p = java.util.Objects.requireNonNull(p, "params");
     }
 
-    /** 姿态那一份：治疗药交给回血做法那一份 */
+    /** 姿态那一份：只有瞬间治疗的瓶子交给回血做法那一份，带持续效果的照样归这里 */
     public BuffSplash withoutHeal() {
-        kinds = java.util.EnumSet.of(Kind.FIRE, Kind.STRENGTH, Kind.SWIFTNESS, Kind.TURTLE);
+        lastingOnly = true;
         return this;
     }
 
     /** 回血做法那一份（挂载 buffHeal）：只管治疗药，被选中才丢 */
     public BuffSplash healOnly() {
-        kinds = java.util.EnumSet.of(Kind.HEAL);
         healOnly = true;
         return this;
     }
@@ -100,6 +88,35 @@ public final class BuffSplash implements Skill {
         return this;
     }
 
+    @Override public void registerActions(SkillContext c) {
+        if (healOnly) Composition.add(c, this, Composition.SEPARATION | Composition.HANDS | Composition.HEALTH, (ctx, w) -> {
+            double wait = delay(ctx, w.time());
+            if (wait >= 0 && (wait == 0 || !w.live())) Composition.splash(ctx, w, wait);
+        });
+        else Composition.add(c, this, Composition.HANDS, s -> s.steeringOnly && !s.buff.bottles.isEmpty(), (ctx, w) -> {
+            var s = ctx.snap;
+            if (phase != IDLE || s.tick < next
+                    || !s.inv.cursorEmpty || s.inv.slotLock > 0 || s.descend.screenOpen || s.mace.inventoryBusy
+                    || peer != null && peer.active(s.tick)) return;
+            var bottles = s.buff.bottles;
+            for (int i = 0; i < bottles.size(); i++) {
+                var b = bottles.get(i);
+                if (!mine(b) || !reachable(b.selector(), s) || failed(ctx.fails, b.selector(), s)) continue;
+                w.option(i);
+                SplashValue.offer(ctx, w, b);
+            }
+        }, i -> {
+            quoted = c.snap.buff.bottles.get(i);
+            quotedAt = c.snap.tick;
+        });
+    }
+
+    private boolean mine(Snapshot.BuffView.Bottle b) { return !lastingOnly || b.dose().ticks() > 0; }
+
+    @Override public boolean holdsSelection(SkillContext c) {
+        return active(c.snap.tick) && c.snap.tick - started <= p.timeout && (phase == FETCH || SplashAim.canLand(c.snap));
+    }
+
     public String id() { return healOnly ? "buffSplash:heal" : "buffSplash"; }
     @Override
     public Need serves() { return healOnly ? Need.HEAL : null; }
@@ -109,25 +126,44 @@ public final class BuffSplash implements Skill {
     public boolean feasible(SkillContext c) {
         if (!healOnly) return true;
         Snapshot s = c.snap;
-        return phase == FETCH || phase == AIM || !healInFlight(s) && s.self.hp < s.self.maxHp && reachable(Kind.HEAL, s) && SplashAim.inReach(s, false)
-                && !failed(c.fails, Kind.HEAL, s);
+        if (phase == FETCH) return true;
+        if (s.self.hp >= s.self.maxHp || delay(c, 0) != 0) return false;
+        if (SplashPath.moving(s) && (!handsFree.getAsBoolean() || s.self.usingItem || s.descend.screenOpen
+                || s.mace.inventoryBusy || !s.inv.cursorEmpty || phase == IDLE && s.inv.slotLock != 0)) return false;
+        return SplashAim.canLand(s);
+    }
+
+    /** 从现在起第 at tick 想扔治疗药，还要等几 tick；扔不了为负 */
+    private double delay(SkillContext c, double at) {
+        Snapshot s = c.snap;
+        if (phase == WAIT || !reachable(HEALING, s) || phase == IDLE && failed(c.fails, HEALING, s)) return -1;
+        return phase == IDLE ? Math.max(0, next - s.tick - at) : 0;
     }
 
     public boolean ready(SkillContext c) { return feasible(c); }
 
     /** 治疗药已扔出、还没看到加血（LOWHP1223：这段时间回血没事可做，需要层据此回去打） */
     public boolean healInFlight(Snapshot s) {
-        return healOnly && phase == WAIT && s.tick - sent < p.effectWindow && s.self.hp <= before;
+        if (!healOnly || phase != WAIT || toss == null || s.self.hp > before || !toss.thrown(s)) return false;
+        long age = s.tick - toss.sentAt();
+        return age > 0 && age < (released == null ? Mechanics.SPLASH_FALL : released.ticks());
+    }
+
+    public void pendingImpact(Snapshot s) {
+        s.buff.healInFlight = healInFlight(s);
+        s.buff.pendingImpact = s.buff.healInFlight ? released : null;
+        s.buff.impactAge = s.buff.healInFlight ? (int) (s.tick - toss.sentAt()) : 0;
+        s.buff.pendingPower = power;
     }
 
     @Override
-    public double value(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
+    public double value(SkillContext c) {
         return healOnly ? io.github.noncontextual.playerecho.brain.skill.style.NeedValue.splashHeal(c.snap) : Double.NaN;
     }
 
     /** 回血做法那一份取药 / 瞄准到一半：丢完这一瓶（维持类续做），换了主技能也不半途放下开着的背包 */
     @Override
-    public boolean maintains(SkillContext c) { return healOnly && phase > IDLE && phase < WAIT; }
+    public boolean maintains(SkillContext c) { return healOnly && (phase != IDLE || inventory.pending()); }
 
     // MC1223 C1
     @Override
@@ -156,32 +192,33 @@ public final class BuffSplash implements Skill {
      */
     @Override
     public void denied(SkillRun r, Intent i) {
-        Skill.super.denied(r, i);
-        if (!healOnly || phase != WAIT || i.get(Channel.MOUSE_R) != Button.CLICK) return;
+        Skill.HandOffer.super.denied(r, i);
+        if (phase != WAIT || i.get(Channel.MOUSE_R) != Button.CLICK) return;
         deniedAt = lastTick;
         putDown(lastTick, "denied");
     }
 
-    /** 这一份此刻该丢的药：回血那一份 = 被选中、有治疗药、没满血、不在失败记忆里；其余照触发顺序在自己管的几种里取第一个 */
-    private Kind pickHere(SkillContext c) {
-        return pickHere(c, true);
-    }
-
-    /** lock = 按仪态锁死手上筛（false 只在诊断里用：被锁挡住的那一瓶） */
-    private Kind pickHere(SkillContext c, boolean lock) {
+    /**
+     * 这一份此刻该丢哪一瓶，没有为 false：回血那一份 = 被选中、有治疗药、没满血、不在失败记忆里；另一份取分数最高且大于 0 的。
+     * lock = 按仪态锁死手上筛（false 只在诊断里用：被锁挡住的那一瓶）
+     */
+    private boolean pickHere(SkillContext c, boolean lock) {
         Snapshot s = c.snap;
+        bottle = null;
+        selector = HEALING;
         if (healOnly)
-            return !defer(s, Kind.HEAL) && chosen(c) && s.buff.hasHealing(s.inv) && (!lock || reachable(Kind.HEAL, s)) && s.self.hp < s.self.maxHp
-                    && !failed(c.fails, Kind.HEAL, s) ? Kind.HEAL : null;
-        for (Kind k : Kind.values())
-            if (kinds.contains(k) && !defer(s, k) && wants(k, s, p, lastHurt, lastClose) && s.buff.has(s.inv, k.ordinal()) && (!lock || reachable(k, s))
-                    && !failed(c.fails, k, s)) return k;
-        return null;
+            return !defer(s) && chosen(c) && s.buff.hasHealing(s.inv) && (!lock || reachable(HEALING, s)) && s.self.hp < s.self.maxHp
+                    && !failed(c.fails, HEALING, s);
+        if (s.steeringOnly && id().equals(s.parallel))
+            bottle = quotedAt == s.tick && reachable(quoted.selector(), s) ? quoted : null;
+        else bottle = pick(c, lock);
+        if (bottle != null) selector = bottle.selector();
+        return bottle != null;
     }
 
-    /** 扔了没见效（backoff_audit_1207 §6.7 a10）：前提 = 落点（脚格，不着地只取列）；同前提按 failTicks 半衰期、治疗按血量降代价 */
-    static boolean failed(AtomFailMemory fails, Kind k, Snapshot s) {
-        return fails != null && !fails.worth(AtomFailMemory.Kind.USE, k.key(), land(s), (int) s.tick, cost(k, s));
+    static boolean failed(AtomFailMemory fails, String selector, Snapshot s) {
+        return fails != null && (!fails.worth(AtomFailMemory.Kind.USE, selector.hashCode(), land(s), (int) s.tick, cost(selector, s))
+                || !fails.worth(AtomFailMemory.Kind.INV, selector.hashCode(), fetchPremise(selector, s), (int) s.tick, cost(selector, s)));
     }
 
     static long land(Snapshot s) {
@@ -189,107 +226,84 @@ public final class BuffSplash implements Skill {
                 (long) Math.floor(s.self.pos.z()));
     }
 
-    static double cost(Kind k, Snapshot s) {
-        return AtomFailMemory.cost(k == Kind.HEAL ? s.self.hp / Math.max(1, s.self.maxHp) : 1);
+    static double cost(String selector, Snapshot s) {
+        return AtomFailMemory.cost(HEALING.equals(selector) ? s.self.hp / Math.max(1, s.self.maxHp) : 1);
     }
 
     /** 取药失败（§6.7 a10）：前提 = 这种药在快捷栏的格号、在背包主区的格号 */
-    static long fetchPremise(Kind k, Snapshot s) {
-        return AtomFailMemory.sig(s.inv.slotOf(k.selector()), s.buff.mainSlot[k.ordinal()]);
+    static long fetchPremise(String selector, Snapshot s) {
+        return AtomFailMemory.sig(s.inv.slotOf(selector), s.inv.packSlots.getOrDefault(selector, -1));
     }
 
-    private void fetchFailed(SkillContext c, Snapshot s, Kind k) {
-        if (c.fails != null) c.fails.record(AtomFailMemory.Kind.INV, k.key(), fetchPremise(k, s), (int) s.tick, p.retryTicks);
+    private void fetchFailed(SkillContext c, Snapshot s) {
+        if (c.fails != null) c.fails.record(AtomFailMemory.Kind.INV, selector.hashCode(), fetchPremise(selector, s), (int) s.tick, p.retryTicks);
     }
 
     /** 有这种药、且主手没被仪态锁住它（{@link SplashAim#handLocked}） */
-    static boolean reachable(Kind k, Snapshot s) {
-        return s.buff.has(s.inv, k.ordinal()) && !SplashAim.handLocked(s, s.inv.slotOf(k.selector()));
+    static boolean reachable(String selector, Snapshot s) {
+        return Snapshot.BuffView.carried(s.inv, selector) && !SplashAim.handLocked(s, s.inv.slotOf(selector));
     }
     public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("mounted"); }
     /** 取药 / 低头扔的 tick（近战段与命令段不跑，别的补给类技能让开） */
     public boolean active(long tick) { return phase > IDLE && phase < WAIT && tick - lastTick <= 1; }
 
-    /**
-     * 本 tick 要扔治疗且前提成立（§1 触发 1：与 Eat 冲突时血 ≤ 8 先丢治疗）：宿主据此不让 Sustain 开吃。挂载在 Sustain 之前，同 tick 先算
-     */
+    /** 本 tick 要扔治疗且前提成立：宿主据此不让 Sustain 开吃。挂载在 Sustain 之前，同 tick 先算 */
     public boolean healPending(long tick) { return healing && tick - lastTick <= 1; }
     /** 上一次挡住扔药的前提（null = 没被挡）；GameTest 与诊断读 */
     public String blockedBy() { return blockedBy; }
     /** 扔出且确认了效果的次数（GameTest 读） */
-    public int thrown(Kind k) { return thrown[k.ordinal()]; }
+    public int thrown() { return thrown; }
     /** 扔了没看到效果的次数 */
     public int failures() { return failures; }
 
     /**
-     * 触发：第一个成立、有药、不在失败记忆里的种类；没有为 null。逃生情境先逃（P2-34 回归：先丢治疗再扔珍珠，落点短约 1 格）不在这里判：
+     * 分数最高且大于 0 的那一瓶，没有为 null。逃生情境先逃（P2-34 回归：先丢药再扔珍珠，落点短约 1 格）不在这里判：
      * 是手门的事（SkillClaims buff 的 when = !ESCAPE_SIT，逃生开始时打断表挂起丢药，X1 第 5 步）
      */
-    static Kind pick(Snapshot s, Params p, long lastHurt, AtomFailMemory fails) {
-        return pick(s, p, lastHurt, Long.MIN_VALUE / 2, fails);
-    }
-
-    static Kind pick(Snapshot s, Params p, long lastHurt, long lastClose, AtomFailMemory fails) {
-        for (Kind k : Kind.values())
-            if (wants(k, s, p, lastHurt, lastClose) && s.buff.has(s.inv, k.ordinal()) && !failed(fails, k, s)) return k;
-        return null;
-    }
-
-    static boolean wants(Kind k, Snapshot s, Params p, long lastHurt, long lastClose) {
-        Snapshot.BuffView b = s.buff;
-        return switch (k) {
-            case HEAL -> s.self.hp <= p.healHp && s.self.hp < s.self.maxHp
-                    && (visibleWithin(s, p.healEnemyRange) || s.self.hurtTime > 0 || s.tick - lastHurt <= p.healHurtWindow);
-            case FIRE -> b.fireResTicks <= p.fireRenewBelow && (b.onFire || b.inLava || b.nether && b.lavaNear);
-            case STRENGTH -> b.strengthTicks <= p.strengthRenewBelow && strengthUtility(s, p.strength, lastHurt) > p.strength.cost();
-            case SWIFTNESS -> {
-                if (b.speedTicks > p.swiftnessRenewBelow) yield false;
-                Snapshot.EnemyView t = s.target();
-                yield t != null ? t.dist > p.chaseBeyond : s.commandMove && b.leaderDist > p.leaderBeyond;
+    Snapshot.BuffView.Bottle pick(SkillContext c, boolean lock) {
+        Snapshot s = c.snap;
+        var bottles = s.buff.bottles;
+        if (bottles.isEmpty() || defer(s)) return null;
+        SplashPath.Hit hit = null;
+        boolean aimed = false;
+        Snapshot.BuffView.Bottle best = null;
+        double top = 0;
+        for (int i = 0; i < bottles.size(); i++) {
+            var b = bottles.get(i);
+            if (!mine(b) || lock && SplashAim.handLocked(s, s.inv.slotOf(b.selector())) || failed(c.fails, b.selector(), s)) continue;
+            if (!aimed) {
+                hit = SplashPath.offer(s);
+                aimed = true;
             }
-            case TURTLE -> turtleUtility(s, p.turtle, lastClose) > p.turtle.cost();
-        };
+            double value = score(c, b, hit);
+            if (value > top) {
+                best = b;
+                top = value;
+            }
+        }
+        return best;
     }
 
-    /** 神龟效用：far = 目标在交战距离外的程度（没目标而在赶路算满），calm = 离上次贴近有多久（刚出兵为满）；追击 = 远 × 不平静 */
-    static double turtleUtility(Snapshot s, Turtle w, long lastClose) {
-        Snapshot.EnemyView t = s.target();
-        double far = t != null ? ramp(t.dist, w.engageRange(), w.engageRange() + w.farSpan()) : s.commandMove ? 1 : 0;
-        double near = t != null ? ramp(t.dist, w.engageRange(), 0) : 0;
-        double calm = ramp(s.tick - lastClose, 0, w.calmTicks());
-        double u = w.far() * far + w.preEntry() * calm - w.close() * near - w.chase() * far * (1 - calm)
-                - w.cover() * Math.min(1, s.buff.resistanceTicks / w.coverTicks());
-        return s.need == Need.AVOID ? u - w.avoid() : u;
+    private double score(SkillContext c, Snapshot.BuffView.Bottle b, SplashPath.Hit hit) {
+        var f = follows.get(b.selector());
+        if (f == null || c.snap.tick - f.tick >= FOLLOW_EVERY)
+            follows.put(b.selector(), f = new Follow(c.snap.tick, SplashValue.follow(c, b, hit)));
+        return SplashValue.score(c.snap, b, hit, f.value);
     }
 
-    static double strengthUtility(Snapshot s, Strength w, long lastHurt) {
-        double d = Double.POSITIVE_INFINITY;
-        for (Snapshot.EnemyView e : s.targets) if (e.located()) d = Math.min(d, e.dist);
-        return d > w.range() ? 0 : 1 - w.close() * ramp(d, w.near(), 0) - w.hurt() * ramp(s.tick - lastHurt, w.hurtTicks(), 0);
-    }
-
-    private static double ramp(double x, double from, double to) {
-        return Math.clamp((x - from) / (to - from), 0, 1);
-    }
-
-    private static boolean visibleWithin(Snapshot s, double range) {
-        for (Snapshot.EnemyView e : s.targets) if (e.located() && e.dist <= range) return true;
-        return false;
-    }
-
-    private static boolean defer(Snapshot s, Kind k) {
-        if (k == Kind.FIRE && (s.buff.onFire || s.buff.inLava)) return false;
-        return k == Kind.HEAL ? CombatPriority.retreating(s) : CombatPriority.deferBuff(s);
+    private boolean defer(Snapshot s) {
+        if (id().equals(s.parallel)) return false;
+        if ((s.parallel != null || s.steeringOnly && !healOnly) && phase == IDLE) return true;
+        return healOnly && CombatPriority.retreating(s);
     }
 
     /** 身体前提：第一个为假的子条件，全满足为 null。 */
     String blocker(Snapshot s) {
-        if (phase != IDLE && kind != null && defer(s, kind)) return "escape";
+        if (phase != IDLE && defer(s)) return "escape";
         if (!handsFree.getAsBoolean() || phase == IDLE && peer != null && peer.phase > IDLE && peer.phase < WAIT) return "handsBusy";
-        if (phase != IDLE && kind != null && SplashAim.handLocked(s, s.inv.slotOf(kind.selector()))) return "postureHand";
-        if (s.self.gliding) return "gliding";
-        if (!healOnly && s.self.slowFalling && !s.self.onGround) return "slowFalling";
-        if (s.self.fallDistance > p.maxFall) return "falling";
+        if (phase != IDLE && SplashAim.handLocked(s, s.inv.slotOf(selector))) return "postureHand";
+        // COMPOSE1227
+        if (phase != FETCH && SplashPath.moving(s) && s.mace.inventoryBusy) return "handsBusy";
         if (s.self.usingItem) return "usingItem";
         // SHORT1211 §3
         if (phase == IDLE && s.inv.slotLock != 0) return "slotLock";
@@ -298,15 +312,9 @@ public final class BuffSplash implements Skill {
         return null;
     }
 
-    /** 对应效果的观察量：治疗 = 血量，其余 = 效果剩余 tick */
-    private static double observe(Kind k, Snapshot s) {
-        return switch (k) {
-            case HEAL -> s.self.hp;
-            case FIRE -> s.buff.fireResTicks;
-            case STRENGTH -> s.buff.strengthTicks;
-            case SWIFTNESS -> s.buff.speedTicks;
-            case TURTLE -> s.buff.resistanceTicks;
-        };
+    /** 扔中了会变大的观察量：带持续效果的看剩余 tick，只治疗的看血量 */
+    private double observe(Snapshot s) {
+        return bottle == null || bottle.dose().ticks() <= 0 ? s.self.hp : s.buff.left(bottle.dose());
     }
 
     public Status tick(SkillRun run, SkillContext c, IntentSink out) {
@@ -319,14 +327,8 @@ public final class BuffSplash implements Skill {
     private Status step(SkillRun run, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         // 等加血时换去打、没再被叫：结果没人看着，不拿现在的血量判上一瓶（LOWHP1223）
-        if (healOnly && phase == WAIT && s.tick - lastTick > 1) {
-            if (s.self.hp > before) thrown[kind.ordinal()]++;
-            phase = IDLE;
-        }
         lastTick = s.tick;
         healing = false;
-        if (s.self.hurtTime > 0) lastHurt = s.tick;
-        if (s.target() != null && s.target().dist <= p.turtle.engageRange()) lastClose = s.tick;
         Status close = inventory.tick(s, run, out);
         if (close == Status.FAILURE) {
             failures++;
@@ -334,87 +336,111 @@ public final class BuffSplash implements Skill {
         }
         if (close != Status.SUCCESS) return close;
         if (phase == WAIT) {
-            if (!restored) {
-                if (!CombatPriority.retreating(s)) out.submit(UseAtom.release(run, new HotbarSlot(previousSlot)));
-                restored = true;
-            }
             toss.tick(s, run, null, false);
             AtomResult r = toss.result();
+            long age = s.tick - toss.sentAt();
+            if (!restored && r != null) {
+                if (r.done() && age <= AtomResult.REPORT_TICKS
+                        && !CombatPriority.retreating(s) && ItemUse.canRestore(s, dest, previousSlot))
+                    out.submit(UseAtom.release(run).select(previousSlot));
+                restored = true;
+            }
             // 没被选中时没扔出去（noThrow）：药没离手，算放下，不写失败记忆（R2-5）
-            if (r != null && !r.done() && healOnly && "noThrow".equals(r.reason()) && !chosen(c)) putDown(s.tick, "notChosen:noThrow");
+            if (r != null && "denied".equals(r.reason())) {
+                deniedAt = s.tick;
+                putDown(s.tick, "denied");
+            } else if (r != null && !r.done() && healOnly && "noThrow".equals(r.reason()) && !chosen(c)) putDown(s.tick, "notChosen:noThrow");
             else if (r != null && !r.done()) failed(c, s, r.reason());
-            else if (observe(kind, s) > before) { thrown[kind.ordinal()]++; phase = IDLE; }
-            else if (s.tick - sent >= p.effectWindow) failed(c, s, "noEffect");
+            else if (r != null && r.done() && age <= useWindow && observe(s) > before) {
+                thrown++;
+                phase = IDLE;
+            }
+            else if (age >= useWindow) failed(c, s, "noEffect");
             return Status.RUNNING;
         }
-        // 不再被选中、还在瞄准：放下回 IDLE，不占手（R2-5）；取药事务照做完（维持类）
-        if (healOnly && phase == AIM && !chosen(c)) {
+        boolean fetched = phase == FETCH && fetch.finished();
+        if (fetched) {
+            AtomResult result = fetch.result();
+            fetch = null;
+            if (!result.done()) {
+                trace(s.tick, "abort", "fetch:" + result.reason());
+                phase = IDLE;
+                fetchFailed(c, s);
+                return Status.RUNNING;
+            }
+            phase = AIM;
+            aimSince = s.tick;
+            toss = toss();
+        }
+        if (phase == AIM && !chosen(c) && (healOnly || s.steeringOnly)) {
             putDown(s.tick, "notChosen");
             return Status.RUNNING;
         }
         String why = blocker(s);
-        if (why == null && phase != IDLE && !SplashAim.inReach(s, false)) why = "noSplashImpact";
+        if (why == null && phase == AIM && !SplashAim.canLand(s)) why = "noSplashImpact";
         // SHORT1211 §2
-        if (why == null && phase != IDLE && phase != AIM && !(healOnly ? s.self.hp < s.self.maxHp : wants(kind, s, p, lastHurt, lastClose))) why = "notWanted";
+        if (why == null && fetched && !(healOnly ? s.self.hp < s.self.maxHp : score(c, bottle, null) > 0)) why = "notWanted";
         if (why == null && phase != IDLE && s.tick - started > p.timeout) why = "timeout";
         if (why != null) {
-            if (phase != IDLE || pickHere(c) != null) blockedBy = why;
+            if (phase != IDLE || pickHere(c, true)) blockedBy = why;
             abort(s, out, run, why.equals("timeout") ? p.retryTicks : 0, why);
             return Status.RUNNING;
         }
         if (phase == IDLE) {
             if (s.tick < next || !s.inv.cursorEmpty) return Status.RUNNING;
-            Kind k = pickHere(c);
-            if (k == null) {
-                if (s.mainHeld() && pickHere(c, false) != null) blockedBy = "postureHand";
+            if (!pickHere(c, true)) {
+                if (s.mainHeld() && pickHere(c, false)) blockedBy = "postureHand";
                 return Status.RUNNING;
             }
-            if (c.fails != null && !c.fails.worth(AtomFailMemory.Kind.INV, k.key(), fetchPremise(k, s), (int) s.tick, cost(k, s))) return Status.RUNNING;
-            if (!SplashAim.inReach(s, false)) { blockedBy = "noSplashImpact"; return Status.RUNNING; }
+            if (!SplashAim.canLand(s)) { blockedBy = "noSplashImpact"; return Status.RUNNING; }
             blockedBy = null;
-            kind = k;
             // 单击被拒放下后紧接着重来：手上已是药格，切回格与开始时刻沿用上一次
             if (s.tick - deniedAt > 2) {
                 previousSlot = s.inv.selected;
                 started = s.tick;
             }
-            int slot = s.inv.slotOf(k.selector());
-            if (slot >= 0) { phase = AIM; aimSince = s.tick; toss = toss(k); }
+            int slot = s.inv.slotOf(selector);
+            if (slot >= 0) { phase = AIM; aimSince = s.tick; toss = toss(); }
             else {
                 // 取物原子（hotbar_v2 §2）：目标格只问 LoadoutPlan.target（不换下选中格，即原来的切回格）
-                fetch = io.github.noncontextual.playerecho.brain.control.Fetch.toHotbar(s, s.buff.mainSlot[k.ordinal()], k.selector(), c.habit, null);
-                if (fetch == null) { trace(s.tick, "abort", "noHotbarSlot"); healing = false; fetchFailed(c, s, k); return Status.RUNNING; }
+                fetch = io.github.noncontextual.playerecho.brain.control.Fetch.toHotbar(s, s.inv.packSlots.getOrDefault(selector, -1), selector, c.habit, null);
+                if (fetch == null) { trace(s.tick, "abort", "noHotbarSlot"); healing = false; fetchFailed(c, s); return Status.RUNNING; }
                 source = fetch.from(); dest = fetch.to(); phase = FETCH;
             }
         }
-        healing = kind == Kind.HEAL;
-        if (phase == FETCH) {
-            AtomResult r = fetch.result();
-            if (r == null) inventory.submit(run, out, fetch.txn());
-            else if (r.done()) { phase = AIM; aimSince = s.tick; fetch = null; toss = toss(kind); }
-            else { trace(s.tick, "abort", "fetch:" + r.reason()); phase = IDLE; fetch = null; healing = false; fetchFailed(c, s, kind); return Status.RUNNING; }
-        }
+        healing = HEALING.equals(selector);
+        if (phase == FETCH) inventory.submit(run, out, fetch.txn());
         if (phase == AIM) {
-            int slot = s.inv.slotOf(kind.selector());
-            if (slot < 0) { trace(s.tick, "abort", "noSlot"); phase = IDLE; healing = false; fetchFailed(c, s, kind); return Status.RUNNING; }
+            int slot = s.inv.slotOf(selector);
+            if (slot < 0) { trace(s.tick, "abort", "noSlot"); phase = IDLE; healing = false; fetchFailed(c, s); return Status.RUNNING; }
             edgeStep = SplashAim.activeEdgeStep(s, aimSince);
             boolean aligned = SplashAim.readyToThrow(s, slot, p.minPitch, p.settle, aimSince, edgeStep);
-            if (aligned) before = observe(kind, s);
+            if (aligned) {
+                before = observe(s);
+                dest = slot;
+                power = s.buff.healPower;
+                projected(SplashPath.offer(s));
+            }
             Intent it = toss.tick(s, run, () -> new HotbarSlot(slot), aligned);
             // 前提没了（药在冷却）：同快捷栏没药
-            if (it == null) { trace(s.tick, "abort", "premise:" + (toss.result() == null ? "-" : toss.result().reason())); phase = IDLE; healing = false; fetchFailed(c, s, kind); return Status.RUNNING; }
-            out.submit(it.put(Channel.LOOK, SplashAim.feetLook(s)).put(Channel.MOUSE_L, Button.RELEASE));
-            if (aligned) { sent = s.tick; phase = WAIT; restored = false; }
+            if (it == null) { trace(s.tick, "abort", "premise:" + (toss.result() == null ? "-" : toss.result().reason())); phase = IDLE; healing = false; fetchFailed(c, s); return Status.RUNNING; }
+            out.submit(SplashAim.aim(it, s, aligned && released != null ? this::projected : null).put(Channel.MOUSE_L, Button.RELEASE));
+            if (aligned) { phase = WAIT; restored = false; }
         }
-        if (phase != WAIT) out.submit(SplashAim.stanceIntent(run, s, phase == AIM ? edgeStep : null));
+        if (phase != WAIT && !SplashPath.moving(s)) out.submit(SplashAim.stanceIntent(run, s, phase == AIM ? edgeStep : null));
         return Status.RUNNING;
     }
 
     /** 扔了没看到效果：同一种药同一落点按 failTicks 半衰期再扔（不原样连扔），换了落点或别的种类照常（§6.7 a10） */
+    private void projected(SplashPath.Hit hit) {
+        released = hit;
+        useWindow = p.effectWindow + (hit == null ? 0 : Math.max(0, hit.ticks() - Mechanics.SPLASH_FALL));
+    }
+
     private void failed(SkillContext c, Snapshot s, String why) {
         trace(s.tick, "failed", why);
         failures++;
-        if (c.fails != null) c.fails.record(AtomFailMemory.Kind.USE, kind.key(), land(s), (int) s.tick, p.failTicks);
+        if (c.fails != null) c.fails.record(AtomFailMemory.Kind.USE, selector.hashCode(), land(s), (int) s.tick, p.failTicks);
         phase = IDLE;
     }
 
@@ -452,7 +478,7 @@ public final class BuffSplash implements Skill {
         if (d != null && m != null) d.accept(m);
     }
 
-    private UseAtom toss(Kind k) {
-        return UseAtom.toss(k.selector(), x -> x.self.splashUses, p.effectWindow, null);
+    private ItemUse toss() {
+        return ItemUse.toss(selector, x -> x.self.splashUses, p.effectWindow, null);
     }
 }

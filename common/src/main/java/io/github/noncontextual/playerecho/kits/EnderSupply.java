@@ -13,7 +13,7 @@ public final class EnderSupply {
 
     /** 资源号（同 ShulkerProbe.matches）：图腾、任意烟花、珍珠、风弹、搭路方块、备用潜影盒、矿车、铁轨、箭 */
     public static final int TOTEM = 0, FIREWORK = 3, PEARL = 4, WIND_CHARGE = 5, BLOCK = 7, RESERVE_BOX = 13,
-            TNT_CART = 14, RAIL = 15, ARROW = 16;
+            ARROW = 16;
 
     private static int resource(ItemCategories.Supply supply) {
         return switch (supply) {
@@ -21,8 +21,6 @@ public final class EnderSupply {
             case golden -> ShulkerRestock.ENDER_GOLDEN;
             case totem -> TOTEM;
             case potion -> ShulkerRestock.ENDER_POTION;
-            case tntCart -> TNT_CART;
-            case rail -> RAIL;
             case arrow -> ARROW;
             case pearl -> PEARL;
             case firework -> FIREWORK;
@@ -37,9 +35,9 @@ public final class EnderSupply {
 
     static {
         var limits = new LinkedHashMap<Integer, Double>();
-        ItemCategories.get().rows().stream().filter(r -> r.ender() != null)
+        ItemCategories.get().rows().stream().filter(r -> r.ender() != null || r.box() != null)
                 .sorted(Comparator.comparingDouble(ItemCategories.Row::supplyOrder).reversed())
-                .forEachOrdered(r -> limits.put(resource(r.ender()), r.below()));
+                .forEachOrdered(r -> limits.put(r.box() == null ? resource(r.ender()) : r.box().resource(), r.below()));
         KINDS = limits.keySet().stream().mapToInt(Integer::intValue).toArray();
         BELOW = Map.copyOf(limits);
     }

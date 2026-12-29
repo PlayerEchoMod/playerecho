@@ -16,6 +16,9 @@ import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
+import io.github.noncontextual.playerecho.brain.skill.style.Opening;
+
 import java.util.function.Supplier;
 
 /**
@@ -25,7 +28,7 @@ import java.util.function.Supplier;
  * <ul>
  * <li>可行（只看手段）：在地上、有看得见的目标；没被网困住（GapTechnique）。被需要层 + 候选集选中才做。</li>
  * <li>做法：朝远离对手的方向拉开，方向经 {@link StepAtom}（RetreatDir 避开墙 / 悬崖 / 危险格，全堵改横移，卡住换向）；视角按本兵 heal.facing（同边吃边退），背对时疾跑。</li>
- * <li>成功：开吃窗口出现（对手被击退或拉到本兵 gapGate 门外）或离开 enemyNear 的 6 格 → 让出身体，交回需要层（回血仍在时下一次选择选到吃）。</li>
+ * <li>成功：窗口里已经挨不着 → 让出身体，交回需要层。之前什么时候停下来吃，由需要层每 tick 按分数比「接着退」和「就在这吃」。</li>
  * <li>失败：本兵 retreat.patience tick 内距离没有增加 → 回报失败（按前提签名记失败记忆，backoff_audit_1207 §6.3 H2），需要层按可行性落到别的做法或别的需要。</li>
  * </ul>
  * 兜底层 2（道具做法 0、疾跑击退 1 都不可行时才用）。不抽随机数（不动士兵的随机流）。实例状态每兵一份。
@@ -63,11 +66,37 @@ public final class RetreatGap extends io.github.noncontextual.playerecho.brain.s
         this.grid = grid;
     }
 
-    /** 被逼墙角/顶墙时步行后撤几乎拉不开距离，统一位移模型自动压低步行权重、让珍珠/风弹胜出 */
+    private long evaluated = Long.MIN_VALUE;
+    private Need evaluatedFor;
+    private Snapshot.EnemyView evaluatedTarget;
+    private Opening.Bid plan;
+    private java.util.function.Consumer<String> trace = m -> {};
+
+    public void trace(java.util.function.Consumer<String> trace) { this.trace = trace; }
+
+    private Opening.Bid plan(SkillContext c) {
+        var s = c.snap;
+        var t = s.target();
+        if (t == null || !t.visible || s.need == Need.SUPPLY) return null;
+        if (s.tick != evaluated || evaluatedFor != s.need || evaluatedTarget != t) {
+            evaluated = s.tick;
+            evaluatedFor = s.need;
+            evaluatedTarget = t;
+            plan = opening(s, t, s.need).walk(c.habit);
+        }
+        return plan;
+    }
+
     @Override
-    protected io.github.noncontextual.playerecho.brain.skill.style.Displacement displacement(Snapshot s) {
-        double gap = s.walledSides >= 2 ? 1.0 : (s.walledSides == 1 || s.self.wallAhead) ? 3.0 : io.github.noncontextual.playerecho.brain.skill.style.Displacement.SAFE_GAP;
-        return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(WALK_EXPOSURE, gap, null);
+    public double value(SkillContext c) {
+        var s = c.snap;
+        var bid = plan(c);
+        if (s.need == Need.SUPPLY) return Double.NaN;
+        if (bid == null) {
+            if (s.target() == null || !s.target().visible) return super.value(c);
+            return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(NeedValue.H, 0, null).value(c, s.need);
+        }
+        return NeedValue.retreat(c, bid, s.need);
     }
 
     /** 接上补给盒：此后也进补给的候选集 */
@@ -111,12 +140,11 @@ public final class RetreatGap extends io.github.noncontextual.playerecho.brain.s
         return "retreatGap";
     }
 
-    /** 手段：在地上、有看得见的目标（要知道背离谁），且还没拉开（开吃窗口没出现、还在 enemyNear 的 6 格内：否则一开始就是成功，空转） */
+    /** 手段：在地上、知道背离谁，且窗口里还会挨打（否则一开始就是成功，空转） */
     @Override
     protected boolean means(SkillContext c) {
         Snapshot.EnemyView t = c.snap.target();
-        return c.snap.self.onGround && t != null && t.located() && t.dist <= io.github.noncontextual.playerecho.brain.core.SituationTags.ENEMY_NEAR
-                && (c.prof == null || !Sustain.gap(t, c.prof, c.habit));
+        return c.snap.self.onGround && t != null && t.located() && NeedValue.during(c.snap, NeedValue.H) > 0;
     }
 
     /** 门控挂起（不再被放行）：放下这一段拉开，不算成功也不记失败 */
@@ -166,7 +194,7 @@ public final class RetreatGap extends io.github.noncontextual.playerecho.brain.s
             return Status.RUNNING;
         }
         if (serving == Need.SUPPLY) return supplyTick(mount, c, out);
-        if (t == null || !t.located() || Sustain.gap(t, c.prof, c.habit) || t.dist > io.github.noncontextual.playerecho.brain.core.SituationTags.ENEMY_NEAR) {
+        if (t == null || !t.located() || NeedValue.during(s, NeedValue.H) <= 0) {
             done(Status.SUCCESS, c);
             return Status.RUNNING;
         }
@@ -177,7 +205,9 @@ public final class RetreatGap extends io.github.noncontextual.playerecho.brain.s
             done(Status.FAILURE, c);
             return Status.RUNNING;
         }
-        backOff(mount, s, c, t, step, grid == null ? null : grid.get(), out);
+        var bid = plan(c);
+        if (bid != null && startedAt == s.tick) trace.accept(bid.report() + " from=" + s.self.pos);
+        backOff(mount, s, c, t, step, grid == null ? null : grid.get(), out, bid == null ? null : bid.step().direction());
         active = true;
         ticks++;
         return Status.RUNNING;
@@ -247,11 +277,17 @@ public final class RetreatGap extends io.github.noncontextual.playerecho.brain.s
 
     /** 背离对手退一 tick（RetreatGap 与 HitGap 共用）：方向经 StepAtom（避墙 / 悬崖 / 危险格），视角按本兵 heal.facing，背对时疾跑 */
     static void backOff(io.github.noncontextual.playerecho.brain.core.IntentOwner mount, Snapshot s, SkillContext c, Snapshot.EnemyView t, StepAtom step, BlockGrid grid, IntentSink out) {
+        backOff(mount, s, c, t, step, grid, out, null);
+    }
+
+    private static void backOff(io.github.noncontextual.playerecho.brain.core.IntentOwner mount, Snapshot s, SkillContext c, Snapshot.EnemyView t,
+                                StepAtom step, BlockGrid grid, IntentSink out, Vec3 direction) {
         Snapshot.SelfView self = s.self;
         boolean away = EatMove.away(c.habit);
         Vec3 e = self.eye;
         out.submit(Intent.of(mount).put(Channel.LOOK, new Aim(away ? new Vec3(2 * e.x() - t.eye.x(), e.y(), 2 * e.z() - t.eye.z()) : t.eye)));
-        double dx = self.pos.x() - t.pos.x(), dz = self.pos.z() - t.pos.z();
+        double dx = direction == null ? self.pos.x() - t.pos.x() : direction.x();
+        double dz = direction == null ? self.pos.z() - t.pos.z() : direction.z();
         Steer dir = step.away(grid, self.pos, dx, dz, s.tick);
         Intent m = Intent.of(mount).put(Channel.MOVE_PLANAR, dir);
         if (away && self.canSprint && !self.usingItem) m.put(Channel.SPRINT, true);

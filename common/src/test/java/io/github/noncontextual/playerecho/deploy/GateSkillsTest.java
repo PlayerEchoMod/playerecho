@@ -182,11 +182,21 @@ class GateSkillsTest {
                 "同次数关先开的");
     }
 
+    /** 12-25 群友：补一两名兵也开满一批门，多出来的门没人走又不关 */
+    @Test
+    void waveGatesFollowTheNumberOfBots() {
+        assertEquals(1, waveGates(16, 2));
+        assertEquals(4, waveGates(16, 7));
+        assertEquals(16, waveGates(16, 60));
+    }
+
     @Test
     void raidGatesAsManyAsTravellersNeed() {
-        assertEquals(6, raidGates(6, 4));
-        assertEquals(10, raidGates(6, 19));
-        assertEquals(RAID_MAX_GATES, raidGates(6, 500));
+        assertEquals(1, raidGates(0, 1));
+        assertEquals(7, raidGates(19, 0));
+        assertEquals(10, raidGates(19, 0.5));
+        assertEquals(13, raidGates(19, 1));
+        assertEquals(RAID_MAX_GATES, raidGates(500, 0.5));
     }
 
     @Test

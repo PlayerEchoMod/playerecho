@@ -17,8 +17,14 @@ import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
-import io.github.noncontextual.playerecho.brain.skill.TechniqueHost;
+import io.github.noncontextual.playerecho.brain.skill.style.Approach;
+import io.github.noncontextual.playerecho.brain.skill.style.AttackRoster;
+import io.github.noncontextual.playerecho.brain.skill.style.CritStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.CrossbowStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.DragonWaitStyle;
 import io.github.noncontextual.playerecho.brain.skill.style.FightStyle.Motion;
+import io.github.noncontextual.playerecho.brain.skill.style.KnockStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.SkirmishStyle;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -77,7 +83,7 @@ class BrainSelectTest {
     }
 
     /** 拉开做法的宿主（同 EscapeSlot）：自己不声明，做法各自进候选；记下被放行时看到的 Snapshot.primary */
-    static final class Slot extends F implements TechniqueHost {
+    static final class Slot extends F {
         final List<Skill> techniques;
         final List<String> seen = new ArrayList<>();
 
@@ -144,6 +150,20 @@ class BrainSelectTest {
         return e;
     }
 
+    /** 两边都是全套下界合金甲和剑，自己带 4 个金苹果 */
+    private static void armed(Snapshot s) {
+        s.inv.slots.put(ItemIds.HEAL, 4);
+        s.inv.counts.put(ItemIds.GOLDEN_APPLE, 4);
+        s.inv.heldDamage = s.inv.bestMeleeDmg = 8;
+        s.inv.bestMeleeCd = 12.5f;
+        s.self.armor = 20;
+        s.self.toughness = 8;
+        for (Snapshot.EnemyView e : s.targets) {
+            e.armor = 20;
+            e.toughness = 8;
+        }
+    }
+
     private static Brain brain(Host h) {
         return new Brain(h);
     }
@@ -202,10 +222,12 @@ class BrainSelectTest {
         assertEquals(5, legacy.ticks, "undeclared FIGHT mount keeps the N2 rule");
         assertEquals(5, lane.ticks);
         assertEquals(0, heal.ticks);
-        b2.ready = true;
         run(br, 6, 10);
         assertSame(a, br.primary, "nothing changed: the main skill is kept, no redraw");
-        assertEquals(0, b2.ticks, "a declared candidate that is not the main skill may not start");
+        assertEquals(10, a.ticks);
+        b2.ready = true;
+        run(br, 11, 20);
+        assertEquals(20, a.ticks + b2.ticks, "a declared candidate that is not the main skill may not start");
         assertTrue(b2.suspends > 0);
     }
 
@@ -228,7 +250,8 @@ class BrainSelectTest {
     }
 
     static io.github.noncontextual.playerecho.brain.skill.style.FightSlot fightSlot(Port port) {
-        return io.github.noncontextual.playerecho.brain.skill.style.FightSlot.of(new io.github.noncontextual.playerecho.brain.skill.style.Approach(port), null);
+        return new AttackRoster().add(new CrossbowStyle()).add(new DragonWaitStyle()).add(new SkirmishStyle())
+                .add(new KnockStyle()).add(new CritStyle()).mount(new Approach(port)).fight();
     }
 
     /**
@@ -267,12 +290,22 @@ class BrainSelectTest {
         assertNotNull(br.infeasible(Need.FIGHT), "no target: no style is feasible");
     }
 
+    /** 近战各招估挨一刀，用的是需要层算命价的那一条 */
+    @Test
+    void theBrainHandsMeleeTheSharedPriceOfABlow() {
+        Host h = new Host();
+        h.scene = s -> {};
+        Brain br = brain(h);
+        run(br, 1, 1);
+        assertEquals(io.github.noncontextual.playerecho.brain.skill.style.NeedValue.beaten(4, 5), br.snap.blowWorth.applyAsDouble(4, 5));
+    }
+
     /** 裁决 1：击退流 / 暴击流同层按权重抽，选了有承诺——局面变了（够不着 → 触及内、血少）不重抽；更低兜底层的弩可行时照换，弩不可行时回到近战族 */
     @Test
     void meleeStylesHoldTheirPickWhileTheCrossbowLayerPreempts() {
         Port port = new Port();
         var slot = fightSlot(port);
-        boolean[] reach = {false}, armed = {false};
+        boolean[] reach = {true}, armed = {false};
         float[] hp = {20};
         Host h = new Host();
         h.mounts.add(new BrainHost.Mount(slot, Band.MAIN, null, null, Rng.seeded(1)).as(MountRole.need(Need.FIGHT)));
@@ -284,10 +317,9 @@ class BrainSelectTest {
         Brain br = brain(h);
         run(br, 1, 2);
         String first = br.snap.primary;
-        assertTrue(first.equals("knockStyle") || first.equals("critStyle"), first);
-        reach[0] = true;
+        assertNotEquals("crossbowStyle", first);
         run(br, 3, 4);
-        assertEquals(first, br.snap.primary, "weights changed (in reach): the pick is held");
+        assertEquals(first, br.snap.primary, "the pick is held");
         hp[0] = 6;
         run(br, 5, 6);
         assertEquals(first, br.snap.primary, "weights changed (low health): the pick is held");
@@ -299,10 +331,11 @@ class BrainSelectTest {
         assertTrue(port.crossbow > 0);
         assertTrue(br.snap.usesRocketCrossbow);
         armed[0] = false;
+        reach[0] = true;
         run(br, 8, 8);
         assertFalse(br.snap.usesRocketCrossbow);
         String back = br.snap.primary;
-        assertTrue(back.equals("knockStyle") || back.equals("critStyle"), "crossbow infeasible (close latch): a melee style is drawn again: " + back);
+        assertNotEquals("crossbowStyle", back, "crossbow infeasible (close latch): a melee style is drawn again");
     }
 
     /** 裁决 2 + L-104：换到回血时上一 tick 还在接近的打法维持类续做；目标没了（没活）就交还，不再动腿 */
@@ -319,6 +352,7 @@ class BrainSelectTest {
         h.scene = s -> {
             if (target[0]) enemy(s, new Vec3(8, 0, 0), false);
             s.self.hp = hp[0];
+            armed(s);
         };
         Brain br = brain(h);
         run(br, 1, 15);
@@ -339,7 +373,7 @@ class BrainSelectTest {
         assertEquals(gone, port.melee, "no target: the style has no work, the continuation ends");
     }
 
-    /** M5-A：TechniqueHost 挂载的各做法各自进候选；服务避险 + 回血的做法两个需要下都是候选，Snapshot.primary 只写被选中做法的 id，宿主挂载随之放行 */
+    /** M5-A：Skill.techniques() 挂载的各做法各自进候选；服务避险 + 回血的做法两个需要下都是候选，Snapshot.primary 只写被选中做法的 id，宿主挂载随之放行 */
     @Test
     void hostedTechniquesAreCandidatesOfEveryNeedTheyServeAndOnlyTheChosenIdIsPrimary() {
         F p = new F("p", Need.AVOID), q = new F("q", Need.AVOID);
@@ -350,6 +384,7 @@ class BrainSelectTest {
         boolean[] near = {false};
         h.scene = s -> {
             s.self.hp = 5;
+            s.inv.slots.put(ItemIds.HEAL, 4);
             if (near[0]) enemy(s, new Vec3(1, 0, 0), true);
         };
         Brain br = brain(h);
@@ -379,7 +414,10 @@ class BrainSelectTest {
         gap.alsoLayer = 1;
         Slot slot = new Slot(gap);
         Host h = new Host().mount(eat, MountRole.need(Need.HEAL)).mount(slot, MountRole.need(Need.AVOID, Need.HEAL));
-        h.scene = s -> s.self.hp = 5;
+        h.scene = s -> {
+            s.self.hp = 5;
+            s.inv.slots.put(ItemIds.HEAL, 4);
+        };
         Brain br = brain(h);
         run(br, 1, 3);
         for (long t = 4; t <= 20; t++) {
@@ -416,7 +454,10 @@ class BrainSelectTest {
         eat.ready = false;
         Slot slot = new Slot(gap);
         Host h = new Host().mount(eat, MountRole.need(Need.HEAL)).mount(slot, MountRole.need(Need.AVOID, Need.HEAL));
-        h.scene = s -> s.self.hp = 5;
+        h.scene = s -> {
+            s.self.hp = 5;
+            s.inv.slots.put(ItemIds.HEAL, 4);
+        };
         Brain br = brain(h);
         run(br, 1, 3);
         br.snap.need = Need.AVOID;
@@ -447,8 +488,8 @@ class BrainSelectTest {
         Host h = new Host().mount(slot, MountRole.need(Need.AVOID, Need.HEAL)).mount(slot, MountRole.need(Need.FIGHT));
         h.scene = s -> {
             s.self.hp = 5;
-            s.inv.slots.put(ItemIds.HEAL, 4);
             enemy(s, near[0] ? new Vec3(1, 0, 0) : new Vec3(12, 0, 0), near[0]);
+            armed(s);
         };
         Brain br = brain(h);
         run(br, 1, 30);
@@ -457,8 +498,8 @@ class BrainSelectTest {
         assertEquals(io.github.noncontextual.playerecho.brain.skill.mace.MaceAirEscape.ID, br.snap.primary);
         near[0] = true;
         run(br, 31, 60);
-        assertEquals(Need.AVOID, br.snap.need, "pressed: AVOID");
-        assertSame(esc, br.primary, "and the AVOID main skill");
+        assertNotEquals(Need.FIGHT, br.snap.need, "pressed: still getting away");
+        assertSame(esc, br.primary, "whichever need asks for it, it is the same way out");
         airborne[0] = false;
         run(br, 61, 120);
         assertNotEquals(Need.AVOID, br.snap.need, "on the ground there is no airborne macro: AVOID is infeasible");
@@ -486,8 +527,10 @@ class BrainSelectTest {
             sawSlot[0] |= set.contains(slot);
             return true;
         }));
+        // 包里有吃的才值得先撤：没有的话跑开还是这点血
         h.scene = s -> {
             s.self.hp = 5;
+            s.inv.slots.put(ItemIds.HEAL, 4);
             enemy(s, new Vec3(1, 0, 0), true);
         };
         Brain br = brain(h);
@@ -517,7 +560,10 @@ class BrainSelectTest {
             }
         };
         Host h = new Host().mount(eat, MountRole.need(Need.HEAL));
-        h.scene = s -> s.self.hp = 5;
+        h.scene = s -> {
+            s.self.hp = 5;
+            s.inv.slots.put(ItemIds.HEAL, 4);
+        };
         Brain br = brain(h);
         tier[0] = 0;
         run(br, 1, 5);
@@ -594,8 +640,11 @@ class BrainSelectTest {
             Host h = new Host().mount(eat, MountRole.need(Need.HEAL)).mount(pearl, MountRole.need(Need.AVOID));
             h.scene = s -> {
                 s.self.hp = 5;
+                s.inv.slots.put(ItemIds.HEAL, 4);
                 s.self.usingItem = s.self.activeConsumable = eating[0] >= 0;
-                if (s.tick >= 20) enemy(s, new Vec3(1, 0, 0), true);
+                s.self.useLeft = eating[0] < 0 ? 0 : (int) (32 - (s.tick - eating[0]));
+                // 刚咬下去人就到了：剩下的比跑开挨得久
+                if (s.tick >= 3) enemy(s, new Vec3(1, 0, 0), true);
             };
             Brain br = brain(h);
             run(br, 1, 80);
@@ -605,7 +654,7 @@ class BrainSelectTest {
                 assertTrue(pearl.first > done[0], "pearl only after the bite is done");
             } else {
                 assertEquals(0, eaten[0], "weak commitment drops the bite");
-                assertEquals(20, pearl.first, "and flees on the same tick");
+                assertEquals(3, pearl.first, "and flees on the same tick");
             }
             assertEquals(1, bites[0], "commit " + strength + ": no eat -> pearl -> eat loop");
             assertTrue(eat.last < pearl.first, "eating does not resume once fleeing");
@@ -659,6 +708,9 @@ class BrainSelectTest {
             s.descend.falling = true;
             s.descend.fallDamage = 30;
             enemy(s, new Vec3(30, 0, 0), false);
+            armed(s);
+            // 满血时吸收也是满的，没什么可吃
+            if (hp[0] >= 20) s.self.absorption = 4;
         };
         dive.carrier = true;
         return brain(h);

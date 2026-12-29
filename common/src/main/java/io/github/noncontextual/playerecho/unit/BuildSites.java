@@ -151,7 +151,7 @@ final class BuildSites {
     }
 
     long deckRetryAt = Long.MIN_VALUE, deckActiveAt = Long.MIN_VALUE;
-    boolean building(long tick, BotInput in) { return tick - deckActiveAt <= 2 || LeaderDeck.handBusy(tick, in.buildAt, deckRetryAt); }
+    boolean building(long tick, long buildAt) { return tick <= deckActiveAt + 2 || LeaderDeck.handBusy(tick, buildAt, deckRetryAt); }
 
     /** 精确目标走上这一环格，下面空着就搭 */
     void ringBuild(ServerPlayer p, net.minecraft.core.BlockPos cell) {

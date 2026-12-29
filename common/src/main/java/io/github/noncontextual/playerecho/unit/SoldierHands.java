@@ -1,12 +1,14 @@
 package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.brain.control.CrossbowAmmo;
+import io.github.noncontextual.playerecho.brain.core.MeleeArm;
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
-import io.github.noncontextual.playerecho.brain.skill.melee.MeleeSkill;
+import io.github.noncontextual.playerecho.brain.skill.melee.Arms;
 import io.github.noncontextual.playerecho.brain.skill.reflex.OffhandHome;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.Hands;
@@ -22,21 +24,19 @@ import net.minecraft.world.item.ItemStack;
 public final class SoldierHands {
     private SoldierHands() {}
 
-    /** 近战主武器在快捷栏哪一格（MeleeSkill.weapon，EquipmentNormalizer 的 StyleWeapon 与出生手持同一条规则）；没有为 −1 */
-    static int weaponSlot(ServerPlayer p, HabitView habit) {
-        String[] sel = new String[9];
-        for (int h = 0; h < 9; h++) {
-            String cls = ItemFacts.itemClass(p.getInventory().getItem(h));
-            sel[h] = cls == null ? null : "#" + cls;
+    /** 近战主武器在快捷栏哪一格（Arms，EquipmentNormalizer 的 StyleWeapon 与出生手持同一条规则）；没有为 −1。还没有快照（出生）时现读快捷栏 */
+    static int weaponSlot(Snapshot snap, ServerPlayer p, HabitView habit) {
+        if (snap != null) {
+            var main = Arms.main(snap, habit);
+            return main == null ? -1 : main.slot();
         }
-        return weaponSlot(sel, habit);
+        var hotbar = new MeleeArm[9];
+        for (int h = 0; h < 9; h++) hotbar[h] = ItemFacts.arm(p.getInventory().getItem(h), h);
+        return Arms.slot(hotbar, habit);
     }
 
-    /** hotbar = 快捷栏每格的类别选择器（#sword…，不是武器为 null） */
-    static int weaponSlot(String[] hotbarSelectors, HabitView habit) {
-        var hotbar = java.util.Arrays.asList(hotbarSelectors);
-        String want = MeleeSkill.weapon(hotbar::contains, habit);
-        return want == null ? -1 : hotbar.indexOf(want);
+    private static Snapshot seen(BotUnit unit) {
+        return unit.shadow == null ? null : unit.shadow.snap;
     }
 
     record FightWeapon(int slot, net.minecraft.world.item.Item[] items) {
@@ -48,21 +48,20 @@ public final class SoldierHands {
         }
     }
 
-    static FightWeapon draftFightWeapon(ServerPlayer p, HabitView habit) {
-        int slot = weaponSlot(p, habit);
-        int length = slot >= 0 && ItemCaps.sword(p.getInventory().getItem(slot)) ? slot + 1 : 9;
-        var items = new net.minecraft.world.item.Item[length];
-        for (int i = 0; i < length; i++) items[i] = p.getInventory().getItem(i).getItem();
+    static FightWeapon draftFightWeapon(Snapshot snap, ServerPlayer p, HabitView habit) {
+        int slot = weaponSlot(snap, p, habit);
+        var items = new net.minecraft.world.item.Item[9];
+        for (int i = 0; i < items.length; i++) items[i] = p.getInventory().getItem(i).getItem();
         return new FightWeapon(slot, items);
     }
 
-    static void holdWeapon(ServerPlayer p, HabitView habit) {
-        holdWeapon(p, habit, null);
+    static void holdWeapon(BotUnit unit, ServerPlayer p) {
+        holdWeapon(unit, p, null);
     }
 
-    static void holdWeapon(ServerPlayer p, HabitView habit, Integer weapon) {
+    static void holdWeapon(BotUnit unit, ServerPlayer p, Integer weapon) {
         long start = io.github.noncontextual.playerecho.brain.core.Prof.t0();
-        int slot = weapon == null ? weaponSlot(p, habit) : weapon;
+        int slot = weapon == null ? weaponSlot(seen(unit), p, unit.habits.profile()) : weapon;
         if (pressWeapon(p.getInventory().getSelectedSlot(), BotInput.of(p).select, slot)) Hands.hold(p, "soldier", slot);
         io.github.noncontextual.playerecho.brain.core.Prof.lap("fight:weapon", start);
     }
@@ -90,13 +89,34 @@ public final class SoldierHands {
         return armedCrossbowSlot(p) >= 0;
     }
 
-    static int crossbowTicks(ServerPlayer p) {
+    static int rocketSlot(Snapshot.InventoryView inv, boolean charged, boolean loading, boolean prepare) {
+        return charged || loading || !prepare ? -1 : inv.where(ItemIds.STAR_ROCKET).slot();
+    }
+
+    static int crossbowTicks(ServerPlayer p, Snapshot perfect, Soldier soldier) {
         int slot = armedCrossbowSlot(p);
         if (slot < 0) return Integer.MAX_VALUE;
         ItemStack bow = p.getInventory().getItem(slot);
         int fetch = slot < 9 ? 0 : HostFetch.fetchTicks(p);
-        if (CrossbowItem.isCharged(bow)) return fetch;
+        boolean charged = CrossbowItem.isCharged(bow);
         int used = p.isUsingItem() && p.getUseItem() == bow ? p.getTicksUsingItem() : 0;
+        if (perfect != null) {
+            boolean loading = p.isUsingItem() && p.getUseItem() == bow;
+            int source = rocketSlot(perfect.inv, charged, loading, !charged && !loading && soldier.u.rangedWork.canPrepareRockets(p));
+            var ammo = charged ? RangedWork.loaded(bow) : source >= 0 ? p.getInventory().getItem(source) : p.getProjectile(bow);
+            if (ammo.isEmpty()) return Integer.MAX_VALUE;
+            var host = perfect.host;
+            host.crossbow = soldier.builder.arrow(slot, ammo);
+            boolean rocket = ammo.is(net.minecraft.world.item.Items.FIREWORK_ROCKET);
+            var stars = ammo.get(DataComponents.FIREWORKS);
+            host.bolt = charged && slot < 9 ? perfect.inv.bolts[slot] : new Snapshot.Bolt(slot, rocket,
+                    rocket && ItemCaps.combatFirework(ammo) ? stars.flightDuration() : -1, host.crossbow);
+            int select = p.getInventory().getSelectedSlot() == slot ? 0 : 1;
+            int swap = source < 0 ? 0 : HostFetch.fetchTicks(p);
+            int load = charged ? 0 : Math.max(0, host.crossbow.charge() - used) + 1;
+            return Math.max(fetch + swap + select, perfect.self.cooldownTicks(ItemIds.CROSSBOW)) + load + 1;
+        }
+        if (charged) return fetch;
         // 拉满也要松手才算装填完成。
         return fetch + Math.max(1, CrossbowItem.getChargeDuration(bow, p) - used);
     }

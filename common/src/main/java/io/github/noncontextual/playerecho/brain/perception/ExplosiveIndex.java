@@ -501,15 +501,15 @@ public final class ExplosiveIndex {
             if (p.level() instanceof ServerLevel w && WORLDS.get(w) instanceof WorldIdx idx) ensure(idx, w);
             sense(s, p, tick, delay, fovH, eye);
         }
-        if (eye.near.isEmpty()) return;
+        if (eye.near.isEmpty() && s.target() == null && s.blast.dormant.isEmpty()) return;
         ServerLevel w = p.level();
-        if (tick - eye.epfAt >= 20 || eye.epfAt > tick) {
+        if (eye.epfAt == Long.MIN_VALUE || tick - eye.epfAt >= 20 || eye.epfAt > tick) {
             eye.epfAt = tick;
             eye.epf = net.minecraft.world.item.enchantment.EnchantmentHelper.getDamageProtection(w, p, p.damageSources().explosion(null, null));
         }
         s.blast.epf = eye.epf;
         s.blast.difficulty = w.getDifficulty().getId();
-        s.blast.kbResist = p.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE);
+        if (!eye.near.isEmpty()) s.blast.kbResist = p.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE);
     }
 
     /** 线程池里算好的感知是按什么条件算的；提交时有一项变了就在主线程重算 */

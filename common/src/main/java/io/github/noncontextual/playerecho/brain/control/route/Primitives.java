@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.brain.control.route;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.DiveCut;
+import io.github.noncontextual.playerecho.brain.core.GlideHop;
 import io.github.noncontextual.playerecho.brain.core.MoveGuard;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 
@@ -25,16 +27,12 @@ public final class Primitives {
      */
     public static final double KNOCK_UP_VY = 0.1;
     /**
-     * 起跳宏开场到离地的暴露窗口（tick，BILI1207 B1″）：[lift] wl-open → airborne 的实测中位。风弹锤 u2 三盐 9（n 72）、混战各配置 8.5–11（n 73–186）；
-     * pearlWind u2 25（n 16）、混战 29 / 33（n 15 / 13）。各档差 ±1 tick、pearlWind 每档样本太少，不按档分；大头是扔、瞄准稳住、风弹追珍珠、传送的机制时长
-     */
-    public static final int WIND_LIFT_EXPOSE = 10, PEARL_LIFT_EXPOSE = 28;
-    /**
      * 激流开场到离地的暴露窗口（tick，riptide_1207 A1）：[lift] lift riptideMace → riptide airborne 的实测中位（A0 之后、戟在快捷栏、身上已湿）；
      * RIPTIDE_POUR = 干着时水桶自湿多出来的 tick（换桶、低头、倒水、等身上湿）。取值来源见 docs/design/riptide_1207.md §7 实施记录
      */
     public static final int RIPTIDE_LIFT_EXPOSE = 13, RIPTIDE_POUR = 4;
     /** 原版受伤后 hurtTime 从这个值倒数（LivingEntity.hurtDuration） */
+    public static final int WATER_TICK = io.github.noncontextual.playerecho.brain.core.Fluid.WATER.delay;
     public static final int HURT_TICKS = 10;
     /** 同前提失败后重试把握回到 1/2 的半衰期（tick，backoff_audit_1207 §6.2）；挖 / 砍网按那一块的 breakTicks、下限 RETRY_HALF_PLACE */
     public static final int RETRY_HALF_NAV = 40, RETRY_HALF_LEGS = 20, RETRY_HALF_PLACE = 4, RETRY_HALF_PEARL = 20;
@@ -42,6 +40,8 @@ public final class Primitives {
     public static final double DIAGONAL = SPRINT * Math.sqrt(2);
     /** 行走：4.317 格 / s（Baritone WALK_ONE_BLOCK_COST 4.633） */
     public static final double WALK = 20 / 4.317;
+    /** TIMELINE1226 */
+    public static final double USING_ITEM = WALK / 0.2;
     /** 潜行 0.3 × 行走 4.317 格/s ≈ 1.3 格/s：搭路时潜行到边（Baritone SNEAK_ONE_BLOCK_COST 同一口径） */
     public static final double SNEAK = 20 / 1.3;
     /** 水里不疾跑每格（0.098 格 / tick） */
@@ -60,6 +60,8 @@ public final class Primitives {
     public static final int JUMP = airTicksToLand(0);
     /** 选方块、对准、右键的耗时（寻路搜索的放块边用；不含罚分）。注：routeScore means.placeBridge 8 是作者实测的整块搭路用时，口径见报告 */
     public static final double PLACE = 10;
+    /** ROOM1226 */
+    public static final int PLACE_TICKS = 4;
     private static final int[] FALL = new int[64];
 
     static {
@@ -208,6 +210,87 @@ public final class Primitives {
         return (t.m("elytraBase") + d / t.m("elytraSpeed") + Math.max(0, dy) * t.m("elytraClimb")) * t.timeFactor(Math.min(tr.glide(), tr.firework()));
     }
 
+    // DIRECTROUTE1228
+    public record FlightLeg(double run, double back, double rise, boolean compact) {}
+
+    public static FlightLeg flightLeg(double span, double rise, boolean compact) {
+        double run = Math.max(RouteParams.FLIGHT_RUN, rise / Math.tan(Math.toRadians(30)));
+        if (run + RouteParams.FLIGHT_BACK < span) return new FlightLeg(run, RouteParams.FLIGHT_BACK, rise, false);
+        if (!compact || rise > RouteParams.SHORT_RISE || !(span * RouteParams.SHORT_RUN >= RouteParams.MIN_RUN)) return null;
+        return new FlightLeg(span * RouteParams.SHORT_RUN, span * RouteParams.SHORT_BACK, rise, true);
+    }
+
+    public static boolean needsClimb(double rise) { return rise > 4; }
+
+    public static boolean poweredStart(double rise) { return needsClimb(rise - JUMP_PEAK); }
+
+    public static double directRise(double dy) {
+        double first = Math.max(0, dy + RouteParams.APPROACH_ABOVE);
+        return poweredStart(first) ? first : RouteParams.APPROACH_ABOVE;
+    }
+
+    public static FlightLeg directLeg(double span, double dy) {
+        return flightLeg(span, directRise(dy), span < RouteParams.LONG_FLIGHT);
+    }
+
+    public static double routePitch(double dy, double span) {
+        return Math.clamp(Ballistics.pitchTo(dy, span), -35, 30);
+    }
+
+    public static final double ARRIVAL_ZONE = 4;
+    public static final int APPROACH_HORIZON = 96;
+    public record Arrival(boolean complete, double miss, double peak, int steps) {}
+
+    public static double directTicks(double span, double dy, RouteContext c) {
+        FlightLeg leg = directLeg(span, dy);
+        if (leg == null) return Double.POSITIVE_INFINITY;
+        Tuning t = Tuning.get();
+        var launch = c.launch;
+        if (launch != null && launch.ready() == Integer.MAX_VALUE) return Double.POSITIVE_INFINITY;
+        double speed = t.m("elytraSpeed"), approach = Math.min(leg.rise() - dy, RouteParams.APPROACH_ABOVE);
+        double travel = (span - leg.back()) / speed + Math.max(0, dy) * t.m("elytraClimb");
+        double delay = Math.max(t.m("elytraBase"), launch == null ? 0 : launch.ready());
+        double pitch = routePitch(approach + dy - leg.rise(), span - leg.back() - leg.run());
+        Vec3 start = new Vec3(0, approach, -leg.back()), vel = Ballistics.direction(0, pitch).scale(speed);
+        double aim = Ballistics.pitchTo(0, -approach, leg.back());
+        int turn = Ballistics.turnTicks(launch == null ? null : launch.turn(), Math.abs(aim - pitch));
+        int boost = (int) Math.ceil(Math.max(0, Ballistics.fireworkLifeMean(launch == null ? 1 : launch.flight()) - travel));
+        Arrival end = arrival(start, vel, Vec3.ZERO, 0, pitch, 0, aim - pitch, turn, boost, launch != null && launch.chest(), c.hp);
+        double last = end.complete() ? end.steps() + end.miss() / speed : leg.back() / speed;
+        return (delay + travel + Math.max(leg.back() / speed, last)) * t.timeFactor(Math.min(c.tiers.glide(), c.tiers.firework()));
+    }
+
+    public static Arrival arrival(Vec3 start, Vec3 vel, Vec3 goal, double yaw, double pitch, double dyaw, double dpitch,
+                                  int turning, int boost, boolean cut, double hp) {
+        double[] v = {vel.x(), vel.y(), vel.z()};
+        double x = start.x(), y = start.y(), z = start.z(), peak = y;
+        boolean above = y > goal.y() + .1;
+        double safe = cut ? Tuning.get().m("fallSafe") : 0;
+        for (int tick = 1; tick <= APPROACH_HORIZON; tick++) {
+            if (cut) {
+                var drop = DiveCut.zoneDrop(new Vec3(x, y, z), new Vec3(v[0], v[1], v[2]), goal, hp, safe, false);
+                if (drop != null) {
+                    double miss = Vec3.horizontalDistance(drop.land(), goal);
+                    if (miss <= ARRIVAL_ZONE) return new Arrival(true, miss, peak, tick - 1 + drop.contact().tick());
+                }
+            }
+            double u = Math.min(1, (double) tick / turning), blend = u * u * u * (10 + u * (-15 + 6 * u));
+            Vec3 look = Ballistics.direction(yaw + dyaw * blend, pitch + dpitch * blend);
+            Ballistics.glideStep(v, look);
+            double oldX = x, oldY = y, oldZ = z;
+            x += v[0]; y += v[1]; z += v[2]; peak = Math.max(peak, y);
+            if (above && y <= goal.y() && v[1] < 0) {
+                double f = Math.clamp((oldY - goal.y()) / (oldY - y), 0, 1);
+                x = oldX + (x - oldX) * f; z = oldZ + (z - oldZ) * f;
+                return new Arrival(true, Math.hypot(x - goal.x(), z - goal.z()), peak, tick);
+            }
+            above |= y > goal.y() + .1;
+            if (tick <= boost) Ballistics.fireworkStep(v, look);
+            if (!Double.isFinite(x + y + z + v[0] + v[1] + v[2])) break;
+        }
+        return new Arrival(false, Math.hypot(x - goal.x(), z - goal.z()), peak, APPROACH_HORIZON);
+    }
+
     /** 一发烟花的推力 tick（Ballistics.boostTicks） */
     public static double boostTicks(int flight) {
         return Ballistics.boostTicks(flight);
@@ -273,9 +356,6 @@ public final class Primitives {
         if (flight >= 0) return climbCost(rise, flight, room);
         return room >= windPeak(1) ? ClimbCost.NONE : new ClimbCost(false, 0, 0);
     }
-
-    /** wemmbu_1207 §6：鞘翅锤一趟（起飞到出锤）的典型 tick 数，走去起飞格的时间按 T / (T + 走路) 折进效用（AI 助手代定，待量） */
-    public static final double ELYTRA_DIVE_TICKS = 60;
 
     /** W4-E：room = 脚能升到的最高处（离起飞面，Ballistics.climb） */
     public static ClimbCost climbCost(double rise, int flight, double room) {
@@ -353,7 +433,11 @@ public final class Primitives {
 
     /** 路径上第 i − 1 步到第 i 步走过去的纯用时（不含罚分）：平走疾跑、斜走 √2 倍、上 1 格按起跳（Navigator.remainingWalk 的口径，偏低） */
     public static double walkStep(Steps p, int i) {
-        return p.y(i) > p.y(i - 1) ? Math.max(SPRINT, JUMP_UP) : p.x(i - 1) != p.x(i) && p.z(i - 1) != p.z(i) ? DIAGONAL : SPRINT;
+        return p.y(i) > p.y(i - 1) ? Math.max(SPRINT, JUMP_UP) : stride(p, i) * SPRINT;
+    }
+
+    private static double stride(Steps p, int i) {
+        return p.x(i - 1) != p.x(i) && p.z(i - 1) != p.z(i) ? Math.sqrt(2) : 1;
     }
 
     /** 路径从第 index 步到终点的走路耗时下界（walkStep 累加） */
@@ -368,25 +452,87 @@ public final class Primitives {
      * 打分时预计的 T 就是这个数，M6 的预测 / 实测记录拿它对实测）
      */
     public static double pathTime(Steps path, int index, double swimTicks, RouteContext c) {
+        return pathTime(path, index, swimTicks, c, null);
+    }
+
+    // GROUNDROUTE1228 / ROUTEREACH1228
+    public static final class PathTimes {
+        private int last;
+        private double[] run, water;
+        private int[] rises, bridged, pillared, mined;
+
+        public double measure(Steps path, double swimTicks, double[] elapsed) {
+            int n = path.size();
+            last = n - 1;
+            if (run == null || run.length < n) {
+                run = new double[n];
+                water = new double[n];
+                rises = new int[n];
+                bridged = new int[n];
+                pillared = new int[n];
+                mined = new int[n];
+            }
+            return pathTime(path, 0, swimTicks, null, elapsed, this);
+        }
+
+        private void add(int i, double stride, double wet, boolean up, int bridge, int pillar, int dig) {
+            run[i] = run[i - 1] + stride;
+            water[i] = water[i - 1] + wet;
+            rises[i] = rises[i - 1] + (up ? 1 : 0);
+            bridged[i] = bridged[i - 1] + bridge;
+            pillared[i] = pillared[i - 1] + pillar;
+            mined[i] = mined[i - 1] + dig;
+        }
+
+        public RouteContext.EditPlan remaining(int i, double walked, double swimTicks, double tail, RouteContext c) {
+            double flat = Math.max(0, run[last] - run[i] - walked);
+            double ticks = movement(flat, rises[last] - rises[i], water[last] - water[i], swimTicks, c) + tail;
+            return new RouteContext.EditPlan(ticks, bridged[last] - bridged[i], pillared[last] - pillared[i], mined[last] - mined[i], 0);
+        }
+    }
+
+    private static double movement(double run, int rises, double water, double swimTicks, RouteContext c) {
+        return time(Prim.SPRINT, run, c) + rises * Math.max(time(Prim.SPRINT, 1, c), JUMP_UP) + water * swimTicks;
+    }
+
+    public static double edits(int bridge, int pillar, int dig, RouteContext c) {
+        return (bridge > 0 ? time(Prim.PLACE_BRIDGE, bridge, c) : 0) + (pillar > 0 ? time(Prim.PLACE_PILLAR, pillar, c) : 0)
+                + (dig > 0 ? time(Prim.BREAK, dig, c) : 0);
+    }
+
+    public static double pathTime(Steps path, int index, double swimTicks, RouteContext c, double[] elapsed) {
+        return pathTime(path, index, swimTicks, c, elapsed, null);
+    }
+
+    private static double pathTime(Steps path, int index, double swimTicks, RouteContext c, double[] elapsed, PathTimes cache) {
         double t = 0;
-        int bridged = 0, pillared = 0, mined = 0;
         for (int i = Math.max(1, index + 1); i < path.size(); i++) {
             StepKind k = path.stepKind(i);
-            t += k == StepKind.SWIM ? (path.x(i - 1) != path.x(i) && path.z(i - 1) != path.z(i) ? Math.sqrt(2) : 1) * swimTicks : walkStep(path, i);
-            int placed = path.placed(i);
-            if (k == StepKind.PILLAR) pillared += placed;
-            else bridged += placed;
-            mined += path.mined(i);
+            double stride = stride(path, i);
+            boolean up = k != StepKind.SWIM && path.y(i) > path.y(i - 1);
+            double water = 0;
+            if (k == StepKind.SWIM) {
+                if (path.x(i - 1) != path.x(i) || path.z(i - 1) != path.z(i)) water = stride;
+                water += Math.abs(path.y(i) - path.y(i - 1));
+            }
+            double run = up || k == StepKind.SWIM ? 0 : stride;
+            int placed = path.placed(i), mined = path.mined(i);
+            int pillar = k == StepKind.PILLAR ? placed : 0;
+            t += movement(run, up ? 1 : 0, water, swimTicks, c) + edits(placed - pillar, pillar, mined, c);
+            if (elapsed != null) elapsed[i] = t;
+            if (cache != null) cache.add(i, run, water, up, placed - pillar, pillar, mined);
         }
-        if (bridged > 0) t += time(Prim.PLACE_BRIDGE, bridged, c);
-        if (pillared > 0) t += time(Prim.PLACE_PILLAR, pillared, c);
-        if (mined > 0) t += time(Prim.BREAK, mined, c);
         return t;
     }
 
     /** 直线走过去（不绕路）：水平疾跑 + 上升按起跳 */
     public static double walk(Vec3 a, Vec3 b, RouteContext c) {
         return time(Prim.SPRINT, a.sub(b).horizontalLength(), c) + time(Prim.RISE, b.y() - a.y(), c);
+    }
+
+    // GROUNDROUTE1228
+    public static double approach(Vec3 a, Vec3 b, RouteContext c) {
+        return Math.max(walkRest(a, b, c), fall(a.y() - b.y()));
     }
 
     // replay_fix_1121 A2
@@ -412,12 +558,48 @@ public final class Primitives {
      * 上升段的俯仰 = GlideHop.WIND_RISE_PITCH
      */
     static final double[] WIND_OPEN_Y = {1.86, 1.89}, WIND_OPEN_VY = {0.78, 1.36}, WIND_OPEN_PITCH = {89, 86};
+    // WINDROUTE1228
+    private static int windClass(double tier) { return tier >= 3 ? 1 : 0; }
+
+    public static double windJumpTicks(Vec3 from, Vec3 landing, double tier) {
+        WindArc arc = windArc(landing.y() - from.y(), tier);
+        return arc == null ? Double.POSITIVE_INFINITY : arc.to(from, landing);
+    }
+
+    // WINDLEDGE1228 同一台面只推一次下落。
+    static WindArc windArc(double rise, double tier) {
+        if (!(rise > 0)) return null;
+        int i = windClass(tier);
+        double y = WIND_OPEN_Y[i], vy = WIND_OPEN_VY[i];
+        var hit = DiveCut.contact(new Vec3(0, y, 0), new Vec3(0, vy, 0), rise, 0, Ballistics.ticksToLand(y, vy));
+        return hit == null ? null : new WindArc(Ballistics.airSteer(hit.tick(), false), Ballistics.WIND_PREP + hit.tick());
+    }
+
+    record WindArc(double before, double ticks) {
+        double to(Vec3 from, Vec3 landing) {
+            double span = Vec3.horizontalDistance(from, landing);
+            double side = Math.max(Math.abs(landing.x() - from.x()), Math.abs(landing.z() - from.z()));
+            if (span > before && side * (span - before) >= span * (0.5 + Ballistics.BODY_HALF_WIDTH)) return Double.POSITIVE_INFINITY;
+            return ticks;
+        }
+    }
+
     public static final double WIND_TURN = 6, WIND_REACH_MARGIN = 1;
     private static final double[] WG_PITCHES = {-20, -16, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 14, 18, 24, 30, 40};
     private static final int WG_SPAN = 160;
     /** [起跳档类][俯仰][水平格]：开翼后、过顶按这一档恒定俯仰滑翔，第一次水平到这格的 tick（从开翼起）与那时脚离起跳面的高度 */
     private static final int[][][] WG_T = new int[2][WG_PITCHES.length][WG_SPAN];
     private static final double[][][] WG_Y = new double[2][WG_PITCHES.length][WG_SPAN];
+    private record WindStep(double tick, double y, double z, double vy, double vz, double pitch) {
+        double crossing(double plane) { return z + (plane - y) / vy * vz; }
+        Vec3 pos(double plane) { return new Vec3(0, y - plane, z); }
+        Vec3 vel() { return new Vec3(0, vy, vz); }
+        WindStep blend(WindStep b, double f) {
+            return new WindStep(tick + (b.tick - tick) * f, y + (b.y - y) * f, z + (b.z - z) * f,
+                    vy + (b.vy - vy) * f, vz + (b.vz - vz) * f, pitch + (b.pitch - pitch) * f);
+        }
+    }
+    private static final WindStep[][][] WG_DOWN = new WindStep[2][WG_PITCHES.length][];
 
     static {
         for (int c = 0; c < 2; c++)
@@ -428,14 +610,17 @@ public final class Primitives {
                 int next = 1;
                 WG_T[c][k][0] = 0;
                 WG_Y[c][k][0] = y;
-                for (int t = 1; t <= 600 && next < WG_SPAN && y > -64; t++) {
-                    double want = v[1] > 0 ? io.github.noncontextual.playerecho.brain.core.GlideHop.WIND_RISE_PITCH : WG_PITCHES[k];
+                List<WindStep> down = new ArrayList<>();
+                for (int t = 1; t <= 600; t++) {
+                    double want = v[1] > 0 ? GlideHop.WIND_RISE_PITCH : WG_PITCHES[k];
                     pitch += Math.clamp(want - pitch, -WIND_TURN, WIND_TURN);
                     Ballistics.glideStep(v, 0, pitch);
                     y += v[1];
                     z += Math.hypot(v[0], v[2]);
                     while (next < WG_SPAN && z >= next) { WG_T[c][k][next] = t; WG_Y[c][k][next] = y; next++; }
+                    if (v[1] < 0) down.add(new WindStep(t, y, z, v[1], v[2], pitch));
                 }
+                WG_DOWN[c][k] = down.toArray(WindStep[]::new);
             }
     }
 
@@ -444,13 +629,13 @@ public final class Primitives {
      * WIND_REACH_MARGIN 的最少 tick（从开翼起）；够不着为 ∞
      */
     public static double windGlideTicks(double span, double dy, double windTier) {
-        int s = (int) Math.ceil(Math.max(0, span)), c = windTier >= 3 ? 1 : 0, k = windGlidePitch(s, dy, c);
+        int s = (int) Math.ceil(Math.max(0, span)), c = windClass(windTier), k = windGlidePitch(s, dy, c);
         return k < 0 ? Double.POSITIVE_INFINITY : WG_T[c][k][s];
     }
 
     /** W4T-L2：windGlideTicks 选中那一档的滑翔线，[i] = 水平 i 格处脚离起跳面的高度（i = 0..ceil(span)）；够不着为 null */
     public static double[] windGlideLine(double span, double dy, double windTier) {
-        int s = (int) Math.ceil(Math.max(0, span)), c = windTier >= 3 ? 1 : 0, k = windGlidePitch(s, dy, c);
+        int s = (int) Math.ceil(Math.max(0, span)), c = windClass(windTier), k = windGlidePitch(s, dy, c);
         return k < 0 ? null : java.util.Arrays.copyOf(WG_Y[c][k], s + 1);
     }
 
@@ -460,6 +645,57 @@ public final class Primitives {
         for (int k = 0; k < WG_PITCHES.length; k++)
             if (WG_Y[c][k][s] >= dy + WIND_REACH_MARGIN && WG_T[c][k][s] != Integer.MAX_VALUE && (best < 0 || WG_T[c][k][s] < WG_T[c][best][s])) best = k;
         return best;
+    }
+
+    // WINDGLIDE1228
+    private static WindStep windStep(WindStep[] down, double height, double plane, double minZ) {
+        int lo = 0, hi = down.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            WindStep p = down[mid];
+            if (p.y() > height || p.z() < minZ && p.z() + DiveCut.dropDrift(p.vz(), p.vy(), p.y() - plane) < minZ) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo < down.length ? down[lo] : null;
+    }
+
+    static double windGlideTravel(double span, RouteContext c) {
+        double dy = c.dy();
+        int mode = windClass(c.tiers.wind());
+        if (windGlidePitch((int) Math.ceil(Math.max(0, span)), dy, mode) < 0) return Double.POSITIVE_INFINITY;
+        WindStep[][] rows = WG_DOWN[mode];
+        Vec3 goal = new Vec3(0, 0, span);
+        int near = -1;
+        double shortZ = 0;
+        for (int k = rows.length - 1; k >= 0; k--) {
+            WindStep hit = windStep(rows[k], dy, dy, 0);
+            if (hit == null) continue;
+            double z = hit.crossing(dy);
+            if (z < span) { near = k; shortZ = z; continue; }
+            double f = near < 0 ? 0 : (z - span) / (z - shortZ);
+            if (c.launch != null && c.launch.chest()) {
+                double hp = Double.isNaN(c.cutHp) ? c.hp : c.cutHp, safe = Tuning.get().m("fallSafe");
+                double cap = hp >= DiveCut.DIVE_HP ? DiveCut.DIVE_MAX : safe;
+                WindStep cut = windStep(rows[f > 0.5 ? near : k], dy + cap, dy, span - GlideHop.REACH_MISS);
+                if (cut != null && cut.y() > dy) {
+                    var drop = DiveCut.zoneDrop(cut.pos(dy), cut.vel(), goal, hp, safe, true);
+                    if (drop != null && Vec3.horizontalDistance(drop.land(), goal) <= GlideHop.REACH_MISS)
+                        return windFinish(c, cut.tick() + drop.contact().tick(), Vec3.horizontalDistance(drop.land(), goal));
+                }
+            }
+            double start = dy + GlideHop.FLARE_ABOVE;
+            WindStep at = windStep(rows[k], start, dy, 0);
+            if (near >= 0) at = at.blend(windStep(rows[near], start, dy, 0), f);
+            var sim = GlideHop.simulate(at.pos(dy), at.vel(), 0, at.pitch(), 0, goal, GlideHop.REACH_HORIZON, (a, b, margin) -> b.y() >= 0);
+            if (sim.arrived() && sim.arriveVy() >= GlideHop.SAFE_VY) return windFinish(c, at.tick() + sim.ticks(), sim.miss());
+            break;
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
+    private static double windFinish(RouteContext c, double air, double miss) {
+        Tuning t = Tuning.get();
+        return time(Prim.WIND_JUMP, 1, c) + air * t.timeFactor(c.tiers.glide()) + time(Prim.SPRINT, miss, c) * t.m("walkDetour");
     }
 
     // ---------------- 珍珠弹道（W3 I5：打分与执行同一个解） ----------------

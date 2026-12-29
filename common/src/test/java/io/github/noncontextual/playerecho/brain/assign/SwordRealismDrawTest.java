@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * AC-REALISM-SWORD-1（design/sword_realism.md 拟真 R1 / R5）：每兵的击退占比与命中后起跳按设计分布抽、落在真人范围里；
- * 新叶子按路径各一条流，其余习惯逐项不变；最好的兵取 bestBot（验过的现状）；偏好表剑那一行按 knockShare 重分
+ * 新叶子按路径各一条流，其余习惯逐项不变；最好的兵取 bestBot（验过的现状）；偏好表按 knockShare 重分
  */
 class SwordRealismDrawTest {
     static final int N = 3000;
@@ -36,7 +36,7 @@ class SwordRealismDrawTest {
             knock[i] = p.num("knockShare", Double.NaN);
             jump[i] = p.num("postHitJump.p", Double.NaN);
             mu[i] = p.num("postHitJump.mu", Double.NaN);
-            Map<String, Double> w = p.prefs("engage", Map.of("weapon", "sword", "offhandShield", false));
+            Map<String, Double> w = p.prefs("engage");
             eff[i] = w.get("sprintHit") / (w.get("sprintHit") + w.get("critTiming"));
             for (int k = 0; k < 10; k++)
                 delay[io.github.noncontextual.playerecho.brain.skill.melee.Footwork.jumpDelay(p, hit.nextGaussian())]++;
@@ -109,23 +109,19 @@ class SwordRealismDrawTest {
                 "webPlay.use", 1.0, "webPlay.hit", 1.0, "webPlay.gap", 1.0, "webPlay.cooldown", 140.0, "shield.maxHold", 60.0, "bow.meleeWithin", 7.0), HabitDraw.bestBotPins(reg.unit(ContentRegistry.NULL, "soldier")));
     }
 
-    /** 剑、副手不是盾那一行：sprintHit : critTiming = p : 1 − p，和不变；p = 0.7（最好的兵）时逐位等于表；别的行与斧不动 */
+    /** 疾跑一击与跳劈两项按 knockShare 重分、和不变，不分手上拿什么；参考值按习惯分布的中心分 */
     @Test
     void engagePrefsFollowKnockShare() {
         ResolvedProfile p = HabitDraw.draw(ContentRegistry.get().unit("null", null), Rng.seeded(1)).profile();
-        Map<String, Object> sword = Map.of("weapon", "sword", "offhandShield", false);
         p.override("knockShare", 0.7);
-        Map<String, Double> w = p.prefs("engage", sword);
-        assertEquals(0.7, w.get("sprintHit"), 0.0, "钉 0.7 = 表里的数，逐位");
-        assertEquals(0.3, w.get("critTiming"), 0.0);
+        Map<String, Double> w = p.prefs("engage");
+        assertEquals(0.7, w.get("sprintHit"), 1e-12);
+        assertEquals(0.3, w.get("critTiming"), 1e-12);
         p.override("knockShare", 0.2);
-        w = p.prefs("engage", sword);
+        w = p.prefs("engage");
         assertEquals(0.2, w.get("sprintHit"), 1e-12);
         assertEquals(0.8, w.get("critTiming"), 1e-12);
         assertEquals(2.0, w.get("tradeHit"), 0.0, "其余项照表");
-        Map<String, Double> shield = p.prefs("engage", Map.of("weapon", "sword", "offhandShield", true));
-        assertEquals(0.4, shield.get("sprintHit"), 0.0, "副手带盾：不套剑那一行，也不重分");
-        Map<String, Double> axe = p.prefs("engage", Map.of("weapon", "axe", "offhandShield", false));
-        assertEquals(0.6, axe.get("critTiming"), 0.0, "斧不动");
+        assertEquals(2.5 / (2.5 + 1.2), p.prefCentre("engage").get("sprintHit"), 1e-12);
     }
 }

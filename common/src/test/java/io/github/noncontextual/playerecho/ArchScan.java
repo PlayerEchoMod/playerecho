@@ -65,7 +65,7 @@ public final class ArchScan {
             "SharedRouting", "SideRoute", "TrailFollow", "RelayFollow", "RoadWork", "Unstick", "WaterExitTakeover", "PortalFollow", "ElytraNet", "PearlCrossing",
             "FlightRoutes", "GlideCall", "LeaderTrails", "LeaderStands", "LeaderDeck", "DescendHandoff", "LiftProbe", "NetLandingSites",
             "SoldierHost", "InputHazard", "InputGuard");
-    static final Set<String> MOVE_SKILLS = Set.of("FollowLift", "TravelPearl", "TravelGlide", "FlightContinuation");
+    static final Set<String> MOVE_SKILLS = Set.of("FollowLift", "TravelPearl", "TravelLunge", "TravelGlide", "FlightContinuation");
 
     /** 移动代码：brain/control/**、brain/skill/mobility/**、锤兵赶路技能、根包移动宿主 */
     static boolean movement(Src s) {
@@ -665,7 +665,7 @@ public final class ArchScan {
             // MeansKind / MeansFamily：M1 / M2 / M3 / M6 共用的值类型（11-20 从 Means 里拆出来，拆掉 M1 ↔ M2、M2 ↔ M6 两个环）
             case "RouteParams", "Tuning", "ItemCounts", "WaterDepth", "MeansKind", "MeansFamily" -> "M1";
             case "Means", "Affordances", "Candidate", "Features", "Combos",
-                    "BuildGlide", "Descents", "Dig", "EditPath", "Elytra", "Pearl", "PitEscape", "Walk",
+                    "BuildGlide", "Descents", "Dig", "EditPath", "Elytra", "Pearl", "PitEscape", "Lunge", "Walk",
                     "WaterBucket", "WindGlide", "WindJump", "WindPearl", "GateRide" -> "M2";
             case "RouteScorer", "RouteShadow", "GateExitChoice", "GateAccess" -> "M3";
             case "Primitives", "ExecLog", "MotionFact" -> "M6";

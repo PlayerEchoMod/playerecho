@@ -70,6 +70,7 @@ public final class BenchRecorder {
         float preHp = Float.NaN;
         /** ALLOW_DAMAGE 那一刻的来源与攻击方暴击条件（结算路径用：下一 tick 攻击方的状态已经变了） */
         DamageSource preSrc;
+        int preTick;
         boolean preCrit;
         public boolean fatal, gone;
         /** 上一 tick 末的蓄力（下一 tick 出手时原版读的就是这个值，同武器时） */
@@ -126,7 +127,8 @@ public final class BenchRecorder {
 
     private void before(LivingEntity e, DamageSource src) {
         Who w = of(e);
-        if (w == null || over) return;
+        if (w == null || over || w.side.died) return;
+        w.preTick = t();
         w.preHp = e.getHealth() + e.getAbsorptionAmount();
         w.preSrc = src;
         Who k = of(src.getEntity());
@@ -163,7 +165,8 @@ public final class BenchRecorder {
 
     private void damaged(LivingEntity e, DamageSource src, boolean blocked, boolean died) {
         Who v = of(e);
-        if (v == null || over) return;
+        // BENCH1228
+        if (v == null || over || v.side.died) return;
         float after = died ? 0 : e.getHealth() + e.getAbsorptionAmount();
         double dmg = Float.isNaN(v.preHp) ? 0 : v.fatal || died ? v.preHp : Math.max(0, v.preHp - after);
         v.preHp = Float.NaN;
@@ -183,6 +186,7 @@ public final class BenchRecorder {
             v.side.legacyTaken += dmg;
             if (k != null && src.getDirectEntity() == atk && (src.is(DamageTypes.PLAYER_ATTACK) || src.is(DamageTypes.MACE_SMASH)) && !blocked) k.side.legacyLanded++;
         }
+        v.side.damage.add(new BenchStats.Damage(live ? t : v.preTick, src.typeHolder().getRegisteredName(), dmg, k != null, blocked));
         v.side.taken += dmg;
         if (blocked) v.side.blocks++;
         if (k == null) {

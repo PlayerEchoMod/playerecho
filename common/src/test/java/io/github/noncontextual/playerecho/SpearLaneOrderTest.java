@@ -1,6 +1,6 @@
 package io.github.noncontextual.playerecho;
 
-import io.github.noncontextual.playerecho.unit.MacePack;
+import io.github.noncontextual.playerecho.unit.WeaponLane;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -37,10 +37,10 @@ class SpearLaneOrderTest {
                 if (!quiet[i]) oldCalls.add(i);
                 if (box[i]) { old = true; break; }
             }
-            boolean now = MacePack.laneScan(cands, i -> quiet[i], i -> { rays[1]++; return see[i]; }, i -> {
+            boolean now = WeaponLane.blocked(cands, 1, i -> quiet[i], i -> { rays[1]++; return see[i]; }, i -> {
                 if (!quiet[i]) newCalls.add(i);
-                return box[i];
-            });
+                return box[i] ? 1 : 0;
+            }) != 0;
             assertEquals(old, now);
             assertEquals(oldCalls, newCalls);
             if (now) hits++;

@@ -14,6 +14,7 @@ import io.github.noncontextual.playerecho.deploy.GateBatches;
 import io.github.noncontextual.playerecho.deploy.GateSkills;
 import io.github.noncontextual.playerecho.deploy.GateSkills.Action;
 import io.github.noncontextual.playerecho.deploy.GateWave;
+import io.github.noncontextual.playerecho.deploy.StrikeLayouts;
 import io.github.noncontextual.playerecho.deploy.StrikeSettings;
 import io.github.noncontextual.playerecho.kits.Abilities;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -354,7 +355,23 @@ public final class GateSkillRunner {
             var inst = s.members.get(k);
             view(server, inst, k, field, staged, fielded, held);
         }
+        if (!s.model.finite()) enlisted(server, s, field);
         return new View(field, staged, fielded, held, s.raids);
+    }
+
+    /** GROUP1226 */
+    private static void enlisted(MinecraftServer server, State s, Map<String, Integer> field) {
+        Map<String, String> rows = new HashMap<>();
+        for (int k = 0; k < s.members.size(); k++)
+            for (Position p : s.members.get(k).spec.plan().positions())
+                if (!p.leads()) rows.putIfAbsent(p.bot(), key(k, p.id()));
+        for (var e : NullArmy.units().entrySet()) {
+            BotUnit u = e.getValue();
+            String row = u.spec == null || u.standalone() || u.command.held() || LeaderArmy.ofUnit(u) != s.inst.army ? null : rows.get(u.spec.bot());
+            if (row == null || s.members.stream().anyMatch(m -> m.ledger.owns(e.getKey()))) continue;
+            ServerPlayer p = server.getPlayerList().getPlayer(u.id);
+            if (p != null && p.isAlive()) field.merge(row, 1, Integer::sum);
+        }
     }
 
     private static void view(MinecraftServer server, BossSummons.Instance inst, int k, Map<String, Integer> field, Map<String, Integer> staged,
@@ -429,7 +446,7 @@ public final class GateSkillRunner {
         w.rows().forEach((row, n) -> names.addAll(v.held().getOrDefault(row, List.of()).stream().limit(n).toList()));
         if (names.isEmpty()) return;
         var config = s.model.config();
-        StrikeSettings settings = GateWave.batchSettings(StrikeSettings.Placement.SURFACE, config.gates());
+        StrikeSettings settings = GateWave.batchSettings(StrikeSettings.Placement.SURFACE, GateSkills.waveGates(config.gates(), names.size()));
         settings.deploy = config.deploy() == GateSkills.Deploy.PAIRS ? StrikeSettings.Deploy.PAIRS : StrikeSettings.Deploy.SURGE;
         settings.closeOrder = StrikeSettings.CloseOrder.RANDOM;
         settings.interval = 2;
@@ -449,20 +466,26 @@ public final class GateSkillRunner {
             return;
         }
         var side = side(server, s, leader);
-        int gates = GateSkills.raidGates(s.model.config().gates(), side.travellers());
-        open(server, s, leader, r.a(), side.centre(), gates);
-        open(server, s, leader, r.b(), target.blockPosition(), gates);
+        int near = raidGates(side), far = raidGates(side);
+        open(server, s, leader, r.a(), side.centre(), near);
+        open(server, s, leader, r.b(), target.blockPosition(), far);
         s.fired.merge(GateSkills.Skill.RAID.key, 1, Integer::sum);
-        ModLog.LOG.info("[gate] {} raid：两批各 {} 座（{} 名 Bot 在追 {}）", s.inst.army.faction, gates, side.travellers(), target.getName().getString());
+        ModLog.LOG.info("[gate] {} raid：{} + {} 座（{} 名 Bot 在追 {}）", s.inst.army.faction, near, far, side.travellers(), target.getName().getString());
+    }
+
+    private static int raidGates(Side side) {
+        return GateSkills.raidGates(side.travellers(), io.github.noncontextual.playerecho.brain.core.GlobalRng.INSTANCE.nextDouble());
     }
 
     private static void open(MinecraftServer server, State s, ServerPlayer leader, int id, BlockPos centre, int gates) {
         StrikeSettings settings = GateWave.batchSettings(StrikeSettings.Placement.SURFACE, gates);
         settings.density = StrikeSettings.Density.SPARSE;
+        settings.shape = List.of(StrikeLayouts.SHAPES).indexOf("random");
         settings.closeOrder = StrikeSettings.CloseOrder.RANDOM;
         try {
             var b = GateBatches.openAuto(server, leader, s.inst.army, leader.level(), centre, settings, GateBatches.AutoOrder.exit(), null, 2);
             GateWave.window(b.job, centre.getY(), settings);
+            GateWave.scatter(b.job, GateSkills.RAID_AIR);
             s.raids.put(id, b);
         } catch (IllegalArgumentException no) {
             s.model.raidGone(id);

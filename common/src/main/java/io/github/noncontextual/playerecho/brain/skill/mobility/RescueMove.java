@@ -1,14 +1,13 @@
 package io.github.noncontextual.playerecho.brain.skill.mobility;
 
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.skill.flight.Landing;
 import io.github.noncontextual.playerecho.brain.skill.flight.Recovery;
 import io.github.noncontextual.playerecho.brain.core.ItemValue;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.control.Fetch;
 import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
-import io.github.noncontextual.playerecho.brain.skill.Proficiency;
-import io.github.noncontextual.playerecho.brain.core.TierPick;
 import io.github.noncontextual.playerecho.brain.control.route.ItemCounts;
 import io.github.noncontextual.playerecho.brain.core.DescendView;
 import io.github.noncontextual.playerecho.brain.core.FallRescue;
@@ -18,7 +17,7 @@ import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 
 /** 摔落途中的自救：挑水桶、珍珠、鞘翅 */
-public final class RescueMove {
+public final class RescueMove implements Recovery.Chooser {
     private final Descend descend;
 
     RescueMove(Descend descend) {
@@ -31,8 +30,12 @@ public final class RescueMove {
     private final java.util.EnumSet<Descend.Method> airRefused = java.util.EnumSet.noneOf(Descend.Method.class);
     /** 这次下落里每种做法失败了几次（按 Method.ordinal；到 RESCUE_RESELECT_MAX 这次下落不再选那一种） */
     private final int[] rescueFails = new int[Descend.Method.values().length];
-    /** 放块自救这次要放的那种（按效用选，rescueValue） */
-    String rescueBlock;
+    /** 每种用法里剩血最多的那件物品（rescueValue 写） */
+    final java.util.EnumMap<Descend.Method, String> best = new java.util.EnumMap<>(Descend.Method.class);
+    /** 上一次比的时候有没有用得上的做法 */
+    boolean weighed;
+    /** 直接落值多少（日志用） */
+    double drop;
     /** 各做法的效用（日志用） */
     final double[] rescueU = new double[Descend.RESCUE.length];
     /** 一次下落里同一种做法最多失败几次；到了这次下落不再选那一种，别的照选 */
@@ -69,62 +72,141 @@ public final class RescueMove {
 
     /**
      * 失足自救选做法（design/fall_rescue.md §5）：用得上（rescueUsable）、没被 fallRescue.disabled 关掉、这次下落空中恢复没拒过的各算效用（rescueValue），
-     * 去掉比最好的差 fallRescue.band 以上的，剩下的按选招三步破平手（只留最高整数档、同档按每兵 fallRescue.unit.* / 基础 fallRescue.w.* 抽；权重 0 = 平手时不选它）；
-     * 空集为 null。各做法的效用写进 rescueU（日志用）；放块写进要放的那种（rescueBlock）
+     * 和直接落同场比（RescueUtility.choose）；都不比直接落强为 null。各做法的效用写进 rescueU（日志用）；手上的东西写进用哪一件（best）
      */
     Descend.Method rescueChoice(SkillContext c) {
         boolean[] ok = new boolean[Descend.RESCUE.length];
-        int[] tier = new int[Descend.RESCUE.length];
-        String off = "," + c.habit.str("fallRescue.disabled", "") + ",";
         java.util.Arrays.fill(rescueU, Double.NaN);
+        weighed = false;
         for (int i = 0; i < ok.length; i++) {
-            ok[i] = !off.contains("," + Descend.RESCUE_KEYS[i] + ",") && !airRefused.contains(Descend.RESCUE[i]) && rescueFails[Descend.RESCUE[i].ordinal()] < RESCUE_RESELECT_MAX
+            ok[i] = !off(c, Descend.RESCUE[i]) && !airRefused.contains(Descend.RESCUE[i]) && rescueFails[Descend.RESCUE[i].ordinal()] < RESCUE_RESELECT_MAX
                     && rescueUsable(Descend.RESCUE[i], c);
+            weighed |= ok[i];
             if (ok[i]) rescueU[i] = rescueValue(Descend.RESCUE[i], c);
-            tier[i] = Descend.selTier(Descend.RESCUE[i], c);
         }
-        boolean[] keep = RescueUtility.nearBest(rescueU, ok, c.habit.required("fallRescue.band"));
-        int k = TierPick.pick(RescueUtility.tieWeights(Descend.rescueWeights(c.habit), keep), keep, tier,
-                Proficiency.k(c.habit), c.rng);
+        drop = landing(c).drop;
+        int k = RescueUtility.choose(rescueU, ok, Descend.prefs(c.habit, "fallRescue", Descend.RESCUE_KEYS), Descend.centre(c.habit, "fallRescue", Descend.RESCUE_KEYS), drop, c.rng);
         return k < 0 ? null : Descend.RESCUE[k];
     }
 
+    private Landing landing(SkillContext c) {
+        Snapshot s = c.snap;
+        return new Landing(s, Descend.height(s), s.descend.fallDamage, null, swing(c));
+    }
+
+    private java.util.function.Function<SkillContext, Landing.Swing> swing = c -> Landing.Swing.NONE;
+
+    /** 宿主接锤那一侧的估法 */
+    public RescueMove swings(java.util.function.Function<SkillContext, Landing.Swing> value) {
+        swing = value;
+        return this;
+    }
+
+    @Override
+    public int react(SkillContext c) {
+        ProfParams p = descend.params(Descend.Method.PEARL, c);
+        return p == null ? 0 : Descend.drawFrom(p, "void.react", 4, c);
+    }
+
+    @Override
+    public Landing.Swing swing(SkillContext c) {
+        return swing.apply(c);
+    }
+
     /**
-     * 一种做法此刻的效用（生命点）：没成 = 照预测摔伤（fallDamage）落地；成的概率按执行方的误差模型——水桶 / 放块 / 风弹看出手时机落不落在窗口里，
-     * 珍珠看瞄准落不落在落点窗口里，鞘翅看穿上 + 展开赶不赶得在落地前（elytraOdds），拐进水里按可用即成。放块对快捷栏里每一种减伤方块各算一次
-     * （剩下的伤按 FallModel.damage 与落点修正，FallRescue.clutchDamage），取最好的那种记进 rescueBlock
+     * 一种做法此刻的效用（生命点，Landing.value）。成的概率按执行方的误差模型——水桶 / 放块 / 风弹看出手时机落不落在窗口里，
+     * 珍珠看瞄准落不落在落点窗口里，鞘翅看穿上 + 展开赶不赶得在落地前（elytraOdds），拐进水里按可用即成；没成 = 直接落。
+     * 手上的东西（水桶、方块、风弹）每一件按它自己怎么接住人各算一次，剩血最多的那件记进 best
      */
     double rescueValue(Descend.Method m, SkillContext c) {
         Snapshot s = c.snap;
         DescendView d = s.descend;
-        double ehp = s.self.hp + s.self.absorption, h = Descend.height(s), vy = s.self.vel.y(), fail = RescueUtility.loss(d.fallDamage, ehp);
+        double h = Descend.height(s), vy = s.self.vel.y();
+        var land = landing(c);
         ProfParams pp = descend.params(m, c);
         return switch (m) {
-            case STEER -> RescueUtility.value(1, 0, fail, ehp, 0);
-            case ELYTRA -> RescueUtility.value(elytraOdds(c, Ballistics.ticksToLand(h, vy), h, vy), 0, fail, ehp, 0);
-            case WATER -> RescueUtility.value(RescueUtility.timing(Ballistics.waterWindow(h, vy), pp.need("water.timingSd")), 0, fail, ehp, 0);
-            case BLOCK -> {
-                double pb = RescueUtility.timing(Ballistics.waterWindow(h, vy), pp.need("wind.timingSd")), best = Double.NEGATIVE_INFINITY;
-                rescueBlock = null;
-                for (String b : FallRescue.CLUTCH_BLOCKS) {
-                    if (s.inv.slotOf(b) < 0) continue;
-                    double u = RescueUtility.value(pb, FallRescue.clutchDamage(d, b), fail, ehp, NeedValue.cost(s, b));
-                    if (u > best) {
-                        best = u;
-                        rescueBlock = b;
+            case STEER -> land.value(new Landing.Way(1, FallRescue.damage(d, d.soft), land.down + Landing.after(d.soft, touch(h, vy)), d.softNear, 0));
+            case ELYTRA -> {
+                var line = land.glide(d.wearingElytra ? FallRescue.OPEN_MIN : FallRescue.elytraFastestTicks(s), (item, cushion, v) -> odds(c, item, cushion, v));
+                double odds = elytraOdds(c, land.down, h, vy);
+                yield line == null ? land.miss : odds * line.worth() + (1 - odds) * land.miss;
+            }
+            case WATER, BLOCK, WIND -> {
+                double most = Double.NEGATIVE_INFINITY, sd = timingSd(m, pp);
+                best.remove(m);
+                for (var e : d.cushions.entrySet()) {
+                    String item = e.getKey();
+                    var cushion = e.getValue();
+                    if (by(FallRescue.way(cushion)) != m || !FallRescue.ready(s, item, cushion)) continue;
+                    double u = land.value(new Landing.Way(RescueUtility.timing(FallRescue.window(cushion, h, vy), sd), FallRescue.damage(d, cushion),
+                            land.down + Landing.after(cushion, touch(h, vy)), null, cushion.back() ? 0 : NeedValue.cost(s, item)));
+                    if (u > most) {
+                        most = u;
+                        best.put(m, item);
                     }
                 }
-                yield best;
+                yield most;
             }
-            case WIND -> RescueUtility.value(RescueUtility.timing(Ballistics.windWindow(h, vy), pp.need("wind.timingSd")), 0, fail, ehp,
-                    NeedValue.cost(s, ItemIds.WIND));
-            case PEARL -> RescueUtility.value(pearlOdds(c), Descend.pearlDamage(d), fail, ehp, NeedValue.cost(s, ItemIds.PEARL));
+            case PEARL -> land.value(new Landing.Way(pearlOdds(c), Descend.pearlDamage(d), land.down, d.voidPearl ? d.voidPearlAt : null,
+                    NeedValue.cost(s, ItemIds.PEARL)));
         };
     }
 
+    private static boolean off(SkillContext c, Descend.Method m) {
+        return ("," + c.habit.str("fallRescue.disabled", "") + ",").contains("," + m.key() + ",");
+    }
+
+    private static Descend.Method by(FallRescue.Way w) {
+        return Descend.Method.valueOf(w.name());
+    }
+
+    private static double timingSd(Descend.Method m, ProfParams pp) {
+        return pp.need(m == Descend.Method.WATER ? "water.timingSd" : "wind.timingSd");
+    }
+
+    /** 直接往下掉，碰地时的竖直速度 */
+    private static double touch(double h, double vy) {
+        while (h > 0 && vy > -4) {
+            h += vy;
+            vy = Ballistics.nextFallVy(vy);
+        }
+        return vy;
+    }
+
+    @Override
+    public double odds(SkillContext c, String item, io.github.noncontextual.playerecho.brain.core.FallModel.Cushion cushion, double vy) {
+        Descend.Method m = by(FallRescue.way(cushion));
+        ProfParams pp = descend.params(m, c);
+        int[] w = pp == null || vy >= 0 || off(c, m) || !FallRescue.ready(c.snap, item) ? null
+                : FallRescue.window(cushion, Landing.LEAD * -vy, vy);
+        if (w == null) return 0;
+        // 掉得太快时，够得着落点的那一段不到 1 tick
+        double brief = cushion.thrown() ? 1 : Math.min(1, (Ballistics.REACH - Ballistics.EYE) / -vy);
+        return brief * RescueUtility.timing(w, timingSd(m, pp));
+    }
+
+    @Override
+    public void take(SkillContext c, String item) {
+        Descend.Method m = by(FallRescue.way(c.snap.descend.cushions.get(item)));
+        best.put(m, item);
+        beginRescue(m, c);
+        descend.rescueDecided = true;
+        descend.listener.event("rescue " + m.key() + " " + item + " at the end of a glide", c.snap);
+    }
+
+    /** 飞完收尾也问这里（Recovery.Chooser）：鞘翅、风弹由空中恢复做，水桶、方块、珍珠、拐进水里回到失足自救做 */
+    @Override
+    public Recovery.Method best(SkillContext c) {
+        if (!Descend.rescueNeeded(c.snap)) return Recovery.Method.NONE;
+        Descend.Method m = rescueChoice(c);
+        if (m != null && m != Descend.Method.ELYTRA && m != Descend.Method.WIND) descend.rescueDecided = false;
+        return m == null ? Recovery.Method.NONE : m == Descend.Method.ELYTRA ? Recovery.Method.ELYTRA
+                : m == Descend.Method.WIND ? Recovery.Method.WIND : Recovery.Method.OTHER;
+    }
+
     /**
-     * 虚空自救选鞘翅还是珍珠（0 / 1；空集 −1；design/fall_rescue.md §5）：用得上（ok）且没被 voidRescue.disabled 关掉的各算效用写进 u（用不了为 NaN），
-     * 去掉比最好的差 fallRescue.band 以上的，剩下的按选招三步破平手（档 = tier.glide / tier.pearlThrow，同档按 voidRescue 权重 × 每兵倍数；权重 0 = 平手时不选它）
+     * 虚空自救选鞘翅还是珍珠（0 / 1；空集 −1；design/fall_rescue.md §5）：用得上（ok）且没被 voidRescue.disabled 关掉的各算效用写进 u（用不了为 NaN）再比（RescueUtility.choose）。
+     * 不动就是死，所以有一种做得了就做
      */
     int voidChoice(SkillContext c, boolean[] ok, double[] u) {
         Snapshot s = c.snap;
@@ -139,9 +221,7 @@ public final class RescueMove {
         }
         if (use[1] = ok[1] && !off.contains(",pearl,"))
             u[1] = RescueUtility.value(pearlOdds(c), Descend.pearlDamage(d), fail, ehp, NeedValue.cost(s, ItemIds.PEARL));
-        boolean[] keep = RescueUtility.nearBest(u, use, c.habit.required("fallRescue.band"));
-        return TierPick.pick(RescueUtility.tieWeights(Descend.voidWeights(c.habit), keep), keep,
-                new int[]{Descend.selTier(Descend.Method.ELYTRA, c), Descend.selTier(Descend.Method.PEARL, c)}, Proficiency.k(c.habit), c.rng);
+        return RescueUtility.choose(u, use, Descend.prefs(c.habit, "voidRescue", Descend.VOID_KEYS), Descend.centre(c.habit, "voidRescue", Descend.VOID_KEYS), Double.NEGATIVE_INFINITY, c.rng);
     }
 
     /**
@@ -194,8 +274,7 @@ public final class RescueMove {
     boolean rescueStale(SkillContext c) {
         if (!descend.rescue || descend.voidMode || descend.phase != Descend.Phase.FALL || descend.clicked) return false;
         return switch (descend.method) {
-            case WATER, WIND -> !rescueUsable(descend.method, c);
-            case BLOCK -> !rescueUsable(descend.method, c) || descend.clutchItem == null || c.snap.inv.slotOf(descend.clutchItem) < 0;
+            case WATER, WIND, BLOCK -> !rescueUsable(descend.method, c) || descend.clutchItem == null || c.snap.inv.slotOf(descend.clutchItem) < 0;
             default -> false;
         };
     }
@@ -217,19 +296,7 @@ public final class RescueMove {
         if (airPick != null) return airPick == Descend.Method.ELYTRA ? Recovery.Method.ELYTRA
                 : Recovery.Method.WIND;
         if (descend.phase != Descend.Phase.IDLE) return Recovery.Method.NONE;
-        if (!descend.rescueEnabled.getAsBoolean() || descend.rescueDecided || descend.rescueNone || !rescuePending(s)) return null;
-        return Recovery.Method.NONE;
-    }
-
-    /**
-     * 失足自救这次下落会不会选（空中恢复先等它）：探针已判失足（已摔 ≥ 1.3 格）就按 rescueNeeded；还没判的前几 tick 按离地高度预测的摔伤
-     * （Recovery.expectedDamage，空中恢复自己的开始条件也用它）到没到自救线
-     */
-    static boolean rescuePending(Snapshot s) {
-        DescendView d = s.descend;
-        if (d.falling) return Descend.rescueNeeded(s);
-        return !s.self.onGround && s.self.vel.y() < 0 && !s.self.gliding && !s.self.inWater && !s.self.vehicle && !d.explosionLift && !d.voidFall
-                && Recovery.expectedDamage(s) >= Descend.RESCUE_FRAC * s.self.hp;
+        return descend.rescueEnabled.getAsBoolean() && !descend.rescueDecided ? Recovery.Method.NONE : null;
     }
 
     /** 空中恢复对 airCall 的回答：接了（这次下落不再选）；做不了（这种这次下落不再选，下一 tick 重选） */
@@ -257,7 +324,7 @@ public final class RescueMove {
         // 每一次尝试从头记"解丢了几 tick"、从头找解（虚空与失足都从这里进）
         descend.pearlLost = 0;
         descend.voidYaw = Double.NaN;
-        descend.clutchItem = m == Descend.Method.BLOCK && rescueBlock != null ? rescueBlock : Descend.clutch(s);
+        descend.clutchItem = best.get(m);
         Vec3 v = s.self.vel;
         double hv = Math.hypot(v.x(), v.z()), yaw = Math.toRadians(s.self.yaw);
         double gx = hv > 0.05 ? v.x() / hv : -Math.sin(yaw), gz = hv > 0.05 ? v.z() / hv : Math.cos(yaw);

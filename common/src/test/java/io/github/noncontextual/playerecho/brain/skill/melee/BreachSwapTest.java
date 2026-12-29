@@ -20,17 +20,20 @@ import static org.junit.jupiter.api.Assertions.*;
 class BreachSwapTest {
     private static final int BREACH = 6;
 
-    /** 档 3、会切、手上是剑、快捷栏 6 格是破甲锤（主锤密度在 0 格）、对手四件下界合金、蓄满、没举盾、不在无敌帧 */
+    /** 档 3、会切、手上是剑、快捷栏 6 格是破甲锤（主锤密度在 5 格）、对手四件下界合金、蓄满、没举盾、不在无敌帧 */
     private static Fix eligible() {
         Fix f = new Fix();
         f.habits.nums.put("breachSwap.use", 1.0);
         f.habits.nums.put("tier.quickSwap", 3.0);
         f.snap.self.mainHandClass = "sword";
         f.snap.self.attackProgress = 1f;
-        f.snap.mace.mace = 0;
+        f.snap.mace.mace = 5;
         f.snap.mace.maceBreach = BREACH;
         f.snap.mace.breach = 4;
-        f.target().heavyArmor = 4;
+        f.target().armor = 20;
+        f.target().toughness = 8;
+        f.snap.inv.heldBase = 8;
+        f.snap.inv.heldDamage = 11;
         f.target().hurtTime = 0;
         return f;
     }
@@ -42,9 +45,11 @@ class BreachSwapTest {
     @Test
     void swapsToTheBreachMaceWhenEveryConditionHolds() {
         assertEquals(new HotbarSlot(BREACH), hand(eligible()));
-        Fix three = eligible();
-        three.target().heavyArmor = 3;
-        assertEquals(new HotbarSlot(BREACH), hand(three), "三件钻石 / 下界合金也切");
+        Fix half = eligible();
+        half.target().armor = 14;
+        half.target().toughness = 6;
+        half.target().glintPieces = 0;
+        assertEquals(new HotbarSlot(BREACH), hand(half), "两件下界合金：多打的够抵下一击晚的 2 tick");
     }
 
     @Test
@@ -65,8 +70,11 @@ class BreachSwapTest {
             f.snap.mace.breach = 0;
             f.snap.mace.maceBreachInv = 20;
         });
-        breaks.put("铁甲 / 混搭只有两件重甲", f -> f.target().heavyArmor = 2);
-        breaks.put("无甲", f -> f.target().heavyArmor = 0);
+        breaks.put("无甲：锤上没有锋利，反而少打", f -> f.target().armor = f.target().toughness = 0);
+        breaks.put("皮甲：多打的不够抵下一击晚的 2 tick", f -> {
+            f.target().armor = 7;
+            f.target().toughness = 0;
+        });
         breaks.put("对手举盾（动画）", f -> f.target().raising = true);
         breaks.put("对手格挡生效", f -> f.target().blocking = true);
         breaks.put("对手还在无敌帧早段", f -> f.target().hurtTime = 6);
@@ -177,7 +185,7 @@ class BreachSwapTest {
         assertEquals(ItemIds.SWORD, f.get(Channel.HOTBAR));
         // 对无甲的靶：照拿剑
         Fix bare = eligible();
-        bare.target().heavyArmor = 0;
+        bare.target().armor = 0;
         CritTiming crit2 = new CritTiming(Fix.AIM);
         crit2.breach(new BreachSwap());
         SkillContext c2 = bare.ctx(Fix.CRIT);
@@ -190,7 +198,7 @@ class BreachSwapTest {
     }
 
     @Test
-    void sprintHitStrikeSwapsButAPlainHitKeepsTheSword() {
+    void onlyActualSprintOrCriticalMotionSwapsRegardlessOfEntry() {
         Fix f = eligible();
         SprintHit sprint = new SprintHit(Fix.AIM);
         sprint.breach(new BreachSwap());
@@ -209,6 +217,17 @@ class BreachSwapTest {
         p.target().crosshair = true;
         p.snap.self.sinceSwing = 20;
         assertEquals(Status.SUCCESS, plain.tick(pr, pc, p));
-        assertEquals(ItemIds.SWORD, p.with(Channel.MOUSE_L).get(Channel.HOTBAR), "平砍不在 F4 范围内");
+        assertEquals(ItemIds.SWORD, p.with(Channel.MOUSE_L).get(Channel.HOTBAR));
+        p.out.clear();
+        p.snap.self.sprinting = true;
+        p.snap.inv.heldBase = 8;
+        p.snap.inv.heldDamage = 11;
+        p.target().armor = 20;
+        p.target().toughness = 12;
+        var estimate = ChaseUtility.situation(pc);
+        assertEquals(2, estimate.swapTicks());
+        assertTrue(estimate.critical() > estimate.sprint() && estimate.sprint() > 1);
+        assertEquals(Status.SUCCESS, plain.tick(plain.start(pc), pc, p));
+        assertEquals(new HotbarSlot(BREACH), p.with(Channel.MOUSE_L).get(Channel.HOTBAR));
     }
 }

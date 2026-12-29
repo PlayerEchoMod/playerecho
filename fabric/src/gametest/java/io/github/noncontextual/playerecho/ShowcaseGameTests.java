@@ -92,7 +92,7 @@ public class ShowcaseGameTests {
 
     private static Styles.Style style(Kit kit) {
         Map<String, JsonElement> habits = new LinkedHashMap<>();
-        for (String key : List.of("knock", "crit", "skirmish", "bow", "crossbow", "mace", "tntCart", "chase", "dragonWait"))
+        for (String key : List.of("knock", "crit", "skirmish", "bow", "crossbow", "mace", "tntCart", "dragonWait"))
             habits.put("style." + key, new JsonPrimitive(1));
         for (String key : List.of("offhand.riptide", "webPlay.use", "webPlay.hit", "firework.mace"))
             habits.put(key, new JsonPrimitive(1));

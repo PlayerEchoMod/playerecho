@@ -2,7 +2,6 @@ package io.github.noncontextual.playerecho.input;
 
 import io.github.noncontextual.playerecho.brain.control.InvTxnRunner;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
-import io.github.noncontextual.playerecho.brain.core.InvTxn;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.mech.ClientInventory;
@@ -121,21 +120,13 @@ final class InventoryTxnHands implements InvTxnRunner.Hands {
         }
     }
 
-    @Override public boolean canReturn(int source, int hot) {
-        return HostFetch.of(p).canReturn(source, hot);
-    }
-
-    @Override public void swapped(InvTxn.Work work, int source, int hot) {
-        HostFetch.of(p).swapped(work, source, hot);
-    }
-
     private void clickNow(InvOp op, int slot) {
         switch (op.kind()) {
             case PICKUP -> ClientInventory.click(p, slot, 0, ClickType.PICKUP);
             case PICKUP_HALF -> ClientInventory.click(p, slot, 1, ClickType.PICKUP);
             case PLAYER_SWAP -> ClientInventory.click(p, slot, op.argument(), ClickType.SWAP);
             case QUICK_MOVE, SHULKER_QUICK_MOVE, SHULKER_TAKE, CONTAINER_DEPOSIT ->
-                    HostFetch.of(p).observeTransaction(() -> ClientInventory.click(p, slot, 0, ClickType.QUICK_MOVE));
+                    ClientInventory.click(p, slot, 0, ClickType.QUICK_MOVE);
             case THROW -> ClientInventory.click(p, slot, 1, ClickType.THROW);
             default -> throw new IllegalArgumentException("not a click: " + op);
         }

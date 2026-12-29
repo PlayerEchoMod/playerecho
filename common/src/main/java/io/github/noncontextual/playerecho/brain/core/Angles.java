@@ -22,6 +22,13 @@ public final class Angles {
         return wrap(a - b);
     }
 
+    /** 两个朝向之间看上去差多少度，[0, 180]：离头顶越近，同样的偏航差看上去越小 */
+    public static double between(double yawA, double pitchA, double yawB, double pitchB) {
+        double a = Math.toRadians(pitchA), b = Math.toRadians(pitchB);
+        double up = Math.sin((a - b) / 2), side = Math.sin(Math.toRadians(signedDiff(yawA, yawB)) / 2);
+        return Math.toDegrees(2 * Math.asin(Math.min(1, Math.sqrt(up * up + Math.cos(a) * Math.cos(b) * side * side))));
+    }
+
     /** a 与 b 差多少度，[0, 180] */
     public static double absDiff(double a, double b) {
         return Math.abs(signedDiff(a, b));

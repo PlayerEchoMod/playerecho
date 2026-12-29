@@ -405,8 +405,7 @@ public final class NetPilot {
         double x = 0, y = above;
         Vec3 look = Ballistics.direction(0, pitch);
         for (int t = 0; t < HORIZON; t++) {
-            Ballistics.glideStep(v, 0, pitch);
-            if (t < boost) Ballistics.fireworkStep(v, look);
+            Ballistics.glideStep(v, look);
             if (y + v[1] <= 0) {
                 if (v[1] < TOUCH_VY) return null;
                 double f = v[1] < 0 ? y / -v[1] : 0;
@@ -415,6 +414,8 @@ public final class NetPilot {
             x += v[2];
             y += v[1];
             if (x > far) return null;
+            // THRUST1228
+            Ballistics.carryFirework(v, look, t + 1, boost);
         }
         return null;
     }

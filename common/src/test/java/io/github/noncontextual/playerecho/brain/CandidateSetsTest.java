@@ -27,7 +27,7 @@ class CandidateSetsTest {
         double pref = 1, tagFactor = 1, commit;
         /** 偏好在人群中心的参考值（HabitCentre 下报它） */
         double reference = 1;
-        /** 期望血量差（只在避险 / 回血下读）；NaN = 没有血量口径 */
+        /** 期望血量差（打 / 避险 / 回血下读）；NaN = 没有血量口径 */
         double value = Double.NaN;
         int tier = 3;
         /** 另外也服务的需要（null = 只 serves）；兜底层 */
@@ -70,7 +70,7 @@ class CandidateSetsTest {
 
     private static CandidateSets sets(Style... ss) {
         List<CandidateSets.Entry> out = new ArrayList<>();
-        for (Style s : ss) out.add(new CandidateSets.Entry(s, null, () -> s.feasible, () -> s.commit, () -> false, () -> 1, () -> s.value));
+        for (Style s : ss) out.add(new CandidateSets.Entry(s, null, () -> s.feasible, () -> s.commit, () -> false, () -> s.value));
         return new CandidateSets(out);
     }
 
@@ -330,14 +330,18 @@ class CandidateSetsTest {
         }
     }
 
-    /** 打仍按 CART1211 权重抽（待作者裁弓偏好），偏好 0 照旧不进候选 */
+    /** 打和避险、回血一个口径：偏好 0 不否决明显最好的那招，档 0（不会）仍不进候选 */
     @Test
-    void fightStillUsesTheWeightedDraw() {
-        Style a = new Style("a", Need.FIGHT);
-        a.pref = 0;
-        a.value = 30;
-        assertFalse(CandidateSets.viable(a, Need.FIGHT, null, 0, () -> true));
-        assertNull(sets(a).choose(Need.FIGHT, snap, null, new FixedRng(0), null));
+    void fightingIsChosenByValueToo() {
+        Style best = new Style("best", Need.FIGHT), liked = new Style("liked", Need.FIGHT);
+        best.pref = 0;
+        best.value = 9;
+        liked.pref = 50;
+        liked.value = 3;
+        assertTrue(CandidateSets.viable(best, Need.FIGHT, null, 0, () -> true));
+        assertSame(best, sets(best, liked).choose(Need.FIGHT, snap, null, new FixedRng(0.99), null));
+        best.tier = 0;
+        assertSame(liked, sets(best, liked).choose(Need.FIGHT, snap, null, new FixedRng(0.99), null));
     }
 
     /** 偏好 → 使用代价（UESC1216）：偏好 0 的只有比最好的高出代价 1.5 + 带宽 1 以上才选 */

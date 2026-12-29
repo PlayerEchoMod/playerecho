@@ -15,6 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import io.github.noncontextual.playerecho.brain.core.TrialGround;
+import io.github.noncontextual.playerecho.brain.skill.style.Footing;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Cart PvP 台阶挡爆（CARTSTEP1212）：弩人低车高、弓人高车低，中间那块挡脚；弩车不后撤 */
@@ -23,7 +26,7 @@ class TntCartStepShieldTest {
     private boolean step;
 
     private final TntCart.Port port = new TntCart.Port() {
-        public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double protectedRadius) { return null; }
+        public TntCart.Plan plan(Snapshot s, boolean crossbow, java.util.function.ToDoubleFunction<Vec3> worth, double protectedRadius) { return null; }
         public boolean admit(long tick) { return true; }
         public TntCart.Click place(TntCart.Plan p, TntCart.Stage stage, boolean observeCart) { return null; }
         public boolean preshot(TntCart.Plan p, double speed) { return true; }
@@ -56,7 +59,13 @@ class TntCartStepShieldTest {
         s.self.eye = new Vec3(0, 1.62, 0);
         s.self.onGround = true;
         s.self.hp = 20;
+        s.self.armor = 20;
+        s.self.toughness = 12;
+        s.blast.epf = 16;
         s.inv.slots.put(ItemIds.FLAME_BOW, 4);
+        s.inv.slots.put(ItemIds.RAIL, 2);
+        s.inv.slots.put(ItemIds.TNT_CART, 3);
+        s.inv.arrows = 16;
         s.inv.selected = 4;
         s.targets.add(foe);
         return s;
@@ -104,23 +113,91 @@ class TntCartStepShieldTest {
         for (int[] c : bow) assertEquals(63, c[1], "弓：铁轨格 = 脚面 −1（人站台上，车在台下）");
     }
 
+    /** 铺了轨却总没炸起来：这一仗出车的分数跟着掉，隔久了再慢慢信回来 */
+    @Test
+    void setupsThatKeepFailingAreWorthLess() throws Exception {
+        TntCart cart = new TntCart(TIERS, port);
+        var s = snap(foe(6, new Vec3(0.3, 0, 0)));
+        var c = ctx(s);
+        double fresh = cart.value(c);
+        var f = TntCart.class.getDeclaredField("went");
+        f.setAccessible(true);
+        var went = (io.github.noncontextual.playerecho.brain.core.Tally) f.get(cart);
+        for (int i = 0; i < 4; i++) went.add(TntCart.ID, false, s.tick);
+        double failed = cart.value(c);
+        assertTrue(failed < fresh - 0.5, fresh + " -> " + failed);
+        s.tick += 4000;
+        assertEquals(fresh, cart.value(c), 0.1);
+    }
+
     @Test
     void shieldedStepRaisesSuitability() {
         TntCart cart = new TntCart(TIERS, port);
         var c = ctx(snap(foe(6, new Vec3(0.3, 0, 0))));
         step = false;
-        double open = cart.suitability(c);
+        double open = cart.value(c);
         step = true;
-        double shielded = cart.suitability(c);
-        assertEquals(TIERS.at(3).need("shieldedWeight"), shielded, 1e-9);
+        double shielded = cart.value(c);
         assertTrue(shielded > open, "有挡爆台阶优先出车: " + open + " -> " + shielded);
+
+        var target = foe(7.5, new Vec3(-0.3, 0, 0));
+        var state = snap(target);
+        Vec3 rail = new Vec3(3.5, 0, 0);
+        var plan = new TntCart.Plan(rail, rail, rail, null, state.self.pos);
+        state.self.armor = 20;
+        state.self.toughness = 12;
+        state.blast.epf = 20;
+        assertEquals(TntCart.Stage.CART, CartTiming.first(state, plan, 3, 5, 5, 2, 16, 16));
+        target.webHead = true;
+        assertFalse(Footing.forecast(state.self.pos, target, 14, Footing.Scene.NOW).trapped());
+        assertEquals(TntCart.Stage.CART, CartTiming.first(state, plan, 3, 5, 5, 2, 16, 16));
+        target.pos = new Vec3(7.5, 0, 0.5);
+        assertTrue(Footing.forecast(state.self.pos, target, 14, Footing.Scene.NOW).trapped());
+        assertEquals(TntCart.Stage.PRESHOT, CartTiming.first(state, plan, 3, 5, 5, 2, 16, 16));
+        assertEquals(TntCart.Stage.CART, CartTiming.first(state, plan, 3, 5, 1, 2, 16, 16));
+        state.self.armor = state.self.toughness = state.blast.epf = 0;
+        assertNull(CartTiming.first(state, plan, 3, 5, 5, 2, 16, 16));
+
+        var fleeing = snap(foe(3, new Vec3(0.3, 0, 0)));
+        fleeing.self.armor = 20;
+        fleeing.blast.epf = 20;
+        double plain = CartTiming.opportunity(fleeing, Footing.Scene.NOW, 16, 4.2);
+        double trapped = CartTiming.opportunity(fleeing, new Footing.Scene(TrialGround.EMPTY.web(4, 0, 0, 4), null, 0, 0), 16, 4.2);
+        assertTrue(trapped > plain);
+        assertEquals(plain, CartTiming.opportunity(fleeing, new Footing.Scene(TrialGround.EMPTY.web(4, 0, 0, 15), null, 0, 0), 16, 4.2));
+    }
+
+    @Test
+    void backsOffOnlyWhenTheBlastWouldKill() throws Exception {
+        var cart = new TntCart(TIERS, port);
+        var s = snap(foe(4, Vec3.ZERO));
+        Vec3 rail = new Vec3(2.5, 0, 0);
+        set(cart, "plan", new TntCart.Plan(rail, rail, rail, null, s.self.pos));
+        set(cart, "drawTicks", 5);
+        s.self.armor = 20;
+        s.self.toughness = 12;
+        s.blast.epf = 16;
+        assertEquals(0, cart.room(s));
+        s.self.hp = 3;
+        assertTrue(cart.room(s) > 2.5);
+    }
+
+    @Test
+    void heldInAWebIsWorthMoreThanBriefly() {
+        var cart = new TntCart(TIERS, port);
+        var foe = foe(4, Vec3.ZERO);
+        var c = ctx(snap(foe));
+        double brief = cart.punish(c, foe.id, new Vec3(-4, 0, 0), foe.pos, 0, 2);
+        double held = cart.punish(c, foe.id, new Vec3(-4, 0, 0), foe.pos, 0, 30);
+        assertTrue(brief > 0 && held > brief, brief + " -> " + held);
+        assertEquals(0, cart.punish(c, 99, Vec3.ZERO, foe.pos, 0, 30));
     }
 
     @Test
     void crossbowCartGoesStraightToShootWithoutRetreat() throws Exception {
         events.clear();
         TntCart cart = new TntCart(TIERS, new TntCart.Port() {
-            public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double protectedRadius) { return null; }
+            public TntCart.Plan plan(Snapshot s, boolean crossbow, java.util.function.ToDoubleFunction<Vec3> worth, double protectedRadius) { return null; }
             public boolean admit(long tick) { return true; }
             public TntCart.Click place(TntCart.Plan p, TntCart.Stage stage, boolean observeCart) { return new TntCart.Click(p.cartAim(), true, true); }
             public boolean preshot(TntCart.Plan p, double speed) { return true; }
@@ -129,6 +206,7 @@ class TntCartStepShieldTest {
             public void event(String message) { events.add(message); }
         });
         Snapshot s = snap(foe(4, Vec3.ZERO));
+        s.primary = TntCart.ID;
         s.inv.slots.put(ItemIds.TNT_CART, 5);
         s.inv.counts.put(ItemIds.TNT_CART, 0);
         var c = ctx(s);

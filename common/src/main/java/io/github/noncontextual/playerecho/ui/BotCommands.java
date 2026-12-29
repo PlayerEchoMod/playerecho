@@ -79,6 +79,9 @@ public final class BotCommands {
                                 .then(argument("pos", Vec3Argument.vec3()).executes(ctx -> area(ctx, Vec3Argument.getVec3(ctx, "pos")))
                                         .then(radius().executes(ctx -> area(ctx, Vec3Argument.getVec3(ctx, "pos"), IntegerArgumentType.getInteger(ctx, "radius"))))))
                         .then(stance(literal("stance")))
+                        .then(literal(FFA).executes(ctx -> eachBot(ctx, p -> SoloBots.ffa(p, true)))
+                                .then(literal("on").executes(ctx -> eachBot(ctx, p -> SoloBots.ffa(p, true))))
+                                .then(literal("off").executes(ctx -> eachBot(ctx, p -> SoloBots.ffa(p, false)))))
                         .then(literal("stop")
                                 .executes(ctx -> each(ctx, (src, b) -> {
                                     SoloBots.order(src, b, "order", "attack", "end");
@@ -192,7 +195,7 @@ public final class BotCommands {
         String last = null;
         for (int i = 0; i < n; i++) {
             var one = new SoloBots.Options(SoloBots.ring(o.options().at(), i, n), o.options().skin(), o.options().kit(), o.options().style(), o.options().player(),
-                    o.options().proficiency(), o.options().tier(), o.options().tag(), o.options().team());
+                    o.options().proficiency(), o.options().tier(), o.options().tag(), o.options().team(), o.options().ffa());
             String no = SoloBots.spawn(src, names.get(i), one);
             if (no == null) ok++;
             else if (!no.isEmpty() && !no.equals(last)) fail(src, last = no);
@@ -249,7 +252,7 @@ public final class BotCommands {
         for (int i = 0; i < n; i++) {
             var spawn = plan.spawns().get(i);
             var one = new SoloBots.Options(SoloBots.ring(options.at(), i, n), options.skin(), options.kit(), options.style(), spawn.bot(),
-                    options.proficiency(), options.tier(), options.tag(), options.team());
+                    options.proficiency(), options.tier(), options.tag(), options.team(), options.ffa());
             String no = SoloBots.spawn(src, spawn.name(), one);
             if (no == null) ok++;
             else if (!no.isEmpty() && !no.equals(last)) fail(src, last = no);
@@ -315,6 +318,7 @@ public final class BotCommands {
                 Map.entry("/playerecho " + NOUN + " <Bot> follow", "跟随你（可接玩家名）"),
                 Map.entry("/playerecho " + NOUN + " <Bot> area", "守在你脚下（可接坐标和半径；半径 0 = 站住不动）"),
                 Map.entry("/playerecho " + NOUN + " <Bot> stance active", "交战姿态（另有 passive / ceasefire）"),
+                Map.entry("/playerecho " + NOUN + " <Bot> ffa", "自由混战：和不同队伍的玩家、Bot 开打，同一个原版队伍的不打；整队写 @a[team=<队伍>]，关掉写 ffa off"),
                 Map.entry("/playerecho " + NOUN + " <Bot> stop", "停手并原地站住（stop attack 只结束攻击、回到原来的移动命令）"),
                 Map.entry("/playerecho " + NOUN + " <Bot> kit <kit>", "换装（写法同 kit give，另有 eras <家族> <时期>、mctiers <类>）"),
                 Map.entry("/playerecho " + NOUN + " <Bot> " + TIER_USAGE, "熟练度等级（1 最强，0 = T0 测试中；写 T1 也行）"),

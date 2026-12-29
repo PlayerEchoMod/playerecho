@@ -29,7 +29,7 @@ import java.util.Objects;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * AC-C6-5 黄金测试：习惯钉在现行值时，新路径（Brain 的情境分类 + Sustain + Eat + 仲裁）逐 tick 的进食输出与旧 Survival.heal / feed 的
+ * AC-C6-5 黄金测试：习惯钉在现行值时，新路径（Brain 的情境分类 + Sustain + Eat + 仲裁）逐 tick 的回血吃输出与旧 Survival.heal 的
  * 纯 Java 移植相同。两边各驱动一份模拟玩家（输入下一 tick HEAD 生效：选格 → 松右键 → 按右键，HEAD 开头在用物品时丢弃按下；吃 32 tick；
  * 金苹果给生命恢复 II），环境（目标距离与方向、被击退、受伤、饥饿、近战段举盾 / 拉弩）每 tick 抽同样多的随机数，所以输出一样则状态一样。
  * 参考实现照旧代码逐行移植，EatInterrupt 保留旧的"已吃 < k"口径（k 金苹果 0、食物 16），借此同时验证新口径"剩余 > k"（k 32 / 16）等价。
@@ -63,7 +63,8 @@ class SustainGoldenTest {
         Sim(long seed) {
             env = Rng.seeded(seed);
             health = 3 + env.nextInt(18);
-            food = 5 + env.nextInt(16);
+            env.nextInt(16);
+            food = 20;
             apples = env.nextInt(9);
             beef = env.nextInt(4) == 0 ? 0 : 1 + env.nextInt(32);
             selected = 0;
@@ -134,7 +135,6 @@ class SustainGoldenTest {
                 absorption -= fromAbs;
                 health = Math.max(1, health - (dmg - fromAbs));
             }
-            if (rFood < 0.03) food = Math.max(0, food - 1);
             // 近战段（没被进食接管时）举盾 / 放盾、拉弩
             if (crossbowLeft > 0 && --crossbowLeft == 0) using = Use.NONE;
             if (!sustained && using == Use.NONE && rShield < 0.05) using = Use.SHIELD;
@@ -156,7 +156,7 @@ class SustainGoldenTest {
         boolean eating, healing;
 
         Out step(Sim p) {
-            int appleSlot = p.apples > 0 ? APPLE_SLOT : -1, foodSlot = p.beef > 0 ? FOOD_SLOT : -1;
+            int appleSlot = p.apples > 0 ? APPLE_SLOT : -1;
             // 有意差别：滞回每 tick 更新（旧代码在 stillEating 返回之后才更新）
             if (!healing && p.health <= 8 && appleSlot >= 0) healing = true;
             if (healing && (p.health >= 14 || appleSlot < 0)) healing = false;
@@ -164,7 +164,7 @@ class SustainGoldenTest {
             int[] press = {-1};
             Vec3[] look = {null};
             double[] steer = {Double.NaN, Double.NaN};
-            boolean sustained = heal(p, appleSlot, release, press, look, steer) || feed(p, foodSlot, release, press);
+            boolean sustained = heal(p, appleSlot, release, press, look, steer);
             return new Out(sustained, release[0], press[0], look[0], steer[0], steer[1]);
         }
 
@@ -199,13 +199,6 @@ class SustainGoldenTest {
             // UTIL1211 第 3 步之四：回血开吃不再要空档（贴脸吃的代价在候选集的期望血量差里，这里的回血已是被选中的）
             if (!healing) return false;
             return startEating(p, appleSlot, release, press);
-        }
-
-        private boolean feed(Sim p, int foodSlot, boolean[] release, int[] press) {
-            if (p.hasTarget && p.dist < 12) return false;
-            if (p.food >= 18 || p.food >= 14 && p.health >= 20) return false;
-            if (p.using != Use.NONE && p.using != Use.SHIELD) return false;
-            return startEating(p, foodSlot, release, press);
         }
 
         private boolean startEating(Sim p, int slot, boolean[] release, int[] press) {
@@ -371,9 +364,8 @@ class SustainGoldenTest {
         assertEquals(0, diffs, String.join("\n", report));
         // 场景确实走到了各条分支
         assertTrue(eatTicks > 10_000, "eatTicks " + eatTicks);
-        assertTrue(heals > 300 && feeds > 100, "heals " + heals + " feeds " + feeds);
-        assertTrue(drops > 20, "EatInterrupt drops " + drops);
-        assertTrue(releases > drops + 50, "shield / crossbow releases " + (releases - drops));
+        assertTrue(heals > 300 && feeds == 0, "heals " + heals + " feeds " + feeds);
+        assertTrue(releases > drops + 20, "shield / crossbow releases " + (releases - drops));
         assertTrue(presses > 400, "presses " + presses);
         assertTrue(holdTicks > 10_000, "hold ticks " + holdTicks);
     }

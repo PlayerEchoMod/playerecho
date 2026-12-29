@@ -65,14 +65,14 @@ class GlideHopTest {
             if (d.fire()) { used++; boost = 40; }
             double[] v = {vel.x(), vel.y(), vel.z()};
             Vec3 look = Ballistics.direction(YAW, pitch);
-            if (boost > 0) { Ballistics.fireworkStep(v, look); boost--; }
-            Ballistics.glideStep(v, YAW, pitch);
+            Ballistics.glideStep(v, look);
             double x = pos.x(), y = pos.y();
             if (hits(t, x, y + v[1])) {
                 if (v[1] < 0) { var f = new Flight(true, x, Math.round(y * 2) / 2.0, apex, used, tick, v[1], wallHit); System.out.println("[glideHop] " + f); return f; }
                 v[1] = 0;
             } else y += v[1];
             if (hits(t, x + v[0], y)) { wallHit = Math.max(wallHit, Math.abs(v[0])); v[0] = 0; } else x += v[0];
+            if (boost > 0 && !d.fire()) { Ballistics.fireworkStep(v, look); boost--; }
             pos = new Vec3(x, y, 0); vel = new Vec3(v[0], v[1], 0);
             apex = Math.max(apex, y);
             if (y < -40) break;
@@ -87,6 +87,28 @@ class GlideHopTest {
 
     /** helper constant holder mirroring FollowLift's hop apex allowance */
     static final class FollowLiftHop { static final double APEX = 2; }
+
+    @Test void clickCoastsBeforeTheAttachedRocketMovesThePlayer() {
+        GlideHop.Clear open = (a, b, m) -> true;
+        Vec3 goal = new Vec3(80, 0, 0);
+        var attached = GlideHop.simulate(new Vec3(5.48570, 12.00248, 0), new Vec3(.98570, .00248, 0), YAW, -10, 1, goal, 2, open);
+        assertEquals(7.75880, attached.end().x(), .0002);
+        assertEquals(12.15775, attached.end().y(), .0002);
+
+        Vec3 pos = new Vec3(4.5, 12, 0), vel = new Vec3(1, 0, 0);
+        for (boolean cut : new boolean[]{false, true}) {
+            var d = GlideHop.decide(pos, vel, YAW, -6, true, 0, true, 20, Double.NaN, false, goal, 14, Double.NaN, cut, open);
+            assertTrue(d.fire(), d.toString());
+            double pitch = -6 + Math.clamp(d.pitch() + 6, -GlideHop.TURN, GlideHop.TURN);
+            double[] v = {1, 0, 0};
+            Ballistics.glideStep(v, YAW, pitch);
+            Vec3 moved = new Vec3(v[0], v[1], v[2]);
+            int ticks = cut ? GlideHop.PUSH_HORIZON : GlideHop.HORIZON;
+            assertEquals(ticks, d.sim().ticks());
+            var rest = GlideHop.simulate(pos.add(moved), moved, YAW, pitch, d.pitch(), 20, goal, ticks - 1, open);
+            assertEquals(rest.end(), d.sim().end());
+        }
+    }
 
     @Test void sameLevelGapIsNotGlideReachable() {
         var t = gap(10, 0);
@@ -129,9 +151,34 @@ class GlideHopTest {
         assertFalse(GlideHop.glideReaches(GlideHop.launchPos(new Vec3(-0.5, 0, 0), 1, 0, 0.5), GlideHop.launchVel(1, 0), YAW, new Vec3(42, -2, 0), clear(t)));
     }
 
+    private static Terrain railing() {
+        return (x, y) -> x < 0 ? y < 0 : x == 0 ? y < 2 : x < 24 ? y < -20 : y < -6;
+    }
+
+    @Test void onlyAReachableTurnCanFireAtTheRailing() {
+        var clear = clear(railing());
+        Vec3 pos = new Vec3(-0.6, 0.8, 0), vel = new Vec3(0, 0.1, 0), goal = new Vec3(26, -6, 0);
+        var late = GlideHop.decide(pos, vel, YAW, -46, true, 0, true, 40, Double.NaN, false, goal, 2, Double.NaN, false, clear);
+        var ready = GlideHop.decide(pos, vel, YAW, -54, true, 0, true, 40, Double.NaN, false, goal, 2, Double.NaN, false, clear);
+        assertEquals(late.pitch(), ready.pitch());
+        assertTrue(Math.abs(ready.pitch() + 54) > 20);
+        assertFalse(late.fire(), late.toString());
+        assertTrue(ready.fire(), ready.toString());
+    }
+
+    @Test void poweredFlareUsesHeightAfterThePendingDescent() {
+        GlideHop.Clear open = (a, b, m) -> true;
+        Vec3 pos = new Vec3(0, 4, 0), vel = new Vec3(.8, -1.3, 0), goal = new Vec3(20, 0, 0);
+        var carried = GlideHop.simulate(pos, vel, YAW, 30, 45, 1, goal, 1, open);
+        var coasting = GlideHop.simulate(pos, vel, YAW, 30, 45, 0, goal, 1, open);
+        var leveling = GlideHop.simulate(pos, vel, YAW, 30, GlideHop.FLARE_PITCH, 0, goal, 1, open);
+        assertEquals(leveling.end(), carried.end());
+        assertNotEquals(coasting.end(), carried.end());
+    }
+
     /** Case A（10_39_30）：栏杆在坑沿（按格算 2 格高，比 1.5 保守），坑 20 深，对岸低 6 格、落点 23 格外 */
     @Test void railingEdgeClimbsOutAndCrosses() {
-        Terrain t = (x, y) -> x < 0 ? y < 0 : x == 0 ? y < 2 : x < 24 ? y < -20 : y < -6;
+        Terrain t = railing();
         var clear = clear(t);
         // 栏杆挡住起跳那一刻的纯滑翔
         Vec3 jump = new Vec3(-0.6, 0.8, 0), up = new Vec3(0, 0.1, 0);
@@ -172,11 +219,12 @@ class GlideHopTest {
                 if (drop != null && drop.land().x() - 1.5 - 0.3 >= 10) { cut = tick; cutVy = vel.y(); }
             }
             double[] v = {vel.x(), vel.y(), vel.z()};
+            boolean firing = false;
             if (cut < 0) {
                 var d = GlideHop.decide(pos, vel, YAW, pitch, true, boost, used < 1, 40, Double.NaN, false, goal, 2, Double.NaN, true, clear);
                 pitch += Math.clamp(d.pitch() - pitch, -8, 8);
-                if (d.fire()) { used++; boost = 40; }
-                if (boost > 0) { Ballistics.fireworkStep(v, Ballistics.direction(YAW, pitch)); boost--; pushed++; }
+                firing = d.fire();
+                if (firing) { used++; boost = 40; }
                 Ballistics.glideStep(v, YAW, pitch);
             }
             double x = pos.x(), y = pos.y();
@@ -195,6 +243,7 @@ class GlideHopTest {
             if (hits(t, x + v[0], y)) fail("hit the far wall at " + x + "," + y);
             x += v[0];
             if (cut >= 0) { v[0] *= 0.91; v[1] = (v[1] - 0.08) * 0.98; }
+            else if (boost > 0 && !firing) { Ballistics.fireworkStep(v, Ballistics.direction(YAW, pitch)); boost--; pushed++; }
             pos = new Vec3(x, y, 0); vel = new Vec3(v[0], v[1], 0);
             apex = Math.max(apex, y); minVx = Math.min(minVx, v[0]);
         }

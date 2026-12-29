@@ -14,7 +14,6 @@ import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
-import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
 import net.minecraft.world.entity.LivingEntity;
 import io.github.noncontextual.playerecho.brain.mech.InvPrint;
 
@@ -46,12 +45,23 @@ final class SoldierFacts {
         s.ringWork = EndRing.workNear(soldier.p);
         ft = io.github.noncontextual.playerecho.brain.core.Prof.lap2("facts:ring", ft);
         if (!staged) localHostFacts(s);
+        s.projectileTerrain = !s.self.onGround && (s.buff.available(s.inv) || s.inv.armedSlots != 0
+                || s.inv.bowSlot >= 0 || s.mace.throwTridentSlot >= 0)
+                ? io.github.noncontextual.playerecho.brain.mech.McBlockGrid.knownTerrain(soldier.p.level()) : null;
         ft = io.github.noncontextual.playerecho.brain.core.Prof.t0();
-        s.host.shooterTicks = soldier.u.shooterTicks(soldier.p);
+        if (io.github.noncontextual.playerecho.brain.data.Perfect.on(soldier.u.habits.profile())) {
+            int slot = s.inv.bowSlot >= 0 ? s.inv.bowSlot : s.inv.bowInv;
+            if (slot >= 0 && s.inv.arrows > 0) {
+                var bow = soldier.p.getInventory().getItem(slot);
+                s.host.bow = soldier.builder.arrow(slot, soldier.p.getProjectile(bow));
+            }
+            for (int mask = s.inv.armedSlots; mask != 0; mask &= mask - 1) {
+                int loaded = Integer.numberOfTrailingZeros(mask);
+                s.inv.bolts[loaded] = soldier.builder.loaded(loaded);
+            }
+            if (soldier.u.rangedWork.usesCrossbow()) s.host.shooterTicks = SoldierHands.crossbowTicks(soldier.p, s, soldier);
+        } else s.host.shooterTicks = soldier.u.shooterTicks(soldier.p);
         ft = io.github.noncontextual.playerecho.brain.core.Prof.lap2("facts:miningShooter", ft);
-        s.host.mateNear = soldier.u.meleeKeys.mateNear(soldier.p, staged && frame.mateEpoch() == TeamCache.epoch() ? frame.mates() : null);
-        ft = io.github.noncontextual.playerecho.brain.core.Prof.lap2("facts:mateNear", ft);
-        // B1b：士兵 / 将军的视角经本兵的 AimModel（BotInput 换过实例时重建，状态从头开始）
         BotInput in = BotInput.of(soldier.p);
         long habitsNow = soldier.u.habits.profile().revision();
         if (in.aim == null) in.aim = soldier.u.aimModel();
@@ -67,29 +77,27 @@ final class SoldierFacts {
         pt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("host:facts", pt);
         long invGen = staged ? frame.invGen() : inventoryFacts(s);
         s.inv.slotLock = in.slotLock;
-        s.nav.handBusy |= soldier.u.buildSites.building(tick, in);
-        // MaceView 对所有单位填物品格（S5）；头顶 / 脚下的柱扫描、保护、目标以外看得见的人只在有锤、残血（到回血退出线以下）或珍珠拉开在跑时做（AC-PE-1）
-        // 2b：空中恢复按物品挂（鞘翅或风弹），没锤带风弹的兵也要柱扫描算离地高度（胸甲 / 快捷栏两项在 scan[6]）
-        boolean column = soldier.observesMace() || soldier.scan[6] != 0
-                || soldier.pearlEscape != null && (soldier.pearlEscape.active() || soldier.p.getHealth() < soldier.u.habits.profile().required("healAt.exit"));
+        s.nav.handBusy |= soldier.u.buildSites.building(tick, in.buildAt);
+        // MaceView 对所有单位填物品格（S5）；头顶 / 脚下的柱扫描和保护只给带着能离地的东西的兵（scan[6]）
+        boolean column = column();
         pt = io.github.noncontextual.playerecho.brain.core.Prof.t0();
         if (io.github.noncontextual.playerecho.brain.mt.Mt.on) MtSense.probe(soldier.p, column);
         soldier.maceProbe.landing = soldier.probe.landing;
         if (!staged) soldier.maceProbe.fillItems(s.mace, soldier.p, soldier.p.getMainHandItem(), invGen, soldier.p.getAttackStrengthScale(0));
+        ft = io.github.noncontextual.playerecho.brain.core.Prof.t0();
+        s.host.mateNear = soldier.u.meleeKeys.mateNear(soldier.p, staged && frame.mateEpoch() == TeamCache.epoch() ? frame.mates() : null, s);
+        io.github.noncontextual.playerecho.brain.core.Prof.lap("facts:mateNear", ft);
         soldier.maceProbe.fillRiptideWet(s.mace, soldier.p, tick);
         if (column) soldier.maceProbe.fillColumn(s.mace, soldier.p, invGen);
         s.mace.carries = soldier.mace.carries();
         long mpt = io.github.noncontextual.playerecho.brain.core.Prof.t0();
-        var bag = HostFetch.of(soldier.p);
-        s.mace.backpackFlex = bag.flexSlot();
-        bag.snapshot(s.inv);
         s.mace.inventoryBusy = InventoryInput.inventoryBusy(soldier.p);
         io.github.noncontextual.playerecho.brain.core.Prof.lap("probe:flexBusy", mpt);
         pt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("host:maceProbe", pt);
         soldier.senseDescend(s, tick, soldier.u.nav());
         pt = io.github.noncontextual.playerecho.brain.core.Prof.lap2("host:senseDescend", pt);
         // WebEscape（0.8.6 第 6 项）：脚、头两格是不是网；被困或还有事没做完时才算倒水 / 收水的准星
-        io.github.noncontextual.playerecho.brain.mech.WebProbe.fill(s, soldier.p, soldier.douse != null && soldier.douse.busy(), soldier.webEscape == null ? null : soldier.webEscape.pouring(),
+        io.github.noncontextual.playerecho.brain.mech.WebProbe.fill(s, soldier.p, soldier.webEscape == null ? null : soldier.webEscape.pouring(),
                 soldier.webEscape != null && !soldier.webEscape.lavaGaveUp(soldier.p.level().getServer().getTickCount()), web);
         if (s.web.cutTicks > 0 && !soldier.u.nav().clutter.webCuttable(soldier.p, s.web.cutTicks)) s.web.cutTicks = 0;
         if (s.web.trapped && !s.web.lava && (soldier.webEscape == null || !soldier.webEscape.protectedNet(s))) soldier.u.nav().clutter.webTrapped(soldier.p, soldier.p.level().getServer().getTickCount());
@@ -98,16 +106,53 @@ final class SoldierFacts {
         pt = io.github.noncontextual.playerecho.brain.core.Prof.t0();
         s.mace.airSkillActive |= soldier.mace.lift.active() || soldier.descend.active() || soldier.escape.busy();
         if (s.target() != null) s.target().pearlFlight = soldier.u.memory.flight(s.target().id, tick);
+        s.attention = soldier.attention;
+        if (soldier.maceDefence != null) soldier.maceDefence.observe(s, soldier.u.habits.profile(), soldier.u.defenceRng);
         soldier.flightIntake.liftView(s, tick); OthersView.touchingLater(soldier.p, s.mace); // PT1210 贴身名单（珍珠弹道读）
         soldier.flightIntake.routeEta(s, tick);
-        s.attention = soldier.attention;
-        if (soldier.maceDefence != null) soldier.maceDefence.observe(s, soldier.u.habits.profile());
         if (!staged) fillLeaderDistance(s);
         io.github.noncontextual.playerecho.brain.core.Prof.lap("host:liftView", pt);
         if (!staged) ceremonyFacts(s, EquipmentEscrow.held(soldier.p));
-        if (!soldier.observesMace() && column) { long ot = io.github.noncontextual.playerecho.brain.core.Prof.t0(); soldier.u.othersView(soldier.p, s.mace, tick); io.github.noncontextual.playerecho.brain.core.Prof.lap("host:othersView", ot); }
+        if (!soldier.observesMace() && around()) { long ot = io.github.noncontextual.playerecho.brain.core.Prof.t0(); soldier.u.othersView(soldier.p, s.mace, tick); io.github.noncontextual.playerecho.brain.core.Prof.lap("host:othersView", ot); }
+        boolean core = io.github.noncontextual.playerecho.brain.skill.core2.Planner.ENABLED
+                && io.github.noncontextual.playerecho.brain.data.Perfect.on(soldier.u.habits.profile().num("tier.base", 0));
+        // Tier can change without remounting skills. Withdraw the legacy offer
+        // even when the planner declines the throw and hands back to melee.
+        if (core) {
+            s.mace.throwTridentSlot = -1;
+            s.mace.tridentReturns = false;
+            s.mace.spinOwned = s.target() != null && s.target().visible;
+        }
+        if (core && (s.target() != null && s.target().visible || s.self.usingItem && s.mace.riptideStrength > 0)
+                && !EquipmentEscrow.held(soldier.p)
+                && soldier.builder.fightHands(s)) {
+            s.host.fightPath = soldier.commandNav::fightFeet;
+            s.self.immunity = Math.max(0, soldier.p.invulnerableTime - io.github.noncontextual.playerecho.brain.control.route.Primitives.HURT_TICKS);
+        }
         soldier.observeBow(s, tick);
         if (!soldier.observesMace()) crosshairAndCrowd(s, tick, frame);
+        var held = s.mace.weapon(s.inv.selected);
+        if (held != null && (s.target() != null && s.target().visible || !s.threats.isEmpty())) {
+            var foe = s.target();
+            boolean observed = foe != null && foe.visible && (soldier.observesMace() && s.mace.spear >= 0 || foe.inReach);
+            if (observed && foe.inReach) s.mace.spearCrosshair = foe.crosshair;
+            held.sight(s, observed, observed && s.threats.isEmpty() ? null
+                    : io.github.noncontextual.playerecho.brain.mech.McBlockGrid.knownTerrain(soldier.p.level()));
+        }
+    }
+
+    boolean column() {
+        return soldier.observesMace() || soldier.scan[6] != 0
+                || soldier.pearlEscape != null && soldier.pearlEscape.active();
+    }
+
+    void observe(Snapshot s, io.github.noncontextual.playerecho.brain.skill.ranged.BowShot bow) {
+        bow.observe(s, soldier.u.habits.profile());
+    }
+
+    /** 目标以外的敌人要不要看：打着架就看，围上来几个人估价要知道 */
+    boolean around() {
+        return column() || soldier.u.target != null || !soldier.u.hitFrom.isEmpty();
     }
 
     void fillCombo(Snapshot s, long tick, boolean hitEntity) {
@@ -132,14 +177,12 @@ final class SoldierFacts {
         s.commandMove = cmdOrder != null && cmdOrder.move() || s.lift.wanted;
         s.host.boss = BotUnit.bossFacts.bossPlayer().test(soldier.p.getUUID());
         s.host.riptideOffhand = SoldierHands.wantsOffhandRiptide(soldier.p, soldier.u.habits.profile());
-        int bow = SoldierHands.crossbowSlot(soldier.p);
-        s.host.crossbowCharged = bow >= 0 && net.minecraft.world.item.CrossbowItem.isCharged(soldier.p.getInventory().getItem(bow));
         s.host.offhandClear = Hands.offhandClear(soldier.p);
         ft = io.github.noncontextual.playerecho.brain.core.Prof.lap2("facts:order", ft);
         s.host.opening = soldier.u.nav().mining(soldier.p.level().getServer().getTickCount(), 20);
         s.host.closeEnter = soldier.u.closeEnter();
         s.host.onFire = soldier.p.isOnFire();
-        s.buff.healInFlight = soldier.buffHeal != null && soldier.buffHeal.healInFlight(s);
+        if (soldier.buffHeal != null) soldier.buffHeal.pendingImpact(s);
         ft = io.github.noncontextual.playerecho.brain.core.Prof.lap2("facts:localCombat", ft);
         // 追击留暴击先按上次的寻路器状态写，接近原子执行后再更新。
         s.host.chaseCrit = soldier.u.meleeKeys.chaseCritGate(soldier.p);

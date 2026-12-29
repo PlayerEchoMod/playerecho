@@ -11,7 +11,6 @@ import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.DescendView;
 import io.github.noncontextual.playerecho.brain.core.FallRescue;
 import io.github.noncontextual.playerecho.brain.core.Drop;
-import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
@@ -101,13 +100,11 @@ public final class Descend implements Skill {
         DiveHook NONE = s -> false;
     }
 
-    /** 落上去减伤的方块（史莱姆块不掉血、干草块 × 0.2、蜘蛛网减速） */
-    public static final String[] CLUTCH_BLOCKS = FallRescue.CLUTCH_BLOCKS;
     /** 失足自救的做法与 styles.json fallRescue 的键，顺序同 RESCUE_KEYS */
     static final Method[] RESCUE = {Method.STEER, Method.WATER, Method.BLOCK, Method.WIND, Method.ELYTRA, Method.PEARL};
     static final String[] RESCUE_KEYS = {"steer", "water", "block", "wind", "elytra", "pearl"};
-    /** 预测落地伤害到当前血量这个比例才自救（ROADMAP §7：摔落伤害 &lt; 当前血量 10%） */
-    public static final double RESCUE_FRAC = 0.10;
+    /** 判成直接落最好之后，隔几 tick 再比一次 */
+    private static final int REPICK = 4;
     private static final Range NONE = new Range(0, 0);
     /**
      * 视角到位：视角经 B1 的 AimModel（转头有时长、到位后有 OU 漂移，稳态几度），所以"到位" = 离目标朝向 < AIM_TOL，
@@ -175,6 +172,7 @@ public final class Descend implements Skill {
     boolean rescue, rescueDecided;
     /** 这次下落已经报过一次空集（只报第一次） */
     boolean rescueNone;
+    private long rescueAt;
     /** 这次下落已经反应过（第一次选出做法时等过 void.react）：做失败了重选不再等（同虚空的 voidSeen）；落地 / 入水清空 */
     private boolean rescueReacted;
     /** 扔出那一 tick 的珍珠传送计数（Snapshot.Self.pearlTeleports）、解的落点；之后见过自己的珍珠在飞 */
@@ -218,10 +216,11 @@ public final class Descend implements Skill {
     Vec3 voidFailedGoal;
     final TravelGlide voidTravel = new TravelGlide();
     Object voidLandingEpisode;
-    io.github.noncontextual.playerecho.brain.skill.flight.FireworkRequest inheritedFirework;
+    io.github.noncontextual.playerecho.brain.skill.flight.FireworkRequest inheritedFirework =
+            new io.github.noncontextual.playerecho.brain.skill.flight.FireworkRequest();
     /** A new receiver cannot erase the previous owner's unresolved native click. */
     public boolean inheritFireworkRequest(io.github.noncontextual.playerecho.brain.skill.flight.FireworkRequest request) {
-        if (inheritedFirework != null && inheritedFirework != request && inheritedFirework.pending()) return false;
+        if (request == null || inheritedFirework != request && inheritedFirework.pending()) return false;
         inheritedFirework = request; return true;
     }
 
@@ -375,10 +374,8 @@ public final class Descend implements Skill {
         DescendView d = s.descend;
         long now = s.tick;
         active = false;
-        if (inheritedFirework != null) {
-            inheritedFirework.observe(now,s.mace.rocketStock,ItemIds.ROCKET.equals(s.report.consumed),s.self.fireworkBoostLeft>0);
-            if (inheritedFirework.expired(now)) inheritedFirework.reset();
-        }
+        if (inheritedFirework.observe(s) || s.self.fireworkBoostLeft > 0) rocketed = true;
+        if (inheritedFirework.expired(now)) inheritedFirework.reset();
         if (noMethod && s.inv.version != noMethodInv) noMethod = false;
         // 一次下落的记账（失足与虚空共用）只在这里清：原来分在两条分支里各清各的，失足那条漏了 pearlLost，档 3 下一次下落第 0 tick 就判"解丢了"
         if (phase == Phase.IDLE && down(s)) {
@@ -393,13 +390,14 @@ public final class Descend implements Skill {
         if (phase == Phase.IDLE && swapOwed != null && down(s) && !s.self.gliding) swapBackOwed(s);
         if (phase == Phase.IDLE && voidEnabled) voidCrossing.voidCheck(c);
         if (phase == Phase.IDLE && rescueEnabled.getAsBoolean() && !down(s)) {
-            if (!rescueDecided && rescueNeeded(s) && !airRecoveryRunning.getAsBoolean()) {
-                // 失足下落、预测摔伤 ≥ 当前血量 10%：一次下落只做一次非空选择（AC-FALL-7 改写稿、I13）：空集不算已选，可用集合一变（冷却结束、时间窗打开）就重选
+            if (!rescueDecided && rescueNeeded(s) && !airRecoveryRunning.getAsBoolean() && (!rescueNone || now - rescueAt >= REPICK)) {
+                // 会摔伤就比一次（直接落也在里面比）：一次下落只做一次非空选择（AC-FALL-7 改写稿、I13）：空集不算已选，可用集合一变（冷却结束、时间窗打开）就重选
                 Method m = rescueMove.rescueChoice(c);
+                rescueAt = rescueMove.weighed ? now : now - REPICK;
                 rescueDecided = m != null;
                 if (m != null || !rescueNone)
-                    listener.event("rescue " + (m == null ? "none" : m.key()) + String.format(Locale.ROOT, " predicted %.1f hp %.1f h %.1f vy %.2f water %s bucket %d probed %s U %s",
-                            d.fallDamage, s.self.hp, height(s), s.self.vel.y(), d.waterNear, s.inv.slotOf(ItemIds.WATER_BUCKET), d.probed, java.util.Arrays.toString(rescueMove.rescueU)), s);
+                    listener.event("rescue " + (m == null ? "none" : m.key()) + String.format(Locale.ROOT, " predicted %.1f hp %.1f h %.1f vy %.2f water %s bucket %d probed %s drop %.1f U %s",
+                            d.fallDamage, s.self.hp, height(s), s.self.vel.y(), d.softNear, s.inv.slotOf(ItemIds.WATER_BUCKET), d.probed, rescueMove.drop, java.util.Arrays.toString(rescueMove.rescueU)), s);
                 rescueNone = m == null;
                 if (m != null && rescueMove.yieldsToAir(m, s)) {
                     rescueMove.yieldToAir(m, s);
@@ -477,7 +475,7 @@ public final class Descend implements Skill {
 
     // ---------------- 选做法 ----------------
 
-    /** 可用做法里只留整数档最高的一档，在其中按习惯顺序取第一个；没有返回 null（DESCEND.md §5；I11，param_layers §3「下高处的习惯顺序就是偏好」、k = 0） */
+    /** 把此刻能用的下降方式一起交给 {@link Chooser}，返回 null 时继续走路。 */
     Method choose(SkillContext c) {
         // 场景测试要验某一种做法的执行时用 descend.only 把可选的做法限定住（逗号分隔，none = 都不用）；出兵抽的习惯里没有这一项
         String only = "," + c.habit.str("descend.only", "") + ",";
@@ -507,23 +505,23 @@ public final class Descend implements Skill {
     /** 赶路下高处的做法（同 Descents.Way 除 WALK）；STEER / BLOCK 只给失足自救 */
     static final Method[] TRAVEL = {Method.PEARL, Method.WIND, Method.WATER, Method.ELYTRA};
 
-    /** 做法作为选项的整数档（param_layers §4.2）：挂在 atom 上的取它，空中修向取 airSteer（I10） */
-    static int selTier(Method m, SkillContext c) {
-        return io.github.noncontextual.playerecho.brain.skill.Proficiency.optionTier(c.habit, m == Method.STEER ? "rescue:steer" : m.atom);
-    }
-
     // ---------------- 虚空自救（AC-END-1..5，0.8.2 末地） ----------------
 
     /** 珍珠扔出去多久没传送就当没送上去（虚空里等不起 PEARL_WAIT） */
     static final int VOID_PEARL_WAIT = 30;
     static final String[] VOID_KEYS = {"elytra", "pearl"};
 
-    /** 虚空自救破平手的权重（每兵 voidRescue.unit.*，没有取基础 voidRescue.w.*）；DecisionTrace 也读这一份 */
-    public static double[] voidWeights(io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        double[] w = new double[VOID_KEYS.length];
-        double[] base = {0.6, 0.4};
-        for (int i = 0; i < w.length; i++)
-            w[i] = h.num("voidRescue.unit." + VOID_KEYS[i], h.num("voidRescue.w." + VOID_KEYS[i], base[i]));
+    /** 自救做法的人群中心（&lt;table&gt;.w.*，也是每兵倍数的中位） */
+    static double[] centre(io.github.noncontextual.playerecho.brain.data.HabitView h, String table, String[] keys) {
+        double[] w = new double[keys.length];
+        for (int i = 0; i < w.length; i++) w[i] = h.num(table + ".w." + keys[i], 0);
+        return w;
+    }
+
+    /** 这名兵的偏好（&lt;table&gt;.unit.*，没抽过取人群中心）；DecisionTrace 也读这一份 */
+    public static double[] prefs(io.github.noncontextual.playerecho.brain.data.HabitView h, String table, String[] keys) {
+        double[] w = centre(h, table, keys);
+        for (int i = 0; i < w.length; i++) w[i] = h.num(table + ".unit." + keys[i], w[i]);
         return w;
     }
 
@@ -615,15 +613,8 @@ public final class Descend implements Skill {
 
     public static boolean rescueNeeded(Snapshot s) {
         DescendView d = s.descend;
-        return d.probed && d.falling && !s.self.onGround && s.self.vel.y() < 0 && !d.explosionLift && !s.self.gliding && !s.self.vehicle && !Double.isNaN(d.groundY)
-                && d.fallDamage >= RESCUE_FRAC * s.self.hp;
-    }
-
-    /** 失足自救破平手的权重（每兵 fallRescue.unit.*，没有取基础 fallRescue.w.*）；DecisionTrace 也读这一份 */
-    public static double[] rescueWeights(io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        double[] w = new double[RESCUE.length];
-        for (int i = 0; i < w.length; i++) w[i] = h.num("fallRescue.unit." + RESCUE_KEYS[i], h.num("fallRescue.w." + RESCUE_KEYS[i], 0));
-        return w;
+        return d.probed && d.falling && !s.self.onGround && s.self.vel.y() < 0 && !s.self.gliding && !s.self.vehicle && !Double.isNaN(d.groundY)
+                && d.fallDamage > 0;
     }
 
     static FallRescue.Way way(Method m) {
@@ -635,11 +626,6 @@ public final class Descend implements Skill {
             case ELYTRA -> FallRescue.Way.ELYTRA;
             case PEARL -> FallRescue.Way.PEARL;
         };
-    }
-
-    /** 快捷栏里第一种减伤方块 */
-    static String clutch(Snapshot s) {
-        return FallRescue.clutch(s);
     }
 
     /** 摔落途中的自救：挑水桶、珍珠、鞘翅 */
@@ -717,6 +703,7 @@ public final class Descend implements Skill {
         pearls = s.inv.count(ItemIds.PEARL);
         var rng = c.rng;
         errYaw = sd("pearlThrow.aimSd") * rng.nextGaussian();
+        clutchItem = null;
         errPitch = sd(m == Method.WIND ? "windThrow.pitchSd" : "pearlThrow.aimSd") * rng.nextGaussian();
         settle = draw("pearl.settle", 1, c);
         airDelay = draw("pearl.airDelay", 1, c);
@@ -1072,14 +1059,17 @@ public final class Descend implements Skill {
         holdItem(mount, out);
     }
 
+    /** 落地那一下要用的那件：自救时按效用选的，下高处时固定风弹 / 水桶 */
+    private String inHand() {
+        return clutchItem != null ? clutchItem : method == Method.WIND ? ItemIds.WIND : method == Method.WATER ? ItemIds.WATER_BUCKET : null;
+    }
+
     /** 走出去时手上拿的：风弹、水桶、珍珠（跳下扔）；鞘翅不用拿 */
     private void holdItem(SkillRun mount, IntentSink out) {
         String item = switch (method) {
-            case WIND -> ItemIds.WIND;
-            case WATER -> ItemIds.WATER_BUCKET;
+            case WIND, WATER, BLOCK -> inHand();
             case PEARL -> ItemIds.PEARL;
             case ELYTRA, STEER -> null;
-            case BLOCK -> clutchItem;
         };
         hand(mount, out, item, Button.RELEASE);
     }
@@ -1143,7 +1133,7 @@ public final class Descend implements Skill {
                 // 计划那一 tick 或之后第一次决策（宿主跳过决策 / 右键被拒时不丢这一下，审计 #4）；
                 // 放水还要准星落在自己要落下的那一格上（视角经 AimModel 有漂移，看偏了水放到旁边一格等于没放）
                 boolean go = !clicked && now >= plannedTick && (method == Method.WIND || onLandingCell(s));
-                hand(mount, out, method == Method.WIND ? ItemIds.WIND : method == Method.WATER ? ItemIds.WATER_BUCKET : clutchItem, go ? Button.CLICK : Button.RELEASE);
+                hand(mount, out, inHand(), go ? Button.CLICK : Button.RELEASE);
                 if (go) {
                     clicked = true;
                     if (!Double.isNaN(s.descend.groundY)) waterAt = new Vec3(Math.floor(s.self.pos.x()) + 0.5, s.descend.groundY + 0.5, Math.floor(s.self.pos.z()) + 0.5);
@@ -1170,12 +1160,12 @@ public final class Descend implements Skill {
     }
 
     /**
-     * 拐进水里（AC-FALL-5）：朝水面中心看，按剩余下落 tick 推"现在松键会落在哪"，离水面中心差 0.1 格以上就朝差的方向按方向键（差 0.2 格时身体边缘会刚好压在池沿上）
+     * 往软的地方拐（AC-FALL-5）：朝它看，按剩余下落 tick 推"现在松键会落在哪"，离瞄准点差 0.1 格以上就朝差的方向按方向键（差 0.2 格时身体边缘会刚好压在池沿上）
      * （空中加速度 0.0196、阻力 0.91）。落地 / 入水由 fall() 收尾
      */
     private void steer(SkillRun mount, Snapshot s, IntentSink out) {
-        Vec3 w = s.descend.waterNear != null ? s.descend.waterNear : glideGoal;
-        if (s.descend.waterNear != null) glideGoal = w;
+        Vec3 w = s.descend.softNear != null ? s.descend.softNear : glideGoal;
+        if (s.descend.softNear != null) glideGoal = w;
         double h = height(s);
         int k = Double.isNaN(h) ? 0 : Ballistics.ticksToLand(h, s.self.vel.y());
         if (k == Integer.MAX_VALUE) k = 0;
@@ -1397,13 +1387,9 @@ public final class Descend implements Skill {
             Vec3 g0 = d.goal;
             look(mount, out, along(s, Ballistics.yawTo(g0.x() - s.self.pos.x(), g0.z() - s.self.pos.z()), -25));
             keys(mount, out, 0, false);
-            if (!rocketed) {
-                // 按推进烟花的格放（按物品 id 选会拿到带星的烟花，推不动）
-                int rocket = s.inv.slotOf(ItemIds.FLIGHT_ROCKET);
-                if (rocket >= 0) out.submit(Intent.of(mount).put(Channel.MOUSE_R, Button.CLICK).put(Channel.HOTBAR, new io.github.noncontextual.playerecho.brain.core.HotbarSlot(rocket)));
-                else hand(mount, out, null, Button.RELEASE);
-                rocketed = true;
-            } else hand(mount, out, null, Button.RELEASE);
+            var launch = rocketed ? null : inheritedFirework.use(mount, s, s.inv.slotOf(ItemIds.FLIGHT_ROCKET), d.fireworkFlight, false);
+            if (launch != null) out.submit(launch);
+            else hand(mount, out, null, Button.RELEASE);
             return;
         }
         keys(mount, out, 0, false);

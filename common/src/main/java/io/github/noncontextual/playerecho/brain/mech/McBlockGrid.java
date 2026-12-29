@@ -60,6 +60,10 @@ public final class McBlockGrid implements BlockGrid {
     /** 每个 16³ 区段的方块变化计数（backoff_audit_1207 §6.3 H1 / H4 的前提签名），只在方块变化通知里加 */
     private static final Map<ServerLevel, it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap> VERSIONS = new java.util.WeakHashMap<>();
 
+    public static io.github.noncontextual.playerecho.brain.core.Thrown.Terrain knownTerrain(ServerLevel world) {
+        return CELLS.get(world);
+    }
+
     /** (x, y, z) 所在的那一个区段的方块变化计数：只查表，不读方块 */
     public static int sectionVersion(ServerLevel w, int x, int y, int z) {
         var m = VERSIONS.get(w);
@@ -82,6 +86,7 @@ public final class McBlockGrid implements BlockGrid {
 
     private final ServerLevel w;
     private final ChunkView draftChunks;
+    private final SectionCells.DraftReader draftReader;
     private final Long2IntOpenHashMap draftCells;
     private final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap airRuns;
     private final Inventory inv;
@@ -146,6 +151,7 @@ public final class McBlockGrid implements BlockGrid {
         player = p;
         w = p.level();
         draftChunks = null;
+        draftReader = null;
         draftCells = null;
         inv = p.getInventory();
         this.protectedBlock = protectedBlock;
@@ -181,6 +187,7 @@ public final class McBlockGrid implements BlockGrid {
         protectedBlock = null;
         blocks = 0;
         cells = CELLS.get(w);
+        draftReader = cells == null ? null : cells.new DraftReader();
         airRuns = null;
         openPortal = null;
     }
@@ -267,14 +274,23 @@ public final class McBlockGrid implements BlockGrid {
         // 同 cell()：没加载的区块不读（同步加载）；调用方先问过 cell / standable，这里只是兜底
         if (draftChunks == null && w.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) return FallModel.Landing.NORMAL;
         BlockState feet = landingState(x, y, z);
-        if (feet.getFluidState().is(FluidTags.WATER) || feet.is(Blocks.COBWEB) || feet.is(Blocks.POWDER_SNOW)) return FallModel.Landing.NONE;
-        // 床是半高方块，落点就在床这一格（LOW）
-        if (feet.getBlock() instanceof BedBlock) return new FallModel.Landing(0.5, 1);
-        BlockState floor = landingState(x, y - 1, z);
-        if (floor.is(Blocks.HAY_BLOCK) || floor.is(Blocks.HONEY_BLOCK)) return FallModel.Landing.HAY;
-        if (floor.is(Blocks.SLIME_BLOCK)) return FallModel.Landing.NONE;
-        if (floor.getBlock() instanceof BedBlock) return new FallModel.Landing(0.5, 1);
-        return FallModel.Landing.NORMAL;
+        if (feet.getFluidState().is(FluidTags.WATER)) return FallModel.Landing.NONE;
+        // 蛛网、细雪站在里面，床是半高方块：落点就在脚这一格
+        var in = cushion(feet.getBlock());
+        if (in != null && (in.sticks() || feet.getBlock() instanceof BedBlock)) return in.landing();
+        var on = cushion(landingState(x, y - 1, z).getBlock());
+        return on != null && !on.sticks() ? on.landing() : FallModel.Landing.NORMAL;
+    }
+
+    /** 这种方块接得住人吗：不减摔伤的为 null（倍率照原版各方块的 fallOn；粘住人的那几种在 makeStuckInBlock 里把下落距离清零） */
+    public static FallModel.Cushion cushion(net.minecraft.world.level.block.Block b) {
+        if (b instanceof net.minecraft.world.level.block.HayBlock || b instanceof net.minecraft.world.level.block.HoneyBlock)
+            return new FallModel.Cushion(FallModel.Landing.HAY, false, false);
+        if (b instanceof net.minecraft.world.level.block.SlimeBlock) return new FallModel.Cushion(FallModel.Landing.NONE, false, true);
+        if (b instanceof net.minecraft.world.level.block.WebBlock || b instanceof net.minecraft.world.level.block.PowderSnowBlock
+                || b instanceof net.minecraft.world.level.block.SweetBerryBushBlock) return new FallModel.Cushion(FallModel.Landing.NONE, true, false);
+        if (b instanceof BedBlock) return new FallModel.Cushion(new FallModel.Landing(0.5, 1), false, true);
+        return null;
     }
 
     private BlockState landingState(int x, int y, int z) {
@@ -642,7 +658,7 @@ public final class McBlockGrid implements BlockGrid {
         if (plannedAir(x, y, z)) return Cell.OPEN;
         long key = BlockPos.asLong(x, y, z);
         if (draftChunks != null) {
-            int found = cells == null ? 0 : cells.peek(x, y, z);
+            int found = draftReader == null ? 0 : draftReader.peek(x, y, z);
             if (found != 0) return found;
             int local = draftCells.get(key);
             if (local != 0) return local;
@@ -912,6 +928,9 @@ public final class McBlockGrid implements BlockGrid {
         int minX = (int) Math.floor(body.minX) - 1, maxX = (int) Math.floor(body.maxX) + 1;
         int minZ = (int) Math.floor(body.minZ) - 1, maxZ = (int) Math.floor(body.maxZ) + 1;
         int minY = (int) Math.floor(body.minY) - 1, maxY = (int) Math.floor(body.maxY);
+        // DRAFTCOLUMN1228
+        boolean reuse = draftChunks != null && plannedBreaks == null && localCells == null
+                && geometry != null && geometry.draftFloorBand(minY, maxY);
         LevelChunk chunk = null;
         int chunkX = Integer.MIN_VALUE, chunkZ = Integer.MIN_VALUE;
         for (int x = minX; x <= maxX; x++)
@@ -924,6 +943,9 @@ public final class McBlockGrid implements BlockGrid {
                         return false;
                     }
                 }
+                long floorKey = reuse ? BlockPos.asLong(x, minY + 1, z) : 0;
+                if (reuse && geometry.draftFloor(floorKey)) continue;
+                boolean flat = false;
                 for (int y = minY; y <= maxY; y++) {
                     if (plannedAir(x, y, z)) continue;
                     BlockPos pos = m.set(x, y, z);
@@ -931,6 +953,7 @@ public final class McBlockGrid implements BlockGrid {
                     if (s.isAir()) continue;
                     s = asOpen(s);
                     VoxelShape shape = collisionShape(s);
+                    flat = reuse && y == minY && shape == Shapes.block() && s.getFluidState().isEmpty();
                     if (shape.isEmpty()) continue;
                     if (shape == Shapes.block()) {
                         if (CollisionGeometry.fullCubeIntersects(x, y, z, body)) return false;
@@ -938,6 +961,7 @@ public final class McBlockGrid implements BlockGrid {
                     }
                     for (AABB box : shape.toAabbs()) if (CollisionGeometry.translatedIntersects(box, x, y, z, body)) return false;
                 }
+                if (flat) geometry.rememberDraftFloor(floorKey);
             }
         return true;
     }

@@ -5,7 +5,10 @@ package io.github.noncontextual.playerecho.brain.core;
  * PREMISE_LOST = 前提不成立，原子放弃。invTxn 是第一个用它的原子，use / step / attack 照同一形状。
  */
 public record AtomResult(Kind kind, String reason) {
-    public enum Kind { DONE, FAILED, PREMISE_LOST }
+    public static final int REPORT_TICKS = 2;
+    public enum Kind { DONE, FAILED, PREMISE_LOST, UNCONFIRMED }
+
+    public static final AtomResult UNCONFIRMED = new AtomResult(Kind.UNCONFIRMED, "unconfirmed");
 
     public static final AtomResult DONE = new AtomResult(Kind.DONE, "");
 

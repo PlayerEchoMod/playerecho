@@ -73,8 +73,9 @@ final class UtilityFitExport {
     Decision sample(String bout, Snapshot s, SituationTags.Context context, HabitNumbers h, Need current, Need observed) {
         long tags = SituationTags.eval(s, context);
         double[] baseline = new double[Need.values().length];
-        NeedLayer.score(table, NeedTransitions.get(), current, tags, s.situationState.values(),
+        NeedLayer.score(table, NeedTransitions.get(), current, tags, s.situationState.values(), s.needValue,
                 s.ceasefire, s.stand, s.standAway, h, null, baseline);
+        NeedLayer.rank(s.needValue, tags, baseline);
         Map<String, Option> alternatives = new LinkedHashMap<>();
         for (Need need : Need.values()) {
             double urgency = baseline[need.ordinal()];

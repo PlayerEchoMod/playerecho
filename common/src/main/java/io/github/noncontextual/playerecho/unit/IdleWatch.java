@@ -2,7 +2,7 @@ package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
-import io.github.noncontextual.playerecho.brain.SkillClaims;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.control.route.Goals;
 import io.github.noncontextual.playerecho.brain.core.CommandLayer;
 import io.github.noncontextual.playerecho.brain.core.OrderView;
@@ -96,8 +96,8 @@ public final class IdleWatch {
                 .append(fmt(p.getX())).append(' ').append(fmt(p.getY())).append(' ').append(fmt(p.getZ())).append(" |");
         var s = h.snap;
         b.append(" need=").append(s == null ? "?" : s.need).append(" primary=").append(s == null ? "?" : s.primary);
-        b.append(" claims=").append(h.holder(SkillClaims.Resource.LEGS)).append('/').append(h.holder(SkillClaims.Resource.HANDS))
-                .append('/').append(h.holder(SkillClaims.Resource.LOOK));
+        b.append(" claims=").append(h.holder(Resource.LEGS)).append('/').append(h.holder(Resource.HANDS))
+                .append('/').append(h.holder(Resource.LOOK));
         var o = u.order();
         b.append(" order=").append(o == null ? "-" : o.mode() + (o.move() ? "+move" : ""));
         Goals.Goal g = Goals.goalOf(u);

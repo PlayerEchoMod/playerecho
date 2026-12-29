@@ -41,7 +41,7 @@ final class DiveHandoff {
     boolean otherDiveOwners(ServerPlayer p,MacePack pack,long now){
         var shadow=pack==null?null:pack.shell.shadow;
         return pack==null||shadow==null||pack.slot.busy()&&!pack.slot.ownsNet(net.pendingDive)
-                ||shadow.holdsExcept(io.github.noncontextual.playerecho.brain.SkillClaims.Resource.HANDS,"slot","recovery")||p.isUsingItem();
+                ||shadow.holdsExcept("slot","recovery")||p.isUsingItem();
     }
 
     /** This runs after native takeover/steer, immediately before returning the still-owning Net frame. */
@@ -97,7 +97,7 @@ final class DiveHandoff {
                 &&key!=null&&pack.snap.target().id==key.targetEntity();
         var shadow=pack==null?null:pack.shell.shadow;
         boolean unoccupied=pack!=null&&shadow!=null&&(!pack.slot.busy()||pack.slot.ownsNet(offer))
-                &&!shadow.holdsExcept(io.github.noncontextual.playerecho.brain.SkillClaims.Resource.HANDS,"slot")&&!p.isUsingItem();
+                &&!shadow.holdsExcept("slot")&&!p.isUsingItem();
         boolean eligible=unoccupied&&net.step==ElytraNet.Step.FLY&&net.lastGliding&&p.isFallFlying()&&net.evadeFrom<0&&!net.refill
                 &&!InventoryInput.inventoryBusy(p)&&p.hurtTime==0&&ElytraNet.chainReady(p)
                 &&ElytraNet.isElytra(p.getItemBySlot(EquipmentSlot.CHEST));

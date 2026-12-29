@@ -164,9 +164,9 @@ class PlayerWireTest {
                 var after = spawn(spec, seed);
                 for (String group : java.util.List.of("maceOpener")) {
                     String key = group.equals("maceOpener") ? "elytra" : "elytraDive";
-                    double weight = before.prefs(group, Map.of()).get(key);
+                    double weight = before.prefs(group).get(key);
                     assertTrue(weight > 0, group);
-                    assertEquals(weight, after.prefs(group, Map.of()).get(key), 1e-12, group);
+                    assertEquals(weight, after.prefs(group).get(key), 1e-12, group);
                 }
                 double elytra = before.required("mace.opener.elytra");
                 assertTrue(elytra > 0);
@@ -190,7 +190,7 @@ class PlayerWireTest {
         ResolvedProfile plain = spawn(resolve(Players.Entries.NONE, bot(SOLDIER, null, 0)).spec(), 5);
         String group = null, how = null;
         for (String g : ContentRegistry.get().defaultsBlock("prefs").keySet()) {
-            var hit = plain.prefs(g, Map.of()).entrySet().stream().filter(x -> x.getValue() > 0).findFirst();
+            var hit = plain.prefs(g).entrySet().stream().filter(x -> x.getValue() > 0).findFirst();
             if (hit.isPresent()) {
                 group = g;
                 how = hit.get().getKey();
@@ -208,7 +208,7 @@ class PlayerWireTest {
         assertEquals(resolve(Players.Entries.NONE, bot(SOLDIER, null, 0)).spec().profile(), b.spec().profile(), "the base preset's profile");
         ResolvedProfile unit = spawn(b.spec(), 5);
         assertEquals(1.0, unit.required("invisibility.renew"), "custom habit on the spawned unit");
-        assertEquals(plain.prefs(group, Map.of()).get(how) * 2.0, unit.prefs(group, Map.of()).get(how), 1e-9, "prefs multiplier on the spawned unit");
+        assertEquals(plain.prefs(group).get(how) * 2.0, unit.prefs(group).get(how), 1e-9, "prefs multiplier on the spawned unit");
         plain.override("invisibility.renew", 1.0);
         assertEquals(plain.habitTree(), unit.habitTree(), "the overlay leaves every drawn habit as it was");
         assertThrows(IllegalArgumentException.class, () -> resolve(entries, bot("custom:9", null, 0)));

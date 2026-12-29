@@ -126,6 +126,15 @@ public final class WebPlacer {
         return gz;
     }
 
+    /** 这一格刚放空过、前提没变、还不到再试的时候：现在开始会当场结束 */
+    static boolean failedRecently(PlaceProbe probe, int x, int y, int z, boolean face, AtomFailMemory fails, long now) {
+        return fails != null && fails.blocked(AtomFailMemory.Kind.PLACE, Moves.pack(x, y, z), premise(probe, x, y, z, face), (int) now, 0, AtomFailMemory.RETRY_COST);
+    }
+
+    private static long premise(PlaceProbe probe, int x, int y, int z, boolean face) {
+        return AtomFailMemory.sig(probe.cell(x, y - 1, z), face ? 1 : 0);
+    }
+
     /**
      * 开始往 (x, y, z) 放一张网。approach = 够不着时朝它走；stop = 走到离目标格中心水平这么近就停；aimPatience = 多少 tick 内没点出去算失败；
      * fails / failTicks = 失败记忆（PLACE, 格；记录口径，前提 = 支撑格、有没有能点的面，failTicks 作半衰期，backoff_audit_1207 §6.7 a16）
@@ -187,7 +196,7 @@ public final class WebPlacer {
         boolean[] press = {false};
         Vec3 face = c == PlaceProbe.EMPTY ? probe.face(gx, gy, gz, s.self.eye) : null;
         // backoff_audit_1207 §6.7 a16
-        PlaceAtom.View v = new PlaceAtom.View(c != PlaceProbe.EMPTY, hasWeb, false, AtomFailMemory.sig(probe.cell(gx, gy - 1, gz), face == null ? 0 : 1));
+        PlaceAtom.View v = new PlaceAtom.View(c != PlaceProbe.EMPTY, hasWeb, false, premise(probe, gx, gy, gz, face != null));
         boolean held = ItemIds.COBWEB.equals(item) ? ItemIds.COBWEB.equals(selected(s)) : s.inv.slotOf(item) == s.inv.selected;
         atom.tick(v, (int) now, () -> {
             if (!held || face == null || now - lastClick < clickGap || !probe.placesNow(gx, gy, gz)) return false;
@@ -245,22 +254,5 @@ public final class WebPlacer {
     static String selected(Snapshot s) {
         int k = s.inv.selected;
         return k >= 0 && k < 9 ? s.inv.hotbarItems[k] : null;
-    }
-
-    /** 抽水反制（WebDrain）：切空桶瞄准水源，click=true 时同捆右键收水；无空桶返回 false */
-    static boolean drain(Snapshot s, IntentOwner run, Vec3 water, boolean click, IntentSink out) {
-        int slot = s.inv.slotOf(ItemIds.BUCKET);
-        if (slot < 0) return false;
-        boolean fire = click && s.inv.selected == slot;
-        Intent it = Intent.of(run)
-                .put(Channel.HOTBAR, new HotbarSlot(slot))
-                .put(Channel.LOOK, Aim.steady(water));
-        if (fire) it.put(Channel.MOUSE_R, Button.CLICK);
-        out.submit(it);
-        return fire;
-    }
-
-    static boolean canDrain(Snapshot s) {
-        return s.inv.slotOf(ItemIds.BUCKET) >= 0;
     }
 }

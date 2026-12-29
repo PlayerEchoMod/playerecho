@@ -1,12 +1,18 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
-import io.github.noncontextual.playerecho.brain.core.AttackAtom;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.Mechanics;
+import io.github.noncontextual.playerecho.brain.core.Range;
+import io.github.noncontextual.playerecho.brain.core.Rng;
+import io.github.noncontextual.playerecho.brain.core.ItemAttack;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
@@ -21,7 +27,7 @@ import io.github.noncontextual.playerecho.brain.skill.Triggers;
  * counter（档 3）：我打飞的对手落地那一 tick 出手（只有地面受击才有竖直击退）；对手一直在空中、我蓄满够得着准星在，连续 counter.maxHold tick 就不再等落地。
  * 观察状态（离地前最后的着地高度、何时挨打）存在实例里（每兵一个实例），每次被问到时按快照更新。
  */
-public final class PCrit extends TechniqueSkill {
+public final class PCrit extends TechniqueSkill implements ChaseUtility.Action {
     private static final String MODE = "mode", REACT = "react", READY_AT = "readyAt", LANDED = "landed", HELD = "held";
     private static final int BORROW = 0, COUNTER = 1;
     /** 挨打到判定机会的最长间隔 */
@@ -52,6 +58,12 @@ public final class PCrit extends TechniqueSkill {
         return true;
     }
 
+    /** 时机看这一跳，不等点击节奏 */
+    @Override
+    protected double usualClick(SkillContext c) {
+        return 0;
+    }
+
     /** 每 tick 至多一次：记着地高度、"着地时挨打"的 tick、对手落地的 tick */
     private void observe(SkillContext c) {
         Snapshot s = c.snap;
@@ -74,10 +86,6 @@ public final class PCrit extends TechniqueSkill {
         }
         if (targetAir && t.onGround) targetLand = s.tick;
         targetAir = !t.onGround;
-    }
-
-    private static boolean critCapable(Snapshot.SelfView s) {
-        return !s.inWater && !s.climbing && !s.vehicle && !s.blind;
     }
 
     /** 被弹起、还在空中、挨打不久、着地高度可信 */
@@ -127,9 +135,49 @@ public final class PCrit extends TechniqueSkill {
         if (!ready(c)) return 0;
         if (launched(c)) {
             Snapshot.SelfView s = c.self();
-            return airLeft(Math.max(0, s.pos.y() - groundY), s.vel.y()) >= ticksTo09(s) + 1 ? 1 : 0;
+            int left = airLeft(Math.max(0, s.pos.y() - groundY), s.vel.y());
+            int ready = ticksTo09(s);
+            if (ready >= left) return 0;
+            // MELEEBID1228
+            if (!Double.isFinite(c.target().reachDist)) return 1;
+            int fall = Math.max(Mechanics.ticksToFall(s.vel.y(), s.fallDistance), s.sprinting || s.usingItem ? 1 : 0);
+            var edge = SprintHit.edgeView(c);
+            double approach = Math.max(Primitives.RUN, edge.approach());
+            double gap = Math.min(edge.ahead(), Vec3.horizontalDistance(s.pos, c.target().pos) - HALF_BODY);
+            for (int i = Math.max(ready, fall); i < left; i++)
+                if (gap - approach * i - edge.inward() * Ballistics.airDrift(i) <= Range.MELEE_REACH) return 1;
+            return 0;
         }
         return landsInReach(c.self(), c.target()) ? 1 : 0;
+    }
+
+    // OPEN1228
+    @Override
+    public double bid(ChaseUtility.Prepared p, SkillContext c) {
+        var me = c.self();
+        var skill = params(c);
+        if (skill == null) return Double.NaN;
+        int react = (int) Math.max(0, Math.round(skill.dist(REACT).sample(Rng.Centre.RNG)));
+        if (launched(c)) {
+            int fall = Math.max(Mechanics.ticksToFall(me.vel.y(), me.fallDistance), me.sprinting || me.usingItem ? 1 : 0);
+            int at = Math.max(p.ready(), fall) + react;
+            if (fall > 0 && react == 0 && ChaseUtility.timing(c, 0) == ChaseUtility.Timing.STRIKE)
+                return me.sprinting ? p.sprint() : p.ground();
+            if (at >= airLeft(Math.max(0, me.pos.y() - groundY), me.vel.y())) return -(double) at / Math.max(1, p.situation().cooldown());
+            return p.strike(ChaseUtility.Option.CRIT, at, p.start(), 0);
+        }
+        if (!counterChance(c)) return Double.NaN;
+        var t = c.target();
+        int land = airLeft(Math.max(0, t.pos.y() - groundY), t.estVel.y());
+        int limit = (int) skill.need("counter.maxHold");
+        int at = land + react;
+        if (onTarget(c)) {
+            at = Math.min(at, p.ready() + limit);
+            if (react == 0 && ChaseUtility.timing(c, Math.min(land, limit)) == ChaseUtility.Timing.STRIKE) at = 0;
+        }
+        at = Math.max(at, Math.max(p.ready(), me.usingItem ? 1 : 0));
+        var hit = ChaseUtility.atContact(me, c.snap.mace.height(me.pos.y()), at, false);
+        return p.strike(hit, at, p.start(), 0);
     }
 
     @Override
@@ -157,6 +205,8 @@ public final class PCrit extends TechniqueSkill {
         // 盾举着：下一 tick 就进窗口时报计划，仲裁器提前一 tick 松盾（HUM1223）
         r.plannedAttack = s.usingItem && s.vel.y() <= 0.08 && s.attackProgress + s.attackPerTick >= 0.9f ? c.snap.tick + 1 : IntentOwner.NO_PLAN;
         boolean window = s.fallDistance > 0 && !s.sprinting && s.attackProgress >= 0.9f;
+        if (!window && r.param(REACT) == 0 && ChaseUtility.timing(c, 0) == ChaseUtility.Timing.STRIKE)
+            return strike(r, c, out, "pCrit:borrow");
         if (window && !r.has(READY_AT)) r.param(READY_AT, c.snap.tick);
         if (!window || c.snap.tick < r.param(READY_AT) + r.param(REACT) || !aimed(r, c)) {
             hold(r, weapon(c), out);
@@ -173,7 +223,10 @@ public final class PCrit extends TechniqueSkill {
             // sword_092 D3：等的是落地那一下，对手一直在空中时不压住满蓄力的出手——蓄满、够得着、准星对上连续 counter.maxHold tick 就直接出手
             int held = c.self().attackProgress >= 0.9f && t.inReach && onTarget(c) ? (r.has(HELD) ? (int) r.param(HELD) : 0) + 1 : 0;
             r.param(HELD, held);
-            if (held > params(c).need("counter.maxHold")) return strike(r, c, out, "pCrit:counterNow");
+            int left = (int) params(c).need("counter.maxHold") + 1 - held;
+            if (left <= 0 || held > 0 && r.param(REACT) == 0 && ChaseUtility.timing(c,
+                    Math.min(left, airLeft(Math.max(0, t.pos.y() - groundY), t.estVel.y()))) == ChaseUtility.Timing.STRIKE)
+                return strike(r, c, out, "pCrit:counterNow");
             hold(r, weapon(c), out);
             return Status.RUNNING;
         }
@@ -190,7 +243,7 @@ public final class PCrit extends TechniqueSkill {
     /** 准星此刻对上（不动 aimed 的耐心计数：落地那一下照旧按 aimed 等） */
     private boolean onTarget(SkillContext c) {
         Snapshot.EnemyView t = c.target();
-        if (io.github.noncontextual.playerecho.brain.core.AttackAtom.aimed(t)) return true;
+        if (io.github.noncontextual.playerecho.brain.core.ItemAttack.aimed(t)) return true;
         // F6f：同 MeleeSkill.aimed 的容差路（F6c），按外推后的碰撞箱判，不再用以贴边瞄点为圆心的圆
         return !t.allyInCrosshair
                 && io.github.noncontextual.playerecho.brain.skill.melee.AimTrack.onBox(c, aimPoint(c), aim.need("leadTicks"));
@@ -205,7 +258,7 @@ public final class PCrit extends TechniqueSkill {
             return Status.RUNNING;
         }
         // subPriority 1：被打飞到触及外时旧接近段每 tick 写选格，同为 MAIN、0 时它的挂载在前、会把出手捆整捆挤掉
-        if (!hit(r, c, weapon(c), out, io.github.noncontextual.playerecho.brain.core.Button.CLICK, AttackAtom.Basis.SEEN, 1)) {
+        if (!hit(r, c, weapon(c), out, io.github.noncontextual.playerecho.brain.core.Button.CLICK, ItemAttack.Basis.SEEN, 1)) {
             hold(r, weapon(c), out);
             return Status.RUNNING;
         }

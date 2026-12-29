@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho.kits;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.DynamicOps;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.kits.KitProtocol.Diagnostic;
@@ -123,24 +124,30 @@ final class PackKits {
     }
 
     static ItemStack stack(MinecraftServer server, JsonObject raw, String path) {
-        var result = ItemStack.CODEC.parse(Kits.ops(server), tools(server, raw, path));
+        return stack(Kits.ops(server), raw, path);
+    }
+
+    static ItemStack stack(DynamicOps<JsonElement> ops, JsonObject raw, String path) {
+        var result = ItemStack.CODEC.parse(ops, tools(ops, raw, path));
         var stack = result.getOrThrow(why -> new Diagnostic(raw.has("components") ? "COMPONENT" : "ITEM", path, why));
-        if (stack.isEmpty() || stack.getCount() > stack.getMaxStackSize()) throw new Diagnostic("ITEM", path, "物品为空或超过堆叠上限");
+        if (stack.isEmpty()) throw new Diagnostic("ITEM", path, "物品为空");
+        // 别的模组会改堆叠上限：放得下多少给多少，不为一格数量丢整套
+        stack.limitSize(stack.getMaxStackSize());
         if (ItemCaps.token.test(stack)) throw new Diagnostic("TOKEN", path, "普通 Kit 不能包含信物");
         return stack;
     }
 
     /** 物品位置写 {"tool": …} 的换成本模组的道具（潜影盒里的也换） */
-    private static JsonElement tools(MinecraftServer server, JsonElement e, String path) {
+    private static JsonElement tools(DynamicOps<JsonElement> ops, JsonElement e, String path) {
         if (e instanceof JsonArray a) {
             var out = new JsonArray();
-            a.forEach(x -> out.add(tools(server, x, path)));
+            a.forEach(x -> out.add(tools(ops, x, path)));
             return out;
         }
         if (!(e instanceof JsonObject o)) return e;
         if (!KitProtocol.tool(o)) {
             var out = new JsonObject();
-            o.entrySet().forEach(x -> out.add(x.getKey(), tools(server, x.getValue(), path)));
+            o.entrySet().forEach(x -> out.add(x.getKey(), tools(ops, x.getValue(), path)));
             return out;
         }
         KitProtocol.checkTool(o, path);
@@ -155,6 +162,6 @@ final class PackKits {
             case "pearl_rod" -> SpokeSupplies.rod();
             default -> army == null ? SpokeSupplies.horn() : SpokeSupplies.horn(army);
         };
-        return ItemStack.CODEC.encodeStart(Kits.ops(server), made).getOrThrow();
+        return ItemStack.CODEC.encodeStart(ops, made).getOrThrow();
     }
 }

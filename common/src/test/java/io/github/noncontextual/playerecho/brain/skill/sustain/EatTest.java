@@ -95,6 +95,8 @@ class EatTest {
     @Test
     void walkingEatLeavesLookAndLegsToTheTravel() {
         boolean[] walking = {true};
+        f.snap.self.food = 5;
+        f.snap.inv.counts.put(ItemIds.FOOD, 16);
         Eat w = new Eat(null, () -> walking[0]);
         SkillContext c = f.ctx(Purpose.FEED);
         SkillRun r = w.start(c);
@@ -194,57 +196,26 @@ class EatTest {
         assertEquals(Eat.Outcome.STUCK, eat.outcome());
     }
 
-    /** AC-C6-4：剩余 > k 且目标在 dist 内才放下；牛排 k = 16，金苹果 k = 32（开吃就吃完） */
+    /** 解饿、补吸收：剩下这几 tick 要付出的比这一口给的多就放下，快吃完了就吃完 */
     @Test
-    void interruptByRemainingTicks() {
-        SkillRun r = holding(Purpose.FEED, BEEF, 20);
-        f.enemy(3.6);
-        assertEquals(Status.RUNNING, eat.tick(r, f.ctx(Purpose.FEED), f), "3.6 ≥ 3.5：不放下");
+    void theRestOfTheBiteIsPricedAgainstWhatItGives() {
+        f.snap.self.food = 5;
+        f.snap.inv.counts.put(ItemIds.FOOD, 16);
+        f.noEnemy();
+        SkillRun r = holding(Purpose.FEED, BEEF, 30);
+        f.noEnemy();
+        assertEquals(Status.RUNNING, eat.tick(r, f.ctx(Purpose.FEED), f), "nobody around");
         f.next();
-        f.eating(BEEF, 17);
-        f.enemy(3.4);
-        assertEquals(Status.SUCCESS, eat.tick(r, f.ctx(Purpose.FEED), f));
+        f.eating(BEEF, 1);
+        f.snap.targets.add(EatFix.swordsman(2));
+        assertEquals(Status.RUNNING, eat.tick(r, f.ctx(Purpose.FEED), f), "one tick left: finish it");
+        f.next();
+        f.eating(BEEF, 28);
+        assertEquals(Status.SUCCESS, eat.tick(r, f.ctx(Purpose.FEED), f), "a sword in reach for 28 more ticks");
         assertEquals(Eat.Outcome.INTERRUPTED, eat.outcome());
         assertEquals(Button.RELEASE, f.get(Channel.MOUSE_R));
         assertEquals(1, f.out.size(), "放下那一 tick 只交松右键");
-        assertEquals(17, eat.endLeft());
-        assertEquals(16, eat.endK());
-
-        f.next();
-        Eat other = new Eat();
-        SkillContext c = f.ctx(Purpose.FEED);
-        f.idle();
-        SkillRun r2 = other.start(c);
-        other.tick(r2, c, f);
-        f.next();
-        f.eating(BEEF, 16);
-        f.enemy(1.0);
-        assertEquals(Status.RUNNING, other.tick(r2, c, f), "剩余 16 ≤ k：吃完");
-
-        f.next();
-        Eat apple = new Eat();
-        f.idle();
-        SkillRun r3 = apple.start(f.ctx(Purpose.HEAL));
-        apple.tick(r3, f.ctx(Purpose.HEAL), f);
-        for (int left = 31; left > 0; left--) {
-            f.next();
-            f.eating(ItemIds.GOLDEN_APPLE, left);
-            f.enemy(1.0);
-            assertEquals(Status.RUNNING, apple.tick(r3, f.ctx(Purpose.HEAL), f), "金苹果剩余永远 ≤ 32，left " + left);
-        }
-
-        f.habits.nums.put("eatInterrupt.k.golden_apple", 8.0);
-        f.next();
-        f.idle();
-        f.noEnemy();
-        Eat custom = new Eat();
-        SkillRun r4 = custom.start(f.ctx(Purpose.BUFF));
-        custom.tick(r4, f.ctx(Purpose.BUFF), f);
-        f.next();
-        f.eating(ItemIds.GOLDEN_APPLE, 9);
-        f.noEnemy();
-        f.enemy(1.0);
-        assertEquals(Status.SUCCESS, custom.tick(r4, f.ctx(Purpose.BUFF), f), "补吸收 k 改成 8：剩余 9 放下");
+        assertEquals(28, eat.endLeft());
     }
 
     /** EATSTOP1212：回血吃不按距离放下（停不停归需要层），对手贴身、剩余远超打断线也照吃 */
@@ -264,33 +235,6 @@ class EatTest {
             f.enemy(1.0);
             assertEquals(Status.RUNNING, e.tick(r, f.ctx(Purpose.HEAL), f), "left " + left);
         }
-    }
-
-    /**
-     * D3（AI 助手代定（11-05 夜，作者授权））：生效打断线 = eatInterrupt.k × commit.eat。金苹果 k 32：承诺 0.5 的兵剩 17 时对手贴身放下、剩 16 吃完；
-     * 承诺 0 的兵剩 1 也放下；承诺 1 的兵开吃就吃完（同 eatInterruptAndK 的现行值）
-     */
-    @Test
-    void interruptLineScalesWithCommitment() {
-        f.habits.nums.put("commit.eat", 0.5);
-        assertEquals(Status.SUCCESS, holdAndCloseIn(17), "0.5 × 32 = 16: 17 left is dropped");
-        assertEquals(Eat.Outcome.INTERRUPTED, eat.outcome());
-        assertEquals(16, eat.endK());
-        assertEquals(Status.RUNNING, holdAndCloseIn(16), "16 left: finishes");
-        f.habits.nums.put("commit.eat", 0.0);
-        assertEquals(Status.SUCCESS, holdAndCloseIn(1), "commitment 0 drops whatever is left");
-        f.habits.nums.put("commit.eat", 1.0);
-        assertEquals(Status.RUNNING, holdAndCloseIn(31), "commitment 1: k 32, finishes from the first bite");
-    }
-
-    /** 补吸收按住金苹果、剩 left tick 时对手贴到 1 格：这一 tick 的结果（回血吃不按距离放下，EATSTOP1212） */
-    private Status holdAndCloseIn(int left) {
-        f.next();
-        f.idle();
-        f.enemy(8.0);
-        SkillRun r = holding(Purpose.BUFF, ItemIds.GOLDEN_APPLE, left);
-        f.enemy(1.0);
-        return eat.tick(r, f.ctx(Purpose.BUFF), f);
     }
 
     /** AC-C6-8：TotemSwap（REFLEX）同 tick 拿走 HOTBAR → Eat 整捆不生效（不会只按右键），下一 tick 原样重试；连续被拒超过 3 tick FAILURE */

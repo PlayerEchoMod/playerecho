@@ -18,6 +18,11 @@ public final class Prof {
         return profile ? System.nanoTime() : 0;
     }
 
+    /** 按诊断类别单独采样，没开这类日志就不读时钟。 */
+    public static long t0(DebugCat category) {
+        return category.on ? System.nanoTime() : 0;
+    }
+
     /** F0：把 t0() 起到现在的耗时记到 key；剖析关着时什么都不做 */
     public static void lap(String key, long t0) {
         if (profile && t0 != 0) prof(byNeed(key), System.nanoTime() - t0);

@@ -1,11 +1,15 @@
 package io.github.noncontextual.playerecho.brain.skill.web;
 
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.control.nav.BlockGrid;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Band;
-import io.github.noncontextual.playerecho.brain.core.BurstThreat;
+import io.github.noncontextual.playerecho.brain.core.TrialGround;
+import io.github.noncontextual.playerecho.brain.core.WebWindow;
+import io.github.noncontextual.playerecho.brain.skill.style.Footing;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
-import io.github.noncontextual.playerecho.brain.core.ItemValue;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.PlaceProbe;
 import io.github.noncontextual.playerecho.brain.core.Range;
@@ -22,17 +26,7 @@ import io.github.noncontextual.playerecho.brain.skill.TierTable;
 
 import java.util.function.Supplier;
 
-/**
- * 交战里的放网（design/web_play.md §5 W-A hit-web）：自己一刀打中目标、看见它被击退腾空飞开，按看到的那一帧的位置与速度推它落在哪一格
- * （WebPredict，原版空中运动），朝那一格走、准星对到那一格脚下方块的顶面、右键放网（WebPlacer）；它落地后改成网它此刻脚下那一格。
- * 放下之后打法照常接上：目标在网里时偏好表的 targetWebbed 一行不选疾跑击退（击退在网里被吃掉，design §1），选跳劈 / 平砍。
- * <ul>
- * <li>只在需要 = 交战时做；自己没被网住、在地上、没在用物品；目标看得见、还没在网里；身上有网、许放方块；档 ≥ 2（tier.webPlace）。</li>
- * <li>每一刀只判一次：每兵习惯 webPlay.use × webPlay.hit 的概率（≥ 1 不抽签），放过一张后 webPlay.cooldown tick 内不再放（VexBot 成功后 140–220）。</li>
- * <li>档：react = 看见击退之后多等几 tick 才开始（判断反应），noise = 落点估计的误差（格，每次一份 N(0, sd)），aimPatience = 多久没点出去算失败。</li>
- * </ul>
- * 反射挂载（REFLEX 角色、ESCAPE band：压过打法的视角 / 快捷栏 / 右键，让给保命层的举盾与防爆）。自己一条随机流（webPlay），只在要判的那一刀抽
- */
+/** WINDOW1226 */
 public final class WebPlay implements Skill {
     /** 打中之后多少 tick 内还认这一刀的击退（视图延迟 + 击退显出来的 1–2 tick） */
     static final int HIT_WINDOW = 10;
@@ -49,7 +43,7 @@ public final class WebPlay implements Skill {
         /** 一次结束：放没放下、原因 */
         default void ended(long tick, String use, boolean placed, String why, int x, int y, int z) {}
 
-        /** 一刀符合条件、抽签的结果 */
+        /** WINDOW1226 */
         default void rolled(long tick, boolean go) {}
 
         Listener NONE = new Listener() {};
@@ -59,6 +53,16 @@ public final class WebPlay implements Skill {
 
     public void occupied(java.util.function.BooleanSupplier occupied) {
         this.occupied = occupied;
+    }
+
+    private java.util.function.ToDoubleBiFunction<SkillContext, Footing.Scene> followUp = io.github.noncontextual.playerecho.brain.skill.style.Composition::after;
+    private java.util.function.Consumer<String> trace;
+
+    public void trace(java.util.function.Consumer<String> trace) { this.trace = trace; }
+
+    void followUp(java.util.function.ToDoubleBiFunction<SkillContext, Footing.Scene> value, java.util.function.Consumer<String> trace) {
+        followUp = value;
+        this.trace = trace;
     }
 
     private boolean yieldHands(Snapshot s) {
@@ -71,26 +75,24 @@ public final class WebPlay implements Skill {
     private Listener listener;
     private final WebPlacer placer = new WebPlacer();
 
-    private long hitAt = Long.MIN_VALUE / 2, judged = Long.MIN_VALUE / 2, nextAt = Long.MIN_VALUE / 2, pendingAt = Long.MAX_VALUE;
-    private long tacticalAt = Long.MIN_VALUE / 2, doubleNextAt = Long.MIN_VALUE / 2, drainNextAt = Long.MIN_VALUE / 2;
-    private int hitId = -1, targetId = -1, burstPlaced = 0;
-    private Vec3 drainTarget;
-    private long drainAt = Long.MIN_VALUE / 2;
+    private long hitAt = Long.MIN_VALUE / 2, judged = Long.MIN_VALUE / 2, pendingAt = Long.MAX_VALUE;
+    private long quoteAt = Long.MIN_VALUE / 2, drainNextAt = Long.MIN_VALUE / 2;
+    private int hitId = -1, targetId = -1;
+    private double landed, tried;
+    private long tallied;
+    private final WaterPickup drain;
+    private int drainId;
     private double noiseX, noiseZ;
     private String use;
-    /** 诊断计数：看到的击退刀数、抽中、开始、放下、抽水反制 */
+    /** WINDOW1226 */
     public int knocks, rolled, started, placed, drained;
 
-    /** 截停冲锋 / 追击封路 / 双层叠网 / 连续铺网（spam） / 抽水反制（WebDrain）参数 */
-    static final double MIN_TACTICAL_SPEED = 0.16;
-    static final double INTERCEPT_MIN = 2.6, INTERCEPT_MAX = 5.0;
-    static final double CHASE_MIN = 2.8, CHASE_MAX = 5.2;
-    static final double DOUBLE_MAX = 4.4, SPAM_MIN = 1.8, SPAM_MAX = 4.6;
     static final double SELF_CLEARANCE = 1.15;
-    static final int TACTICAL_CHECK_GAP = 8, DOUBLE_COOLDOWN = 40, SPAM_GAP = 14, MAX_SPAM_BURST = 3, DRAIN_COOLDOWN = 12, FAIL_COOLDOWN = 24;
+    static final int QUOTE_GAP = 8, DRAIN_COOLDOWN = 12;
 
     public WebPlay(PlaceProbe probe, Supplier<BlockGrid> grid, TierTable tiers, Listener listener) {
         this.probe = probe;
+        drain = new WaterPickup(probe, Primitives.WATER_TICK);
         this.grid = grid;
         this.tiers = tiers;
         this.listener = listener == null ? Listener.NONE : listener;
@@ -136,7 +138,7 @@ public final class WebPlay implements Skill {
     @Override
     public void forceEnd(Snapshot s) {
         pendingAt = Long.MAX_VALUE;
-        drainTarget = null;
+        if (drain.active()) finishDrain(s.tick);
         judged = hitAt;
         if (placer.busy()) {
             listener.ended(s.tick, use, placer.placed(), "interrupted", placer.x(), placer.y(), placer.z());
@@ -145,9 +147,14 @@ public final class WebPlay implements Skill {
         }
     }
 
+    private void finishDrain(long now) {
+        drainNextAt = now + DRAIN_COOLDOWN;
+        drain.cancel();
+    }
+
     @Override
     public void suspend(SkillRun run, SkillContext c) {
-        if (placer.busy() && placer.placed()) end(c.snap, c);
+        if (placer.busy() && placer.placed()) end(c.snap);
         forceEnd(c.snap);
     }
 
@@ -164,23 +171,16 @@ public final class WebPlay implements Skill {
             hitAt = now;
             hitId = t.id;
         }
-        if (drainTarget != null) {
-            if (now - drainAt > 4 || !WebPlacer.canDrain(s) || s.web.trapped || t == null || (!t.webFeet && !t.webHead)) {
-                if (now - drainAt > 4) drainNextAt = now + DRAIN_COOLDOWN;
-                drainTarget = null;
-            } else {
-                boolean fired = WebPlacer.drain(s, run, drainTarget, now > drainAt, out);
-                if (fired) {
-                    drained++;
-                    drainNextAt = now + DRAIN_COOLDOWN;
-                    drainTarget = null;
-                }
-                return Status.RUNNING;
-            }
+        if (drain.active()) {
+            boolean wanted = t != null && t.visible && t.id == drainId && (t.webFeet || t.webHead);
+            var result = drain.advance(run, s, out, wanted);
+            if (result == WaterPickup.Result.ACTIVE) return Status.RUNNING;
+            if (result == WaterPickup.Result.FILLED) drained++;
+            finishDrain(now);
         }
         if (placer.busy()) {
-            if (placer.aiming() && ("hit".equals(use) || "intercept".equals(use) || "chase".equals(use))) follow(s, t, c);
-            advance(s, run, c, out);
+            if (placer.aiming()) follow(s, t, c);
+            advance(s, run, out);
             return Status.RUNNING;
         }
         HabitView h = c.habit;
@@ -188,31 +188,18 @@ public final class WebPlay implements Skill {
             if (now >= pendingAt) {
                 pendingAt = Long.MAX_VALUE;
                 begin(s, t, c);
-                advance(s, run, c, out);
+                advance(s, run, out);
             }
             return Status.RUNNING;
         }
         if (judged == hitAt || now - hitAt > HIT_WINDOW || !knocked(s, t)) {
-            tactical(s, t, run, c, out, now);
+            offer(s, t, run, c, out, now);
             return Status.RUNNING;
         }
         knocks++;
         judged = hitAt;
         ProfParams p = params(h);
-        if (!can(h, "hit") || !ok(s, c, now)) return Status.RUNNING;
-        double chance = Math.max(0, h == null ? 1 : h.num("webPlay.use", 1) * h.required("webPlay.hit") * p.need("use"));
-        if (chance > 0 && chance < 1) {
-            double burst = BurstThreat.level(s);
-            double mod = 1.0 + 0.35 * burst;
-            int webs = s.inv.count(ItemIds.COBWEB);
-            if (webs >= 16) mod *= 1.15;
-            else if (webs > 0 && webs <= 2 && burst < 0.5) mod *= Math.max(0.65, 1.0 - 0.08 * ItemValue.consumeCost(ItemIds.COBWEB, webs));
-            chance = Math.min(1.0, chance * mod);
-        }
-        boolean go = chance >= 1 || chance > 0 && c.rng.nextDouble() < chance;
-        listener.rolled(now, go);
-        if (!go) return Status.RUNNING;
-        rolled++;
+        if (!can(h, "hit") || !ok(s) || willingness(h, p) <= 0) return Status.RUNNING;
         double sd = p.need("noise");
         noiseX = sd > 0 ? c.rng.nextGaussian() * sd : 0;
         noiseZ = sd > 0 ? c.rng.nextGaussian() * sd : 0;
@@ -222,7 +209,7 @@ public final class WebPlay implements Skill {
         if (pendingAt <= now) {
             pendingAt = Long.MAX_VALUE;
             begin(s, t, c);
-            advance(s, run, c, out);
+            advance(s, run, out);
         }
         return Status.RUNNING;
     }
@@ -236,11 +223,11 @@ public final class WebPlay implements Skill {
         return (v.x() * dx + v.z() * dz) / d >= MIN_KNOCK;
     }
 
-    /** 自己这边做得了：交战、没被网住、在地上、没在用物品、目标还没在网里、身上有网、许放方块、冷却过了 */
-    private boolean ok(Snapshot s, SkillContext c, long now) {
+    /** 自己这边做得了：交战、没被网住、在地上、没在用物品、目标还没在网里、身上有网、许放方块 */
+    private boolean ok(Snapshot s) {
         Snapshot.EnemyView t = s.target();
         return s.need == Need.FIGHT && !s.web.trapped && s.self.onGround && !s.self.usingItem && t != null && !t.webFeet && !t.webHead
-                && s.inv.has(ItemIds.COBWEB) && now >= nextAt && probe.placeAllowed();
+                && s.inv.has(ItemIds.COBWEB) && probe.placeAllowed();
     }
 
     /** 禁止把网放进自己脚下或贴身 1.15 格内，防止近身搏斗反网住自己 */
@@ -249,99 +236,93 @@ public final class WebPlay implements Skill {
         return Math.hypot(dx, dz) < SELF_CLEARANCE && Math.abs(y - Math.floor(s.self.pos.y())) <= 1;
     }
 
+    /** 网的格整个在触及外 */
+    private static boolean beyond(Vec3 eye, int x, int y, int z) {
+        return eye.sub(new Vec3(Math.clamp(eye.x(), x, x + 1), Math.clamp(eye.y(), y, y + 1), Math.clamp(eye.z(), z, z + 1))).length() > Ballistics.REACH;
+    }
+
     /**
-     * 战术放网（双层叠头网 double / 连续铺网 spam / 截停冲锋 intercept / 追击封路 chase）：
-     * 残血（≤ offhand.totemAt）不做进攻性放网，把位置让给保命/回血
+     * 每 QUOTE_GAP tick 问一次：网放得下去的那一刻它在哪一格（脚已在网里就问头那一格），那一格放一张比不放多赚多少。
+     * 抽走它倒的水没有报价，残血（≤ offhand.totemAt）不做
      */
-    private void tactical(Snapshot s, Snapshot.EnemyView t, SkillRun run, SkillContext c, IntentSink out, long now) {
-        if (t == null || !t.visible) return;
+    private void offer(Snapshot s, Snapshot.EnemyView t, SkillRun run, SkillContext c, IntentSink out, long now) {
+        if (t == null || !t.visible || !s.self.onGround || !probe.placeAllowed()) return;
         HabitView h = c.habit;
-        if (!can(h, "hit")) return;
-        if (s.need != Need.FIGHT || s.web.trapped || !s.self.onGround || s.self.usingItem
-                || !s.inv.has(ItemIds.COBWEB) || !probe.placeAllowed()) return;
-        double totemAt = h == null ? 6.0 : h.required("offhand.totemAt");
-        if (s.self.hp + s.self.absorption <= totemAt) return;
-        double dx = t.pos.x() - s.self.pos.x(), dz = t.pos.z() - s.self.pos.z(), d = Math.hypot(dx, dz);
-
-        // 0. 抽水反制（WebDrain）：对手在网里倒水自救 → 拿空桶抢在网被冲掉前把水源收走
-        if ((t.webFeet || t.webHead) && d <= 5.0 && now >= drainNextAt && WebPlacer.canDrain(s)) {
-            Vec3 spot = probe.drainSpot(t.pos, s.self.eye);
+        if ((t.webFeet || t.webHead) && now >= drainNextAt && drain.available(s)
+                && s.self.hp + s.self.absorption > (h == null ? 6.0 : h.required("offhand.totemAt"))) {
+            Vec3 exposed = t.webHead ? t.pos.add(new Vec3(0, 1, 0)) : t.pos;
+            Vec3 spot = probe.drainSpot(exposed, s.self.eye);
             if (spot != null) {
-                drainTarget = spot;
-                drainAt = now;
-                WebPlacer.drain(s, run, spot, false, out);
+                drainId = t.id;
+                drain.begin(run, s, out, spot);
                 return;
             }
         }
-
-        // 1. 双层叠网（double）：对手脚已经被网住、头格还空着 → 直接补头顶那一层，彻底锁死跳跃和暴击
-        if (t.webFeet && !t.webHead && d <= DOUBLE_MAX && now >= doubleNextAt) {
-            int hx = (int) Math.floor(t.pos.x());
-            int hy = (int) Math.floor(t.pos.y() + 0.01) + 1;
-            int hz = (int) Math.floor(t.pos.z());
-            if (!nearSelf(s, hx, hy, hz) && probe.cell(hx, hy, hz) == PlaceProbe.EMPTY && probe.face(hx, hy, hz, s.self.eye) != null) {
-                doubleNextAt = now + DOUBLE_COOLDOWN;
-                ProfParams p = params(h);
-                targetId = t.id;
-                use = "double";
-                started++;
-                placer.start(s, hx, hy, hz, false, STOP, (int) Math.round(p.need("aimPatience")), c.fails, (int) p.need("failTicks"));
-                listener.started(now, use, hx, hy, hz, 0);
-                advance(s, run, c, out);
-                return;
-            }
-        }
-
-        if (now < nextAt || t.webFeet || t.webHead) return;
-        if (now - tacticalAt < TACTICAL_CHECK_GAP) return;
-        if (d < 2.2 || s.self.hurtTime > 0 && d < 3.0) return;
-        Vec3 v = t.lead();
-        double radial = d > 1e-6 ? (v.x() * dx + v.z() * dz) / d : 0;
-        String mode = null;
-        int leadTicks = 0;
-        double modeScale = 0;
-        if (burstPlaced > 0 && d >= SPAM_MIN && d <= SPAM_MAX) {
-            // 连续铺网（spam）：刚放完一张、对手脱网或挪步时立刻再补下一张连网
-            mode = "spam";
-            leadTicks = 2;
-            modeScale = 0.85;
-        } else if (d >= INTERCEPT_MIN && d <= INTERCEPT_MAX && -radial >= MIN_TACTICAL_SPEED) {
-            mode = "intercept";
-            leadTicks = 3;
-            modeScale = 0.55;
-        } else if (t.onGround && d >= CHASE_MIN && d <= CHASE_MAX && radial >= MIN_TACTICAL_SPEED) {
-            mode = "chase";
-            leadTicks = 4;
-            modeScale = 0.65;
-        }
-        if (mode == null) return;
-        tacticalAt = now;
+        if (now - quoteAt < QUOTE_GAP || t.webHead || !can(h, "hit") || !s.inv.has(ItemIds.COBWEB)) return;
+        quoteAt = now;
+        boolean walks = t.onGround && !t.webFeet;
+        WebPredict.Landing l = WebPredict.land(walks ? t.pos.add(t.lead().scale(delay(s))) : t.pos, t.lead(), t.onGround || t.webFeet, grid.get());
+        if (l == null) return;
         ProfParams p = params(h);
-        double chance = Math.max(0, h == null ? 1 : h.required("webPlay.use") * h.required("webPlay.hit") * p.need("use")) * modeScale;
-        if (chance <= 0 || (chance < 1 && c.rng.nextDouble() >= chance)) return;
         double sd = p.need("noise");
-        double nx = sd > 0 ? c.rng.nextGaussian() * sd : 0;
-        double nz = sd > 0 ? c.rng.nextGaussian() * sd : 0;
-        int x = (int) Math.floor(t.pos.x() + v.x() * leadTicks + nx);
-        int z = (int) Math.floor(t.pos.z() + v.z() * leadTicks + nz);
-        int y = (int) Math.floor(t.pos.y() + 0.01);
-        if (nearSelf(s, x, y, z) || probe.cell(x, y, z) != PlaceProbe.EMPTY || probe.face(x, y, z, s.self.eye) == null) return;
+        int x = (int) Math.floor(l.feet().x() + (sd > 0 ? c.rng.nextGaussian() * sd : 0));
+        int z = (int) Math.floor(l.feet().z() + (sd > 0 ? c.rng.nextGaussian() * sd : 0));
+        int y = t.webFeet ? l.y() + 1 : l.y();
+        if (beyond(s.self.eye, x, y, z) || nearSelf(s, x, y, z) || probe.cell(x, y, z) != PlaceProbe.EMPTY
+                || WebPlacer.failedRecently(probe, x, y, z, true, c.fails, now)) return;
+        String mode = t.webFeet ? "head" : "path";
+        if (!worth(c, mode, x, y, z, l.ticks() > 0 ? l.feet() : null, l.ticks()) || probe.face(x, y, z, s.self.eye) == null) return;
         targetId = t.id;
         use = mode;
         started++;
         placer.start(s, x, y, z, false, STOP, (int) Math.round(p.need("aimPatience")), c.fails, (int) p.need("failTicks"));
-        listener.started(now, use, x, y, z, leadTicks);
-        advance(s, run, c, out);
+        listener.started(now, use, x, y, z, l.ticks());
+        advance(s, run, out);
     }
 
-    private void advance(Snapshot s, SkillRun run, SkillContext c, IntentSink out) {
+    private static int delay(Snapshot s) {
+        return WebGap.PLACE_TICKS + (s.inv.where(ItemIds.COBWEB).pack() ? 1 : 0);
+    }
+
+    /** WINDOW1226 */
+    private static double willingness(HabitView h, ProfParams p) {
+        return h == null ? 1 : h.need("webPlay.use") * h.required("webPlay.hit") * p.need("use");
+    }
+
+    private double breakEven;
+
+    private boolean worth(SkillContext c, String mode, int x, int y, int z, Vec3 contact, int at) {
+        var s = c.snap;
+        var h = c.habit;
+        ProfParams p = params(h);
+        double use = willingness(h, p);
+        if (use <= 0) return false;
+        double keep = Math.pow(2, (tallied - s.tick) / p.need("failTicks"));
+        landed *= keep;
+        tried *= keep;
+        tallied = s.tick;
+        int delay = delay(s);
+        var trial = TrialGround.EMPTY.web(x, y, z, delay);
+        double after = followUp.applyAsDouble(c, new Footing.Scene(trial, contact, at, delay));
+        if (after <= 0) return false;
+        double before = followUp.applyAsDouble(c, new Footing.Scene(TrialGround.EMPTY, contact, at, 0));
+        double cost = NeedValue.rate(s) * delay + NeedValue.cost(s, ItemIds.COBWEB) / use;
+        // 放不放得成按自己最近放过的算，旧账和失败记忆一样淡掉
+        double gain = (after - before) * (landed + 1) / (tried + 1);
+        if (gain * WebWindow.remaining(s, x, y, z) <= cost) return false;
+        breakEven = cost / gain;
+        if (trace != null) trace.accept("quote " + mode + " before=" + before + " after=" + after + " cost=" + cost);
+        return true;
+    }
+
+    private void advance(Snapshot s, SkillRun run, IntentSink out) {
         if (!placer.busy()) return;
         placer.tick(s, run, out, probe);
-        if (!placer.busy()) end(s, c);
+        if (!placer.busy()) end(s);
     }
 
     private void begin(Snapshot s, Snapshot.EnemyView t, SkillContext c) {
-        if (t == null || t.id != targetId || !t.visible) return;
+        if (t == null || t.id != targetId || !t.visible || !ok(s)) return;
         ProfParams p = params(c.habit);
         WebPredict.Landing l = WebPredict.land(t.pos, t.lead(), t.onGround, grid.get());
         if (l == null) {
@@ -349,6 +330,10 @@ public final class WebPlay implements Skill {
             return;
         }
         int x = (int) Math.floor(l.feet().x() + noiseX), z = (int) Math.floor(l.feet().z() + noiseZ), y = l.y();
+        boolean go = worth(c, use, x, y, z, l.feet(), l.ticks());
+        listener.rolled(s.tick, go);
+        if (!go) return;
+        rolled++;
         if (nearSelf(s, x, y, z) || probe.cell(x, y, z) != PlaceProbe.EMPTY) {
             listener.ended(s.tick, use, false, nearSelf(s, x, y, z) ? "nearSelf" : "landingBlocked", x, y, z);
             return;
@@ -364,34 +349,31 @@ public final class WebPlay implements Skill {
             placer.cancel(s.tick, t == null || t.id != targetId ? "targetGone" : !t.visible ? "targetHidden" : "selfTrapped");
             return;
         }
-        if ("hit".equals(use) && t.onGround && !t.webFeet) {
+        if (!placer.clicked() && WebWindow.remaining(s, placer.x(), placer.y(), placer.z()) <= breakEven) {
+            placer.cancel(s.tick, "covered");
+            return;
+        }
+        if (!placer.clicked() && "hit".equals(use) && t.onGround && !t.webFeet) {
             int x = (int) Math.floor(t.pos.x()), y = (int) Math.floor(t.pos.y() + 0.01), z = (int) Math.floor(t.pos.z());
-            if (nearSelf(s, x, y, z)) return;
+            if (x == placer.x() && y == placer.y() && z == placer.z()) return;
+            if (nearSelf(s, x, y, z) || !worth(c, use, x, y, z, null, 0)) {
+                placer.cancel(s.tick, "moved");
+                return;
+            }
             ProfParams p = params(c.habit);
             placer.retarget(x, y, z, c.fails, (int) p.need("failTicks"));
         }
     }
 
-    private void end(Snapshot s, SkillContext c) {
+    private void end(Snapshot s) {
         boolean ok = placer.placed();
+        tried++;
         if (ok) {
             placed++;
-            HabitView h = c.habit;
-            if (!"double".equals(use)) {
-                int webs = s.inv.count(ItemIds.COBWEB);
-                double spamP = webs >= 8 ? 0.65 : webs >= 4 ? 0.40 : 0.0;
-                if (burstPlaced + 1 < MAX_SPAM_BURST && spamP > 0 && c.rng.nextDouble() < spamP) {
-                    burstPlaced++;
-                    nextAt = s.tick + SPAM_GAP;
-                } else {
-                    burstPlaced = 0;
-                    nextAt = WebGap.reuseAt(s, h);
-                }
-            }
-        } else {
-            burstPlaced = 0;
-            nextAt = s.tick + FAIL_COOLDOWN;
+            landed++;
         }
+        quoteAt = s.tick;
+        if (trace != null) trace.accept("end " + use + " placed=" + ok + " clicked=" + placer.clicked() + " target=" + targetId + " " + placer.why());
         listener.ended(s.tick, use, ok, placer.why(), placer.x(), placer.y(), placer.z());
         placer.reset();
         use = null;

@@ -72,7 +72,8 @@ public final class SupplyJobs {
         if(!SupplyMarks.uuid(id)||!SupplyMarks.uuid(actor)||!SupplyMarks.uuid(life)||!id.equals(text(o,"id"))||!actor.equals(text(o,"actor"))||!life.equals(text(o,"life"))
                 || !STATES.contains(text(o,"state")) || net.minecraft.resources.Identifier.tryParse(text(o,"world"))==null
                 || !integer(o,"x",-30000000,30000000)||!integer(o,"y",-2048,2048)||!integer(o,"z",-30000000,30000000)
-                || !integer(o,"source",0,35)||!integer(o,"destination",0,8)||!integer(o,"resource",0,ShulkerRestock.STASH)
+                || !integer(o,"source",0,35)||!integer(o,"destination",0,8)||!integer(o,"resource",0,Integer.SIZE-1)
+                || !ShulkerRestock.knownResource(o.get("resource").getAsInt())
                 || !integer(o,"born",Long.MIN_VALUE,Long.MAX_VALUE)||!integer(o,"seed",Long.MIN_VALUE,Long.MAX_VALUE)
                 || !integer(o,"squad",0,Integer.MAX_VALUE)) return null;
         if (!(o.get("spec") instanceof JsonObject spec)

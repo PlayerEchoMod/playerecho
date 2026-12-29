@@ -272,6 +272,37 @@ public final class CustomFactions {
         return ok ? null : why[0];
     }
 
+    /** 有个人覆盖的模板 id（内置、数据包、自建都在内） */
+    static List<String> patched(JsonObject root) {
+        return keys(root, TEMPLATES);
+    }
+
+    /** 有兵种替换的军队 id */
+    static List<String> replaced(JsonObject root) {
+        return keys(root, FACTIONS);
+    }
+
+    private static List<String> keys(JsonObject root, String part) {
+        return root.get(OVERRIDES) instanceof JsonObject all && all.get(part) instanceof JsonObject rows ? List.copyOf(rows.keySet()) : List.of();
+    }
+
+    /** 去掉一份模板的补丁 */
+    static void unpatch(JsonObject root, String template) {
+        remove(root, TEMPLATES, template);
+    }
+
+    /** 去掉一支军队的兵种替换 */
+    static void unreplace(JsonObject root, String army) {
+        remove(root, FACTIONS, army);
+    }
+
+    private static void remove(JsonObject root, String part, String id) {
+        if (!(root.get(OVERRIDES) instanceof JsonObject all) || !(all.get(part) instanceof JsonObject rows)) return;
+        rows.remove(id);
+        if (rows.isEmpty()) all.remove(part);
+        if (all.isEmpty()) root.remove(OVERRIDES);
+    }
+
     private static List<FactionTemplate> readRows(JsonObject rows, String ownerId) {
         if (rows == null) return List.of();
         var result = new ArrayList<FactionTemplate>();

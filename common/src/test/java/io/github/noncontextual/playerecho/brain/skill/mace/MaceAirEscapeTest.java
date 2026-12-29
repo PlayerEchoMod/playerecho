@@ -74,7 +74,7 @@ class MaceAirEscapeTest {
         f.s.needTags = 0;
         assertFalse(esc.feasible(f.ctx, Need.AVOID), "not pressed (e.g. a lethal fall): the macro would not turn away, so not feasible");
         f.s.needTags |= 1L << SituationTags.index("pressed");
-        // 胸甲跳砸（风弹 / 珍珠起跳，离地没滑翔）出手前不转逃：残血弹起后由 AirStrike 转（ac_m3_aesc_glide / ac_aireat_1）
+        // 胸甲跳砸（风弹 / 珍珠起跳，离地没滑翔）出手前不转逃：砸中弹起时由 MaceAir.bounced 比（ac_m3_aesc_glide / ac_aireat_1）
         f.s.self.gliding = false;
         assertFalse(esc.feasible(f.ctx, Need.AVOID), "airborne but not gliding: the strike goes first");
         f.s.self.gliding = true;

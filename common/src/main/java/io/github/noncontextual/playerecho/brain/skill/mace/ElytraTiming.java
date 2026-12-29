@@ -3,6 +3,8 @@ package io.github.noncontextual.playerecho.brain.skill.mace;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Channel;
+import io.github.noncontextual.playerecho.brain.core.DiveForecast;
+import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -40,23 +42,56 @@ final class ElytraTiming {
     /** 档 3 远处两段式的爬升俯仰上限（最平）：−50° 时烟花竖直分量 1.15、4 tick 内顶点仍够 13 格（同一推演） */
     static final double T3_CLIMB_FLAT = -50;
 
-    /**
-     * 顶点门取离 needApex 最近的那一 tick：推进还在加速时，下一 tick 停的顶点按 vy 增量外推一步，取两者中点比（现在停与下一 tick 停哪个更接近要的高度）。
-     * ac_ely_6 10-29：只看"现在"时一半回合多等 1 tick、切回 15.5–16 格且烟花 → 停滑 5 tick；整步外推又一律早 1 tick、切回只有 9–11 格
-     */
-    static double apexNearest(double y, double vy, double prevVy, boolean boosting, double pitch) {
-        double now = apex(y, vy);
-        if (!boosting || vy <= prevVy) return now;
-        // 增量外推不超过烟花这一 tick 能给的（FireworkRocketEntity：v += L·0.1 + (L·1.5 − v)·0.5，L = 视线竖直分量）
-        double l = Math.sin(Math.toRadians(-pitch));
-        double v = Math.min(vy + (vy - prevVy), vy + l * 0.1 + (l * 1.5 - vy) * 0.5);
-        return (now + apex(y + v, v)) / 2;
+    // THRUST1228
+    static double apexNearest(Snapshot s, double prevVy, double limit, double[] pos, double[] v) {
+        var me = s.self;
+        double vy = me.vel.y(), now = Math.min(limit, apex(me.pos.y(), vy));
+        if (!me.gliding || me.fireworkBoostLeft <= 0 || vy <= prevVy) return now;
+        pos[0] = me.pos.x(); pos[1] = me.pos.y(); pos[2] = me.pos.z();
+        v[0] = me.vel.x(); v[1] = vy; v[2] = me.vel.z();
+        double roof = glideCeiling(s);
+        glide(pos, v, Ballistics.direction(me.yaw, me.pitch), roof, 1, 1, false);
+        double next = Math.min(chestCeiling(roof, pos[1]), apex(pos[1], v[1]));
+        return (now + next) / 2;
     }
 
     /** 自由上抛还有几 tick 到顶 */
     static int ticksToApex(double vy) {
+        return ticksToApex(vy, Double.POSITIVE_INFINITY);
+    }
+
+    // ROOF1228
+    static double glideCeiling(Snapshot s) {
+        return s.mace.headroom < MaceView.HEADROOM_OPEN
+                ? s.self.eye.y() + s.mace.headroom - DiveForecast.GLIDE_HEIGHT : Double.POSITIVE_INFINITY;
+    }
+
+    static double chestCeiling(double glideCeiling, double feet) {
+        return Math.max(feet, glideCeiling - (DiveForecast.HEIGHT - DiveForecast.GLIDE_HEIGHT));
+    }
+
+    // THRUST1228
+    static double glide(double[] pos, double[] v, Vec3 look, double ceiling, int moved, int left, boolean fresh) {
+        Ballistics.glideStep(v, look);
+        pos[0] += v[0];
+        pos[1] += v[1];
+        pos[2] += v[2];
+        if (pos[1] > ceiling) {
+            pos[1] = ceiling;
+            v[1] = 0;
+        }
+        double motion = v[1];
+        Ballistics.carryFirework(v, look, moved, left);
+        if (fresh) Ballistics.fireworkStep(v, look);
+        return motion;
+    }
+
+    static int ticksToApex(double vy, double room) {
         int n = 0;
-        for (; n < 40 && vy > 0; n++) vy = Ballistics.nextFallVy(vy);
+        for (; n < 40 && vy > 0 && room > 0; n++) {
+            room -= vy;
+            vy = Ballistics.nextFallVy(vy);
+        }
         return n;
     }
 

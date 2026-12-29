@@ -16,12 +16,11 @@ class StunSlamTest {
                     io.github.noncontextual.playerecho.brain.data.TierDistribution.skillSpec(ContentRegistry.get()), 7), Rng.seeded(8)).profile();
     final TierTable tiers = t -> ContentRegistry.get().skill("mace").tier(String.valueOf(t));
 
-    void tier(int t, boolean perfect, double use) {
+    void tier(int t, boolean perfect) {
         h.override("tier.axeBreak", t);
         h.override("tier.quickSwap", t);
         h.override("tier.maceSmash", t);
         h.set("tier.perfect", perfect ? 1 : 0);
-        h.override("stunSlam.use", use);
     }
 
     double nextShare(int n) {
@@ -35,42 +34,23 @@ class StunSlamTest {
         return one / (double) n;
     }
 
-    /** 完全体：每次都做、恒下一 tick；有无长矛一样 */
     @Test
     void perfectAlwaysNextTick() {
-        tier(3, true, 1);
-        assertEquals(1.0, StunSlam.decide(h, true));
-        assertEquals(1.0, StunSlam.decide(h, false));
+        tier(3, true);
         assertEquals(1.0, nextShare(500));
     }
 
-    /** 档 3：每次都做；下一 tick 约 0.85，其余 ≥ 2 */
     @Test
     void tier3SlightlyBelowPerfect() {
-        tier(3, false, 1);
-        assertEquals(1.0, StunSlam.decide(h, false));
-        double share = nextShare(4000);
-        System.out.printf("F8 tier 3 next-tick share %.3f%n", share);
-        assertEquals(0.85, share, 0.03);
+        tier(3, false);
+        assertEquals(0.85, nextShare(4000), 0.03);
     }
 
-    // SPAR12
     @Test
-    void lowerTiersAndHabit() {
-        tier(2, false, 1);
-        assertEquals(0.05, StunSlam.decide(h, true), 1e-9);
-        assertEquals(0.015, StunSlam.decide(h, false), 1e-9);
-        assertEquals(0.0, nextShare(500));
-        for (int t = 0; t <= 1; t++) {
-            tier(t, false, 1);
-            assertEquals(0.0, StunSlam.decide(h, true), "tier " + t);
+    void lowerTiersAreSlowerInsteadOfForbidden() {
+        for (int t = 0; t <= 2; t++) {
+            tier(t, false);
+            assertEquals(0.0, nextShare(500), "tier " + t);
         }
-        tier(3, true, 0);
-        assertEquals(0.0, StunSlam.decide(h, true), "habit off");
-        tier(3, false, 1);
-        h.override("tier.maceSmash", 2);
-        assertEquals(0.05, StunSlam.decide(h, true), 1e-9);
-        h.override("tier.quickSwap", 1);
-        assertEquals(0.0, StunSlam.decide(h, true));
     }
 }

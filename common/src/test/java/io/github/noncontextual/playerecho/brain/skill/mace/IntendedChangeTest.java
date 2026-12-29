@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 第 6 步有意改动的单元验收（AC §22.0：z = 4.89）：AC-PARAM-15 ③④（I12 Q6、I18 开局偏好对数正态）、AC-PARAM-8（③ 类不比档、I8 地面武器缺货归一）、
- * AC-PARAM-7a（I17 plainHit 同档份额照报）。AC-PARAM-15① 见根包 ViewRangeTest
+ * AC-PARAM-15① 见根包 ViewRangeTest
  */
 class IntendedChangeTest {
     static final int N = 2000;
@@ -39,8 +39,8 @@ class IntendedChangeTest {
     /** AC-PARAM-15③（I12，10-31 Q6「偏好 x0.2」）：指挥官 maceOpener 解析后 ground 中心 = 全局 × 0.2（逐位），elytra × 0.05（P-112），其余不变；重锤手不受影响 */
     @Test
     void commanderGroundCentreTimesPointTwo() {
-        Map<String, Double> g = reg.unit("null", "soldier").prefs("maceOpener", Map.of()), cm = reg.unit("null", "commander").prefs("maceOpener", Map.of()),
-                sl = reg.unit("mafia", "diamond").prefs("maceOpener", Map.of());
+        Map<String, Double> g = reg.unit("null", "soldier").prefs("maceOpener"), cm = reg.unit("null", "commander").prefs("maceOpener"),
+                sl = reg.unit("mafia", "diamond").prefs("maceOpener");
         assertEquals(g.get("ground") * 0.2, cm.get("ground"), 0.0);
         // P-112（12-03）：指挥官鞘翅 × 0.05（风弹跳砸 3 : 烟花 1）
         assertEquals(g.get("elytra") * 0.05, cm.get("elytra"), 0.0);
@@ -161,37 +161,5 @@ class IntendedChangeTest {
         N0 = mace + sword;
         System.out.printf(Locale.ROOT, "AC-PARAM-8 mace-preferring soldiers -> axe %.4f vs %.4f, n %d, z %.2f%n", mace / (double) N0, e, N0, (mace / (double) N0 - e) / Math.sqrt(e * (1 - e) / N0));
         assertEquals(e, mace / (double) N0, Z * Math.sqrt(e * (1 - e) / N0), "抽到锤的兵：斧 : 剑 = 0.55 : 0.15");
-    }
-
-    /**
-     * AC-PARAM-7a（照报，I17）：20,000 名 NULL 士兵，中性对打候选（跳劈、疾跑一击、普通出手、hitSelect、kbDisplacement、hitBait；pCrit 只经机会不计）在 k = 0 下：
-     * 最高档为 1 的士兵占比、这些士兵出手里 plainHit 份额（均值、p90）、全军 plainHit 份额。设计估算 14.5% / 4.2%（p90 6.8%）/ 0.6%；全军 &gt; 2% 时回报协调者
-     */
-    @Test
-    void plainHitShareReport() {
-        String[] eng = {"critTiming", "sprintHit", "plainHit", "hitSelect", "kbDisplacement", "hitBait"};
-        int n = 20_000, top1 = 0;
-        List<Double> shares = new ArrayList<>();
-        double all = 0;
-        for (int i = 0; i < n; i++) {
-            ResolvedProfile p = unit("soldier", 60_000 + i);
-            Map<String, Double> w = p.prefs("engage", Map.of());
-            int top = -1;
-            for (String k : eng) if (w.getOrDefault(k, 0.0) > 0 && Proficiency.optionTier(p, k) > 0) top = Math.max(top, Proficiency.optionTier(p, k));
-            double sum = 0;
-            for (String k : eng) if (w.getOrDefault(k, 0.0) > 0 && Proficiency.optionTier(p, k) == top) sum += w.get(k);
-            double ph = Proficiency.optionTier(p, "plainHit") == top ? w.get("plainHit") / sum : 0;
-            all += ph;
-            if (top == 1) {
-                top1++;
-                shares.add(ph);
-            }
-        }
-        Collections.sort(shares);
-        double mean = shares.stream().mapToDouble(Double::doubleValue).average().orElse(0);
-        double p90 = shares.isEmpty() ? 0 : shares.get((int) (0.9 * shares.size()));
-        System.out.printf(Locale.ROOT, "AC-PARAM-7a: top tier 1 soldiers %.4f (%d / %d); plainHit share among them mean %.4f p90 %.4f; army plainHit share %.4f%n",
-                top1 / (double) n, top1, n, mean, p90, all / n);
-        assertTrue(all / n <= 0.02, "全军 plainHit 份额 > 2%：回报协调者");
     }
 }

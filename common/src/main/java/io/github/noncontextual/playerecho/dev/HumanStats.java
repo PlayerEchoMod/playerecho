@@ -388,7 +388,7 @@ public final class HumanStats {
         if (u == null) return;
         u.eatOut[o.ordinal()]++;
         if (o != Eat.Outcome.INTERRUPTED) return;
-        if (left <= k || !(dist < u.required("eatInterrupt.dist"))) u.dropBad++;
+        if (left <= k) u.dropBad++;
         if (u.drops.size() < 8) u.drops.add(String.format(Locale.ROOT, "%s:left%d/k%d@%.2f", purpose == Purpose.FEED ? "feed" : "heal", left, k, dist));
     }
 
@@ -663,10 +663,10 @@ public final class HumanStats {
                 oppAll, jumpAll, oppAll == 0 ? 0 : jumpAll / (double) oppAll, skillAll, oppAll == 0 ? 0 : skillAll / (double) oppAll,
                 jumpAll - skillAll, oppAll == 0 ? 0 : (jumpAll - skillAll) / (double) oppAll, unitsZero, units, unitsJr30));
         lines.add(String.format(Locale.ROOT,
-                "[human] TOTAL jumpReset triggers=%d (%.4f per on-ground hit) byDraw acc/early=%d/%d | draws none/acc/early/late=%d/%d/%d/%d"
+                "[human] TOTAL jumpReset triggers=%d (%.4f per on-ground hit) byDraw acc/early=%d/%d | draws acc/early/late=%d/%d/%d"
                         + " | trigger vs hit off-1/0/1/2/3/none=%d/%d/%d/%d/%d/%d | kbAway5 sprintFacing skillJump=%s otherJump=%s noJump=%s"
                         + " | notSprintFacing skillJump=%s otherJump=%s noJump=%s",
-                trigAll, oppAll == 0 ? 0 : trigAll / (double) oppAll, trigByAll[1], trigByAll[2], drawAll[0], drawAll[1], drawAll[2], drawAll[3],
+                trigAll, oppAll == 0 ? 0 : trigAll / (double) oppAll, trigByAll[1], trigByAll[2], drawAll[0], drawAll[1], drawAll[2],
                 offAll[0], offAll[1], offAll[2], offAll[3], offAll[4], offAll[5], kb(kbSum[0], kbN[0]), kb(kbSum[1], kbN[1]), kb(kbSum[2], kbN[2]),
                 kb(kbSum[3], kbN[3]), kb(kbSum[4], kbN[4]), kb(kbSum[5], kbN[5])));
         lines.add("[human] TOTAL switchPerHit(fit §4)" + sw + " | selectorDecisions" + dec);

@@ -53,7 +53,7 @@ public final class DescendProbe {
     static final int PEARL_CANDIDATES = 12;
 
     private long computedAt = Long.MIN_VALUE;
-    private long voidAt = Long.MIN_VALUE;
+    private long voidAt = Long.MIN_VALUE, wallsAt;
     /** 找最近可站地面与解虚空珍珠的间隔（tick）、搜索半径（格）、试几个落点 */
     static final int VOID_RECOMPUTE = 1, VOID_RADIUS = 24, VOID_PEARL_TRIES = 16;
     /**
@@ -114,8 +114,11 @@ public final class DescendProbe {
         // 已摔 ≥ 1.3 格才算失足：跳起来的下落段最多 1.25 格（搭路 / 垫高跳上去时脚下是深沟，不能当成要掉下去，0.7.3 ac_bridge_stair 回归）
         d.falling = !p.onGround() && p.getDeltaMovement().y < 0 && p.fallDistance >= FALL_MIN && !p.isFallFlying() && !p.isInWater() && !p.isPassenger() && !p.onClimbable();
         d.fallDamage = d.fallDistance = 0;
-        d.waterNear = null;
+        d.softNear = null;
+        d.soft = null;
         d.explosionLift = p.currentImpulseImpactPos != null;
+        d.blastY = d.explosionLift && p.isIgnoringFallDamageFromCurrentImpulse() ? p.currentImpulseImpactPos.y : Double.NaN;
+        d.cushions.clear();
         // 落点（design/fall_rescue.md §1）：空中就按推演判，不等下落，一直推到落地或世界底部（虚空，AC-END-1）；滑翔中归飞行技能
         boolean airborne = !p.onGround() && !p.isInWater() && !p.isPassenger() && !p.onClimbable();
         io.github.noncontextual.playerecho.brain.core.VoidPredict.Fall land = airborne && !p.isFallFlying() ? landing.of(p) : null;
@@ -133,6 +136,7 @@ public final class DescendProbe {
             // 只在滑翔时成立的两项也要清：早返回时不清，降落那一刻的"前方被挡"会一直挂着——下划线落地后永远不穿鞘翅散步
             //（GroundElytraPreference 要它为假），锤兵的下降转俯冲（MacePack）和空中恢复也读它（作者 11-05 录像 + 存档实测）
             d.aheadBlocked = false;
+            d.walls = null;
             d.rocketBoost = false;
             d.probed = false;
             d.safeAt = null;
@@ -149,15 +153,20 @@ public final class DescendProbe {
         d.inPortal = inPortal(g, p);
         ground(d, p, land);
         d.aheadBlocked = p.isFallFlying() && ahead(p);
+        if (!d.falling && !p.isFallFlying()) d.walls = null;
+        else if (d.walls == null || tick < wallsAt || tick - wallsAt >= PICK_RECOMPUTE) {
+            wallsAt = tick;
+            d.walls = walls(p);
+        }
         d.waterSource = waterSource(p);
         items(d, p);
         d.rocketBoost = p.isFallFlying() && MaceProbe.fireworkBoost(p) > 0;
         if (d.rocketBoost) boostAt = tick;
         // 落地伤害在解珍珠之前算：要不要自救、珍珠的时间预算都按它
-        if (d.falling) fall(d, p);
-        // 失足、预测摔伤到了自救线（Descend.rescueNeeded 同一条）、快捷栏有珍珠：Descend 还没接手就要解出珍珠，选做法时才知道珍珠用不用得上。
+        if (d.falling || p.isFallFlying()) fall(d, p);
+        // 会摔伤、快捷栏有珍珠：Descend 还没接手就要解出珍珠，选做法时才知道珍珠用不用得上。
         // 没珍珠的不扫（24 格的列扫描只给珍珠和虚空用）。Descend 不读解的时候（已选定水桶 / 风弹 / 方块、关了失足自救的锤兵滑翔俯冲）也不扫
-        boolean costly = d.falling && !d.explosionLift && d.fallDamage >= io.github.noncontextual.playerecho.brain.skill.mobility.Descend.RESCUE_FRAC * p.getHealth() && hasPearl(p);
+        boolean costly = d.falling && d.fallDamage > 0 && hasPearl(p);
         long ts = io.github.noncontextual.playerecho.brain.core.Prof.t0();
         if (d.voidFall || voidLanding.solve && (active && airborne || costly)) {
             // 还没接手的失足（只为选做法：珍珠用不用得上）每 PICK_RECOMPUTE tick 解一次，接手 / 虚空每 tick（瞄准跟着解走）
@@ -198,8 +207,8 @@ public final class DescendProbe {
     }
 
     /**
-     * 失足下落（AC-FALL-7）：预测落地伤害（已摔距离 + 离地高度，FallModel 同寻路器的跳下规则；落点是水为 0），
-     * 和按剩余下落 tick 空中横移够得着的水面（空中加速度 0.02 × 0.98、阻力 0.91，余量取八五成）
+     * 失足下落（AC-FALL-7）：预测落地伤害（已摔距离 + 离地高度，FallModel 同寻路器的跳下规则；落点接得住人的照减），
+     * 和按剩余下落 tick 空中横移够得着、摔得最轻的一处（空中加速度 0.02 × 0.98、阻力 0.91，余量取八五成）
      */
     private static void fall(DescendView d, ServerPlayer p) {
         if (Double.isNaN(d.groundY)) return;
@@ -208,37 +217,50 @@ public final class DescendProbe {
         FallModel fm = new FallModel(p.getAttributeValue(Attributes.SAFE_FALL_DISTANCE), p.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER),
                 d.protection, res == null ? 0 : res.getAmplifier() + 1);
         d.fallModel = fm;
-        d.fallDistance = p.fallDistance + Math.max(0, h);
-        d.fallDamage = d.groundWater ? 0 : fm.damage(d.fallDistance);
+        d.fallDistance = io.github.noncontextual.playerecho.brain.core.FallRescue.distance(d, p.fallDistance, h);
+        ServerLevel w = p.level();
+        BlockPos feet = BlockPos.containing(d.predictedLanding == null ? p.getX() : d.predictedLanding.x(), d.groundY + 0.01,
+                d.predictedLanding == null ? p.getZ() : d.predictedLanding.z());
+        var under = d.groundWater || !w.hasChunk(feet.getX() >> 4, feet.getZ() >> 4) ? null : soft(w, feet);
+        d.fallDamage = d.groundWater ? 0 : under == null ? fm.damage(d.fallDistance) : fm.damage(d.fallDistance, under.landing());
+        if (d.fallDamage <= 0) return;
+        cushions(d, p);
+        // 滑翔的落点由航线定，不横移
+        if (p.isFallFlying()) return;
         int k = Ballistics.ticksToLand(h, p.getDeltaMovement().y);
         if (k == Integer.MAX_VALUE || k <= 0) return;
         double drift = io.github.noncontextual.playerecho.brain.core.Ballistics.airDrift(k);
         double reach = io.github.noncontextual.playerecho.brain.core.Ballistics.airReach(k);
         double lx = p.getX() + p.getDeltaMovement().x * drift, lz = p.getZ() + p.getDeltaMovement().z * drift;
         int r = (int) Math.min(8, Math.ceil(reach));
-        ServerLevel w = p.level();
         int gy = Mth.floor(d.groundY);
         double best = Double.POSITIVE_INFINITY;
         for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
             int bx = Mth.floor(lx) + dx, bz = Mth.floor(lz) + dz;
-            // 预测落点可能落在没加载的区块：不读（读了就当场同步加载，一兵复现 387 ms），当没有水
+            // 预测落点可能落在没加载的区块：不读（读了就当场同步加载，一兵复现 387 ms），当没有
             if (!w.hasChunk(bx >> 4, bz >> 4)) continue;
-            // 落进水只要身体碰到水格：瞄格里离预测落点最近、离格边 0.35 的点
+            // 身体碰到那一格就算：瞄格里离预测落点最近、离格边 0.35 的点
             double cx = Math.max(bx + 0.35, Math.min(bx + 0.65, lx)), cz = Math.max(bz + 0.35, Math.min(bz + 0.65, lz)), dist = Math.hypot(cx - lx, cz - lz);
-            if (dist > reach || dist >= best) continue;
+            if (dist > reach) continue;
             for (int y = gy + 1; y >= gy - 2; y--) {
                 BlockPos q = new BlockPos(bx, y, bz);
-                if (!w.getFluidState(q).is(FluidTags.WATER)) continue;
-                // 水面以上那一格要空着（不是被盖住的水）
+                var state = w.getBlockState(q);
+                var c = state.getFluidState().is(FluidTags.WATER) ? FallModel.Cushion.WATER : McBlockGrid.cushion(state.getBlock());
+                if (c == null) continue;
+                // 上面那一格要空着
                 if (!w.getBlockState(q.above()).getCollisionShape(w, q.above()).isEmpty()) break;
-                // 池沿：同层四邻有实心碰撞时，原版先算竖直碰撞、落地前一 tick 碰撞箱（半宽 0.3）压着池沿就被沿顶托住（FALL-5 11-05：
-                // 瞄池边格中心离石沿 0.5 格，6 次 4 次站在水面上方掉血）。排序按实心邻格加罚、优先池中间；瞄准点从实心一侧往里推
-                boolean west = solid(w, q.west()), east = solid(w, q.east()), north = solid(w, q.north()), south = solid(w, q.south());
+                double hurt = fm.damage(d.fallDistance, c.landing());
+                if (hurt >= d.fallDamage) break;
+                // 池沿：身体要进到格里的（水、蛛网、细雪），同层四邻有实心碰撞时，原版先算竖直碰撞、落地前一 tick 碰撞箱（半宽 0.3）
+                // 压着沿就被沿顶托住。排序按实心邻格加罚、优先中间；瞄准点从实心一侧往里推
+                boolean inside = c.sticks() || c.back();
+                boolean west = inside && solid(w, q.west()), east = inside && solid(w, q.east()), north = inside && solid(w, q.north()), south = inside && solid(w, q.south());
                 int edges = (west ? 1 : 0) + (east ? 1 : 0) + (north ? 1 : 0) + (south ? 1 : 0);
-                double score = dist + EDGE_PENALTY * edges;
+                double score = hurt * HURT_FIRST + dist + EDGE_PENALTY * edges;
                 if (score >= best) break;
                 best = score;
-                d.waterNear = new Vec3(bx + 0.5 + EDGE_PUSH * ((west ? 1 : 0) - (east ? 1 : 0)), y + 1,
+                d.soft = c;
+                d.softNear = new Vec3(bx + 0.5 + EDGE_PUSH * ((west ? 1 : 0) - (east ? 1 : 0)), y + 1,
                         bz + 0.5 + EDGE_PUSH * ((north ? 1 : 0) - (south ? 1 : 0)));
                 break;
             }
@@ -247,6 +269,8 @@ public final class DescendProbe {
 
     /** 选落水格（FALL-5 11-05）：每个实心同层邻格的排序罚分（格）与瞄准点往池里推的距离 */
     static final double EDGE_PENALTY = 0.6, EDGE_PUSH = 0.3;
+    /** 先比摔多少，再比远近 */
+    private static final double HURT_FIRST = 100;
 
     static boolean solid(ServerLevel w, BlockPos at) {
         // 邻格在没加载的区块：不读（同步加载），当实心（多罚分、不往那边推）
@@ -619,6 +643,18 @@ public final class DescendProbe {
         return best;
     }
 
+    private static double[] walls(ServerPlayer p) {
+        double[] out = new double[DescendView.WALLS];
+        net.minecraft.world.phys.Vec3 from = p.position().add(0, io.github.noncontextual.playerecho.brain.core.DiveForecast.GLIDE_HEIGHT / 2, 0);
+        for (int i = 0; i < out.length; i++) {
+            Vec3 way = Ballistics.direction(i * 360.0 / out.length, 0).scale(DescendView.WALL_SIGHT);
+            BlockHitResult hit = MtWorld.raycast(p.level(), new ClipContext(from, from.add(way.x(), 0, way.z()), ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, p));
+            out[i] = hit.getType() == HitResult.Type.MISS ? Double.POSITIVE_INFINITY : Math.max(0.01, hit.getLocation().distanceTo(from) - p.getBbWidth() / 2);
+        }
+        return out;
+    }
+
     /** 滑翔中沿速度方向 4 格内有方块 */
     private static boolean ahead(ServerPlayer p) {
         net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
@@ -627,6 +663,35 @@ public final class DescendProbe {
         BlockHitResult hit = MtWorld.raycast(p.level(), new ClipContext(from, from.add(v.normalize().scale(4)), ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, p));
         return hit.getType() != HitResult.Type.MISS;
+    }
+
+    private static void cushions(DescendView d, ServerPlayer p) {
+        BlockPos at = null;
+        for (int i = 0; i < 9; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            FallModel.Cushion c = null;
+            if (s.getItem() instanceof net.minecraft.world.item.WindChargeItem) c = FallModel.Cushion.BLAST;
+            else if (s.getItem() instanceof net.minecraft.world.item.BucketItem b) c = b.getContent().is(FluidTags.WATER) && d.waterAllowed ? FallModel.Cushion.WATER : null;
+            // 床占两格、睡觉键同一个右键：不拿来垫
+            else if (s.getItem() instanceof net.minecraft.world.item.BlockItem b && !(b.getBlock() instanceof net.minecraft.world.level.block.BedBlock)) {
+                c = McBlockGrid.cushion(b.getBlock());
+                if (c != null) {
+                    if (at == null) at = BlockPos.containing(d.predictedLanding == null ? p.getX() : d.predictedLanding.x(), d.groundY + 0.01,
+                            d.predictedLanding == null ? p.getZ() : d.predictedLanding.z());
+                    if (!p.level().hasChunk(at.getX() >> 4, at.getZ() >> 4) || !b.getBlock().defaultBlockState().canSurvive(p.level(), at)) c = null;
+                }
+            }
+            if (c != null) d.cushions.put(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), c);
+        }
+    }
+
+    /** 站在 (x, y, z) 这一格时脚下接不接得住人；普通地面为 null */
+    private static FallModel.Cushion soft(ServerLevel w, BlockPos feet) {
+        if (w.getFluidState(feet).is(FluidTags.WATER)) return FallModel.Cushion.WATER;
+        var in = McBlockGrid.cushion(w.getBlockState(feet).getBlock());
+        if (in != null && in.sticks()) return in;
+        var on = McBlockGrid.cushion(w.getBlockState(feet.below()).getBlock());
+        return on != null && !on.sticks() ? on : null;
     }
 
     private static void items(DescendView d, ServerPlayer p) {

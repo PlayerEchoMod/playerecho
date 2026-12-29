@@ -2,20 +2,19 @@ package io.github.noncontextual.playerecho.brain.skill.escape;
 
 import io.github.noncontextual.playerecho.brain.core.Angles;
 
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.control.nav.BlockGrid;
 import io.github.noncontextual.playerecho.brain.control.nav.RetreatDir;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.AtomResult;
-import io.github.noncontextual.playerecho.brain.core.AttackAtom;
+import io.github.noncontextual.playerecho.brain.core.ItemAttack;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Band;
-import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.skill.melee.OpeningHit;
 import io.github.noncontextual.playerecho.brain.core.Channel;
-import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
+import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
@@ -34,18 +33,9 @@ import java.util.function.Supplier;
 
 /**
  * 疾跑击退 + 跑跳拉开（brain_v3_target §9，作者 11-05「疾跑击退攻击敌人然后立刻跑跳拉开」）：不耗道具的拉开做法，服务避险与回血的「拉开再吃」。
- * 原子组合：疾跑接近 → 疾跑攻击（附加击退）→ 立即转身 → 疾跑跳连跳 knock.jumps 次 → 距离达标交回需要层。
  * <ul>
- * <li>可行（只看手段）：敌人在触及内或 APPROACH 格内看得见、饥饿 &gt; 6 能疾跑、身上有近战武器（剑 / 斧 / 锤，背包主区的由统一前奏取上来）、在地上。
- *   接近途中武器只在背包主区（R6-9）照样等它取上来，不算失败。</li>
  * <li>转身用 knock.turnTicks tick 转完（档 3 的值；每低一档 × 1.5），落地后等 (3 − 档) × knock.lateStep tick 再起跳；两项是每兵数值习惯
  *   （threshold.groups.knock，LogNormal 倍数）。</li>
- * <li>出手以 AttackAtom 的真实结果为准（11-05 夜 D5）：打中目标（DONE）才转身；打空 / 没执行回接近阶段重打（接近时限从重进接近算），
- *   第二下也没打中算失败。原先回报里左键执行过就转身，打空也转（AC-M5A-1 击退 0.10 格）。</li>
- * <li>接近（R3-11）：触及内冷却没到 READY 时不按前进，离对手水平不到 BACK 格就后退，BACK 格到触及之间原地等；冷却好了、准星对上了才疾跑冲进去打。
- *   原先在触及内按着前进 + 疾跑等冷却，冲过对手，冷却好时人已贴在对手身侧、准星不在它身上，第一下打空（v3c 三次运行击退值都是 0.105 = 挤压量）。
- *   出手用 AttackAtom.Basis.SEEN，准星由本技能判（{@link #aimed}，AttackAtom 的约定）；视角跟着对手的角半径瞄（Aim.track），漂出去 AimModel 会修。
- *   R4-1：触及内已在疾跑、冷却满时准星没对上不松前进，按住等准星对上带疾跑出手（int3t：准星偏 1 tick 松了前进 → 疾跑掉 → 兜底放行了不疾跑的一下）。</li>
  * <li>跑的方向（pvp_092b E4b，作者 11-11「逃跑后吃金苹果会撞墙吗，尽量走活路」；red_ledger §7 设计者 11-12 选 A + C）：有网格时打中那一刻按公用选方向 RetreatDir
  *   （活路打分）选一个<b>世界方向</b>，转身与跑跳都朝它，不再按「实时背离方向 + 偏角」每 tick 重算（绕过对手时背离方向跟着转、拐进墙）。
  *   这一方向前方畅通 &lt; REPICK 格、或下一跳的落点（JUMP_LAND 格内）落崖 / 危险格时按当下的背离方向重选，新方向畅通更远（或落点安全）才换。
@@ -54,7 +44,6 @@ import java.util.function.Supplier;
  * <li>成功：离敌人水平 ≥ knock.away 格，或敌人看不见了；跳完 knock.jumps 次时比开始多拉开 ≥ knock.gain 格也算。失败：接近超时、整段超过 knock.patience、
  *   连着两下没打中、跳完没拉开。</li>
  * </ul>
- * 兜底层 1：有道具的拉开做法可行时不进抽签（道具用光或没带时才用，§9 表「适合」一栏）。不抽随机数
  */
 public final class SprintKnockbackGap extends GapTechnique {
     enum Phase { APPROACH, HIT, TURN, RUN }
@@ -63,8 +52,6 @@ public final class SprintKnockbackGap extends GapTechnique {
     static final double APPROACH = 4;
     /** 疾跑要的饥饿值（原版 > 6） */
     static final int SPRINT_FOOD = 6;
-    /** 出手的冷却线（原版攻击冷却读数）：满冷却才有击退 */
-    static final float READY = 0.9f;
     /** 触及内等冷却时离对手的最近水平距离（格）：更近就后退，冷却好了从这里疾跑冲一两 tick 出手（R3-11，AI 助手设计 2.5–3 格） */
     static final double BACK = 2.5;
     /** 准星没对上时贴到这么近（格）就停下前进 */
@@ -91,7 +78,7 @@ public final class SprintKnockbackGap extends GapTechnique {
     private int blocked;
     private double lastX = Double.NaN, lastZ;
 
-    private final AttackAtom hit = new AttackAtom(null);
+    private final OpeningHit hit = new OpeningHit();
     private Phase phase = Phase.APPROACH;
     private long started, phaseAt, landedAt;
     private int targetId = -1, jumps, jumpsDone, turnTicks, late, misses;
@@ -119,18 +106,10 @@ public final class SprintKnockbackGap extends GapTechnique {
         return Set.of(Purpose.ESCAPE);
     }
 
-    /** 近战武器的快捷栏格（手上那件优先）；没有为 −1（HitGap 也读）*/
-    public static int weapon(Snapshot s) {
-        int sel = s.inv.selected;
-        int sword = s.inv.slotOf(ItemIds.SWORD), axe = s.inv.slotOf(ItemIds.AXE), mace = s.mace.mace;
-        if (sel >= 0 && (sel == sword || sel == axe || sel == mace)) return sel;
-        return sword >= 0 ? sword : axe >= 0 ? axe : mace;
-    }
-
     /** 要击退的那个敌人：目标层的目标在接近距离内看得见就是它，否则最近的看得见的敌人 */
     static Snapshot.EnemyView foe(Snapshot s) {
         Snapshot.EnemyView t = s.target();
-        if (t != null && t.visible && (t.inReach || t.dist <= APPROACH)) return t;
+        if (t != null && t.visible && (t.dist <= APPROACH || OpeningHit.inRange(s, t))) return t;
         Snapshot.EnemyView best = null;
         for (Snapshot.EnemyView e : s.targets) if (e.visible && (e.inReach || e.dist <= APPROACH) && (best == null || e.dist < best.dist)) best = e;
         return best;
@@ -144,18 +123,22 @@ public final class SprintKnockbackGap extends GapTechnique {
         if (me.food <= SPRINT_FOOD || !me.canSprint) return false;
         // 对手脚在网里：击退被网吃掉（velocity 每次 move 清零，design/web_play.md §1.1），疾跑击退拉不开
         Snapshot.EnemyView f = foe(s);
-        return (weapon(s) >= 0 || packWeapon(s) != null) && f != null && !f.webFeet;
+        return f != null && !f.webFeet && (hit.choose(c, f, true, approachTicks(c)) || OpeningHit.fetch(c) != null);
     }
 
-    /** 快捷栏没有近战武器时背包主区里的那把（剑优先，再斧、锤；hotbar_v2 §1 可行看整个背包）；有或都没有为 null */
-    static String packWeapon(Snapshot s) {
-        return weapon(s) >= 0 ? null : io.github.noncontextual.playerecho.brain.control.Fetch.need(s, ItemIds.SWORD, ItemIds.AXE, ItemIds.MACE);
+    @Override protected double assess(SkillContext c, Need need) {
+        var opening = !running() || phase == Phase.APPROACH ? hit : null;
+        return strike(c, need, opening, running() ? tracked(c.snap) : foe(c.snap), true, approachTicks(c));
+    }
+
+    private static int approachTicks(SkillContext c) {
+        return (int) num(c.habit, "knock.approachTicks", 20);
     }
 
     /** 招式物品（hotbar_v2 §2）：快捷栏没武器、背包主区有 → 先取上来再疾跑那一下 */
     @Override
     public String moveItem(SkillContext c) {
-        return packWeapon(c.snap);
+        return OpeningHit.fetch(c);
     }
 
     @Override
@@ -212,15 +195,6 @@ public final class SprintKnockbackGap extends GapTechnique {
         return t != null && t.id == targetId ? t : null;
     }
 
-    /** 准星算不算对上（AttackAtom.Basis.SEEN 由技能判准星）：服务端准星在它身上，或落在外推后的碰撞箱上（同 MeleeSkill.aimed，
-     *  不等耐心、不抽随机数）；准星下是自己人不出手。HitGap 也用 */
-    public static boolean aimed(SkillContext c, Snapshot.EnemyView t) {
-        if (t.crosshair) return true;
-        if (!t.inReach || t.allyInCrosshair) return false;
-        double lead = NullTuning.get().aimLeadTicks;
-        return AimTrack.onBox(c, t, AimTrack.predictedPoint(c, t, lead), lead);
-    }
-
     /** 当前朝向与看向对手眼睛的朝向之差（度）：yaw 取最短差，与 pitch 合成 */
     public static double facingError(Snapshot s, Snapshot.EnemyView t) {
         Vec3 d = t.eye.sub(s.self.eye);
@@ -263,29 +237,28 @@ public final class SprintKnockbackGap extends GapTechnique {
         if (now - started > num(c.habit, "knock.patience", 60)) return d >= startDist + gain ? Status.SUCCESS : Status.FAILURE;
         switch (phase) {
             case APPROACH -> {
-                if (now - phaseAt > num(c.habit, "knock.approachTicks", 20)) return Status.FAILURE;
-                int slot = weapon(s);
-                // 快捷栏没武器、背包主区有（R6-9：整理把剑先挪进背包那一步、或取物撞上别的背包事务在退避）：等统一前奏取上来（moveItem，
-                // 作者「要用时当场拿 1 tick」），接近时限照算；身上哪儿都没有才失败
-                if (slot < 0) return packWeapon(s) != null ? Status.RUNNING : Status.FAILURE;
+                int left = approachTicks(c) - (int) (now - phaseAt);
+                if (left < 0) return Status.FAILURE;
+                if (!hit.choose(c, t, true, left)) return OpeningHit.fetch(c) != null ? Status.RUNNING : Status.FAILURE;
+                int slot = hit.slot();
                 sprintSeen |= s.self.sprinting;
                 out.submit(Intent.of(r).put(Channel.LOOK, look(c, t)));
-                boolean ready = s.self.attackProgress >= READY, aimed = aimed(c, t);
+                boolean ready = hit.ready(), aimed = hit.aimed(c, t);
                 // 触及内、冷却没好或准星没对上：不按前进（太近就后退到 BACK 格外），等好了再疾跑冲进去；触及外冷却没好：走近不疾跑；
                 // 冷却好了（触及外，或触及内准星对上了）：按前进 + 疾跑，下一 tick 疾跑起来就出手。
                 // 触及内已在疾跑、冷却满时准星没对上也按住前进等准星（R4-1），贴到 TOUCH 格内就不再往里冲（贴脸时它一横移准星就甩开；LOWHP1223）：松了前进疾跑就掉，随后只能靠"疾跑被挡"的兜底不带疾跑出手
                 Move m;
-                if (t.inReach && !(ready && (aimed || s.self.sprinting && d >= TOUCH))) m = d < BACK ? new Move(-1, 0) : Move.NONE;
+                if (hit.reaches() && (!hit.needsSprint() || !(ready && (aimed || s.self.sprinting && d >= TOUCH)))) m = d < BACK ? new Move(-1, 0) : Move.NONE;
                 else m = new Move(1, 0);
                 boolean sprint = m.forward() > 0 && ready;
                 act = m.forward() < 0 ? "back" : m.forward() == 0 ? "hold" : sprint ? "in" : "walk";
                 Intent move = Intent.of(r).put(Channel.MOVE_PLANAR, m).put(Channel.SPRINT, sprint).put(Channel.JUMP, false);
-                if (s.inv.selected != slot) move.put(Channel.HOTBAR, new HotbarSlot(slot));
+                if (s.inv.selected != slot) move.select(slot);
                 out.submit(move);
                 // 疾跑着、满冷却、准星对上才出手（击退靠疾跑那一下）；疾跑一直起不来（被挡）时等到接近时限的一半也出手
-                boolean sprinting = s.self.sprinting || sprintSeen && now - phaseAt >= num(c.habit, "knock.approachTicks", 20) / 2;
-                if (s.inv.selected == slot && t.inReach && sprinting && ready && aimed && !s.self.usingItem) {
-                    Intent click = hit.click(s, r, t, Button.CLICK, AttackAtom.Basis.SEEN);
+                boolean sprinting = s.self.sprinting || sprintSeen && now - phaseAt >= approachTicks(c) / 2;
+                if (aimed && (sprinting || !hit.needsSprint())) {
+                    Intent click = hit.click(s, r, t);
                     if (click != null) {
                         out.submit(click);
                         act = "click";
@@ -295,16 +268,15 @@ public final class SprintKnockbackGap extends GapTechnique {
             }
             case HIT -> {
                 out.submit(Intent.of(r).put(Channel.LOOK, look(c, t)).put(Channel.MOVE_PLANAR, new Move(0, 0)).put(Channel.SPRINT, false));
-                // 打中（原子确认左键落在这个敌人身上）才转身；左键执行了没落在它身上 = 打空，回接近重打（D5）
-                if (hit.result() != null && hit.result().done()) {
+                if (hit.opened(t)) {
                     fromYaw = s.self.yaw;
                     BlockGrid g = grid == null ? null : grid.get();
                     Double y = g == null ? null : pick(g, s, t);
                     world = g != null;
                     runYaw = y == null ? awayYaw(s, t) : y;
                     enter(Phase.TURN, now);
-                } else if (hit.result() != null || now - phaseAt > AttackAtom.PATIENCE + 1) {
-                    if (++misses >= 2) return Status.FAILURE;
+                } else if (!hit.observing(now) || now - phaseAt > ItemAttack.PATIENCE + 1) {
+                    if ((hit.result() == null || hit.result().kind() != AtomResult.Kind.PREMISE_LOST) && ++misses >= 2) return Status.FAILURE;
                     enter(Phase.APPROACH, now);
                 }
             }

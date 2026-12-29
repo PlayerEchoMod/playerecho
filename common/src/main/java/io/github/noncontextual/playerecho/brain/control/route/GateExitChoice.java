@@ -49,6 +49,21 @@ public final class GateExitChoice {
         return best;
     }
 
+    public static List<Exit> shortlist(List<Exit> exits, Vec3 target, int k) {
+        return nearest(grounded(exits, target), target, k);
+    }
+
+    // GATEQUOTE1228
+    public static Exit forecast(List<Exit> exits, List<Exit> near, Vec3 target, int k, long entrance) {
+        for (Exit e : near) if (e.id() == entrance) {
+            var others = new java.util.ArrayList<>(exits);
+            others.remove(e);
+            near = shortlist(others, target, k);
+            break;
+        }
+        return choose(near, target, Weights.DEFAULT, null);
+    }
+
     /** 候选：离目标最近（按 reach）的 k 扇（调用方再用 choose 选）。O(n log n)，n = 全服完好网络门数（≤ 上限 M） */
     public static List<Exit> nearest(List<Exit> all, Vec3 target, int k) {
         if (all.size() <= k) return all;

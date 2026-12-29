@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
+import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldUse;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Arbiter;
 import io.github.noncontextual.playerecho.brain.core.Band;
@@ -199,13 +200,16 @@ class MeleeTimelineTest {
     }
 
     @Test
-    void shieldRaisesOnlyWhenFacedAndNoAxe() {
+    void shieldGoesUpBetweenSwingsAndNotForAnAxe() {
         ShieldUse shield = new ShieldUse();
         SkillContext c = f.ctx(Fix.SHIELD);
         SkillRun r = new SkillRun(shield, null, Band.PARALLEL, 0, 0, null);
-        f.habits.nums.put("shield.faceDot", 0.5);
-        f.habits.nums.put("shield.preRaiseDistance", 4.5);
+        f.snap.self.hp = 20;
         f.snap.inv.offhand = "minecraft:shield";
+        shield.tick(r, c, f);
+        assertNull(f.get(Channel.MOUSE_R), "剑转好了、够得着：先砍");
+        cooldown(0);
+        f.next();
         shield.tick(r, c, f);
         assertEquals(Button.HOLD, f.get(Channel.MOUSE_R));
         f.next();
@@ -213,30 +217,34 @@ class MeleeTimelineTest {
         shield.tick(r, c, f);
         assertNull(f.get(Channel.MOUSE_R), "对手拿斧不举");
         f.target().mainHandClass = "sword";
-        f.target().facingDot = 0.2;
-        shield.tick(r, c, f);
-        assertNull(f.get(Channel.MOUSE_R), "对手没看着我不举");
-        f.target().facingDot = 1;
         f.snap.self.usingItem = true;
         shield.tick(r, c, f);
-        assertNull(f.get(Channel.MOUSE_R), "已举着不重复按");
+        assertNull(f.get(Channel.MOUSE_R), "手上在用别的东西不举");
         f.snap.self.usingItem = false;
         f.snap.fight.phase = io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.APPROACH;
         shield.tick(r, c, f);
         assertNull(f.get(Channel.MOUSE_R), "触及外不归它");
     }
 
-    /** backoff_audit_1207 §6.3 c1：按满 maxHold 放下后的 DROP 窗口只挡常态举盾；窗口内对手下一剑马上到（前提变了）立刻自保举盾 */
+    /** 看清了节奏的对手，下一刀还有 until tick */
+    private void rhythm(int until) {
+        f.habits.nums.put("tier.shieldUse", 3.0);
+        f.target().mainHandClass = "sword";
+        f.target().swingIntervals = 2;
+        f.target().swingInterval = 16;
+        f.target().swingAgo = 16 - until - 1;
+    }
+
+    /** backoff_audit_1207 §6.3 c1：按满 maxHold 放下后的 DROP 窗口只挡常态举盾；窗口内看得出对手下一剑马上到照样自保举盾 */
     @Test
     void dropWindowYieldsToSelfGuard() {
         ShieldUse shield = new ShieldUse();
         SkillContext c = f.ctx(Fix.SHIELD);
         SkillRun r = new SkillRun(shield, null, Band.PARALLEL, 0, 0, null);
-        f.habits.nums.put("shield.faceDot", 0.5);
-        f.habits.nums.put("shield.preRaiseDistance", 4.5);
         f.habits.nums.put("shield.maxHold", 40.0);
+        f.snap.self.hp = 20;
         f.snap.inv.offhand = "minecraft:shield";
-        f.target().estCooldown = 0.5f;
+        cooldown(0);
         f.snap.self.usingItem = true;
         f.snap.self.activeItem = "minecraft:shield";
         f.snap.self.useTicks = 40;
@@ -248,21 +256,20 @@ class MeleeTimelineTest {
         shield.tick(r, c, f);
         assertNull(f.get(Channel.MOUSE_R), "前提不变：放下窗口内不立刻重举");
         f.next();
-        f.target().estCooldown = 0.95f;
+        rhythm(7);
         shield.tick(r, c, f);
         assertEquals(Button.HOLD, f.get(Channel.MOUSE_R), "对手下一剑马上到：窗口内照样举盾自保");
     }
 
-    /** 0.9.3 F5a：对手正举着盾不为它举；它放下、或推算冷却将满时照旧；已升 REFLEX 的盾按满 SHIELD_DELAY 再看 */
+    /** 0.9.3 F5a：对手正举着盾不为它举，放下照旧 */
     @Test
     void shieldStaysDownWhileTheEnemyRaisesItsShield() {
         ShieldUse shield = new ShieldUse();
         SkillContext c = f.ctx(Fix.SHIELD);
         SkillRun r = new SkillRun(shield, null, Band.PARALLEL, 0, 0, null);
-        f.habits.nums.put("shield.faceDot", 0.5);
-        f.habits.nums.put("shield.preRaiseDistance", 4.5);
+        f.snap.self.hp = 20;
         f.snap.inv.offhand = "minecraft:shield";
-        f.target().estCooldown = 0.5f;
+        cooldown(0);
         f.target().raising = true;
         shield.tick(r, c, f);
         assertNull(f.get(Channel.MOUSE_R), "对手举着盾不举");
@@ -270,34 +277,18 @@ class MeleeTimelineTest {
         f.target().raising = false;
         shield.tick(r, c, f);
         assertEquals(Button.HOLD, f.get(Channel.MOUSE_R), "对手放下盾照旧举");
-        f.next();
-        f.target().raising = true;
-        f.target().estCooldown = 0.95f;
-        shield.tick(r, c, f);
-        assertEquals(Band.REFLEX, f.with(Channel.MOUSE_R).band(), "对手举着盾但推算冷却将满：照旧自保");
-        // 升 REFLEX 后冷却推算过了 1.0、对手仍举着盾：按满 SHIELD_DELAY 再放
-        for (int k = 1; k <= Arbiter.SHIELD_DELAY; k++) {
-            f.next();
-            f.target().estCooldown = 1f;
-            shield.tick(r, c, f);
-            assertEquals(Button.HOLD, f.get(Channel.MOUSE_R), "REFLEX 保持第 " + k + " tick");
-        }
-        f.next();
-        shield.tick(r, c, f);
-        assertNull(f.get(Channel.MOUSE_R), "REFLEX 保持期过后对手仍举着盾：放下");
     }
 
-    /** §5.2：对手 3 格内、看得见、推算冷却将满时举盾升 REFLEX，盖过出手技能的 lookahead；早已满着的、3 格外的、看不见的不升 */
+    /** §5.2：看得出对手下一刀落在盾挡得住的时候才升 REFLEX，盖过出手技能的 lookahead */
     @Test
-    void shieldGoesReflexWhenTheEnemySwingIsImminent() {
+    void shieldGoesReflexForASwingItCanMeet() {
         ShieldUse shield = new ShieldUse();
         SkillContext c = f.ctx(Fix.SHIELD);
         SkillRun r = new SkillRun(shield, null, Band.PARALLEL, 0, 0, null);
         SkillRun attack = new SkillRun(new PlainHit(Fix.AIM), Purpose.ATTACK, Band.MAIN, 1, 0, null);
-        f.habits.nums.put("shield.faceDot", 0.5);
-        f.habits.nums.put("shield.preRaiseDistance", 4.5);
+        f.snap.self.hp = 20;
         f.snap.inv.offhand = "minecraft:shield";
-        f.target().estCooldown = 0.5f;
+        cooldown(0);
         shield.tick(r, c, f);
         assertEquals(Band.PARALLEL, f.with(Channel.MOUSE_R).band());
         attack.plannedAttack = f.snap.tick + 3;
@@ -306,36 +297,13 @@ class MeleeTimelineTest {
         assertTrue(arb.granted().isEmpty(), "常态举盾被 3 tick 后的出手拒（T−5..T 不新举）");
 
         f.next();
-        f.target().estCooldown = 0.96f;
+        rhythm(7);
         shield.tick(r, c, f);
-        assertEquals(Band.REFLEX, f.with(Channel.MOUSE_R).band(), "3 格内、冷却将满");
+        assertEquals(Band.REFLEX, f.with(Channel.MOUSE_R).band());
         attack.plannedAttack = f.snap.tick + 3;
         arb = new Arbiter();
         arb.resolve(f.snap.tick, f.out, List.of(attack));
         assertEquals(1, arb.granted().size(), "REFLEX 举盾不受 lookahead 拒");
-
-        // 4q：升 REFLEX 后保持 SHIELD_DELAY tick（盾举满 blockDelay 才挡），之后冷却早已满着才降回常态
-        long raisedAt = f.snap.tick;
-        for (int k = 1; k <= Arbiter.SHIELD_DELAY; k++) {
-            f.next();
-            f.target().estCooldown = 1f;
-            shield.tick(r, c, f);
-            assertEquals(Band.REFLEX, f.with(Channel.MOUSE_R).band(), "REFLEX 举起后第 " + (f.snap.tick - raisedAt) + " tick 仍保持");
-        }
-        f.next();
-        f.target().estCooldown = 1f;
-        shield.tick(r, c, f);
-        assertEquals(Band.PARALLEL, f.with(Channel.MOUSE_R).band(), "冷却早已满着（一直没挥手）不算将满");
-        f.next();
-        f.target().estCooldown = 0.96f;
-        f.target().dist = 3.5;
-        shield.tick(r, c, f);
-        assertEquals(Band.PARALLEL, f.with(Channel.MOUSE_R).band(), "3 格外");
-        f.next();
-        f.target().dist = 2.5;
-        f.target().visible = false;
-        shield.tick(r, c, f);
-        assertEquals(Band.PARALLEL, f.with(Channel.MOUSE_R).band(), "看不见");
     }
 
     @Test

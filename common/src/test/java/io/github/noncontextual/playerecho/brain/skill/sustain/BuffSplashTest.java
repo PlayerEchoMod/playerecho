@@ -3,7 +3,9 @@ package io.github.noncontextual.playerecho.brain.skill.sustain;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.skill.*;
-import io.github.noncontextual.playerecho.brain.skill.sustain.BuffSplash.Kind;
+import io.github.noncontextual.playerecho.brain.core.Snapshot.BuffView.Bottle;
+import io.github.noncontextual.playerecho.brain.core.Snapshot.BuffView.Dose;
+import io.github.noncontextual.playerecho.brain.skill.style.SplashValue;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -11,7 +13,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** pvp_skills_0806 §1 BuffSplash：触发优先级、前提（只等不计失败）、效果确认与失败记忆、不浪费 */
+/** pvp_skills_0806 §1 BuffSplash：每瓶按属性算分、前提（只等不计失败）、效果确认与失败记忆、不浪费 */
 class BuffSplashTest {
     static final BuffSplash.Params P;
 
@@ -22,6 +24,14 @@ class BuffSplashTest {
             throw new IllegalStateException(e);
         }
     }
+
+    // 原版喷溅药：治疗 II，抗火 3:00，力量 II、速度 II 1:30，神龟 II 20 秒（缓慢 VI、抗性 IV），再生 II 22 秒
+    static final Bottle HEALING = Bottle.of(new Dose(0, 8, 0, 0, 0, 0, false)),
+            FIRE_RES = Bottle.of(new Dose(3600, 0, 0, 0, 0, 0, true)),
+            STRENGTH = Bottle.of(new Dose(1800, 0, 0, 6, 0, 0, false)),
+            SWIFTNESS = Bottle.of(new Dose(1800, 0, 0, 0, .4, 0, false)),
+            TURTLE = Bottle.of(new Dose(400, 0, 0, 0, -.9, .8, false)),
+            REGEN = Bottle.of(new Dose(440, 0, 1 / 25.0, 0, 0, 0, false));
 
     final Snapshot snap = new Snapshot();
     final List<Intent> out = new ArrayList<>();
@@ -39,10 +49,44 @@ class BuffSplashTest {
         snap.self.pitch = 90;
         snap.self.pos = new Vec3(0, 64, 0);
         snap.inv.selected = 0;
-        snap.inv.slots.put(Snapshot.BuffView.HEALING, 4);
-        snap.inv.slots.put(Snapshot.BuffView.FIRE_RES, 5);
-        snap.inv.slots.put(Snapshot.BuffView.STRENGTH, 6);
-        snap.inv.slots.put(Snapshot.BuffView.SWIFTNESS, 7);
+        carry(HEALING, 4);
+        carry(FIRE_RES, 5);
+        carry(STRENGTH, 6);
+        carry(SWIFTNESS, 7);
+        snap.inv.bestMeleeDmg = 8;
+        snap.inv.bestMeleeCd = 12.5f;
+    }
+
+    /** slot < 9 在快捷栏，否则在背包主区 */
+    void carry(Bottle b, int slot) {
+        (slot < 9 ? snap.inv.slots : snap.inv.packSlots).put(b.selector(), slot);
+        if (!snap.buff.bottles.contains(b)) snap.buff.bottles.add(b);
+    }
+
+    /** 从快捷栏挪到背包 */
+    void stow(Bottle b, int slot) {
+        snap.inv.slots.remove(b.selector());
+        carry(b, slot);
+    }
+
+    /** 拿剑的对手在 d 格外，朝我走 closing 格/tick */
+    Snapshot.EnemyView swordsman(double d, double closing) {
+        var e = EatFix.swordsman(d);
+        e.estVel = new Vec3(0, 0, -closing);
+        snap.targets.clear();
+        snap.targets.add(e);
+        return e;
+    }
+
+    void only(Bottle... all) {
+        snap.inv.slots.clear();
+        snap.inv.packSlots.clear();
+        snap.buff.bottles.clear();
+        for (int i = 0; i < all.length; i++) carry(all[i], 4 + i);
+    }
+
+    double score(Bottle b) {
+        return SplashValue.score(snap, b, null, 0);
     }
 
     List<Intent> tick() {
@@ -52,8 +96,8 @@ class BuffSplashTest {
         return List.copyOf(out);
     }
 
-    Kind pick() {
-        return BuffSplash.pick(snap, P, Long.MIN_VALUE / 2, fails);
+    Bottle pick() {
+        return skill.pick(ctx(), false);
     }
 
     static boolean throwsPotion(List<Intent> intents) {
@@ -65,146 +109,208 @@ class BuffSplashTest {
     }
 
     Snapshot.EnemyView enemy(double dist, boolean visible) {
-        var e = new Snapshot.EnemyView();
-        e.dist = dist;
+        var e = EatFix.swordsman(dist);
         e.visible = visible;
         snap.targets.add(e);
         return e;
     }
 
-    // ---- 神龟（DEP1206 第 3 轮：离人远、入场前） ----
+    // ---- 神龟：缓慢 VI 走不动，有人过来才用得上抗性 ----
 
-    /** 只带神龟：别的种类不抢 */
-    void turtleOnly() {
-        snap.inv.slots.clear();
-        snap.inv.slots.put(Snapshot.BuffView.TURTLE, 4);
-    }
-
-    @Test void turtleRightAfterDeployWithTheEnemyFarAway() {
-        turtleOnly();
-        enemy(20, true);
-        assertEquals(Kind.TURTLE, pick());
-    }
-
-    @Test void noTurtleFaceToFace() {
-        turtleOnly();
-        enemy(3, true);
-        assertNull(pick());
-    }
-
-    @Test void noTurtleWhileChasingAfterContact() {
-        turtleOnly();
-        enemy(20, true);
-        assertNull(BuffSplash.pick(snap, P, Long.MIN_VALUE / 2, snap.tick - 10, fails), "just broke contact: chasing");
-    }
-
-    @Test void noTurtleWhileAvoiding() {
-        turtleOnly();
-        enemy(20, true);
-        snap.need = Need.AVOID;
-        assertNull(pick());
-    }
-
-    @Test void turtleWaitsWhileResistanceLasts() {
-        turtleOnly();
-        enemy(20, true);
+    @Test void turtleWaitsForSomeoneWhoIsComing() {
+        only(TURTLE);
+        swordsman(20, 0);
+        assertNull(pick(), "站着不动的人：喝完走不过去，药效里打不起来");
+        swordsman(20, .28);
+        assertEquals(TURTLE, pick(), "朝我跑来：药效里会挨打");
         snap.buff.resistanceTicks = 600;
-        assertNull(pick());
+        assertNull(pick(), "身上还有抗性");
+        snap.targets.clear();
         snap.buff.resistanceTicks = 0;
-        assertEquals(Kind.TURTLE, pick());
+        snap.commandMove = true;
+        assertNull(pick(), "赶路、没有对手");
     }
 
     // ---- 触发 ----
 
-    @Test void priorityHealThenFireThenStrengthThenSwiftness() {
-        snap.self.hp = 6;
-        enemy(5, true);
-        snap.buff.onFire = true;
-        assertEquals(Kind.HEAL, pick(), "血 ≤ 8 且敌人在 8 格内：治疗最先");
-        snap.self.hp = 9;
-        assertEquals(Kind.FIRE, pick());
-        snap.buff.onFire = false;
-        assertEquals(Kind.STRENGTH, pick());
+    @Test void strengthBeforeAFight() {
+        only(STRENGTH);
+        assertNull(pick(), "没有对手");
+        swordsman(12, 0);
+        assertEquals(STRENGTH, pick());
         snap.buff.strengthTicks = 1800;
-        assertNull(pick(), "目标在 12 格内不触发迅捷");
-        snap.targets.get(0).dist = 15;
-        assertEquals(Kind.SWIFTNESS, pick());
+        assertNull(pick(), "身上的够打完这一架");
     }
 
     /** 逃生情境先逃（P2-34）X1 第 5 步起由手门判（buff 的 when + 打断表 escape → buff），见 SkillGatesTest.escapeSituationThrowsNothing；pick 不再看情境 */
     @Test void pickLeavesTheEscapeSituationToTheGate() {
-        snap.self.hp = 6;
-        enemy(3, true);
-        assertEquals(Kind.HEAL, pick(), "残血、敌人贴身：本该丢治疗");
-        snap.situation = io.github.noncontextual.playerecho.brain.core.Situation.ESCAPE;
-        assertEquals(Kind.HEAL, pick(), "情境由门判，pick 只管该不该丢、有没有药");
-    }
-
-    @Test void healNeedsThreatOrRecentHit() {
-        snap.self.hp = 6;
-        snap.buff.strengthTicks = 1800;
-        assertNull(pick(), "没敌人也没挨打：不丢治疗");
-        enemy(10, true);
-        assertNull(pick(), "敌人在 8 格外");
-        snap.targets.get(0).dist = 7;
-        snap.targets.get(0).visible = false;
-        assertNull(pick(), "看不见的不算");
-        snap.targets.clear();
-        assertEquals(Kind.HEAL, BuffSplash.pick(snap, P, snap.tick - 40, fails), "40 tick 内挨过打");
-        assertNull(BuffSplash.pick(snap, P, snap.tick - 41, fails));
-        snap.self.hp = 8.5f;
-        assertNull(BuffSplash.pick(snap, P, snap.tick, fails), "血 > 8");
-    }
-
-    @Test void fireResistanceTriggersAndRenewLine() {
-        assertNull(pick());
-        snap.buff.inLava = true;
-        assertEquals(Kind.FIRE, pick());
-        snap.buff.inLava = false;
-        snap.buff.nether = true;
-        assertNull(pick(), "下界但附近没有看得见的岩浆");
-        snap.buff.lavaNear = true;
-        assertEquals(Kind.FIRE, pick());
-        snap.buff.fireResTicks = 201;
-        assertNull(pick(), "效果还剩 > 200 tick 不再丢");
-        snap.buff.fireResTicks = 200;
-        assertEquals(Kind.FIRE, pick());
-    }
-
-    /** HUM1223：入场前喝，贴着脸不喝；身上还有不喝 */
-    @Test void strengthBeforeEngagingAndNoEffect() {
         enemy(12, true);
-        assertEquals(Kind.STRENGTH, pick());
-        snap.targets.get(0).dist = 40.5;
-        assertNotEquals(Kind.STRENGTH, pick());
-        snap.targets.get(0).dist = 1.5;
-        assertNotEquals(Kind.STRENGTH, pick());
-        snap.targets.get(0).dist = 6;
-        snap.buff.strengthTicks = 1;
-        assertNull(pick(), "身上还有力量");
+        assertEquals(STRENGTH, pick());
+        snap.situation = io.github.noncontextual.playerecho.brain.core.Situation.ESCAPE;
+        assertEquals(STRENGTH, pick(), "情境由门判，pick 只管该不该丢、有没有药");
     }
 
-    @Test void swiftnessForChaseOrFarLeader() {
-        snap.commandMove = true;
-        snap.buff.leaderDist = 20;
+    @Test void healingPaysForMissingBloodAndForStayingAlive() {
+        only(HEALING);
+        snap.self.hp = 19;
+        assertNull(pick(), "只缺一点血，不值一瓶");
+        snap.self.hp = 6;
+        double calm = score(HEALING);
+        assertEquals(HEALING, pick());
+        enemy(6, true);
+        assertTrue(score(HEALING) > calm, "有人过来、不回血会死，更值");
+        snap.self.hp = 20;
+        assertNull(pick(), "满血");
+    }
+
+    @Test void fireResistancePaysForTheBurnThatIsLeft() {
+        only(FIRE_RES);
+        assertNull(pick(), "没着火");
+        snap.buff.onFire = true;
+        snap.buff.fireTicks = 20;
+        assertNull(pick(), "马上就灭");
+        snap.buff.fireTicks = 200;
+        double bare = score(FIRE_RES);
+        assertEquals(FIRE_RES, pick());
+        snap.self.protEpf = 16;
+        assertTrue(score(FIRE_RES) < bare, "护甲已经挡掉一些");
+        snap.self.protEpf = 0;
+        snap.buff.fireResTicks = 200;
+        assertNull(pick(), "身上的药效够烧完");
+        snap.buff.fireResTicks = 0;
+        snap.buff.inLava = true;
+        assertTrue(score(FIRE_RES) > bare, "在岩浆里烧得更多");
+    }
+
+    /** 对手手里拿着岩浆桶、够得着我：还没着火也值得先扔；换成水桶就不值 */
+    @Test void aLavaBucketInReachIsWorthDrinkingFor() {
+        only(FIRE_RES);
+        var e = swordsman(3.5, 0);
+        double calm = score(FIRE_RES);
+        e.heldFluid = Fluid.WATER;
+        assertEquals(calm, score(FIRE_RES), 1e-9);
+        e.heldFluid = Fluid.LAVA;
+        assertTrue(score(FIRE_RES) > calm);
+    }
+
+    // ---- 涌现：代码里没有名字、只有效果列表的药 ----
+
+    @org.junit.jupiter.api.BeforeAll static void registries() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
+
+    static Bottle brew(net.minecraft.world.effect.MobEffectInstance... effects) {
+        var stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SPLASH_POTION);
+        stack.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(
+                java.util.Optional.empty(), java.util.Optional.empty(), List.of(effects), java.util.Optional.empty()));
+        var dose = io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.dose(stack);
+        return dose == null ? null : Bottle.of(dose);
+    }
+
+    static net.minecraft.world.effect.MobEffectInstance effect(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> kind, int ticks, int amp) {
+        return new net.minecraft.world.effect.MobEffectInstance(kind, ticks, amp);
+    }
+
+    /** 抗火和生命恢复装在一瓶里：着火又掉血时扔它，比只有其中一样的瓶子都值；不着火不缺血就留着 */
+    @Test void anUnnamedMixtureIsThrownForEverythingItDoes() {
+        var fire = effect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 1200, 0);
+        var regen = effect(net.minecraft.world.effect.MobEffects.REGENERATION, 1200, 2);
+        Bottle mixed = brew(fire, regen), onlyFire = brew(fire), onlyRegen = brew(regen);
+        only(mixed);
+        assertNull(pick(), "没着火、没缺血");
+        snap.self.hp = 9;
+        snap.buff.onFire = true;
+        snap.buff.fireTicks = 160;
+        assertEquals(mixed, pick());
+        only(onlyFire, onlyRegen, mixed);
+        assertEquals(mixed, pick(), "三瓶都带着，挑两样都管的");
+        assertTrue(score(mixed) > score(onlyFire) && score(mixed) > score(onlyRegen));
+        snap.inv.selected = snap.inv.slotOf(mixed.selector());
+        assertTrue(throwsPotion(tick()), "真的扔出去");
+        snap.self.splashUses++;
+        tick();
+        snap.buff.fireResTicks = snap.buff.regenTicks = 1200;
+        tick();
+        assertEquals(1, skill.thrown(), "两样效果都到身上才算扔中");
+    }
+
+    /** 数值从效果自带的属性修正里读：换等级、混上别的效果都不用改代码；算不出代价的坏效果不碰 */
+    @Test void aBottleIsReadFromItsEffectList() {
+        var strong = brew(effect(net.minecraft.world.effect.MobEffects.STRENGTH, 900, 1)).dose();
+        var stronger = brew(effect(net.minecraft.world.effect.MobEffects.STRENGTH, 900, 3),
+                effect(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 60, 0)).dose();
+        assertTrue(strong.damage() > 0 && stronger.damage() > strong.damage());
+        assertEquals(strong.ticks(), stronger.ticks(), "没用的效果不缩短药效");
+        var turtle = brew(effect(net.minecraft.world.effect.MobEffects.SLOWNESS, 400, 5),
+                effect(net.minecraft.world.effect.MobEffects.RESISTANCE, 400, 3)).dose();
+        assertTrue(turtle.run() < 0 && turtle.cover() > 0);
+        assertNull(brew(effect(net.minecraft.world.effect.MobEffects.STRENGTH, 900, 1),
+                effect(net.minecraft.world.effect.MobEffects.POISON, 900, 1)));
+        assertNull(brew(effect(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 900, 0)));
+    }
+
+    /** 作者 98 次拿喷溅药 84% 在 8 格外（HUM1223）：离得远时喝不耽误打、也不挨打 */
+    @Test void strengthIsWorthMoreBeforeContactThanFaceToFace() {
+        swordsman(12, 0);
+        double far = score(STRENGTH);
+        swordsman(2, 0);
+        assertTrue(far > score(STRENGTH), far + " against " + score(STRENGTH));
+        snap.foeEhp = 2;
+        assertFalse(score(STRENGTH) > 0, "再一两下他就倒了");
+    }
+
+    /** 刀刀都在冷却好那一刻打中的人不用追，速度没用；追人花掉一半时间的人有用 */
+    @Test void swiftnessPaysForTheTimeSpentChasing() {
+        only(SWIFTNESS);
+        swordsman(10, 0);
+        snap.foeEhp = 40;
         assertNull(pick());
+        snap.meleePace = 1 / 30f;
+        assertEquals(SWIFTNESS, pick());
+        snap.buff.speedTicks = 1800;
+        assertNull(pick());
+    }
+
+    @Test void noStrengthWhileLeavingOrAboutToBeSmashed() {
+        only(STRENGTH);
+        snap.self.hp = 6;
+        swordsman(3, 0);
+        snap.need = Need.AVOID;
+        assertNull(pick());
+        snap.need = Need.FIGHT;
+        swordsman(12, 0);
+        assertEquals(STRENGTH, pick());
+        snap.smashDue = snap.tick + 3;
+        snap.smashDamage = 20;
+        assertNull(pick());
+    }
+
+    /** 赶路时速度药值早到的那些 tick：越远省得越多，几步路不值一瓶 */
+    @Test void swiftnessForChaseOrFarLeader() {
+        only(SWIFTNESS);
+        snap.commandMove = true;
         snap.buff.leaderDist = 30;
-        assertEquals(Kind.SWIFTNESS, pick(), "跟随 / 归队离首领 > 24 格");
+        double near = score(SWIFTNESS);
+        assertNull(pick(), "几步就到");
+        snap.buff.leaderDist = 400;
+        assertTrue(score(SWIFTNESS) > near);
+        assertEquals(SWIFTNESS, pick());
         snap.commandMove = false;
         assertNull(pick(), "不在走（驻扎）不丢");
-        enemy(13, false);
-        assertEquals(Kind.SWIFTNESS, pick(), "目标在 12 格外仍在追");
-        snap.buff.speedTicks = 100;
+        swordsman(20, -.2).facingDot = -1;
+        assertEquals(SWIFTNESS, pick(), "他在跑，追得上");
+        snap.buff.speedTicks = 1800;
         assertNull(pick());
     }
 
-    @Test void missingPotionFallsThroughToNextKind() {
+    @Test void aBottleInTheBackpackCountsAsCarried() {
         snap.self.hp = 6;
         enemy(5, true);
-        snap.inv.slots.remove(Snapshot.BuffView.HEALING);
-        assertEquals(Kind.STRENGTH, pick());
-        snap.buff.mainSlot[Kind.HEAL.ordinal()] = 20;
-        assertEquals(Kind.HEAL, pick(), "主背包里有也算有");
+        only();
+        assertNull(pick());
+        carry(HEALING, 20);
+        assertEquals(HEALING, pick(), "主背包里有也算有");
     }
 
     // ---- 不浪费 ----
@@ -225,8 +331,9 @@ class BuffSplashTest {
         enemy(6, true);
         snap.self.onGround = false;
         snap.self.fallDistance = 2;
-        assertTrue(tick().isEmpty(), "fallDistance > 1.5");
-        assertEquals("falling", skill.blockedBy());
+        snap.self.eye = snap.self.pos.add(new Vec3(0, Ballistics.EYE, 0));
+        assertTrue(tick().isEmpty(), "unknown floor and no predicted contact");
+        assertEquals("noSplashImpact", skill.blockedBy());
         snap.self.fallDistance = 0;
         snap.self.gliding = true;
         assertTrue(tick().isEmpty());
@@ -244,7 +351,27 @@ class BuffSplashTest {
         assertEquals(0, fails.size(AtomFailMemory.Kind.USE, (int) snap.tick));
         snap.self.vel = new Vec3(0, -0.1, 0);
         snap.inv.selected = 6;
-        assertTrue(throwsPotion(tick()), "离地但 vy > -0.3 且 fallDistance ≤ 1.5：照扔（档 3 不等）");
+        snap.self.gliding = true;
+        snap.self.fallDistance = 4;
+        snap.self.eye = snap.self.pos.add(new Vec3(0, 0.4, 0));
+        snap.self.projectileMotion = snap.self.vel;
+        snap.descend.probed = true;
+        snap.descend.groundY = snap.self.pos.y() - 1;
+        var airborne = tick();
+        assertTrue(throwsPotion(airborne));
+        var arbiter = new Arbiter();
+        var pilot = new SkillRun(skill, null, Band.ESCAPE, 1, 0, Situation.IDLE);
+        var compatible = Intent.of(pilot).put(Channel.LOOK, SplashPath.offer(snap).look(snap));
+        var click = airborne.stream().filter(i -> i.get(Channel.MOUSE_R) == Button.CLICK).findFirst().orElseThrow();
+        arbiter.resolve(snap.tick, List.of(compatible, click), List.of(), false);
+        assertTrue(arbiter.granted().contains(click));
+        assertFalse(click.has(Channel.LOOK));
+        var away = Intent.of(pilot).put(Channel.LOOK, Aim.steady(snap.self.eye.add(new Vec3(0, 1, 0))));
+        var other = SplashAim.aim(UseAtom.click(run), snap);
+        arbiter.resolve(snap.tick + 1, List.of(away, other), List.of(), false);
+        assertFalse(arbiter.granted().contains(other));
+        assertEquals("busy", other.denyReason);
+        assertTrue(airborne.stream().noneMatch(i -> i.has(Channel.MOVE_PLANAR) || i.has(Channel.JUMP) || i.has(Channel.SNEAK)));
     }
 
     // ---- 执行 ----
@@ -265,16 +392,15 @@ class BuffSplashTest {
 
     @Test void inventoryFetchIsOneTransaction() {
         enemy(6, true);
-        snap.inv.slots.remove(Snapshot.BuffView.STRENGTH);
-        snap.buff.mainSlot[Kind.STRENGTH.ordinal()] = 22;
+        stow(STRENGTH, 22);
         InvTxn t = (InvTxn) hotbar(tick());
         assertNotNull(t);
         // hotbar_v2 §2 取物原子：一笔 SWAP 换到 LoadoutPlan.target（快照没填种类 = 快捷栏满，最右一格 8，选中格 0 不动）；原来是 拿起 → 点 44 → 点回
         assertEquals(List.of(InvOp.swapPlayer(22, 8)), t.clicks());
         assertFalse(throwsPotion(tick()));
         t.finish(AtomResult.DONE);
-        snap.inv.slots.put(Snapshot.BuffView.STRENGTH, 8);
-        snap.buff.mainSlot[Kind.STRENGTH.ordinal()] = -1;
+        snap.inv.packSlots.clear();
+        carry(STRENGTH, 8);
         assertFalse(throwsPotion(tick()));
         snap.inv.selected = 8;
         assertTrue(throwsPotion(tick()));
@@ -290,23 +416,24 @@ class BuffSplashTest {
         tick();
         snap.buff.strengthTicks = 1800;
         for (int i = 0; i < 100; i++) assertFalse(throwsPotion(tick()));
-        assertEquals(1, skill.thrown(Kind.STRENGTH));
+        assertEquals(1, skill.thrown());
         assertEquals(0, skill.failures());
     }
 
     @Test void healConfirmedByHealthRise() {
+        only(HEALING);
         snap.self.hp = 6;
-        enemy(4, true);
+        enemy(8, true);
         snap.inv.selected = 4;
         assertTrue(throwsPotion(tick()));
         snap.self.splashUses++;
         snap.self.hp = 14;
         tick();
-        assertEquals(1, skill.thrown(Kind.HEAL));
+        assertEquals(1, skill.thrown());
     }
 
     @Test void noEffectWritesFailMemoryAndDoesNotRepeatSamePotion() {
-        enemy(15, true);
+        swordsman(15, -.2).facingDot = -1;
         snap.buff.strengthTicks = 1800;
         snap.buff.speedTicks = 0;
         snap.inv.selected = 7;
@@ -314,29 +441,30 @@ class BuffSplashTest {
         snap.self.splashUses++;
         for (int i = 0; i < 10; i++) assertFalse(throwsPotion(tick()));
         assertEquals(1, skill.failures());
-        assertEquals(0, skill.thrown(Kind.SWIFTNESS));
+        assertEquals(0, skill.thrown());
         long until = snap.tick + 60;
         int thrown = 0;
         while (snap.tick < until - 12) if (throwsPotion(tick())) thrown++;
         assertEquals(0, thrown, "同一种药 60 tick 内不原样再扔");
-        snap.targets.get(0).dist = 6;
+        swordsman(6, 0);
         snap.buff.strengthTicks = 0;
-        snap.buff.speedTicks = 0;
+        snap.buff.speedTicks = 1800;
         snap.inv.selected = 6;
         assertTrue(throwsPotion(tick()), "别的种类照常");
     }
 
     @Test void failMemoryExpiresAfterSixtyTicks() {
-        fails.record(AtomFailMemory.Kind.USE, Snapshot.BuffView.STRENGTH.hashCode(), BuffSplash.land(snap), (int) snap.tick, 60);
+        fails.record(AtomFailMemory.Kind.USE, STRENGTH.selector().hashCode(), BuffSplash.land(snap), (int) snap.tick, 60);
         enemy(6, true);
         assertNull(pick());
         snap.tick += 60;
-        assertEquals(Kind.STRENGTH, pick());
+        assertEquals(STRENGTH, pick());
     }
 
     @Test void healPendingOnlyWhileHealIsUnderWay() {
+        only(HEALING);
         snap.self.hp = 6;
-        enemy(4, true);
+        enemy(8, true);
         tick();
         assertTrue(skill.healPending(snap.tick - 1), "要丢治疗：Sustain 让开");
         snap.self.onGround = false;
@@ -364,7 +492,7 @@ class BuffSplashTest {
     /** 残血、敌人贴身、喷治疗被选中 */
     void healChosen() {
         snap.self.hp = 6;
-        enemy(3, true);
+        enemy(3, true).mainHandClass = null;
         snap.primary = heal.id();
     }
 
@@ -385,8 +513,7 @@ class BuffSplashTest {
 
     @Test void healSplashFetchingFromTheBackpackHoldsTheLockToo() {
         healChosen();
-        snap.inv.slots.remove(Snapshot.BuffView.HEALING);
-        snap.buff.mainSlot[Kind.HEAL.ordinal()] = 20;
+        stow(HEALING, 20);
         assertInstanceOf(InvTxn.class, hotbar(tickHeal()));
         assertEquals(Sustain.FINISH_LOCK, heal.commitment(ctx()), "取药中");
     }
@@ -412,7 +539,7 @@ class BuffSplashTest {
         snap.self.splashUses++;
         snap.self.hp = 14;
         tickHeal();
-        assertEquals(1, heal.thrown(Kind.HEAL));
+        assertEquals(1, heal.thrown());
     }
 
     /** (2) 不再被选中、还在瞄准：回 IDLE 不占手，不写失败记忆 */
@@ -488,7 +615,7 @@ class BuffSplashTest {
         snap.self.splashUses++;
         snap.self.hp = 14;
         tickHeal();
-        assertEquals(1, heal.thrown(Kind.HEAL));
+        assertEquals(1, heal.thrown());
     }
 
     /** 仪态把主手锁在剑（快捷栏 0）上：治疗药在快捷栏 4 = 不切格、不低头、不扔，回血做法不可行，诊断 postureHand */
@@ -506,8 +633,7 @@ class BuffSplashTest {
         assertEquals("postureHand", heal.blockedBy());
         assertEquals(0, heal.failures());
         // 姿态那一份同样：迅捷药只在背包
-        snap.inv.slots.remove(Snapshot.BuffView.SWIFTNESS);
-        snap.buff.mainSlot[Kind.SWIFTNESS.ordinal()] = 22;
+        stow(SWIFTNESS, 22);
         enemy(15, true);
         for (int i = 0; i < 20; i++) {
             List<Intent> t = tick();
@@ -537,11 +663,6 @@ class BuffSplashTest {
     }
 
     @Test void jsonParamsMatchSpec() {
-        assertEquals(8, P.healHp());
-        assertEquals(40, P.healHurtWindow());
-        assertEquals(200, P.fireRenewBelow());
-        assertEquals(40, P.strength().range());
-        assertEquals(24, P.leaderBeyond());
         assertEquals(80, P.minPitch());
         assertEquals(10, P.effectWindow());
         assertEquals(60, P.failTicks());
@@ -550,8 +671,7 @@ class BuffSplashTest {
 
     @Test void rejectedCloseExpiresAndReleasesHands() {
         enemy(6, true);
-        snap.inv.slots.remove(Snapshot.BuffView.STRENGTH);
-        snap.buff.mainSlot[Kind.STRENGTH.ordinal()] = 22;
+        stow(STRENGTH, 22);
         assertInstanceOf(InvTxn.class, hotbar(tick()));
         hands = false;
         snap.descend.screenOpen = true;

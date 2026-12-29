@@ -38,7 +38,7 @@ public final class MaceDraw {
         JsonObject tree = base.profile().habitTree();
         Map<String, Double> drawn = new TreeMap<>(base.drawn());
         Map<String, String> labels = new TreeMap<>(base.labels());
-        if (!apply(tree, rng, drawn, labels, Spread.of(base.profile()), base.profile().prefs("maceOpener", Map.of()), seed)) return base;
+        if (!apply(tree, rng, drawn, labels, Spread.of(base.profile()), base.profile().prefs("maceOpener"), seed)) return base;
         ResolvedProfile p = base.profile().withHabits(tree);
         return new HabitDraw.Result(p, drawn, labels);
     }

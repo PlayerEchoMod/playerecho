@@ -6,7 +6,7 @@ import io.github.noncontextual.playerecho.unit.BotUnit;
 import io.github.noncontextual.playerecho.brain.Brain;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.SkillClaims;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.SkillGates;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.CommandParams;

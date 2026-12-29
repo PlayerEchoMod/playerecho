@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
+import io.github.noncontextual.playerecho.brain.core.ShotReceipt;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
-import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
@@ -15,24 +15,22 @@ import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.TierTable;
 
 /**
- * 拉升方法「珍珠风弹」（docs/MACE.md §4.2 L2）：站定抬头，T 扔珍珠、T + k 扔风弹（k 按每兵 pearlWind.k，作者 2/3/4、众数 3），
- * 珍珠撞上风弹把人传送到珍珠位置（Ballistics.pearlWind）。VERTICAL = 作者 277/277 次的正上方做法（Wemmbu / LettuceK 同）；
- * 各档采用不同的第一发瞄准与等待，出手后统一按轨迹解风弹，确认传送后才交给下降段。
+ * 把珍珠扔到头顶上方，等它把人带上去（docs/MACE.md §4.2 L2）。作者 277/277 次扔在正上方（Wemmbu / LettuceK 同）。
+ * 角度和间隔由 PearlWindAim 按局面和准头算，档 3 边瞄边重解，低档按起手时算的那一发扔。截停珍珠的风弹是 {@link PearlCatch} 自己出的，这里只等传送。
  */
 final class PearlLift {
     enum Out { RUNNING, AIRBORNE, FAILED }
 
     private final TierTable tiers;
-    private boolean angled;
     private int k, settle, count;
     private double yaw, pearlPitch;
-    private long started, pearlAt, windAt, thrownAt;
-    private boolean pearlThrown, windThrown, aiming;
+    private long started;
+    private boolean aiming;
     private boolean solve;
     private Snapshot.EnemyView intercept;
     private int owner;
     private long arrival;
-    private int teleportsAtStart;
+    private final ShotReceipt.Release pearl = ShotReceipt.PEARL.track();
     /** 最近一次 FAILED 的原因（只给 [lift] 诊断读，DebugCat.LIFT；BILI1207 B1 取证） */
     private String why = "";
 
@@ -42,42 +40,51 @@ final class PearlLift {
 
     /** 档 3：每 tick 按珍珠的实际轨迹重解风弹朝向，地面、下落、滑翔都能扔 */
     private PearlWindAim.Plan plan;
-    private PearlWindAim.Meet meet;
-    private double chance;
     /** 第一发的实际视角、计划角度和等待时间。 */
     private String trace = "";
-    private Vec3 pearlFrom, pearlSpeed;
+    /** 扔珍珠时有几个风弹、上一 tick 的眼和速度、最晚该撞上的 tick（−1 = 风弹还没扔） */
+    private int winds, due;
+    private Vec3 eye, motion;
 
     /** 珍珠把人传到天上的 tick；−1 = 还没到 */
     private long arrivedAt = -1;
     /** 刚传到天上时着地标记还是旧的，要下一次移动才更新；最多等这么多 tick，过了就是真落在地上 */
     private static final int GROUND_LAG = 3;
-    static final double ANGLED_PITCH = -50;
 
-    static boolean available(Snapshot s, boolean angled) {
-        return s.self.onGround && !s.self.usingItem && stocked(s, angled);
+    static boolean available(Snapshot s) {
+        return s.self.onGround && !s.self.usingItem && stocked(s);
     }
 
     /** W4 R2 L6：available 去掉身体此刻的门（着地、没在用物品） */
-    static boolean stocked(Snapshot s, boolean angled) {
+    static boolean stocked(Snapshot s) {
         MaceView m = s.mace;
         if (!m.probed || m.pearl < 0 || m.wind < 0) return false;
         if (s.self.itemCooldowns.containsKey(ItemIds.PEARL) || s.self.itemCooldowns.containsKey(ItemIds.WIND)) return false;
         // 上一颗珍珠还在天上（上次拉升风弹没撞上）：它落下来会把人拽回去，等它落地（AC-P2-48）
         if (s.self.ownPearls > 0) return false;
-        return m.headroom >= (angled ? 14 : 25);
+        return m.headroom >= HEADROOM;
     }
 
-    void start(SkillContext c, boolean angled) {
-        start(c, angled, new AirPressure(0).observe(c));
+    private static int gap(SkillContext c, io.github.noncontextual.playerecho.brain.core.Rng rng) {
+        return (int) Math.clamp(Math.round(MaceKit.habitDraw(c.habit, "pearlWind.k", rng, 3)), 2, 4);
     }
 
-    void start(SkillContext c, boolean angled, AirPressure pressure) {
-        this.angled = angled;
+    private static final int HEADROOM = 14;
+
+    static PearlWindAim.Plan forecast(SkillContext c) {
+        int gap = gap(c, io.github.noncontextual.playerecho.brain.core.Rng.Centre.RNG);
+        return PearlWindAim.best(c.snap, c.snap.target(), PearlWindAim.control(c.habit), gap, gap);
+    }
+
+    void start(SkillContext c) {
+        start(c, new AirPressure(0).observe(c));
+    }
+
+    void start(SkillContext c, AirPressure pressure) {
         Snapshot s = c.snap;
         var rng = c.rng;
         ProfParams p = MaceKit.params(tiers, c.habit, "pearlThrow");
-        k = (int) Math.max(2, Math.min(4, Math.round(MaceKit.habitDraw(c.habit, "pearlWind.k", rng, 3))));
+        k = gap(c, rng);
         int tier = MaceKit.tier(c.habit, "pearlThrow");
         intercept = pressure.aimPoint();
         if (intercept != null) {
@@ -89,23 +96,20 @@ final class PearlLift {
         double sd = p.need("pearlThrow.aimSd");
         Snapshot.EnemyView t = s.target();
         yaw = t == null ? s.self.yaw : Ballistics.yawTo(t.pos.x() - s.self.pos.x(), t.pos.z() - s.self.pos.z());
-        if (!angled) {
-            pearlPitch = -89.5 + Math.abs(sd * rng.nextGaussian());
-        } else {
-            pearlPitch = ANGLED_PITCH + sd * rng.nextGaussian();
+        plan = pressure.opening();
+        if (!solve) {
+            plan = PearlWindAim.best(s, t, PearlWindAim.control(c.habit), k, k);
+            pearlPitch = Math.max(-90, (plan == null ? -90 : plan.pitch()) + sd * rng.nextGaussian());
             yaw += sd * rng.nextGaussian();
         }
         started = s.tick;
         count = 0;
-        pearlThrown = windThrown = false;
-        thrownAt = Long.MIN_VALUE;
         aiming = true;
         arrivedAt = -1;
-        pearlAt = windAt = Long.MAX_VALUE;
         why = "";
-        teleportsAtStart = s.self.pearlTeleports;
-        plan = pressure.opening();
-        meet = null;
+        pearl.reset();
+        due = -1;
+        eye = null;
         trace = "";
     }
 
@@ -133,11 +137,9 @@ final class PearlLift {
             PearlWindAim.Plan best = keep != null && (now == started || (now - started) % 4 != 0) ? keep : PearlWindAim.best(s, t, control);
             plan = keep != null && (best == null || keep.score() * 1.2 >= best.score()) ? keep : best;
             if (plan == null) return fail("noPlan");
-            if (s.smashDue >= now && LiftReach.pearlUtility(s, plan) <= 0) return fail("counterRisk");
             // SPAR9
             PearlWindAim.Plan thrown = PearlWindAim.weigh(s, t, s.self.yaw, s.self.pitch, plan.gap(), control);
-            if (thrown != null && thrown.score() >= 0.85 * plan.score()
-                    && (s.smashDue < now || LiftReach.pearlUtility(s, thrown) > 0)) {
+            if (thrown != null && thrown.score() >= 0.85 * plan.score()) {
                 launch(r, s, out, plan.gap());
                 trace = String.format(java.util.Locale.ROOT, " pearl %.1f/%.1f plan %.1f/%.1f gap=%d score=%.1f after %d", s.self.yaw, s.self.pitch, plan.yaw(), plan.pitch(), plan.gap(), plan.score(), now - started);
             } else {
@@ -152,83 +154,41 @@ final class PearlLift {
                     t == null ? 0 : s.self.pos.y() - t.pos.y(), t == null ? 0 : AirStrike.dropMiss(s, t), s.self.vel.x(), s.self.vel.y(), s.self.vel.z()) + trace;
             return Out.AIRBORNE;
         }
-        int age = (int) (now - pearlAt);
-        if (!pearlThrown) {
-            pearlThrown = s.self.ownPearls > 0 || s.self.itemCooldowns.containsKey(ItemIds.PEARL) || ItemIds.PEARL.equals(s.report.consumed);
-            if (!pearlThrown) {
-                if (age > 2) return fail("pearlNotThrown");
-                MaceKit.select(r, out, m.pearl);
-                return Out.RUNNING;
-            }
+        if (!pearl.confirmed()) {
+            if (!pearl.pending()) return fail("pearlNotThrown");
+            MaceKit.select(r, out, m.pearl);
+            return Out.RUNNING;
         }
-        if (thrownAt > pearlAt && (s.self.itemCooldowns.containsKey(ItemIds.WIND) || ItemIds.WIND.equals(s.report.consumed))) windThrown = true;
-        if (windThrown) {
+        int flown = pearl.flightTicks(now);
+        if (due < 0 && s.inv.count(ItemIds.WIND) < winds) {
+            var p = s.self.ownPearl;
+            var meet = p == null || eye == null ? null : PearlWindAim.meet(p.from(), p.speed(), flown, eye, motion);
+            due = (meet == null ? flown : meet.tick()) + MEET_SLACK;
+            trace += " windGap=" + flown + " meet=" + (meet == null ? -1 : meet.tick());
+        }
+        if (due >= 0) {
             int nextSlot = AirLunge.able(s) ? AirLunge.light(s) : MaceKit.airWeapon(m);
             if (s.inv.selected != nextSlot) MaceKit.select(r, out, nextSlot);
             if (s.target() != null) MaceKit.look(r, out, MaceKit.track(s, 0));
-            if (now > pearlAt + meet.tick() + MEET_SLACK) return fail(String.format(java.util.Locale.ROOT, "windMissed gap=%d meet=%d sure=%.2f%s", thrownAt - pearlAt, meet.tick(), chance, trace));
-            return Out.RUNNING;
+            return flown > due ? fail("windMissed" + trace) : Out.RUNNING;
         }
-        if (now > windAt + 6) return fail("noMeet" + trace);
-        pearlSpeed = PearlWindAim.refine(pearlFrom, pearlSpeed, s.self.seenOwnPearl, age);
-        Vec3 v = PearlWindAim.motion(s);
-        var at = PearlWindAim.meet(pearlFrom, pearlSpeed, age, s.self.eye, v);
-        // MC1223
-        int wait = (int) Math.max(1, windAt - now);
-        Vec3 eye = s.self.eye;
-        for (int i = 0; i < wait; i++) {
-            eye = eye.add(v);
-            v = PearlWindAim.after(s, v, s.self.yaw, s.self.pitch);
-        }
-        var next = PearlWindAim.meet(pearlFrom, pearlSpeed, age + wait, eye, v);
-        if (at == null && next == null) {
-            if (now > windAt + 1) return fail("noMeet" + trace);
-            MaceKit.select(r, out, m.wind);
-            return Out.RUNNING;
-        }
-        double sure = at == null ? 0 : PearlWindAim.hit(at, age, MaceKit.aimError(s, at.yaw(), at.pitch()));
-        double later = PearlWindAim.hit(next, age + wait, PearlWindAim.AIM_TOL);
-        double cost = NeedValue.cost(s, ItemIds.WIND);
-        double fire = windValue(s, at, age, sure) - cost;
-        double waitValue = now < windAt + 6 ? windValue(s, next, age, later) - cost : 0;
-        if (at != null && fire > 0 && fire >= waitValue) {
-            meet = at;
-            chance = sure;
-            thrownAt = now;
-            trace += String.format(java.util.Locale.ROOT, " windGap=%d meet=%d sure=%.2f seen=%b", age, at.tick(), sure, s.self.seenOwnPearl != null);
-            MaceKit.look(r, out, MaceKit.flick(s, s.self.yaw, s.self.pitch, 0.2));
-            MaceKit.use(r, out, m.wind);
-        } else {
-            var aim = next == null ? at : next;
-            MaceKit.look(r, out, MaceKit.flick(s, aim.yaw(), aim.pitch(), 0.2));
-            MaceKit.select(r, out, m.wind);
-        }
+        // CATCH1227
+        if (flown + 1 > k + 6) return fail("noMeet" + trace);
+        eye = s.self.eye;
+        motion = PearlWindAim.motion(s);
         return Out.RUNNING;
     }
 
-    private double windValue(Snapshot s, PearlWindAim.Meet hit, int age, double chance) {
-        if (hit == null) return 0;
-        var target = intercept != null && s.tick < arrival ? intercept : s.target();
-        int flight = Math.max(1, hit.tick() - age);
-        var drop = target == null ? null : LiftReach.drop(s, target, hit.at(), PearlWindAim.motion(s), flight);
-        double height = hit.at().y() - (drop == null ? s.self.pos.y() : drop.targetY());
-        double damage = Ballistics.MACE_ATTACK + Ballistics.maceBonus(Math.max(0, height), s.mace.density);
-        if (drop == null) return chance * damage;
-        return chance * drop.sure() * damage * NeedValue.H / (flight + drop.fall());
-    }
-
     private void launch(SkillRun r, Snapshot s, IntentSink out, int gap) {
-        pearlAt = s.tick;
-        windAt = pearlAt + gap;
-        pearlFrom = PearlWindAim.origin(s.self.eye);
-        pearlSpeed = PearlWindAim.launch(s, s.self.yaw, s.self.pitch);
+        k = gap;
+        winds = s.inv.count(ItemIds.WIND);
         MaceKit.look(r, out, MaceKit.flick(s, s.self.yaw, s.self.pitch, 0.2));
-        MaceKit.use(r, out, s.mace.pearl);
+        pearl.submit(s, MaceKit.use(r, out, s.mace.pearl));
         aiming = false;
     }
 
     boolean committed() {
-        return !aiming && !windThrown && arrivedAt < 0;
+        return !aiming && due < 0 && arrivedAt < 0;
     }
 
     boolean aiming() {
@@ -251,7 +211,8 @@ final class PearlLift {
         Snapshot s = c.snap;
         MaceView m = s.mace;
         long now = s.tick;
-        if (!aiming && arrivedAt < 0 && s.self.pearlTeleports > teleportsAtStart) arrivedAt = now;
+        pearl.observe(s);
+        if (!aiming && arrivedAt < 0 && pearl.landed(s)) arrivedAt = now;
         boolean teleported = arrivedAt >= 0 && (!s.self.onGround || now - arrivedAt >= GROUND_LAG);
         MaceKit.keys(r, out, 0, 0, false, false);
         if (arrivedAt >= 0 && !teleported) {
@@ -265,8 +226,9 @@ final class PearlLift {
         // 瞄珍珠时被打离地面（4y）：不在空中接着扔珍珠 + 风弹
         if (!s.self.onGround && !s.self.inWater) return fail("offGroundAim");
         double err = MaceKit.aimError(s, yaw, pearlPitch);
+        if (plan == null) return fail("noPlan");
         // MC1223
-        boolean ok = err < 4 || angled && err < 12 && now - started > 10;
+        boolean ok = err < 4 || plan.pitch() > -80 && err < 12 && now - started > 10;
         count = ok ? count + 1 : 0;
         if (count > settle) {
             launch(r, s, out, k);

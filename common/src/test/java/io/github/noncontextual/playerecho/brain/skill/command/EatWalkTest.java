@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.command;
 
 import io.github.noncontextual.playerecho.brain.SkillClaims.Fact;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.SkillGates;
 import io.github.noncontextual.playerecho.brain.core.CommandMode;
 import io.github.noncontextual.playerecho.brain.core.CommandParams;
@@ -33,7 +33,8 @@ class EatWalkTest {
     private final Follow follow = new Follow(new CommandCommon(nav));
     private final Snapshot s = new Snapshot();
     private boolean eating;
-    private final SkillGates gates = new SkillGates(this::fact).check();
+    private final SkillGates gates = new SkillGates(this::fact)
+            .skills(java.util.Map.of("sustain", new Sustain(Sustain.SILENT, null, this::walk))).check();
     private final List<Long> walked = new ArrayList<>();
 
     EatWalkTest() {
@@ -49,8 +50,7 @@ class EatWalkTest {
     private boolean fact(Fact f) {
         return switch (f) {
             case FOLLOWING -> follow.moving(s.tick);
-            case SUSTAIN -> eating && !walk();
-            case EAT_WALK -> eating && walk();
+            case SUSTAIN -> eating;
             default -> false;
         };
     }
@@ -80,7 +80,7 @@ class EatWalkTest {
         assertTrue(gates.open("sustain"), "进食开始不看跟随的腿（打断表 follow <- sustain 的 ignoreHolder）");
         eating = true;
         for (int t = 0; t < 32; t++) {
-            assertTrue(fact(Fact.EAT_WALK) && !fact(Fact.SUSTAIN), "边走边吃：进食只占手");
+            assertTrue(fact(Fact.SUSTAIN) && walk(), "边走边吃：进食只占手");
             assertEquals("follow", gates.holder(Resource.LEGS), "腿归跟随");
             assertEquals("follow", gates.holder(Resource.LOOK), "视角归跟随");
             assertEquals("sustain", gates.holder(Resource.HANDS));
@@ -88,6 +88,10 @@ class EatWalkTest {
             assertFalse(gates.suspended("follow"));
         }
         assertEquals(33, walked.size(), "每一 tick 都在赶路");
+        s.targetFacts = new TargetFacts(7, TargetSource.ATTACKER, true, false, "follow");
+        assertFalse(step());
+        assertTrue(gates.suspended("follow"));
+        assertEquals("sustain", gates.holder(Resource.LEGS));
     }
 
     @Test
@@ -98,7 +102,7 @@ class EatWalkTest {
             eating = false;
             assertTrue(step());
             eating = true;
-            assertTrue(fact(Fact.SUSTAIN) && !fact(Fact.EAT_WALK), (t.defendOnly() ? "只自卫的目标" : "交战目标") + "：照旧占身体");
+            assertTrue(fact(Fact.SUSTAIN) && !walk(), (t.defendOnly() ? "只自卫的目标" : "交战目标") + "：照旧占身体");
             assertFalse(step(), "进食开始：跟随挂起");
             assertTrue(gates.suspended("follow"));
             assertEquals("sustain", gates.holder(Resource.LEGS));
@@ -112,7 +116,7 @@ class EatWalkTest {
     void notTravellingEatingTakesTheLegsAsBefore() {
         eating = true;
         assertFalse(walk(), "这一 tick 与上一 tick 都没走：不是赶路中");
-        assertTrue(fact(Fact.SUSTAIN) && !fact(Fact.EAT_WALK));
+        assertTrue(fact(Fact.SUSTAIN) && !walk());
         assertFalse(gates.open("follow"), "腿被进食占着：跟随开始不了（同改前）");
     }
 

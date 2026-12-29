@@ -140,6 +140,7 @@ class EnchantedAppleTest {
         assertFalse(eat.ready(f.ctx(Purpose.BUFF)));
         assertTrue(eat.ready(f.ctx(Purpose.HEAL)));
         f.snap.inv.slots.put(ItemIds.GOLDEN_APPLE, 2);
+        f.snap.inv.slots.put(ItemIds.HEAL, 2);
         assertTrue(eat.ready(f.ctx(Purpose.BUFF)));
     }
 
@@ -176,7 +177,7 @@ class EnchantedAppleTest {
             switch (c[0]) {
                 case "absorption" -> g.snap.self.absorption = 4;
                 case "hurt" -> g.snap.self.hp = 19;
-                case "close" -> g.enemy(3);
+                case "close" -> g.snap.targets.set(0, EatFix.swordsman(2));
                 case "none" -> g.snap.inv.slots.remove(ItemIds.HEAL_ENCHANTED);
                 case "noTarget" -> g.noEnemy();
                 default -> g.habits.strs.put("heal.enchantedApple", c[0]);

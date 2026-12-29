@@ -23,7 +23,7 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
  * <li>搭桥承诺（A5）：只在本打法这一 / 上一 tick 在走、仍可行、寻路器在搭桥中段时报。</li>
  * </ul>
  */
-abstract class StyleBase implements FightStyle {
+public abstract class StyleBase implements FightStyle {
     final StyleDecl decl;
     Approach approach = new Approach(FightPort.NONE);
 
@@ -42,7 +42,6 @@ abstract class StyleBase implements FightStyle {
     @Override public SkillRun start(SkillContext c) { return new SkillRun(this, null, Band.MAIN, c.regOrder, c.snap.tick, null); }
     @Override public double preference(HabitView h) { return decl.preference(h); }
     @Override public int tier(HabitView h) { return decl.tier(h); }
-    @Override public double tagWeight(long tags) { return decl.tagWeight(tags); }
     @Override public boolean gateOnlyStarts() { return true; }
 
     @Override

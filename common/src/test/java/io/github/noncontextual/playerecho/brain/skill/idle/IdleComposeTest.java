@@ -70,6 +70,8 @@ class IdleComposeTest {
     }
 
     /** 一名模拟兵，一 tick 一步（AC-IDLE-16 让两套引擎同一循环里交替走） */
+    static final String BREAD = "minecraft:bread";
+
     static final class Stepper {
         final Idle idle = new Idle();
         final Snapshot s = new Snapshot();
@@ -92,6 +94,7 @@ class IdleComposeTest {
             s.inv.slots.put("#sword", 0);
             s.inv.slots.put("#axe", 1);
             s.inv.slots.put(ItemIds.FOOD, 8);
+            s.inv.hotbarItems[8] = BREAD;
             s.idle.hotbarUsed = 1 | 2 | 16 | 256;
         }
 
@@ -112,7 +115,8 @@ class IdleComposeTest {
             s.self.pitch = (float) sim.pitch;
             s.self.onGround = air == 0;
             s.self.food = food;
-            s.self.usingItem = eatHeld > 0;
+            s.self.usingItem = s.self.activeConsumable = eatHeld > 0;
+            s.self.activeItem = eatHeld > 0 ? BREAD : null;
             s.inv.selected = selected;
             if (rec != null) rec[t] = new double[]{sim.x, sim.z, sim.yaw, sim.pitch, air == 0 ? 1 : 0, food, eatHeld > 0 ? 1 : 0, selected};
             list.clear();

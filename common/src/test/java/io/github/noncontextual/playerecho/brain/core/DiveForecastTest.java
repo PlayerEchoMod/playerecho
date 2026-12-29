@@ -9,6 +9,136 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 防锤预报（design/mace_defence_drift_design.md A2）：公式、伤害估计、AC-MDEF-1 精度 */
 class DiveForecastTest {
+    @Test
+    void cofallUsesAttackerFallAndDistanceToFeet() {
+        var me = new DiveForecast.Body(0, 40, 0, 0, -1, 0);
+        var lower = new DiveForecast.Body(1, 36, 0, 0, -1, 0);
+        var hit = DiveForecast.forecast(lower, false, 0, 0, 0, me, false, 0, true);
+        assertTrue(hit.threat());
+        assertEquals(2, hit.etaMin());
+        assertTrue(hit.fallAtMin() > DiveForecast.MIN_FALL);
+        assertEquals(0, DiveForecast.forecast(lower, false, 0, 0, 5, me, false, 0, true).etaMin());
+        assertFalse(DiveForecast.forecast(lower, false, 0, 0, 0, me, true, 0, true).threat());
+        assertFalse(DiveForecast.forecast(lower, false, 0, 0, 0, me, false, 34, true).threat());
+        var far = new DiveForecast.Body(1, 35, 0, 0, -1, 0);
+        assertFalse(DiveForecast.forecast(far, false, 0, 0, 8, me, false, 0, true).threat());
+        assertFalse(DiveForecast.canSmash(DiveForecast.MIN_FALL, -1, 1));
+        assertFalse(DiveForecast.canSmash(8, 0.1, 1));
+    }
+
+    private static Snapshot falling(double y, double vy) {
+        Snapshot s = new Snapshot();
+        s.self.pos = new Vec3(0, y, 0);
+        s.self.eye = new Vec3(0, y + DiveForecast.EYE, 0);
+        s.self.vel = new Vec3(0, vy, 0);
+        s.mace.groundY = 64;
+        return s;
+    }
+
+    private static DiveForecast.Forecast incoming(Snapshot s, DiveForecast.Body body) {
+        return DiveForecast.forecast(body, false, 0, 0, 4, DiveForecast.defender(s), false, s.mace.groundY, true);
+    }
+
+    @Test
+    void cofallCanCrossBehindTheShieldAfterFirstReachFromEitherHeight() {
+        for (boolean lower : new boolean[]{true, false}) {
+            Snapshot s = lower ? falling(79, -1.15) : falling(66.6, -0.1);
+            var attacker = new DiveForecast.Body(0, lower ? 68.5 : 75.6, 1.3, 0, lower ? -0.1 : -1.15, -0.26);
+            var hit = incoming(s, attacker);
+            assertEquals(6, hit.etaMin());
+            var v = new Snapshot.ThreatView();
+            v.pos = new Vec3(attacker.x(), attacker.y(), attacker.z());
+            var face = ShieldFront.face(s, v, hit);
+            int turn = ShieldFront.turn(s, face, null);
+            var guard = ShieldFront.cover(s, face, turn);
+            assertEquals(0, turn);
+            assertEquals(6, guard.ready());
+            assertTrue(guard.z() > 0);
+            var first = new MotionPath(s, 6).finish();
+            assertEquals(6, hit.strike(first, first).tick());
+            assertEquals(0, hit.strike(first, first, guard).chance());
+            assertEquals(6, hit.strike(first, first, new ShieldFront.Cover(0, 1, 7)).tick());
+            var path = new MotionPath(s, 7).finish();
+            assertTrue(path.y(7) > s.mace.groundY);
+            var cross = hit.strike(path, path, guard);
+            assertEquals(1, cross.chance());
+            assertEquals(7, cross.tick());
+            assertEquals(0, hit.strike(path, path, new ShieldFront.Cover(1, 0, 6)).chance());
+            var front = incoming(s, attacker.withVel(0, attacker.vy(), -0.20));
+            assertEquals(0, front.strike(path, path, guard).chance());
+        }
+    }
+
+    @Test
+    void landingBeforeTheCrossingEndsTheSmashWindow() {
+        Snapshot s = falling(79, -1.15);
+        var attacker = new DiveForecast.Body(0, 68.5, 1.3, 0, -0.1, -0.26);
+        var guard = new ShieldFront.Cover(0, 1, 6);
+        s.mace.groundY = 66.5;
+        var hit = incoming(s, attacker);
+        var path = new MotionPath(s, 7).finish();
+        assertEquals(6, hit.strike(path, path).tick());
+        assertEquals(0, hit.strike(path, path, guard).chance());
+    }
+
+    @Test
+    void guardUsesTheCandidatePositionAndKeepsPursuitWhenOutOfReach() {
+        Snapshot s = falling(66.6, -0.1);
+        var front = new ShieldFront.Cover(0, 1, 0);
+        var back = new ShieldFront.Cover(0, -1, 0);
+        var path = new MotionPath(s, 7).finish();
+        var prior = new MotionPath(s, 7).push(new Vec3(0, 0, -1), 0.05).finish();
+        var close = incoming(s, new DiveForecast.Body(0, 75.6, 0.1, 0, -1.15, 0));
+        assertEquals(0, close.strike(path, prior, front).chance());
+        assertEquals(7, close.strike(path, prior, back).tick());
+        var crossed = incoming(s, new DiveForecast.Body(0, 75.6, -0.1, 0, -1.15, 0));
+        assertEquals(0, crossed.strike(prior, path, front).chance());
+        assertEquals(7, crossed.strike(path, prior, front).tick());
+
+        var chase = incoming(s, new DiveForecast.Body(0, 75.6, 3.1, 0, -1.15, 0));
+        assertTrue(chase.etaMin() > 7);
+        assertEquals(7, chase.strike(path, path).tick());
+        assertEquals(0, chase.strike(path, path, front).chance());
+        assertEquals(7, chase.strike(path, path, back).tick());
+        var away = new MotionPath(s, 7).push(new Vec3(0, 0, 1), 1).finish();
+        assertEquals(0, close.strike(away, path).chance());
+        assertEquals(0, close.strike(away, path, front).chance());
+    }
+
+    @Test
+    void shieldIncludesTheRightAngleAndNormalizesOnlyTheSourceOffset() {
+        var guard = new ShieldFront.Cover(0, 1e-8, 6);
+        assertFalse(guard.blocks(0, 0, 5));
+        assertTrue(guard.blocks(0, 0, 6));
+        assertTrue(guard.blocks(1, 0, 6));
+        assertTrue(guard.blocks(0, -Math.nextDown((double) 1e-5F), 6));
+        assertFalse(guard.blocks(0, -1e-5F, 6));
+        assertFalse(guard.blocks(0, -1, 6));
+    }
+
+    @Test
+    void motionAndContactUseTheSameGravityAndLanding() {
+        Snapshot s = new Snapshot();
+        s.self.pos = new Vec3(2, 40, 1);
+        s.self.onGround = false;
+        s.self.vel = new Vec3(0, -1, 0);
+        s.mace.groundY = 28;
+        var path = new MotionPath(s, 20);
+        path.drive(new Vec3(0, 0, 1)).until(2).boost(new Vec3(0, 1, 0)).finish();
+        assertEquals(DiveForecast.GLIDE_HEIGHT, path.height(3));
+        path.reset().finish();
+        for (int k = 0; k < path.length(); k++) {
+            assertEquals(DiveForecast.HEIGHT, path.height(k));
+            assertArrayEquals(new double[]{path.x(k), path.y(k), path.z(k)}, DiveForecast.selfAt(DiveForecast.defender(s), false, k), 1e-9);
+        }
+        assertEquals(28, path.y(20), 1e-9);
+        int landing = path.touchdown();
+        assertTrue(path.y(landing - 1) > 28 && path.y(landing) == 28);
+        assertEquals(2, path.reset().arrive(2, new Vec3(2, 28, 4), true).finish().touchdown());
+        assertTrue(path.reset().arrive(landing, new Vec3(2, 31, 4), false).finish().touchdown() > landing);
+        assertEquals(landing, path.reset().finish().touchdown());
+    }
+
     /** 弹道步与锤兵的 MaceKit.physics 同一公式（无地面时逐位相同） */
     @Test
     void ballisticMatchesMaceKitPhysics() {

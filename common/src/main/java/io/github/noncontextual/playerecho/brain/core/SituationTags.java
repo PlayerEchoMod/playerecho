@@ -70,8 +70,7 @@ public final class SituationTags {
     }
 
     static boolean armorLow(Snapshot s) {
-        for (int i = 0; i < 4; i++) if (s.mend.mending[i] && s.mend.armor[i] <= ARMOR_LOW + 1e-6) return true;
-        return false;
+        return s.mend.worst() <= ARMOR_LOW + 1e-6;
     }
 
     static boolean enemyNear(Snapshot s) {

@@ -65,6 +65,10 @@ public final class GlideHop {
     @FunctionalInterface public interface PitchAt { double at(Vec3 at); }
 
     public static Sim simulate(Vec3 pos, Vec3 vel, double yaw, double from, PitchAt pitchAt, int boostTicks, Vec3 goal, int horizon, Clear clear) {
+        return simulate(pos, vel, yaw, from, pitchAt, boostTicks, 0, goal, horizon, clear);
+    }
+
+    private static Sim simulate(Vec3 pos, Vec3 vel, double yaw, double from, PitchAt pitchAt, int boostTicks, int coast, Vec3 goal, int horizon, Clear clear) {
         double[] v = {vel.x(), vel.y(), vel.z()};
         Vec3 at = pos;
         double apex = pos.y(), miss = Double.POSITIVE_INFINITY;
@@ -72,11 +76,10 @@ public final class GlideHop {
         double m = clear.clear(pos, pos, MARGIN) ? MARGIN : 0;
         double now = from;
         for (int t = 1; t <= horizon; t++) {
-            double want = flare(pitchAt.at(at), at.y() - goal.y());
+            double want = flare(pitchAt.at(at), at.y() - goal.y(), v[1], t > coast && t - coast <= boostTicks);
             now += Math.clamp(want - now, -TURN, TURN);
-            double p = now;
-            if (t <= boostTicks) Ballistics.fireworkStep(v, Ballistics.direction(yaw, p));
-            Ballistics.glideStep(v, yaw, p);
+            Vec3 look = Ballistics.direction(yaw, now);
+            Ballistics.glideStep(v, look);
             // 按原版分轴挡：先竖直后水平。往下碰到地面：在落点附近、那一层 = 到了，别处 = 落错地方；往上碰头只截竖直速度；
             // 水平撞上东西速度 < WALL_SPEED 时贴着滑（原版撞墙伤害 10 × 速度差 − 3 不到 0），再快 = 撞墙
             double ny = at.y() + v[1];
@@ -100,6 +103,7 @@ public final class GlideHop {
             double hd = Math.hypot(next.x() - goal.x(), next.z() - goal.z()), above = next.y() - goal.y();
             miss = Math.min(miss, distance(next, goal));
             at = next;
+            Ballistics.carryFirework(v, look, t - coast, boostTicks);
         }
         // 推演结束时还低过落点那一层 1 格以上、没到落点 = 掉进坑里（中途低下去又被推力拔出来的不算）
         boolean low = at.y() - goal.y() < -1 && Math.hypot(at.x() - goal.x(), at.z() - goal.z()) > ARRIVE_XZ;
@@ -117,14 +121,18 @@ public final class GlideHop {
 
     /** pitchNow = 现在的俯仰（NaN = 按瞬间转到位推演） */
     public static Choice choose(Vec3 pos, Vec3 vel, double yaw, double pitchNow, int boostTicks, Vec3 goal, double apexCap, Clear clear) {
+        return choose(pos, vel, yaw, pitchNow, boostTicks, 0, goal, apexCap, clear);
+    }
+
+    private static Choice choose(Vec3 pos, Vec3 vel, double yaw, double pitchNow, int boostTicks, int coast, Vec3 goal, double apexCap, Clear clear) {
         double aim = Ballistics.pitchTo(goal.x() - pos.x(), goal.y() - pos.y(), goal.z() - pos.z());
         Choice best = new Choice(Double.NaN, null, Double.POSITIVE_INFINITY);
         int n = SPREAD.length + (boostTicks > 0 ? CLIMB_OUT.length : 0);
         for (int i = 0; i < n; i++) {
             double pitch = i < SPREAD.length ? Math.clamp(aim + SPREAD[i], -80, 50) : CLIMB_OUT[i - SPREAD.length];
-            Sim sim = simulate(pos, vel, yaw, Double.isNaN(pitchNow) ? pitch : pitchNow, pitch, boostTicks, goal, HORIZON, clear);
+            Sim sim = simulate(pos, vel, yaw, Double.isNaN(pitchNow) ? pitch : pitchNow, at -> pitch, boostTicks, coast, goal, HORIZON, clear);
             if (sim.blocked()) continue;
-            double cost = cost(sim, goal, boostTicks, apexCap) + 0.02 * Math.abs(pitch - aim);
+            double cost = cost(sim, goal, boostTicks + coast, apexCap) + 0.02 * Math.abs(pitch - aim);
             if (cost < best.cost()) best = new Choice(pitch, sim, cost);
         }
         return best;
@@ -187,6 +195,16 @@ public final class GlideHop {
         return above < FLARE_ABOVE ? Math.min(pitch, FLARE_PITCH) : pitch;
     }
 
+    // THRUST1228
+    private static double flare(double pitch, double above, double vy, boolean powered) {
+        return flare(pitch, above + (powered ? Math.min(0, vy) : 0));
+    }
+
+    private static boolean alignedAtThrust(double now, double pitch) {
+        double remaining = Math.max(0, Math.abs(pitch - now) - TURN * Ballistics.THRUST_DELAY);
+        return remaining < 20;
+    }
+
     /** W5R-G1 */
     public static boolean pullUpDue(double h, double hv, double vy, double fd, double pitchNow, double dive) {
         double latest = Ballistics.latestFlare(h, hv, vy, fd, pitchNow, dive);
@@ -220,9 +238,12 @@ public final class GlideHop {
             Choice glide = choose(pos, vel, yaw, pitchNow, 0, goal, apexCap, clear);
             if (glide.sim() != null && glide.sim().arrived() && glide.sim().arriveVy() >= SAFE_VY) want = false;
         }
+        // THRUST1228
+        int boost = want ? boostIfFired : boostLeft;
+        int coast = want ? Ballistics.THRUST_DELAY - 1 : 0;
         if (cutPush && (want || boostLeft > 0)) {
-            Sim push = simulate(pos, vel, yaw, pitchNow, PUSH_PITCH, want ? boostIfFired : boostLeft, goal, PUSH_HORIZON, clear);
-            if (!push.blocked()) return new Decision(PUSH_PITCH, want && yawAligned && Math.abs(pitchNow - PUSH_PITCH) < 20, push);
+            Sim push = simulate(pos, vel, yaw, pitchNow, at -> PUSH_PITCH, boost, coast, goal, PUSH_HORIZON, clear);
+            if (!push.blocked()) return new Decision(PUSH_PITCH, want && yawAligned && alignedAtThrust(pitchNow, PUSH_PITCH), push);
         }
         if (!want && boostLeft == 0 && span > 0) {
             // 剩余比例按沿飞行方向还差多少算，飞过落点为 0（不因离落点又变远而重新低头）
@@ -232,14 +253,15 @@ public final class GlideHop {
             Sim down = simulate(pos, vel, yaw, pitchNow, curve, 0, goal, REACH_HORIZON, clear);
             if (down.arrived() && down.arriveVy() >= SAFE_VY && down.miss() <= DESCENT_MISS) return new Decision(flare(curve.at(pos), pos.y() - goal.y()), false, down);
         }
-        Choice c = choose(pos, vel, yaw, pitchNow, want ? boostIfFired : boostLeft, goal, apexCap, clear);
+        Choice c = choose(pos, vel, yaw, pitchNow, boost, coast, goal, apexCap, clear);
         // 转头途中全撞（贴着栏杆、俯仰还没拔上去）：按转到位来挑要转去的俯仰，到位了再放
-        if (Double.isNaN(c.pitch())) c = choose(pos, vel, yaw, Double.NaN, want ? boostIfFired : boostLeft, goal, apexCap, clear);
+        boolean clearTurn = c.sim() != null;
+        if (!clearTurn) c = choose(pos, vel, yaw, Double.NaN, boost, coast, goal, apexCap, clear);
         double pick = Double.isNaN(c.pitch())
                 ? Math.clamp(Ballistics.pitchTo(goal.x() - pos.x(), goal.y() + 1 - pos.y(), goal.z() - pos.z()), -35, 30) : c.pitch();
         if (!want && boostLeft == 0 && !Double.isNaN(reachPitch) && (c.sim() == null || !c.sim().arrived())) pick = reachPitch;
-        double pitch = flare(pick, pos.y() - goal.y());
-        return new Decision(pitch, want && c.sim() != null && !c.sim().low() && yawAligned && Math.abs(pitchNow - pitch) < 20, c.sim());
+        double pitch = flare(pick, pos.y() - goal.y(), vel.y(), boostLeft > 0);
+        return new Decision(pitch, want && clearTurn && !c.sim().low() && yawAligned && alignedAtThrust(pitchNow, pitch), c.sim());
     }
 
     /**
@@ -261,6 +283,48 @@ public final class GlideHop {
     }
 
     public static Vec3 launchVel(double ux, double uz, boolean sprint) { return sprint ? new Vec3(ux * 0.26, 0, uz * 0.26) : launchVel(ux, uz); }
+
+    // BUILDGLIDE1228
+    public static Vec3 plannedOpen(Vec3 feet, double ux, double uz, double lip, boolean sprint) {
+        return launchPos(feet, ux, uz, lip, sprint).add(new Vec3(0, -0.5, 0));
+    }
+
+    private static final class EdgeStops {
+        static final double[][][] REST = stops();
+
+        private static double[][][] stops() {
+            double[][][] out = new double[2][REACH_PITCH.length][];
+            Clear floor = (a, b, margin) -> b.y() >= margin;
+            for (int mode = 0; mode < out.length; mode++) {
+                Vec3 vel = launchVel(0, 1, mode == 1), open = plannedOpen(Vec3.ZERO, 0, 1, 0, mode == 1);
+                for (int k = 0; k < REACH_PITCH.length; k++) {
+                    double pitch = REACH_PITCH[k];
+                    Vec3 look = Ballistics.direction(0, pitch);
+                    double[] v = {vel.x(), vel.y(), vel.z()};
+                    double y = open.y(), low = y;
+                    for (int t = 0; t < REACH_HORIZON; t++) {
+                        Ballistics.glideStep(v, look);
+                        y += v[1];
+                        low = Math.min(low, y);
+                    }
+                    double[] row = out[mode][k] = new double[(int) Math.ceil(FLARE_ABOVE - low) + 1];
+                    for (int drop = 0; drop < row.length; drop++) {
+                        Vec3 pos = open.add(new Vec3(0, drop, 0));
+                        Sim sim = simulate(pos, vel, 0, pitch, 0, Vec3.ZERO, REACH_HORIZON, floor);
+                        row[drop] = sim.arrived() && sim.arriveVy() >= SAFE_VY ? sim.miss() : Double.NaN;
+                    }
+                }
+            }
+            return out;
+        }
+    }
+
+    public static boolean edgeFits(int drop, double fromLip, boolean sprint) {
+        if (drop < 0) return false;
+        for (double[] row : EdgeStops.REST[sprint ? 1 : 0])
+            if (drop < row.length && Math.abs(row[drop] - fromLip) <= ARRIVE_XZ) return true;
+        return false;
+    }
 
     private static double distance(Vec3 a, Vec3 b) { return a.sub(b).length(); }
 }

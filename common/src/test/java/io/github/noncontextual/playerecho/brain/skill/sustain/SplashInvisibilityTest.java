@@ -147,6 +147,7 @@ class SplashInvisibilityTest {
         assertFalse(throwsPotion(tick()), "first observation is baseline");
         f.snap.self.invisibilityTicks = 0;
         assertTrue(throwsPotion(tick()));
+        f.snap.self.splashUses++;
         for (int i = 0; i < 79; i++) assertFalse(throwsPotion(tick()));
         assertTrue(throwsPotion(tick()));
     }

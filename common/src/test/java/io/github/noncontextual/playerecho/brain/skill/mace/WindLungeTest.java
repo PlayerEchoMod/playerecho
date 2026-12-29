@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho.brain.skill.mace;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
+import io.github.noncontextual.playerecho.brain.control.Fetch;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -22,6 +23,18 @@ class WindLungeTest {
         s.self.hp = 20; s.self.onGround = true; s.inv.selected = 0;
         h.override("tier.spearStab", 3); h.override("tier.windThrow", 3); h.override("tier.quickSwap", 3);
         var t = new Snapshot.EnemyView(); t.id = 1; t.visible = true; t.pos = new Vec3(0, 0, 10); t.eye = new Vec3(0, 1.62, 10); t.dist = 10; s.targets.add(t);
+    }
+
+    @Test
+    void impulseWindowTracksTheTargetInsteadOfAStaticRange() {
+        assertEquals(0, io.github.noncontextual.playerecho.brain.core.Ballistics.interceptTicks(0, 1, 1, 5));
+        assertEquals(2, io.github.noncontextual.playerecho.brain.core.Ballistics.interceptTicks(1.8, 0, 1, 5));
+        assertEquals(6, io.github.noncontextual.playerecho.brain.core.Ballistics.interceptTicks(1.8, 1, 1, 5));
+        var w = new WindLunge(tiers, WindLunge.Kind.ENTRY);
+        s.target().estVel = new Vec3(0, 0, 0.95);
+        assertFalse(w.ready(ctx));
+        s.target().estVel = new Vec3(0, 0, -0.1);
+        assertTrue(w.ready(ctx));
     }
 
     @Test
@@ -58,13 +71,29 @@ class WindLungeTest {
         assertFalse(entry.ready(ctx), "entry: target not visible");
     }
 
+    /** 矛在背包里也出价：先取上来，位移少掉取物那几 tick */
+    @Test
+    void spearInThePackIsFetched() {
+        h.set("inv.fetchTicks", 6.0);
+        WindLunge w = new WindLunge(tiers, WindLunge.Kind.ESCAPE);
+        double held = w.movement(ctx).exposure();
+        assertNull(w.moveItem(ctx));
+        s.mace.spear = -1;
+        s.mace.lunge = 0;
+        s.inv.lungePack = 3;
+        s.inv.packSlots.put(ItemIds.LUNGE, 20);
+        assertTrue(w.ready(ctx));
+        assertEquals(ItemIds.LUNGE, w.moveItem(ctx));
+        assertEquals(6, Fetch.ticks(h));
+        assertEquals(held + 6, w.movement(ctx).exposure(), 1e-9);
+    }
+
     /** 逃生做法（M5-A 起进候选集）：两种同档时 windLunge 权重占比 = escape.windLunge；异档按 档 / 3 缩放；用不了的那种不可行（候选集去掉再归一） */
     @Test
     void escapeEntryShares() {
         Fake pearl = new Fake("escape:windPearl", true), lunge = new Fake("escape:windLunge", true);
         var slot = new EngageSlot(List.of(), new MaceAir(tiers), null, null);
-        var esc = new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot(null, () -> true).mace(new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot.Candidate("escape:windPearl", pearl),
-                new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot.Candidate("escape:windLunge", lunge), () -> true);
+        var esc = new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot(null).add(pearl, () -> true).add(lunge, () -> true);
         Skill tp = DecisionEntryTest.technique(esc, "escape:windPearl"), tl = DecisionEntryTest.technique(esc, "escape:windLunge");
         for (String a : new String[]{"tier.windThrow", "tier.pearlThrow", "tier.spearStab"}) h.set(a, 3.0);
         for (double share : new double[]{0.3, 0.7}) {
@@ -90,7 +119,7 @@ class WindLungeTest {
         assertFalse(esc.ready(ctx));
     }
 
-    private static final class Fake implements Skill {
+    private static final class Fake implements DecisionEntryTest.FixtureMove {
         final String id;
         boolean ok;
         Fake(String id, boolean ok) { this.id = id; this.ok = ok; }

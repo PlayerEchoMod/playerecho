@@ -33,7 +33,7 @@ class FlightContinuationMountTest {
         final MaceDive hook=new MaceDive(h,rng);
         final EngageSlot slot=new EngageSlot(List.of(new EngageSlot.Candidate(MaceAir.Lift.ELYTRA.key,air.entry(MaceAir.Lift.ELYTRA),"elytra")),air,hook,h);
         final DirectFlightEscape direct=new DirectFlightEscape(tiers,(a,b)->true).flightClear((a,b)->true);
-        final EscapeSlot escape=new EscapeSlot(new SoldierPearlEscape(new WindPearlEscape(q->-1,q->-1,q->0)),()->false);
+        final EscapeSlot escape=new EscapeSlot(new SoldierPearlEscape(new WindPearlEscape(q->-1,q->-1,q->0)));
         final Descend descend=new Descend(t->ContentRegistry.get().skill("descend").tier(String.valueOf(t)),Descend.SILENT,Descend.DiveHook.NONE);
         final Object task=new Object(),world=new Object(),life=new Object();
         final FlightContinuation continuation;
@@ -49,7 +49,7 @@ class FlightContinuationMountTest {
                 List.of(new Vec3(12,16,0),new Vec3(64,16,0),new Vec3(80,0,0)),new Vec3(0,0,0));}).flightClear((a,b)->true).flightEnvelope(body->true);
             continuation.orbit(q->loiterMode?new FlightContinuation.OrbitSpec(new Vec3(0,0,0),12,24,1,.5):null);
             air.continuation(continuation);lift.continuation(continuation).dive(hook::dive);direct.continuation(continuation);
-            escape.flight(new EscapeSlot.Candidate(direct.id(),direct),()->source==FlightContinuation.Source.DIRECT&&!slot.busy()&&!lift.active()&&!descend.active());
+            escape.add(direct,()->source==FlightContinuation.Source.DIRECT&&!slot.busy()&&!lift.active()&&!descend.active());
             if(source==FlightContinuation.Source.AIR)hook.offer();
         }
         public String name(){return "continuation-mount";}public Prep prepare(){return Prep.DECIDE;}
@@ -79,7 +79,7 @@ class FlightContinuationMountTest {
             if(afterLanding){x.self.pos=new Vec3(0,0,28);x.self.eye=new Vec3(0,1.62,28);x.self.fireworkBoostLeft=0;x.descend.groundY=0;}
         }
         /** 本宿主的挂载不标角色：Brain 选不出主技能，需要层也按满血判。第 1 tick 由这里代需要层给避险，直飞来源再代候选集选直飞（首个挂载门里、在任何 tick 之前） */
-        void drive(){if(elapsed!=1)return;s.need=Need.AVOID;s.needTags|=1L<<SituationTags.index("pressed");if(source==FlightContinuation.Source.DIRECT)s.primary=direct.id();}
+        void drive(){if(elapsed!=1)return;s.need=Need.AVOID;s.needValue[Need.AVOID.ordinal()]=Double.POSITIVE_INFINITY;s.needTags|=1L<<SituationTags.index("pressed");if(source==FlightContinuation.Source.DIRECT)s.primary=direct.id();}
         boolean prepareGate(){drive();continuation.prepareTakeover(descend,s);return true;}
         /** 门表事实 SLOT_SIT 的镜像（同 SoldierHost）：续做中保留开始时的分流键 */
         final FlightMountGate.Sit sit=new FlightMountGate.Sit();

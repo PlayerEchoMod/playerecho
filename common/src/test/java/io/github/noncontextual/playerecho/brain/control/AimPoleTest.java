@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.control;
 
+import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import org.junit.jupiter.api.Test;
 
@@ -54,6 +55,31 @@ class AimPoleTest {
         }
         java.util.Collections.sort(err);
         assertTrue(err.get(100) <= 3, "median " + err.get(100));
+    }
+
+    /** 越过头顶转到另一边：偏航要转大半圈，看上去只差三十来度，转完剩多少按看上去的角度算，不会顶在正上方 */
+    @Test void acrossTheZenithTheHeadMissesByWhatIsSeen() {
+        for (int tier = 1; tier <= 3; tier++)
+            for (float[] way : new float[][]{{-60, 170, -86}, {-74, 150, -82}, {-88.5f, 40, -86.4f}, {-30, 120, -88}}) {
+                AimModel known = new AimModel(AimModelTest.tier(tier, 1, 0), Rng.seeded(1));
+                double seen = Angles.between(0, way[0], way[1], way[2]);
+                double[] sum = new double[9];
+                int runs = 600;
+                for (int i = 0; i < runs; i++) {
+                    AimModel m = new AimModel(AimModelTest.tier(tier, 1, 0), Rng.seeded(100 + i));
+                    float yaw = 0, pitch = way[0];
+                    for (int k = 0; k < sum.length; k++) {
+                        sum[k] += Math.pow(Angles.between(yaw, pitch, way[1], way[2]), 2);
+                        float[] at = m.step(yaw, pitch, way[1], way[2], 0.2, false);
+                        yaw = at[0]; pitch = at[1];
+                    }
+                }
+                for (int k = 4; k < sum.length; k++) {
+                    double real = Math.sqrt(sum[k] / runs), guess = known.left(seen, k);
+                    assertTrue(real <= 1.5 * guess + 1.5, "tier " + tier + " from " + way[0] + " to " + way[1] + "/" + way[2] + " (" + seen + ") after " + k
+                            + ": head " + real + ", estimate " + guess);
+                }
+            }
     }
 
     /** 俯仰低于 75° 的转动与原写法逐位相同（c = 1） */

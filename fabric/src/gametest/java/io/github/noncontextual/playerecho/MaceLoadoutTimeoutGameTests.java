@@ -9,6 +9,7 @@ import io.github.noncontextual.playerecho.brain.skill.*;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Loadout;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -37,16 +38,15 @@ public class MaceLoadoutTimeoutGameTests {
             if(tick==0){
                 // S2-6：档 3 整理事务一 tick 做完，光标不会跨 tick 拿着东西；"拿着东西时被挂起"只在低档出现，取档 1 的节奏（inv.stepGap 3）
                 BotInput.of(player).stepGapForTests=3;
-                player.getInventory().clearContent();player.getInventory().setItem(9,new ItemStack(Items.GOLDEN_CARROT,7));
-                player.getInventory().setItem(8,new ItemStack(Items.DIAMOND_SWORD));
-                player.getFoodData().setFoodLevel(10);
-                s.self.onGround=true;s.self.food=10;s.mace.foodInv=9;s.mace.emptySlot=-1;
+                player.getInventory().clearContent();player.getInventory().setItem(9,new ItemStack(Items.DIAMOND_HELMET));
+                if(displaced)player.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+                s.self.onGround=true;s.wear.open[0]=true;s.wear.fits[9]=0;s.wear.points[9]=3;
             }
             s.tick=tick;s.descend.screenOpen=InventoryInput.inventoryOpen(player);
             s.inv.cursorEmpty=player.containerMenu.getCarried().isEmpty();
             if(phase[0]==1){
                 var cursor=player.containerMenu.getCarried();
-                if(!cursor.isEmpty()&&cursor.is(displaced?Items.DIAMOND_SWORD:Items.GOLDEN_CARROT)){
+                if(!cursor.isEmpty()&&cursor.is(displaced?Items.IRON_HELMET:Items.DIAMOND_HELMET)){
                     pickedAt[0]=tick;phase[0]=2;
                 }
             }
@@ -59,13 +59,13 @@ public class MaceLoadoutTimeoutGameTests {
             if(phase[0]==3&&!skill.active()){
                 ctx.assertTrue(!InventoryInput.inventoryOpen(player)&&!InventoryInput.inventoryBusy(player),"native inventory close must finish before gate release");
                 ctx.assertTrue(player.containerMenu.getCarried().isEmpty(),"native close must return the cursor stack");
-                int carrots=0,swords=0;
+                int fresh=0,worn=0;
                 for(int slot=0;slot<player.getInventory().getContainerSize();slot++){
                     var stack=player.getInventory().getItem(slot);
-                    if(stack.is(Items.GOLDEN_CARROT))carrots+=stack.getCount();
-                    if(stack.is(Items.DIAMOND_SWORD))swords+=stack.getCount();
+                    if(stack.is(Items.DIAMOND_HELMET))fresh+=stack.getCount();
+                    if(stack.is(Items.IRON_HELMET))worn+=stack.getCount();
                 }
-                ctx.assertTrue(carrots==7&&swords==1,"timeout must conserve original and displaced native stacks");
+                ctx.assertTrue(fresh==1&&worn==(displaced?1:0),"timeout must conserve original and displaced native stacks");
                 ctx.assertTrue(player.level().getEntitiesOfClass(ItemEntity.class,player.getBoundingBox().inflate(4),e->true).isEmpty(),"close must return to available inventory space, without dropping items");
                 ctx.assertTrue(skill.interruptibility(owner)==Interruptibility.ANY,"Engage/lift loadout gate must now be available");
                 return true;

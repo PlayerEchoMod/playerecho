@@ -10,6 +10,8 @@ import io.github.noncontextual.playerecho.brain.control.Fetch;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.UseAtom;
+import io.github.noncontextual.playerecho.brain.core.AttackAtom;
 import io.github.noncontextual.playerecho.brain.core.Ceremony;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
@@ -229,7 +231,7 @@ public final class CeremonyPosture implements Skill {
         if (!SplashAim.inReach(s, true)) return;
         Intent it = Intent.of(r).subPriority(Math.max(THROW_SUB, sub)).put(Channel.LOOK, Aim.steady(s.self.eye.add(new Vec3(0, 8, 0))));
         if (s.self.pitch <= -THROW_PITCH && !s.self.usingItem) {
-            it.put(Channel.MOUSE_R, Button.CLICK);
+            UseAtom.click(it);
             rightSent = true;
             rightTries++;
         }
@@ -248,7 +250,7 @@ public final class CeremonyPosture implements Skill {
         else if (edgeSince == Long.MIN_VALUE) edgeSince = s.tick;
         boolean edge = SplashAim.waiting(step, s.tick, edgeSince);
         if (s.self.pitch >= THROW_PITCH && !s.self.usingItem && !edge) {
-            it.put(Channel.MOUSE_R, Button.CLICK);
+            UseAtom.click(it);
             rightSent = true;
             rightTries++;
         }
@@ -446,7 +448,7 @@ public final class CeremonyPosture implements Skill {
         if (k.left() != Ceremony.Press.NONE && !leftDone && leftTries < ONCE_TRIES) {
             // 闲着、没设视角时把准星抬向天空；赶路时视角归赶路，只靠输入层的准星复查
             if (s.need == Need.IDLE && !k.sight()) out.submit(Intent.of(r).subPriority(LOOK_SUB).put(Channel.LOOK, Aim.steady(s.self.eye.add(new Vec3(0, 8, 0)))));
-            Intent hit = Intent.of(r).put(Channel.MOUSE_L, Button.CLICK);
+            Intent hit = AttackAtom.click(r);
             hit.airSwing = true;
             out.submit(hit);
             swings++;
@@ -454,12 +456,12 @@ public final class CeremonyPosture implements Skill {
             leftTries++;
         }
         if (k.right() == Ceremony.Press.HOLD) {
-            out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.HOLD));
+            out.submit(UseAtom.hold(r));
         } else if (k.right() == Ceremony.Press.TAP && !rightDone && rightTries < ONCE_TRIES) {
             if (main == Ceremony.Hold.INVISIBILITY || main == Ceremony.Hold.POTION) {
                 throwAtFeet(r, s, out);
             } else if (!s.self.usingItem) {
-                out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.CLICK));
+                out.submit(UseAtom.click(r));
                 rightSent = true;
                 rightTries++;
             }

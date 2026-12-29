@@ -21,6 +21,6 @@
   "37": {"id":"minecraft:netherite_chestplate","count":1,"components":{"minecraft:enchantments":{"minecraft:protection":4,"minecraft:mending":1,"minecraft:unbreaking":3}}},
   "38": {"id":"minecraft:netherite_leggings","count":1,"components":{"minecraft:enchantments":{"minecraft:protection":4,"minecraft:mending":1,"minecraft:unbreaking":3}}},
   "39": {"id":"minecraft:netherite_boots","count":1,"components":{"minecraft:enchantments":{"minecraft:protection":4,"minecraft:mending":1,"minecraft:unbreaking":3}}},
-  "40": {"id":"minecraft:shield","count":1,"components":{"minecraft:base_color":"black","minecraft:banner_patterns":[{"pattern":"minecraft:flower","color":"orange"},{"pattern":"minecraft:mojang","color":"yellow"},{"pattern":"minecraft:rhombus","color":"black"},{"pattern":"minecraft:gradient_up","color":"red"},{"pattern":"minecraft:triangle_bottom","color":"yellow"},{"pattern":"minecraft:triangles_bottom","color":"red"}]}}
+  "40": {"id":"minecraft:shield","count":1,"components":{"minecraft:enchantments":{"minecraft:mending":1,"minecraft:unbreaking":3},"minecraft:base_color":"black","minecraft:banner_patterns":[{"pattern":"minecraft:flower","color":"orange"},{"pattern":"minecraft:mojang","color":"yellow"},{"pattern":"minecraft:rhombus","color":"black"},{"pattern":"minecraft:gradient_up","color":"red"},{"pattern":"minecraft:triangle_bottom","color":"yellow"},{"pattern":"minecraft:triangles_bottom","color":"red"}]}}
  }
 }

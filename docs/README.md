@@ -41,7 +41,6 @@
 - [design/movement_and_distance_policy_1209.md](design/movement_and_distance_policy_1209.md)：移动方式与距离偏好的统一来源。
 - [design/engage_tiers.md](design/engage_tiers.md)：交战分档：远处的兵少想几次。
 - [design/relations_1207.md](design/relations_1207.md)：敌我关系的统一入口。
-- [SITUATIONS.md](SITUATIONS.md)：情境层：战斗与野外可见情况目录。
 
 ## 5. Design: behaviour
 

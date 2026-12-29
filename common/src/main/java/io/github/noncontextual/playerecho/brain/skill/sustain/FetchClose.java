@@ -13,6 +13,8 @@ final class FetchClose {
         this.priority = priority;
     }
 
+    boolean pending() { return closeUntil != Long.MIN_VALUE; }
+
     void submit(SkillRun run, IntentSink out, Object operation) {
         out.submit(Intent.of(run).subPriority(priority).put(Channel.HOTBAR, operation)
                 .put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, Button.RELEASE));

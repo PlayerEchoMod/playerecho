@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
+import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldUse;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.assign.UnitDraw;
 import io.github.noncontextual.playerecho.brain.core.Band;
@@ -100,7 +101,7 @@ class TierTableWiringTest {
         assertFalse(pack.contains("TechniqueMounts"), "MacePack mounts no melee technique of its own");
     }
 
-    /** ① 每个映射字段都取得到；共用常量段 abortAfter / wtapTicks / axeThreat 在档 1–3、小数档与 L 档都是原值 */
+    /** ① 每个映射字段都取得到；共用常量段 abortAfter / wtapTicks 在档 1–3、小数档与 L 档都是原值 */
     @Test
     void everyMappedFieldResolves() {
         for (double x : new double[]{1, 2, 3, 2.4}) {
@@ -114,12 +115,11 @@ class TierTableWiringTest {
             if (x < 3) assertFalse(Double.isNaN(s.num("resprintMedianTicks", Double.NaN)), "resprintMedianTicks @" + x);
             for (String k : new String[]{"pAccurate", "earlyShare", "maxDist", "anticipateFaceDot", "selfFaceDot", "anticipateFull", "anticipateCooldown", "earlyTicksMin", "earlyTicksMax"})
                 assertFalse(Double.isNaN(j.num(k, Double.NaN)), "jumpReset " + k + " @" + x);
-            assertEquals(4, sh.num("axeThreat", Double.NaN), "axeThreat @" + x);
+            assertNotNull(sh, "shieldUse @" + x);
             assertNotNull(m.get("strafe"), "strafe @" + x);
         }
         assertEquals(12, reg.skill("critTiming").shared().num("abortAfter", Double.NaN));
         assertEquals(3, reg.skill("sprintHit").shared().num("wtapTicks", Double.NaN));
-        assertEquals(4, reg.skill("shieldUse").shared().num("axeThreat", Double.NaN));
     }
 
     /** 跳跃卸力：真实 JumpReset.tick 在受击时抽的结果，"准"的份额 = 挂上的 pAccurate（use = 1）；返回实测份额 */
@@ -145,10 +145,10 @@ class TierTableWiringTest {
         return acc[0] / (double) acc[1];
     }
 
-    /** 举盾：对手拿斧在 3.5 格（< axeThreat 4）时真实 ShieldUse.tick 不举，拿剑时举 */
+    /** 举盾：对手拿斧在 3.5 格时真实 ShieldUse.tick 不举，拿剑时举 */
     private boolean raisesAgainstAxeAt35(ProfParams p) {
-        f.habits.nums.put("shield.faceDot", 0.5);
-        f.habits.nums.put("shield.preRaiseDistance", 4.5);
+        f.snap.self.hp = 20;
+        f.snap.self.attackProgress = 0;
         f.snap.inv.offhand = ItemIds.SHIELD;
         f.target().dist = 3.5;
         f.target().mainHandClass = "axe";
@@ -165,7 +165,7 @@ class TierTableWiringTest {
         double want = TierLerp.at(table("jumpReset"), x).num("pAccurate", Double.NaN);
         double got = accurateShare(m.get("jumpReset"), 7);
         if (Math.abs(got - want) > Z * Math.sqrt(want * (1 - want) / 4000)) out.add(String.format(Locale.ROOT, "jumpReset accurate share %.3f, tier table %.3f", got, want));
-        if (raisesAgainstAxeAt35(m.get("shieldUse"))) out.add("shieldUse raised against an axe inside axeThreat");
+        if (raisesAgainstAxeAt35(m.get("shieldUse"))) out.add("shieldUse raised against an axe");
         return out;
     }
 

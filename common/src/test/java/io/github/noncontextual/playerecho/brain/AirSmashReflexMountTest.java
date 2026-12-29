@@ -83,6 +83,8 @@ class AirSmashReflexMountTest {
             t.mainHandClass = "sword";
             t.facingDot = 1;
             s.targets.add(t);
+            // 有东西吃才值得先撤
+            s.inv.slots.put(io.github.noncontextual.playerecho.brain.core.ItemIds.HEAL, 4);
         }
 
         public SituationLayer.Thresholds thresholds() { return TH; }
@@ -98,7 +100,6 @@ class AirSmashReflexMountTest {
                         io.github.noncontextual.playerecho.brain.data.TierDistribution.skillSpec(io.github.noncontextual.playerecho.brain.data.ContentRegistry.get()), 7), Rng.seeded(8)).profile();
         h.override("tier.maceSmash", 3);
         h.override("tier.quickSwap", 3);
-        h.override("mace.minFall", 1.51);
         h.override("mace.swapLead", "alwaysHeld");
         h.override("strike.style", "timed");
         h.override("strike.retryGap", 4);

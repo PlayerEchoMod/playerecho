@@ -60,9 +60,8 @@ class RetreatGapTest {
         enemy(3.0);
         assertTrue(tick(g));
         f.next();
-        enemy(4.0).hurtTime = 5;
-        assertTrue(Sustain.gap(f.snap.target(), EatFix.EAT_L, f.habits));
-        assertFalse(tick(g), "window: Sustain eats");
+        enemy(20.0);
+        assertFalse(tick(g), "nothing can reach me any more: Sustain eats");
         assertTrue(f.out.isEmpty());
         assertEquals(1, g.successes());
         assertEquals(0, g.failures());
@@ -74,16 +73,18 @@ class RetreatGapTest {
         assertFalse(tick(g), "resting after success");
     }
 
-    /** 拉到 enemyNear（6 格）外、或目标没了：成功 */
+    /** 窗口里挨不着了、或目标没了：成功 */
     @Test
     void succeedsWhenFarOrGone() {
         RetreatGap far = new RetreatGap(null);
-        f.habits.nums.put("gapGate.far", 9.0);
         enemy(2.0);
         assertTrue(tick(far));
         f.next();
         enemy(6.5);
-        assertFalse(tick(far), "> 6 blocks");
+        assertTrue(tick(far), "he still catches up within the window");
+        f.next();
+        enemy(16);
+        assertFalse(tick(far), "out of his reach for the whole window");
         assertEquals(1, far.successes());
         RetreatGap gone = new RetreatGap(null);
         f.next();
@@ -185,9 +186,9 @@ class RetreatGapTest {
         f.snap.inv.slots.put(ItemIds.HEAL_ENCHANTED, 3);
         assertTrue(g.feasible(ctx(), Need.HEAL), "enchanted golden apple");
         f.snap.inv.slots.remove(ItemIds.HEAL_ENCHANTED);
-        f.snap.buff.mainSlot[0] = 20;
+        f.snap.inv.packSlots.put(Snapshot.BuffView.HEALING, 20);
         assertTrue(g.feasible(ctx(), Need.HEAL), "splash healing in the main inventory");
-        f.snap.buff.mainSlot[0] = -1;
+        f.snap.inv.packSlots.remove(Snapshot.BuffView.HEALING);
         f.snap.need = Need.HEAL;
         assertFalse(tick(g), "chosen for HEAL without a heal means: does not start");
         f.snap.need = Need.AVOID;
@@ -205,9 +206,9 @@ class RetreatGapTest {
         f.snap.inv.slots.put(ItemIds.HEAL, 2);
         assertTrue(g.feasible(ctx(), Need.AVOID), "golden apple");
         f.snap.inv.slots.remove(ItemIds.HEAL);
-        f.snap.buff.mainSlot[0] = 20;
+        f.snap.inv.packSlots.put(Snapshot.BuffView.HEALING, 20);
         assertTrue(g.feasible(ctx(), Need.AVOID), "splash healing");
-        f.snap.buff.mainSlot[0] = -1;
+        f.snap.inv.packSlots.remove(Snapshot.BuffView.HEALING);
         f.snap.host.mateNear = true;
         assertTrue(g.feasible(ctx(), Need.AVOID), "mate within 8 blocks");
         f.snap.need = Need.AVOID;

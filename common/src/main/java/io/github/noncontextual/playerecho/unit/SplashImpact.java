@@ -10,7 +10,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.ThrowablePotionItem;
+import io.github.noncontextual.playerecho.brain.core.Thrown;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -35,7 +35,7 @@ public final class SplashImpact {
 
     public static boolean canUse(ServerPlayer player, ItemStack stack) {
         if (!stack.is(Items.SPLASH_POTION) || !player.isInWater()) return true;
-        if (SnapshotBuilder.buffPotion(stack) < 0 && !CeremonyItems.invisibilitySplash(stack)) return true;
+        if (SnapshotBuilder.dose(stack) == null && !CeremonyItems.invisibilitySplash(stack)) return true;
         return reaches(player, player.getXRot());
     }
 
@@ -64,12 +64,12 @@ public final class SplashImpact {
 
     private static boolean reaches(ServerPlayer player, float angle) {
         var world = player.level();
-        net.minecraft.world.phys.Vec3 pos = player.getEyePosition().add(0, -0.1, 0);
-        double pitch = Math.toRadians(angle), yaw = Math.toRadians(player.getYRot());
-        double horizontal = Math.cos(pitch);
-        net.minecraft.world.phys.Vec3 movement = player.getKnownMovement();
-        net.minecraft.world.phys.Vec3 velocity = new net.minecraft.world.phys.Vec3(-Math.sin(yaw) * horizontal, -Math.sin(pitch - Math.toRadians(20)), Math.cos(yaw) * horizontal)
-                .normalize().scale(ThrowablePotionItem.PROJECTILE_SHOOT_POWER).add(movement.x, player.onGround() ? 0 : movement.y, movement.z);
+        var eye = player.getEyePosition();
+        var motion = player.getKnownMovement();
+        var origin = Thrown.release(new Vec3(eye.x, eye.y, eye.z));
+        var launch = Thrown.POTION.launch(new Vec3(motion.x, motion.y, motion.z), player.onGround(), player.getYRot(), angle);
+        var pos = new net.minecraft.world.phys.Vec3(origin.x(), origin.y(), origin.z());
+        var velocity = new net.minecraft.world.phys.Vec3(launch.x(), launch.y(), launch.z());
         AABB self = player.getBoundingBox();
         AABB area = self.inflate(5, 6, 5);
         var entities = world.getEntities(player, area.inflate(1), e -> e.canBeHitByProjectile() && e.getRootVehicle() != player.getRootVehicle());
@@ -78,12 +78,12 @@ public final class SplashImpact {
             BlockPos cell = BlockPos.containing(pos);
             var fluid = world.getFluidState(cell);
             boolean wet = fluid.is(FluidTags.WATER) && pos.y < cell.getY() + fluid.getHeight(world, cell);
-            velocity = velocity.add(0, -0.05, 0).scale(wet ? 0.8 : 0.99);
+            velocity = velocity.add(0, -Thrown.POTION.gravity(), 0).scale(wet ? Thrown.POTION.waterDrag() : Thrown.POTION.drag());
             net.minecraft.world.phys.Vec3 end = pos.add(velocity);
             var block = world.clip(new ClipContext(pos, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
             net.minecraft.world.phys.Vec3 impact = block.getType() == HitResult.Type.BLOCK ? block.getLocation() : null;
             net.minecraft.world.phys.Vec3 limit = impact == null ? end : impact;
-            double margin = Math.clamp((age - 2) / 20.0, 0, 0.3);
+            double margin = Thrown.margin(age);
             for (Entity e : entities) {
                 net.minecraft.world.phys.Vec3 hit = intersection(e.getBoundingBox().inflate(margin), pos, limit);
                 if (hit != null) impact = limit = hit;

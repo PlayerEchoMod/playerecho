@@ -35,6 +35,16 @@ class DescentsTest {
         assertEquals(Descents.Way.WATER, pick(ctx(3, 0), both), "and the other way round");
     }
 
+    @Test void aVerifiedWaterExitCostsTheSameAsTheCorrespondingEdge() {
+        RouteContext c = ctx(3, 3);
+        c.from = G.from();
+        c.goal = G.to();
+        c.stock = Stock.of(java.util.Map.of(Stock.Item.BUCKET, 1), false);
+        Candidate edge = Candidate.of(MeansKind.WATER_BUCKET, G.exit(), "descend", G.drop());
+        var choice = Descents.candidates(c, G, EnumSet.of(Descents.Way.WATER)).getFirst();
+        assertEquals(new WaterBucket().estimate(edge, c), choice.features());
+    }
+
     @Test void onlyUsableMethodsAreCandidates() {
         assertEquals(Descents.Way.WATER, pick(ctx(0, 3), EnumSet.of(Descents.Way.WATER)));
         assertNull(pick(ctx(3, 3), EnumSet.noneOf(Descents.Way.class)));

@@ -10,8 +10,4 @@ public final class CombatPriority {
     public static boolean retreating(Snapshot s) {
         return s.need == Need.AVOID && s.primary != null;
     }
-
-    public static boolean deferBuff(Snapshot s) {
-        return retreating(s) || s.need == Need.HEAL && s.primary != null || NeedValue.lethalBefore(s, NeedValue.THROW_TICKS);
-    }
 }

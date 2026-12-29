@@ -44,13 +44,6 @@ public final class Situations {
         // 带滞回（fix-designs D2，同 lowHealth 的写法）：进了逃逸线要回到 retreatHp.exit 才退出（旧六类 ESCAPE 的 lowE，s.escapeLow）；
         // 改前无滞回，生命在逃逸线上下抖时避险 / 回血的前提一 tick 一翻
         fn("lowHp", (s, c) -> s.escapeLow || s.self.hp + s.self.absorption < c.escapeHp());
-        // SPAR10
-        FNS.put("maceHealthGap", (s, c) -> {
-            if (s.target() == null || !s.target().knownMace || !Double.isFinite(c.healEnter())
-                    || FNS.get("lowHealth").value(s, c) > 0 || FNS.get("lowHp").value(s, c) > 0) return 0;
-            double missing = Math.max(0, s.self.maxHp - s.self.hp) / Math.max(1, s.self.maxHp);
-            return missing * c.healEnter() / Math.max(1, c.healEnter() + s.self.absorption);
-        });
         fn("comboed", (s, c) -> s.self.hitsInRow >= c.comboHits());
         fn("hasTarget", (s, c) -> hasTarget(s));
         fn("targetVisible", (s, c) -> s.target() != null && s.target().visible);
@@ -81,11 +74,9 @@ public final class Situations {
         // M5-S, AC-PICKUP-COMMANDED-1
         fn("wantedItemNearby", (s, c) -> FNS.get("supplyDue").value(s, c) <= 0.5
                 && inputs.pickupWanted().test(s, s.commandMove || hasTarget(s)));
-        for (Situation x : Situation.values()) if (x != Situation.IDLE) fn("situation:" + x.name(), (s, c) -> s.situation == x);
         fn("hpBand", (s, c) -> s.hpLow);
-        // fix-designs C3：敌压 = 残血（lowHp，同一谓词含滞回）或被连击，且看得见的敌人在近处（enemyNear）。敌压逃生（门表事实 ESCAPE_SIT、
-        // 空中逃生 AirEscape.needed）读它：避险被致死下落等别的前提撑起时不算（致死下落归载体车道 Descend）
-        fn("pressed", (s, c) -> (FNS.get("lowHp").value(s, c) > 0.5 || FNS.get("comboed").value(s, c) > 0.5) && SituationTags.enemyNear(s));
+        // fix-designs C3：敌压 = 拉开比站着挨强（估值已经看过是谁、多远、多疼）；致死下落归载体车道 Descend，不算
+        fn("pressed", (s, c) -> s.needValue[Need.AVOID.ordinal()] > s.needValue[Need.SUPPLY.ordinal()] && !lethalFall(s));
     }
 
     private static void fn(String id, BiPredicate<Snapshot, SituationTags.Context> p) {
@@ -95,10 +86,10 @@ public final class Situations {
     private static double buffRemaining(Snapshot s) {
         double remaining = s.inv.hasInvisibility() ? s.self.invisibilityTicks : Double.POSITIVE_INFINITY;
         var buff = s.buff;
-        if (buff.has(s.inv, Snapshot.BuffView.FIRE_RES)) remaining = Math.min(remaining, buff.fireResTicks);
-        if (buff.has(s.inv, Snapshot.BuffView.STRENGTH)) remaining = Math.min(remaining, buff.strengthTicks);
-        if (buff.has(s.inv, Snapshot.BuffView.SWIFTNESS)) remaining = Math.min(remaining, buff.speedTicks);
-        if (buff.has(s.inv, Snapshot.BuffView.TURTLE)) remaining = Math.min(remaining, buff.resistanceTicks);
+        for (var bottle : buff.bottles) {
+            var d = bottle.dose();
+            if (d.healing() <= 0 && d.regen() <= 0) remaining = Math.min(remaining, buff.left(d));
+        }
         return Double.isFinite(remaining) ? remaining : -1;
     }
 

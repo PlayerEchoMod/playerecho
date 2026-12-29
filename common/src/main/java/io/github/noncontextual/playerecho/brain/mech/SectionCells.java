@@ -8,7 +8,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
  * block state, so a block change drops exactly the section that holds it (McBlockGrid.blockChanged). UNLOADED is never
  * stored: an absent chunk must be asked again on every query (the caller already re-checks it).
  */
-final class SectionCells {
+final class SectionCells implements io.github.noncontextual.playerecho.brain.core.Thrown.Terrain {
     private final int limit;
     private final Long2ObjectOpenHashMap<short[]> sections = new Long2ObjectOpenHashMap<>();
     private long lastKey = Long.MIN_VALUE;
@@ -35,9 +35,31 @@ final class SectionCells {
         return b == null ? 0 : b[index(x, y, z)] & 0xFFFF;
     }
 
+    @Override public boolean solid(int x, int y, int z) {
+        return Cell.has(peek(x, y, z), Cell.SOLID);
+    }
+
     int peek(int x, int y, int z) {
         short[] b = sections.get(section(x >> 4, y >> 4, z >> 4));
         return b == null ? 0 : b[index(x, y, z)] & 0xFFFF;
+    }
+
+    /** DRAFTSECTION1228 */
+    final class DraftReader {
+        private long key;
+        private short[] page;
+
+        int peek(int x, int y, int z) {
+            long k = section(x >> 4, y >> 4, z >> 4);
+            short[] b = page;
+            if (b == null || k != key) {
+                b = sections.get(k);
+                if (b == null) return 0;
+                key = k;
+                page = b;
+            }
+            return b[index(x, y, z)] & 0xFFFF;
+        }
     }
 
     void put(int x, int y, int z, int c) {

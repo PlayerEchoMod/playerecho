@@ -8,21 +8,35 @@ package io.github.noncontextual.playerecho.brain.core;
 public final class DiveForecast {
     public static final double G = 0.08, DRAG_Y = 0.98, DRAG_XZ = 0.91;
     /** 实体交互距离（眼睛到碰撞箱最近点） */
-    public static final double REACH = 3.0;
+    public static final double REACH = Range.MELEE_REACH;
     /** 锤加成的下落门槛（MaceItem.shouldDealAdditionalDamage：fallDistance > 1.5 且不在滑翔） */
-    public static final double MIN_FALL = 1.5;
+    public static final double MIN_FALL = Ballistics.SMASH_MIN_FALL;
     public static final int HORIZON = 40;
     /** 玩家站立眼高、碰撞箱半宽 / 高 */
-    public static final double EYE = 1.62, HALF = 0.3, HEIGHT = 1.8;
+    public static final double EYE = Ballistics.EYE, HALF = Ballistics.BODY_HALF_WIDTH, HEIGHT = 2 * Ballistics.BODY_HALF_HEIGHT, GLIDE_HEIGHT = 2 * HALF;
     /** 地面上自己速度的每 tick 衰减（地面滑度 0.6 × 0.91） */
     public static final double GROUND_DECAY = 0.546;
 
     private DiveForecast() {}
 
     /** 一个物体：位置、速度（格 / tick） */
-    public record Body(double x, double y, double z, double vx, double vy, double vz) {
+    public record Body(double x, double y, double z, double vx, double vy, double vz, double support, boolean linear,
+                       double height) {
+        public Body(double x, double y, double z, double vx, double vy, double vz, double support, boolean linear) {
+            this(x, y, z, vx, vy, vz, support, linear, HEIGHT);
+        }
+
+        public Body(double x, double y, double z, double vx, double vy, double vz) {
+            this(x, y, z, vx, vy, vz, Double.NEGATIVE_INFINITY, false);
+        }
+
+        public static Body moving(Vec3 feet, Vec3 speed, double support, boolean linear, double height) {
+            return new Body(feet.x(), feet.y(), feet.z(), speed.x(), speed.y(), speed.z(),
+                    support <= feet.y() ? support : Double.NEGATIVE_INFINITY, linear, height);
+        }
+
         public Body withVel(double nvx, double nvy, double nvz) {
-            return new Body(x, y, z, nvx, nvy, nvz);
+            return new Body(x, y, z, nvx, nvy, nvz, support, linear, height);
         }
     }
 
@@ -41,46 +55,160 @@ public final class DiveForecast {
 
     /** 滑翔一步（calcGlidingVelocity，俯仰 / 偏航保持不变）：先算新速度、再移动 */
     public static Body glideStep(Body b, double yawDeg, double pitchDeg) {
-        double yaw = Math.toRadians(yawDeg), pitch = Math.toRadians(pitchDeg);
-        double lx = -Math.sin(yaw) * Math.cos(pitch), lz = Math.cos(yaw) * Math.cos(pitch);
-        double h = Math.sqrt(lx * lx + lz * lz), speedH = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
-        double l = Math.cos(pitch);
-        l *= l;
-        double vx = b.vx, vy = b.vy + G * (-1 + l * 0.75), vz = b.vz;
-        if (vy < 0 && h > 0) {
-            double m = vy * -0.1 * l;
-            vx += lx * m / h;
-            vy += m;
-            vz += lz * m / h;
-        }
-        if (pitch < 0 && h > 0) {
-            double m = speedH * -Math.sin(pitch) * 0.04;
-            vx += -lx * m / h;
-            vy += m * 3.2;
-            vz += -lz * m / h;
-        }
-        if (h > 0) {
-            vx += (lx / h * speedH - vx) * 0.1;
-            vz += (lz / h * speedH - vz) * 0.1;
-        }
-        vx *= 0.99;
-        vy *= 0.98;
-        vz *= 0.99;
-        return new Body(b.x + vx, b.y + vy, b.z + vz, vx, vy, vz);
+        double[] v = {b.vx, b.vy, b.vz};
+        Ballistics.glideStep(v, yawDeg, pitchDeg);
+        return new Body(b.x + v[0], b.y + v[1], b.z + v[2], v[0], v[1], v[2]);
     }
 
     /** 眼睛 (ex, ey, ez) 到脚下在 (x, y, z) 的玩家碰撞箱最近点的距离 */
     public static double eyeToBox(double ex, double ey, double ez, double x, double y, double z) {
-        double dx = Math.max(0, Math.abs(ex - x) - HALF), dz = Math.max(0, Math.abs(ez - z) - HALF);
-        double dy = ey < y ? y - ey : ey > y + HEIGHT ? ey - y - HEIGHT : 0;
-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return Math.sqrt(distanceSquared(ex, ey, ez, x, y, z, HEIGHT, 0));
     }
 
-    /** 自己 k tick 后的位置：保持当前水平速度并按地面 / 空中衰减，竖直不动（站在平地上的估计） */
+    public static double distanceSquared(Vec3 eye, Vec3 feet, double height, double steer) {
+        return distanceSquared(eye.x(), eye.y(), eye.z(), feet.x(), feet.y(), feet.z(), height, steer);
+    }
+
+    public static double distanceSquared(double ex, double ey, double ez, double x, double y, double z, double height, double steer) {
+        double dx = Math.max(0, Math.abs(ex - x) - HALF), dz = Math.max(0, Math.abs(ez - z) - HALF);
+        double dy = Math.max(0, Math.max(y - ey, ey - y - height));
+        if (steer <= 0) return dx * dx + dy * dy + dz * dz;
+        double horizontal = Math.max(0, Math.hypot(dx, dz) - steer);
+        return horizontal * horizontal + dy * dy;
+    }
+
+    /** CONTACT1227 */
+    private static double span(Body me, boolean onGround, int k) {
+        if (onGround) return k >= 0 && k <= HORIZON ? GROUND_SPAN[k] : drift(GROUND_DECAY, k);
+        return me.linear ? k : Ballistics.airDrift(k);
+    }
+
     public static double[] selfAt(Body me, boolean onGround, int k) {
-        double f = onGround ? GROUND_DECAY : DRAG_XZ;
-        double s = Math.abs(1 - f) < 1e-12 ? k : (1 - Math.pow(f, k)) / (1 - f);
-        return new double[]{me.x + me.vx * s, me.y, me.z + me.vz * s};
+        double s = span(me, onGround, k);
+        return new double[]{me.x + me.vx * s, onGround ? me.y : altitude(me, k), me.z + me.vz * s};
+    }
+
+    // CONTACT1227
+    private static double altitude(Body me, int k) {
+        return Math.max(me.support, me.linear ? me.y + k * me.vy : freeFall(me, k));
+    }
+
+    private static final double TERMINAL = G * DRAG_Y / (1 - DRAG_Y);
+    private static final double[] FALL_SPAN = new double[HORIZON + 1];
+    private static final double[] GROUND_SPAN = new double[HORIZON + 1];
+    private static final double[] STEER_SPAN = new double[HORIZON + 1];
+    static {
+        for (int i = 0; i <= HORIZON; i++) {
+            FALL_SPAN[i] = drift(DRAG_Y, i);
+            GROUND_SPAN[i] = drift(GROUND_DECAY, i);
+            STEER_SPAN[i] = Ballistics.airSteer(i + 1, true);
+        }
+    }
+
+    private static double drift(double drag, int k) {
+        return (1 - Math.pow(drag, k)) / (1 - drag);
+    }
+
+    private static double freeFall(Body b, int k) {
+        double drift = k >= 0 && k <= HORIZON ? FALL_SPAN[k] : drift(DRAG_Y, k);
+        return b.y + (b.vy + TERMINAL) * drift - k * TERMINAL;
+    }
+
+    public static double support(Snapshot s) {
+        return s.self.onGround ? s.self.pos.y() : s.mace.groundY <= s.self.pos.y() ? s.mace.groundY : Double.NEGATIVE_INFINITY;
+    }
+
+    public static Body defender(Snapshot s) {
+        return Body.moving(s.self.pos, s.self.vel, support(s), s.self.gliding || s.self.inWater,
+                s.self.gliding ? GLIDE_HEIGHT : HEIGHT);
+    }
+
+    public static double floor(Snapshot s, Snapshot.ThreatView v) {
+        return floor(s, v.id, v.pos);
+    }
+
+    public static double floor(Snapshot s, int id, Vec3 feet) {
+        if (s.target() != null && s.target().id == id && Double.isFinite(s.mace.targetGroundY)
+                && s.mace.targetGroundY < feet.y()) return s.mace.targetGroundY;
+        double base = support(s);
+        return base < feet.y() ? base : Double.NEGATIVE_INFINITY;
+    }
+
+    public record Incoming(Body body, double fall, double floor) {
+        // CONTACT1228
+        public double exposure(Snapshot.ThreatView v, Path path, Path still) {
+            if (body.y <= floor) return 0;
+            var hit = new Search(path, still, path.changed(still) + (int) Snapshot.EnemyView.CLIENT_LAG, null);
+            if (!v.gliding) {
+                var d = drop(body, fall, floor, 0, false);
+                if (d != null) hit.tryDrop(d);
+                return hit.result.chance();
+            }
+            int possible = 0, contacts = 0;
+            Body b = body;
+            double f = fall;
+            for (int k = 0; k < hit.end && b.y > floor; k++) {
+                hit.result = Strike.NONE;
+                hit.release(b.x, b.y, b.z, b.vx, b.vy, b.vz, f, floor, k);
+                possible++;
+                if (hit.result.tick() >= 0) contacts++;
+                b = glideStep(b, v.yaw, v.pitch);
+                f = b.vy > Ballistics.GLIDE_SAFE_VY ? 1 : f - b.vy;
+            }
+            return possible == 0 ? 0 : (double) contacts / possible;
+        }
+
+        public Forecast against(Snapshot.ThreatView v, Body me, boolean ground, boolean glideBranch) {
+            if (body.y <= floor) return Forecast.NONE;
+            return forecast(body, v.gliding, v.yaw, v.pitch, fall, me, ground, floor, glideBranch);
+        }
+    }
+
+    public static double fallAfterImpulse(double fall, double vy, boolean gliding) {
+        if (gliding && vy > Ballistics.GLIDE_SAFE_VY) return 1;
+        return vy > 0 ? 0 : fall;
+    }
+
+    public static Incoming incoming(Snapshot s, Snapshot.ThreatView v, double fall) {
+        Vec3 speed = MaceWatch.velocity(v);
+        Body b = observed(v.pos.x(), v.pos.y(), v.pos.z(), speed.x(), speed.y(), speed.z(), v.gliding);
+        double floor = floor(s, v);
+        int lag = (int) Math.clamp(s.tick - v.frame, 0, HORIZON);
+        for (int i = 0; i < lag && b.y > floor; i++) {
+            Body n = v.gliding ? glideStep(b, v.yaw, v.pitch) : ballisticStep(b);
+            fall = v.gliding && n.vy > Ballistics.GLIDE_SAFE_VY ? 1 : fall + Math.max(0, b.y - n.y);
+            b = n;
+        }
+        return new Incoming(b, fall, floor);
+    }
+
+    /** COMPOSE1227 */
+    public interface Path {
+        int length();
+        double x(int tick);
+        double y(int tick);
+        double z(int tick);
+        double height(int tick);
+
+        default int changed(Path prior) {
+            if (prior == null) return 0;
+            int end = Math.min(length(), prior.length());
+            for (int i = 0; i < end; i++)
+                if (x(i) != prior.x(i) || y(i) != prior.y(i) || z(i) != prior.z(i) || height(i) != prior.height(i)) return i;
+            return end;
+        }
+    }
+
+    public static boolean armed(Snapshot.ThreatView v) {
+        return v.visible && !v.onGround && (v.mayMace || "mace".equals(v.mainHandClass));
+    }
+
+    public static boolean canSmash(double fall, double vy, double distance) {
+        return falling(fall, vy) && distance <= REACH;
+    }
+
+    private static boolean falling(double fall, double vy) {
+        return vy < 0 && fall > MIN_FALL;
     }
 
     /** 一次推演的结果：接触 tick（没有为 −1）、接触时的下落距离、接触时他的脚下位置与我的预测位置 */
@@ -94,24 +222,36 @@ public final class DiveForecast {
 
     /**
      * 从 b 开始弹道推演 HORIZON − start tick：每 tick 后若下落距离 &gt; 1.5、眼睛到我预测碰撞箱 ≤ REACH 就是接触（返回从 0 起算的 tick），
-     * 落到地面（我的脚高 floor）先于接触则无接触。fall0 = 起点已有的下落距离；start = 起点在整段推演里的 tick 偏移
+     * 落到地面（floor）先于接触则无接触。fall0 = 起点已有的下落距离；start = 起点在整段推演里的 tick 偏移
      */
     public static Contact ballistic(Body b, double fall0, Body me, boolean meOnGround, double floor, int start) {
-        double fall = fall0;
+        double fall = fall0, x = b.x, y = b.y, z = b.z, vx = b.vx, vy = b.vy, vz = b.vz;
         for (int k = start + 1; k <= HORIZON; k++) {
-            Body n = ballisticStep(b);
-            if (n.y < b.y) fall += b.y - n.y;
-            b = n;
-            if (b.y <= floor) return Contact.NONE;
-            double[] m = selfAt(me, meOnGround, k);
-            if (fall > MIN_FALL && eyeToBox(b.x, b.y + EYE, b.z, m[0], m[1], m[2]) <= REACH) return new Contact(k, fall, b.x, b.y, b.z, m[0], m[2]);
+            x += vx;
+            y += vy;
+            z += vz;
+            if (y <= floor) return Contact.NONE;
+            if (vy < 0) fall -= vy;
+            vx *= DRAG_XZ;
+            vy = (vy - G) * DRAG_Y;
+            vz *= DRAG_XZ;
+            if (!falling(fall, vy)) continue;
+            double span = span(me, meOnGround, k);
+            double mx = me.x + me.vx * span, mz = me.z + me.vz * span;
+            double my = meOnGround ? me.y : altitude(me, k);
+            if (distanceSquared(x, y + EYE, z, mx, my, mz, me.height, 0) <= REACH * REACH)
+                return new Contact(k, fall, x, y, z, mx, mz);
         }
         return Contact.NONE;
     }
 
     /** 两分支的预报：ETA_min / ETA_max（无接触为 −1）与最早的那次接触 */
-    public record Forecast(int etaMin, int etaMax, Contact first) {
+    public record Forecast(int etaMin, int etaMax, Contact first, Drop immediate, Drop delayed, Glide chase) {
         public static final Forecast NONE = new Forecast(-1, -1, Contact.NONE);
+
+        public Forecast(int etaMin, int etaMax, Contact first) {
+            this(etaMin, etaMax, first, null, null, null);
+        }
 
         public double fallAtMin() {
             return first.fall();
@@ -119,6 +259,36 @@ public final class DiveForecast {
 
         public boolean threat() {
             return etaMin >= 0;
+        }
+
+        public int horizon() {
+            return Math.max(Math.max(etaMin, chase == null ? 0 : HORIZON), Math.max(immediate == null ? 0 : immediate.last,
+                    delayed == null ? 0 : delayed.last));
+        }
+
+        // CONTACT1228
+        public double risk(Path path, Path still) {
+            if (!threat()) return 0;
+            if (immediate == null && delayed == null && chase == null) return 1;
+            return strike(path, still).chance();
+        }
+
+        public Strike strike(Path path, Path still) {
+            return strike(path, still, null);
+        }
+
+        public Strike strike(Path path, Path still, ShieldFront.Cover guard) {
+            return strike(path, still, guard, HORIZON);
+        }
+
+        // LATEGUARD1228
+        public Strike strike(Path path, Path still, ShieldFront.Cover guard, int through) {
+            int seen = path.changed(still) + (int) Snapshot.EnemyView.CLIENT_LAG;
+            var hit = new Search(path, still, seen, guard, through);
+            if (immediate != null) hit.tryDrop(immediate);
+            if (delayed != null) hit.tryDrop(delayed);
+            if (chase != null) chase.search(hit);
+            return hit.result;
         }
     }
 
@@ -128,12 +298,21 @@ public final class DiveForecast {
      */
     public static Forecast forecast(Body diver, boolean gliding, double yaw, double pitch, double fallEst, Body me, boolean meOnGround,
                                     double floor, boolean glideBranch) {
+        if (!gliding && diver.y > floor && canSmash(fallEst, diver.vy,
+                Math.sqrt(distanceSquared(diver.x, diver.y + EYE, diver.z, me.x, me.y, me.z, me.height, 0)))) {
+            var now = new Contact(0, fallEst, diver.x, diver.y, diver.z, me.x, me.z);
+            return new Forecast(0, 0, now, drop(diver, fallEst, floor, 0, false), null, null);
+        }
         if (!gliding || !glideBranch) {
-            Contact c = ballistic(diver, gliding ? 1 : fallEst, me, meOnGround, floor, 0);
-            return c.hit() ? new Forecast(c.tick(), c.tick(), c) : Forecast.NONE;
+            double fall = gliding ? 1 : fallEst;
+            Contact c = ballistic(diver, fall, me, meOnGround, floor, 0);
+            return c.hit() ? new Forecast(c.tick(), c.tick(), c, drop(diver, fall, floor, 0, gliding), null, null) : Forecast.NONE;
         }
         int lo = -1, hi = -1;
         Contact first = Contact.NONE;
+        Body cut = null;
+        int cutAt = 0;
+        double cutFall = 0;
         double fall = fallEst;
         Body b = diver;
         for (int j = 0; j < HORIZON; j++) {
@@ -143,16 +322,21 @@ public final class DiveForecast {
                 if (lo < 0 || c.tick() < lo) {
                     lo = c.tick();
                     first = c;
+                    cut = b;
+                    cutAt = j;
+                    cutFall = fall;
                 }
                 hi = Math.max(hi, c.tick());
             }
             Body n = glideStep(b, yaw, pitch);
             // 滑翔中 vy > −0.5 时原版把摔落距离压到 1（limitFallDistance）
-            fall = n.vy > -0.5 ? 1 : fall + Math.max(0, b.y - n.y);
+            fall = n.vy > Ballistics.GLIDE_SAFE_VY ? 1 : fall + Math.max(0, b.y - n.y);
             b = n;
             if (b.y <= floor) break;
         }
-        return lo < 0 ? Forecast.NONE : new Forecast(lo, hi, first);
+        return lo < 0 ? Forecast.NONE : new Forecast(lo, hi, first,
+                drop(diver, fallEst, floor, 0, true),
+                cutAt == 0 ? null : drop(cut, cutFall, floor, cutAt, true), Glide.of(diver, fallEst, yaw, pitch, floor, 0));
     }
 
     /** 起手预报的俯冲水平速度上限（格 / tick，覆盖风弹爆发，AI 助手代定）与扫描步长 */
@@ -194,77 +378,135 @@ public final class DiveForecast {
             }
             if (hl <= 1e-6) break;
         }
-        return best == null ? null : new Setup(new Forecast(best.tick(), best.tick(), best), bux, buz, bestStart, fall0, k);
+        return best == null ? null : new Setup(new Forecast(best.tick(), best.tick(), best,
+                drop(bestStart, fall0, floor, k, true), null, null), bux, buz, bestStart, fall0, k);
     }
 
     /** 疾跑加速度（0.1 × 1.3）：地面每 tick 位移 = v + a，之后 v ← (v + a) × GROUND_DECAY */
     public static final double SPRINT_ACCEL = 0.13;
 
-    /**
-     * 侧闪推演（part 9 §4）：他从 b（整段推演第 start tick 的状态、已有摔落 fall0）起走弹道，我在第 go tick 之后朝 (dx, dz) 疾跑
-     * （之前按当前水平速度在地面衰减）。逐 tick 按原版接触条件（摔落 &gt; 1.5、眼睛到我碰撞箱 ≤ REACH）查，他落到 floor 之前都没接触 = 让开了
-     */
-    public static boolean escapes(Body b, double fall0, int start, Body me, double dx, double dz, int go, double floor) {
-        double fall = fall0, px = me.x, pz = me.z, vx = me.vx, vz = me.vz;
-        for (int k = 1; k <= HORIZON; k++) {
-            if (k > go) {
-                vx += SPRINT_ACCEL * dx;
-                vz += SPRINT_ACCEL * dz;
+    // CONTACT1228
+    public record Drop(Body origin, int start, int first, int last, double apex) {}
+
+    private static Drop drop(Body b, double fall, double floor, int start, boolean skipStart) {
+        int first = -1, last = -1;
+        double y = b.y, vy = b.vy, apex = vy > 0 ? y : y + fall;
+        for (int k = start; k <= HORIZON && y > floor; k++) {
+            if ((!skipStart || k > start) && falling(apex - y, vy)) {
+                if (first < 0) first = k;
+                last = k;
             }
-            px += vx;
-            pz += vz;
-            vx *= GROUND_DECAY;
-            vz *= GROUND_DECAY;
-            if (k <= start) continue;
-            Body n = ballisticStep(b);
-            if (n.y < b.y) fall += b.y - n.y;
-            b = n;
-            if (fall > MIN_FALL && eyeToBox(b.x, b.y + EYE, b.z, px, me.y, pz) <= REACH) return false;
-            if (b.y <= floor) return true;
+            y += vy;
+            apex = Math.max(apex, y);
+            vy = Ballistics.nextFallVy(vy);
         }
-        return true;
+        return first < 0 ? null : new Drop(b, start, first, last, apex);
     }
 
-    /**
-     * 他砸得动的那些 tick 里，眼睛离我碰撞箱最近时比触及多出几格（负 = 够得着）。我每 tick 的脚下位置由 me 给出，他一路按住朝我的方向键（steer 格 / tick²）：真人和完全体都会边落边拐，
-     * 只按直线落算会把跑开高估（COUNTER1218）
-     */
-    public static double clearance(Body b, double fall0, int start, double[][] me, double floor, double steer) {
-        double fall = fall0, gap = Double.POSITIVE_INFINITY;
-        for (int k = start + 1; k < me.length; k++) {
-            double[] m = me[k];
-            double hx = m[0] - b.x, hz = m[2] - b.z, h = Math.hypot(hx, hz);
-            if (h > 0.1) b = b.withVel(b.vx + steer * hx / h, b.vy, b.vz + steer * hz / h);
-            Body n = ballisticStep(b);
-            if (n.y < b.y) fall += b.y - n.y;
-            b = n;
-            if (fall > MIN_FALL) gap = Math.min(gap, eyeToBox(b.x, b.y + EYE, b.z, m[0], m[1], m[2]) - REACH);
-            if (b.y <= floor) break;
-        }
-        return gap;
+    public record Strike(double chance, double fall, int tick) {
+        static final Strike NONE = new Strike(0, 0, -1);
     }
 
-    /**
-     * 他在滑翔：照此刻的速度直飞，一路朝我拐（turn 格 / tick²），随时能收翅砸下来。只算他离我最近时差多少格够得着；
-     * 往上飞的不算，等他低头再说
-     */
-    public static double glideClearance(Body b, double[][] me, double floor, double turn) {
-        double gap = Double.POSITIVE_INFINITY;
-        if (b.vy >= 0) return gap;
-        for (int k = 1; k < me.length; k++) {
-            double[] m = me[k];
-            double hx = m[0] - b.x, hz = m[2] - b.z, h = Math.hypot(hx, hz), vx = b.vx, vz = b.vz;
-            if (h > 0.1) {
-                // 到我这儿还要 left tick：只补差的那点横向速度，不会冲过头
-                double left = Math.max(1, (b.y - m[1]) / -b.vy), wx = hx / left - vx, wz = hz / left - vz, w = Math.hypot(wx, wz), f = w <= turn ? 1 : turn / w;
-                vx += wx * f;
-                vz += wz * f;
-            }
-            b = new Body(b.x + vx, b.y + b.vy, b.z + vz, vx, b.vy, vz);
-            gap = Math.min(gap, eyeToBox(b.x, b.y + EYE, b.z, m[0], m[1], m[2]) - REACH);
-            if (b.y <= floor) break;
+    private static final class Search {
+        final Path me, still;
+        final int seen, end;
+        Strike result = Strike.NONE;
+
+        final ShieldFront.Cover guard;
+
+        Search(Path me, Path still, int seen, ShieldFront.Cover guard) {
+            this(me, still, seen, guard, HORIZON);
         }
-        return gap;
+
+        Search(Path me, Path still, int seen, ShieldFront.Cover guard, int through) {
+            this.guard = guard;
+            this.me = me;
+            this.still = still;
+            this.seen = seen;
+            end = Math.min(through, Math.min(me.length() - 1, HORIZON));
+        }
+
+        void tryDrop(Drop d) {
+            Body b = d.origin;
+            for (int k = Math.min(d.last, end); k >= d.first; k--) {
+                int t = k - d.start;
+                double y = freeFall(b, t);
+                if (d.apex - y <= result.fall) break;
+                double span = Ballistics.airDrift(t);
+                contact(b.x + b.vx * span, y, b.z + b.vz * span, d.apex - y, t, k);
+            }
+        }
+
+        void contact(double x, double y, double z, double fall, int t, int k) {
+            double eye = y + EYE, my = me.y(k), height = me.height(k);
+            if (eye > my + height + REACH || eye < my - REACH) return;
+            double mx = me.x(k), mz = me.z(k);
+            // GUARDSIDE1228
+            boolean direct = guard != null && guard.active(k)
+                    && distanceSquared(x, eye, z, mx, my, mz, height, 0) <= REACH * REACH;
+            int free = Math.clamp(k - seen, 0, t);
+            double steer = STEER_SPAN[free];
+            if (!direct && still != null && free < t) {
+                double dx = still.x(k) - x, dz = still.z(k) - z, gap = Math.hypot(dx, dz);
+                if (gap > 0) {
+                    double f = Math.min(1, (STEER_SPAN[t] - steer) / gap);
+                    x += dx * f;
+                    z += dz * f;
+                }
+            }
+            if (guard != null && guard.blocks(x - mx, z - mz, k)) return;
+            if (direct || distanceSquared(x, eye, z, mx, my, mz, height, steer) <= REACH * REACH)
+                result = new Strike(1, fall, k);
+        }
+
+        void release(double x, double y, double z, double vx, double vy, double vz, double fall, double floor, int cut) {
+            for (int k = cut + 1; k <= end; k++) {
+                x += vx;
+                y += vy;
+                z += vz;
+                if (y <= floor) return;
+                fall = vy > 0 ? 0 : fall - vy;
+                vx *= DRAG_XZ;
+                vy = Ballistics.nextFallVy(vy);
+                vz *= DRAG_XZ;
+                if (fall > result.fall && falling(fall, vy)) contact(x, y, z, fall, k - cut, k);
+            }
+        }
+    }
+
+    /** CONTACT1228 */
+    public record Glide(Body origin, double fall, Vec3 heading, double floor, int start) {
+        static Glide of(Body b, double fall, double yaw, double pitch, double floor, int start) {
+            return new Glide(b, fall, Ballistics.direction(yaw, pitch), floor, start);
+        }
+
+        private void search(Search hit) {
+            double x = origin.x, y = origin.y, z = origin.z, f = fall;
+            double[] v = {origin.vx, origin.vy, origin.vz};
+            for (int k = start + 1; k < hit.end && y > floor; k++) {
+                Vec3 aim = heading;
+                if (k > hit.seen) {
+                    double dx = hit.me.x(k) - x, dz = hit.me.z(k) - z;
+                    double gap = Math.hypot(dx, dz);
+                    if (gap > 0) aim = new Vec3(dx / gap, 0, dz / gap);
+                }
+                Ballistics.glideStep(v, aim);
+                x += v[0];
+                y += v[1];
+                z += v[2];
+                f = v[1] > Ballistics.GLIDE_SAFE_VY ? 1 : f - v[1];
+                if (y > floor) hit.release(x, y, z, v[0], v[1], v[2], f, floor, k);
+            }
+        }
+    }
+
+    // CONTACT1228
+    public static Strike again(Body b, double fall, boolean gliding, double yaw, double pitch, Path me, double floor, int start) {
+        var hit = new Search(me, null, start + (int) Snapshot.EnemyView.CLIENT_LAG, null);
+        var d = drop(b, fall, floor, start, true);
+        if (d != null) hit.tryDrop(d);
+        if (gliding) Glide.of(b, fall, yaw, pitch, floor, start).search(hit);
+        return hit.result;
     }
 
     // ---------------- 伤害 ----------------
@@ -298,8 +540,21 @@ public final class DiveForecast {
      * Ê：下落 d 格后出锤，按暴击计（暴击 ×1.5 乘在 基础 + 锤加成 + 密度 之上，§0.1 第 2 行），再过我的护甲。
      * density = 密度等级（每级每格 +0.5），breach = 破甲等级
      */
+    public static double received(Snapshot.SelfView me, double fall, boolean glint, int mode) {
+        return received(me, fall, glint, mode, Snapshot.Armor.ZERO);
+    }
+
+    public static double received(Snapshot.SelfView me, double fall, boolean glint, int mode, Snapshot.Armor change) {
+        double armor = Math.max(0, me.armor + change.points());
+        double toughness = Math.max(0, me.toughness + change.toughness());
+        double epf = me.protEpf + change.protection();
+        if (!glint || mode <= 0) return maceDamage(fall, 0, 0, armor, toughness, epf, me.resistance);
+        double density = maceDamage(fall, 5, 0, armor, toughness, epf, me.resistance);
+        return mode == 1 ? density : Math.max(density, maceDamage(fall, 0, 4, armor, toughness, epf, me.resistance));
+    }
+
     public static double maceDamage(double d, int density, int breach, double armor, double toughness, double epf, int resistance) {
-        double raw = 1.5 * (MACE_BASE + maceBonus(d) + (d > MIN_FALL ? 0.5 * density * d : 0));
+        double raw = Ballistics.smashRaw(d, density, 1, true);
         return afterArmor(raw, armor, toughness, breach, epf, resistance);
     }
 }

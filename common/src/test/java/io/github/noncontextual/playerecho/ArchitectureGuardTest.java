@@ -106,7 +106,15 @@ class ArchitectureGuardTest {
             new Allow("M8.goalTypes", "brain/control/nav/PathSearch.java", 1, "不迁（搜索内部）", "搜索的目标格，由 Navigator 从 Goals 的终点换算"),
             new Allow("M8.ownDestination", "brain/skill/mace/FollowLift.java", 1, "不迁（自救，B3-1）", "落点由宿主给（航线末点 / LiftProbe / 风弹候选）；剩挡路 / 补给不足时的 safety 自救落点"),
             new Allow("M8.ownDestination", "brain/skill/mobility/Descend.java", 1, "M2 下高处手段（登记表 #44）", "下高处落点与手段自己挑"),
+            new Allow("M8.ownDestination", "brain/skill/flight/Landing.java", 1, "不迁（自救，B3-1）", "掉下来往哪滑、落在哪，按剩多少血估"),
+            new Allow("M8.ownDestination", "brain/skill/flight/Recovery.java", 1, "不迁（自救，B3-1）", "执行 Landing 选的那条航线"),
+            new Allow("M8.ownDestination", "brain/skill/mobility/RescueMove.java", 1, "不迁（自救，B3-1）", "每种落法值多少血"),
             new Allow("M8.ownDestination", "brain/skill/mobility/VoidCrossing.java", 1, "M2 下高处手段（登记表 #44）", "虚空自救的落点"),
+            new Allow("M8.ownDestination", "brain/skill/mace/AirCounter.java", 1, "不迁（自救，B3-1）", "空中躲重锤时珍珠的落脚格（PearlPlan 已检查）"),
+            new Allow("M8.ownDestination", "brain/skill/mace/MaceAir.java", 1, "不迁（自救，B3-1）", "执行 AirCounter 选中的珍珠落点"),
+            new Allow("M8.ownDestination", "brain/skill/reflex/DefenceActions.java", 1, "不迁（自救，B3-1）", "地面躲重锤时珍珠的落脚格（PearlPlan 已检查）"),
+            new Allow("M8.ownDestination", "brain/skill/escape/AirEscapeUtility.java", 1, "不迁（自救，B3-1）", "只给空中逃生珍珠的落点估价"),
+            new Allow("M8.ownDestination", "brain/skill/mace/PearlCatch.java", 1, "不迁（只估价）", "已经在飞的珍珠会落在哪，拿来和半路截下比，不挑落点"),
             new Allow("M8.ownDestination", "brain/skill/mace/LiftDrop.java", 1, "不迁（自救，B3-1）", "收翼落下的着地判定"),
             new Allow("M8.ownDestination", "unit/NetSite.java", 1, "不迁（自救，B3-1）", "鞘翅兜底落点的提交与复查"),
             new Allow("M8.ownDestination", "unit/ElytraNet.java", 1, "不迁（自救，B3-1）", "鞘翅兜底落点 NetLandingSites：虚空自救，已登记 M7 LANDING"),
@@ -134,10 +142,7 @@ class ArchitectureGuardTest {
             new Allow("M7.tables", "move/FlightRoutes.java", 1, "非占位", "每兵自己上次落点的落脚几何缓存 LANDINGS（只自己读，别人不避）"),
             // ---- M6 原版运动学已全部收口进物理库（Primitives / Ballistics / Mechanics / MoveGuard / DiveCut），M6.physics 归零
             new Allow("M6.timingConst", "brain/skill/sustain/ShulkerRestock.java", 1, "L5", "BREAK_TICKS 敲盒耐心上限（名字像用时，实为超时；W2-5 扫技能包后登记）"),
-            new Allow("M6.timingConst", "brain/skill/sustain/SplashAim.java", 1, "L5", "FALL_TICKS 喷溅药水落地 tick（W2-5 扫技能包后登记）"),
-            new Allow("M6.timingConst", "brain/skill/web/WebGap.java", 1, "L5", "PLACE_TICKS 放蛛网用时（W2-5 扫技能包后登记）"),
             // ---- M1 RouteParams 名下的量另写
-            new Allow("M1.literals", "move/FlightRoutes.java", 1, "M1 第 2 批（40 格待作者定，盘点 §6）", "MIN_LEG = 40 长程必飞"),
             new Allow("M1.literals", "input/LedgeGuard.java", 2, "误报（不迁）", "碰撞箱往上 stretch 1.25 格，不是走廊增长比"),
             new Allow("M1.literals", "move/StepExecutor.java", 1, "M6（跳高）", "JUMP_APEX 1.25：跳跃最高点，是运动学不是绕远比")
             // ---- 耦合 C.purity（brain/core、skill、control 不得见 MC 类；抹注释扫）与 M5.keys：11-20 o11/arch-fix 收到 0 处，不再有例外。
@@ -276,6 +281,19 @@ class ArchitectureGuardTest {
         assertEquals(new TreeMap<>(HAND_CALLS), got, "选格 / F 只经 input/Hands（新调用处改走 Hands；ElytraNet 迁走就把它的计数降下来）");
     }
 
+    /** CARTWORTH1226 */
+    @Test
+    void worldSideDoesNotWeighFights() throws IOException {
+        Pattern judge = Pattern.compile("\\b(BlastTrade|NeedValue|Opening)\\s*\\.|\\bAttackUtility\\s*\\.\\s*(?!HORIZON\\b)");
+        var hits = new java.util.ArrayList<String>();
+        for (var t : ArchScan.texts().entrySet()) {
+            String path = t.getKey();
+            if ((path.startsWith("unit/") || path.startsWith("brain/perception/") || path.startsWith("brain/mech/"))
+                    && judge.matcher(String.join("\n", ArchScan.strip(t.getValue()))).find()) hits.add(path);
+        }
+        assertTrue(hits.isEmpty(), hits.toString());
+    }
+
     @Test
     void privateStateOnlyForObserver() throws IOException {
         Pattern call = Pattern.compile("(?:\\b(\\w+(?:\\.player\\(\\))?)\\s*)?(?:\\.|::)\\s*"
@@ -290,8 +308,8 @@ class ArchitectureGuardTest {
                 if ("p".equals(receiver) || "observer".equals(receiver) && path.endsWith("/Visibility.java")) continue;
                 if ("player".equals(receiver) && Set.of("unit/Soldier.java", "unit/MacePack.java", "unit/SupplyJobs.java").contains(path)) continue;
                 if (path.equals("unit/SupplyJobs.java") && ("p.player()".equals(receiver) || "pending.player()".equals(receiver))) continue;
-                // 药箭物品组件中的 MobEffectInstance，不是实体。
-                if ("arrowEffect".equals(receiver) && method.equals("getEffect")
+                // 药箭和药水物品组件中的 MobEffectInstance，不是实体。
+                if (("arrowEffect".equals(receiver) || "potionEffect".equals(receiver)) && method.equals("getEffect")
                         && (path.endsWith("/SoldierHands.java") || path.endsWith("/SnapshotBuilder.java"))) continue;
                 got.merge(path + ":" + receiver + "." + method, 1, Integer::sum);
             }

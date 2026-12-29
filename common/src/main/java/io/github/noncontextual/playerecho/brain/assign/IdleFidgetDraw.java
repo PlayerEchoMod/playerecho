@@ -8,7 +8,7 @@ final class IdleFidgetDraw {
     private IdleFidgetDraw() {}
 
     static HabitDraw.Result apply(HabitDraw.Result base) {
-        double scale = base.profile().prefs("idleFidget", Map.of()).getOrDefault("frequency", 1.0);
+        double scale = base.profile().prefs("idleFidget").getOrDefault("frequency", 1.0);
         if (scale == 1) return base;
         var tree = base.profile().habitTree();
         tree.getAsJsonObject("idle").addProperty("fidgetScale", scale);

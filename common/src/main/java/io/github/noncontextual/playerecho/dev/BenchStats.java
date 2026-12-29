@@ -56,6 +56,9 @@ public final class BenchStats {
         }
     }
 
+    // BENCH1228
+    public record Damage(int tick, String type, double amount, boolean opponent, boolean blocked) {}
+
     /** 一局里一名参战者 */
     public static final class Side {
         public String role, name;
@@ -70,6 +73,7 @@ public final class BenchStats {
         public transient double legacyTaken;
         public boolean died;
         public final List<Use> uses = new ArrayList<>();
+        public final List<Damage> damage = new ArrayList<>();
         final List<Integer> escapeTicks = new ArrayList<>();
         transient int combo;
 

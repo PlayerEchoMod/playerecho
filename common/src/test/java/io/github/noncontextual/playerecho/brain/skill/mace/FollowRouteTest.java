@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,25 @@ class FollowRouteTest {
         tick(); assertFalse(uses(), "a real active boost prevents another rocket");
     }
 
+    @Test void aTargetTwoBlocksLowerStillGetsAPoweredFirstLeg() {
+        var leg = Primitives.directLeg(30, -2);
+        assertNotNull(leg);
+        assertFalse(Primitives.poweredStart(4));
+        assertTrue(Primitives.poweredStart(leg.rise()));
+        f.s.lift.leader = f.s.lift.goal = new Vec3(30, -2, 0);
+        f.s.lift.route = List.of(new Vec3(leg.run(), leg.rise(), 0), new Vec3(30 - leg.back(), 4, 0), f.s.lift.goal);
+        tick();
+        assertEquals("jump", lift.state());
+        f.s.self.onGround = false;
+        f.s.self.gliding = true;
+        f.s.self.pos = new Vec3(0, Primitives.JUMP_PEAK, 0);
+        f.s.self.eye = f.s.self.pos.add(new Vec3(0, .4, 0));
+        tick();
+        assertEquals("route", lift.state());
+        assertTrue(f.out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK
+                && new HotbarSlot(f.s.mace.firework).equals(i.get(Channel.HOTBAR))));
+    }
+
     @Test void preflightedAirEntryCanEquipAndOpenWingsButOrdinaryFallCannot() {
         f.s.self.onGround = false;
         tick(); assertFalse(lift.active(), "an unplanned fall belongs to rescue");
@@ -53,6 +73,33 @@ class FollowRouteTest {
         f.s.lift.windGlide=true;f.h.override("tier.windThrow",3);
         f.s.mace.groundY=f.s.self.pos.y();f.s.mace.chestHotbar=2;
     }
+    @Test void windTakeoffsNeedAUsableChargeInTheHotbar() {
+        groundWindCandidate();
+        assertTrue(FollowLift.windReady(f.s));
+        f.s.mace.wind = -1;
+        assertFalse(FollowLift.windReady(f.s));
+        assertNull(FollowLift.pick(f.s, f.s.lift.goal));
+        tick();
+        assertFalse(lift.active());
+        assertFalse(uses());
+        f.s.lift.windGlide = false;
+        f.s.lift.windJump = f.s.lift.goal;
+        assertNull(FollowLift.pick(f.s, f.s.lift.goal));
+    }
+
+    @Test void aChargeLostDuringEquipDoesNotTurnIntoAnOrdinaryGroundJump() {
+        groundWindCandidate();
+        f.s.mace.wearingElytra = false;
+        f.s.mace.elytraHotbar = 8;
+        tick();
+        assertEquals("equip", lift.state());
+        f.s.mace.wearingElytra = true;
+        f.s.mace.wind = -1;
+        tick();
+        assertEquals("swapback", lift.state());
+        assertFalse(f.out.stream().anyMatch(i -> Boolean.TRUE.equals(i.get(Channel.JUMP))));
+    }
+
     @Test void preflightAirEntryOverridesStaleGroundFlagAndNeverSelectsGroundWind(){
         groundWindCandidate();f.s.lift.airEntry=true;f.s.mace.wearingElytra=false;f.s.mace.elytraHotbar=8;
         f.s.self.pos=new Vec3(0,48,0);f.s.self.eye=new Vec3(0,49.62,0);f.s.mace.groundY=0;

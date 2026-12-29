@@ -16,6 +16,7 @@ public final class VolleyRisk {
     public static final double SPREAD_DEG = 10;
     public static final double BLAST = 5;
     public static final double SPEED = 1.6;
+    public static final double EYE_DROP = .15;
     /** 自己人中心到脚：线旁按中心量，爆炸按脚量（原版 distanceToSqr 是实体位置） */
     static final double HALF_HEIGHT = 0.9;
 
@@ -28,6 +29,16 @@ public final class VolleyRisk {
 
     public static int lifeMax(int flight) {
         return 10 * (1 + flight) + 12;
+    }
+
+    /** COMPOSE1227 */
+    public static double arrival(int flight, double ticks) {
+        int need = (int) Math.ceil(ticks) - lifeMin(flight);
+        if (need <= 0) return 1;
+        if (ticks > lifeMax(flight)) return 0;
+        int n = 0;
+        for (int i = 0; i < 6; i++) n += Math.clamp(7 + i - need, 0, 7);
+        return n / (6.0 * 7);
     }
 
     /** 一支烟花最远飞多远：宿主射线的长度 */

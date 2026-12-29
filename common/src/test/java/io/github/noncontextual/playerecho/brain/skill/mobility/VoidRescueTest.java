@@ -430,21 +430,21 @@ class VoidRescueTest {
         return false;
     }
 
-    /** design/fall_rescue.md §5：两种效用近似平手时同档按权重抽（0.6 / 0.4）；档不同只留高档；voidRescue.disabled 关掉的不选；权重 0 不否决唯一能用的 */
+    /** design/fall_rescue.md §5：两种效用近似平手时按偏好抽（0.6 / 0.4）；熟练度低但来得及的照样选；voidRescue.disabled 关掉的不选；偏好 0 不否决唯一能用的 */
     @Test
-    void voidTieWeightsTiersAndDisable() {
+    void voidTieWeightsAndDisable() {
+        int n = 20_000, e = 0;
+        boolean[] both = {true, true};
+        double[] pref = {0.6, 0.4};
+        Rng r = Rng.seeded(9);
+        for (int i = 0; i < n; i++) if (RescueUtility.choose(new double[]{-5, -5.5}, both, pref, pref, Double.NEGATIVE_INFINITY, r) == 0) e++;
+        assertEquals(0.6, e / (double) n, 4.89 * Math.sqrt(0.24 / n));
         Descend d = bothHabits();
         s.inv.slots.put(ItemIds.ELYTRA, 7);
-        habits.m.remove("voidRescue.unit.elytra");
-        habits.m.remove("voidRescue.unit.pearl");
-        habits.m.put("fallRescue.band", 1e9);
-        int n = 20_000, e = 0;
         double[] u = new double[2];
         var c = new SkillContext(s, null, null, habits, Purpose.DESCEND, Rng.seeded(9));
-        for (int i = 0; i < n; i++) if (d.rescueMove.voidChoice(c, new boolean[]{true, true}, u) == 0) e++;
-        assertEquals(0.6, e / (double) n, 4.89 * Math.sqrt(0.24 / n));
         habits.m.put("tier.glide", 2);
-        for (int i = 0; i < 500; i++) assertEquals(1, d.rescueMove.voidChoice(c, new boolean[]{true, true}, u), "glide tier 2 < pearl tier 3");
+        for (int i = 0; i < 500; i++) assertEquals(0, d.rescueMove.voidChoice(c, new boolean[]{true, true}, u), "glide tier 2 still makes it in 40 ticks and costs no blood");
         habits.m.put("tier.glide", 3);
         habits.m.put("voidRescue.disabled", "pearl");
         for (int i = 0; i < 500; i++) assertEquals(0, d.rescueMove.voidChoice(c, new boolean[]{true, true}, u));

@@ -23,8 +23,6 @@
       "gapDistance": 0
     },
     "select": {
-      "cutFrac": 0.0,
-      "commitment": 0.0,
       "failCooldown": 0
     }
   },

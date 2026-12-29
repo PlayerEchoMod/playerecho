@@ -17,7 +17,11 @@ public final class Walk implements Means {
 
     public Features estimate(Candidate cand, RouteContext c) {
         if (!available(c)) return Features.NONE;
-        double t = Double.isNaN(c.walkTicks) ? Primitives.walkRest(c.from, c.goal, c) : c.walkTicks;
-        return new Features(t, 0, 0, 0);
+        return new Features(ticks(c), 0, 0, 0);
+    }
+
+    static double ticks(RouteContext c) {
+        if (c.noRoad) return Double.POSITIVE_INFINITY;
+        return Double.isNaN(c.walkTicks) ? Primitives.walkRest(c.from, c.goal, c) : c.walkTicks;
     }
 }

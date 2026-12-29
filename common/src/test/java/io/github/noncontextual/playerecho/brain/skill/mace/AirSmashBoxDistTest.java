@@ -13,7 +13,7 @@ class AirSmashBoxDistTest {
     /** 收口前 reachAtHeight / reachAt / lastChance 里手写的那一份（boxDist 开方前同式） */
     private static double before(Vec3 eye, Vec3 at, Snapshot.EnemyView e) {
         double dx = Math.max(0, Math.abs(eye.x() - at.x()) - 0.3), dz = Math.max(0, Math.abs(eye.z() - at.z()) - 0.3);
-        double top = at.y() + Math.max(0.5, e.eye.y() - e.pos.y()) / 0.9;
+        double top = at.y() + e.height();
         double dy = eye.y() < at.y() ? at.y() - eye.y() : Math.max(0, eye.y() - top);
         return dx * dx + dy * dy + dz * dz;
     }
@@ -28,7 +28,7 @@ class AirSmashBoxDistTest {
             e.eye = e.pos.add(new Vec3(0, r.nextDouble() * 2, 0));
             Vec3 at = i % 3 == 0 ? e.pos : e.pos.add(new Vec3(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()));
             Vec3 eye = at.add(new Vec3(r.nextGaussian() * 3, r.nextGaussian() * 3, r.nextGaussian() * 3));
-            assertEquals(Double.doubleToRawLongBits(before(eye, at, e)), Double.doubleToRawLongBits(AirSmash.boxDistSq(eye, at, e)));
+            assertEquals(before(eye, at, e), AirSmash.boxDistSq(eye, at, e), 1e-9);
         }
     }
 

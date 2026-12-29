@@ -3,17 +3,24 @@ package io.github.noncontextual.playerecho.brain.skill.escape;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.AtomFailMemory;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.Channel;
+import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
+import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Situation;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
-import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,16 +57,12 @@ class SoldierPearlEscapeTest {
     }
 
     static HabitView habit(double use) {
-        return habit(use, 0.2, 0.8);
+        return habit(Map.of("escapePearl.use", use, "escape.side", 0.2));
     }
 
-    static HabitView habit(double use, double side, double walk) {
-        return habit(Map.of("escapePearl.use", use, "escape.side", side, "escape.walkAway", walk));
-    }
-
-    /** 数值阈值取数据文件的中心（escapePearl.near 6、surround 4 / 6，Q5），m 里写了的覆盖 */
     static HabitView habit(Map<String, Double> over) {
-        Map<String, Double> m = new java.util.HashMap<>(Map.of("escapePearl.near", 6.0, "surround.inner", 4.0, "surround.outer", 6.0));
+        Map<String, Double> m = new java.util.HashMap<>(Map.of("surround.inner", 4.0, "surround.outer", 6.0, "tier.pearlThrow", 3.0,
+                "escapePearl.restTier.0", 120.0, "escapePearl.restTier.1", 120.0, "escapePearl.restTier.2", 10.0, "escapePearl.restTier.3", 10.0));
         m.putAll(over);
         return new HabitView() {
             @Override
@@ -111,7 +114,7 @@ class SoldierPearlEscapeTest {
     void maceViewWithOnlyPearlsStillOffersTheSoldierPearlEscape() {
         SoldierPearlEscape low = esc();
         WindPearlEscape maceUse = new WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> q.mace.height(q.self.pos.y()), null);
-        EscapeSlot slot = new EscapeSlot(low, () -> true).mace(new EscapeSlot.Candidate("escape", maceUse), null, () -> true);
+        EscapeSlot slot = new EscapeSlot(low).add(maceUse, () -> true);
         Snapshot s = snap();
         s.mace.mace = 0;
         s.need = io.github.noncontextual.playerecho.brain.core.Need.AVOID;
@@ -132,7 +135,7 @@ class SoldierPearlEscapeTest {
     @Test
     void groundedUnthrownPearlIsNotACarrier() {
         SoldierPearlEscape low = esc();
-        EscapeSlot slot = new EscapeSlot(low, () -> false);
+        EscapeSlot slot = new EscapeSlot(low);
         Snapshot s = chosen();
         s.need = io.github.noncontextual.playerecho.brain.core.Need.AVOID;
         Rng rng = Rng.seeded(7);
@@ -148,51 +151,35 @@ class SoldierPearlEscapeTest {
         assertEquals(io.github.noncontextual.playerecho.brain.skill.Continuation.CARRIER, slot.continues(c), "airborne: the escape still owns the landing");
     }
 
-    /** 手段：着地、珍珠可用且落地扛得住、escapePearl.near 内看得见有敌人；不看残血与情境、不看金苹果 */
+    /** 手段：着地、珍珠可用且落地扛得住、有知道位置的敌人；不看多少血、多远和情境、不看金苹果 */
     @Test
     void triggerNeedsANearEnemyAndAUsablePearl() {
         SoldierPearlEscape e = esc();
-        assertTrue(e.trigger(snap(), habit(0)));
+        assertTrue(e.trigger(snap()));
         Snapshot full = snap();
         full.situation = Situation.ENGAGE;
         full.self.hp = 20;
-        assertTrue(e.trigger(full, habit(0)), "满血交战中手段也成立：要不要拉开归需要层");
+        assertTrue(e.trigger(full), "满血交战中手段也成立：要不要拉开归需要层");
         Snapshot noPearl = snap();
         noPearl.mace.pearl = -1;
         noPearl.mace.wind = WIND;
-        assertFalse(e.trigger(noPearl, habit(0)), "no pearl: never, even with wind charges");
+        assertFalse(e.trigger(noPearl), "no pearl: never, even with wind charges");
         Snapshot cd = snap();
         cd.self.itemCooldowns.put(ItemIds.PEARL, 1);
-        assertFalse(e.trigger(cd, habit(0)), "pearl on cooldown");
+        assertFalse(e.trigger(cd), "pearl on cooldown");
         Snapshot frail = snap();
         frail.self.hp = 2;
         frail.mace.protection = 0;
-        assertFalse(e.trigger(frail, habit(0)), "5 landing damage would leave < 2");
+        assertFalse(e.trigger(frail), "5 landing damage would leave < 2");
         Snapshot far = snap();
         far.targets.clear();
-        far.targets.add(enemy(1, new Vec3(8, 64, 0)));
-        assertFalse(e.trigger(far, habit(0)), "nobody within 6");
+        assertFalse(e.trigger(far), "nobody to get away from");
         Snapshot air = snap();
         air.self.onGround = false;
-        assertTrue(e.trigger(air, habit(0)), "原版珍珠空中照扔");
+        assertTrue(e.trigger(air), "原版珍珠空中照扔");
         Snapshot noApple = snap();
         noApple.inv.slots.remove(ItemIds.HEAL);
-        assertTrue(e.trigger(noApple, habit(0)), "没金苹果：只扔珍珠");
-    }
-
-    /** AC-PE-1（Q5，I16）：每兵按自己抽到的 escapePearl.near 判；同一名敌人 8 格，近门 6 的兵不拉开、近门 9 的兵拉开 */
-    @Test
-    void triggerUsesThisUnitsThreshold() {
-        SoldierPearlEscape e = esc();
-        Snapshot at8 = snap();
-        at8.targets.clear();
-        at8.targets.add(enemy(1, new Vec3(8, 64, 0)));
-        assertFalse(e.trigger(at8, habit(Map.of("escapePearl.near", 6.0))));
-        assertTrue(e.trigger(at8, habit(Map.of("escapePearl.near", 9.0))));
-        Snapshot at5 = snap();
-        at5.targets.clear();
-        at5.targets.add(enemy(1, new Vec3(5, 64, 0)));
-        assertFalse(e.trigger(at5, habit(Map.of("escapePearl.near", 4.5))));
+        assertTrue(e.trigger(noApple), "没金苹果：只扔珍珠");
     }
 
     /** 被选中（Snapshot.primary）才开始；不再按 escapePearl.use 掷签——use 0 被选中照样开始（use 现为候选偏好） */
@@ -232,8 +219,8 @@ class SoldierPearlEscapeTest {
         SoldierPearlEscape e = esc();
         Snapshot eating = snap();
         eating.self.usingItem = true;
-        assertFalse(e.trigger(eating, habit(0)));
-        assertTrue(e.possible(eating, habit(0)), "eating: could pearl once the bite is dropped");
+        assertFalse(e.trigger(eating));
+        assertTrue(e.possible(eating), "eating: could pearl once the bite is dropped");
         assertTrue(e.feasible(ctx(eating, 0, Rng.seeded(1), null)));
         Snapshot web = chosen();
         web.web.trapped = true;
@@ -244,7 +231,7 @@ class SoldierPearlEscapeTest {
 
     /** 没金苹果被选中：只扔珍珠（被围也不先风弹）；有金苹果照旧风弹起跳 */
     @Test
-    void noAppleRunsPearlOnly() {
+    void foodDoesNotControlPropulsion() {
         for (boolean apple : new boolean[]{false, true}) {
             SoldierPearlEscape e = esc();
             Snapshot s = chosen();
@@ -253,19 +240,68 @@ class SoldierPearlEscapeTest {
             s.mace.others.add(enemy(2, new Vec3(-2, 64, 2)));
             tick(e, s, 1, Rng.seeded(1));
             assertEquals(1, e.starts(), "apple " + apple);
-            assertEquals(apple, e.inner().usedWind(), "apple " + apple);
+            assertTrue(e.inner().usedWind(), "apple " + apple);
         }
     }
 
-    /** BF1129 #1：珍珠送到后落点离计划落点 &gt; LAND_OFF 且身边没敌人 → 本技能收尾（交回指挥层走回去）；落点对、或还有敌人 → 照常吃 */
     @Test
-    void wrongLandingWithNoEnemyHandsBack() {
+    void aMissingPearlCannotSelectAnInvalidSlotOrReleaseCarrierHands() {
+        var s = chosen();
+        var c = ctx(s, 1, Rng.seeded(5), null);
+        var w = inner();
+        var run = w.start(c);
+        assertNotNull(w.plannedLanding());
+        s.mace.pearl = -1;
+        w.tick(run, c, i -> fail("no slot remains for a throw"));
+        assertEquals("coast", w.phase());
+        assertFalse(w.ownsCarrier(c));
+        assertFalse(w.pearlAway(s.tick));
+    }
+
+    @Test
+    void delayedWindInputStartsItsJumpClockWhenTheHandIsActuallyFree() {
+        var s = chosen();
+        s.mace.wind = WIND;
+        s.mace.headroom = 20;
+        s.self.hitsInRow = 2;
+        s.self.pitch = 89;
+        var c = ctx(s, 1, Rng.seeded(5), null);
+        var w = inner();
+        var run = w.start(c);
+        for (int n = 0; n < 10 && !w.phase().equals("launch"); n++, s.tick++) w.tick(run, c, i -> {});
+        assertEquals("launch", w.phase());
+        var out = new ArrayList<Intent>();
+        s.inv.slotLock = 1;
+        for (int n = 0; n <= Ballistics.WIND_JUMP_DELAY; n++, s.tick++) w.tick(run, c, out::add);
+        assertFalse(out.stream().anyMatch(i -> i.has(Channel.HOTBAR) || Boolean.TRUE.equals(i.get(Channel.JUMP))));
+        s.inv.slotLock = 0;
+        out.clear();
+        w.tick(run, c, out::add);
+        var click = out.stream().filter(i -> i.get(Channel.MOUSE_R) == Button.CLICK).findFirst().orElseThrow();
+        assertEquals(new HotbarSlot(WIND), click.get(Channel.HOTBAR));
+        w.denied(run, click);
+        out.clear();
+        s.tick++;
+        w.tick(run, c, out::add);
+        assertTrue(out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        s.self.itemCooldowns.put(ItemIds.WIND, 1);
+        for (int n = 1; n <= Ballistics.WIND_JUMP_DELAY; n++) {
+            s.tick++;
+            out.clear();
+            w.tick(run, c, out::add);
+            assertTrue(w.launched());
+            assertEquals(n == Ballistics.WIND_JUMP_DELAY, out.stream().anyMatch(i -> Boolean.TRUE.equals(i.get(Channel.JUMP))));
+        }
+    }
+
+    @Test
+    void actualTeleportEndsTheMovementRegardlessOfFoodOrThreat() {
         for (int c = 0; c < 3; c++) {
             boolean wrong = c != 1, enemies = c == 2;
             SoldierPearlEscape e = esc();
             Rng rng = Rng.seeded(5);
             Snapshot s = chosen();
-            WindPearlEscape w = reachEat(e, s, rng);
+            WindPearlEscape w = reachCoast(e, s, rng);
             assertEquals(0, e.successes(), "case " + c + " before landing");
             Vec3 land = w.plannedLanding();
             assertNotNull(land, "case " + c);
@@ -275,8 +311,57 @@ class SoldierPearlEscapeTest {
             if (!enemies) s.targets.clear();
             s.tick++;
             tick(e, s, 1, rng);
-            assertEquals(wrong && !enemies ? 1 : 0, e.successes(), "case " + c);
+            assertEquals(1, e.successes(), "case " + c);
+            assertFalse(e.active());
         }
+    }
+
+    @Test
+    void handedBackMealOnlyKeepsAnUncontestedRightClick() {
+        var e = esc();
+        var rng = Rng.seeded(5);
+        Snapshot s = chosen();
+        var w = reachCoast(e, s, rng);
+        s.inv.selected = APPLE;
+        s.self.activeConsumable = s.self.usingItem = true;
+        s.self.activeItem = ItemIds.GOLDEN_APPLE;
+        s.self.useTicks = 3;
+        s.self.useLeft = 29;
+        s.tick++;
+        var previous = new ArrayList<Intent>();
+        e.tick(MOUNT, ctx(s, 1, rng, null), previous::add);
+        assertTrue(previous.stream().noneMatch(i -> i.has(Channel.MOUSE_R) || i.has(Channel.HOTBAR)));
+        previous.add(ItemUse.consume(true, ItemIds.GOLDEN_APPLE::equals, null).tick(s, MOUNT, null, true).keepUsing(s, q -> true));
+        s.self.pearlTeleports++;
+        s.self.pos = w.plannedLanding().add(new Vec3(30, 0, 0));
+        s.targets.clear();
+        s.tick++;
+        s.self.useTicks++;
+        s.self.useLeft--;
+        var next = new ArrayList<Intent>();
+        e.tick(MOUNT, ctx(s, 1, rng, null), next::add);
+        assertFalse(e.active());
+        Intent.continueUse(s, previous, next);
+        assertEquals(1, next.size());
+        assertEquals(Set.of(Channel.MOUSE_R), next.getFirst().channels());
+        assertEquals(Button.HOLD, next.getFirst().get(Channel.MOUSE_R));
+        for (var hand : List.of(Channel.MOUSE_R, Channel.MOUSE_L, Channel.HOTBAR)) {
+            var busy = new ArrayList<>(List.of(Intent.of(MOUNT).put(hand, hand == Channel.HOTBAR ? new HotbarSlot(PEARL) : Button.RELEASE)));
+            Intent.continueUse(s, previous, busy);
+            assertEquals(1, busy.size());
+        }
+        s.tick++;
+        s.self.useTicks++;
+        s.self.useLeft--;
+        var meal = ItemUse.consume(true, ItemIds.GOLDEN_APPLE::equals, null);
+        assertEquals(Button.HOLD, meal.tick(s, MOUNT, null, true).get(Channel.MOUSE_R));
+        assertEquals(ItemUse.Phase.HOLD, meal.phase());
+        var other = ItemUse.consume(true, ItemIds.ENCHANTED_APPLE::equals, null);
+        assertEquals(Button.RELEASE, other.tick(s, MOUNT, null, true).get(Channel.MOUSE_R));
+        s.self.ate = s.self.activeItem;
+        var done = new ArrayList<Intent>();
+        Intent.continueUse(s, next, done);
+        assertTrue(done.isEmpty());
     }
 
     @Test
@@ -285,29 +370,45 @@ class SoldierPearlEscapeTest {
         var rng = Rng.seeded(5);
         var s = chosen();
         s.inv.slots.put(ItemIds.PEARL, PEARL);
-        var w = reachEat(e, s, rng);
+        var w = reachCoast(e, s, rng);
         s.self.itemCooldowns.clear();
         s.self.pearlTeleports++;
         s.self.pos = s.self.pos.add(new Vec3(1, 0, 0));
         s.self.eye = s.self.pos.add(new Vec3(0, Ballistics.EYE, 0));
-        assertTrue(w.plannedLanding().sub(s.self.pos).length() > WindPearlEscape.LAND_OFF);
+        assertTrue(w.plannedLanding().sub(s.self.pos).length() > PearlPlan.MIN_AWAY);
         for (int i = 0; i < 4; i++) {
             s.tick++;
             tick(e, s, 1, rng);
             assertTrue(w.landed());
-            assertEquals("eat", w.phase());
+            assertEquals("coast", w.phase());
         }
     }
 
     @Test
-    void secondPearlRequiresTeleportAndAVisibleThreatAtTheLanding() {
+    void singleFlightPassMatchesBothLandingBands() {
+        var s = snap();
+        for (double radius : new double[]{8, 9, 10, 20, 40}) {
+            java.util.function.BiPredicate<Vec3, Vec3> clear = (eye, end) -> Vec3.horizontalDistance(end, s.self.pos) < radius;
+            var expected = PearlPlan.bestPerYaw(s, 64, PearlPlan.PREFERRED_AWAY, PearlPlan.DEFAULT_DIST, clear);
+            if (java.util.Arrays.stream(expected).allMatch(java.util.Objects::isNull))
+                expected = PearlPlan.bestPerYaw(s, 64, PearlPlan.RELEASE_AWAY, PearlPlan.DEFAULT_DIST, clear);
+            assertArrayEquals(expected, PearlPlan.perYaw(s, 64, PearlPlan.PREFERRED_AWAY, PearlPlan.RELEASE_AWAY,
+                    PearlPlan.DEFAULT_DIST, clear));
+            var first = PearlPlan.choose(s, 64, PearlPlan.PREFERRED_AWAY, clear);
+            assertEquals(first != null ? first : PearlPlan.choose(s, 64, PearlPlan.MIN_AWAY, clear),
+                    PearlPlan.preferred(s, 64, clear));
+        }
+    }
+
+    @Test
+    void landingDoesNotScheduleAnotherThrowByDistance() {
         for (boolean teleported : new boolean[]{false, true}) {
             for (int distance : new int[]{4, 10}) {
                 var e = esc();
                 var rng = Rng.seeded(5);
                 var s = chosen();
                 s.inv.slots.put(ItemIds.PEARL, PEARL);
-                var w = reachEat(e, s, rng);
+                var w = reachCoast(e, s, rng);
                 s.self.itemCooldowns.clear();
                 s.self.pos = w.plannedLanding();
                 s.self.eye = s.self.pos.add(new Vec3(0, Ballistics.EYE, 0));
@@ -316,23 +417,23 @@ class SoldierPearlEscapeTest {
                 s.tick++;
                 tick(e, s, 1, rng);
                 assertEquals(teleported, w.landed());
-                assertEquals("eat", w.phase());
+                assertEquals("coast", w.phase());
                 var foe = enemy(2, s.self.pos.add(new Vec3(distance, 0, 0)));
                 foe.dist = distance;
                 foe.visible = false;
                 s.targets.add(foe);
                 s.tick++;
                 tick(e, s, 1, rng);
-                assertEquals("eat", w.phase());
+                assertEquals("coast", w.phase());
                 foe.visible = true;
                 s.tick++;
                 tick(e, s, 1, rng);
-                assertEquals(teleported && distance < 10 ? "pearl" : "eat", w.phase());
+                assertEquals("coast", w.phase());
             }
         }
     }
 
-    private static WindPearlEscape reachEat(SoldierPearlEscape e, Snapshot s, Rng rng) {
+    private static WindPearlEscape reachCoast(SoldierPearlEscape e, Snapshot s, Rng rng) {
         tick(e, s, 1, rng);
         WindPearlEscape w = e.inner();
         for (int i = 0; i < 30; i++) {
@@ -361,14 +462,14 @@ class SoldierPearlEscapeTest {
             s.tick++;
             w.tick(run, c, it -> {});
             if (sealed) {
-                assertEquals("eat", w.phase());
+                assertEquals("coast", w.phase());
                 assertNull(w.plannedLanding());
             } else {
                 assertEquals("pearl", w.phase());
                 assertTrue(w.plannedLanding().sub(first[0]).length() > 9);
                 s.tick += 40;
                 w.tick(run, c, it -> fail("expired attempt still owns input"));
-                assertEquals("eat", w.phase());
+                assertEquals("coast", w.phase());
             }
         }
     }
@@ -392,15 +493,15 @@ class SoldierPearlEscapeTest {
             s.tick++;
             w.tick(run, c, it -> {});
         }
-        assertEquals("eat", w.phase());
+        assertEquals("coast", w.phase());
     }
 
     @Test
-    void interruptedAppleDoesNotReportSuccess() {
+    void interruptedMealCannotConfirmOrFailTheTeleport() {
         SoldierPearlEscape e = esc();
         Rng rng = Rng.seeded(5);
         Snapshot s = chosen();
-        reachEat(e, s, rng);
+        reachCoast(e, s, rng);
         s.self.usingItem = true;
         s.self.activeItem = ItemIds.GOLDEN_APPLE;
         s.tick++;
@@ -410,6 +511,10 @@ class SoldierPearlEscapeTest {
         s.tick++;
         tick(e, s, 1, rng);
         assertEquals(0, e.successes());
+        assertEquals(0, e.failures());
+        assertTrue(e.active());
+        s.tick += 81;
+        tick(e, s, 1, rng);
         assertEquals(1, e.failures());
     }
 
@@ -419,12 +524,11 @@ class SoldierPearlEscapeTest {
         SoldierPearlEscape e = esc();
         Rng rng = Rng.seeded(5);
         Snapshot s = chosen();
-        reachEat(e, s, rng);
+        reachCoast(e, s, rng);
         s.self.itemCooldowns.clear();
-        s.self.ate = ItemIds.GOLDEN_APPLE;
+        s.self.pearlTeleports++;
         s.tick++;
         tick(e, s, 1, rng);
-        s.self.ate = null;
         assertEquals(1, e.successes());
         assertEquals(1, e.starts(), "歇着：不马上重开");
         assertFalse(e.active());
@@ -459,7 +563,6 @@ class SoldierPearlEscapeTest {
         s.inv.slots.remove(ItemIds.HEAL);
         tick(e, s, 1, rng, fails);
         assertEquals(1, e.starts());
-        // PEARL 段超时（PEARL_LIMIT）进 EAT；只扔珍珠且没扔出 → FAILURE
         long failAt = 0;
         for (int i = 0; i < 40 && e.failures() == 0; i++) {
             s.tick++;
@@ -480,35 +583,41 @@ class SoldierPearlEscapeTest {
     }
 
     @Test
-    void windOnlyWhenSurrounded() {
-        Snapshot alone = snap();
-        alone.mace.wind = WIND;
-        WindPearlEscape a = inner();
-        a.start(new SkillContext(alone, null, null, habit(1), null, Rng.seeded(1)));
-        assertFalse(a.usedWind(), "one enemy: pearl from the ground");
-        Snapshot ring = snap();
-        ring.mace.wind = WIND;
-        ring.mace.others.add(enemy(2, new Vec3(-2, 64, 2)));
-        WindPearlEscape b = inner();
-        b.start(new SkillContext(ring, null, null, habit(1), null, Rng.seeded(1)));
-        assertTrue(b.usedWind(), "surrounded with a wind charge: wind jump first");
-        assertFalse(b.landed(), "not teleported yet");
+    void bodiesInTheWayMakeAGroundPearlWorthLess() {
+        Snapshot alone = snap(), crowd = snap();
+        for (int i = 0; i < 6; i++) {
+            double a = Math.PI * i / 3;
+            crowd.mace.others.add(enemy(10 + i, crowd.self.pos.add(new Vec3(1.2 * Math.cos(a), 0, 1.2 * Math.sin(a)))));
+        }
+        var free = PearlPlan.move(alone, 0, 0, 0, 64, 24, null, null, ItemIds.PEARL, null);
+        var packed = PearlPlan.move(crowd, 0, 0, 0, 64, 24, null, null, ItemIds.PEARL, null);
+        var above = PearlPlan.move(crowd, 5, 0.5, 0, 64, 24, null, null, ItemIds.PEARL, null);
+        assertTrue(packed.chance() < free.chance(), packed + " / " + free);
+        assertTrue(above.chance() > packed.chance(), "thrown from above the heads: " + above + " / " + packed);
+        assertTrue(above.exposure() < packed.exposure(), "out of reach while the pearl flies: " + above + " / " + packed);
     }
 
     /** AC-PE-6：落地后移动按每兵份额抽（WeightedChoice）；扔向 0.8.3 起按敌人密度挑（AC-PE-4，见 emptiestDirection*） */
     @Test
-    void walkFollowsTheHabit() {
-        Rng rng = Rng.seeded(5);
-        int walk = 0, n = 10_000;
-        for (int i = 0; i < n; i++) {
-            WindPearlEscape w = inner();
-            w.start(new SkillContext(snap(), null, null, habit(1, 0.25, 0.8), null, rng));
-            if (w.eatMove() == WindPearlEscape.EAT_WALK) walk++;
-        }
-        assertEquals(0.8, walk / (double) n, 0.02);
+    void releaseAndTeleportMayArriveTogether() {
+        var s = chosen();
+        var w = inner();
+        var c = ctx(s, 1, Rng.seeded(5), null);
+        var run = w.start(c);
+        s.self.yaw = (float) w.plannedYaw();
+        s.self.pitch = (float) w.plannedPitch();
+        var out = new ArrayList<Intent>();
+        s.tick++;
+        w.tick(run, c, out::add);
+        assertTrue(out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        s.self.pearlTeleports++;
+        s.tick++;
+        w.tick(run, c, i -> fail("observing a throw must not use the hand"));
+        s.tick++;
+        w.tick(run, c, i -> fail("landing must not claim the hand"));
+        assertTrue(w.landed());
     }
 
-    /** AC-PE-6：选正背向时扔向与"背离最近敌"差 ≤ 20° */
     @Test
     void straightAwayPearlGoesBehind() {
         Snapshot s = snap();
@@ -613,9 +722,9 @@ class SoldierPearlEscapeTest {
         SoldierPearlEscape e = esc();
         Snapshot s = chosen();
         s.mace.pearl = -1;
-        assertFalse(e.trigger(s, habit(0)), "no pearl anywhere");
+        assertFalse(e.trigger(s), "no pearl anywhere");
         s.inv.packSlots.put(ItemIds.PEARL, 25);
-        assertTrue(e.trigger(s, habit(0)), "feasible = carried anywhere");
+        assertTrue(e.trigger(s), "feasible = carried anywhere");
         assertEquals(ItemIds.PEARL, e.moveItem(ctx(s, 1, Rng.seeded(1), null)), "fetch the pearl before the throw");
         s.primary = null;
         assertNull(e.moveItem(ctx(s, 1, Rng.seeded(1), null)), "not chosen: nothing to fetch");
@@ -623,7 +732,7 @@ class SoldierPearlEscapeTest {
         cd.mace.pearl = -1;
         cd.inv.packSlots.put(ItemIds.PEARL, 25);
         cd.self.itemCooldowns.put(ItemIds.PEARL, 1);
-        assertFalse(e.trigger(cd, habit(0)), "a pack pearl on cooldown is no means either");
+        assertFalse(e.trigger(cd), "a pack pearl on cooldown is no means either");
     }
 
     @Test
@@ -641,7 +750,8 @@ class SoldierPearlEscapeTest {
         calm.hpLow = false;
         calm.targets.clear();
         calm.targets.add(enemy(1, new Vec3(3, 64, 0)));
-        assertFalse(e.possible(calm, habit(1)), "满血普通近战不扔珍珠");
+        assertTrue(e.possible(calm), "多少血不是门");
+        assertTrue(Double.isNaN(e.relief(ctx(calm, 1, Rng.seeded(1), null))), "对面打得轻，满血扔珍珠不划算");
 
         Snapshot dive = snap();
         dive.self.hp = 20;
@@ -657,20 +767,16 @@ class SoldierPearlEscapeTest {
         t.vel = new Vec3(0, -0.8, 0);
         t.visible = true;
         dive.threats.add(t);
-        assertTrue(e.possible(dive, habit(1)), "俯冲重锤高爆发时，满血且敌人 10 格高也允许珍珠拉开");
+        assertTrue(e.possible(dive), "俯冲重锤高爆发时，满血且敌人 10 格高也允许珍珠拉开");
         assertTrue(e.feasible(ctx(dive, 1, Rng.seeded(1), null), io.github.noncontextual.playerecho.brain.core.Need.AVOID),
                 "高爆发避险无需先有金苹果/队友");
-        var mounted = new EscapeSlot.SoldierPearl(e);
+        var mounted = new EscapeSlot(e).techniques().getFirst();
+        assertSame(e, mounted);
         dive.need = io.github.noncontextual.playerecho.brain.core.Need.AVOID;
         dive.walledSides = 3;
         var c = ctx(dive, 1, Rng.seeded(1), null);
         assertTrue(mounted.feasible(c, dive.need));
-        assertEquals(e.displacement(dive), mounted.displacement(dive));
         assertEquals(e.value(c), mounted.value(c));
-        double burstSuit = e.suitability(c);
-        assertEquals(burstSuit, mounted.suitability(c));
-        double normalSuit = e.suitability(ctx(snap(), 1, Rng.seeded(1), null));
-        assertTrue(burstSuit > normalSuit + 0.4, "高爆发下珍珠 suitability 应显著高于普通低血: " + burstSuit + " vs " + normalSuit);
     }
 
     @Test

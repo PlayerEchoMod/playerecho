@@ -57,7 +57,7 @@ public final class SquadPanel extends PanelMenu {
      */
     public static final int HEADS = 45, PREV = PanelClick.PREV, NEXT = PanelClick.NEXT, PAGE_LABEL = PanelClick.PAGE, BACK6 = PanelClick.BACK, CONFIRM = PanelClick.CONFIRM,
             OWNED_ALL = 46, CLEAR = 47, POOLS_ONLY = 51, RECALL_MODE = 52,
-            CREW_BTN = 46, TPL_MGR = 51, DISBAND_BTN = 46, ORDERS_BTN = 47, MERGE_BTN = 51, VIEW_TPL = 52, CREW_HELP = 52, RENAME_BTN = 53,
+            CREW_BTN = 46, TPL_MGR = 51, DISBAND_BTN = 46, ORDERS_BTN = 47, AUTOFILL_BTN = 49, MERGE_BTN = 51, VIEW_TPL = 52, CREW_HELP = 52, RENAME_BTN = 53,
             BACK4 = PanelClick.BACK, TPL_BACK = PanelClick.BACK;
     /**
      * 选编队界面（第二层箱子）要发的东西。confirm 不为 null = 可复用的第二层（TODO 4zae）：确认时把选中的编队交给回调，由调用方发自己的命令；
@@ -333,6 +333,10 @@ public final class SquadPanel extends PanelMenu {
             if (send(LeaderDispatcher.Action.of(faction(), "disband", String.valueOf(u.squad))).ok()) return show(View.ASSIGN, Mode.BROWSE);
         }
         if (slot == MERGE_BTN && !Squad.isPool(u.squad)) return show(View.ASSIGN, Mode.MERGE);
+        if (slot == AUTOFILL_BTN && SquadOps.custom(army().squads[u.squad])) {
+            send(LeaderDispatcher.Action.of(faction(), "autofill", "toggle").at(String.valueOf(u.squad)));
+            return show(View.MEMBERS, Mode.BROWSE);
+        }
         if (slot < HEADS && gapAt[slot] && army().squads[u.squad].template == null) return refuse("这一格空着：没有模板的编队不补人");
         if (slot < HEADS && gapAt[slot] && army().squads[u.squad].template != null) {
             send(LeaderDispatcher.Action.of(faction(), "reinforce").at(String.valueOf(u.squad)));
@@ -898,6 +902,8 @@ public final class SquadPanel extends PanelMenu {
                         .kv("经验费用", "无", PanelCell.Tone.PLAIN).left("打开铁砧").build());
             }
             if (sq.template != null) {
+                inv.setItem(AUTOFILL_BTN, StrikePanel.cell(Items.REDSTONE_TORCH, "自动补兵", ChatFormatting.AQUA).glint(sq.autofill)
+                        .intro("只补这一队：每 2 分钟按缺额生成，从地狱门出来").kv("当前", sq.autofill ? "开" : "关", PanelCell.Tone.of(sq.autofill)).left("开 / 关").build());
                 inv.setItem(VIEW_TPL, StrikeTemplatePage.templateKv(StrikePanel.cell(Items.FILLED_MAP, "看模板", ChatFormatting.AQUA).intro("仅查看"), army().faction, new SquadTemplates.Template(sq.template.tpl().name(), SquadTemplates.effective(sq)), 1, 1, false).build());
             }
         }

@@ -43,7 +43,7 @@ public class WebPlayGameTests {
 
     record HitRound(int knocks, int webs, boolean landed, double damage, int firstHit, int webAt) {}
 
-    /** AC-WEB-HIT 开：档 3 参照兵（webPlay 全钉 1，冷却改 60 让每回合都能放），8 回合各 100 tick */
+    /** AC-WEB-HIT 开：档 3 参照兵（webPlay 全钉 1），8 回合各 100 tick */
     @GameTest(environment = "fakesoldiers-gametest:ac_web_hit_on", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2400)
     public void ac_web_hit_on(GameTestHelper ctx) {
         hitWeb(ctx, true, 101010000L);
@@ -86,7 +86,6 @@ public class WebPlayGameTests {
                 inv.setSelectedSlot(0);
                 var h = NullArmy.unitOf(p).habits.profile();
                 h.override("webPlay.use", on ? 1 : 0);
-                h.override("webPlay.cooldown", 60);
                 return;
             }
             ServerPlayer p = bot[0];

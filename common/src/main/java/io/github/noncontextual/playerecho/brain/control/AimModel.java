@@ -135,12 +135,12 @@ public final class AimModel {
             return turn(curYaw, curPitch, v[0], v[1]);
         }
         if (hand != null) hand.stop();
-        // 头顶正上 / 正下附近（两端俯仰同号且都 ≥ POLE_PITCH）按屏幕上的角距离计划（AC-ELY-3）：偏航差 × cos(俯仰) 才是看到的偏差，
-        // 按偏航度数计划会把 30° 偏航（看上去 3°）当成大甩动、终点误差摊到俯仰上（twostage 第 4 回合 87° → 74°）。别处 c = 1，逐位不变
+        // 有一端在头顶正上 / 正下附近（≥ POLE_PITCH）时按看上去的角距离计划（AC-ELY-3）：c = 偏航差看上去占几成，
+        // 按偏航度数计划会把 30° 偏航（看上去 3°）当成大甩动、终点误差摊到俯仰上，头就顶在 ±90° 不动。别处 c = 1，逐位不变
         // steady（看固定方向：搭路的面、看路）不压：没有"目标在屏幕上多远"的感知问题，压了反而把漂移 / 终点误差按 1 / c 放大到偏航上
         // （0.8.0 part 9：俯仰 80° 搭路时 c ≈ 0.17，偏航漂到 ±40°，按键按目标偏航量化、实际朝向偏开，前方危险判定把按键吃掉，档 1 搭路慢、间隔断拍）
-        double c = !steady && Math.abs(curPitch) >= POLE_PITCH && Math.abs(desPitch) >= POLE_PITCH && curPitch * desPitch > 0
-                ? Math.max(0.1, Math.cos(Math.toRadians((Math.abs(curPitch) + Math.abs(desPitch)) / 2))) : 1;
+        double c = !steady && Math.max(Math.abs(curPitch), Math.abs(desPitch)) >= POLE_PITCH
+                ? Math.max(0.1, seenPart(curYaw, curPitch, desYaw, desPitch)) : 1;
         double dy = Angles.wrap(desYaw - curYaw) * c, dp = desPitch - curPitch;
         double dist = Math.hypot(dy, dp);
         // OU 漂移：均值回复 θ，稳态标准差 ouDeg
@@ -193,6 +193,14 @@ public final class AimModel {
             g = pursuit && dist <= PURSUIT_ERR ? Math.max(p.trackGain(), p.pursuitGain()) : p.trackGain();
         }
         return turn(curYaw, curPitch, ry * g / c, rp * g);
+    }
+
+    /** 偏航差有几成是看得见的：和俯仰差合起来正好等于两个朝向的夹角 */
+    private static double seenPart(double curYaw, double curPitch, double desYaw, double desPitch) {
+        double dy = Angles.absDiff(desYaw, curYaw), dp = desPitch - curPitch;
+        if (dy < 1) return Math.sqrt(Math.max(0, Math.cos(Math.toRadians(curPitch)) * Math.cos(Math.toRadians(desPitch))));
+        double seen = Angles.between(curYaw, curPitch, desYaw, desPitch);
+        return Math.min(1, Math.sqrt(Math.max(0, seen * seen - dp * dp)) / dy);
     }
 
     /** 按灵敏度步长转，余数留到下一 tick */
@@ -270,6 +278,20 @@ public final class AimModel {
     /** 当前终点误差（度，yaw / pitch） */
     public double errorYaw() {
         return errYaw;
+    }
+
+    /** 转 angleDeg 度，ticks tick 之后大约还差几度（均方根）；瞄得比手的底噪还细时，视觉修正隔几 tick 就把底噪加回来，所以不会一直变小 */
+    public double left(double angleDeg, int ticks) {
+        if (ticks <= 0) return angleDeg;
+        double rest = p.floor() * Math.sqrt(2 * (2 + Math.exp(-2 / Math.max(0.1, p.tau()))) / 3);
+        if (angleDeg <= p.throwDeg())
+            return Math.hypot(angleDeg * Math.pow(1 - p.trackGain(), ticks), rest * Math.sqrt(Math.min(1, ticks / (p.fbDelay() + 1.0))));
+        int turn = turnTicks(angleDeg);
+        double miss = Math.sqrt(angleDeg * angleDeg * (p.over() * p.over() + p.sdAlong() * p.sdAlong() + p.sdCross() * p.sdCross())
+                + 2 * p.floor() * p.floor());
+        if (ticks >= turn) return Math.max(miss * Math.exp(Math.min(0, turn + 1 - ticks) / Math.max(0.1, p.tau())), rest);
+        double done = s((double) ticks / turn);
+        return Math.hypot(angleDeg * (1 - done), miss * done);
     }
 
     /** 按本模型的参数估计从 from 转到 to 要几 tick：主运动时长 */

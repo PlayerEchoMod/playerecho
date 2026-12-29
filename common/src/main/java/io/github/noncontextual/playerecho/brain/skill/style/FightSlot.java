@@ -10,50 +10,41 @@ import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
-import io.github.noncontextual.playerecho.brain.skill.TechniqueHost;
+import io.github.noncontextual.playerecho.brain.skill.ActionPool;
 
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * 打法挂载（s2_design S2b，MAIN band、只在没锤视图）：一个挂载装弩、等高空龙、游击、击退流、暴击流五个打法
- * （TechniqueHost，同逃生挂载 EscapeSlot）。Brain 把每个打法当一条 FIGHT 候选；选中其一时本挂载放行、跑被选中的那个，过渡续做时跑上一次用接近原子的那个。
- * 共用一份资源声明（SkillClaims fight 行：claims LEGS LOOK，selfblind = 门每 tick 重判，同旧近战段）、一份腿的占用（FIGHTING：接近原子非交战阶段这一 /
- * 上一 tick 占着腿）与推进契约。
- * 弓、弩与近战同层，等龙兜底。选中后沿用 Skill.holdsSelection 的承诺。
- * 各打法的意图归各自的 owner（打法 id，regOrder / band 同本挂载），诊断与 GameTest 读到的持有者名字是打法 id
- */
-public final class FightSlot implements Skill, TechniqueHost {
+/** ROSTER1226 */
+public final class FightSlot implements Skill {
     private static final Range NONE = new Range(0, 0);
 
     private final Approach approach;
-    private final List<Skill> styles;
+    private record Option(StyleBase skill) implements ActionPool.Entry {
+        @Override public String key() { return skill.id(); }
+    }
+
+    private final ActionPool<Option> actions;
     private final Map<Skill, SkillRun> owners = new IdentityHashMap<>();
 
     public FightSlot(Approach approach, List<? extends StyleBase> styles) {
         this.approach = approach;
         for (StyleBase s : styles) s.approach(approach);
-        this.styles = List.copyOf(styles);
-    }
-
-    /** 宿主的标准组装：弩、等龙、游击、击退流、暴击流 */
-    public static FightSlot of(Approach approach, io.github.noncontextual.playerecho.brain.skill.melee.Footwork footwork) {
-        return new FightSlot(approach, List.of(new CrossbowStyle(), new DragonWaitStyle(), new SkirmishStyle().footwork(footwork),
-                new KnockStyle().footwork(footwork), new CritStyle().footwork(footwork), new ChaseStyle()));
+        actions = new ActionPool<>(styles.stream().map(Option::new).toList());
     }
 
     @Override public String id() { return "fight"; }
-    @Override public List<Skill> techniques() { return styles; }
+    @Override public List<Skill> techniques() { return actions.skills(); }
     @Override public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
     @Override public SkillRun start(SkillContext c) { throw new UnsupportedOperationException("fight is mounted, not started"); }
     @Override public boolean gateOnlyStarts() { return true; }
 
     @Override
     public String moveItem(SkillContext c) {
-        for (Skill k : styles) if (k.chosen(c)) return k.moveItem(c);
-        return null;
+        Option option = actions.chosen(c);
+        return option == null ? null : option.skill.moveItem(c);
     }
 
     @Override public boolean drafts() { return true; }
@@ -70,21 +61,21 @@ public final class FightSlot implements Skill, TechniqueHost {
 
     @Override
     public boolean ready(SkillContext c) {
-        for (Skill k : styles) if (k.ready(c)) return true;
-        return false;
+        return actions.anyReady(c);
     }
 
     /** 本 tick 要跑的打法：被选中的那个；没被选中（续做）时上一次用接近原子的那个；都没有为 null */
     StyleBase current(SkillContext c) {
-        for (Skill k : styles) if (k.chosen(c)) return (StyleBase) k;
-        return running();
+        Option option = actions.chosen(c);
+        return option != null ? option.skill : running();
     }
 
     /** 上一次用接近原子的打法（不是本挂载的打法——弓、锤打法——为 null） */
     StyleBase running() {
         var owner = approach.owner();
-        if (owner != null) for (Skill k : styles) if (owner == k) return (StyleBase) k;
-        return null;
+        if (!(owner instanceof StyleBase style)) return null;
+        Option option = actions.get(style.id());
+        return option != null && option.skill == style ? style : null;
     }
 
     @Override

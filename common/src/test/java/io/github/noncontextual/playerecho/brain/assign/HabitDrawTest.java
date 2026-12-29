@@ -255,31 +255,4 @@ class HabitDrawTest {
         }
         assertEquals(0.8, yes / (double) n, 0.05, "maceShield.use 份额");
     }
-
-    /** 0.9.4 F8：锤战抽签链去掉 stun.use、末尾加 stunSlam.use（伯努利 0.85）后，其余锤战习惯逐项不变（按路径一条流） */
-    @Test
-    void stunSlamDrawLeavesOtherMaceHabitsUnchanged() {
-        var spec = TierDistribution.skillSpec(ContentRegistry.get());
-        var base = HabitDraw.draw(ContentRegistry.get().unit("null", "commander"), Rng.seeded(7), spec, 7).profile();
-        com.google.gson.JsonObject old = base.habitTree().deepCopy();
-        var habits = old.getAsJsonObject("mace").getAsJsonObject("draw").getAsJsonObject("habits");
-        habits.remove("stunSlam.use");
-        com.google.gson.JsonObject beta = new com.google.gson.JsonObject();
-        beta.addProperty("dist", "beta");
-        beta.addProperty("a", 4);
-        beta.addProperty("b", 2);
-        habits.add("stun.use", beta);
-        int n = 0, yes = 0;
-        for (long seed = 0; seed < 300; seed++) {
-            var now = new java.util.TreeMap<>(MaceDraw.draw(new HabitDraw.Result(base, java.util.Map.of(), java.util.Map.of()), Rng.seeded(seed)).drawn());
-            var was = new java.util.TreeMap<>(MaceDraw.draw(new HabitDraw.Result(base.withHabits(old), java.util.Map.of(), java.util.Map.of()), Rng.seeded(seed)).drawn());
-            Double use = now.remove("stunSlam.use");
-            assertNotNull(use);
-            assertNotNull(was.remove("stun.use"));
-            n++;
-            if (use == 1) yes++;
-            assertEquals(was, now, "seed " + seed);
-        }
-        assertEquals(0.85, yes / (double) n, 0.06, "stunSlam.use 份额");
-    }
 }

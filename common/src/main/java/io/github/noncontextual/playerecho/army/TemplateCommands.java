@@ -122,7 +122,7 @@ public final class TemplateCommands {
     }
 
     /** 自己读选择器的命令（select / reinforce / returnstage） */
-    static final List<String> READS_SELECTOR = List.of("stance", "order", "target", "status", "reinforce", "withdraw", "returnstage");
+    static final List<String> READS_SELECTOR = List.of("stance", "order", "target", "status", "reinforce", "autofill", "withdraw", "returnstage");
     /**
      * 命令解析把末尾的 @… 拿成了选择器；按位置收编队的命令（deploy、stage fill、ceremony cancel / posture）把它放回参数末尾，
      * 别的命令写了编队返回 null（拒绝，不悄悄当成全部编队，CMDV2 §2）

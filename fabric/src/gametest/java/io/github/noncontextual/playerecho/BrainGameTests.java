@@ -678,7 +678,7 @@ public class BrainGameTests {
                 p.setHealth(6);
                 // 回满血后去打尸壳那段只走地面组（同 ac_brain_5 的覆盖）：空战段 elytraDive ↔ airSmash 的换格是另一对，不在这一条测的范围里
                 var h = NullArmy.unitOf(p).habits.profile();
-                for (String k : List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height", "pearlWind:approach",
+                for (String k : List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height",
                         "lungeChase", "windLunge:entry", "elytraSpear", "pursue"))
                     h.overridePref("mace", k, 0);
                 h.overridePref("mace", "groundMelee", 1);
@@ -746,7 +746,7 @@ public class BrainGameTests {
                     MacePack host = MacePack.LIVE.get(p.getUUID());
                     if (host == null) return;
                     host.bind(p, null);
-                    for (String k : List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height", "pearlWind:approach",
+                    for (String k : List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height",
                             "lungeChase", "windLunge:entry", "elytraSpear"))
                         h.overridePref("mace", k, 0);
                     // 只关空战组：pursue 是地面组远侧那一半（EngageSlot.decide：近 = groundMelee、远 = pursue，同组），也置 0 时兵被顶到 3.5 格外

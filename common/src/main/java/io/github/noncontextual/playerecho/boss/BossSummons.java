@@ -1104,7 +1104,7 @@ public final class BossSummons {
         List<int[]> offs = AutoSkills.centres(k, JsonReq.numberOr(entry, "minRadius", 8),
                 JsonReq.numberOr(entry, "maxRadius", 20), JsonReq.numberOr(entry, "spacing", 10));
         List<Integer> gates = AutoSkills.even(total, offs.size());
-        boolean floating = JsonReq.numberOr(entry, "floating", 1) > 0 && offs.size() > 1 && SoloBots.grounded(server, inst);
+        boolean floating = JsonReq.numberOr(entry, "floating", 1) > 0 && offs.size() > 1 && SoloBots.nearGround(inst.world, inst.anchor);
         List<BlockPos> centres = new ArrayList<>();
         List<StrikeSettings> settings = new ArrayList<>();
         for (int i = 0; i < offs.size(); i++) {

@@ -22,7 +22,7 @@ class FollowReturnReflexTest {
         hook.offer();slot.tick(mounted,f.ctx,f.out::add);
         assertTrue(slot.busy()&&slot.airRunning());assertTrue(air.phase().endsWith(".dive"),"real legacy-yield entry must genuinely start the ordinary dive phase");
     }
-    AirSmash reflex(){return new AirSmash(q->q.mace.mace,()->false,q->Double.NaN,()->slot.returnRecovery(f.s)).glideSwap(slot::glideSwap);}
+    AirSmash reflex(){return new AirSmash(q->q.mace.mace,()->false,()->slot.returnRecovery(f.s)).glideSwap(slot::glideSwap);}
     void contact(){
         f.s.targets.clear();var other=new Snapshot.EnemyView();other.id=2;other.visible=true;
         other.pos=new Vec3(0,0,2);other.eye=new Vec3(0,1.62,2);f.s.mace.others.add(other);

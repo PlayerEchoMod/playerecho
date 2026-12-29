@@ -1,9 +1,11 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.Proficiency;
+import io.github.noncontextual.playerecho.brain.skill.style.KineticUse;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -40,10 +42,10 @@ class ElytraSpearTest {
     @Test
     void holdStartsAtLeastTheSpearDelayBeforeContactFromTier2() {
         var h = habits(Map.of("elytraSpear.holdEta", 3.0));
-        for (int t = 2; t <= 3; t++) assertTrue(ElytraSpear.holdEta(h, t, 0) >= ElytraSpear.SPEAR_DELAY + 2, "tier " + t);
-        assertEquals(16, ElytraSpear.holdEta(habits(Map.of()), 3, 2.5), "tier 3 ignores the per-pass jitter");
-        assertEquals(22, ElytraSpear.holdEta(habits(Map.of()), 1, 2), "tier 1 jitters by 3 sd");
-        assertTrue(ElytraSpear.holdEta(habits(Map.of()), 1, -10) < ElytraSpear.SPEAR_DELAY, "tier 1 can hold too late (no damage that pass)");
+        for (int t = 2; t <= 3; t++) assertTrue(KineticUse.leadTicks(h, t, 8, 0) >= 8 + 2, "tier " + t);
+        assertEquals(16, KineticUse.leadTicks(habits(Map.of()), 3, 8, 2.5), "tier 3 ignores the per-pass jitter");
+        assertEquals(22, KineticUse.leadTicks(habits(Map.of()), 1, 8, 2), "tier 1 jitters by 3 sd");
+        assertTrue(KineticUse.leadTicks(habits(Map.of()), 1, 8, -10) < 8, "tier 1 can hold too late (no damage that pass)");
     }
 
     @Test
@@ -113,17 +115,20 @@ class ElytraSpearTest {
 
     @Test
     void slowFallingSkipsHeightSmashesAndLungesButKeepsElytraSpear() {
-        for (MaceAir.Lift l : MaceAir.Lift.values()) assertTrue(EngageSlot.slowFallSkips(l.key), l.key);
-        assertTrue(EngageSlot.slowFallSkips("lungeChase"));
-        assertTrue(EngageSlot.slowFallSkips("windLunge:entry"));
-        assertFalse(EngageSlot.slowFallSkips(ElytraSpear.ID));
-        assertFalse(EngageSlot.slowFallSkips("groundMelee"));
+        var table = new MaceSkillsTest().tiers;
+        var air = new MaceAir(table);
+        for (var lift : MaceAir.Lift.values())
+            assertTrue(new EngageSlot.Candidate(lift.key, air.entry(lift), lift.weightKey).needsFall(), lift.key);
+        assertTrue(new LungeChase(table).needsFall());
+        assertTrue(new WindLunge(table, WindLunge.Kind.ENTRY).needsFall());
+        assertFalse(new ElytraSpear(table).needsFall());
+        assertFalse(new EngageSlot.Candidate("groundMelee", null, "ground").needsFall());
     }
 
     @Test
     void optionTierIsTheWeakestKeyAtom() {
-        assertEquals(List.of("glide", "firework", "armorSwap", "spearStab"), Proficiency.atoms(ElytraSpear.ID));
-        var h = habits(Map.of("tier.glide", 3.0, "tier.firework", 3.0, "tier.armorSwap", 2.0, "tier.spearStab", 3.0));
+        assertEquals(List.of("glide", "firework", "armorSwap"), Proficiency.atoms(ElytraSpear.ID));
+        var h = habits(Map.of("tier.glide", 3.0, "tier.firework", 3.0, "tier.armorSwap", 2.0, "tier.spearStab", 0.0));
         assertEquals(2, Proficiency.optionTier(h, ElytraSpear.ID));
     }
 
@@ -140,7 +145,8 @@ class ElytraSpearTest {
         var r = e.start(f.ctx);
         f.s.tick = 1;
         e.tick(r, f.ctx, f.out::add);
-        assertEquals("jump", e.phase());
+        assertEquals("launch", e.phase());
+        assertTrue(f.out.stream().anyMatch(i -> Boolean.TRUE.equals(i.get(Channel.JUMP))));
         f.s.tick = 2;
         f.s.targets.clear();
         f.s.self.onGround = false;

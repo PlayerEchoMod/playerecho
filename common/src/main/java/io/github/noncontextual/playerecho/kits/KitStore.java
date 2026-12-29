@@ -215,6 +215,18 @@ public final class KitStore {
         return n > Integer.MAX_VALUE ? 0 : (int) n;
     }
 
+    /** 有个人覆盖的内置 kit id */
+    public static List<String> overridden(JsonObject root) {
+        return root.get(KEY) instanceof JsonObject all ? List.copyOf(all.keySet()) : List.of();
+    }
+
+    /** 整套恢复默认：背包与末影箱两段一起删 */
+    public static void removeAll(JsonObject root, String id) {
+        if (!(root.get(KEY) instanceof JsonObject all)) return;
+        all.remove(id);
+        if (all.isEmpty()) root.remove(KEY);
+    }
+
     public static boolean hasOverride(JsonObject root, String id) {
         return entry(root, id) != null;
     }

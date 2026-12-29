@@ -8,6 +8,9 @@ import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Dist;
+import io.github.noncontextual.playerecho.brain.core.DiveForecast;
+import io.github.noncontextual.playerecho.brain.core.ShieldFront;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
@@ -44,10 +47,10 @@ class ReflexTest {
 
     @Test
     void inventoryClosureReleasesTheEmergencyTotemSwapWithoutExtraDelay() {
-        var view = new Snapshot(); view.self.hp = 5; view.inv.slots.put(ItemIds.TOTEM, 2); view.inv.selected = 2;
+        var view = new Snapshot(); view.self.hp = view.self.maxHit = 5; view.inv.slots.put(ItemIds.TOTEM, 2); view.inv.selected = 2;
         var totem = new TotemSwap(new OffhandSwap(new Dist.Fixed(0)));
         var run = new SkillRun(totem, null, Band.REFLEX, 0, 0, null);
-        var context = new SkillContext(view, null, TOTEM_L, HABIT, null, Rng.of(new java.util.Random(1)));
+        var context = new SkillContext(view, null, null, HABIT, null, Rng.of(new java.util.Random(1)));
         var intents = new ArrayList<Intent>(); view.descend.screenOpen = true;
         totem.tick(run, context, intents::add);
         totem.tick(run, context, intents::add);
@@ -82,8 +85,7 @@ class ReflexTest {
         }
     }
 
-    private static final ProfParams TOTEM_L = new Params(Map.of("lethalFloor", 6.0, "safeFloor", 10.0, "safeMargin", 2.0));
-    private static final ProfParams SHIELD_L = new Params(Map.of("axeThreat", 4.0));
+    private static final ProfParams SHIELD_L = new Params(Map.of());
     private static final HabitView HABIT = new HabitView() {
         @Override
         public double num(String path, double fallback) {
@@ -168,7 +170,7 @@ class ReflexTest {
     /** 两条副手反射按注册顺序跑一 tick（TotemSwap 先） */
     private List<Intent> offhandTick() {
         List<Intent> out = new ArrayList<>();
-        totem.tick(totemRun, new SkillContext(snap, null, TOTEM_L, HABIT, null, rng), out::add);
+        totem.tick(totemRun, new SkillContext(snap, null, null, HABIT, null, rng), out::add);
         normalizer.tick(normRun, new SkillContext(snap, null, null, HABIT, null, rng), out::add);
         return out;
     }
@@ -210,22 +212,22 @@ class ReflexTest {
     @Test
     void absorptionCountsAndLethalFollowsMaxHit() {
         snap.self.hp = 5;
-        snap.self.absorption = 4;
+        snap.self.absorption = 6;
         assertTrue(offhandTick().isEmpty());
-        assertEquals(0, rng.calls, "9 > max(6, 4): no totem wanted");
+        assertEquals(0, rng.calls, "another 4 leaves 7");
         snap.self.maxHit = 9;
         offhandTick();
-        assertEquals(1, rng.calls, "9 <= max(6, 9)");
+        assertEquals(1, rng.calls, "another 9 leaves 2");
     }
 
     @Test
     void totemInOffhandIsKeptUntilSafe() {
         snap.inv.offhand = ItemIds.TOTEM;
         snap.self.hp = 11.5f;
-        assertTrue(offhandTick().isEmpty(), "11.5 >= max(10, 6 + 2): back to home");
+        assertTrue(offhandTick().isEmpty(), "another 4 leaves plenty: back to home");
         assertEquals(1, rng.calls);
-        snap.self.hp = 9.5f;
-        assertTrue(offhandTick().isEmpty(), "9.5 < 10: keep the totem, countdown reset");
+        snap.self.hp = 8.5f;
+        assertTrue(offhandTick().isEmpty(), "too low to give it up: keep the totem, countdown reset");
         snap.self.hp = 11.5f;
         offhandTick();
         assertEquals(2, rng.calls, "reset countdown draws again");
@@ -380,6 +382,7 @@ class ReflexTest {
 
     private void target(double dist, String hand) {
         Snapshot.EnemyView e = new Snapshot.EnemyView();
+        e.visible = true;
         e.dist = dist;
         e.mainHandClass = hand;
         snap.targets.clear();
@@ -391,12 +394,14 @@ class ReflexTest {
         ShieldReact sr = new ShieldReact();
         snap.self.usingItem = true;
         snap.self.activeItem = SHIELD;
-        target(3.5, "axe");
+        target(3, "axe");
         assertTrue(run(sr, SHIELD_L).isEmpty(), "gate closed");
-        snap.fight.set("test", io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.ENGAGE);
+        visibleEnemy(3, "axe").facingDot = 1;
         assertEquals(Button.RELEASE, only(run(sr, SHIELD_L)).get(Channel.MOUSE_R));
-        target(4.0, "axe");
-        assertTrue(run(sr, SHIELD_L).isEmpty());
+        visibleEnemy(3.6, "axe").facingDot = 1;
+        assertTrue(run(sr, SHIELD_L).isEmpty(), "standing out of reach");
+        snap.target().estVel = new Vec3(0, 0, -.2);
+        assertEquals(Button.RELEASE, only(run(sr, SHIELD_L)).get(Channel.MOUSE_R), "the same axe closing in");
         target(2, "sword");
         assertTrue(run(sr, SHIELD_L).isEmpty());
         target(2, "axe");
@@ -404,13 +409,167 @@ class ReflexTest {
         assertTrue(run(sr, SHIELD_L).isEmpty());
     }
 
-    /** AC-B1-7：换图腾只看 HUD 血量与刚挨过的最重一下；习惯 offhand.totemAt 取代 L 档的 6 */
+    private SkillContext shieldContext() {
+        HabitView habit = new HabitView() {
+            @Override public double num(String key, double fallback) {
+                return switch (key) {
+                    case "shield.maxHold" -> 40;
+                    case "tier.shieldUse" -> 3;
+                    default -> fallback;
+                };
+            }
+            @Override public String str(String key, String fallback) { return fallback; }
+        };
+        return new SkillContext(snap, null, SHIELD_L, habit, null, Rng.seeded(1));
+    }
+
+    private Snapshot.EnemyView visibleEnemy(double dist, String hand) {
+        snap.fight.set("test", Snapshot.FightView.Phase.ENGAGE);
+        snap.self.onGround = true;
+        target(dist, hand);
+        var e = snap.target();
+        e.id = 1;
+        e.pos = new Vec3(0, 0, dist);
+        e.eye = new Vec3(0, DiveForecast.EYE, dist);
+        e.onGround = true;
+        e.headYaw = 180;
+        e.viewDelay = (int) Snapshot.EnemyView.CLIENT_LAG;
+        return e;
+    }
+
+    private Snapshot.EnemyView timedEnemy(double dist, String hand, int until) {
+        var e = visibleEnemy(dist, hand);
+        e.facingDot = 1;
+        e.feltHit = 8;
+        e.swingInterval = 16;
+        e.swingIntervals = 2;
+        e.swingAgo = (int) e.swingInterval - until - 1;
+        return e;
+    }
+
+    private List<Intent> guard() {
+        var use = new ShieldUse();
+        var c = shieldContext();
+        var out = new ArrayList<Intent>();
+        use.tick(use.start(c), c, out::add);
+        return out;
+    }
+
     @Test
-    void totemCueIsHudHealthAndHabitLine() {
-        HabitView line8 = new HabitView() {
+    void timedSwordClosesFromOutsideTheHabitOrMovesAway() {
+        var e = timedEnemy(4.6, "sword", 7);
+        e.estVel = new Vec3(0, 0, -.18);
+        var raised = only(guard());
+        assertEquals(Button.HOLD, raised.get(Channel.MOUSE_R));
+        assertEquals(Band.REFLEX, raised.band());
+        e.estVel = new Vec3(0, 0, .18);
+        assertTrue(guard().isEmpty());
+    }
+
+    @Test
+    void aFreshShieldNeedsTimeToBlockThePredictedSwing() {
+        int lead = ShieldFront.lead(snap, 0);
+        var e = timedEnemy(2.5, "sword", lead - 1);
+        assertTrue(guard().isEmpty());
+        e.swingAgo--;
+        assertEquals(Button.HOLD, only(guard()).get(Channel.MOUSE_R));
+        snap.self.yaw = 180;
+        assertTrue(guard().isEmpty());
+    }
+
+    /** 同一下将到的刀：自己的剑刚挥过就挡，剑先转好又来得及就先砍，对手只剩一口气就不缩回去 */
+    @Test
+    void theShieldCompetesWithOurOwnSwing() {
+        timedEnemy(2.5, "sword", 9);
+        assertEquals(Button.HOLD, only(guard()).get(Channel.MOUSE_R));
+        snap.self.attackProgress = 1;
+        assertTrue(guard().isEmpty(), "swing first, then raise");
+        timedEnemy(2.5, "sword", 6);
+        assertEquals(Button.HOLD, only(guard()).get(Channel.MOUSE_R), "no time left to swing first");
+        snap.foeEhp = 1;
+        snap.inv.bestMeleeDmg = 8;
+        assertTrue(guard().isEmpty(), "the next hit ends it");
+    }
+
+    @Test
+    void secondaryAxeCanBreakTheShieldOnlyIfItConnects() {
+        var e = visibleEnemy(4.2, "axe");
+        e.breaks = 100;
+        e.estVel = new Vec3(0, 0, -.2);
+        snap.mace.others.add(e);
+        target(2, "sword");
+        snap.target().raising = true;
+        snap.self.usingItem = true;
+        snap.self.activeItem = SHIELD;
+        snap.self.useTicks = 5;
+        var react = new ShieldReact();
+        assertEquals(Button.RELEASE, only(run(react, SHIELD_L)).get(Channel.MOUSE_R));
+        assertTrue(guard().isEmpty());
+        e.estVel = new Vec3(0, 0, .2);
+        assertTrue(run(react, SHIELD_L).isEmpty());
+        e.estVel = new Vec3(0, 0, -.2);
+        e.remembered = true;
+        e.visible = false;
+        assertTrue(run(react, SHIELD_L).isEmpty());
+    }
+
+    @Test
+    void guardCanCoverASecondOpponentWhileTheTargetIsBusy() {
+        var e = visibleEnemy(2.8, "sword");
+        snap.mace.others.add(e);
+        target(5, "sword");
+        snap.target().eating = true;
+        var raise = only(guard());
+        assertEquals(Button.HOLD, raise.get(Channel.MOUSE_R));
+        assertEquals(Band.PARALLEL, raise.band());
+        e.estVel = new Vec3(0, 0, .2);
+        assertTrue(guard().isEmpty());
+    }
+
+    @Test
+    void axeExchangeKeepsALethalBlockAndReleasesForLongDisable() {
+        var use = new ShieldUse();
+        var react = new ShieldReact(use);
+        snap.fight.set("test", Snapshot.FightView.Phase.ENGAGE);
+        snap.self.usingItem = true;
+        snap.self.activeItem = SHIELD;
+        snap.self.useTicks = 5;
+        target(2, "axe");
+        var axe = snap.target();
+        axe.pos = new io.github.noncontextual.playerecho.brain.core.Vec3(0, 0, 2);
+        axe.facingDot = 1;
+        axe.breaks = 100;
+        axe.feltHit = 8;
+        axe.swingInterval = 16;
+        axe.swingIntervals = 2;
+        axe.swingAgo = 14;
+        var c = shieldContext();
+        var mount = new SkillRun(use, null, Band.PARALLEL, 0, 0, null);
+        var out = new ArrayList<Intent>();
+        assertEquals(Button.RELEASE, only(run(react, SHIELD_L)).get(Channel.MOUSE_R));
+        use.tick(mount, c, out::add);
+        assertTrue(out.isEmpty(), "holding must not fight the release");
+        axe.breaks = 1;
+        assertTrue(use.axeExchange(c) > 0, "one tick of disable leaves the later hits covered");
+        axe.breaks = 100;
+        snap.self.hp = 4;
+        assertTrue(run(react, SHIELD_L).isEmpty());
+        use.tick(mount, c, out::add);
+        assertEquals(Button.HOLD, only(out).get(Channel.MOUSE_R));
+        snap.self.yaw = 180;
+        assertEquals(0, use.axeExchange(c), 1e-9, "an attack behind us cannot be blocked or disable the shield");
+        snap.self.yaw = 0;
+        snap.self.useTicks = 1;
+        assertEquals(0, use.axeExchange(c), 1e-9, "not ready when the swing arrives");
+    }
+
+    /** AC-B1-7：换图腾只看自己 HUD 的血量与感知得到的危险；offhand.totemAt 低的只是更不愿意换 */
+    @Test
+    void totemCueIsHudHealthAndRememberedHit() {
+        HabitView late = new HabitView() {
             @Override
             public double num(String path, double fallback) {
-                return path.equals("offhand.totemAt") ? 8.0 : fallback;
+                return path.equals("offhand.totemAt") ? 5.0 : fallback;
             }
 
             @Override
@@ -421,12 +580,13 @@ class ReflexTest {
         List<Intent> out = new ArrayList<>();
         snap.self.hp = 20;
         snap.self.maxHit = 4;
-        for (int t = 0; t < 10; t++) totem.tick(totemRun, new SkillContext(snap, null, TOTEM_L, line8, null, rng), out::add);
+        for (int t = 0; t < 10; t++) totem.tick(totemRun, new SkillContext(snap, null, null, late, null, rng), out::add);
         assertTrue(out.isEmpty(), "满血：快照里没有\"下一下会致命\"这种信息，不换");
-        assertEquals(0, rng.calls);
         snap.self.hp = 8;
-        totem.tick(totemRun, new SkillContext(snap, null, TOTEM_L, line8, null, rng), out::add);
-        assertEquals(1, rng.calls, "8 <= totemAt 8：开始反应倒计时");
+        totem.tick(totemRun, new SkillContext(snap, null, null, late, null, rng), out::add);
+        assertEquals(0, rng.calls);
+        totem.tick(totemRun, new SkillContext(snap, null, null, HABIT, null, rng), out::add);
+        assertEquals(1, rng.calls, "开始反应倒计时");
         assertTrue(out.isEmpty(), "反应还没走完");
     }
 
@@ -459,11 +619,11 @@ class ReflexTest {
         SkillRun run = new SkillRun(t, null, Band.REFLEX, 0, 0, null);
         snap.self.hp = 5;
         List<Intent> out = new ArrayList<>();
-        t.tick(run, new SkillContext(snap, null, TOTEM_L, HABIT, null, rng), out::add);
+        t.tick(run, new SkillContext(snap, null, null, HABIT, null, rng), out::add);
         assertTrue(out.isEmpty(), "第 0 tick：看到线索");
-        t.tick(run, new SkillContext(snap, null, TOTEM_L, HABIT, null, rng), out::add);
+        t.tick(run, new SkillContext(snap, null, null, HABIT, null, rng), out::add);
         assertTrue(out.isEmpty(), "第 1 tick");
-        t.tick(run, new SkillContext(snap, null, TOTEM_L, HABIT, null, rng), out::add);
+        t.tick(run, new SkillContext(snap, null, null, HABIT, null, rng), out::add);
         assertEquals(ItemIds.TOTEM, only(out).get(Channel.HOTBAR), "第 2 tick = r 选格");
     }
 
@@ -552,6 +712,23 @@ class ReflexTest {
         Intent f = only(offhandTick());
         assertEquals(OffhandSwap.F, f.get(Channel.HOTBAR), "F right after the selection");
         assertTrue(f.urgentHand);
+    }
+
+    @Test void aFreshReflexFetchDeniedBeforeOpeningMustNotOutlastTheThreat() {
+        snap.inv.slots.remove(ItemIds.TOTEM);
+        snap.inv.packSlots.put(ItemIds.TOTEM, 17);
+        snap.smashDamage = 30;
+        snap.smashDue = 6;
+        for (snap.tick = 0; snap.tick < 2; snap.tick++) assertTrue(offhandTick().isEmpty());
+        Intent first = only(offhandTick());
+        assertEquals(Band.REFLEX, first.band());
+        assertNotNull(swap.fetching());
+        totemRun.denied(first);
+        assertNull(swap.fetching());
+        snap.tick++;
+        snap.smashDue = Long.MIN_VALUE;
+        assertTrue(offhandTick().isEmpty());
+        assertEquals(1, rng.calls);
     }
 
     /** R1126 H1：常态副手的换物第一次交就被更高档拒掉 → 丢掉、按反应分布重抽，不下一 tick 立刻再交 */

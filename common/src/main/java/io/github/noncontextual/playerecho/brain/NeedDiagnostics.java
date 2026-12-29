@@ -27,7 +27,8 @@ public final class NeedDiagnostics {
         StringBuilder b = new StringBuilder();
         var all = Need.values();
         for (int i = 0; i < all.length && i < s.needUrgency.length; i++)
-            b.append(' ').append(all[i].key()).append('=').append(Double.isInfinite(s.needUrgency[i]) ? "-" : String.format(Locale.ROOT, "%.2f", s.needUrgency[i]));
+            b.append(' ').append(all[i].key()).append('=').append(Double.isInfinite(s.needUrgency[i]) ? "-" : String.format(Locale.ROOT, "%.2f", s.needUrgency[i]))
+                    .append(Double.isNaN(s.needValue[i]) ? "" : String.format(Locale.ROOT, "(%.1f)", s.needValue[i]));
         b.append(extra);
         ModLog.LOG.info("[need-u] {} t{} need={} primary={} tags={}{}", unit, s.tick, s.need, s.primary, Long.toBinaryString(s.needTags), b);
     }

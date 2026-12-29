@@ -4,11 +4,12 @@ import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 
 import io.github.noncontextual.playerecho.brain.core.Aim;
-import io.github.noncontextual.playerecho.brain.core.AttackAtom;
+import io.github.noncontextual.playerecho.brain.core.ItemAttack;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Flick;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
+import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
@@ -24,7 +25,7 @@ import io.github.noncontextual.playerecho.brain.skill.Triggers;
  * 出手前 wtapTicks tick 起按 W + 疾跑；出手前一 tick 把朝向偏 θ；出手那一 tick 在疾跑就用 Flick 左键（准星按甩回对手的朝向判定），
  * 同捆把视角转回对手。θ 的正负：档 1 随机；档 ≥ 2 让对手被推向自己横移的那一侧（留在正前方）。原版 yaw 增大 = 向右转。
  */
-public final class KbDisplacement extends TechniqueSkill {
+public final class KbDisplacement extends TechniqueSkill implements ChaseUtility.Action {
     private static final String THETA = "theta", DEADLINE = "deadline";
     /** 上一 tick 的偏转算生效的容差上限（度），不超过 |θ| / 2 */
     static final double TOLERANCE = 4;
@@ -47,11 +48,24 @@ public final class KbDisplacement extends TechniqueSkill {
         return capable(c) && c.target().inReach && c.target().visible && c.self().canSprint;
     }
 
+    // MELEEBID1228
+    @Override
+    public double bid(ChaseUtility.Prepared p, SkillContext c) {
+        double theta = magnitude(params(c), Rng.Centre.RNG);
+        int turn = Math.max(0, p.situation().due() - 1) + ChaseUtility.turn(c, theta);
+        int at = Math.max(p.ready(), turn);
+        return p.strike(ChaseUtility.Option.SPRINT, at, p.start(), Math.toRadians(theta));
+    }
+
+    private static double magnitude(ProfParams p, Rng rng) {
+        return p.need("maxDeg") * (0.5 + 0.5 * rng.nextDouble());
+    }
+
     @Override
     public SkillRun start(SkillContext c) {
         SkillRun r = super.start(c);
         ProfParams p = params(c);
-        double mag = p.need("maxDeg") * (0.5 + 0.5 * c.rng.nextDouble());
+        double mag = magnitude(p, c.rng);
         int side;
         Snapshot.SelfView s = c.self();
         double b = Math.toRadians(Ballistics.yawTo(s.eye, c.target().eye));
@@ -77,7 +91,7 @@ public final class KbDisplacement extends TechniqueSkill {
         if (c.target() == null || weapon(c) == null) return Status.FAILURE;
         Snapshot.SelfView s = c.self();
         Snapshot.EnemyView t = c.target();
-        String weapon = weapon(c);
+        Object weapon = weapon(c);
         double theta = r.param(THETA);
         // 档 ≥ 2：横移每 8–20 tick 换向，开始时定的那一侧到出手时常已反过来（vexbot_mpr_1116 §3.3 实测同侧 13 / 22）——出手前每 tick 按此刻的横移重定正负
         if (tier(c) >= 2) {
@@ -110,7 +124,7 @@ public final class KbDisplacement extends TechniqueSkill {
             return Status.RUNNING;
         }
         r.plannedAttack = c.snap.tick;
-        if (!hit(r, c, weapon, out, new Flick(aim), AttackAtom.Basis.FLICK, 0)) {
+        if (!hit(r, c, weapon, out, new Flick(aim), ItemAttack.Basis.FLICK, 0)) {
             hold(r, weapon, out);
             return Status.RUNNING;
         }

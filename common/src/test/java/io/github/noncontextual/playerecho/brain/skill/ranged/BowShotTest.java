@@ -1,5 +1,9 @@
 package io.github.noncontextual.playerecho.brain.skill.ranged;
 
+import io.github.noncontextual.playerecho.brain.CandidateSets;
+import io.github.noncontextual.playerecho.brain.skill.style.AttackUtility;
+import io.github.noncontextual.playerecho.brain.skill.style.KnockStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -167,6 +171,54 @@ class BowShotTest {
     }
 
     // ---- 切近战线：每兵习惯 + 逼近提前 + 回弓滞回（design/bow_switch_habit_1203.md）----
+
+    @Test void perfectComparesTheRemainingShotWithWalkingInEvenWhenAlreadyInReach() {
+        habits.put("tier.perfect", 1.0);
+        place(0, 3);
+        e.onGround = e.inReach = true;
+        e.armor = 20;
+        e.toughness = 8;
+        e.glintPieces = 4;
+        snap.self.hp = 20;
+        snap.self.attackProgress = 1;
+        snap.inv.arrows = 64;
+        var c = new SkillContext(snap, null, null, habit(), null, Rng.seeded(1));
+        var walk = new KnockStyle();
+        var choices = new CandidateSets(List.of(
+                new CandidateSets.Entry(walk, habit(), () -> true, () -> 0, () -> false, () -> walk.value(c)),
+                new CandidateSets.Entry(skill, habit(), () -> skill.ready(c), () -> 0, () -> skill.holdsSelection(c), () -> skill.value(c))));
+        skill.observe(snap, c.habit);
+        assertTrue(skill.ready(c));
+        assertSame(skill, choices.choose(Need.FIGHT, snap, c.habit, c.rng, walk));
+
+        snap.inv.heldDamage = snap.inv.bestMeleeDmg = 7;
+        snap.inv.bestMeleeCd = 12.5f;
+        assertSame(walk, choices.choose(Need.FIGHT, snap, c.habit, c.rng, skill));
+        drawn(19, false);
+        snap.inv.heldDamage = 0;
+        snap.tick++;
+        skill.observe(snap, c.habit);
+        var shot = skill.estimate(c, snap.inv.bowSlot);
+        assertEquals(2, shot.release());
+        assertEquals(21, shot.period());
+        assertSame(skill, choices.choose(Need.FIGHT, snap, c.habit, c.rng, walk));
+        assertTrue(skill.value(c) > shot.damage(), "the sword can land after the arrow");
+
+        snap.host.shots = (s, foe, wait, weapon, rocket) -> new Snapshot.Flight(0, 0, 1, 0, foe.pos);
+        assertSame(walk, choices.choose(Need.FIGHT, snap, c.habit, c.rng, skill));
+    }
+
+    @Test void loadedCrossbowCountsTheChamberedBoltAndUsesTheReadChargeDuration() {
+        habits.put("tier.perfect", 1.0);
+        snap.inv.arrows = 1;
+        snap.foeEhp = 20;
+        skill.observe(snap, habit());
+        snap.host.crossbow = new ArrowProfile(true, true, 10, ArrowProfile.BASE, 0, 0, 1, 0);
+        var shot = AttackUtility.loaded(snap, new Snapshot.Bolt(0, false, -1));
+        assertEquals(1, shot.release());
+        assertEquals(12, shot.period());
+        assertEquals(NeedValue.beaten(snap.foeEhp, 2 * shot.damage() * shot.keep()) - 2, shot.worth(snap, 1, 1));
+    }
 
     @Test void pollingReadyCannotLatchMeleeOrTeachClosingSpeed() {
         var c = new SkillContext(snap, null, null, habit(), null, Rng.seeded(1));
@@ -802,13 +854,13 @@ class BowShotTest {
         assertTrue(settle(0, 8.98), "zone STAND");
         e.reachDist = 8.68;
         double w = Skill.weight(skill, c.habit, 0L), keep = skill.openKeep(c);
-        System.out.printf("F10 wraith2: dist=%.2f zone=STAND ready=%s w=%.3f layer=%d meleeLayer=%d keep=%.3f factor=%.3f%n",
-                e.dist, readyNow(), w, skill.fallback(Need.FIGHT), io.github.noncontextual.playerecho.brain.skill.style.FightStyle.ATTACK, keep, skill.selectionFactor(c));
+        System.out.printf("F10 wraith2: dist=%.2f zone=STAND ready=%s w=%.3f layer=%d meleeLayer=%d keep=%.3f value=%.3f%n",
+                e.dist, readyNow(), w, skill.fallback(Need.FIGHT), io.github.noncontextual.playerecho.brain.skill.style.FightStyle.ATTACK, keep, skill.value(c));
         assertTrue(w > 0);
         assertEquals(0, skill.fallback(Need.FIGHT), "bow shares layer 0 with melee under unified attack utility");
         assertEquals(0, io.github.noncontextual.playerecho.brain.skill.style.FightStyle.ATTACK);
         assertEquals(1, keep, 1e-9, "a still, never-swinging target never reaches me: no close-range cost");
-        assertTrue(skill.selectionFactor(c) > 0);
+        assertTrue(skill.value(c) > 0);
     }
 
     @Test
@@ -816,7 +868,7 @@ class BowShotTest {
         SkillContext c = tier3();
         place(0, 3);
         threat(2.7, 0);
-        assertEquals(0, skill.selectionFactor(c), 1e-9, "in reach and ready: r = 1, a = 1.2");
+        assertEquals(0, skill.value(c), 1e-9, "in reach and ready: r = 1, a = 1.2");
         assertFalse(skill.ready(c));
     }
 
@@ -826,7 +878,7 @@ class BowShotTest {
         assertTrue(settle(0, 15));
         threat(14.7, 0.28);
         assertEquals(1, skill.openKeep(c), 1e-9, "sprinting in: reach in ~42 ticks, arrow out in 21");
-        assertTrue(skill.selectionFactor(c) > 0);
+        assertTrue(skill.value(c) > 0);
     }
 
     @Test
@@ -836,13 +888,13 @@ class BowShotTest {
         assertTrue(settle(0, 8));
         threat(7.7, -0.2);
         assertEquals(1, skill.openKeep(c), 1e-9, "retreating: never reaches me");
-        assertTrue(skill.selectionFactor(c) > 0);
+        assertTrue(skill.value(c) > 0);
         assertTrue(skill.ready(c));
         threat(7.7, 0.28);
-        assertEquals(0, skill.selectionFactor(c), 1e-9, "charging: in reach after ~17 ticks, before a fresh 21-tick shot");
+        assertEquals(0, skill.value(c), 1e-9, "charging: in reach after ~17 ticks, before a fresh 21-tick shot");
         drawn(18, false);
         assertEquals(1, skill.openKeep(c), 1e-9, "a bow drawn 18 ticks fires in 3: no cost");
-        assertTrue(skill.selectionFactor(c) > 0);
+        assertTrue(skill.value(c) > 0);
     }
 
     @Test
@@ -851,12 +903,12 @@ class BowShotTest {
         place(0, 9.75);
         threat(9.45, 0.3);
         // reach in 21.5 ticks: hotbar bow T = 21 → r = 0.25；pack bow T = 22 → r = 0.75
-        double hotbarFactor = skill.selectionFactor(c);
+        double hotbar = skill.value(c);
         assertEquals(1 - 1.2 * 0.25, skill.openKeep(c), 1e-9);
         snap.inv.bowSlot = -1;
         snap.inv.bowInv = 20;
         assertEquals(1 - 1.2 * 0.75, skill.openKeep(c), 1e-9);
-        assertTrue(skill.selectionFactor(c) < hotbarFactor, "pack bow costs more time and exposure than hotbar bow");
+        assertTrue(skill.value(c) < hotbar, "pack bow costs more time and exposure than hotbar bow");
     }
 
     @Test void pollingDoesNotEraseRetryMemoryForAnotherPosition() {
@@ -866,6 +918,6 @@ class BowShotTest {
         assertTrue(skill.ready(c));
         place(0, 15);
         assertTrue(skill.ready(c));
-        assertEquals(0, skill.selectionFactor(c));
+        assertFalse(skill.feasible(c));
     }
 }

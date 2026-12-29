@@ -1,9 +1,9 @@
 package io.github.noncontextual.playerecho.brain.core;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -16,7 +16,8 @@ public final class SpatialGrid {
     /** 一个条目：实体 id、位置、附带的对象（宿主放实体本身） */
     public record Entry<T>(int id, double x, double y, double z, T ref) {}
 
-    private final Map<Long, List<Entry<?>>> cells = new HashMap<>();
+    // Long.hashCode folds packed columns to x ^ z, clustering nearby cells on every dense probe.
+    private final Long2ObjectLinkedOpenHashMap<List<Entry<?>>> cells = new Long2ObjectLinkedOpenHashMap<>();
     private int size;
     private record Column(int x, int z, List<Entry<?>> entries) {}
     private List<Column> occupied;
@@ -37,9 +38,14 @@ public final class SpatialGrid {
     }
 
     public <T> void add(int id, double x, double y, double z, T ref) {
-        int columns = cells.size();
-        cells.computeIfAbsent(key(cell(x), cell(z)), k -> new ArrayList<>(4)).add(new Entry<>(id, x, y, z, ref));
-        if (cells.size() != columns) occupied = null;
+        long key = key(cell(x), cell(z));
+        var entries = cells.get(key);
+        if (entries == null) {
+            entries = new ArrayList<>(4);
+            cells.put(key, entries);
+            occupied = null;
+        }
+        entries.add(new Entry<>(id, x, y, z, ref));
         size++;
     }
 

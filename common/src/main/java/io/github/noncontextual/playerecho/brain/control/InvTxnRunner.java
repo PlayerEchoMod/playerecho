@@ -57,10 +57,6 @@ public final class InvTxnRunner {
 
         void click(InvOp op, int slot);
 
-        default boolean canReturn(int source, int hot) { return true; }
-
-        default void swapped(InvTxn.Work work, int source, int hot) {}
-
         void close();
     }
 
@@ -179,15 +175,9 @@ public final class InvTxnRunner {
                         nextAt = next(now, gap);
                         continue;
                     }
-                    if (txn.work() == InvTxn.Work.RETURN && !h.canReturn(slot, op.argument()))
-                        return fail(h, true, opened, AtomResult.premiseLost("work slot"));
                     Object before = h.slot(slot);
                     h.click(op, slot);
                     if (Objects.equals(before, h.slot(slot))) return fail(h, true, opened, AtomResult.failed("noEffect " + slot));
-                    if (op.kind() == InvOp.Kind.PLAYER_SWAP && op.argument() >= 0 && op.argument() < 9)
-                        h.swapped(txn.work(), slot, op.argument());
-                    if (txn.menu() == InvTxn.Menu.PLAYER && slot >= 36 && slot < 45)
-                        h.swapped(InvTxn.Work.NONE, slot, slot - 36);
                 }
                 nextAt = next(now, gap);
                 continue;
@@ -207,8 +197,7 @@ public final class InvTxnRunner {
     private long next(long now, Pace gap) {
         int t = txn.ticks();
         if (t <= 0) return now + (index == 0 ? gap.look() : index < txn.clicks().size() ? gap.click() : gap.leave());
-        int steps = txn.clicks().size() + 2, j = index + 1;
-        return Math.max(now, openedAt + (long) j * (t - 1) / (steps - 1));
+        return Math.max(now, openedAt + InvTxn.offset(t, txn.clicks().size(), index + 1));
     }
 
     private boolean sameMenu(Hands h) {

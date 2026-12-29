@@ -183,13 +183,28 @@ class WebEscapeTest {
         assertEquals(0, skill.chosen[0] + skill.chosen[1] + skill.chosen[2]);
     }
 
-    /** 日常有剑有水有珍珠、没有危险：CUT / WATER 份额 = 习惯 × exp(U / temperature) 归一（±0.05），不扔珍珠 */
+    /** 日常有剑有水有珍珠、没有危险：砍和倒水差不多，份额 = 习惯归一（±0.05）；明显差的珍珠不扔 */
     @Test
     void distributionFollowsHabitWeights() {
         item(1, ItemIds.WATER_BUCKET, 1);
         item(2, ItemIds.PEARL, 16);
-        double[] u = skill.score(new SkillContext(s, null, null, h, null, rng, 0, fails), false);
-        double wc = 0.6 * Math.exp((u[0] - u[1]) / P.temperature()), ww = 0.25;
+        var context = new SkillContext(s, null, null, h, null, rng, 0, fails);
+        double[] u = skill.score(context, false).u();
+        Vec3 above = s.web.waterCell;
+        s.web.waterCell = new Vec3(1, 1, 0);
+        s.web.falls = true;
+        assertTrue(skill.score(context, false).u()[1] < u[1]);
+        s.web.falls = false;
+        assertEquals(u[1], skill.score(context, false).u()[1]);
+        s.web.waterCell = above;
+        s.web.feed(above, s.tick);
+        assertTrue(skill.score(context, false).alternative() > u[1]);
+        s.web.feed(above, s.tick + 5);
+        assertEquals(0, s.web.incoming(s.tick + 5, 5));
+        s.web.feed(null, s.tick);
+        assertEquals(P.walkOut(), skill.score(context, false).alternative());
+        assertTrue(u[1] - u[2] > 1);
+        double wc = 0.6, ww = 0.25;
         int n = 3000;
         int[] k = new int[4];
         for (int i = 0; i < n; i++) k[episode().ordinal()]++;

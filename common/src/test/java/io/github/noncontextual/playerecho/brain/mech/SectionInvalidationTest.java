@@ -129,6 +129,42 @@ class SectionInvalidationTest {
         });
     }
 
+    @Test void draftReadersMatchPeekAcrossSectionEdgesAndUnknownCells() {
+        var cells=new SectionCells(16);
+        int[][] at={{-17,0,0},{-16,0,0},{-1,0,0},{0,0,0},{15,0,0},{16,0,0},{0,-1,0},{0,0,16}};
+        for(int i=0;i<at.length;i++) {
+            int[] p=at[i];
+            cells.put(p[0],p[1],p[2],i%2==0 ? Cell.SOLID|Cell.UNBREAKABLE : Cell.WATER);
+        }
+        var a=cells.new DraftReader();
+        var b=cells.new DraftReader();
+        for(int[] p:at) {
+            int x=p[0],y=p[1],z=p[2];
+            assertEquals(cells.peek(x,y,z),a.peek(x,y,z));
+            assertEquals(Cell.WATER,b.peek(0,0,0));
+            assertEquals(0,a.peek(x,y+2,z));
+            assertEquals(cells.peek(x,y,z),a.peek(x,y,z));
+        }
+        assertEquals(0,a.peek(100,0,0));
+        assertEquals(0,a.peek(100,0,0));
+    }
+
+    @Test void draftReadsTheCurrentCellAndTheNextDraftStartsWithTheCurrentSection() {
+        var cells=new SectionCells(1);
+        cells.put(0,0,0,Cell.OPEN);
+        var draft=cells.new DraftReader();
+        assertEquals(Cell.OPEN,draft.peek(0,0,0));
+        cells.invalidate(0,0,0);
+        assertEquals(0,draft.peek(0,0,0));
+        cells.put(0,0,0,Cell.DOOR);
+        assertEquals(Cell.DOOR,draft.peek(0,0,0));
+        cells.dropSection(SectionCells.section(0,0,0));
+        cells.put(0,0,0,Cell.SOLID);
+        assertEquals(Cell.SOLID,cells.new DraftReader().peek(0,0,0));
+        cells.put(16,0,0,Cell.OPEN);
+        assertEquals(0,cells.new DraftReader().peek(0,0,0));
+    }
+
     @Test void unloadedIsNeverStoredInTheSharedClassification() {
         var cells=new SectionCells(64);
         cells.put(2,2,2,Cell.UNLOADED);

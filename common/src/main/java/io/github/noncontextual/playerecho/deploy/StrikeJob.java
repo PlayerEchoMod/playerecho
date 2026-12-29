@@ -335,6 +335,9 @@ public final class StrikeJob implements TntBombard.Gates {
      * 起因：作者 11-15 的高山地图里出场门开在玩家头顶 80 格的山顶上，兵出门就摔（[ledge] fall 289 次）
      */
     int yMin = Integer.MIN_VALUE, yMax = Integer.MAX_VALUE;
+    /** 贴地的一批里每座门改开在半空的概率（GROUP1226）；hovering = 正在选位的这一座 */
+    double airShare;
+    boolean hovering;
 
     /** 按调用方给的门位开（boss 出场的随机散布门，JamatoBoss）：校验同 create，密度不适用 */
     public static StrikeJob create(ServerLevel world, BlockPos center, StrikeSettings s, StrikeLayouts.Layout layout, String targetName, Rng rng) {
@@ -482,7 +485,7 @@ public final class StrikeJob implements TntBombard.Gates {
     }
 
     void createGate(BlockPos stand, int face, boolean air) {
-        if (stand.getY() < yMin || stand.getY() > yMax) return;
+        if (stand.getY() < yMin || stand.getY() > yMax + (hovering ? AIR_CLEARANCE + GAP : 0)) return;
         if (air ? !siting.airColumn(stand) : !safe(stand)) return;
         boolean alongX = face == 1 || face == 3;
         BlockPos o = frameOrigin(stand, face);

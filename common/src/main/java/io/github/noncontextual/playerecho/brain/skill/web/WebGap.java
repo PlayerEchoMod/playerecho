@@ -1,12 +1,16 @@
 package io.github.noncontextual.playerecho.brain.skill.web;
 
+import io.github.noncontextual.playerecho.brain.control.Fetch;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.HealingFood;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.PlaceProbe;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.core.WaterFlow;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.skill.Proficiency;
@@ -16,33 +20,14 @@ import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
 import io.github.noncontextual.playerecho.brain.skill.TierTable;
 import io.github.noncontextual.playerecho.brain.skill.escape.GapTechnique;
+import io.github.noncontextual.playerecho.brain.skill.style.Opening;
 
 import java.util.Set;
 
-/**
- * 用网拉开（design/web_play.md §5 W-B）：避险（残血被贴身的应急网）与回血（拉开再吃）的一种做法，兜底层 0（同珍珠这类道具做法）。
- * 网放在追我的那个人网出现时会踩到的那一格（作者 11-13：看到的那一帧的位置 + 速度 ×（视图延迟 + 本档反应 + 放网用时）；它朝我跑来时这一格就在我和它之间；
- * 档表 noise 给预判点加每次一抽的偏差，档 3 为 0）；它站着就放脚下；预判的格放不了再试它此刻的脚格，再不行放在我和它之间那条线上离我 1.5–2.5 格的地面上；
- * 放下就算做完（成功歇 10 tick），交回需要层：对手在网里出不来，回血下一次选择选到吃或步行后撤（Sustain.gap 把「对手在网里、在近门外」算作开吃空档）。
- * <ul>
- * <li>可行（只看手段）：总开关开、身上有网、许放方块、在地上、没被网住（GapTechnique）、看得见的追兵在 RANGE 格内、它还没在网里、
- *   至少有一格放得进去且从眼睛看得到点击面。</li>
- * <li>档（tier.webPlace 整数档）：避险 gap ≥ 1（档 1 起会应急网）；回血另要 heal（档 2 起）。</li>
- * <li>偏好：每兵习惯 webPlay.use × webPlay.gap × 档表 use（全局倍数）。</li>
- * </ul>
- * 执行用共用的放网执行器（WebPlacer，不朝目标格走：放网是为了拉开，不往人跟前凑）；只在开始时为预判偏差抽两次随机数（档表 noise &gt; 0 的档）
- */
+/** ROOM1226 */
 public final class WebGap extends GapTechnique {
-    /** 追兵离我多远以内才用网（水平，格；方块触及 4.5 + 它一步） */
     static final double RANGE = 5.5;
-    /** 放一张网从决定到网出现约几 tick（切格、转头、右键；不含本档的反应 react） */
-    static final int PLACE_TICKS = 4;
-    /** 追兵在走动时先找它那时会踩的格（作者 11-13「预判对面走位点」）：相对预判 tick 的偏移，依次试；都不行再试它此刻的脚格 */
-    static final int[] LEAD_STEPS = {0, 3, -2};
-    /** 走得比这慢（格 / tick）算站着：直接放它脚下 */
-    static final double MOVING = 0.05;
-    /** 线上找格：离我这么远（格） */
-    static final double[] LINE = {2.5, 1.5};
+    static final int PLACE_TICKS = Opening.PLACE;
 
     private final PlaceProbe probe;
     private final TierTable tiers;
@@ -60,7 +45,12 @@ public final class WebGap extends GapTechnique {
     private int foeId = -1;
     /** 这一 tick 找到的格（means 每 tick 可能问几次，只找一次） */
     private long pickedAt = Long.MIN_VALUE / 2;
-    private int[] picked;
+    private Opening.Bid picked;
+    private Need pickedFor;
+    private java.util.function.Consumer<String> trace = m -> {};
+
+    public void trace(java.util.function.Consumer<String> trace) { this.trace = trace; }
+    void report(Opening.Bid bid) { trace.accept(bid.report()); }
     private int pickedFoe = -1;
     /** 在网追兵的头格（第二张） */
     private boolean enclosing;
@@ -71,7 +61,7 @@ public final class WebGap extends GapTechnique {
     public int started, placed;
 
     public WebGap(PlaceProbe probe, TierTable tiers) {
-        super(WEB_EXPOSURE, io.github.noncontextual.playerecho.brain.core.ItemIds.COBWEB);
+        super(WEB_EXPOSURE, ItemIds.COBWEB);
         this.probe = probe;
         this.tiers = tiers;
     }
@@ -150,6 +140,28 @@ public final class WebGap extends GapTechnique {
         return canCover(c.habit);
     }
 
+    @Override
+    public double value(SkillContext c) {
+        var s = c.snap;
+        double retreat = super.value(c);
+        if (s.need != Need.HEAL || running() || picked == null || !HealingFood.healPays(s)) return retreat;
+        var f = foe(s);
+        if (f == null || f.id != pickedFoe) return retreat;
+        var offer = pickedAt == s.tick && pickedFor == s.need ? picked
+                : new Opening(s, f).web(picked.cell(), delay(s, c.habit), c.habit);
+        return offer.gain() > 0 ? Math.max(retreat, NeedValue.eatHere(s) + offer.gain()) : retreat;
+    }
+
+    /** WEBSHARE1227 */
+    @Override
+    protected io.github.noncontextual.playerecho.brain.skill.style.Displacement displacement(Snapshot s) {
+        var f = s.target();
+        boolean current = picked != null && f != null && f.id == pickedFoe && s.tick - pickedAt < 3;
+        double left = running() || !current ? 1
+                : io.github.noncontextual.playerecho.brain.core.WebWindow.remaining(s, picked.cell().x(), picked.cell().y(), picked.cell().z());
+        return new io.github.noncontextual.playerecho.brain.skill.style.Displacement(WEB_EXPOSURE, io.github.noncontextual.playerecho.brain.skill.style.Displacement.SAFE_GAP * left, ItemIds.COBWEB);
+    }
+
     static long reuseAt(Snapshot s, HabitView habit) {
         return s.tick + (long) Math.max(0, habit == null ? 140 : habit.required("webPlay.cooldown"));
     }
@@ -163,42 +175,37 @@ public final class WebGap extends GapTechnique {
         return p != null && p.need("heal") >= 0.5;
     }
 
-    /** 放网的格（可行性用：不带偏差） */
-    int[] pick(Snapshot s, Snapshot.EnemyView f, HabitView h) {
-        // 同一追兵、它没挪出半格：3 tick 内不重找（找一次要几十条射线）
-        if (pickedAt == s.tick || s.tick - pickedAt < 3 && f.id == pickedFoe && f.pos.sub(pickedFrom).horizontalLength() < 0.5) return picked;
-        pickedAt = s.tick;
-        pickedFoe = f.id;
-        pickedFrom = f.pos;
-        return picked = find(s, f, h, 0, 0);
+    private static int[] coordinates(Vec3 cell) {
+        return new int[]{(int) cell.x(), (int) cell.y(), (int) cell.z()};
     }
 
-    /**
-     * 放网的格：追兵在走动 → 网出现时它会踩的格（预判 tick = 视图延迟 + 本档 react + PLACE_TICKS，再试 LEAD_STEPS 的偏移），加偏差 (nx, nz)；
-     * 再它此刻的脚格；再我和它之间的线上。要空、脚下有地（打对手脚下就是点它脚下方块的顶面）、看得到点击面
-     */
-    int[] find(Snapshot s, Snapshot.EnemyView f, HabitView h, double nx, double nz) {
-        Vec3 v = f.lead();
-        int y = (int) Math.floor(f.pos.y() + 0.01);
-        if (v.horizontalLength() >= MOVING) {
-            ProfParams p = row(h);
-            double lead = f.viewDelay + (p == null ? 0 : p.need("react")) + PLACE_TICKS;
-            for (int d : LEAD_STEPS) {
-                double k = lead + d;
-                if (k < 1) continue;
-                int[] cell = {(int) Math.floor(f.pos.x() + v.x() * k + nx), y, (int) Math.floor(f.pos.z() + v.z() * k + nz)};
-                if (usable(s, cell)) return cell;
-            }
+    int[] pick(Snapshot s, Snapshot.EnemyView f, HabitView h) {
+        if (pickedAt != s.tick && (s.tick - pickedAt >= 3 || f.id != pickedFoe || f.pos.sub(pickedFrom).horizontalLength() >= 0.5)) {
+            pickedAt = s.tick;
+            pickedFoe = f.id;
+            pickedFor = s.need;
+            pickedFrom = f.pos;
+            picked = find(s, f, h, 0, 0);
         }
-        int[] feet = {(int) Math.floor(f.pos.x() + nx), y, (int) Math.floor(f.pos.z() + nz)};
-        if (usable(s, feet)) return feet;
-        double dx = f.pos.x() - s.self.pos.x(), dz = f.pos.z() - s.self.pos.z(), d = Math.hypot(dx, dz);
-        if (d < 1e-6) return null;
-        for (double r : LINE) {
-            if (r >= d) continue;
-            int[] cell = {(int) Math.floor(s.self.pos.x() + dx / d * r), (int) Math.floor(s.self.pos.y() + 0.01), (int) Math.floor(s.self.pos.z() + dz / d * r)};
-            if (usable(s, cell)) return cell;
+        return picked == null ? null : coordinates(picked.cell());
+    }
+
+    private int delay(Snapshot s, HabitView h) {
+        var profile = row(h);
+        return PLACE_TICKS + (s.inv.where(ItemIds.COBWEB).pack() ? Fetch.ticks(h) : 0)
+                + (profile == null ? 0 : (int) profile.need("react"));
+    }
+
+    private Opening.Bid find(Snapshot s, Snapshot.EnemyView f, HabitView h, double nx, double nz) {
+        var window = new Opening(s, f);
+        int delay = delay(s, h);
+        var bids = new java.util.ArrayList<Opening.Bid>(4);
+        var feet = WaterFlow.cell(s.self.pos);
+        for (var cell : window.cells(delay, nx, nz)) {
+            if (!cell.equals(feet)) bids.add(window.web(cell, delay, h));
         }
+        bids.sort((a, b) -> Double.compare(b.gain(), a.gain()));
+        for (var bid : bids) if (usable(s, coordinates(bid.cell()))) return bid;
         return null;
     }
 
@@ -220,17 +227,18 @@ public final class WebGap extends GapTechnique {
         Snapshot s = c.snap;
         Snapshot.EnemyView f = foe(s);
         foeId = f == null ? -1 : f.id;
-        // 缓存的格这几 tick 里可能已经有网（刚放下、对手刚被网住）：开始时重找
-        // 预判偏差每次开始抽一次（档表 noise；档 3 为 0，不抽）
-        pickedAt = Long.MIN_VALUE / 2;
         ProfParams row = row(c.habit);
         double sd = row == null ? 0 : row.need("noise");
         double nx = sd > 0 ? c.rng.nextGaussian() * sd : 0, nz = sd > 0 ? c.rng.nextGaussian() * sd : 0;
-        int[] cell = f == null || f.webFeet || f.webHead ? null : find(s, f, c.habit, nx, nz);
+        boolean fresh = pickedAt == s.tick && pickedFoe == foeId && pickedFor == s.need && sd == 0;
+        var active = f == null || f.webFeet || f.webHead ? null : fresh ? picked : find(s, f, c.habit, nx, nz);
+        pickedAt = Long.MIN_VALUE / 2;
+        int[] cell = active == null ? null : coordinates(active.cell());
         placer.reset();
         enclosing = false;
         if (cell != null) {
             ProfParams p = row(c.habit);
+            report(active);
             started++;
             placer.start(s, cell[0], cell[1], cell[2], false, 0, p == null ? 20 : (int) Math.round(p.need("aimPatience")), c.fails,
                     p == null ? 100 : (int) p.need("failTicks"));

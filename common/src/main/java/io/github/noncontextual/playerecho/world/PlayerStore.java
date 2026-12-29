@@ -93,6 +93,31 @@ public final class PlayerStore {
         loaded.put(owner, next.deepCopy());
     }
 
+    /** 把现在的文档另存一份 presets.json.<时间>.bak；还没有文档时不用存。失败返回 false */
+    public synchronized boolean backup(UUID owner) {
+        Path path = file(owner);
+        try {
+            return Files.notExists(path) || keep(owner, "presets.json", Files.readString(path));
+        } catch (IOException bad) {
+            ModLog.dataFailure(path.toString(), bad);
+            return false;
+        }
+    }
+
+    /** 在这名玩家的文件夹里存一份 <name>.<时间>.bak */
+    public synchronized boolean keep(UUID owner, String name, String text) {
+        String at = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
+        Path path = file(owner).resolveSibling(name + "." + at + ".bak");
+        try {
+            Files.createDirectories(path.getParent());
+            JsonFiles.replaceAtomic(path, text);
+            return true;
+        } catch (IOException bad) {
+            ModLog.dataFailure(path.toString(), bad);
+            return false;
+        }
+    }
+
     /** 没改动返回 true；读不到、校验或写盘失败返回 false 并记录 */
     public synchronized boolean edit(UUID owner, Predicate<JsonObject> change) {
         if (owner == null || load(owner) == null) return false;

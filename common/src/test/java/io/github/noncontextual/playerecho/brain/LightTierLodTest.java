@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** perf_1106 P2 轻档：真 Brain 的 skip；宿主只给身体条件（light）与快照里的目标 / 命令层要不要走，far 恒假 */
 class LightTierLodTest {
+    @org.junit.jupiter.api.BeforeEach
+    void attention() { Attention.params = io.github.noncontextual.playerecho.brain.data.ContentRegistry.get().attention(); }
+
     static final class Host implements BrainHost {
         boolean body = true, commandMove;
         int target = -1;

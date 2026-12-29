@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.ui;
 
 import io.github.noncontextual.playerecho.boss.BossBlockRule;
+import io.github.noncontextual.playerecho.boss.BuiltinDefaults;
 import io.github.noncontextual.playerecho.brain.assign.Repertoire;
 import io.github.noncontextual.playerecho.army.BotJoinLines;
 import io.github.noncontextual.playerecho.army.LeaderDispatcher;
@@ -72,6 +73,10 @@ final class StrikeDevPage extends StrikePanel {
             }
             case CONFIG_SCOPE -> msg = WorldState.toggleConfigurationScope();
             case MIGRATE_LEGACY -> msg = WorldState.migrateLegacyConfigs(viewer.getUUID());
+            case DEFAULTS -> {
+                DefaultsPage.open(viewer, () -> openDev(viewer));
+                return true;
+            }
             case FRIENDLY_FIRE -> msg = TeamFriendlyFire.toggle(server);
             case ITEM_DESCRIPTIONS -> msg = DevTools.toggleItemDescriptions(server);
             case DEBUG -> {
@@ -105,6 +110,9 @@ final class StrikeDevPage extends StrikePanel {
                 .intro("手动迁移旧版存档、凋零轨道炮 / TNT 预设和个人 Kit")
                 .kv("备份", "迁前自动保留 .legacy.bak / .bak", Tone.VALUE)
                 .kv("合并", "补迁旧 kit 与覆盖，不覆盖新版已有项", Tone.VALUE));
+        put(slot(DEV_L, Control.DEFAULTS), cell(Items.WATER_BUCKET, "恢复默认", ChatFormatting.YELLOW)
+                .intro("你改过的召唤编制、兵种替换、内置 Kit 和出兵设置，逐项改回默认")
+                .kv("已修改", BuiltinDefaults.changed(viewer.getUUID()).size() + " 项", Tone.VALUE));
         put(slot(DEV_L, Control.ITEM_DESCRIPTIONS), devToggle(Items.WRITTEN_BOOK, "道具说明", DevTools.itemDescriptions).intro("特殊物品悬停时的说明").kv("范围", "全服", Tone.VALUE));
         put(slot(DEV_L, Control.DEBUG), devToggle(Items.SPYGLASS, "调试", InputSession.debug).intro("调试日志（重复行限频）；物理诊断用 /playerecho dev diag"));
         var friendlyFire = TeamFriendlyFire.state(viewer.level().getServer().getScoreboard());

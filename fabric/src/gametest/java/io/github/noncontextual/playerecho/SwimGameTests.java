@@ -863,8 +863,6 @@ public class SwimGameTests {
                     var sn = sh == null ? null : sh.snap;
                     log("%s AXE-DIAG %s t=%d phase=%s style=%s engage=%s ground=%s inWater=%s chaseCrit=%s", tag, i == 0 ? "A" : "B", t, sn == null ? "-" : sn.fight.phase,
                             sn == null ? "-" : sn.fight.style, sh == null || sh.engage == null ? "-" : sh.engage.currentKey(), bots[i].onGround(), bots[i].isInWater(), sn != null && sn.host.chaseCrit);
-                    var tr = sh == null || sh.engage == null ? null : sh.engage.selector().lastTrace();
-                    if (tr != null) log("%s AXE-SEL %s age=%d chosen=%s rows=%s", tag, i == 0 ? "A" : "B", sn == null ? -1 : sn.tick - tr.tick(), tr.chosen(), tr.rows());
                 }
                 axeIdle[2 * i + 1] = Math.max(axeIdle[2 * i + 1], axeIdle[2 * i]);
             }

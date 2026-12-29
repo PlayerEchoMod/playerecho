@@ -204,14 +204,6 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
      * 成本：至多两次集合 / UUID 比较 + 一次按 UUID 的查表 + 归属人的两次查表（军队 id → 信物档案，至多 3 项的有序表）
      */
     public boolean enrolled(Entity e) {
-        return enrolled(e, true);
-    }
-
-    boolean possiblyEnrolled(Entity e) {
-        return enrolled(e, false);
-    }
-
-    private boolean enrolled(Entity e, boolean excludeHostileTeams) {
         UUID id = e.getUUID();
         if (id.equals(leader) || allies.contains(id)) return true;
         UUID holder = holder();
@@ -222,7 +214,7 @@ public final class LeaderArmy implements UnitMembership, GateWave.WaveRoster {
             LeaderArmy top = root();
             return top != this && top.ledBy(id);
         }
-        return !u.standalone() && sameHolder(LeaderArmy.ofUnit(u)) && (!excludeHostileTeams || !Hostility.listedTeam(this, sp));
+        return !u.standalone() && sameHolder(LeaderArmy.ofUnit(u)) && !Hostility.listedTeam(this, sp);
     }
 
     /** 与本军同一个归属人（含本军自己）：两边沿 parent 追到的最终军队相同，或两支最终军队都有归属人、是同一个人（generation_1206 G2.4） */

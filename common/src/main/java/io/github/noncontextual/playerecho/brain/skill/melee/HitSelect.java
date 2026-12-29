@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.Band;
+import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
@@ -20,7 +22,7 @@ import io.github.noncontextual.playerecho.brain.skill.Triggers;
  * 准星在目标上就疾跑满蓄力出手，客户端自身水平速度 ×0.6（Mouse.click），受到的击退剩 60%。等 maxWait tick 没挨打就照常出手。
  * 等的这段主动不举盾：以 REFLEX、subPriority 1 申请松右键，压过 ShieldUse 在对手冷却将满时的 REFLEX 举盾（真人 hit-select 时不举盾）。
  */
-public final class HitSelect extends TechniqueSkill {
+public final class HitSelect extends TechniqueSkill implements ChaseUtility.Action {
     private static final String OFFSET = "offset", MAX_WAIT = "maxWait", HIT = "hit", WAITED = "waited", WTAP = "wtap", SIDE = "side";
     /** 到出手时刻后、出手前，准星一直不在目标上的放弃线 */
     private static final int GIVE_UP = 10;
@@ -36,17 +38,32 @@ public final class HitSelect extends TechniqueSkill {
 
     @Override
     public boolean ready(SkillContext c) {
-        return capable(c);
+        return capable(c) && c.target().visible;
     }
 
+    // MELEEBID1228
     @Override
-    public double suitability(SkillContext c) {
-        if (!ready(c)) return 0;
-        Snapshot.EnemyView t = c.target();
-        // I1（first_principles_1104，11-04 实测）：等对手先出手的前提是对手确实在打——最近 aggroWindow tick 内看见他挥过手。
-        // 不出手 / 在退的对手面前等 maxWait 只会丢窗口（被动靶 60 秒仅 6–9 次命中，等待 tick 74% 来自 hitSelect）
-        return t.visible && t.facingDot > c.habit.required("shield.faceDot") && t.dist <= 3.6
-                && t.swingAgo <= params(c).need("aggroWindow") ? 1 : 0;
+    public double bid(ChaseUtility.Prepared p, SkillContext c) {
+        var skill = params(c);
+        int ready = p.ready(), limit = ready + (int) skill.need(MAX_WAIT), at = limit;
+        int offset = (int) Math.max(0, Math.round(skill.dist(OFFSET).sample(Rng.Centre.RNG))), reply = -1;
+        var me = c.self();
+        var t = c.target();
+        if (me.freshHit && ready == 0) at = offset;
+        else if (p.situation().counter() > 0) {
+            int beat = Exchange.answer(t, ready);
+            double close = (me.canSprint ? Primitives.RUN : 1 / Primitives.WALK) - p.situation().flee();
+            double gap = Math.max(0, opponentReach(c) - close * beat);
+            if (beat < at && Exchange.reaches(t, gap)) reply = beat;
+        }
+        if (me.canSprint && !me.sprinting) at = Math.max(1, at);
+        var hit = me.canSprint ? ChaseUtility.Option.SPRINT : ChaseUtility.Option.GROUND;
+        double alone = p.strike(hit, at, p.start(), 0);
+        if (reply < 0) return alone;
+        // 先挨他这一刀再还手；他不打过来就白等到耐心用尽
+        var after = ChaseUtility.struck(p, t, reply, 1 + offset);
+        double swings = Exchange.swinging(t);
+        return swings * (p.strike(hit, after.tick(), after, 0) - p.situation().counter()) + (1 - swings) * alone;
     }
 
     @Override
@@ -64,7 +81,7 @@ public final class HitSelect extends TechniqueSkill {
         observeAttack(c);
         if (c.target() == null || weapon(c) == null) return Status.FAILURE;
         Snapshot.SelfView s = c.self();
-        String weapon = weapon(c);
+        Object weapon = weapon(c);
         int wtap = 3;
         int due = ticksToClick(r, c);
         if (due > 0) {

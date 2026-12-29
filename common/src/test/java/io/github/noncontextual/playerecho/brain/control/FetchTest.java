@@ -48,14 +48,14 @@ class FetchTest {
         assertEquals(1, f.txn().ticks(), "inv.fetchTicks defaults to 1");
     }
 
-    @Test void withoutAnEmptySlotTheRightmostNonLifesaverThatIsNotInUseIsReplaced() {
+    @Test void withoutAnEmptySlotTheLowestThatIsNotInUseIsReplaced() {
         Snapshot s = soldier();
         s.inv.mainKinds[7] = "WIND";
         s.mace.emptySlot = -1;
         s.inv.selected = 8;
-        assertEquals(6, Fetch.toHotbar(s, PEARL, null, null).to(), "8 is in hand this tick; 7 holds wind charges, swapped out last (P-112)");
-        s.inv.selected = 0;
-        assertEquals(8, Fetch.toHotbar(s, PEARL, null, null).to());
+        assertEquals(7, Fetch.toHotbar(s, PEARL, null, null).to(), "without a mace nobody throws wind charges");
+        s.inv.selected = 7;
+        assertEquals(6, Fetch.toHotbar(s, PEARL, null, null).to(), "7 is in hand this tick; then the tool");
     }
 
     @Test void alreadyInHandOrMissingIsNotFetched() {
@@ -92,27 +92,20 @@ class FetchTest {
         assertThrows(IllegalArgumentException.class, () -> Fetch.toChest(14, -1, 1, "x", null));
     }
 
-    /**
-     * TODO 4zal：11-07 实机 Wraith 的背包转储（快捷栏 锤 剑 斧 鞘翅 矛 风弹 三叉戟 烟花 附魔金苹果、盾在背包 17）。不避时换向 6（三叉戟格）；
-     * 避开 6（上一笔没换成）换向 5；只剩被避的那一格能放时还用它。食物换进吃的那一格（金苹果 8），那一格被避时照上面挑
-     */
+    /** TODO 4zal：上一笔没换成的那一格下一笔先避开；只剩它能放时还用它 */
     @Test void aRetryAvoidsTheSlotTheFailedFetchUsed() {
         Snapshot s = new Snapshot();
-        String[] hot = {"MACE", "SWORD", "AXE", "GLIDER", "SPEAR", "WIND", "SPEAR", "FLIGHT_FIREWORK", "APPLE"};
+        String[] hot = {"MACE", "SWORD", "AXE", "TOTEM", "PEARL", "WIND", "FOOD", "BLOCKS", "APPLE"};
         System.arraycopy(hot, 0, s.inv.mainKinds, 0, 9);
         s.mace.emptySlot = -1;
         s.inv.selected = 1;
         s.inv.mainKinds[17] = "SHIELD";
         s.inv.packSlots.put("#shield", 17);
-        assertEquals(6, Fetch.toHotbar(s, "#shield", null, null).to());
-        assertEquals(6, Fetch.toHotbar(s, "#shield", null, null, -1).to());
-        assertEquals(4, Fetch.toHotbar(s, "#shield", null, null, 6).to(), "slot 6 failed last time; 5 holds wind charges (P-112)");
-        s.inv.mainKinds[18] = "FOOD";
-        s.inv.packSlots.put("#food", 18);
-        assertEquals(8, Fetch.toHotbar(s, "#food", null, null).to(), "food goes into the eat slot");
-        assertEquals(6, Fetch.toHotbar(s, "#food", null, null, 8).to(), "the eat slot failed last time: ordinary target");
-        String[] only = {"APPLE", "SWORD", "APPLE", "APPLE", "PEARL", "PEARL", "SPEAR", "APPLE", "APPLE"};
-        System.arraycopy(only, 0, s.inv.mainKinds, 0, 9);
+        assertEquals(6, Fetch.toHotbar(s, "#shield", habit(1), null, -1).to());
+        assertEquals(2, Fetch.toHotbar(s, "#shield", habit(1), null, 6).to());
+        s.reservedItems = List.of("a", "b", "c", "d", "e", "f", "g");
+        int[] held = {0, 2, 3, 4, 5, 7, 8};
+        for (int i = 0; i < held.length; i++) s.inv.slots.put(s.reservedItems.get(i), held[i]);
         assertEquals(6, Fetch.toHotbar(s, "#shield", null, null, 6).to(), "no other slot: the avoided one is still used");
     }
 
@@ -191,4 +184,5 @@ class FetchTest {
         assertEquals(2, Fetch.ticks(habit(2)));
         assertEquals(1, Fetch.ticks(habit(0)));
     }
+
 }

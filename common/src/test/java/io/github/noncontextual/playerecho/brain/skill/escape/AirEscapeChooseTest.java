@@ -1,42 +1,52 @@
 package io.github.noncontextual.playerecho.brain.skill.escape;
 
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.core.Purpose;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** AC-PARAM-6⑪（param_layers §4.1 表 AirEscape.begin，I5）：同档按 airEscape.* 归一，原来的 (1 + 档) / 4 乘数删除；异档时低档频率 = 0、用不了时落到下一档 */
+/** 残血弹起后滑走还是扔珍珠：人、习惯、背包、敌人都一样，只差四面有没有墙 */
 class AirEscapeChooseTest {
-    static final int N = 20_000;
-    static final double Z = 4.89;
+    private static Snapshot risen() {
+        Snapshot s = SoldierPearlEscapeTest.snap();
+        s.need = Need.AVOID;
+        s.self.hp = 14;
+        s.self.maxHp = 20;
+        s.self.onGround = false;
+        s.self.pos = new Vec3(0, 70, 0);
+        s.self.eye = new Vec3(0, 71.62, 0);
+        s.self.yaw = 90;
+        s.target().dist = 6.7;
+        s.mace.elytraUsable = true;
+        s.mace.elytraHotbar = 3;
+        s.mace.firework = 4;
+        s.inv.counts.put(ItemIds.ROCKET, 32);
+        s.inv.counts.put(ItemIds.PEARL, 8);
+        return s;
+    }
+
+    private static AirEscape.Method choose(Snapshot s, double glideTier, double pearlTier) {
+        var habit = SoldierPearlEscapeTest.habit(Map.of("airEscape.glide", 0.6, "airEscape.pearl", 0.4, "airEat.glide", 0.8,
+                "tier.glide", glideTier, "tier.pearlThrow", pearlTier));
+        return AirEscape.flight(null).choose(new SkillContext(s, null, null, habit, null, Rng.seeded(3)));
+    }
 
     @Test
-    void sameTierByWeightOtherwiseTopTier() {
-        Map<String, Double> m = new HashMap<>(Map.of("airEscape.glide", 0.6, "airEscape.pearl", 0.4, "tier.glide", 2.0, "tier.pearlThrow", 2.0));
-        HabitView h = new HabitView() {
-            public double num(String path, double fallback) {
-                return m.getOrDefault(path, fallback);
-            }
-
-            public String str(String path, String fallback) {
-                return fallback;
-            }
-        };
-        SkillContext c = new SkillContext(new Snapshot(), null, null, h, Purpose.ESCAPE, Rng.seeded(3));
-        int g = 0;
-        for (int i = 0; i < N; i++) if (AirEscape.choose(c, true, true) == 0) g++;
-        System.out.printf(java.util.Locale.ROOT, "AC-PARAM-6⑪ AirEscape glide: %.4f vs 0.6, n %d, z %.2f%n", g / (double) N, N, (g / (double) N - 0.6) / Math.sqrt(0.24 / N));
-        assertEquals(0.6, g / (double) N, Z * Math.sqrt(0.24 / N), "同档：0.6 : 0.4");
-        m.put("tier.pearlThrow", 3.0);
-        for (int i = 0; i < 2000; i++) assertEquals(1, AirEscape.choose(c, true, true), "珍珠档 3 > 滑翔档 2");
-        for (int i = 0; i < 2000; i++) assertEquals(0, AirEscape.choose(c, true, false), "珍珠用不了：落到滑翔");
-        assertEquals(-1, AirEscape.choose(c, false, false));
+    void wallsTurnAGlideIntoAPearl() {
+        Snapshot open = risen(), pit = risen();
+        pit.descend.walls = new double[8];
+        Arrays.fill(pit.descend.walls, 1);
+        assertEquals(AirEscape.Method.GLIDE, choose(open, 2, 3), "a better pearl hand does not outrank the cheaper way out");
+        assertEquals(AirEscape.Method.PEARL, choose(pit, 2, 2), "the rocket would drive him into the wall");
+        assertEquals(AirEscape.Method.GLIDE, choose(pit, 2, 0), "cannot throw: the wall is still better than nothing");
+        assertEquals(AirEscape.Method.NONE, choose(open, 0, 0));
     }
 }

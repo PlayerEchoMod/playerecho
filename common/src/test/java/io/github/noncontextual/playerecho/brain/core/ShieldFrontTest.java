@@ -44,6 +44,25 @@ class ShieldFrontTest {
     }
 
     @Test
+    void raisingCanMatureBeforeContactButDoesNotBlockEarly() {
+        var s = new Snapshot();
+        s.tick = 30;
+        var foe = target(true, 0);
+        foe.raiseTicks = 1;
+        assertFalse(ShieldFront.guarded(s, foe, 3, 0, 1));
+        assertTrue(ShieldFront.guarded(s, foe, 4, 0, 1));
+        foe.shieldFrame = 27;
+        assertFalse(ShieldFront.guarded(s, foe, 0, 0, 1));
+        assertTrue(ShieldFront.guarded(s, foe, 1, 0, 1));
+        assertFalse(ShieldFront.guarded(s, foe, 1, 0, -1));
+        foe.blocking = true;
+        assertTrue(ShieldFront.guarded(s, foe, 0, 0, -5e-6));
+        assertFalse(ShieldFront.guarded(s, foe, 0, 0, -1e-5F));
+        foe.visible = false;
+        assertFalse(ShieldFront.guarded(s, foe, 1, 0, 1));
+    }
+
+    @Test
     void heightIsIgnored() {
         assertTrue(ShieldFront.raisedAt(target(true, 180), new Vec3(0, 30, -1)), "vanilla zeroes the vertical component");
     }

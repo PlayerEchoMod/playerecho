@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.brain.skill.reflex;
 
 import io.github.noncontextual.playerecho.brain.control.Fetch;
 import io.github.noncontextual.playerecho.brain.control.nav.BlockGrid;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
@@ -9,7 +10,8 @@ import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan;
 import io.github.noncontextual.playerecho.brain.skill.CartCounter;
-import io.github.noncontextual.playerecho.brain.skill.style.AttackUtility;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
+import io.github.noncontextual.playerecho.brain.skill.style.Opening;
 import io.github.noncontextual.playerecho.brain.skill.web.WebPlacer;
 import io.github.noncontextual.playerecho.brain.skill.web.WebPredict;
 
@@ -33,12 +35,13 @@ public final class MaceWeb {
     private WebPredict.Landing landing;
     private PearlPlan.Pick pick;
     private Vec3 origin, line;
-    private int target, x, y, z, gap, webs, pearls;
+    private int target, x, y, z, gap, webs, pause, spare;
+    private boolean cartReady;
     private long deadline;
     private double sideX, sideZ;
     private Phase phase;
     private InvTxn stock;
-    private UseAtom toss;
+    private ItemUse toss;
     private int selfNets, landingNets, counters;
 
     public MaceWeb(PlaceProbe probe, Supplier<BlockGrid> grid, PearlPlan.Terrain terrain, CartCounter cart, PearlPlan.ThrowTiming params,
@@ -66,27 +69,46 @@ public final class MaceWeb {
         return all;
     }
 
-    private List<WebPlacer.Offset> shape(Snapshot s) {
-        var prefs = profile.prefs("maceWebShape", Map.of());
-        double best = 0;
+    /** 放得下、来得及的形状里，多拦的那几下减去多用的网最值的 */
+    private List<WebPlacer.Offset> shape(Snapshot s, HabitView h) {
+        var prefs = profile.prefs("maceWebShape");
+        Snapshot.EnemyView foe = foe(s);
+        double best = Double.NEGATIVE_INFINITY, fee = NeedLayer.Table.get().prefCost();
+        double steer = Ballistics.airSteer((int) (deadline - s.tick), true);
         List<WebPlacer.Offset> result = List.of();
         for (var entry : shapes.entrySet()) {
             var cells = entry.getValue();
-            long spare = deadline - s.tick - (long) cells.size() * (2 + gap);
-            double weight = prefs.getOrDefault(entry.getKey(), 0.0);
-            if (cells.size() > webs || spare < 0 || weight <= best) continue;
+            if (cells.size() > webs || deadline - s.tick - (long) cells.size() * (2 + gap) < 0) continue;
             boolean clear = true;
+            int floor = 0;
             for (var cell : cells) {
                 int bx = landing.x() + cell.x(), by = landing.y() + cell.y(), bz = landing.z() + cell.z();
+                if (cell.y() == 0) floor++;
                 if (probe.cell(bx, by, bz) != PlaceProbe.EMPTY || cell.y() == 0 &&
                         (probe.face(bx, by, bz, s.self.eye) == null || Vec3.horizontalDistance(s.self.pos, new Vec3(bx + 0.5, by, bz + 0.5)) < 0.85)) {
                     clear = false;
                     break;
                 }
             }
-            if (clear) { best = weight; result = cells; }
+            if (!clear) continue;
+            double held = foe == null ? 0 : caught(floor, steer)
+                    * Opening.afterLanding(s, foe, landing.feet(), s.self.pos, deadline - s.tick, cells.size() - floor + 1, h);
+            double value = held - cells.size() * NeedValue.cost(s, ItemIds.COBWEB)
+                    - WeightedChoice.prefCost(prefs.getOrDefault(entry.getKey(), 0.0), 1, fee);
+            if (value > best) { best = value; result = cells; }
         }
         return result;
+    }
+
+    /** 他落地前还能横着挪 steer 格，铺了 floor 格地面网，碰得到网的份额 */
+    static double caught(int floor, double steer) {
+        double body = 1 + 2 * Ballistics.BODY_HALF_WIDTH;
+        return Math.min(1, body * (body + floor - 1) / (Math.PI * steer * steer));
+    }
+
+    private Snapshot.EnemyView foe(Snapshot s) {
+        for (var v : s.locatedEnemies()) if (v.id == target) return v;
+        return null;
     }
 
     public int selfNets() { return selfNets; }
@@ -106,58 +128,73 @@ public final class MaceWeb {
         return Math.floor(s.self.pos.x()) == x && Math.floor(s.self.pos.y() + 0.01) == y && Math.floor(s.self.pos.z()) == z;
     }
 
-    static double cost(double damage, int spare, double cost, double gain) {
-        if (spare < 0) return Double.POSITIVE_INFINITY;
-        return cost + (spare < 2 ? damage / (spare + 1) : 0) - gain;
+    /** NETLAND1226 */
+    double late() { return late(spare); }
+
+    // CONTACT1228
+    static double late(int spare) { return spare <= 0 ? 1 : 0; }
+    int pause() { return pause; }
+
+    private boolean mine(Vec3 feet) {
+        double reach = 0.5 + Ballistics.BODY_HALF_WIDTH;
+        return Math.abs(feet.x() - x - 0.5) < reach && Math.abs(feet.z() - z - 0.5) < reach;
     }
 
-    static double score(Vec3 feet, Vec3 enemy, Vec3 line, double range, boolean roof, boolean rail, HabitView h) {
+    private double range(SkillContext c) {
+        return cartReady ? cart.setupRange(c) : CartCounter.TRAP_RANGE;
+    }
+
+    private boolean rail(Snapshot s, Vec3 at) {
+        return !cartReady || cart.railFrom(s, at, landing.feet());
+    }
+
+    /** 珍珠落在这里网车够得着他，又不在他风弹再跳直追的那条线上（隔一格） */
+    static boolean clear(Vec3 feet, Vec3 enemy, Vec3 line, double range, boolean rail) {
         double d = Vec3.horizontalDistance(feet, enemy);
-        if (!rail || d < CartCounter.TRAP_DISTANCE || d > range) return Double.NEGATIVE_INFINITY;
+        if (!rail || d < CartCounter.TRAP_DISTANCE || d > range) return false;
         Vec3 delta = feet.sub(enemy);
-        // 风弹再次起跳沿来向直追的通道，留出一格横向间隔。
-        if (line.horizontalLength() > 0.05 && Math.abs(delta.x() * line.z() - delta.z() * line.x()) < line.horizontalLength())
-            return Double.NEGATIVE_INFINITY;
-        return (roof ? h.need("maceDef.web.roofBonus") : 0)
-                - h.need("maceDef.web.distanceCost") * Math.abs(d - h.need("maceDef.web.preferredRange"));
+        return !(line.horizontalLength() > 0.05 && Math.abs(delta.x() * line.z() - delta.z() * line.x()) < line.horizontalLength());
     }
 
-    private PearlPlan.Pick trace(SkillContext c, double yaw, double pitch) {
+    /** 这样扔珍珠的落点；落不稳、挪不开、反打够不着的为 null */
+    private Vec3 trace(SkillContext c, double yaw, double pitch) {
         Snapshot s = c.snap;
-        var hit = PearlPlan.travelImpact(s.self.eye, s.self.projectileMotion, s.self.onGround, yaw, pitch, PearlPlan.visibleEnemies(s), terrain);
+        var hit = PearlPlan.travelImpact(s.self.eye, s.self.projectileMotion, s.self.onGround, yaw, pitch, PearlPlan.knownEnemies(s), terrain);
         if (hit == null || hit.entity() || !hit.top()) return null;
         Vec3 at = hit.support();
         if (!terrain.standable(at) || terrain.web(at) || terrain.lava(at) || Vec3.horizontalDistance(at, origin) < PearlPlan.WEB_MIN_MOVE) return null;
-        boolean roof = terrain.raycast(at.add(new Vec3(0, 1.8, 0)), at.add(new Vec3(0, 4, 0))) != null;
-        double score = score(at, landing.feet(), line, cart.setupRange(c), roof, true, c.habit);
-        if (!Double.isFinite(score) || !cart.railFrom(s, at, landing.feet())) return null;
-        return new PearlPlan.Pick(yaw, pitch, at, Vec3.horizontalDistance(at, landing.feet()), score);
+        return clear(at, landing.feet(), line, range(c), true) && rail(s, at) ? at : null;
     }
 
-    private PearlPlan.Pick position(SkillContext c) {
+    /** 够得着他的三圈里，哪一圈接着打他最值；一样值就站远一圈 */
+    private PearlPlan.Pick position(SkillContext c, int eta) {
         Vec3 eye = c.snap.self.eye;
+        Snapshot.EnemyView foe = mine(landing.feet()) ? foe(c.snap) : null;
         PearlPlan.Pick best = null;
-        double preferred = c.habit.need("maceDef.web.preferredRange");
-        for (int i = 0; i < 24; i++) {
-            double a = (i % 8) * Math.PI / 4;
-            double radius = Math.clamp(preferred + (i < 8 ? 0 : i < 16 ? 1.5 : -1), CartCounter.TRAP_DISTANCE, CartCounter.TRAP_RANGE);
-            Vec3 offset = new Vec3(Math.cos(a) * radius, 0, Math.sin(a) * radius);
-            Vec3 to = landing.feet().add(offset).sub(eye);
-            double pitch = Ballistics.pearlPitch(to.horizontalLength(), to.y() + Ballistics.PEARL_EYE_DROP, 0, 0);
-            if (!Double.isFinite(pitch)) continue;
-            var candidate = trace(c, Ballistics.yawTo(to.x(), to.z()), pitch);
-            if (candidate != null && (best == null || candidate.score() > best.score())) best = candidate;
+        for (int ring = 0; ring < 3; ring++) {
+            double radius = CartCounter.TRAP_DISTANCE + (ring + 1) * CartCounter.STEP_KILL / 4;
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                Vec3 to = landing.feet().add(new Vec3(Math.cos(a) * radius, 0, Math.sin(a) * radius)).sub(eye);
+                double pitch = Ballistics.pearlPitch(to.horizontalLength(), to.y() + Ballistics.PEARL_EYE_DROP, 0, 0);
+                if (!Double.isFinite(pitch)) continue;
+                double yaw = Ballistics.yawTo(to.x(), to.z());
+                Vec3 at = trace(c, yaw, pitch);
+                if (at == null) continue;
+                double worth = foe == null ? 0 : Opening.afterLanding(c.snap, foe, landing.feet(), at, eta, 2, c.habit);
+                if (best == null || worth >= best.score()) best = new PearlPlan.Pick(yaw, pitch, at, Vec3.horizontalDistance(at, landing.feet()), worth);
+                break;
+            }
         }
         return best;
     }
 
     /** 俯冲由 MaceWatch 独立触发，普通落点网仍由 WebPlay 判命中。 */
-    void offer(MaceDefence.Eval e, SkillContext c, int eta, double damage, double dx, double dz,
-               IntUnaryOperator turn, Map<String, Double> feasible, Map<String, Double> hurt) {
+    void offer(MaceDefence.Eval e, SkillContext c, int eta, double dx, double dz,
+               IntUnaryOperator turn, Map<String, Double> hurt) {
         Snapshot s = c.snap;
         HabitView h = c.habit;
-        if (!s.self.onGround || eta <= 0 || !s.inv.has(ItemIds.COBWEB) || !probe.placeAllowed()
-                || h.need("webPlay.use") <= 0) return;
+        if (!s.self.onGround || eta <= 0 || !s.inv.has(ItemIds.COBWEB) || !probe.placeAllowed()) return;
         var b = e.b0();
         line = b == null ? MaceWatch.velocity(e.v()) : new Vec3(b.vx(), b.vy(), b.vz());
         Vec3 pos = b == null ? e.v().pos : new Vec3(b.x(), b.y(), b.z());
@@ -175,22 +212,29 @@ public final class MaceWeb {
         int fetch = s.inv.ready(ItemIds.COBWEB) ? 0 : Fetch.ticks(h);
         int aim = turn.applyAsInt((int) Math.ceil(Math.abs(90 - s.self.pitch)));
         boolean reuse = s.web.feetWeb;
-        int spare = eta - fetch - aim - (reuse ? 1 : 3 + gap) - (MaceDefence.releaseFirst(s) ? 1 : 0);
-        if (h.required("maceDef.response.web") > 0 && !s.web.lava && !s.web.headWeb
-                && spare >= 0 && webs >= (reuse ? 1 : 2) && cart.canCounter(c)
+        spare = eta - fetch - aim - (reuse ? 1 : 3 + gap) - (MaceDefence.releaseFirst(s) ? 1 : 0);
+        cartReady = cart.canCounter(c);
+        Snapshot.EnemyView foe = foe(s);
+        double hp = s.self.hp + s.self.absorption, fall = FallRescue.pearlDamage(s.descend);
+        if (!s.web.lava && !s.web.headWeb
+                && spare >= 0 && webs >= (reuse ? 1 : 2)
                 && s.inv.has(ItemIds.PEARL) && !s.self.itemCooldowns.containsKey(ItemIds.PEARL)
-                && s.self.hp + s.self.absorption > FallRescue.pearlDamage(s.descend)
+                && hp > fall
                 && probe.cell(x, y, z) == (reuse ? PlaceProbe.WEB : PlaceProbe.EMPTY) && probe.cell(x, y + 1, z) == PlaceProbe.EMPTY
-                && probe.face(x, reuse ? y + 1 : y, z, s.self.eye) != null && (pick = position(c)) != null) {
-            double gain = h.need("maceDef.web.counterGain") * AttackUtility.cartBurst(s, landing.feet(), 1, eta);
-            feasible.put("web", 1.0);
-            hurt.put("web", cost(damage, spare, FallRescue.pearlDamage(s.descend), gain));
+                && probe.face(x, reuse ? y + 1 : y, z, s.self.eye) != null && (pick = position(c, eta)) != null) {
+            double gain = pick.score();
+            if (cartReady && foe != null) gain = Math.max(gain, cart.punish(c, target, pick.landing(), landing.feet(), eta,
+                    WebWindow.estimate(foe, landing.feet(), landing.x(), landing.z(), 2, 0).ticks()));
+            hurt.put("web", NeedValue.loss(s, fall) - NeedValue.loss(s, 0) + NeedValue.cost(s, ItemIds.PEARL)
+                    + (reuse ? 1 : 2) * NeedValue.cost(s, ItemIds.COBWEB) - gain);
         }
-        int left = eta - fetch - aim - MaceDefence.moveTicks(0.85, s) - 1;
-        if (h.required("maceDef.response.landingWeb") > 0 && left >= 0 && line.horizontalLength() > 0.05
+        pause = fetch + aim + 1;
+        int left = eta - pause - MaceDefence.moveTicks(0.85, s);
+        if (left >= 0 && line.horizontalLength() > 0.05
                 && MaceDefence.safeAhead(s, dx, dz) && placeable(s, landing)) {
-            feasible.put("landingWeb", 1.0);
-            hurt.put("landingWeb", cost(damage, left, 0, 0));
+            double run = Math.max(0.85, (eta - pause) / Primitives.SPRINT);
+            double gain = foe == null ? 0 : Opening.afterLanding(s, foe, landing.feet(), origin.add(new Vec3(dx * run, 0, dz * run)), eta, 1, h);
+            hurt.put("landingWeb", NeedValue.cost(s, ItemIds.COBWEB) - gain * (1 - late(left)));
         }
     }
 
@@ -241,7 +285,7 @@ public final class MaceWeb {
             if (update != null) landing = update;
             break;
         }
-        var cells = shape(s);
+        var cells = shape(s, c.habit);
         if (cells.isEmpty()) { reset(); return; }
         phase = Phase.LANDING;
         placer.start(s, landing.x(), landing.y(), landing.z(), false, 0, (int) (deadline - s.tick), c.fails, params.failTicks());
@@ -273,15 +317,17 @@ public final class MaceWeb {
             if (!s.web.trapped) { reset(); return; }
             selfNets++;
             phase = Phase.THROW;
-            pearls = s.inv.count(ItemIds.PEARL);
-            if (trace(c, pick.yaw(), pick.pitch()) == null) pick = position(c);
+            if (trace(c, pick.yaw(), pick.pitch()) == null) pick = position(c, (int) Math.max(0, deadline - s.tick));
             if (pick == null) { reset(); return; }
             deadline = s.tick + params.pearlAimPatience();
-            toss = UseAtom.toss(ItemIds.PEARL, v -> -v.inv.count(ItemIds.PEARL), params.clickGap(), null);
+            toss = ItemUse.toss(ShotReceipt.PEARL, params.clickGap());
             if (!s.inv.ready(ItemIds.PEARL)) return;
         }
         if (phase == Phase.THROW) {
-            if (s.inv.count(ItemIds.PEARL) < pearls) {
+            if (toss.phase() == ItemUse.Phase.WAIT) {
+                toss.tick(s, run, null, false);
+                if (!toss.finished()) return;
+                if (!toss.result().done()) { reset(); return; }
                 phase = Phase.FLIGHT;
                 deadline = s.tick + params.flight();
             } else {
@@ -292,6 +338,7 @@ public final class MaceWeb {
                         && trace(c, s.self.yaw, s.self.pitch) != null;
                 Intent it = toss.tick(s, run, () -> ItemIds.PEARL, aligned);
                 if (it == null) { reset(); return; }
+                if (toss.phase() == ItemUse.Phase.WAIT) deadline = s.tick + AtomResult.REPORT_TICKS;
                 Vec3 look = s.self.eye.add(Ballistics.direction(pick.yaw(), pick.pitch()).scale(8));
                 out.submit(it.put(Channel.LOOK, Aim.steady(look)).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.MOUSE_L, Button.RELEASE));
                 return;
@@ -302,10 +349,10 @@ public final class MaceWeb {
                 out.submit(Intent.of(run).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.MOUSE_R, Button.RELEASE));
                 return;
             }
-            if (!cart.canCounter(c) || !Double.isFinite(score(s.self.pos, landing.feet(), line, cart.setupRange(c), false,
-                    cart.railFrom(s, s.self.pos, landing.feet()), c.habit))) { reset(); return; }
+            if (!cartReady || !cart.canCounter(c) || !clear(s.self.pos, landing.feet(), line, cart.setupRange(c),
+                    cart.railFrom(s, s.self.pos, landing.feet()))) { reset(); return; }
             phase = Phase.STOCK;
-            stock = Fetch.bundle(s, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT);
+            stock = Fetch.bundle(s, c.habit, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT);
         }
         if (stock != null && !stock.finished()) {
             out.submit(Intent.of(run).put(Channel.HOTBAR, stock).put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, Button.RELEASE));

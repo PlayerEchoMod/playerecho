@@ -44,6 +44,8 @@ class DevSwitchOnlyTest {
                 StrikePanel.Control.QUIET_JOIN, StrikePanel.Control.QUIET_DEATH,
                 // 作者 12-16：开发者面板手动迁移旧版配置按钮
                 StrikePanel.Control.MIGRATE_LEGACY,
+                // 作者 12-24：召唤编制、内置 Kit 等分别恢复默认
+                StrikePanel.Control.DEFAULTS,
                 // panel_rules §6：设置页只有返回，在最后一行第一格
                 StrikePanel.Control.BACK);
         assertEquals(expected,Arrays.stream(layout).filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
@@ -54,7 +56,7 @@ class DevSwitchOnlyTest {
                 {StrikePanel.Control.SPOKE,StrikePanel.Control.SOUND,StrikePanel.Control.EXPLOSION,null,null,null,null,null,null},
                 {StrikePanel.Control.LEADER,StrikePanel.Control.FRIENDLY_FIRE,null,null,null,null,null,null,null},
                 {StrikePanel.Control.ITEM_DESCRIPTIONS,StrikePanel.Control.JOIN_NOTICE,StrikePanel.Control.QUIET_JOIN,StrikePanel.Control.QUIET_DEATH,null,null,null,null,null},
-                {StrikePanel.Control.MSPT,StrikePanel.Control.DEBUG,StrikePanel.Control.CONFIG_SCOPE,StrikePanel.Control.MIGRATE_LEGACY,null,null,null,null,null},
+                {StrikePanel.Control.MSPT,StrikePanel.Control.DEBUG,StrikePanel.Control.CONFIG_SCOPE,StrikePanel.Control.MIGRATE_LEGACY,StrikePanel.Control.DEFAULTS,null,null,null,null},
                 {StrikePanel.Control.BACK,null,null,null,null,null,null,null,null}};
         for(int r=0;r<6;r++)assertArrayEquals(rows[r],Arrays.copyOfRange(layout,r*9,r*9+9),"dev row "+(r+1));
         assertEquals(StrikePanel.Control.CREDITS,layout[StrikePanel.CREDITS_CELL]);

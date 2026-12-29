@@ -51,7 +51,7 @@ public final class HabitCentre implements HabitView {
 
     /** 参数都是直接写的数（参数本身每兵再抽的、按桶的不算，照这名 Bot 自己的值） */
     private static boolean flat(JsonObject dist) {
-        return dist.entrySet().stream().allMatch(e -> e.getValue().isJsonPrimitive());
+        return dist.entrySet().stream().allMatch(e -> e.getValue().isJsonPrimitive() || e.getKey().equals("streamAs"));
     }
 
     private static Map<String, Double> centres(Map<String, JsonElement> defaults, JsonObject tree) {
@@ -64,14 +64,19 @@ public final class HabitCentre implements HabitView {
         return Map.copyOf(out);
     }
 
-    /** 「draw」节点里的分布写回同级（GaitDraw 一类）：同级那个数只是占位，中心按分布算 */
+    /** 「draw」节点里的分布写回同级（GaitDraw 一类），「habits」下的键已是全路径（MaceDraw）：原处那个数只是占位，中心按分布算 */
     private static void draws(JsonObject node, String prefix, Map<String, Double> out) {
         for (var e : node.entrySet()) {
             if (!(e.getValue() instanceof JsonObject o) || DistJson.isDist(o)) continue;
             if (e.getKey().equals("draw")) {
-                for (var item : o.entrySet()) if (numeric(item.getValue())) out.put(prefix + item.getKey(), centre(DistJson.parse(item.getValue())));
+                drawn(o, prefix, out);
+                if (o.get("habits") instanceof JsonObject full) drawn(full, "", out);
             } else draws(o, prefix + e.getKey() + ".", out);
         }
+    }
+
+    private static void drawn(JsonObject node, String prefix, Map<String, Double> out) {
+        for (var item : node.entrySet()) if (numeric(item.getValue())) out.put(prefix + item.getKey(), centre(DistJson.parse(item.getValue())));
     }
 
     private static boolean numeric(JsonElement shape) {

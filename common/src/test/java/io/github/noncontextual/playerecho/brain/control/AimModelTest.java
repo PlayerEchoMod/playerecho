@@ -32,6 +32,38 @@ class AimModelTest {
         };
     }
 
+    /** 估的「过几 tick 还差几度」和转头模型自己跑出来的对得上；换方向之前已经细瞄了几 tick，下一次视觉修正随时会来 */
+    @Test
+    void theEstimateOfWhatIsLeftMatchesTheHead() {
+        for (int tier = 1; tier <= 3; tier++)
+            for (double turn : new double[]{4, 8, 15, 40}) {
+                double[] sum = new double[8];
+                int runs = 600;
+                AimModel known = new AimModel(tier(tier, 1, 0), Rng.seeded(1));
+                for (int i = 0; i < runs; i++) {
+                    AimModel m = new AimModel(tier(tier, 1, 0), Rng.seeded(100 + i));
+                    double way = 2 * Math.PI * i / runs;
+                    float yaw = 0, pitch = 0;
+                    for (int k = 0; k < 6 + i % 3; k++) {
+                        float[] at = m.step(yaw, pitch, 3, 0, 0.2, false);
+                        yaw = at[0]; pitch = at[1];
+                    }
+                    float toYaw = yaw + (float) (turn * Math.cos(way)), toPitch = pitch + (float) (turn * Math.sin(way));
+                    for (int k = 0; k < sum.length; k++) {
+                        sum[k] += Math.pow(wrap(toYaw - yaw), 2) + Math.pow(toPitch - pitch, 2);
+                        float[] at = m.step(yaw, pitch, toYaw, toPitch, 0.2, false);
+                        yaw = at[0]; pitch = at[1];
+                    }
+                }
+                for (int k = 0; k < sum.length; k++) {
+                    double real = Math.sqrt(sum[k] / runs), guess = known.left(turn, k);
+                    assertTrue(Math.abs(real - guess) <= Math.max(0.35 * real, 0.45 * tier(tier, 1, 0).floor() + 0.6),
+                            "tier " + tier + " turn " + turn + " after " + k + ": head " + real + ", estimate " + guess);
+                }
+            }
+        assertEquals(0, new AimModel(tier(3, 1, 0).perfect(), Rng.seeded(1)).left(60, 1), 1e-9);
+    }
+
     private static double wrap(double a) {
         return Angles.wrap(a);
     }

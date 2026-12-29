@@ -137,6 +137,7 @@ class WindCraftTest {
             int rods = c[0], expectLeft = c[1], expectWind = c[2];
             WindCraft.Plan plan = WindCraft.plan(snap(0, 15, rods, false), false);
             assertNotNull(plan, "rods=" + rods);
+            assertEquals(rods - expectLeft, plan.consumed());
             InvTxnRunner runner = new InvTxnRunner();
             FakeCraftHands hands = new FakeCraftHands(15, rods);
             runner.grant(plan.txn(), 10);

@@ -1,66 +1,90 @@
 package io.github.noncontextual.playerecho.brain.skill.ranged;
 
-import io.github.noncontextual.playerecho.brain.control.ArrowRisk;
+import io.github.noncontextual.playerecho.brain.skill.style.AttackUtility;
+import io.github.noncontextual.playerecho.brain.skill.style.WeaponTrace.Projectile;
+import io.github.noncontextual.playerecho.brain.skill.style.Footing;
+
 import io.github.noncontextual.playerecho.brain.control.Fetch;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.skill.*;
-import io.github.noncontextual.playerecho.brain.skill.style.FightStyle;
 
 import java.util.Set;
 
 /** pvp_riptide_mace_cart.md */
-public final class TridentThrow implements FightStyle {
+public final class TridentThrow extends DrawShot {
     public static final String ID = "tridentThrow";
     private final TierTable tiers;
     private long began = Long.MIN_VALUE, next;
     private int targetId, charge, cooldown;
     private Fetch fetch;
+    private ShotReceipt receipt;
 
     public TridentThrow(TierTable tiers) {
         this.tiers = tiers;
     }
 
+    @Override int slots(Snapshot s) {
+        int slot = s.mace.throwTridentSlot;
+        return slot >= 0 && slot < s.inv.hotbarItems.length && s.self.cooldownTicks(ItemIds.TRIDENT) == 0
+                && (!s.self.usingItem || ItemUse.active(s, slot, ItemIds.TRIDENT)) ? 1 << slot : 0;
+    }
+
+    @Override boolean available(SkillContext c) {
+        return c.snap.tick >= next && receipt == null && fetch == null && c.target().dist <= maxRange(c)
+                && (began == Long.MIN_VALUE || c.target().id == targetId);
+    }
+
+    @Override AttackUtility.Shot estimate(SkillContext c, int slot) {
+        var p = data(c);
+        var s = c.snap;
+        double draw = began == Long.MIN_VALUE ? Ballistics.TRIDENT_MIN_USE + p.dist("chargeExtra").sample(Rng.Centre.RNG) : charge;
+        double release = ItemUse.remaining(s, slot, ItemIds.TRIDENT, draw) + p.need("inputLag");
+        // 扔出去回不来、手里又只有这一把：没有下一发
+        double period = s.mace.tridentReturns || s.inv.count(ItemIds.TRIDENT) > 1
+                ? draw + p.need("inputLag") + p.dist("cooldown").sample(Rng.Centre.RNG) : Double.POSITIVE_INFINITY;
+        return AttackUtility.trident(release, period, openKeep(c, release));
+    }
+
+    @Override double cost(Snapshot s, int slot) {
+        return s.mace.tridentReturns ? 0 : ItemValue.consumeCost(ItemIds.TRIDENT, Math.max(1, s.inv.count(ItemIds.TRIDENT)));
+    }
+
     @Override public boolean controlsUse() { return true; }
+    @Override public double followUp(SkillContext c, Footing.Scene scene) {
+        if (began != Long.MIN_VALUE || !ready(c)) return 0;
+        return estimate(c, c.snap.mace.throwTridentSlot).follow(c.snap, scene);
+    }
+
     @Override public String id() { return ID; }
     @Override public Set<Purpose> purposes() { return Set.of(Purpose.ATTACK); }
     @Override public int tier(HabitView habit) { return Proficiency.tier(habit, "aim"); }
     @Override public double preference(HabitView habit) {
         return habit.num("style.trident", tiers.at(Math.max(1, tier(habit))).need("weight"));
     }
-    public Range effectiveRange(SkillContext c) {
-        ProfParams p = data(c);
-        return new Range(p.need("minRange"), p.need("maxRange"));
+    private double maxRange(SkillContext c) {
+        return data(c).need("maxRange");
     }
-    @Override public boolean holdsSelection(SkillContext c) { return began != Long.MIN_VALUE; }
+    @Override public boolean holdsSelection(SkillContext c) { return began != Long.MIN_VALUE && receipt == null; }
+    @Override public boolean maintains(SkillContext c) { return receipt != null; }
     @Override public boolean ready(SkillContext c) {
-        if (began != Long.MIN_VALUE) return true;
+        if (c.snap.steeringOnly) return false;
+        if (began != Long.MIN_VALUE) return receipt == null;
         Snapshot s = c.snap;
-        var t = c.target();
         return s.tick >= next && s.mace.throwTridentSlot >= 0 && s.self.onGround && !s.self.vehicle
                 && !s.combatDefendOnly && s.self.cooldownTicks(ItemIds.TRIDENT) == 0
-                && t != null && t.visible && effectiveRange(c).contains(t.dist);
+                && inSight(c);
     }
-    @Override public double selectionFactor(SkillContext c) {
-        if (!ready(c)) return 0;
-        if (began != Long.MIN_VALUE) return 1;
-        Snapshot s = c.snap;
-        return io.github.noncontextual.playerecho.brain.skill.style.AttackUtility.tridentFactor(s, suitability(c));
+    @Override public double value(SkillContext c) {
+        int slot = c.snap.mace.throwTridentSlot;
+        if (c.target() == null || slot < 0) return Double.NaN;
+        return estimate(c, slot).worth(c.snap, io.github.noncontextual.playerecho.brain.skill.Skill.tierFactor(tier(c.habit)), cost(c.snap, slot));
     }
 
-    @Override public double suitability(SkillContext c) {
+    private boolean inSight(SkillContext c) {
         var t = c.target();
-        if (t == null || !t.visible) return 0;
-        Range range = effectiveRange(c);
-        if (!range.contains(t.dist)) return 0;
-        ProfParams p = data(c);
-        double distanceFit = Math.min(1, (t.dist - range.lo()) / p.need("rangeRamp"));
-        double shieldFit = ShieldFront.raisedAt(t, c.self().pos) ? p.need("shieldFactor") : 1;
-        double stockFit = c.snap.mace.tridentReturns ? 1 : p.need("oneWayFactor");
-        double risk = io.github.noncontextual.playerecho.brain.core.BurstThreat.openRisk(c.snap, 14, 0,
-                io.github.noncontextual.playerecho.brain.control.route.Primitives.HURT_TICKS);
-        return distanceFit * shieldFit * stockFit * Math.max(0.25, 1.0 - 0.55 * risk);
+        return t != null && t.visible && t.dist <= maxRange(c);
     }
 
     @Override public SkillRun start(SkillContext c) {
@@ -69,9 +93,16 @@ public final class TridentThrow implements FightStyle {
 
     @Override public Status tick(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
+        if (receipt != null) {
+            var result = receipt.observe(s);
+            if (result == ShotReceipt.State.PENDING) return Status.RUNNING;
+            return finish(s, result == ShotReceipt.State.FIRED);
+        }
         var target = c.target();
         int slot = s.mace.throwTridentSlot;
-        if (!chosen(c) || slot < 0 || s.combatDefendOnly || !s.self.onGround || s.self.vehicle || suitability(c) <= 0
+        boolean sharing = s.steeringOnly && id().equals(s.parallel);
+        if (!chosen(c) || slot < 0 || s.combatDefendOnly || s.self.vehicle || !inSight(c)
+                || (sharing ? !handsFeasible(c) : !s.self.onGround || s.steeringOnly)
                 || began != Long.MIN_VALUE && target.id != targetId) return finish(s, false);
         ProfParams p = data(c);
         if (began == Long.MIN_VALUE) {
@@ -88,12 +119,18 @@ public final class TridentThrow implements FightStyle {
             return Status.RUNNING;
         }
 
-        boolean armed = s.inv.selected == slot && ItemIds.TRIDENT.equals(s.self.activeItem);
-        double remaining = armed ? Math.max(0, charge - s.self.useTicks) : charge;
+        int remaining = ItemUse.remaining(s, slot, ItemIds.TRIDENT, charge);
         Vec3 muzzle = s.self.eye.sub(new Vec3(0, Ballistics.ARROW_EYE_DROP, 0));
+        double speed = Ballistics.TRIDENT_THROW_SPEED;
+        if (sharing) {
+            boolean release = remaining == 0;
+            if (!aligned(s, release ? 0 : remaining + (int) Math.ceil(p.need("inputLag")), Projectile.TRIDENT)
+                    || release && !clear(s, muzzle, maxRange(c), speed)) return finish(s, false);
+            submit(r, s, out, slot, release, null);
+            return Status.RUNNING;
+        }
         var delta = target.pos.add(new Vec3(0, (target.eye.y() - target.pos.y()) * p.need("bodyAim"), 0)).sub(muzzle);
         var velocity = target.estVel;
-        double speed = Ballistics.TRIDENT_THROW_SPEED;
         double age = target.viewDelay + remaining + p.need("inputLag");
         double[] aim = Ballistics.arrowAim(delta.x(), delta.y(), delta.z(), velocity.x(), 0, velocity.z(), age, speed);
         if (aim == null) return finish(s, false);
@@ -104,26 +141,23 @@ public final class TridentThrow implements FightStyle {
             if (aim == null) return finish(s, false);
         }
         double tolerance = p.need("aimTolerance");
-        boolean release = armed && remaining == 0 && Angles.absDiffWithOffset(s.self.yaw, aim[0]) <= tolerance
+        boolean release = remaining == 0 && Angles.absDiffWithOffset(s.self.yaw, aim[0]) <= tolerance
                 && Math.abs(s.self.pitch - aim[1]) <= tolerance && !ShieldFront.raisedAt(target, s.self.pos);
-        if (release && !clear(s, muzzle, effectiveRange(c).hi())) return finish(s, false);
+        if (release && !clear(s, muzzle, maxRange(c), speed)) return finish(s, false);
         var look = s.self.eye.add(Ballistics.direction(aim[0], aim[1]).scale(Ballistics.REACH));
         // 蓄力投掷不硬锁腿：水中允许上浮，陆地允许与走位并行
-        var input = Intent.of(r)
-                .put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.LOOK, new Aim(look, tolerance, true))
-                .put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, release ? Button.RELEASE : Button.HOLD);
-        if (MovementPolicy.waterFloat(s.self.inWater, s.self.pos.y(), target.pos.y())) input.put(Channel.JUMP, true);
-        input.chargedItem = ItemIds.TRIDENT;
-        out.submit(input);
-        return release ? finish(s, true) : Status.RUNNING;
+        submit(r, s, out, slot, release, new Aim(look, tolerance, true));
+        return Status.RUNNING;
     }
 
-    private static boolean clear(Snapshot s, Vec3 muzzle, double range) {
-        Snapshot.BowView sight = s.bowSight.apply(range);
-        if (!sight.known()) return false;
-        Vec3 velocity = Ballistics.direction(s.self.yaw, s.self.pitch).scale(Ballistics.TRIDENT_THROW_SPEED)
-                .add(s.bowLaunchMovement);
-        return !ArrowRisk.blocked(muzzle, velocity, range, sight.target(), sight.allies());
+    private void submit(SkillRun r, Snapshot s, IntentSink out, int slot, boolean release, Aim aim) {
+        var input = ItemUse.releaseWhen(Intent.of(r).select(slot), ItemIds.TRIDENT, release);
+        if (aim != null) {
+            input.put(Channel.LOOK, aim).put(Channel.MOUSE_L, Button.RELEASE);
+            if (MovementPolicy.waterFloat(s.self.inWater, s.self.pos.y(), s.target().pos.y())) input.put(Channel.JUMP, true);
+        }
+        if (release) receipt = ShotReceipt.TRIDENT.request(s, input);
+        out.submit(input);
     }
 
     private ProfParams data(SkillContext c) {
@@ -131,7 +165,8 @@ public final class TridentThrow implements FightStyle {
     }
 
     private Status finish(Snapshot s, boolean released) {
-        if (began != Long.MIN_VALUE) next = s.tick + cooldown;
+        if (began != Long.MIN_VALUE) next = (receipt == null ? s.tick : receipt.sentAt()) + cooldown;
+        receipt = null;
         began = Long.MIN_VALUE;
         fetch = null;
         return released ? Status.SUCCESS : Status.FAILURE;

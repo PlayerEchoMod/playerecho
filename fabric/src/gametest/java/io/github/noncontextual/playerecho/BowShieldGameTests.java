@@ -134,7 +134,7 @@ public class BowShieldGameTests {
                     var h = NullArmy.unitOf(p).habits.profile();
                     h.set("tier.aim", 3);
                     BotInput.of(p).aim = null;
-                    for (String style : java.util.List.of("chase", "knock", "crit", "skirmish")) h.set("style." + style, 0);
+                    for (String style : java.util.List.of("knock", "crit", "skirmish")) h.set("style." + style, 0);
                 }
                 CritFixGameTests.command(ctx, "player " + target + " use continuous");
                 p.releaseUsingItem();

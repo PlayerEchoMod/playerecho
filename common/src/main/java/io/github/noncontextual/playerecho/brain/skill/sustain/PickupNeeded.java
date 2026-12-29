@@ -54,7 +54,7 @@ public final class PickupNeeded implements Skill {
      * retryAfter 作半衰期；没有（单测）时用自带的一份
      */
     private AtomFailMemory fails = new AtomFailMemory();
-    static final long DROP_KEY = AtomFailMemory.key("pickup:drop");
+    static final long DROP_KEY = SupplyPlan.DROP_KEY;
     private int drops, pickups;
 
     public PickupNeeded(BooleanSupplier handsFree, Params prm) {
@@ -91,10 +91,6 @@ public final class PickupNeeded implements Skill {
         pickup = null;
     }
 
-    /**
-     * 可行性（只看手段，v3.1 §2.5）：此刻安全（同补给盒：看得见的敌人 / 当前目标在 ShulkerRestock.SAFE_RANGE 内、刚挨打后 quiet tick 内不行）、
-     * 手脚空着（不滑翔、不在水里、没在读条、快捷栏没锁）；在丢 / 捡的照算可行，否则站在地上且挑得出一件（缺的、没失败过、塞得下或有能丢的）
-     */
     /** SA1210 §4：存放拾取的效用权重（习惯 supply.stashWeight，每兵抽） */
     private double stashWeight = io.github.noncontextual.playerecho.brain.core.HabitNumbers.builtInDefault("supply.stashWeight");
 
@@ -107,9 +103,10 @@ public final class PickupNeeded implements Skill {
         Snapshot s = c.snap;
         if (c.fails != null) fails = c.fails;
         habits(c);
-        if (ShulkerRestock.threatened(s) || s.tick < quietUntil) return false;
+        if (s.self.freshHit || s.tick < quietUntil) return false;
         if (s.self.gliding || s.self.inWater || s.self.usingItem || s.inv.slotLock != 0) return false;
-        if (drop != null || pickup != null) return true;
+        if (drop != null) return !SupplyPlan.threatened(s);
+        if (pickup != null) return continuing(s);
         return s.self.onGround && choose(s) != null;
     }
 
@@ -117,13 +114,13 @@ public final class PickupNeeded implements Skill {
     @Override
     public long feasibleAgainAt(SkillContext c) {
         Snapshot s = c.snap;
-        return !ShulkerRestock.threatened(s) && s.tick < quietUntil ? quietUntil : -1;
+        return !s.self.freshHit && s.tick < quietUntil ? quietUntil : -1;
     }
 
     /** 被挂起期间照记威胁：回到补给时安静期从最后一次威胁算起 */
     @Override
     public void skipped(SkillContext c) {
-        if (ShulkerRestock.threatened(c.snap)) quietUntil = c.snap.tick + prm.quiet();
+        if (c.snap.self.freshHit) quietUntil = c.snap.tick + prm.quiet();
     }
 
     /** 推进契约判卡死：同门控挂起，清掉占用与回程 */
@@ -169,39 +166,24 @@ public final class PickupNeeded implements Skill {
 
     /** 这一组算塞得下多少：空格多于 RESERVE、或刚为它丢过一组照 room，否则只算并进已有未满格的 stackRoom */
     int room(Snapshot s, Snapshot.ItemView v) {
-        return s.inv.freeMain() > Snapshot.InventoryView.RESERVE || v.id == swapFor ? v.room : Math.min(v.room, v.stackRoom);
+        return SupplyPlan.room(s, v, v.id == swapFor);
     }
 
-    /** 距离折现斜率：视野内优先选单位路程边际价值最高的物品，同时不把远处唯一缺物压成负值 */
-    private static final double DIST_DECAY = 0.08;
-
     /** 按统一边际价值效用挑净收益最高的掉落物（ItemValue.pickupGain / (1 + 0.08·d)，满格扣除腾格代价） */
+    private boolean continuing(Snapshot s) {
+        if (!SupplyPlan.threatened(s)) return true;
+        var current = item(s, pickup.itemId());
+        if (current == null) return true;
+        var best = choose(s);
+        return best != null && current.id == best.id;
+    }
+
     Snapshot.ItemView choose(Snapshot s) {
+        boolean close = SupplyPlan.threatened(s);
         Snapshot.ItemView best = null;
         double bestU = 0;
         for (Snapshot.ItemView v : s.items) {
-            if (!fails.worth(AtomFailMemory.Kind.PICKUP, v.id, AtomFailMemory.cell(v.pos), (int) s.tick, AtomFailMemory.RETRY_COST)) continue;
-            double d = Math.hypot(v.pos.x() - s.self.pos.x(), v.pos.z() - s.self.pos.z());
-            if (d > prm.sight()) continue;
-            boolean need = prm.neededItem(s, v);
-            // SA1210 §4：不缺、能存进末影箱的，只在不忙（没有命令赶路、没有目标）时捡，不为它腾格
-            if (!need && (s.commandMove || s.target() != null || !prm.stashable(s, v))) continue;
-            // 已有同类中近战主武器时不再去捡地上的重复/下位剑斧（如持下界合金剑不捡钻石剑）
-            if (("SWORD".equals(v.kind) || "AXE".equals(v.kind)) && s.inv.kindCount(v.kind) > 0) continue;
-            double dropPenalty = 0;
-            if (!need && room(s, v) <= 0) continue;
-            if (room(s, v) <= 0) {
-                int slot = prm.dropFor(s, v.kind, Math.max(1, v.count));
-                if (slot < 0 || !fails.worth(AtomFailMemory.Kind.INV, DROP_KEY, dropPremise(s, slot), (int) s.tick,
-                        AtomFailMemory.RETRY_COST)) continue;
-                String dk = slot < s.inv.mainKinds.length ? s.inv.mainKinds[slot] : null;
-                int dc = slot < s.inv.mainCounts.length ? Math.max(1, s.inv.mainCounts[slot]) : 1;
-                dropPenalty = dk == null ? io.github.noncontextual.playerecho.brain.core.ItemValue.marginal("other", 0)
-                        : io.github.noncontextual.playerecho.brain.core.ItemValue.dropLoss(dk, s.inv.kindCount(dk), dc, s.inv);
-            }
-            int have = s.inv.kindCount(v.kind);
-            double gain = io.github.noncontextual.playerecho.brain.core.ItemValue.pickupGain(v.kind, have, Math.max(1, v.count), s.inv) * (need ? 1 : stashWeight);
-            double u = Math.max(0, gain - dropPenalty) / (1.0 + DIST_DECAY * d);
+            double u = SupplyPlan.pickup(s, v, prm, fails, close, room(s, v), stashWeight);
             if (u > bestU) {
                 bestU = u;
                 best = v;
@@ -219,8 +201,9 @@ public final class PickupNeeded implements Skill {
         if (c.fails != null) fails = c.fails;
         habits(c);
         // 只看手段（M5-S）：有目标去打、逃生、残血先回血都归需要层（改前 target / ESCAPE / hpLow 自判）；这里只剩安不安全、手脚空不空
-        boolean threat = ShulkerRestock.threatened(s);
-        if (threat) quietUntil = s.tick + prm.quiet();
+        if (s.self.freshHit) quietUntil = s.tick + prm.quiet();
+        boolean threat = s.self.freshHit || drop != null && SupplyPlan.threatened(s)
+                || pickup != null && !continuing(s);
         boolean calm = handsFree.getAsBoolean() && !threat && s.tick >= quietUntil
                 && !s.self.gliding && !s.self.inWater && !s.self.usingItem && s.inv.slotLock == 0;
         if (!calm) {
@@ -300,8 +283,8 @@ public final class PickupNeeded implements Skill {
 
     private int dropSlot = -1;
 
-    long dropPremise(Snapshot s, int slot) {
-        return AtomFailMemory.sig(slot, slot < 0 ? 0 : java.util.Objects.hashCode(s.inv.mainKinds[slot]));
+    static long dropPremise(Snapshot s, int slot) {
+        return SupplyPlan.dropPremise(s, slot);
     }
 
     private static Snapshot.ItemView item(Snapshot s, int id) {

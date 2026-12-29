@@ -10,10 +10,8 @@ public interface UnitRelations {
     boolean friendly(ServerPlayer player, BotUnit unit, Entity target);
     boolean friendly(ServerPlayer player, Entity target);
     boolean friendly(ServerPlayer player, Player master, UUID owner, Entity target);
-    /** Conservative membership filter for the snapshot barrier. Null uses the existing roster-ordered query. */
-    default java.util.function.Predicate<Player> possibleFriends(ServerPlayer player, BotUnit unit, Player master, UUID owner) {
-        return null;
-    }
+    /** Server thread, before brain workers ask any of these: fill what the answers would otherwise cache on first use. */
+    default void publish() {}
     boolean friendlyOrSoldier(ServerPlayer player, Entity target);
     /** relations_1207 §2 五层；unit 为 null 时按 player 查 */
     Rel relation(ServerPlayer player, BotUnit unit, Entity target);

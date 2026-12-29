@@ -47,7 +47,13 @@ public final class Affordances {
 
     public record Landing(Vec3 at, int index) {}
 
-    public record Edge(Vec3 at, double drop) {}
+    // TAKEOFF1228
+    public record Edge(Vec3 at, double drop, boolean dry) {
+        double flightSpan(RouteContext c) {
+            return dry && Vec3.horizontalDistance(c.from, at) <= Tuning.get().m("edgeReach")
+                    ? Vec3.horizontalDistance(at, c.goal) : 0;
+        }
+    }
 
     public record Ledge(Vec3 base, Vec3 top, double rise) {}
 
@@ -159,6 +165,11 @@ public final class Affordances {
         CHANGED.put(new Chunk(world, x >> 4, z >> 4), tick);
     }
 
+    public static boolean changedSince(Object world, Vec3 at, long since) {
+        int x = (int) Math.floor(at.x()), z = (int) Math.floor(at.z());
+        return changedSince(world, x, z, x, z, since);
+    }
+
     /** 方框 [minX, maxX] × [minZ, maxZ] 覆盖的列块在 since 当 tick 或之后变过（同一 tick 先后不可知，按变过算） */
     private static boolean changedSince(Object world, int minX, int minZ, int maxX, int maxZ, long since) {
         if (CHANGED.isEmpty()) return false;
@@ -265,7 +276,7 @@ public final class Affordances {
                 Column d = prof.get(i + 1);
                 double drop = d.standable() ? c.stand - d.stand : Double.POSITIVE_INFINITY;
                 if (drop > fallSafe) {
-                    edges.add(new Edge(at.get(i), drop));
+                    edges.add(new Edge(at.get(i), drop, !c.water && !c.web));
                     // 沟：之后出现一列不低于这边 1 格以上的岸；中间碰到 SOLID 不算沟（W3 I1）
                     int j = i + 1;
                     double low = d.stand;
@@ -302,10 +313,8 @@ public final class Affordances {
         Vec3 best = null;
         double bd = Double.POSITIVE_INFINITY, layer = Math.floor(want.y() + 0.01);
         for (int i = 0; i < profile.size(); i++) {
-            Column col = profile.get(i);
-            if (!col.standable() || Math.floor(col.stand + 0.01) != layer) continue;
-            Vec3 at = cells.get(i);
-            if (c.occupied(at, col.stand)) continue;
+            Vec3 at = freeLanding(i, layer, c);
+            if (at == null) continue;
             double d = at.sub(want).horizontalLength();
             if (d < bd) {
                 bd = d;
@@ -313,6 +322,13 @@ public final class Affordances {
             }
         }
         return best;
+    }
+
+    Vec3 freeLanding(int i, double layer, RouteContext c) {
+        Column col = profile.get(i);
+        if (!col.standable() || Math.floor(col.stand + 0.01) != layer) return null;
+        Vec3 at = cells.get(i);
+        return c.occupied(at, col.stand) ? null : at;
     }
 
     /** W3 R3 L2：从 from 往 goal 扫的剖面里第 1 列落在 cell 那一格（同 scan 的取样：沿直线 1 格一个点） */

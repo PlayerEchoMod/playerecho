@@ -57,6 +57,9 @@ class UtilityFitExportTest {
             enemy.visible = true;
             enemy.inReach = true;
             s.targets.add(enemy);
+            s.needValue[Need.FIGHT.ordinal()] = hp < 6 ? -15 : -5;
+            s.needValue[Need.AVOID.ordinal()] = s.needValue[Need.HEAL.ordinal()] = -10;
+            s.needValue[Need.SUPPLY.ordinal()] = -20;
         }
         if (supply) {
             s.restock.working = true;

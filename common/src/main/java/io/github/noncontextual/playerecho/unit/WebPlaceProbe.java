@@ -5,9 +5,11 @@ import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
 
 import io.github.noncontextual.playerecho.brain.core.PlaceProbe;
+import io.github.noncontextual.playerecho.brain.core.WaterFlow;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import io.github.noncontextual.playerecho.brain.core.Fluid;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -146,14 +148,47 @@ final class WebPlaceProbe implements PlaceProbe {
     @Override
     public Vec3 nearbyWater() {
         ServerPlayer p = body.get();
-        if (p == null || !placeAllowed()) return null;
+        if (!search(p)) return null;
+        Vec3 feet = new Vec3(p.getX(), p.getY(), p.getZ());
+        return source(p, feet, new Vec3(p.getX(), p.getEyeY(), p.getZ()), 0);
+    }
+
+    private boolean search(ServerPlayer p) {
+        if (p == null || !placeAllowed()) return false;
         int now = p.level().getServer().getTickCount();
         synchronized (WATER) {
-            if (!WATER.acquire(p.getUUID(), now, lastSearch)) return null;
+            if (!WATER.acquire(p.getUUID(), now, lastSearch)) return false;
         }
         lastSearch = now;
-        Vec3 feet = new Vec3(p.getX(), p.getY(), p.getZ());
-        return source(p, feet, new Vec3(p.getX(), p.getEyeY(), p.getZ()), 1, 0);
+        return true;
+    }
+
+    @Override
+    public boolean poursNow(Vec3 cell) {
+        ServerPlayer p = body.get();
+        if (p == null || !placeAllowed()) return false;
+        return bucketBudget(p) && BlockPos.containing(cell.x(), cell.y(), cell.z()).equals(io.github.noncontextual.playerecho.brain.mech.WebProbe.bucketTarget(p));
+    }
+
+    private static boolean bucketBudget(ServerPlayer p) {
+        var budget = io.github.noncontextual.playerecho.brain.control.nav.FluidSearchBudget.SERVER;
+        return budget.acquire(p.getUUID(), p.level().getServer().getTickCount(),
+                io.github.noncontextual.playerecho.brain.control.nav.FluidSearchBudget.NEVER);
+    }
+
+    @Override
+    public Object dimension() {
+        ServerPlayer p = body.get();
+        return p == null ? null : p.level().dimension();
+    }
+
+    @Override
+    public Drain drain(Vec3 cell, Fluid kind) {
+        ServerPlayer p = body.get();
+        if (p == null || !placeAllowed() || !bucketBudget(p)) return Drain.WAIT;
+        BlockPos at = BlockPos.containing(cell.x(), cell.y(), cell.z());
+        if (!p.level().hasChunkAt(at)) return Drain.WAIT;
+        return io.github.noncontextual.playerecho.brain.mech.WebProbe.drain(p, at, kind);
     }
 
     @Override
@@ -167,10 +202,11 @@ final class WebPlaceProbe implements PlaceProbe {
 
     @Override
     public Vec3 drainSpot(Vec3 pos, Vec3 eyeAt) {
-        return source(body.get(), pos, eyeAt, 2, 1);
+        ServerPlayer p = body.get();
+        return search(p) ? source(p, pos, eyeAt, 1) : null;
     }
 
-    private static Vec3 source(ServerPlayer p, Vec3 pos, Vec3 eyeAt, int radius, int height) {
+    private static Vec3 source(ServerPlayer p, Vec3 pos, Vec3 eyeAt, int height) {
         if (p == null || pos == null || eyeAt == null) return null;
         ServerLevel w = p.level();
         net.minecraft.world.phys.Vec3 eye = new net.minecraft.world.phys.Vec3(eyeAt.x(), eyeAt.y(), eyeAt.z());
@@ -179,13 +215,14 @@ final class WebPlaceProbe implements PlaceProbe {
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         Vec3 best = null;
         double bestD = Double.POSITIVE_INFINITY;
-        for (int dy = -height; dy <= height; dy++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
+        for (int dy = 0; dy <= height; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (height > 0 && WaterFlow.updates(new Vec3(bx + dx, by + dy, bz + dz), pos, false) != 1) continue;
                     m.set(bx + dx, by + dy, bz + dz);
                     if (!w.hasChunkAt(m)) continue;
                     var state = w.getBlockState(m);
-                    if (height == 0 && !state.is(Blocks.WATER)) continue;
+                    if (!state.is(Blocks.WATER)) continue;
                     var fs = state.getFluidState();
                     if (!fs.isSource() || !fs.is(net.minecraft.tags.FluidTags.WATER)) continue;
                     net.minecraft.world.phys.Vec3 pt = new net.minecraft.world.phys.Vec3(m.getX() + 0.5, m.getY() + 0.5, m.getZ() + 0.5);

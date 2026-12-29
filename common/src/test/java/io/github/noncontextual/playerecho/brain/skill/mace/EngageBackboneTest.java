@@ -16,6 +16,7 @@ class EngageBackboneTest {
     EngageBackboneTest() {
         f.h.override("mace.opener.ground", 0);
         f.s.mace.spear = 8; f.s.inv.selected = 8;
+        f.s.mace.weapons = List.of(new WeaponProfile(8, 0, 2, 4.5, 0, 5, 20, 0, 0, true, true, null));
         f.s.self.onGround = false; f.s.self.vel = new Vec3(0, -.23, 0);
     }
 

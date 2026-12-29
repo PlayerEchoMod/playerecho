@@ -88,7 +88,7 @@ public final class LeaderDispatcher {
      * leader 的子命令（阵营 id 不许与它们重名，§10.1）；template / squad new / reinforce / assign 是编队模板第一刀（squad_templates §8），
      * disband 随第一刀提前（rev3）；merge 第 2 期（11-01）；squad（只设上一组）名字先占住
      */
-    public static final List<String> SUBS = List.of("stance", "order", "squad", "assign", "disband", "merge", "status", "faction", "template", "reinforce", "ceremony", "target", "returnstage", "unassign", "reclaim");
+    public static final List<String> SUBS = List.of("stance", "order", "squad", "assign", "disband", "merge", "status", "faction", "template", "reinforce", "autofill", "ceremony", "target", "returnstage", "unassign", "reclaim");
     /** 阵营行动（§6）：出兵类与能力类只对声明了它的军队执行 */
     public static final String DEPLOY_COMMAND = "deploy";
     public static final List<String> DEPLOY_ACTIONS = List.of("stage", DEPLOY_COMMAND, "dismiss", "pause"), CONTROL_ACTIONS = List.of("army", "enemy", "targets");
@@ -243,6 +243,7 @@ public final class LeaderDispatcher {
             case "template" -> TemplateCommands.template(is, scoped, armies);
             case "ceremony" -> PostureCommands.ceremony(is, scoped, armies);
             case "reinforce" -> TemplateCommands.reinforce(is, a, armies);
+            case "autofill" -> SquadRefill.command(a, armies);
             case "assign" -> TemplateCommands.assign(scoped, armies);
             case "withdraw", "returnstage" -> {
                 boolean stage = a.path().equals("returnstage");

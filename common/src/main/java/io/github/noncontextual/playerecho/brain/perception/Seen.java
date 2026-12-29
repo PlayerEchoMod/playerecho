@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Notice;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.data.HabitView;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 
@@ -15,6 +16,19 @@ public final class Seen {
 
     public enum Camera {
         FIRST, THIRD_BACK, THIRD_FRONT;
+
+        /** 会切 F5 看身后：内部档 ≥ 2（T3 以上） */
+        public static boolean allowed(HabitView h) {
+            return h.num("tier.base", 2) >= 2;
+        }
+
+        /** REAL1225 §2 */
+        public static boolean glances(HabitView h, long now, int id) {
+            double t = h.num("tier.base", 2);
+            if (t >= 2) return true;
+            int every = (int) Math.round(h.required("glance.every") * (3 - t) / 2) + Math.floorMod(id, 7) - 3;
+            return Math.floorMod(now + id, every) < h.required("glance.hold");
+        }
 
         /** 切换相机只能参考上一帧亲眼看见的目标。 */
         public static boolean aerial(Snapshot.EnemyView previous, boolean lift) {

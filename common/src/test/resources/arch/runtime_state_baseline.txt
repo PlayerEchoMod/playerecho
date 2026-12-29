@@ -16,7 +16,6 @@ brain/BrainFetch.java	per-run-diagnostics	取物日志出口 fetchLog，由 debu
 brain/SkillClaims.java	jvm-constant	技能声明、占用和优先级索引由静态初始化构建。
 brain/assign/TierFrac.java	test-only	档位抽样的测试模式。
 brain/assign/UnitDraw.java	test-only	最佳 Bot 测试夹具。
-brain/control/HotbarRecency.java	per-run-diagnostics	active 是正在跑技能的那名兵的使用记录，Brain 跑技能时设、finally 清。
 brain/control/nav/CombatNav.java	jvm-constant,test-only	追击接回与惰性改地形的 JVM 回退默认；对照可临时改写。
 brain/control/nav/JumpSim.java	jvm-constant,per-run-diagnostics	BANDS 推演常量；模拟调用、检查和计时是剖析计数。
 brain/control/nav/LeapOdds.java	jvm-constant,test-only	站立跃跳概率表；standing 供对照切换。
@@ -32,10 +31,12 @@ brain/control/route/RouteParams.java	jvm-constant	固定情境权重、节点档
 brain/control/route/RouteScorer.java	jvm-constant	路线手段与枚举索引在静态初始化构建。
 brain/control/route/coarse/CoarseLeg.java	jvm-constant,test-only	粗路与走廊的启动回退默认；测试可做关开对照。
 brain/core/AbSide.java	test-only	自对战 A/B 的边与开关（开发用，默认关）；由 -Dplayerecho.ab 或 dev ab 设，停服不清（同一次开服的对照组）。
+brain/core/Ballistics.java	jvm-constant	空气阻力的位移系数表，类加载时算好。
 brain/core/ClaimCensus.java	per-run-diagnostics	debug 类别 claim 的每兵争抢计数（BM1207），约每 200 tick 打一行后清零；类别关时不进来。
 brain/core/CommandLayer.java	jvm-constant,test-only	正弦表和先飞回退默认；测试可临时改写回退开关。
 brain/core/Crowd.java	jvm-constant,test-only	拥挤缩放启动默认；对照临时切换。
 brain/core/Dbg.java	jvm-constant,per-run-diagnostics	启动层注入的诊断接口长期持有；diag 由诊断开关控制。
+brain/core/DiveForecast.java	jvm-constant	下落、地面滑行和空中转向的位移系数表，类加载时算好。
 brain/core/HotbarCensus.java	per-run-diagnostics	debug 类别 hotbar 的每兵快捷栏普查（hotbar_lru_1207 §5），类别关时不进来；current 是正在跑技能的兵名。
 brain/core/Hypot.java	jvm-constant	距离算术的 JVM 性能对照。
 brain/core/ItemCategories.java	jvm-constant	物品类别表 JSON 的只读缓存。
@@ -52,6 +53,7 @@ brain/skill/command/CommandCommon.java	test-only	命令技能分支的测试跟�
 brain/skill/escape/SprintKnockbackGap.java	per-run-diagnostics	通用 debug 安装的后撤击退日志回调。
 brain/skill/idle/ComposeDrive.java	jvm-constant,test-only	步态偏移表；步态切换和队列探针用于行为对照。
 brain/skill/mace/AirSmash.java	jvm-constant,per-run-diagnostics,test-only	重锤暴击回退初值；WHY 是诊断计数；基准与测试可临时切换暴击路径。
+brain/skill/mace/DivePlan.java	jvm-constant	空中 WASD 能补的位移表，类加载时算好。
 brain/skill/mace/MaceAir.java	test-only	重锤空中技能的旧测试日志槽。
 brain/skill/melee/ClickProbe.java	test-only	攻击点击形态的 GameTest 探针。
 brain/skill/melee/MainSlot.java	test-only	近战手持槽决策和分布漂移由测试探测。

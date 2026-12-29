@@ -37,13 +37,44 @@ public final class Ballistics {
         return (vy - 0.08) * 0.98;
     }
 
-    /** 空中 WASD 的加速度（PlayerEntity.getOffGroundSpeed 字节码：疾跑 0.026、否则 0.02；客户端输入 × 0.98） */
+    public static final double LUNGE_PUSH = 0.458;
+
+    /** COMPOSE1227 */
+    public static double lungeImpulse(Snapshot s, int level) {
+        var me = s.self;
+        return me.vehicle || me.gliding || me.inWater ? 0 : Math.max(0, level) * LUNGE_PUSH;
+    }
+
+    // CHOICE1227
+    public static double impulseRange(double speed, int ticks) {
+        return ticks <= 0 ? 0 : speed * airDrift(ticks);
+    }
+
+    public static int interceptTicks(double gap, double drift, double impulse, int limit) {
+        if (gap <= 0) return 0;
+        for (int k = 1; k <= limit; k++) {
+            gap += drift - impulse;
+            if (gap <= 0) return k;
+            impulse *= AIR_DRAG;
+        }
+        return limit + 1;
+    }
     public static final double AIR_ACCEL = 0.02 * 0.98, AIR_ACCEL_SPRINT = 0.026 * 0.98;
     public static final double AIR_DRAG = 0.91;
 
     /** 自由落体无按键 k tick 的水平惯性系数：(1 - 0.91^k) / 0.09 */
     public static double airDrift(int k) {
+        if (k >= 0 && k < Drift.FACTORS.length) return Drift.FACTORS[k];
         return (1 - Math.pow(AIR_DRAG, k)) / (1 - AIR_DRAG);
+    }
+
+    // CHOICE1227
+    private static final class Drift {
+        static final double[] FACTORS = new double[MAX_DIVE + 1];
+        static {
+            for (int k = 0; k < FACTORS.length; k++)
+                FACTORS[k] = (1 - Math.pow(AIR_DRAG, k)) / (1 - AIR_DRAG);
+        }
     }
 
     /** 自由落体 k tick 后的水平速度衰减系数：0.91^k */
@@ -97,6 +128,16 @@ public final class Ballistics {
         return Math.max(0, h);
     }
 
+    /** 自由落体移动 k 次共下落多少格（不管落地） */
+    public static double fallen(double vy, int k) {
+        double down = 0;
+        for (int i = 0; i < k; i++) {
+            down -= vy;
+            vy = nextFallVy(vy);
+        }
+        return down;
+    }
+
     private static double vyAfter(double vy, int k) {
         for (int i = 0; i < k; i++) vy = nextFallVy(vy);
         return vy;
@@ -107,6 +148,12 @@ public final class Ballistics {
     public static final double PEARL_SPEED = 1.5, PEARL_GRAVITY = 0.03, PEARL_DRAG = 0.99, PEARL_EYE_DROP = 0.1;
     /** 珍珠落地伤害（未减伤），EnderPearlEntity.onCollision */
     public static final double PEARL_DAMAGE = 5;
+    public static final Thrown.AirPath PEARL_AIR = new Thrown.AirPath(Thrown.PEARL, 200);
+
+    /** PEARL1227 */
+    public static double pearlDamage(Snapshot s) {
+        return protect(PEARL_DAMAGE, s.mace.column ? s.mace.protection : 0);
+    }
 
     /** 原版视线方向（Entity.getRotationVector） */
     public static Vec3 direction(double yaw, double pitch) {
@@ -163,52 +210,45 @@ public final class Ballistics {
     public static PearlLanding pearlLanding(Vec3 at, Vec3 velocity, double groundY) {
         double speed = velocity.horizontalLength();
         if (speed < 1e-6) return null;
-        double[] cross = pearlCross(groundY - at.y(), speed, velocity.y());
-        if (cross == null) return null;
-        double scale = cross[0] / speed;
-        return new PearlLanding(new Vec3(at.x() + velocity.x() * scale, groundY, at.z() + velocity.z() * scale), cross[1]);
+        double ticks = PEARL_AIR.descending(groundY - at.y(), velocity.y());
+        if (!Double.isFinite(ticks)) return null;
+        double scale = PEARL_AIR.scale(ticks);
+        return new PearlLanding(new Vec3(at.x() + velocity.x() * scale, groundY, at.z() + velocity.z() * scale), ticks);
     }
 
     private static double[] pearlCross(double dy, double h, double v) {
-        double x = 0, y = 0;
-        for (int t = 1; t <= 200; t++) {
-            h *= PEARL_DRAG;
-            v = nextPearlVy(v);
-            double nx = x + h, ny = y + v;
-            if (v < 0 && ny <= dy && y > dy) {
-                double f = (y - dy) / (y - ny);
-                return new double[]{x + f * h, t - 1 + f};
-            }
-            if (v < 0 && ny < dy - 64) return null;
-            x = nx;
-            y = ny;
-        }
-        return null;
+        double time = PEARL_AIR.descending(dy, v);
+        return Double.isFinite(time) ? new double[]{h * PEARL_AIR.scale(time), time} : null;
     }
 
-    /**
-     * 打到水平 dist、低 dy 处的最陡弹道俯仰（从正下方往上扫，第一个够得着的再二分）。出手点 = 眼高 − 0.1，dy 相对出手点。
-     * 够不着返回 NaN
-     */
+    private static double reach(double pitch, double dy, double along, double vy) {
+        double p = Math.toRadians(pitch);
+        return (Math.cos(p) * PEARL_SPEED + along) * PEARL_AIR.scale(PEARL_AIR.descending(dy, vy - Math.sin(p) * PEARL_SPEED));
+    }
+
+    /** COMPOSE1227 */
     public static double pearlPitch(double dist, double dy, double along, double vy) {
         double prev = 89.9;
-        double[] c0 = pearlCross(prev, dy, along, vy);
-        if (c0 != null && c0[0] >= dist) return prev;
-        for (double p = 89; p >= -60; p -= 1) {
-            double[] c = pearlCross(p, dy, along, vy);
-            if (c != null && c[0] >= dist) {
-                double lo = p, hi = prev;
-                for (int i = 0; i < 40; i++) {
-                    double mid = (lo + hi) / 2;
-                    double[] m = pearlCross(mid, dy, along, vy);
-                    if (m != null && m[0] >= dist) lo = mid;
-                    else hi = mid;
-                }
-                return lo;
-            }
+        if (reach(prev, dy, along, vy) >= dist) return prev;
+        if (dy < 0 && dist >= 0) {
+            double flat = reach(0, dy, along, vy);
+            if (flat >= dist) return refinePitch(0, prev, dist, dy, along, vy, 47);
+            if (Double.isFinite(flat)) prev = 0;
+        }
+        for (double p = prev == 0 ? -1 : 89; p >= -60; p--) {
+            if (reach(p, dy, along, vy) >= dist) return refinePitch(p, prev, dist, dy, along, vy, 40);
             prev = p;
         }
         return Double.NaN;
+    }
+
+    private static double refinePitch(double lo, double hi, double dist, double dy, double along, double vy, int steps) {
+        for (int i = 0; i < steps; i++) {
+            double mid = (lo + hi) / 2;
+            if (reach(mid, dy, along, vy) >= dist) lo = mid;
+            else hi = mid;
+        }
+        return lo;
     }
 
     /**
@@ -217,8 +257,14 @@ public final class Ballistics {
      * （水平合速度对准目标），沿目标方向的分量照 pearlPitch 的扫法求最平的弹道。够不着 null
      */
     public static double[] pearlAim(double dx, double dy, double dz, double vx, double vy, double vz) {
+        return pearlAim(dx, dy, dz, vx, vy, vz, Integer.MAX_VALUE);
+    }
+
+    public static double[] pearlAim(double dx, double dy, double dz, double vx, double vy, double vz, int ticks) {
+        if (ticks < 1) return null;
+        if (dy < 0) return PEARL_AIR.firstBelow(dx, dy, dz, vx, vy, vz, ticks);
         java.util.List<double[]> all = pearlAims(dx, dy, dz, vx, vy, vz, 1);
-        return all.isEmpty() ? null : all.get(0);
+        return all.isEmpty() || !(all.get(0)[2] <= ticks) ? null : all.get(0);
     }
 
     /** 同 pearlAim，但按从平到陡给出最多 max 条解（每一处变号一条）：平的那条擦到平台侧面时，宿主再试更高的那条 */
@@ -235,7 +281,14 @@ public final class Ballistics {
         // 从朝下往朝上扫，找第一处"下落穿过 dy 时的水平距离 − dist"变号（两端都解得出）：目标在下方是最平的弹道，
         // 在上方是刚好够高之后、往陡里落点回到 dist 的那条（够高的门槛处距离是跳变的，不能在那里二分）
         double prevP = Double.NaN, prevF = Double.NaN;
-        for (double p = 89.9; p >= -89.9; p -= 1) {
+        if (dy < 0) {
+            double flat = aimDist(0, vp, va, dy, vy);
+            if (flat < dist) {
+                prevP = 0;
+                prevF = flat - dist;
+            }
+        }
+        for (double p = prevP == 0 ? -.1 : 89.9; p >= -89.9; p -= 1) {
             double f = aimDist(p, vp, va, dy, vy) - dist;
             if (!Double.isNaN(f) && !Double.isNaN(prevF) && (f >= 0) != (prevF >= 0)) {
                 double lo = p, hi = prevP, fLo = f;
@@ -248,10 +301,7 @@ public final class Ballistics {
                         hi = mid;
                     }
                 }
-                double cl = Math.cos(Math.toRadians(lo)) * PEARL_SPEED, along = Math.sqrt(Math.max(0, cl * cl - vp * vp));
-                double hx = ux * along - nx * vp, hz = uz * along - nz * vp;
-                double[] fin = aimCross(lo, cl, vp, va, dy, vy);
-                out.add(new double[]{yawTo(hx, hz), lo, fin == null ? Double.POSITIVE_INFINITY : fin[1]});
+                out.add(aimAt(ux, uz, vp, va, dy, vy, lo));
                 if (out.size() >= max) return out;
             }
             prevP = p;
@@ -260,17 +310,16 @@ public final class Ballistics {
         return out;
     }
 
-    private static double aimDist(double pitch, double vp, double va, double dy, double vy) {
-        double[] x = aimCross(pitch, Math.cos(Math.toRadians(pitch)) * PEARL_SPEED, vp, va, dy, vy);
-        return x == null ? Double.NaN : x[0];
+    private static double[] aimAt(double ux, double uz, double vp, double va, double dy, double vy, double pitch) {
+        double cl = Math.cos(Math.toRadians(pitch)) * PEARL_SPEED, along = Math.sqrt(Math.max(0, cl * cl - vp * vp));
+        return new double[]{yawTo(ux * along + uz * vp, uz * along - ux * vp), pitch, pearlTicks(pitch, dy, va, vy)};
     }
 
-    private static double[] aimCross(double pitch, double c, double vp, double va, double dy, double vy) {
-        if (c <= Math.abs(vp)) return null;
+    private static double aimDist(double pitch, double vp, double va, double dy, double vy) {
+        double c = Math.cos(Math.toRadians(pitch)) * PEARL_SPEED;
+        if (c <= Math.abs(vp)) return Double.NaN;
         double along = Math.sqrt(c * c - vp * vp) + va;
-        if (along <= 0) return null;
-        // pearlCross 的 along 是加在 cos(p)·1.5 上的：换算成"出手方向沿目标方向的分量 + 自己沿目标的速度"
-        return pearlCross(pitch, dy, along - c, vy);
+        return along <= 0 ? Double.NaN : along * PEARL_AIR.scale(pearlTicks(pitch, dy, va, vy));
     }
 
     /**
@@ -294,8 +343,7 @@ public final class Ballistics {
 
     /** pearlPitch 解的飞行 tick 数（只作比较用） */
     public static double pearlTicks(double pitch, double dy, double along, double vy) {
-        double[] c = pearlCross(pitch, dy, along, vy);
-        return c == null ? Double.POSITIVE_INFINITY : c[1];
+        return PEARL_AIR.descending(dy, vy - Math.sin(Math.toRadians(pitch)) * PEARL_SPEED);
     }
 
     // ---------------- 风弹 ----------------
@@ -385,11 +433,17 @@ public final class Ballistics {
 
     /** 滑翔一 tick 的速度（LivingEntity.calcGlidingVelocity）；v = {vx, vy, vz}，原地改写 */
     public static void glideStep(double[] v, double yaw, double pitch) {
-        Vec3 look = direction(yaw, pitch);
-        double p = Math.toRadians(pitch);
-        double hl = Math.sqrt(look.x() * look.x() + look.z() * look.z());
-        double hv = Math.sqrt(v[0] * v[0] + v[2] * v[2]);
-        double c2 = Math.cos(p) * Math.cos(p);
+        glideStep(v, direction(yaw, pitch));
+    }
+
+    public static void glideStep(double[] v, Vec3 look) {
+        // THRUST1228
+        double hl = look.horizontalLength();
+        double speed2 = v[0] * v[0] + v[2] * v[2];
+        if (speed2 < 9e-6) v[0] = v[2] = speed2 = 0;
+        if (Math.abs(v[1]) < .003) v[1] = 0;
+        double hv = Math.sqrt(speed2);
+        double c2 = hl * hl;
         v[1] += GLIDE_GRAVITY * (-1 + c2 * 0.75);
         if (v[1] < 0 && hl > 0) {
             double k = v[1] * -0.1 * c2;
@@ -397,8 +451,8 @@ public final class Ballistics {
             v[1] += k;
             v[2] += look.z() * k / hl;
         }
-        if (p < 0 && hl > 0) {
-            double k = hv * -Math.sin(p) * 0.04;
+        if (look.y() > 0 && hl > 0) {
+            double k = hv * look.y() * 0.04;
             v[0] += -look.x() * k / hl;
             v[1] += k * 3.2;
             v[2] += -look.z() * k / hl;
@@ -420,6 +474,21 @@ public final class Ballistics {
      * 90° 的峰值约 13°/tick、平均约 7°/tick；取偏慢的 5，合并 B1 后 GameTest 按 10 / 6 规划时档 1 鞘翅偶尔拉起来不及、落地摔 1.8–2.6）
      */
     public static final double PITCH_RATE = 5;
+
+    /** COMPOSE1227 */
+    public static int turnTicks(java.util.function.IntUnaryOperator estimate, double angle) {
+        return Math.max(1, estimate == null ? (int) Math.ceil(angle / PITCH_RATE)
+                : estimate.applyAsInt((int) Math.ceil(angle)));
+    }
+
+    @FunctionalInterface
+    public interface TurnLeft {
+        double after(double angle, int ticks);
+    }
+
+    public static double turnLeft(TurnLeft estimate, double angle, int ticks) {
+        return ticks <= 0 ? angle : estimate == null ? Math.max(0, angle - PITCH_RATE * ticks) : estimate.after(angle, ticks);
+    }
 
     /**
      * 拉起那一下按 AimModel 的主运动建模：Fitts 时长 N = FLARE_SPEED·(1.2 + 2.4·log₂(1 + A/10)) tick（aim 档 1 的 a、b、w），
@@ -625,6 +694,25 @@ public final class Ballistics {
         return out;
     }
 
+    /** AIM1226：匀速直线弹体（弩射的烟花）的瞄准解，参数和返回同 arrowAim；追不上为 null */
+    public static double[] straightAim(double dx, double dy, double dz, double vx, double vz, double age, double speed) {
+        double px = dx + vx * age, pz = dz + vz * age;
+        double a = speed * speed - vx * vx - vz * vz, b = px * vx + pz * vz;
+        if (a <= 0) return null;
+        double t = (b + Math.sqrt(b * b + a * (px * px + dy * dy + pz * pz))) / a;
+        px += vx * t;
+        pz += vz * t;
+        return new double[]{yawTo(px, pz), -Math.toDegrees(Math.atan2(dy, Math.hypot(px, pz))), t};
+    }
+
+    /** AIM1226：dist 格外，偏开 blocks 格对应的角度 */
+    public static double offAngle(double blocks, double dist) {
+        return Math.toDegrees(Math.atan2(blocks, Math.max(1, dist)));
+    }
+
+    /** 玩家身体的半宽与半高 */
+    public static final double BODY_HALF_WIDTH = 0.3, BODY_HALF_HEIGHT = 0.9;
+
     // ---------------- 重锤（docs/MACE.md §3） ----------------
 
     /** 重锤触发下落加成的摔落距离门槛（MaceItem.shouldDealAdditionalDamage，严格大于） */
@@ -640,6 +728,14 @@ public final class Ballistics {
         if (d <= SMASH_MIN_FALL) return 0;
         double per = density > 0 ? 0.5 + 0.5 * (density - 1) : 0;
         return DiveForecast.maceBonus(d) + per * d;
+    }
+
+    // CONTACT1228
+    public static final double CRIT_CHARGE = 0.9;
+
+    public static double smashRaw(double fall, int density, double charge, boolean mayCrit) {
+        double base = MACE_ATTACK * (0.2 + 0.8 * charge * charge);
+        return (base + maceBonus(fall, density)) * (mayCrit && charge > CRIT_CHARGE ? CRIT : 1);
     }
 
     /** 风爆每级把砸中的人弹起约几格（原版重锤附魔） */
@@ -660,11 +756,21 @@ public final class Ballistics {
      * PlayerEntity.attack 在154先加物品的下落加成，188再对整项乘暴击；普通附魔伤害在193另加。
      */
     public static double smashVsNetherite(double d, int density, int breach) {
-        double raw = (MACE_ATTACK + maceBonus(d, density)) * CRIT;
+        return afterNetherite(smashRaw(d, density, 1, true), breach);
+    }
+
+    static double afterNetherite(double raw, int breach) {
         return afterArmor(raw, 20, 12, breach, 16);
     }
 
     // ---------------- 烟花（MACE.md §3「烟花加速」） ----------------
+
+    /** THRUST1228 */
+    public static final int THRUST_DELAY = 2;
+
+    public static void carryFirework(double[] v, Vec3 lastLook, int moved, int left) {
+        if (moved > 0 && moved <= left) fireworkStep(v, lastLook);
+    }
 
     /** 滑翔中烟花推进一 tick：v += look × 0.1 + (look × 1.5 − v) × 0.5（FireworkRocketEntity.tick）；v 原地改写 */
     public static void fireworkStep(double[] v, Vec3 look) {
@@ -707,6 +813,21 @@ public final class Ballistics {
     }
 
     public static final int WIND_JUMP_DELAY = 2;
+    /** 风弹跳：到顶 8.8 格；从起手到离地 8 tick（ac_wind1218） */
+    public static final double WIND_APEX = 8.8, WIND_VY = speedFor(WIND_APEX);
+    public static final int WIND_PREP = 8;
+
+    /** 升到 rise 格要的起跳速度 */
+    public static double speedFor(double rise) {
+        double lo = 0, hi = 4;
+        for (int i = 0; i < 40; i++) {
+            double m = (lo + hi) / 2;
+            if (rise(m) < rise) lo = m;
+            else hi = m;
+        }
+        return hi;
+    }
+
     public static final double WIND_PEAK_D0 = 6.951, WIND_PEAK_D1 = 9.092, WIND_PEAK_D2 = 12.087, WIND_PEAK_THROW_ONLY = 6.073;
 
     // ---------------- 珍珠风弹（MACE.md §4.12） ----------------

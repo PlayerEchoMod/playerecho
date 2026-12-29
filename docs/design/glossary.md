@@ -28,3 +28,7 @@
 | `/pecho config <键>` | 服务器设置（如 `config unitcap`） | `/pecho set …`（不分大小写、不论斜杠和空格，门禁判红） | CMDV2-1213 删了 `set`；12-16 欢迎语里还残留 `set unitcap` |
 | `/pecho dev spar player <Bot> [kit …] [tier …]` | 陪练写法，同 `bot … spawn` 的选项 | `dev spar <kit> <档>`、`dev spar sword 3`（不分大小写，门禁判红） | 陪练改用选项写法后欢迎语没跟上（12-16） |
 | 偏好页的组：交战 / 重锤起手方式 / 空闲时的小动作 | 打法偏好页（`StylePrefPage`）能改的三组偏好表 | 把「撤离」「治疗」「接近」「追击」「空闲」当偏好组名（这几个词在别处另有正当用法，中文词门禁不拦；五个面板键 `pref.escape` 等由 terminology.json 拦） | 12-16 删掉没有代码读的五张偏好表（作者 12-16「好多个人习惯都应该改成效用函数」，`utility_unify_1211.md`「近似平手」节） |
+
+修甲的距离门 `noRepairRange` 和固定预退阶段已退役，见 `brain_model.md` EFFECT1227。
+
+内部退役的门事实 `SLOT_GROUND`、`SLOT_APPROACH` 仅供历史对照。现行条件见 `brain_model.md` EMERGE1226。

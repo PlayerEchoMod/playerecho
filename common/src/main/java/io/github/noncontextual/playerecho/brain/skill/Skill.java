@@ -11,8 +11,22 @@ import io.github.noncontextual.playerecho.brain.core.Purpose;
  * 不读别的技能的 SkillRun，不碰输入层。
  */
 public interface Skill {
+    enum Resource { HANDS, INVENTORY, LEGS, LOOK, CARRIER }
+
+    default Set<Resource> requested(Set<Resource> declared, io.github.noncontextual.playerecho.brain.core.Snapshot s) { return declared; }
+    default Set<Resource> held(Set<Resource> declared, io.github.noncontextual.playerecho.brain.core.Snapshot s) { return declared; }
+
     /** 与 skills/&lt;id&gt;.json、prefs 键一致 */
     String id();
+
+    // COMPOSE1227
+    default java.util.List<Skill> techniques() { return java.util.List.of(this); }
+    default void registerActions(SkillContext c) {}
+
+    // COMPOSE1227
+    interface HandOffer extends Skill {
+        @Override void registerActions(SkillContext c);
+    }
 
     /** 开始时要交代的用途；不分用途的技能不用写 */
     default Set<Purpose> purposes() {
@@ -161,13 +175,9 @@ public interface Skill {
         return 1;
     }
 
-    default double selectionFactor(SkillContext c) {
-        return 1;
-    }
-
     /**
-     * 这个做法此刻在当前需要下的期望血量差（NeedValue 口径：窗口 H = 40 tick，生命点）；NaN = 没有血量口径（补给、修甲等）。
-     * 只有按期望值选的需要（CandidateSets.byValue：避险、回血）读它，那里偏好只破近似平手（UESC1216）
+     * 这个做法此刻在当前需要下的期望血量差（NeedValue 口径：窗口 H = 40 tick，生命点）；NaN = 没有血量口径（补给等）。
+     * 按期望值选的需要（CandidateSets.byValue：打、避险、回血）读它，偏好只破近似平手（UESC1216）
      */
     default double value(SkillContext c) {
         return Double.NaN;
@@ -228,6 +238,10 @@ public interface Skill {
         return feasible(c);
     }
 
+    default boolean handsFeasible(SkillContext c) {
+        return feasible(c, serves());
+    }
+
     /**
      * 招式物品（hotbar_v2 §1 §2）：这一 tick 要出手、却还不在快捷栏 / 副手、只在背包主区的那件的选择器（同 inv.where 的口径）；不用物品、已在手边或
      * 此刻不出手为 null（默认）。非 null 时 Brain 的统一前奏先取物（Fetch）、这一 tick 不跑本技能。可行性（feasible）看整个背包的技能用它把物品拿上来；
@@ -237,12 +251,11 @@ public interface Skill {
         return null;
     }
 
-    /**
-     * 预取（hotbar_lru_1207 §3 c）：本技能的计划要放进快捷栏空格的那一件：{来源格（背包主区 9–35）, 计划给它的快捷栏空格}；没有为 null（默认）。
-     * 交战中整理不开背包，Brain 的预取按 Fetch.PLAN_FILL 的值用取物原子（1 tick）替它填进计划那一格（SUITE1207 回归修复 L1）。只读快照，不抽签
-     */
-    default int[] prefetchSlot(SkillContext c) {
-        return null;
+    /** 这一招要用的那件东西值多少血（快捷栏按它排，item_categories.md §10）；fight = 由它做主时接着打能打出多少，不由它做主为 0 */
+    default double itemWorth(SkillContext c, double fight) {
+        double v = value(c);
+        if (Double.isFinite(v)) return v;
+        return weight(this, c.habit, c.snap.needTags) * Math.max(1, fight);
     }
 
     /**
@@ -269,7 +282,7 @@ public interface Skill {
 
     /** 本 tick 是当前需要的主技能（Snapshot.primary，Brain 选完后写）：做法只在被选中时开始，做完回报 SUCCESS / FAILURE */
     default boolean chosen(SkillContext c) {
-        return id().equals(c.snap.primary);
+        return id().equals(c.snap.primary) || id().equals(c.snap.parallel);
     }
 
     /** 续做规则（v3.1 §2.6）：默认由现行三个后门推出——持有载体 > 承诺未释放 > 维持类 */

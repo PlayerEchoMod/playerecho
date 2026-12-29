@@ -10,6 +10,9 @@ import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.Status;
+import io.github.noncontextual.playerecho.brain.skill.melee.OpeningHit;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
+import io.github.noncontextual.playerecho.brain.skill.style.Opening;
 
 /**
  * 拉开的做法（v3_contracts §6 M5-A，brain_v3_target §9）：服务避险，也是回血的「拉开再吃」（brain_model §5）。被选中才做（Skill.chosen），
@@ -18,8 +21,14 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
  * 回血下比直接回血（吃 / 喷 / 修）高一层兜底：有空档时只吃
  */
 public abstract class GapTechnique implements Skill {
+    interface Launch {
+        boolean launching();
+        boolean launched();
+    }
+
+    Launch launch() { return null; }
     /** 拉开手段开始后到脱离触及的预计 tick 数。 */
-    public static final double WIND_EXPOSURE = 4, FLIGHT_EXPOSURE = 8, WEB_EXPOSURE = 6, PEARL_EXPOSURE = 20, KNOCK_EXPOSURE = 12, WALK_EXPOSURE = 20;
+    public static final double WIND_EXPOSURE = 4, FLIGHT_EXPOSURE = io.github.noncontextual.playerecho.brain.skill.style.Displacement.FLIGHT_EXPOSURE, WEB_EXPOSURE = 6, PEARL_EXPOSURE = 20, KNOCK_EXPOSURE = 12, WALK_EXPOSURE = io.github.noncontextual.playerecho.brain.skill.style.Displacement.WALK_EXPOSURE;
     /** 做完一次后多久再进候选（tick）：这段里需要层按新局面重选 */
     static final int DONE_REST = 10;
 
@@ -29,6 +38,7 @@ public abstract class GapTechnique implements Skill {
     private long againAt = Long.MIN_VALUE / 2;
     private int successes, failures;
     private boolean active;
+    private Opening.Timeline timeline;
 
     protected GapTechnique(double exposure, String item) {
         this.exposure = exposure;
@@ -57,13 +67,50 @@ public abstract class GapTechnique implements Skill {
     }
 
     /** 回血下 = 拉开再吃，其余（避险、防连击时的打）= 拉开；补给不在这一口径 */
+    protected io.github.noncontextual.playerecho.brain.skill.style.Displacement movement(SkillContext c) {
+        return displacement(c.snap);
+    }
+
     @Override
     public double value(SkillContext c) {
-        return c.snap.need == Need.SUPPLY ? Double.NaN : displacement(c.snap).value(c.snap, c.snap.need);
+        return c.snap.need == Need.SUPPLY ? Double.NaN : assess(c, c.snap.need);
+    }
+
+    protected double assess(SkillContext c, Need need) {
+        return movement(c).value(c, need);
+    }
+
+    /** 拉开之后的净值；不比留着挨打剩的血多为 NaN */
+    final double relief(SkillContext c) {
+        double act = assess(c, Need.AVOID);
+        return act > NeedValue.retreat(c, null, Need.AVOID) ? act : Double.NaN;
+    }
+
+    protected final Opening opening(Snapshot s, Snapshot.EnemyView t, Need need) {
+        if (need != Need.HEAL || !healMeans(s)) return new Opening(s, t, need);
+        if (timeline == null) timeline = new Opening.Timeline();
+        return new Opening(s, t, need, timeline);
+    }
+
+    protected final double strike(SkillContext c, Need need, OpeningHit hit, Snapshot.EnemyView t, boolean sprint, int patience) {
+        if (t == null || !t.visible) return movement(c).value(c, need);
+        var plan = opening(c.snap, t, need);
+        var bid = hit != null && hit.choose(c, t, sprint, patience) ? plan.strike(c.habit, hit) : plan.walk(c.habit);
+        return NeedValue.retreat(c, bid, need);
     }
 
     /** 手段：道具在、冷却好、落点 / 几何成立（不看要不要上） */
     protected abstract boolean means(SkillContext c);
+
+    boolean immediate(SkillContext c) {
+        return servesNeed(Need.AVOID) && feasible(c) && moveItem(c) == null;
+    }
+
+    public static double windShare(io.github.noncontextual.playerecho.brain.data.HabitView h, boolean lunge) {
+        double portion = Math.clamp(h.num("escape.windLunge", 0), 0, 1);
+        return Math.max(0, h.required("windJump.escapeUse")) * (lunge ? portion : 1 - portion)
+                * (1 - io.github.noncontextual.playerecho.brain.skill.MaceKit.flightShare(h));
+    }
 
     /** 这一次正在做（在做的照样算可行：候选集据此留着它）；宿主开始时 started、结束时 done / dropped */
     protected boolean running() {
@@ -137,6 +184,10 @@ public abstract class GapTechnique implements Skill {
                 (long) Math.floor(s.self.pos.y()), (long) Math.floor(s.self.pos.z()), (long) Math.floor(s.self.hp / 4));
     }
 
+    protected int rest(SkillContext c) {
+        return DONE_REST;
+    }
+
     /** 这一次做完了：成功歇一会儿，失败记失败记忆 */
     protected void done(Status st, SkillContext c) {
         active = false;
@@ -146,7 +197,7 @@ public abstract class GapTechnique implements Skill {
             if (c.fails != null) c.fails.record(AtomFailMemory.Kind.LEGS, key(), premise(c.snap), (int) now);
         } else {
             successes++;
-            againAt = now + DONE_REST;
+            againAt = now + rest(c);
         }
     }
 

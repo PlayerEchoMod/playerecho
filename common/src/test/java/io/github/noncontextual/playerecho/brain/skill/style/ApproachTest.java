@@ -1,6 +1,9 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
 import io.github.noncontextual.playerecho.brain.CandidateSets;
+import io.github.noncontextual.playerecho.brain.control.nav.Moves;
+import io.github.noncontextual.playerecho.brain.control.nav.Path;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.skill.mace.EngageSlot;
 import io.github.noncontextual.playerecho.brain.skill.ranged.BowShot;
@@ -262,28 +265,44 @@ class ApproachTest {
     }
 
     @Test
-    void loadedRocketKeepsTheSelectedCrossbowWhileTakingASideAngle() {
+    void aLoadedCrossbowIsWorthMoreAndOnlyAnUnfinishedChargeIsHeld() {
         var bow = style(CrossbowStyle.ID);
         snap.inv.slots.put(ItemIds.CROSSBOW, 0);
         snap.inv.slots.put(ItemIds.BLAST_ROCKET, 7);
         e.dist = 12;
         e.pos = new Vec3(e.dist, 0, 0);
         snap.host.shooterTicks = 20;
-        double reload = bow.selectionFactor(c);
+        double reload = bow.value(c);
         assertFalse(bow.holdsSelection(c));
         snap.host.shooterTicks = 0;
-        assertTrue(bow.selectionFactor(c) > reload);
-        snap.self.onGround = false;
+        assertTrue(bow.value(c) > reload);
+        assertFalse(bow.holdsSelection(c), "a loaded bolt survives the swap");
+        snap.self.usingItem = true;
+        snap.self.activeItem = ItemIds.CROSSBOW;
+        snap.host.shooterTicks = 5;
         assertTrue(bow.holdsSelection(c));
-        e.visible = false;
-        assertFalse(bow.holdsSelection(c));
-        e.visible = true;
-        e.dist = NullTuning.get().rangedShootWithin + 1;
-        assertFalse(bow.holdsSelection(c));
-        e.dist = 7;
+        e.dist = 3;
+        e.pos = new Vec3(e.dist, 0, 0);
+        snap.host.shooterTicks = 20;
+        assertFalse(bow.holdsSelection(c), "the blade lands before the charge is done");
         snap.host.shooterTicks = Integer.MAX_VALUE;
         assertFalse(bow.ready(c));
         assertFalse(bow.holdsSelection(c));
+    }
+
+    /** 他跳到头上、弩还没上：等他落下来砍，剑先不换；要回血要躲照样能放下 */
+    @Test
+    void waitingForHimToLandHoldsTheWeaponNotTheNeed() {
+        var sword = style("knockStyle");
+        e.pos = new Vec3(3.5, 8, 0);
+        e.dist = e.pos.length();
+        snap.self.attackProgress = 1;
+        snap.host.closeEnter = 5;
+        snap.host.shooterTicks = 25;
+        assertTrue(sword.holdsSelection(c));
+        assertEquals(0, sword.commitment(c));
+        snap.host.shooterTicks = 0;
+        assertFalse(sword.holdsSelection(c), "the bolt is already loaded");
     }
 
     @Test
@@ -299,6 +318,28 @@ class ApproachTest {
         assertTrue(CrossbowStyle.keepPosition(snap, 4), "the sword is still on cooldown");
         snap.self.attackProgress = 1;
         assertFalse(CrossbowStyle.keepPosition(snap, 4));
+
+        // ROUTEREACH1228
+        snap.routeEta = Double.NaN;
+        double direct = SwitchCost.meleeEta(snap);
+        int ready = (int) Math.ceil(direct);
+        assertFalse(CrossbowStyle.keepPosition(snap, ready));
+        var steps = new ArrayList<Path.Step>();
+        steps.add(new Path.Step(0, 0, 0, Moves.Kind.START, null));
+        for (int z = 1; z <= 4; z++) steps.add(new Path.Step(0, 0, z, Moves.Kind.WALK, null));
+        for (int x = 1; x <= 14; x++) steps.add(new Path.Step(x, 0, 4, Moves.Kind.WALK, null));
+        for (int z = 3; z >= 0; z--) steps.add(new Path.Step(14, 0, z, Moves.Kind.WALK, null));
+        double[] elapsed = new double[steps.size()];
+        snap.routeWalk = Primitives.pathTime(new Path(steps, true), 0, Primitives.SWIM, null, elapsed);
+        assertEquals(8 * Primitives.SPRINT, SwitchCost.meleeEta(snap) - direct, 1e-6);
+        assertEquals(4 * Primitives.SPRINT, elapsed[4], 1e-6);
+        assertEquals(SwitchCost.meleeEta(snap), AttackUtility.walkIn(snap, SwitchCost.REACH), 1e-6);
+        assertTrue(CrossbowStyle.keepPosition(snap, ready));
+        snap.routeEta = 3;
+        assertFalse(CrossbowStyle.keepPosition(snap, ready));
+        e.inReach = true;
+        assertEquals(0, SwitchCost.meleeEta(snap), 1e-6);
+        e.inReach = false;
         e.dist = 5;
         assertFalse(CrossbowStyle.keepPosition(snap, 1));
         e.dist = 19;
@@ -306,22 +347,27 @@ class ApproachTest {
     }
 
     private boolean keepsStyle(StyleBase running, boolean admitted) {
+        return keepsStyle(running, admitted, 100);
+    }
+
+    private boolean keepsStyle(StyleBase running, boolean admitted, double cartWorth) {
         var def = ContentRegistry.get().skill("tntCart");
         var cart = new TntCart(t -> def.tier(String.valueOf(t)), null);
         var rival = style("critStyle");
-        boolean[] gate = {false};
+        boolean[] gate = {false, false};
         var choices = new CandidateSets(List.of(
                 new CandidateSets.Entry(running, h, () -> running.ready(c), () -> 0,
-                        () -> running.holdsSelection(c), () -> 1, () -> 0),
-                new CandidateSets.Entry(rival, h, () -> true, () -> 0),
-                new CandidateSets.Entry(cart, h, () -> gate[0] && cart.ready(c), () -> 0)));
-        habit.put("style.tntCart", 1000.0);
+                        () -> running.holdsSelection(c), () -> 1),
+                new CandidateSets.Entry(rival, h, () -> gate[1], () -> 0, () -> false, () -> 1),
+                new CandidateSets.Entry(cart, h, () -> gate[0] && cart.ready(c), () -> 0, () -> false, () -> cartWorth)));
         assertSame(running, choices.choose(Need.FIGHT, snap, h, Rng.seeded(1), running));
+        gate[1] = true;
+        assertSame(running, choices.choose(Need.FIGHT, snap, h, Rng.seeded(1), running), "an equal rival is no reason to change");
         gate[0] = admitted;
         return choices.choose(Need.FIGHT, snap, h, Rng.seeded(1), running) == running;
     }
 
-    @Test void onlyAnAdmittedCartChallengesCloseMeleeBeforeTheNextHit() {
+    @Test void closeMeleeGivesWayToACartByWhatItIsWorth() {
         var melee = style("knockStyle");
         e.dist = 4.5;
         snap.inv.slots.put(ItemIds.RAIL, 2);
@@ -330,9 +376,11 @@ class ApproachTest {
         snap.inv.arrows = 16;
         assertTrue(keepsStyle(melee, false));
         assertFalse(keepsStyle(melee, true));
+        e.dist = 2.5;
         e.inReach = true;
         snap.self.attackProgress = 1;
-        assertTrue(keepsStyle(melee, true));
+        assertFalse(keepsStyle(melee, true), "being in reach is not a lock");
+        assertTrue(keepsStyle(melee, true, 0.5), "a cart worth less than the swing");
     }
 
     @Test

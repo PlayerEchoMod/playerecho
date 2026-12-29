@@ -14,7 +14,7 @@ public interface InputHost {
     interface Unit {
         HabitView inputHabits();
         boolean loadoutActive();
-        int heldSlot();
+        io.github.noncontextual.playerecho.brain.core.Snapshot seen();
         boolean ownsSupplyMenu(ServerPlayer player);
         Vec3 lavaBank(ServerPlayer player, int tick);
         void clearLavaBank();

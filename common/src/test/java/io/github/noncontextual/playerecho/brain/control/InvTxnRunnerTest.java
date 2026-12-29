@@ -15,20 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class InvTxnRunnerTest {
     /** 玩家背包的最小模型：PICKUP 交换光标与格，SWAP 交换格与快捷栏格，QUICK_MOVE 把格挪到第一个空的背包格 */
     static final class Menu implements InvTxnRunner.Hands {
-        final String[] slots = new String[45];
-        final WorkSlots work = new WorkSlots();
-
-        String stack(int i) { return slots[i < 9 ? 36 + i : i]; }
-
-        public boolean canReturn(int source, int hot) {
-            return work.source(hot, this::stack) == source;
-        }
-
-        public void swapped(InvTxn.Work action, int source, int hot) {
-            if (action == InvTxn.Work.BORROW) work.borrowed(source, hot, stack(source), stack(hot));
-            else work.returned(hot);
-        }
-
+        final String[] slots = new String[InvOp.OFFHAND_SLOT + 1];
         String cursor;
         int id = 0;
         boolean player = true, fresh, open;
@@ -52,7 +39,7 @@ class InvTxnRunnerTest {
             log.add(op.kind() + ":" + slot);
             switch (op.kind()) {
                 case PICKUP -> { String c = cursor; cursor = slots[slot]; slots[slot] = c; }
-                case PLAYER_SWAP -> { int h = 36 + op.argument(); String c = slots[h]; slots[h] = slots[slot]; slots[slot] = c; }
+                case PLAYER_SWAP -> { int h = op.argument() == Fetch.OFFHAND ? InvOp.OFFHAND_SLOT : 36 + op.argument(); String c = slots[h]; slots[h] = slots[slot]; slots[slot] = c; }
                 default -> { for (int i = 27; i < 45; i++) if (slots[i] == null) { slots[i] = slots[slot]; slots[slot] = null; return; } }
             }
         }
@@ -62,34 +49,21 @@ class InvTxnRunnerTest {
     final Menu m = new Menu();
     final InvTxnRunner r = new InvTxnRunner();
 
-    @Test void temporarySwapRestoresItsOwnSlotAndRechecksBeforeClick() {
-        m.slots[16] = "FOOD";
-        m.slots[39] = "APPLE";
-        var s = new io.github.noncontextual.playerecho.brain.core.Snapshot();
-        s.inv.mainKinds[16] = "FOOD";
-        s.inv.mainKinds[3] = "APPLE";
-        var fetch = Fetch.toHotbar(s, 16, "eat", null, null);
-        r.grant(fetch.txn(), 10);
-        r.step(m, 11, 0);
-        assertEquals("FOOD", m.stack(3));
-        var move = m.work.next(m::stack);
-        assertEquals(new LoadoutPlan.Move(16, 3), move);
-        var back = InvTxn.player(InvOp.swapPlayer(move.from(), move.to())).work(InvTxn.Work.RETURN);
-        r.grant(back, 12);
-        r.step(m, 13, 0);
-        assertEquals("APPLE", m.stack(3));
-        assertEquals("FOOD", m.stack(16));
-        assertNull(m.work.next(m::stack));
 
-        r.grant(Fetch.toHotbar(s, 16, "eat", null, null).txn(), 14);
-        r.step(m, 15, 0);
-        var stale = InvTxn.player(InvOp.swapPlayer(16, 3)).work(InvTxn.Work.RETURN);
-        r.grant(stale, 16);
-        m.slots[16] = "TOOL";
-        r.step(m, 17, 0);
-        assertFalse(stale.result().done());
-        assertEquals("TOOL", m.stack(16));
-        assertEquals("FOOD", m.stack(3));
+    @Test void singleSwapProtectsTheHandBeforeTheMenuCloses() {
+        for (int ticks = 1; ticks <= 8; ticks++) {
+            var hands = new Menu();
+            var runner = new InvTxnRunner();
+            hands.slots[17] = "totem";
+            var txn = Fetch.of(17, Fetch.OFFHAND, ticks, "totem", null).txn();
+            for (int t = 1; t <= ticks; t++) {
+                runner.grant(txn, t - 1);
+                var step = runner.step(hands, t, 0);
+                assertEquals(t == ticks, step.closed());
+                assertEquals(t > InvTxn.offset(ticks, 1, 1), "totem".equals(hands.slots[InvOp.OFFHAND_SLOT]));
+            }
+            assertTrue(txn.result().done());
+        }
     }
 
     @Test void stepGapZeroDoesTheWholeTransactionInOneTick() {
@@ -283,18 +257,4 @@ class InvTxnRunnerTest {
         assertEquals(List.of(AtomResult.DONE), heard);
     }
 
-    @Test void ordinaryArrangementInvalidatesOnlyTheActuallyChangedHotSlot() {
-        m.slots[16] = "PEARL";
-        m.slots[39] = "TOOL";
-        m.work.borrowed(19, 3, null, m.stack(3));
-        m.work.borrowed(20, 4, null, m.slots[40] = "FOOD");
-        var swap = InvTxn.player(InvOp.pickup(16), InvOp.pickup(39), InvOp.pickup(16));
-        r.grant(swap, 10);
-        r.step(m, 11, 0);
-        assertTrue(swap.result().done());
-        assertEquals(1 << 4, m.work.mask());
-        r.grant(InvTxn.player(InvOp.swapPlayer(16, 4)), 12);
-        r.step(m, 13, 0);
-        assertEquals(0, m.work.mask());
-    }
 }

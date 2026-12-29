@@ -24,6 +24,7 @@ final class GateSiting {
             job.delay = job.interval == 0 ? 0 : job.interval + (job.jitter > 0 ? job.rng.nextInt(job.jitter + 1) : 0);
             return;
         }
+        job.hovering = job.airShare > 0 && job.rng.nextDouble() < job.airShare;
         int dx = GateDensity.scale(s.dx(), job.density), dz = GateDensity.scale(s.dz(), job.density);
         // 作者 10-27：各层的位置也随机——上层不再严格照底层的位置叠，错开 ±3 格；random 形状底层也错开（其他形状的底层照布局保形）
         if (job.layer > 0 || job.randomShape) {
@@ -129,7 +130,7 @@ final class GateSiting {
 
     /** 当前层是否贴地表：贴地表模式，或混合模式的最底层 */
     boolean groundLayer() {
-        return job.placement == StrikeSettings.Placement.SURFACE || job.placement == StrikeSettings.Placement.MIXED && job.layer == 0;
+        return job.placement == StrikeSettings.Placement.SURFACE && !job.hovering || job.placement == StrikeSettings.Placement.MIXED && job.layer == 0;
     }
 
     int ground(int bx, int bz) {
@@ -148,6 +149,10 @@ final class GateSiting {
             // 中心在半空（准星指墙给的是墙边半空、实体跳起来）时脚下不是地板：在中心 y 附近找最近的可站格，先往下（4n②）
             int g = ground(p.getX(), p.getZ());
             p = new BlockPos(p.getX(), Math.abs(p.getY() - g) <= 2 ? g : standNear(p.getX(), p.getY(), p.getZ()), p.getZ());
+        } else if (job.hovering) {
+            p = new BlockPos(p.getX(), standNear(p.getX(), p.getY(), p.getZ()) + StrikeJob.AIR_CLEARANCE + job.rng.nextInt(StrikeJob.GAP + 1), p.getZ());
+            if (p.getY() <= maxGateY(job.world)) job.createGate(p, face, true);
+            return;
         } else if (job.placement == StrikeSettings.Placement.MIXED) {
             p = new BlockPos(p.getX(), ground(p.getX(), p.getZ()) + job.layer * StrikeJob.GAP + (p.getY() - job.curY), p.getZ());
         } else {

@@ -180,6 +180,11 @@ public final class GateWave {
         }
     }
 
+    // GROUP1226
+    public static void scatter(StrikeJob job, double airShare) {
+        job.airShare = airShare;
+    }
+
     /** 空着、没有模板、没有被别的活着的波占着的第 1–26 队（第 27 队是 boss 本人）；没有为 −1 */
     private static int freeSquad(WaveRoster army, Set<Integer> taken) {
         for (int n = 1; n < army.temporarySquadLimit(); n++) {

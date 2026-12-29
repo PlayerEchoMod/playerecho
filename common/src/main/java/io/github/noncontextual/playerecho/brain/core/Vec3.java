@@ -15,8 +15,12 @@ public record Vec3(double x, double y, double z) {
         return new Vec3(x * k, y * k, z * k);
     }
 
+    public double lengthSqr() {
+        return x * x + y * y + z * z;
+    }
+
     public double length() {
-        return Math.sqrt(x * x + y * y + z * z);
+        return Math.sqrt(lengthSqr());
     }
 
     public double horizontalLength() {

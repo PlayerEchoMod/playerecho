@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
-import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 
 /**
  * 游击打法（brain_v3_target §3；作者 Q1 照搬）：近战的接近 / 交战 + 阵型给的接近点（侧向 2.5 格，CommandLayer.approachPoint）+ 打中后的后撤窗口
@@ -15,6 +14,4 @@ public final class SkirmishStyle extends MeleeFamily {
     @Override public String id() { return "skirmishStyle"; }
 
     @Override boolean skirmish() { return true; }
-
-    @Override public double selectionFactor(SkillContext c) { return AttackUtility.meleeFactor(c.snap, 0.25, 1.0); }
 }

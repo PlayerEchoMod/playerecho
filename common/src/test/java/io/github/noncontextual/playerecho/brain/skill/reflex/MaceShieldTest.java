@@ -1,5 +1,8 @@
 package io.github.noncontextual.playerecho.brain.skill.reflex;
 
+import io.github.noncontextual.playerecho.brain.skill.MainHandShield;
+import io.github.noncontextual.playerecho.brain.core.ItemCategories;
+import io.github.noncontextual.playerecho.brain.core.ItemDemand;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.control.LoadoutPlan;
 import io.github.noncontextual.playerecho.brain.core.Band;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -105,7 +109,7 @@ class MaceShieldTest {
 
     static ResolvedProfile prof(long seed, int tier, double use) {
         ResolvedProfile p = MaceDefenceTest.soldier(seed);
-        // 应对权重全给侧闪：主手盾不走抽签，选上盾只能是 F7 的规则
+        // 爱侧闪、不爱副手盾：主手盾按自己那条习惯算
         MaceDefenceTest.pin(p, 0, 1, tier);
         p.override("maceShield.use", use);
         return p;
@@ -139,34 +143,35 @@ class MaceShieldTest {
         assertEquals(n, backOk);
     }
 
-    /** 档 1 / 2 也走主手盾（决定后就举；档 1 不推演，看见下落就举），这个高度都来得及 */
+    /** 档 1 / 2 也走主手盾（决定后就举；档 1 看见他往下掉才推）：档 2 这个高度都来得及；档 1 约四分之一来得及（作者 12-25「t5 我感觉挡住 5 次都行」） */
     @Test
     void lowerTiersRaiseToo() {
         for (int tier = 1; tier <= 2; tier++) {
-            int ok = 0, n = 20;
+            int ok = 0, n = 200;
             for (long seed = 0; seed < n; seed++) {
                 DiveSim sim = drop(0.6, 30);
                 Run r = run(prof(seed, tier, 1), maceSelf(), sim, judge(tier), seed, null);
                 if (r.firstHold >= 0 && r.firstHold + MaceDefence.BLOCK_DELAY <= sim.contact) ok++;
             }
             System.out.printf("F7 tier %d raised in time %d/%d%n", tier, ok, n);
-            assertTrue(ok >= 0.9 * n, "tier " + tier + " " + ok);
+            assertTrue(tier == 1 ? ok >= 0.1 * n && ok <= 0.4 * n : ok >= 0.9 * n, "tier " + tier + " " + ok);
         }
     }
 
-    /** 前提逐项：习惯关、档 0、非锤视图且副手不是图腾、副手是盾、在吃东西、盾在冷却、快捷栏没盾 → 从不交盾格 */
+    /** 前提逐项：档 0、副手是盾、在吃东西、盾在冷却、快捷栏没盾 → 从不交盾格；不爱用只多扣一点，没别的躲法时照样举 */
     @Test
     void premises() {
         for (long seed = 0; seed < 10; seed++) {
             DiveSim sim = drop(0.6, 30);
-            assertEquals(-1, run(prof(seed, 3, 0), maceSelf(), sim, judge(3), seed, null).firstShieldSlot(), "habit off");
+            Snapshot cliff = maceSelf();
+            cliff.idle.spots = (x, y, z) -> false;
+            assertTrue(run(prof(seed, 3, 0), cliff, sim, judge(3), seed, null).firstShieldSlot() >= 0, "disliked but cheaper than the blow");
             assertEquals(-1, run(prof(seed, 0, 1), maceSelf(), sim, judge(3), seed, null).firstShieldSlot(), "tier 0");
-            // 11-16 作者「每个习惯图腾的都应该主手举盾」（preview.10）：不在锤模式但副手是图腾也走主手盾；副手不是图腾才不走
             Snapshot soldier = maceSelf();
-            assertTrue(run(prof(seed, 3, 1), soldier, sim, judge(3), seed, null).firstShieldSlot() >= 0, "not mace mode, totem offhand");
+            assertTrue(run(prof(seed, 3, 1), soldier, sim, judge(3), seed, null).firstShieldSlot() >= 0, "totem offhand");
             Snapshot bare = maceSelf();
             bare.inv.offhand = null;
-            assertEquals(-1, run(prof(seed, 3, 1), bare, sim, judge(3), seed, null).firstShieldSlot(), "not mace mode, no totem offhand");
+            assertTrue(run(prof(seed, 3, 1), bare, sim, judge(3), seed, null).firstShieldSlot() >= 0, "empty offhand");
             Snapshot off = maceSelf();
             off.inv.offhand = ItemIds.SHIELD;
             ResolvedProfile pinned = prof(seed, 3, 1);
@@ -187,6 +192,16 @@ class MaceShieldTest {
             none.inv.slots.remove(ItemIds.SHIELD);
             assertEquals(-1, run(prof(seed, 3, 1), none, sim, judge(3), seed, null).firstShieldSlot(), "no shield");
         }
+    }
+
+    /** SHIELD1226 */
+    @Test
+    void offhandShieldFreesTheMainHand() {
+        Snapshot s = maceSelf();
+        s.inv.shieldHand = 2;
+        SkillRun r = new SkillRun(MaceDefenceTest.skill(prof(0, 3, 1), judge(3), new MaceDefenceTest.Out()), null, Band.REFLEX, 0, 0, null);
+        assertEquals(new HotbarSlot(2), MainHandShield.offhand(s, r, false).get(Channel.HOTBAR));
+        assertFalse(MainHandShield.offhand(s, r, true).has(Channel.HOTBAR));
     }
 
     /** 时间不够（他落下来才看见）：不晚举，照现行抽（侧闪钉成唯一） */
@@ -222,7 +237,96 @@ class MaceShieldTest {
         assertTrue(back >= 0.9 * n, "back " + back);
     }
 
-    /** 整理条件项：会主手举盾、饱食 ≥ 18、盾只在背包 → 盾进快捷栏（不挑格）；饿了不拿；习惯关 / 档 0 不拿 */
+    private static Snapshot packed(int ticks) {
+        var s = maceSelf();
+        s.self.armor = s.self.toughness = s.self.protEpf = 0;
+        s.idle.spots = (x, y, z) -> false;
+        s.mace.carries = true;
+        s.inv.slots.remove(ItemIds.SHIELD);
+        s.inv.packSlots.put(ItemIds.SHIELD, 17);
+        s.inv.mainKinds[17] = "SHIELD";
+        String[] hot = {"SWORD", "SPEAR", "PEARL", "MACE", "AXE", "APPLE", "WIND", "GLIDER", "FLIGHT_FIREWORK"};
+        System.arraycopy(hot, 0, s.inv.mainKinds, 0, hot.length);
+        s.inv.fetchTicks = ticks;
+        s.demand = new ItemDemand();
+        return s;
+    }
+
+    @Test
+    void givingUpTodaysGuardHasAPriceButDoesNotLockTheSlot() {
+        var h = prof(12, 3, 1);
+        MaceDefenceTest.pin(h, 0, 0, 3);
+        h.override("tier.glide", 3);
+        h.override("tier.firework", 3);
+        h.override("tier.spearStab", 3);
+        var s = packed(1);
+        s.tick = 241;
+        DefenceHands.choose(Map.of("none", 20.7, "pearl", 23.1), s, 1, 17, 0);
+        var bag = LoadoutPlan.Inv.of(s);
+        var move = LoadoutPlan.next(bag, ItemCategories.Ctx.of(s, h, bag.kinds));
+        assertNotNull(move);
+        assertEquals(17, move.from());
+        assertEquals(SLOT, move.to());
+        s.demand.checked(s.tick);
+        s.inv.mainKinds[17] = "AXE";
+        s.inv.mainKinds[SLOT] = "SHIELD";
+        s.inv.packSlots.remove(ItemIds.SHIELD);
+        s.inv.slots.put(ItemIds.SHIELD, SLOT);
+        s.tick++;
+        assertEquals("shield", DefenceHands.choose(Map.of("shield", 0., "pearl", 2.4), s, 1, SLOT, 0));
+        bag = LoadoutPlan.Inv.of(s);
+        var ctx = ItemCategories.Ctx.of(s, h, bag.kinds);
+        assertNull(LoadoutPlan.next(bag, ctx));
+        assertEquals(0, s.demand.early(s.tick));
+        bag.now = ++s.tick;
+        assertEquals("shield", DefenceHands.choose(Map.of("shield", 0., "pearl", .5), s, 1, SLOT, 0));
+        assertEquals(new LoadoutPlan.Move(17, SLOT, 1.5), LoadoutPlan.next(bag, ctx));
+        bag.now = ++s.tick;
+        assertEquals("wind", DefenceHands.choose(Map.of("shield", 45.6, "wind", 12.7), s, 1, SLOT, 45.6));
+        assertEquals(new LoadoutPlan.Move(17, SLOT, 2), LoadoutPlan.next(bag, ctx));
+    }
+
+    @Test
+    void aTimelyShieldCompetesForTheAxeSlotBeforeItCanBeRaised() {
+        var h = prof(12, 3, 1);
+        MaceDefenceTest.pin(h, 0, 0, 3);
+        h.override("tier.glide", 3);
+        h.override("tier.firework", 3);
+        h.override("tier.spearStab", 3);
+        var sim = drop(0.6, 20);
+        sim.glint = true;
+        var s = packed(1);
+        int[] prepared = {-1};
+        var result = run(h, s, sim, new Dist.Fixed(2), 12, q -> {
+            long last = q.tick - 1;
+            if (!(q.demand.early(last) > 0)) return;
+            assertEquals(-1, prepared[0]);
+            assertEquals(-1, q.inv.slotOf(ItemIds.SHIELD));
+            var bag = LoadoutPlan.Inv.of(q);
+            bag.now = last;
+            var move = LoadoutPlan.next(bag, ItemCategories.Ctx.of(q, h, bag.kinds));
+            assertNotNull(move);
+            assertEquals(17, move.from());
+            assertEquals(SLOT, move.to());
+            q.demand.checked(last);
+            prepared[0] = (int) q.tick;
+            q.inv.mainKinds[17] = "AXE";
+            q.inv.mainKinds[SLOT] = "SHIELD";
+            q.inv.packSlots.remove(ItemIds.SHIELD);
+            q.inv.slots.put(ItemIds.SHIELD, SLOT);
+        });
+        assertTrue(result.out.decided >= result.out.latched + result.out.r);
+        assertTrue(prepared[0] > result.out.decided);
+        assertTrue(result.firstHold >= prepared[0]);
+        assertTrue(result.firstHold + MaceDefence.BLOCK_DELAY <= sim.contact);
+        assertEquals(ItemIds.TOTEM, s.inv.offhand);
+
+        var slow = packed(DiveForecast.HORIZON);
+        var late = run(h, slow, sim, new Dist.Fixed(2), 12, q -> assertEquals(0, q.demand.early(q.tick - 1)));
+        assertEquals(-1, late.firstHold);
+    }
+
+    /** 会主手举盾的兵，盾在背包也会占上空格；习惯关、档 0 不占 */
     @Test
     void loadoutBringsShieldBack() {
         ResolvedProfile p = MaceDefenceTest.soldier(1);
@@ -230,16 +334,15 @@ class MaceShieldTest {
         p.override("tier.maceDefence", 3);
         var inv = new LoadoutPlan.Inv();
         inv.kinds[15] = inv.offhand = "SHIELD";
-        var ready = new io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx(p, 20, false, false, java.util.Set.of("SHIELD"));
-        assertEquals(new LoadoutPlan.Move(15, 0), LoadoutPlan.plan(inv, ready).next());
+        var ready = new io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx(p, java.util.Set.of("SHIELD"));
+        assertEquals(new LoadoutPlan.Move(15, 0, 3), LoadoutPlan.next(inv, ready));
         inv.kinds[2] = "SHIELD";
-        assertNull(LoadoutPlan.plan(inv, ready).next(), "already on the hotbar");
+        assertNull(LoadoutPlan.next(inv, ready), "already on the hotbar");
         inv.kinds[2] = null;
-        assertNull(LoadoutPlan.plan(inv, new io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx(p, 17, false, false, ready.carried())).next());
         p.override("maceShield.use", 0);
-        assertNull(LoadoutPlan.plan(inv, ready).next(), "habit off");
+        assertNull(LoadoutPlan.next(inv, ready), "habit off");
         p.override("maceShield.use", 1);
         p.override("tier.maceDefence", 0);
-        assertNull(LoadoutPlan.plan(inv, ready).next(), "tier 0");
+        assertNull(LoadoutPlan.next(inv, ready), "tier 0");
     }
 }

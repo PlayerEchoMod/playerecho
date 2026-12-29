@@ -2,11 +2,11 @@ package io.github.noncontextual.playerecho.brain.skill.melee;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Angles;
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Aim;
-import io.github.noncontextual.playerecho.brain.core.AttackAtom;
+import io.github.noncontextual.playerecho.brain.core.ItemAttack;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
@@ -122,6 +122,28 @@ public abstract class MeleeSkill implements Skill {
         return io.github.noncontextual.playerecho.brain.skill.Proficiency.tier(c.habit, "swing") < 3;
     }
 
+    /** 预计距上次挥手第几 tick 点下去（分布中心）；冷却好了就点的为 0 */
+    protected double usualClick(SkillContext c) {
+        Dist k = drawsClickK(c) ? c.habit.dist("attack.clickK." + weaponClass(c)) : null;
+        return k == null ? 0 : k.sample(io.github.noncontextual.playerecho.brain.core.Rng.Centre.RNG);
+    }
+
+    private String clickWeapon;
+    private long clickRevision;
+    private double click;
+
+    /** 手慢：过了估计里的出手 tick 还要拖几 tick 才点 */
+    final double late(SkillContext c, int at) {
+        String weapon = weaponClass(c);
+        long revision = c.habit instanceof io.github.noncontextual.playerecho.brain.data.ResolvedProfile p ? p.revision() : 0;
+        if (!weapon.equals(clickWeapon) || revision != clickRevision) {
+            clickWeapon = weapon;
+            clickRevision = revision;
+            click = usualClick(c);
+        }
+        return Math.max(0, click - (c.self().sinceSwing + 1) - Math.max(0, at));
+    }
+
     /** 档表里这个键的分布；没有这个键（共用段等）为 null */
     protected static Dist distOrNull(ProfParams p, String key) {
         if (p == null) return null;
@@ -141,31 +163,29 @@ public abstract class MeleeSkill implements Skill {
         return (int) r.param(K) - (c.self().sinceSwing + 1);
     }
 
-    /** 普通近战优先现有剑；没有剑的锤兵保留原类别偏好和缺货回退。空战锤击另由空战控制器选锤。 */
-    protected static String weapon(SkillContext c) {
-        return weapon(sel -> c.snap.inv.slotOf(sel) >= 0, c.habit);
+    /** 地面出手用哪件（Arms.main）的选格取值；空战锤击另由空战控制器选锤 */
+    protected static Object weapon(SkillContext c) {
+        return Arms.key(c.snap, Arms.main(c.snap, c.habit));
     }
 
-    /** 同上，不读快照：onHotbar = 快捷栏有没有这个类别选择器（#sword / #axe / #mace）。出生时手持哪格也问这一处（SoldierEquipment.equip） */
-    public static String weapon(java.util.function.Predicate<String> onHotbar, io.github.noncontextual.playerecho.brain.data.HabitView habit) {
-        if (onHotbar.test(ItemIds.SWORD)) return ItemIds.SWORD;
-        if (onHotbar.test(ItemIds.MACE)) {
-            // I8：本兵地面武器缺货时去掉缺货的、剩下的归一（MaceKit.groundWeapon）
-            String pick=io.github.noncontextual.playerecho.brain.skill.MaceKit.groundWeapon(habit,onHotbar.test(ItemIds.AXE),onHotbar.test(ItemIds.MACE),onHotbar.test(ItemIds.SWORD));
-            if(pick!=null)return switch(pick){case "mace"->ItemIds.MACE;case "sword"->ItemIds.SWORD;default->ItemIds.AXE;};
-        }
-        if(onHotbar.test(ItemIds.AXE))return ItemIds.AXE;
-        return onHotbar.test(ItemIds.MACE) ? ItemIds.MACE : null;
-    }
-
-    /** 近战组出手要用的那件（类别选择器 #sword / #axe / #mace；都没有为 null）：Engage 地面组的准备段先拿好它（S4） */
-    public static String mainWeapon(SkillContext c) {
+    /** 近战组出手要用的那件，没有为 null：Engage 地面组的准备段先拿好它（S4） */
+    public static Object mainWeapon(SkillContext c) {
         return weapon(c);
     }
 
-    /** 主武器的类别名（attack.clickK.&lt;武器&gt;），没有武器按剑 */
+    /** 主武器的类别名（attack.clickK.&lt;武器&gt;），没有武器按剑，叫不出类别的为 "other" */
     protected static String weaponClass(SkillContext c) {
-        return ItemIds.MACE.equals(weapon(c))?"mace":ItemIds.AXE.equals(weapon(c)) ? "axe" : "sword";
+        var main = Arms.main(c.snap, c.habit);
+        return main == null ? "sword" : main.cls() == null ? "other" : main.cls();
+    }
+
+    /** 主武器是剑：跳劈落地补刀、同 tick 切破甲锤只有剑会做 */
+    protected static boolean blade(SkillContext c) {
+        return "sword".equals(weaponClass(c));
+    }
+
+    protected static boolean critCapable(Snapshot.SelfView s) {
+        return !s.inWater && !s.climbing && !s.vehicle && !s.blind;
     }
 
     protected static float readyAt(SkillContext c) {
@@ -211,7 +231,7 @@ public abstract class MeleeSkill implements Skill {
         Snapshot.EnemyView t = c.target();
         if (t.allyInCrosshair) return false;
         // C8' Q3：准星落在触及内另一名允许打的敌人身上也照点（原版打到准星下那名，之后 XHAIR 考虑换目标）
-        if (AttackAtom.aimed(t)) return true;
+        if (ItemAttack.aimed(t)) return true;
         if (!t.inReach) return false;
         // 档 3 只在准星落在画出来的碰撞箱上（且在触及内）时点（design/sword_edge.md §2）：容差路与耐心路的点击在触及边缘按射线算出了 3.0、或准星偏在箱外，全是点空
         if (!blindClick(c)) return false;
@@ -262,44 +282,33 @@ public abstract class MeleeSkill implements Skill {
         return Aim.angularRadius(0.3, Math.hypot(t.pos.x() - self.eye.x(), t.pos.z() - self.eye.z()));
     }
 
-    protected static void hold(SkillRun r, String weapon, IntentSink out) {
+    protected static void hold(SkillRun r, Object weapon, IntentSink out) {
         if (weapon != null) out.submit(Intent.of(r).put(Channel.HOTBAR, weapon));
     }
 
     /** 本兵这个技能的 attack 原子（atoms_framework §7.2）：出手经它交左键、看回报确认打中 */
-    protected final AttackAtom attackAtom = new AttackAtom(null);
+    protected final ItemAttack attackAtom = new ItemAttack(null);
 
     /** 出手捆经 attack 原子：准星按兵看到的判定（调用前 aimed 已放行），触及按快照；前提不成立返回 false、不交左键 */
-    protected boolean click(SkillRun r, SkillContext c, String weapon, IntentSink out) {
-        return hit(r, c, weapon, out, Button.CLICK, AttackAtom.Basis.SEEN, 0);
+    protected boolean click(SkillRun r, SkillContext c, Object weapon, IntentSink out) {
+        return hit(r, c, weapon, out, Button.CLICK, ItemAttack.Basis.SEEN, 0);
     }
 
     /** 主力近战子类的出手：经 attack 原子；前提不成立（如触及外）只拿武器不点，与其他迁移点一致 */
-    protected void strike(SkillRun r, SkillContext c, String weapon, IntentSink out) {
+    protected void strike(SkillRun r, SkillContext c, Object weapon, IntentSink out) {
         if (!click(r, c, weapon, out) && weapon != null) out.submit(Intent.of(r).put(Channel.HOTBAR, weapon));
     }
 
-    /**
-     * 跳劈下落出手与疾跑一击出手（0.9.3 F4）：同 {@link #strike}，捆上的选格由 {@link BreachSwap#hand} 定——对钻石 / 下界合金甲的对手同 tick 切破甲锤，
-     * 否则照拿 weapon。其余出手（tradeHit、pCrit、plainHit、kbDisplacement、跳劈落地的 D4 地面出手等）照旧拿剑
-     */
-    protected void strikeSwap(SkillRun r, SkillContext c, String weapon, IntentSink out) {
-        Intent it = attackAtom.click(c.snap, r, c.target(), Button.CLICK, AttackAtom.Basis.SEEN);
-        if (it == null) {
-            if (weapon != null) out.submit(Intent.of(r).put(Channel.HOTBAR, weapon));
-            return;
-        }
-        Object hand = breach == null ? weapon : breach.hand(r, c, weapon);
-        if (hand != null) it.put(Channel.HOTBAR, hand);
-        out.submit(it);
-    }
-
     /** 出手捆经 attack 原子；button = Button.CLICK 或 Flick，subPriority ≠ 0 时加在捆上 */
-    protected boolean hit(SkillRun r, SkillContext c, String weapon, IntentSink out, Object button, AttackAtom.Basis basis, int subPriority) {
+    protected boolean hit(SkillRun r, SkillContext c, Object weapon, IntentSink out, Object button, ItemAttack.Basis basis, int subPriority) {
         Intent it = attackAtom.click(c.snap, r, c.target(), button, basis);
         if (it == null) return false;
         if (subPriority != 0) it.subPriority(subPriority);
-        if (weapon != null) it.put(Channel.HOTBAR, weapon);
+        if (weapon != null) {
+            var me = c.self();
+            boolean critical = !me.onGround && me.fallDistance > 0 && critCapable(me);
+            it.put(Channel.HOTBAR, breach != null && (me.sprinting || critical) ? breach.hand(r, c, weapon) : weapon);
+        }
         out.submit(it);
         return true;
     }
@@ -335,6 +344,6 @@ public abstract class MeleeSkill implements Skill {
     }
 
     protected static void releaseUse(SkillRun r, IntentSink out) {
-        out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.RELEASE));
+        out.submit(UseAtom.release(r));
     }
 }

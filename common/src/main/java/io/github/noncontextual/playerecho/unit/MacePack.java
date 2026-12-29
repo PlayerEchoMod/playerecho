@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
+import io.github.noncontextual.playerecho.brain.control.route.Reservations;
+import io.github.noncontextual.playerecho.brain.skill.style.AttackUtility;
 import io.github.noncontextual.playerecho.brain.core.SwitchRegistry;
 import io.github.noncontextual.playerecho.move.FlightPlanAdmission;
 import io.github.noncontextual.playerecho.move.FlightRoutes;
@@ -8,7 +10,6 @@ import io.github.noncontextual.playerecho.move.FlightSpace;
 import io.github.noncontextual.playerecho.move.PearlCrossing;
 import io.github.noncontextual.playerecho.move.RouteInputs;
 import io.github.noncontextual.playerecho.input.BotInput;
-import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.InventoryInput;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
@@ -47,9 +48,8 @@ public final class MacePack {
     public final HabitDraw.Result habits;
     /** 风弹 + 长矛秒切（4s②③）；GameTest 读戳矛方向与次数 */
     public WindLunge windLungeEntry, windLungeEscape;
-    /** 烟花矛（ELYTRA_SPEAR 关时为 null） */
+    /** COMPOSE1227 */
     public io.github.noncontextual.playerecho.brain.skill.mace.ElytraSpear elytraSpear;
-    /** -Dplayerecho.elytraSpear=false：烟花鞘翅 + 矛长按冲锋不进锤兵候选 */
     static final boolean ELYTRA_SPEAR = !"false".equalsIgnoreCase(SwitchRegistry.property("playerecho.elytraSpear"));
     public final BotUnit shell;
     public ServerPlayer p;
@@ -174,16 +174,10 @@ public final class MacePack {
         var lunge = new LungeChase(table);
         windLungeEntry = new WindLunge(table, WindLunge.Kind.ENTRY);
         windLungeEscape = new WindLunge(table, WindLunge.Kind.ESCAPE);
-        var cands = new java.util.ArrayList<>(List.of(new EngageSlot.Candidate(MaceAir.Lift.ELYTRA.key, air.entry(MaceAir.Lift.ELYTRA), "elytra"),
-                new EngageSlot.Candidate(MaceAir.Lift.WIND_HEIGHT.key, air.entry(MaceAir.Lift.WIND_HEIGHT), "windJump"),
-                new EngageSlot.Candidate(MaceAir.Lift.WIND_APPROACH.key, air.entry(MaceAir.Lift.WIND_APPROACH), "windJump"),
-                new EngageSlot.Candidate(MaceAir.Lift.WIND_MOVING.key, air.entry(MaceAir.Lift.WIND_MOVING), "windMoving"),
-                new EngageSlot.Candidate(MaceAir.Lift.PEARL.key, air.entry(MaceAir.Lift.PEARL), "pearlWind"),
-                new EngageSlot.Candidate(MaceAir.Lift.PEARL_ANGLED.key, air.entry(MaceAir.Lift.PEARL_ANGLED), "pearlWindAngled"),
-                new EngageSlot.Candidate(MaceAir.Lift.RIPTIDE.key, air.entry(MaceAir.Lift.RIPTIDE), MaceAir.Lift.RIPTIDE.key),
-                new EngageSlot.Candidate(lunge.id(), lunge, "lunge"),
-                new EngageSlot.Candidate(windLungeEntry.id(), windLungeEntry, "windLunge.entry")));
-        // 烟花鞘翅 + 矛长按冲锋（docs/design/elytra_spear_1115.md）；-Dplayerecho.elytraSpear=false 不进候选
+        var cands = new java.util.ArrayList<EngageSlot.Candidate>();
+        for (var lift : MaceAir.Lift.values()) cands.add(new EngageSlot.Candidate(lift.key, air.entry(lift), lift.weightKey));
+        cands.add(new EngageSlot.Candidate(lunge.id(), lunge, "lunge"));
+        cands.add(new EngageSlot.Candidate(windLungeEntry.id(), windLungeEntry, "windLunge.entry"));
         if (ELYTRA_SPEAR) {
             elytraSpear = new io.github.noncontextual.playerecho.brain.skill.mace.ElytraSpear(table).listener((e, s) -> {
                 if (InputSession.debug && p != null) ModLog.LOG.info("[elytraSpear] {} tick={} {} y={} v={}", name(), s.tick, e, s.self.pos.y(), s.self.vel.length());
@@ -224,9 +218,10 @@ public final class MacePack {
                 ModLog.LOG.info("[loadout] {} inv sel={} off={} [{}]", name(), inv.getSelectedSlot(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.kind(p.getOffhandItem()), b);
             }
         });
-        smash = new AirSmash(q -> strikeActive() ? air.strike().strikeMace(q) : q.mace.mace, () -> strikeActive() && air.strike().stunBusy(), q -> strikeActive() ? air.strike().minFall() : Double.NaN,
-                this::escapeIntent, q -> strikeActive() ? air.strike().chosen() : -1).swapHeight(q -> strikeActive() ? air.strike().swapHeight() : Double.NaN)
-                .swapLeave(q -> strikeActive() ? air.strike().swapLeaveP() : 0).sameTick(q -> AirStrike.maceSameTick(h, table))
+        smash = new AirSmash(q -> strikeActive() ? air.strike().strikeMace(q) : q.mace.mace, () -> strikeActive() && air.striking(snap) && air.strike().stunBusy(snap),
+                this::escapeIntent, q -> strikeActive() ? air.strike().chosen() : -1)
+                .spinFlight(new AirStrike(table))
+                .sameTick(q -> AirStrike.maceSameTick(h, table))
                 .clickEarly(q -> io.github.noncontextual.playerecho.brain.skill.MaceKit.clickEarly(table, h, "quickSwap.maceClickEarly")).glideSwap(q -> continuation.glideSwap(q,slot.glideSwap(q)));
     }
 
@@ -268,8 +263,7 @@ public final class MacePack {
         var windPearl = new io.github.noncontextual.playerecho.brain.skill.escape.WindPearlEscape(q -> q.mace.wind, q -> q.mace.pearl, q -> q.mace.height(q.self.pos.y()), new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> p),
                 habits.profile().num("escape.pearlDist", io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.DEFAULT_DIST));
         // 锤用法与直飞两道体内手门问注册表（SkillClaims：escape / escape#flight，X1 第 3 步）
-        this.escape = esc.mace(new EscapeSlot.Candidate(windPearl.id(), windPearl), new EscapeSlot.Candidate(windLungeEscape.id(), windLungeEscape), maceFree)
-                .flight(new EscapeSlot.Candidate(directFlight.id(), directFlight), flightFree);
+        this.escape = esc.add(windPearl, maceFree).add(windLungeEscape, maceFree).add(directFlight, flightFree);
     }
 
     private record RouteTask(MaceDive.Source source,Object task,int squad,int issued,int heard,boolean held) {}
@@ -281,7 +275,7 @@ public final class MacePack {
                 ||s.target().id!=shell.target.getId()||!s.target().visible)return null;
         if(!committed&&(!physicalCarries||!routeReady(source)||hook.netOffer()!=null||ElytraNet.active(p)
                 // 别的技能占着手 / 身体（X1 第 3 步：改问注册表，不再点名；交接来源与收方 Engage 另判）
-                ||shell.shadow.holdsExcept(io.github.noncontextual.playerecho.brain.SkillClaims.Resource.HANDS,"slot",
+                ||shell.shadow.holdsExcept("slot",
                         source==MaceDive.Source.FOLLOW?"lift":null,source==MaceDive.Source.DESCEND?"descend":null)||p.isUsingItem()
                 ||slot.busy()&&(offer==null||!slot.ownsNet(offer))
                 ||source==MaceDive.Source.FOLLOW&&lift.willEscape(s,habits.profile())))return null;
@@ -431,6 +425,7 @@ public final class MacePack {
         var h = habits.profile();
         LivingEntity target = shell.target;
         s.mace.sites = sites;
+        stances(s, tick);
         s.predictTier = (int) Math.max(0, Math.min(3, h.num("tier.maceSmash", 2)));
         // 档 3 在空中（AC-RNS-2）：身边 8 格的敌人每 tick 重查视线（原 4 tick 一查是性能折中，不是人的感知限制）
         boolean fastLos = s.predictTier >= 3 && !p.onGround();
@@ -439,10 +434,6 @@ public final class MacePack {
         shell.othersForHost(p, target, s.mace, tick, fastLos);
         io.github.noncontextual.playerecho.brain.core.Prof.lap("host:maceOthers", ot);
         ft = io.github.noncontextual.playerecho.brain.core.Prof.t0();
-        s.mace.spearAllyAhead = friendlyInSpearLane();
-        ft = io.github.noncontextual.playerecho.brain.core.Prof.lap2("mace:spear", ft);
-        // P4-0：矛线自己人每次快照都算，与 LungeChase / WindLunge 读点（b2:spearRead:*）的次数对照
-        if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("b2:maceFill", 1);
         s.escapeReach = s.mace.wind >= 0 && s.mace.headroom >= 4 && RouteInputs.windThrowTier(h) >= 1 ? 6 : Double.NaN;
         s.mace.airSkillActive = busy() || descend.active() || recovery.active() || lift.active();
         if (s.mace.mace >= 0) s.inv.slots.put(ItemIds.MACE, s.mace.mace);
@@ -529,7 +520,43 @@ public final class MacePack {
     private boolean strikeActive(){return continuation != null && continuation.active() ? continuation.combatPermitted(snap) : busy()&&!slot.preparingNet()&&!slot.returnRecovery(snap);}
 
     /** wemmbu_1207 §6：附近起飞格（LiftProbe 按格共享缓存）；ElytraFlight.site 只在脚下起飞不了时问 */
+    /** REACH1226 */
+    private record Stand(String world, int x, double y, int z, double clearance, long tick) {}
+    private Stand here, previous;
+
+    private void stances(Snapshot s, long tick) {
+        var me = s.self;
+        var view = s.mace;
+        if (!me.onGround || !view.column || view.mace < 0 || me.inWater || me.vehicle
+                || me.pos.y() != view.groundY || view.groundY != Math.floor(view.groundY)) return;
+        String world = WorldScope.id(p);
+        int x = (int) Math.floor(me.pos.x()), z = (int) Math.floor(me.pos.z());
+        if (here == null || !here.world.equals(world) || here.y != view.groundY || tick - here.tick > 1 || tick < here.tick)
+            previous = null;
+        else if (here.x != x || here.z != z)
+            previous = Math.abs(here.x - x) + Math.abs(here.z - z) == 1 ? here : null;
+        here = new Stand(world, x, view.groundY, z, view.headroom + me.eye.y() - view.groundY, tick);
+        if (s.target() == null || !s.target().visible || !s.inv.has(ItemIds.BLOCK)) return;
+        long now = p.level().getServer().getTickCount();
+        view.pillarWait = pillarWait(here, now);
+        if (previous != null && tick - previous.tick <= AttackUtility.HORIZON)
+            view.adjacent = new MaceView.Stance(new Vec3(previous.x + 0.5, previous.y, previous.z + 0.5),
+                    previous.clearance, pillarWait(previous, now));
+    }
+
+    private double pillarWait(Stand site, long now) {
+        var column = new Reservations.Resource(Reservations.Kind.PILLAR, site.world, CellKey.column(site.x, site.z));
+        return Reservations.get().expectedWait(column, p.getUUID(), now);
+    }
+
     private final MaceView.TakeoffSites sites = (need, reach) -> p == null ? null : io.github.noncontextual.playerecho.move.LiftProbe.takeoffSpot(p, NullTuning.get().nav, need, reach);
+
+    /** 飞完落地用哪种，都问失足自救那一处（RescueMove.best） */
+    void descents(io.github.noncontextual.playerecho.brain.skill.flight.Recovery.Chooser chooser) {
+        air.chooser(chooser);
+        directFlight.chooser(chooser);
+        if (elytraSpear != null) elytraSpear.chooser(chooser);
+    }
 
     /** W4 R2 L6：上一 tick 快照下有可行的拉升手段（MaceAir.liftMeans） */
     boolean liftMeans() {
@@ -645,57 +672,5 @@ public final class MacePack {
         return escape != null && escape.busy() || slot.escaping() || lift != null && lift.escaping();
     }
 
-    private boolean friendlyInSpearLane() {
-        if (io.github.noncontextual.playerecho.brain.mt.Mt.on) MtSense.spear(p, shell, snap.mace.spear);
-        if (snap.mace.spear < 0 || habits.profile().num("lunge.use", 0) <= 0) return false;
-        var range = p.getInventory().getItem(snap.mace.spear).get(net.minecraft.core.component.DataComponents.ATTACK_RANGE);
-        if (range == null) return false;
-        net.minecraft.world.phys.Vec3 eye = p.getEyePosition(), dir = p.getHeadLookAngle();
-        net.minecraft.world.phys.Vec3 start = eye.add(dir.scale(range.effectiveMinRange(p))), end = eye.add(dir.scale(range.effectiveMaxRange(p) + Math.max(0, p.getKnownMovement().dot(dir))));
-        if (SPEAR_LANE && !io.github.noncontextual.playerecho.brain.mt.Mt.on) {
-            boolean lane = spearLane(range, start, end);
-            if (io.github.noncontextual.playerecho.brain.mech.InvPrint.VERIFY) io.github.noncontextual.playerecho.brain.mech.InvPrint.check("spearLane", lane == spearLaneOld(range, start, end), p.getName().getString());
-            return lane;
-        }
-        return spearLaneOld(range, start, end);
-    }
 
-    /**
-     * S4（snapshot_on_demand.md）：-Dplayerecho.snapSpearLane，默认开。改前先对盒内每个人做视线射线、再按看得见的人的客户端碰撞箱判矛线。
-     * 敌我、隐身、视线都只读；只有 seenBox 会登记 / 续期录像带。所以录像带本 tick 已读过的人（seenBoxQuiet）先判碰撞箱，碰不到矛线就不射视线；
-     * 其余的人照改前次序先视线后碰撞箱。返回值与对录像带做的事（对谁、按什么次序调 seenBox，直到第一个命中）与改前相同
-     */
-    static final boolean SPEAR_LANE = !"false".equalsIgnoreCase(SwitchRegistry.property("playerecho.snapSpearLane"));
-
-    private boolean spearLane(net.minecraft.world.item.component.AttackRange range, net.minecraft.world.phys.Vec3 start, net.minecraft.world.phys.Vec3 end) {
-        var cands = p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(range.effectiveMaxRange(p) + 3),
-                e -> e != p && e.isAlive() && !e.isSpectator() && !shell.hostileTo(p, e) && !e.isInvisibleTo(p));
-        if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("spear:cand", cands.size());
-        return laneScan(cands, mate -> Sight.seenBoxQuiet(p, mate), mate -> io.github.noncontextual.playerecho.brain.mt.MtWorld.canSee(p, mate), mate -> {
-            var box = Sight.seenBox(p, mate).inflate(range.hitboxMargin());
-            return box.contains(start) || box.clip(start, end).isPresent();
-        });
-    }
-
-    /**
-     * S4 的次序规则（纯函数，单测 SpearLaneOrderTest）：改前 = 依次「看得见且碰撞箱在矛线上」；quiet 的人先判碰撞箱再判视线（视线只读），其余照改前。
-     * 返回值相同；对非 quiet 的人调 boxHit（有录像带副作用的那一步）的次序与次数相同
-     */
-    public static <E> boolean laneScan(java.util.List<E> cands, java.util.function.Predicate<E> quiet, java.util.function.Predicate<E> canSee,
-                                java.util.function.Predicate<E> boxHit) {
-        for (E e : cands) {
-            if (quiet.test(e) ? boxHit.test(e) && canSee.test(e) : canSee.test(e) && boxHit.test(e)) return true;
-        }
-        return false;
-    }
-
-    /** 改前的矛线判定 */
-    private boolean spearLaneOld(net.minecraft.world.item.component.AttackRange range, net.minecraft.world.phys.Vec3 start, net.minecraft.world.phys.Vec3 end) {
-        for (var mate : p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(range.effectiveMaxRange(p) + 3),
-                e -> e != p && e.isAlive() && !e.isSpectator() && !shell.hostileTo(p, e) && !e.isInvisibleTo(p) && io.github.noncontextual.playerecho.brain.mt.MtWorld.canSee(p, e))) {
-            var box = Sight.seenBox(p, mate).inflate(range.hitboxMargin());
-            if (box.contains(start) || box.clip(start, end).isPresent()) return true;
-        }
-        return false;
-    }
 }

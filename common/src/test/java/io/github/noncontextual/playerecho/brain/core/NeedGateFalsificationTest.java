@@ -61,7 +61,13 @@ class NeedGateFalsificationTest {
             s.self.usingItem = false;
             s.self.hitsInRow = (t % 50) / 10;
             s.targets.clear();
-            s.targets.add(enemy(true, t % 10 < 6));
+            boolean close = t % 10 < 6;
+            s.targets.add(enemy(true, close));
+            // 4 血、没有回血物、对手 2.5 / 5 格时 NeedValue 的量级；有一口吃的会更好，但做不了
+            s.needValue[Need.AVOID.ordinal()] = close ? -38.4 : -34.5;
+            s.needValue[Need.FIGHT.ordinal()] = close ? -41.2 : -40.7;
+            s.needValue[Need.SUPPLY.ordinal()] = close ? -45 : -44.1;
+            s.needValue[Need.HEAL.ordinal()] = -30;
         };
     }
 
@@ -119,7 +125,7 @@ class NeedGateFalsificationTest {
     }
 
     private static final String JSON = """
-            {"switchMargin": 0.1, "minDwell": 0, "infeasibleCooldown": 10,
+            {"infeasibleCooldown": 10,
              "needs": {"avoid": {"base": 0.5, "requires": []},
                        "heal": {"base": 0.4, "requires": []},
                        "fight": {"base": 0.3, "requires": []},
@@ -192,34 +198,37 @@ class NeedGateFalsificationTest {
         assertEquals("noPrimary", l.infeasible(held, 2));
     }
 
-    /** IDLE1210 v18/v19：回报抽不出主技能的需要即使别的需要都低于切换余量也让位；一般的不可行仍受余量约束（v19 全放开时打 → 闲置抖动） */
+    /** IDLE1210 v18/v19：回报抽不出主技能的需要即使别的需要都进不了平手带也让位；一般的不可行仍要赢过平手带（v19 全放开时打 → 闲置抖动） */
     @Test
-    void onlyReportedNoPrimaryWaivesTheSwitchMargin() {
-        // 切换余量调到够大，任何对手都过不了余量
-        HabitNumbers h = (path, fallback) -> path.equals("need.switchMargin") ? 100 : fallback;
+    void onlyReportedNoPrimaryWaivesTheNearTie() {
+        // 平手带调到够大，任何对手都赢不过它；打没有目标，不参选
+        var o = JsonParser.parseString(JSON).getAsJsonObject();
+        o.addProperty("tieBand", 2000);
+        o.getAsJsonObject("needs").getAsJsonObject("fight").add("requires", JsonParser.parseString("[\"hasTarget\"]"));
+        NeedLayer.Table wide = NeedLayer.Table.parse(o);
         boolean[] healOk = {true};
         NeedLayer.Feasibility f = k -> k == Need.AVOID ? "noPearl" : k == Need.HEAL && !healOk[0] ? "noFood" : null;
-        NeedLayer plain = new NeedLayer(table()), reported = new NeedLayer(table());
+        NeedLayer plain = new NeedLayer(wide), reported = new NeedLayer(wide);
         Snapshot s = new Snapshot();
-        assertEquals(Need.HEAL, plain.update(s, CTX, h, 0, f));
-        assertEquals(Need.HEAL, reported.update(s, CTX, h, 0, f));
+        assertEquals(Need.HEAL, plain.update(s, CTX, null, 0, f));
+        assertEquals(Need.HEAL, reported.update(s, CTX, null, 0, f));
         reported.reportNoPrimary(Need.HEAL, 1);
-        assertNotEquals(Need.HEAL, reported.update(s, CTX, h, 2, f));
+        assertNotEquals(Need.HEAL, reported.update(s, CTX, null, 2, f));
         assertEquals(NeedLayer.Cause.INFEASIBLE, reported.cause());
         healOk[0] = false;
         Need next = Need.HEAL;
-        for (int t = NeedLayer.FEASIBLE_CACHE; t < NeedLayer.FEASIBLE_CACHE + 3; t++) next = plain.update(s, CTX, h, t, f);
-        assertEquals(Need.HEAL, next, "plain infeasibility still needs a rival above the switch margin");
+        for (int t = NeedLayer.FEASIBLE_CACHE; t < NeedLayer.FEASIBLE_CACHE + 3; t++) next = plain.update(s, CTX, null, t, f);
+        assertEquals(Need.HEAL, next, "plain infeasibility still needs a rival beyond a near tie");
     }
 
     /**
      * AVOID1212：抽不出主技能的当前需要排第三（前二是打和一个不可行的补给）时也要让位。以前只问前二，当前需要的 noPrimary 冷却没人读，
-     * 切换余量不豁免，兵站在躲上不动（g1212_diag_nopri3 dRfkJYXujQ t3531–3602：躲 0.25、打 0.35、补给 0.30 不可行）
+     * 平手带不豁免，兵站在躲上不动（g1212_diag_nopri3 dRfkJYXujQ t3531–3602：躲 0.25、打 0.35、补给 0.30 不可行）
      */
     @Test
     void reportedNoPrimaryYieldsEvenWhenTheCurrentNeedIsNotInTheTopTwo() {
         NeedLayer.Table t = NeedLayer.Table.parse(JsonParser.parseString("""
-                {"switchMargin": 0.2, "minDwell": 0, "infeasibleCooldown": 20,
+                {"tieBand": 4, "infeasibleCooldown": 20,
                  "needs": {"avoid": {"base": 0.25, "requires": []},
                            "heal": {"base": 0.02, "requires": []},
                            "fight": {"base": 0.35, "requires": []},
@@ -234,7 +243,7 @@ class NeedGateFalsificationTest {
         Snapshot s = new Snapshot();
         assertEquals(Need.AVOID, l.update(s, CTX, h, 0, f));
         avoidBoost[0] = 0;
-        assertEquals(Need.AVOID, l.update(s, CTX, h, 1, f), "fight is inside the switch margin");
+        assertEquals(Need.AVOID, l.update(s, CTX, h, 1, f), "fight is a near tie");
         l.reportNoPrimary(Need.AVOID, 1);
         assertEquals(Need.FIGHT, l.update(s, CTX, h, 2, f));
         assertEquals(NeedLayer.Cause.INFEASIBLE, l.cause());
@@ -270,7 +279,7 @@ class NeedGateFalsificationTest {
     private record Eat(List<Integer> avoidAsks, List<Integer> healToAvoid, int dropped) {}
 
     /**
-     * brain_v3_target §6 场景 (a) 的脚本事实序列（M1-c）：残血 5（开吃线 8、逃逸线 6 之下）、敌人贴身并连击（避险 0.4 + 0.3 + 0.8 = 1.5）、有珍珠与金苹果。
+     * brain_v3_target §6 场景 (a) 的脚本事实序列（M1-c）：残血 5、敌人贴身并连击，避险比回血强 10 生命点、比打强 40，有珍珠与金苹果。
      * 珍珠：当前需要是避险且冷却好了就扔，冷却 20 tick；避险的可行性 = 珍珠好了，againAt 报冷却结束的 tick。进食：当前需要是回血的下一 tick 开吃，
      * 32 tick 吃完；承诺 = commit.eat ×（开吃 0.5、过半 1）；当前需要离开回血时在吃的那一口记放下
      */
@@ -281,6 +290,10 @@ class NeedGateFalsificationTest {
         s.self.onGround = true;
         s.self.hitsInRow = 4;
         s.targets.add(enemy(true, true));
+        s.needValue[Need.AVOID.ordinal()] = -20;
+        s.needValue[Need.HEAL.ordinal()] = -30;
+        s.needValue[Need.FIGHT.ordinal()] = -60;
+        s.needValue[Need.SUPPLY.ordinal()] = -65;
         int[] now = {0};
         long[] pearlReady = {0};
         List<Integer> asks = new ArrayList<>(), switches = new ArrayList<>();
@@ -317,10 +330,10 @@ class NeedGateFalsificationTest {
 
     @Test
     void scenarioAInfeasibleAvoidIsReaskedWhenThePearlIsReadyAndCommitmentDecides() {
-        // UT1206 U1：t0 扔珍珠；t4 避险不可行，回血超过剩余承诺加分，t5 开吃。再次问避险仍在 t20。
+        // t0 扔珍珠；t4 避险不可行，换回血，t5 开吃。再次问避险在 t20
         Eat high = scenarioA(1.0, 50);
         assertEquals(List.of(0, 4, 20), high.avoidAsks().subList(0, 3), "reasked at the pearl-ready tick, not 4 + 20");
-        // t20 避险 1.5 < 回血 1.0 + 余量 0.1 + 进食承诺 0.5，t37 吃完才切。
+        // t20 避险比回血强 0.5，不到平手带 0.05 + 进食承诺 0.5，t37 吃完才切
         assertEquals(0, high.dropped(), "high commitment finishes the apple");
         assertEquals(List.of(37), high.healToAvoid());
         // 承诺弱：t20 珍珠一好就切，放下这一口（在珍珠好的那一 tick 决定，不是固定冷却到期的那一 tick）

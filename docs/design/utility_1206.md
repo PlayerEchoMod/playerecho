@@ -33,7 +33,7 @@
    - SplashInvisibility.feasible 里的 splashedEnemy 否决改为：近处有会被溅到的敌人时，补给需要走「先拉开」——复用回血 / 修甲的拉开做法（MendRepair.java:31 的规则），拉开后再扔。不再整条判不可行（C1）。refreshBelow 200 → 600。
 3. **会死的局面用偏大的权重，不设硬档**（作者 12-06「不要硬性要求，可以偏大的参数来取代硬性要求」）：needs.json 的 voidOrLethalFall、trapped 权重保持现值（avoid 2.0 / 1.0）或按需调大，不新增 rank / lethal 机制。
    同理把现行的硬性要求改成偏大的参数：
-   - minDwell（切换后至少保持 10 tick）→ 承诺加分：当前需要加 commitBonus，随停留时间衰减（初值 0.3，10 tick 线性衰减到 0）；switchMargin 0.1 保留（它本来就是加分形式）。
+   - 切换后至少保持 10 tick → 承诺加分。12-28 起承诺加分和固定余量都已删，换需要只要多出平手带和手上动作的承诺（[n3 §2.6](n3_need_layer.md#26-谁参选按什么排choice1228)）。
    - 本批新增的任何条件都写成加分 / 扣分，不写成「满足才可行」；只有物理上做不到（背包里没有药、够不着）才判不可行（C1）。
 4. 不动：需要集合（6 个）、switchMargin / minDwell 现值、技能层。
 

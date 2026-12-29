@@ -50,6 +50,7 @@ final class WorldMigration {
     /** 往下找编制：faction = 路径上最近的一个有兵种表的军队键（没有 = 按 NULL 优先） */
     private static void walk(JsonObject node, String path, String faction, Map<String, String> eras, Report report, boolean generation) {
         if (generation && LegacyGeneration.legacy(node)) LegacyGeneration.upgrade(node, faction, eras.get(faction == null ? "null" : faction), report, path);
+        if (!generation) LegacyGeneration.template(node, faction, eras.get(faction == null ? "null" : faction), report, path);
         if (node.get("positions") instanceof JsonArray rows) positions(node, rows, faction, eras.get(faction == null ? "null" : faction), report, path);
         for (var e : node.entrySet()) {
             String next = Legacy.hasTroops(e.getKey()) ? e.getKey() : faction;

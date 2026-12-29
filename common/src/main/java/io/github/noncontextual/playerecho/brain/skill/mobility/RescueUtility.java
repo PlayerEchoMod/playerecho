@@ -1,18 +1,20 @@
 package io.github.noncontextual.playerecho.brain.skill.mobility;
 
+import io.github.noncontextual.playerecho.brain.core.NeedLayer;
+import io.github.noncontextual.playerecho.brain.core.Rng;
+import io.github.noncontextual.playerecho.brain.core.WeightedChoice;
 import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 
 /**
  * 失足 / 虚空自救选做法的效用（design/fall_rescue.md §5）：
- * U = −[p · 损失(成了剩下的伤) + (1 − p) · 损失(没成)] − 耗材，货币同 NeedValue（生命点，死 = DEATH）。
- * 先去掉比最好的差 band 以上的，剩下的才按习惯（档 + 每兵权重）破平手（MaceDefence 防锤的写法）；习惯不否决（tieWeights）
+ * U = −[p · 损失(成了剩下的伤) + (1 − p) · 损失(没成)] − 耗材，货币同 NeedValue（生命点，死 = DEATH）
  */
-final class RescueUtility {
+public final class RescueUtility {
     private RescueUtility() {}
 
     /** 挨 taken 的损失：血 + 这条命没了的期望代价 */
     static double loss(double taken, double ehp) {
-        return taken + NeedValue.DEATH * NeedValue.death(taken, ehp);
+        return io.github.noncontextual.playerecho.brain.skill.style.ActionEffect.loss(taken, ehp);
     }
 
     /** 掉进虚空：整条命 */
@@ -46,25 +48,17 @@ final class RescueUtility {
         return one * one;
     }
 
-    /** 能用、且效用不比最好的差 band 以上 */
-    static boolean[] nearBest(double[] u, boolean[] ok, double band) {
-        double best = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < u.length; i++) if (ok[i]) best = Math.max(best, u[i]);
-        boolean[] keep = new boolean[u.length];
-        for (int i = 0; i < u.length; i++) keep[i] = ok[i] && u[i] >= best - band;
-        return keep;
-    }
-
     /**
-     * 近似平手里破平手的权重：留下的里有权重 &gt; 0 的就只按它们抽（权重 0 = 平手时不选它）；留下的全是 0 时均分——
-     * 习惯权重不否决唯一能用或明显最好的救命做法（design/fall_rescue.md §5；要整个关掉一种做法用 fallRescue.disabled / voidRescue.disabled）
+     * 选一种（utility_unify_1211.md「近似平手」）：偏好 pref 低于人群中心 ref 的扣使用代价，扣完仍比不动值得多的才算，平手带内按偏好抽；−1 = 不动。
+     * 熟练度只在 u 的把握里
      */
-    static double[] tieWeights(double[] w, boolean[] keep) {
-        boolean any = false;
-        for (int i = 0; i < w.length; i++) any |= keep[i] && w[i] > 0;
-        double[] t = new double[w.length];
-        for (int i = 0; i < w.length; i++) t[i] = !keep[i] ? 0 : any ? Math.max(0, w[i]) : 1;
-        return t;
+    public static int choose(double[] u, boolean[] ok, double[] pref, double[] ref, double still, Rng rng) {
+        NeedLayer.Table need = NeedLayer.Table.get();
+        double[] v = u.clone();
+        boolean[] in = ok.clone();
+        WeightedChoice.prefCost(v, in, pref, ref, need.prefCost());
+        for (int i = 0; i < v.length; i++) in[i] &= v[i] > still;
+        return WeightedChoice.nearTie(v, pref, in, need.tieBand(), rng);
     }
 
     /** 取值 ≤ x 的概率（执行方按 round(sample) 取整、不小于 0 的整数 tick） */
@@ -76,7 +70,7 @@ final class RescueUtility {
             return Math.max(0, Math.min(1, (Math.floor(x) - lo + 1) / (hi - lo + 1)));
         }
         // 其余分布：固定种子抽 256 次（不动兵自己的随机流）
-        io.github.noncontextual.playerecho.brain.core.Rng r = io.github.noncontextual.playerecho.brain.core.Rng.seeded(0x0E1F);
+        Rng r = Rng.seeded(0x0E1F);
         int n = 256, hit = 0;
         for (int i = 0; i < n; i++) if (Math.max(0, Math.round(d.sample(r))) <= x) hit++;
         return hit / (double) n;

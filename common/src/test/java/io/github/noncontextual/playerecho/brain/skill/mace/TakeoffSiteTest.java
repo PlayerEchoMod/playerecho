@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -37,6 +38,7 @@ class TakeoffSiteTest {
         e.visible = true;
         e.dist = 20;
         s.targets.add(e);
+        s.inv.counts.put(ItemIds.ROCKET, 64);
         MaceView m = s.mace;
         m.probed = true;
         m.mace = 0;
@@ -63,8 +65,7 @@ class TakeoffSiteTest {
         assertTrue(site.ok());
         assertNull(site.walk());
         assertTrue(ElytraFlight.takeoffStocked(s, H));
-        assertEquals(1, ElytraFlight.siteKeep(s, H), 1e-9);
-        assertEquals(0, ElytraFlight.siteExposure(s, H));
+        assertEquals(0, site.ticks());
         assertEquals(0, asked[0], "open sky: no world read");
     }
 
@@ -79,9 +80,11 @@ class TakeoffSiteTest {
         assertEquals(spot, site.walk());
         assertEquals(Vec3.horizontalDistance(Vec3.ZERO, spot) * Primitives.SPRINT, site.ticks(), 1e-9);
         assertTrue(ElytraFlight.takeoffStocked(s, H), "feasible: a reachable takeoff spot exists (C1)");
-        double keep = ElytraFlight.siteKeep(s, H);
-        assertTrue(keep > 0.5 && keep < 1, "walking costs time: " + keep);
-        assertTrue(ElytraFlight.siteExposure(s, H) > 0);
+        var open = LiftReach.of(MaceAir.Lift.ELYTRA, snap(MaceView.HEADROOM_OPEN, 0, null, asked), s.target(), H);
+        var walk = LiftReach.of(MaceAir.Lift.ELYTRA, s, s.target(), H);
+        assertEquals(site.ticks(), walk.ticks() - open.ticks(), 1e-9, "the walk is paid in time");
+        assertTrue(walk.delay() > open.delay(), "and in blows taken on the ground");
+        assertEquals(open.height(), walk.height(), 1e-9, "outside the roof he climbs as high as anywhere");
         assertTrue(asked[0] > 0);
     }
 
@@ -91,7 +94,7 @@ class TakeoffSiteTest {
         Snapshot s = snap(6.38, 0, null, asked);
         assertFalse(ElytraFlight.site(s, H).ok());
         assertFalse(ElytraFlight.takeoffStocked(s, H), "no spot and the climb cannot reach: physically impossible");
-        assertEquals(0, ElytraFlight.siteKeep(s, H));
+        assertNull(LiftReach.of(MaceAir.Lift.ELYTRA, s, s.target(), H));
     }
 
     @Test

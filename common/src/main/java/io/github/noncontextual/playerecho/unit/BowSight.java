@@ -49,11 +49,14 @@ final class BowSight implements DoubleFunction<Snapshot.BowView> {
         if (cached != null) return cached;
         List<Snapshot.BodyBox> allies = new ArrayList<>();
         Vec3 eye = new Vec3(player.getX(), player.getEyeY(), player.getZ());
+        double speed = io.github.noncontextual.playerecho.brain.mech.ItemCaps.trident(player.getUseItem())
+                ? io.github.noncontextual.playerecho.brain.core.Ballistics.TRIDENT_THROW_SPEED
+                : io.github.noncontextual.playerecho.brain.core.Ballistics.ARROW_SPEED;
         // The index may precede this body's movement; retain its existing two-block query allowance.
         PlayerIndex.query(world, player.getX(), player.getY(), player.getZ(), range + 2, e -> {
             if (!WorldScope.same(e, world) || e == player || e == target || !e.isAlive() || e.isSpectator() || !BotUnit.relations.friendly(player, unit, e) || unit.hostileTo(player, e)) return;
             // 不走 LosCache 的每 tick 视线预算：大乱战里预算早早用完，没射过线的自己人一律算看不见，误伤检查形同虚设（12-01 录像 31% 的箭中自己人）
-            if (unit.vision.of(player, e)) allies.add(body(e.getBoundingBox().expandTowards(drift(e, eye))));
+            if (unit.vision.of(player, e)) allies.add(body(e.getBoundingBox().expandTowards(drift(e, eye, speed))));
         });
         AABB observedTarget = target.getBoundingBox().move(targetAt.x() - target.getX(), targetAt.y() - target.getY(), targetAt.z() - target.getZ());
         var movement = player.getKnownMovement();
@@ -62,9 +65,9 @@ final class BowSight implements DoubleFunction<Snapshot.BowView> {
     }
 
     /** 自己人在箭飞到它那儿（加松手那一 tick）之前按看得见的速度走出的位移：贴着目标近战的人会横着走进弹道 */
-    private static net.minecraft.world.phys.Vec3 drift(LivingEntity e, Vec3 eye) {
+    private static net.minecraft.world.phys.Vec3 drift(LivingEntity e, Vec3 eye, double speed) {
         var v = e.getKnownMovement().lengthSqr() > 1e-8 ? e.getKnownMovement() : e.getDeltaMovement();
-        double ticks = Math.hypot(e.getX() - eye.x(), e.getZ() - eye.z()) / io.github.noncontextual.playerecho.brain.core.Ballistics.ARROW_SPEED + 1;
+        double ticks = Math.hypot(e.getX() - eye.x(), e.getZ() - eye.z()) / speed + 1;
         return new net.minecraft.world.phys.Vec3(v.x * ticks, e.onGround() ? 0 : v.y * ticks, v.z * ticks);
     }
 

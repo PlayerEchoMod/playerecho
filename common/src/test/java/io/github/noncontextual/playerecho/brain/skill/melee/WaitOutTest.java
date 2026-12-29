@@ -25,6 +25,10 @@ class WaitOutTest {
         f.target().dist = 3.7;
         f.target().pos = new Vec3(0,0,3.7);
         f.target().eye = new Vec3(0,1.62,3.7);
+        f.target().mainHandClass = "sword";
+        f.target().swingInterval = 12.5f;
+        f.target().swingSpread = 1;
+        f.target().swingAgo = 12;
         f.snap.self.mainHandClass = "sword";
         f.habits.nums.put("tier.base",3.0);
         f.habits.nums.put("waitOut.use",1.0);
@@ -72,7 +76,7 @@ class WaitOutTest {
         assertFalse(choose());
     }
 
-    @Test void rangedUseCommittedAttacksLowerTiersAndOrdersKeepTheirLegs() {
+    @Test void rangedUseCommittedAttacksUntrainedHandsAndOrdersKeepTheirLegs() {
         setup();
         for (String hand : new String[]{"bow","crossbow"}) {
             f.snap.self.mainHandClass = hand;
@@ -83,7 +87,7 @@ class WaitOutTest {
         assertFalse(choose());
         f.snap.self.usingItem = false;
         assertFalse(foot.waitForOpening(f.snap,f.habits,true));
-        f.habits.nums.put("tier.base",2.99);
+        f.habits.nums.put("tier.base",0.0);
         assertFalse(choose());
         f.habits.nums.put("tier.base",3.0);
         assertTrue(choose());
@@ -97,14 +101,16 @@ class WaitOutTest {
         var c=f.ctx(Fix.AIM);
         var run=new PlainHit(Fix.AIM).start(c);
         run.plannedAttack=f.snap.tick+4;
-        assertTrue(PlainHit.holdingOnly(run,f.snap));
-        f.snap.inv.selected=1;
-        assertFalse(PlainHit.holdingOnly(run,f.snap));
+        assertTrue(PlainHit.holdingOnly(run,f.snap,f.habits));
+        f.snap.inv.selected=5;
+        f.snap.self.mainHandClass=null;
+        assertFalse(PlainHit.holdingOnly(run,f.snap,f.habits));
         f.snap.inv.slots.remove("#sword");
+        f.snap.inv.selected=1;
         f.snap.self.mainHandClass="axe";
-        assertTrue(PlainHit.holdingOnly(run,f.snap));
+        assertTrue(PlainHit.holdingOnly(run,f.snap,f.habits));
         run.plannedAttack=f.snap.tick;
-        assertFalse(PlainHit.holdingOnly(run,f.snap));
+        assertFalse(PlainHit.holdingOnly(run,f.snap,f.habits));
     }
 
     @Test void carriedPearlsAndWindDoNotBlockWaitingButTheirMovementHasTheFrame() {
@@ -132,7 +138,7 @@ class WaitOutTest {
         assertSame(io.github.noncontextual.playerecho.brain.core.Move.NONE,f.get(Channel.MOVE_PLANAR));
     }
 
-    @Test void ordinarySpacingAndStrafeYieldButAnEmergencyStepBackStillWins() throws Exception {
+    @Test void ordinarySpacingAndStrafeYieldUntilStandingStillWouldCostAHit() throws Exception {
         setup();
         var reg = ContentRegistry.load(ContentRegistry.classpath());
         var range = new KeepRange(t -> reg.skill("keepRange").tier(String.valueOf(t)),new Triggers()).footwork(foot);
@@ -147,9 +153,14 @@ class WaitOutTest {
         strafe.tick(strafeRun,c,f);
         assertNull(f.with(Channel.MOVE_PLANAR));
         step(2,false);
-        f.snap.self.hitsInRow = 2;
+        f.snap.self.hitsInRow = 4;
+        assertTrue(choose(),"having been hit is not a reason; the next blow is");
+        step(1,true);
+        range.tick(rangeRun,c,f);
+        step(2,false);
+        f.target().estVel = new Vec3(0,0,-.3);
         assertFalse(choose());
         range.tick(rangeRun,c,f);
-        assertEquals(new io.github.noncontextual.playerecho.brain.core.Move(-1,0),f.get(Channel.MOVE_PLANAR));
+        assertNotNull(f.get(Channel.MOVE_PLANAR), "the legs move again");
     }
 }

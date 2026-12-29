@@ -1,5 +1,11 @@
 package io.github.noncontextual.playerecho.unit;
 
+import io.github.noncontextual.playerecho.brain.control.route.MeansKind;
+import io.github.noncontextual.playerecho.brain.control.route.MoveIntent;
+import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
+import io.github.noncontextual.playerecho.kits.EquipmentEscrow;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.move.RouteInputs;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.move.ColumnClimb;
 import io.github.noncontextual.playerecho.move.DescendChoice;
@@ -49,6 +55,7 @@ public final class FlightIntake {
     final FlightPlanAdmission crossingAdmission = new FlightPlanAdmission();
     /** O11 M0 第 2a 段：珍珠 / 风弹跳 / 地面 / 水桶由选路打分经 MoveIntent 定（TravelIntent，登记表 #40-#43） */
     final TravelIntent travel = new TravelIntent();
+    private PortalFollow.Departure gateWait;
     final DescendChoice descendChoice = new DescendChoice();
     /** I9：M0 的终点与用途（起手后执行到收尾） */
     Vec3 m0Dest;
@@ -96,29 +103,30 @@ public final class FlightIntake {
     long routeEtaAt = Long.MIN_VALUE / 2;
     int routeEtaFor = Integer.MIN_VALUE;
     double routeEtaT = Double.NaN;
-    /** CART1211 §寻路接入：到当前目标身边最快的 tick 当量，换目标或每 ROUTE_ETA_EVERY tick 在地上重估一次 */
+    private Vec3 routeGoal;
+
+    // ROUTEREACH1228
     void routeEta(Snapshot s, long tick) {
         var t = s.target();
-        if (t == null || s.combatDefendOnly) {
-            routeEtaFor = Integer.MIN_VALUE;
-            s.routeEta = Double.NaN;
-            return;
-        }
-        if ((t.id != routeEtaFor || tick - routeEtaAt >= ROUTE_ETA_EVERY) && host.p.onGround()) {
+        s.routeWalk = s.routeEta = Double.NaN;
+        if (t == null || s.combatDefendOnly || !t.visible || t.inReach || !s.self.onGround) return;
+        s.routeWalk = GroundIntent.chaseTicks(host.u.nav(), t.id, s.self.pos, t.pos, tick);
+        if (t.id != routeEtaFor || tick - routeEtaAt >= ROUTE_ETA_EVERY) {
             boolean wings = (s.mace.wearingElytra || s.mace.elytraHotbar >= 0 || s.mace.elytraInv >= 0) && s.mace.elytraUsable;
-            routeEtaT = io.github.noncontextual.playerecho.move.TravelIntent.etaTo(host.p, s, host.u.habits.profile(), t.pos,
-                    io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(host.p), wings,
+            routeEtaT = TravelIntent.etaTo(host.p, s, host.u.habits.profile(), t.pos, ItemFacts.blockCount(host.p), wings,
                     io.github.noncontextual.playerecho.brain.skill.style.AttackUtility.HORIZON, tick);
             routeEtaFor = t.id;
+            routeGoal = t.pos;
             routeEtaAt = tick;
         }
-        s.routeEta = t.id == routeEtaFor ? routeEtaT : Double.NaN;
+        if (MoveIntent.sameGoal(routeGoal, t.pos)) s.routeEta = routeEtaT;
     }
 
     static final int ROUTE_ETA_EVERY = 10;
     void liftView(Snapshot s, long tick) {
         var motor = BotInput.of(host.p).aim;
         s.lift.flightTurnTicks = motor == null ? null : motor::turnTicks;
+        s.lift.turnLeft = motor == null ? null : motor::left;
         var cmd = host.u.command;
         s.lift.returnRetries = cmd.returnRetries();
         Object task = host.u.movementTask(host.p);
@@ -217,12 +225,29 @@ public final class FlightIntake {
                 && (host.u.view.none() || host.u.view.anchor() == io.github.noncontextual.playerecho.brain.core.OrderView.Anchor.LEADER);
         // 执行层上一次的结果先回给 M0（落地了就不再拿旧计划要航线）
         travel.observe(host.mace.lift.lastEnd(), host.u.id, tick);
+        // BUILDGLIDE1228
+        int travelTarget = chase ? s.target() == null ? -1 : s.target().id : sameWorldLeader ? host.master.getId() : 0;
+        TravelIntent.BuildOrder build = null;
+        boolean building = travel.buildVia() != null && !host.mace.lift.active();
+        if (travelOrder && wings && !host.mace.lift.active() && (building || travel.beat(host.p, tick))
+                && (!chase || s.target() != null) && !BotInput.of(host.p).standLock && !EquipmentEscrow.held(host.p)
+                && (cmd.groundEdits() || travel.flight == MeansKind.BUILD_GLIDE) && McBlockGrid.placeAllowed.test(host.p))
+            build = TravelIntent.BuildOrder.of(goal, travelTarget);
+        if (building) {
+            int stock = s.self.onGround && s.self.pos.y() < travel.buildVia().y() ? ItemFacts.blockCount(host.p) : 0;
+            travel.buildProgress(build, dest, s.self.pos, s.self.onGround, stock, host.u.id, tick);
+        }
         boolean hard = !chase && (cmd.wantsLift() || cmd.returnTries.cantReturn()) || host.u.nav().flightFallback((int) tick);
         // 起飞以后执行到收尾（中途改成追敌 / 换了锚点也不撤掉正在飞的这次；§2.8 交接靠认领，不靠撤销）
-        io.github.noncontextual.playerecho.brain.control.route.MeansKind chosen = travelOrder || host.mace.lift.active() ? travel.flight : null;
-        boolean flyChosen = chosen != null, windGlide = flyChosen && travel.windGlide(), edgeGlide = chosen == io.github.noncontextual.playerecho.brain.control.route.MeansKind.ELYTRA && "hop".equals(travel.flightDetail) || chosen == io.github.noncontextual.playerecho.brain.control.route.MeansKind.WIND_GLIDE && !windGlide;
+        MeansKind chosen = travelOrder || host.mace.lift.active() ? travel.flight : null;
+        boolean buildGlide = chosen == MeansKind.BUILD_GLIDE;
+        boolean flyChosen = chosen != null, windGlide = flyChosen && travel.windGlide(), edgeGlide = buildGlide
+                || chosen == MeansKind.ELYTRA && "hop".equals(travel.flightDetail) || chosen == MeansKind.WIND_GLIDE && !windGlide;
         // 航线形状（不是飞不飞）：烟花直飞 40 格以上按跟飞首领的长航线排（首领挪了重排、换了首领撤销）
-        boolean longFollow = !chase && chosen == io.github.noncontextual.playerecho.brain.control.route.MeansKind.ELYTRA && horiz >= FlightRoutes.MIN_LEG;
+        // CALL1226
+        boolean homing = calling && sameWorldLeader;
+        boolean compact = flyChosen && "direct".equals(travel.flightDetail) && dest != null && Vec3.horizontalDistance(dest, s.self.pos) < FlightRoutes.MIN_LEG;
+        boolean longFollow = !chase && !compact && (homing || chosen == io.github.noncontextual.playerecho.brain.control.route.MeansKind.ELYTRA) && horiz >= FlightRoutes.MIN_LEG;
         s.lift.longFollow = longFollow;
         s.lift.windGlide = windGlide;
         boolean preferred = dest != null && (calling && horiz >= FlightRoutes.MIN_LEG || flyChosen);
@@ -233,21 +258,17 @@ public final class FlightIntake {
                 !travelOrder && hard, preferred, flyChosen);
         // 航线怎么排按选中的做法：风弹纯滑翔 → windGlide；沿口滑下 / 烟花短程跳 → 短程跳（只从坑沿 / 栏杆后起飞）；烟花直飞、号角、其余 → 常规航线
         int minLeg = calling ? FlightRoutes.MIN_LEG : windGlide ? FlightRoutes.WIND_GLIDE_LEG : edgeGlide ? FlightRoutes.MIN_LEG_GAP
-                : chase && flyChosen && "direct".equals(travel.flightDetail) && dest != null
-                && dest.sub(s.self.pos).horizontalLength() < FlightRoutes.MIN_LEG ? FlightRoutes.MIN_LEG_WATER : FlightRoutes.MIN_LEG;
-        boolean track = !chase && liveLeader && following && host.mace.lift.canTrack(s.lift.followLeader) && host.p.isFallFlying()
-                && equipped && !io.github.noncontextual.playerecho.brain.core.FollowFlight.engaged(flight, s.targets);
+                : compact ? FlightRoutes.MIN_LEG_DIRECT : FlightRoutes.MIN_LEG;
+        boolean track = !buildGlide && !chase && (homing || liveLeader && following && !io.github.noncontextual.playerecho.brain.core.FollowFlight.engaged(flight, s.targets))
+                && host.mace.lift.canTrack(s.lift.followLeader) && host.p.isFallFlying() && equipped;
         // W3-8：偏离事实（只比计划，不读世界）；出了走廊 / 过期交排航线从当前位置重出
         var flownPlan = host.mace.lift.cruising() ? host.mace.lift.flownPlan() : null;
         boolean offPlan = flownPlan != null && host.p.isFallFlying() && flownPlan.replanWorthy(s.self.pos, tick);
-        s.lift.route = host.u.nav().flight(host.p, dest, tick, requested, host.mace.lift.active(), calling ? 192 : 96, minLeg, equipped && chosen != io.github.noncontextual.playerecho.brain.control.route.MeansKind.WIND_GLIDE,
-                longFollow || track, track, liveLeader && !host.master.onGround(), offPlan);
+        s.lift.route = host.u.nav().flight(host.p, dest, tick, requested, host.mace.lift.active(), calling ? 192 : 96, minLeg, equipped && !buildGlide && chosen != MeansKind.WIND_GLIDE,
+                longFollow || track, track, (homing || liveLeader) && !host.master.onGround(), offPlan);
         s.lift.plan = host.u.nav().flightPlan();
-        travel.routed(requested && !host.mace.lift.active(), s.lift.route.isEmpty(), host.u.nav().flightPlanWhy(), s.self.pos, high && liftGoal != null, host.u.id, tick);
-        s.lift.hop = !s.lift.route.isEmpty() && minLeg == FlightRoutes.MIN_LEG_GAP
-                && Math.hypot(s.lift.route.getLast().x() - host.p.getX(), s.lift.route.getLast().z() - host.p.getZ()) < FlightRoutes.MIN_LEG;
-        // 纯滑翔（不要烟花）：沿口短程跳身上没烟花，或选中的是风弹起跳纯滑翔
-        s.lift.glideOnly = s.lift.hop && !equipped || windGlide && !s.lift.route.isEmpty();
+        travel.routed(requested && !host.mace.lift.active(), s.lift.route.isEmpty(), host.u.nav().flightPlanWhy(), s.self.pos, !buildGlide && high && liftGoal != null, host.u.id, tick);
+        travel.hopMode(s.lift, chosen, minLeg, equipped, host.p.getX(), host.p.getZ());
         if (InputSession.debug && tick % 20 == 0 && (flyChosen || requested || hard))
             ModLog.LOG.info("[lift] {} req={} chosen={}/{} retry={} follow={} equip={}(wear={} hot={} usable={} fw={}) engaged={} queued={} climbing={} preferred={} hard={} primary={} leader={} horiz={} minLeg={} route={} why={}",
                     host.p.getName().getString(), requested, chosen, travel.flightDetail, retryAllowed, following, equipped, s.mace.wearingElytra, s.mace.elytraHotbar, s.mace.elytraUsable, s.mace.fireworks,
@@ -269,7 +290,7 @@ public final class FlightIntake {
                 && (!host.mace.lift.active() || host.mace.lift.launching());
         if(s.lift.airEntry)BotUnit.glide.openingObserved(host.u,host.p,tick);
         // 起飞：选中鞘翅族且航线排好了（近处高台没有航线时飞到 LiftProbe 挑的台面落点）；不经 M0 的兵（号角、不在跟随活首领）照旧看命令层够不着高处
-        boolean flightWanted = retryAllowed && (!travelOrder && cmd.wantsLift() || requested && (!s.lift.route.isEmpty() || flyChosen && high && liftGoal != null));
+        boolean flightWanted = retryAllowed && (!travelOrder && cmd.wantsLift() || requested && (!s.lift.route.isEmpty() || flyChosen && !buildGlide && high && liftGoal != null));
         // O11 M0（TravelIntent）：过地形手段由选路打分选、经 MoveIntent 定；不看交战（作者 §9-6：追敌 / 交战中也可扔珍珠）、
         // 不看首领高差与地面路要不要放块（旧珍珠门 LS:1118-1143 作废）；鞘翅能用的兵与没鞘翅的兵同一个决策（11-21 起鞘翅族在候选里）
         // §2.8：下砸认领了身体（FollowLift 把航线让给下砸）到落地这段不另起决策；放手时离旧计划 ≤ 2 格续用，否则重选
@@ -285,22 +306,28 @@ public final class FlightIntake {
         if ((!travelOrder || colYield) && !host.mace.lift.active())
             travel.stop(host.u.id, tick, GroundIntent.TRACE ? colYield ? "column:" + colPhase : goal == null ? "no-goal@" + host.u.goals.setAt() + (host.u.goals.current() == null ? "" : ":" + host.u.goals.current().source()) : "purpose:" + goal.source() : null);
         // gate_network_1210 §11.3：已站进选中的入口门、等原版传送时不重选（重选换成走路会把兵从门里拉出来）
-        else if (!host.mace.lift.active() && retryAllowed && !travel.yielded() && !(travel.gate != null && PortalFollow.inside(host.p)) && travel.beat(host.p, tick) && TravelIntent.canDecide(s))
+        else if (!building && !host.mace.lift.active() && retryAllowed && !travel.yielded() && !(travel.gate != null && PortalFollow.inside(host.p)) && travel.beat(host.p, tick) && TravelIntent.canDecide(s))
             travel.decide(host.p, s, host.u.habits.profile(), dest, leader, m0Purpose, host.u.nav(), io.github.noncontextual.playerecho.brain.perception.ItemFacts.blockCount(host.p), wings, hard,
-                    high ? liftGoal : null, lift, tick);
+                    high ? liftGoal : null, lift, tick,
+                    chase && equipped ? host.mace.lift.chaseBalance(s, dest) : 0, build, travelTarget, goal != null && goal.replaceable());
         // replay_fix_1121 A4
-        Vec3 mouth = travel.mouthGoal(s.self.pos, tick);
+        String travelWorld = goal == null ? null : goal.world();
+        if (!host.mace.lift.active()) travel.checkWind(s, dest, travelWorld, travelTarget, host.u.id, tick);
+        Vec3 mouth = travel.mouthGoal(s.self.pos, tick, dest, s.self.onGround, wings, equipped, travelWorld, host.u.nav());
         // gate_network_1210 §3：选中自家门 = 途经入口门方块，寻路放行那扇门的门方块
-        Vec3 gateVia = mouth == null ? travel.gateGoal(host.p.isOnPortalCooldown(), tick) : null;
+        // GATEFOLLOW1228
+        boolean cooling = host.p.isOnPortalCooldown();
+        gateWait = mouth == null && travel.gate != null && !cooling && following && liveLeader && !chase
+                ? PortalFollow.waitForGate(host.p, s.lift.followLeader, host.u.habits.profile(), travel.gate.cells(), gateWait) : null;
+        Vec3 gateVia = mouth == null ? travel.gateGoal(host.u.id, cooling, gateWait != null, tick) : null;
         PortalFollow.ride(host.p, gateVia == null ? null : travel.gate.cells(), gateVia);
-        Vec3 via = mouth != null ? mouth : gateVia;
+        Vec3 via = !host.mace.lift.active() && travel.buildVia() != null ? travel.buildVia() : mouth != null ? mouth : gateVia;
         host.u.goals.via(via != null ? new io.github.noncontextual.playerecho.brain.control.route.Goals.Goal(io.github.noncontextual.playerecho.brain.control.route.Goals.Source.TAKEOFF,
                 WorldScope.id(host.p), via, 0, Float.NaN, true, false) : null);
         s.lift.windJump = travel.windJump;
-        // 风弹跳的落点：首领在高处时 LiftProbe 已挑好、登记了的那格（在风弹够得着的范围内）优先，否则用打分候选的落点
-        s.lift.goal = s.lift.windJump != null && s.lift.route.isEmpty()
-                ? liftGoal != null && liftGoal.sub(s.lift.windJump).horizontalLength() <= io.github.noncontextual.playerecho.brain.control.route.RouteParams.WIND_XZ ? liftGoal : s.lift.windJump
-                : s.lift.route.isEmpty() ? liftGoal : s.lift.route.getLast();
+        // WINDROUTE1228
+        if (s.lift.windJump != null && !Double.isFinite(windJumpTicks(s.self.pos, s.lift.windJump))) s.lift.windJump = null;
+        s.lift.goal = s.lift.windJump != null ? s.lift.windJump : s.lift.route.isEmpty() ? liftGoal : s.lift.route.getLast();
         // 短程跳自己按滑翔体前推 20 tick 查碰撞（GlideHop）；站立体按 5 tick 速度查会在着陆前把落点地面当成挡路
         // W3-8：在走廊里不读世界；出了走廊（或没有计划）才做存活前视，全服限额 RouteParams.FLIGHT_PROBES_PER_TICK
         s.lift.planFact = host.mace.lift.routing() && !host.mace.lift.hopping() && s.lift.plan != null && s.lift.plan.route().equals(s.lift.route) ? s.lift.plan.fact(s.self.pos, tick) : null;
@@ -336,6 +363,7 @@ public final class FlightIntake {
         s.lift.takeoff = flyChosen ? travel.takeoffWalk : null;
         s.lift.wanted = flightWanted || retryAllowed && s.lift.windJump != null;
         s.lift.overBridge = s.lift.wanted && flyChosen;
+        s.lift.dash = travelOrder ? travel.dash(dest) : null;
         s.lift.crossing = null;
         s.lift.crossingAdmission = false;
         s.lift.crossingVariant = travel.variant;
@@ -368,6 +396,10 @@ public final class FlightIntake {
         cmd.flightPreference(preferred || m0Lift, TravelIntent.liftUsable(chosen, m0Lift, equipped, wings), chosen == null && m0Lift || !s.lift.route.isEmpty(), canLift);
     }
 
+    private double windJumpTicks(Vec3 from, Vec3 at) {
+        return Primitives.windJumpTicks(from, at, RouteInputs.windThrowTier(host.u.habits.profile()));
+    }
+
     /**
      * O11 M0 影子（debug 类别 m0）：赶路手段的发起者（搭路改飞 / 抽签飞 / 长程必飞 / 过水先飞 / 回退飞、珍珠过沟、FollowLift 起飞、Descend）
      * 与选定时的预测 T（Primitives 同口径）。只读本 tick 已算好的结果，不改任何字段
@@ -385,8 +417,10 @@ public final class FlightIntake {
             if (goal != null) {
                 double d = goal.sub(at).horizontalLength();
                 boolean wind = io.github.noncontextual.playerecho.brain.skill.mace.FollowLift.pick(s, goal) == io.github.noncontextual.playerecho.brain.skill.mace.FollowLift.Method.WIND;
-                double t = wind ? io.github.noncontextual.playerecho.brain.control.route.Primitives.time(io.github.noncontextual.playerecho.brain.control.route.Primitives.Prim.WIND_JUMP, 1, null)
-                        + io.github.noncontextual.playerecho.brain.control.route.Primitives.walk(at, goal, null)
+                var plan = travel.intent.plan();
+                var priced = plan != null && chosen == plan.chosen().kind() && "direct".equals(plan.chosen().detail()) ? plan.chosen().features() : null;
+                double t = wind ? windJumpTicks(at, goal)
+                        : priced != null ? priced.T()
                         : s.lift.glideOnly ? io.github.noncontextual.playerecho.brain.control.route.Primitives.time(io.github.noncontextual.playerecho.brain.control.route.Primitives.Prim.EDGE_GLIDE, d, null)
                         : io.github.noncontextual.playerecho.brain.control.route.Primitives.elytra(d, goal.y() - at.y(), null);
                 ShadowHost.chose(host.p, wind ? io.github.noncontextual.playerecho.brain.control.route.MeansFamily.WIND

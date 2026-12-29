@@ -64,6 +64,11 @@ public final class NullStrike {
         SETTINGS.clear();
     }
 
+    /** 存档里的设置换过了：下次用时重读 */
+    static void forget(UUID player) {
+        SETTINGS.remove(player);
+    }
+
     /** 没有军队在手的入口（现在只开给 NULL 军首领的那几样：珍珠、凋零炮、存档槽）用 NULL 军的那一份 */
     public static StrikeSettings settings(ServerPlayer p) {
         return settings(p, gateRoster.root());

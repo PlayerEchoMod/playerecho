@@ -39,8 +39,26 @@ public final class AimTrack extends ControlSkill {
         if (!track) return Status.RUNNING;
         Aim aim = s.frameAim;
         if (aim == null) aim = freeze(c).compute();
-        out.submit(Intent.of(r).put(Channel.LOOK, aim));
+        out.submit(Intent.of(r).put(Channel.LOOK, loose(c, t, aim)));
         return Status.RUNNING;
+    }
+
+    private boolean chasing = true;
+
+    /** REAL1225 §6 */
+    private Aim loose(SkillContext c, Snapshot.EnemyView t, Aim aim) {
+        var self = c.snap.self;
+        double far = Math.max(0, Math.min(1, (t.dist - 6) / 4));
+        double slack = c.habit == null || far == 0 || !self.onGround ? 0 : c.habit.need("aim.farSlack") * far
+                * Math.max(0, Math.min(1, 3 - c.habit.required("tier.aim")));
+        if (slack <= 0) {
+            chasing = true;
+            return aim;
+        }
+        Vec3 d = aim.at().sub(self.eye);
+        double off = Math.hypot(Angles.wrap(self.yaw - Ballistics.yawTo(d.x(), d.z())), self.pitch - Ballistics.pitchTo(d.x(), d.y(), d.z()));
+        chasing = off > slack * (chasing ? 0.3 : 1);
+        return chasing ? aim : Aim.steady(self.eye.add(Ballistics.direction(self.yaw, self.pitch).scale(8)));
     }
 
     /** docs/design/perf_parallel_decide.md §1.2 */

@@ -23,8 +23,8 @@
 | CombatRole | min | ideal | max | 读取方（收口后） |
 |---|---|---|---|---|
 | MELEE | 0.0 | 2.8 | 3.5 | `EngageSlot.byDistance` / 选招的 `close`（`meleeGroundMax()` = 3.5） |
-| TNT_CART | 3.0 | 5.0 | 7.5 | `AttackUtility.crossbowDamage` 让位线（`crossbowYieldRange()` = TNT_CART.max） |
-| BOW | 8.0 | 16.0 | 32.0 | `AttackUtility.bowDamage` 让位线 `CART_YIELD_BOW = 10.0`（`bowYieldRange()`）；`bowKiteHop` 的近敌下界取 `max(meleeWithin, BOW.min)` |
+| TNT_CART | 3.0 | 5.0 | 7.5 | 矿车套装的出车距离（弩不再按它让位，各招比分数） |
+| BOW | 8.0 | 16.0 | 32.0 | `bowKiteHop` 的近敌下界取 `max(meleeWithin, BOW.min)` |
 | CROSSBOW | 6.0 | 12.0 | 26.0 | 预留（弩舒适区，尚无读取方） |
 | MACE_AIR | 3.0 | 10.0 | 22.0 | `AttackUtility.engageDamage`：区间 = `band.contains`，峰 = `band.ideal`（衰减分母 14 与 0.25 底不变） |
 | HEAL_DISENGAGE | 6.0 | 10.0 | 16.0 | 预留（回血拉开目标距离，尚无读取方） |
@@ -53,7 +53,6 @@
 | Layer | MoveMethod | role | clearsCrowd | consumesItem | 现有实现 |
 |---|---|---|---|---|---|
 | MICRO | W_TAP | MELEE | 否 | 否 | `melee/SprintHit` 尾段的疾跑重置（tap.* 习惯） |
-| MICRO | S_TAP | MELEE | 否 | 否 | `melee/KeepRange` 的 S-hold |
 | MICRO | KEEP_RANGE | MELEE | 否 | 否 | `melee/KeepRange`（等待距离 = 本兵 habit keepRange.waitDistance） |
 | MICRO | STRAFE | MELEE | 否 | 否 | `melee/Strafe`（strafe.adTap 习惯） |
 | MICRO | SHIELD_JUMP_CRIT | MELEE | 否 | 否 | `melee/CritTiming` 的 shieldJump 分支（§4.1） |

@@ -176,8 +176,7 @@ public class BreachSwapGameTests {
                     actor.getEnderChestInventory().clearContent();
                     var h = unit.habits.profile();
                     h.override("tier.quickSwap", 3);
-                    for (String c : List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height",
-                            "pearlWind:approach", "lungeChase", "windLunge:entry", "elytraSpear", "groundMelee", "pursue"))
+                    for (String c : List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving", "pearlWind:height", "lungeChase", "windLunge:entry", "elytraSpear", "groundMelee", "pursue"))
                         h.overridePref("mace", c, c.equals("groundMelee") ? 1 : c.equals("pursue") ? 1e-9 : 0);
                     for (String c : List.of("critTiming", "sprintHit", "plainHit", "hitSelect", "tradeHit", "pCrit", "kbDisplacement", "hitBait", "axeBreak", "backstab"))
                         h.overridePref("engage", c, c.equals("critTiming") || c.equals("sprintHit") ? 1 : 0);
@@ -301,10 +300,10 @@ public class BreachSwapGameTests {
         var bs = BrainProbe.of(unit).legacy("shadow.crit.breach", io.github.noncontextual.playerecho.brain.skill.melee.BreachSwap.class);
         SoldierGameTests.log("AC-BREACH-SWAP-1-SWAP %s asked=%d swaps=%d lastMiss=%s hurt=%s progress=%s", a.name, bs == null ? -1 : bs.asked, bs == null ? -1 : bs.swaps,
                 bs == null ? "?" : bs.miss, t == null ? "-" : t.hurtTime, s == null ? "-" : s.self.attackProgress);
-        SoldierGameTests.log("AC-BREACH-SWAP-1-DIAG %s elapsed=%d hand=%s slot=%d ground=%s dist=%.2f hits=%d mace=%d targetHp=%.1f targetInvis=%s/%s targetFx=%s maceBreach=%d mace=%d breach=%d breachInv=%d heavy=%s inv=[%s] why=%s",
+        SoldierGameTests.log("AC-BREACH-SWAP-1-DIAG %s elapsed=%d hand=%s slot=%d ground=%s dist=%.2f hits=%d mace=%d targetHp=%.1f targetInvis=%s/%s targetFx=%s maceBreach=%d mace=%d breach=%d breachInv=%d armor=%s inv=[%s] why=%s",
                 a.name, elapsed, actor.getMainHandItem().getItem(), actor.getInventory().getSelectedSlot(), actor.onGround(), actor.distanceTo(target),
                 a.damage.size(), a.maceHits, target.getHealth(), target.isInvisible(), target.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY), target.getActiveEffects(),
                 s == null ? -9 : s.mace.maceBreach, s == null ? -9 : s.mace.mace, s == null ? -9 : s.mace.breach,
-                s == null ? -9 : s.mace.maceBreachInv, t == null ? "-" : String.valueOf(t.heavyArmor), inv, io.github.noncontextual.playerecho.brain.BrainSystem.why(actor.getUUID()));
+                s == null ? -9 : s.mace.maceBreachInv, t == null ? "-" : String.valueOf(t.armor), inv, io.github.noncontextual.playerecho.brain.BrainSystem.why(actor.getUUID()));
     }
 }

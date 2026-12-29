@@ -3,8 +3,7 @@ package io.github.noncontextual.playerecho.brain.core;
 /** Parameters and telemetry types for target selection. SimpleTargetPolicy owns live state. */
 public final class TargetSelector {
     public record Params(double acquireRange, double dropRange, int unseenTicks, int forgetTicks, int considerEvery,
-                         double considerMinDelta, double hitRadius, double[] edges, double[] p, double assistRange, double calloutBusyWithin,
-                         Dist leaderBonus) {
+                         double assistRange, double calloutBusyWithin, Dist leaderBonus) {
 
         /** 带先验的候选的保持半径：assistRange 加同样的滞回 */
         public double assistDrop() {
@@ -21,7 +20,6 @@ public final class TargetSelector {
     /** 一次换目标考虑：时刻、原因、Δ、是否换了（拟人统计用） */
     public record Decision(long tick, Reason reason, double delta, boolean switched) {}
 
-    static final double FAR_SWITCH = 1.0;
     private TargetSelector() {}
 
     public static void relocated(AtomFailMemory failures) {

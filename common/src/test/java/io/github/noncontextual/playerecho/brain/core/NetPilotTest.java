@@ -120,7 +120,7 @@ class NetPilotTest {
             }
             double lvy = v[1];
             p[0] = nx; p[1] = ny; p[2] = nz;
-            if (boost > 0) { Ballistics.fireworkStep(v, Ballistics.direction(yaw, pitch)); boost--; }
+            if (!landed && boost > 0 && t > lastRocket) { Ballistics.fireworkStep(v, Ballistics.direction(yaw, pitch)); boost--; }
             double hv = Math.hypot(v[0], v[2]);
             if (hv > 0.05) {
                 double h = Math.atan2(v[2], v[0]);
@@ -262,6 +262,14 @@ class NetPilotTest {
         System.out.printf(java.util.Locale.ROOT, "NetPilot turn-back at the hard cap: %s, max |turned| %.0f%n", run, maxTurned);
         assertTrue(maxTurned < 720, "max |turned| " + maxTurned);
         assertTrue(run.landed(), run.toString());
+    }
+
+    @Test void attachedRocketCannotReverseAnEarlierTouchdown() {
+        double first = NetPilot.touchdown(1, -.19, .10, -10, 0, 8);
+        assertEquals(.604925, first, 1e-5);
+        assertEquals(first, NetPilot.touchdown(1, -.19, .10, -10, 1, 8), 1e-9);
+        assertTrue(Double.isFinite(NetPilot.touchdown(1, -.19, .20, -10, 0, 8)));
+        assertTrue(Double.isNaN(NetPilot.touchdown(1, -.19, .20, -10, 1, 8)));
     }
 
     @Test void touchdownWindowIsBoundedAndNearTheGlidePhysics() {

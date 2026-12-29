@@ -56,8 +56,7 @@ class SituationsTest {
         List<String> old = List.of("lowHealth", "lowHp", "comboed", "hasTarget", "targetVisible", "targetInReach", "voidOrLethalFall", "commandMove",
                 "supplyDue", "eating", "blocking", "airborne", "gliding", "enemyNear", "armorLow");
         for (int i = 0; i < old.size(); i++) assertEquals(i, SituationTags.index(old.get(i)), old.get(i) + " keeps its bit");
-        for (String t : List.of("trapped", "leaderLeftWorld", "lethalFallPredicted", "lethalFallSolvable", "sitEscape", "sitHeal", "sitEngage",
-                "sitApproach", "sitChase", "hpBand", "outOfScope"))
+        for (String t : List.of("trapped", "leaderLeftWorld", "lethalFallPredicted", "lethalFallSolvable", "hpBand", "outOfScope"))
             assertTrue(Situations.id(t) >= old.size(), t);
         assertEquals(-1, Situations.id("usingItem"));
         assertTrue(Situations.rows().size() <= 64);
@@ -215,7 +214,8 @@ class SituationsTest {
         assertTrue(st.has("lethalFallPredicted"));
         assertTrue(st.has("voidOrLethalFall"), "the old name stays the same predicate");
         assertFalse(st.has("lethalFallSolvable"), "no water, no gear, no ground known: hopeless");
-        s.descend.waterNear = new Vec3(2, 0, 0);
+        s.descend.softNear = new Vec3(2, 0, 0);
+        s.descend.soft = io.github.noncontextual.playerecho.brain.core.FallModel.Cushion.WATER;
         st.eval(s, CTX, null, 1);
         assertFalse(st.has("lethalFallSolvable"), "R1126 A3: same window as Descend.rescueUsable, which needs a known landing height");
         s.descend.groundY = s.self.pos.y() - 20;
@@ -226,24 +226,14 @@ class SituationsTest {
         assertFalse(st.has("lethalFallPredicted") || st.has("lethalFallSolvable"), "not lethal");
     }
 
-    private static String sitTag(Situation x) {
-        String n = x.name();
-        return "sit" + n.charAt(0) + n.substring(1).toLowerCase(java.util.Locale.ROOT);
-    }
-
     @Test
-    void situationTagsReflectTheClassification() {
+    void hpBandReadsTheHealingLineHysteresis() {
         Snapshot s = snap();
         Situations st = new Situations();
-        for (Situation x : Situation.values()) {
-            s.situation = x;
-            s.hpLow = x == Situation.HEAL;
-            st.eval(s, CTX, null, x.ordinal());
-            if (x != Situation.IDLE) assertTrue(st.has(sitTag(x)), x.name());
-            int sits = 0;
-            for (Situation y : Situation.values()) if (y != Situation.IDLE && st.has(sitTag(y))) sits++;
-            assertEquals(x == Situation.IDLE ? 0 : 1, sits, "one-hot");
-            assertEquals(x == Situation.HEAL, st.has("hpBand"));
+        for (boolean low : new boolean[]{false, true, false}) {
+            s.hpLow = low;
+            st.eval(s, CTX, null, ++s.tick);
+            assertEquals(low, st.has("hpBand"));
         }
     }
 
@@ -271,31 +261,34 @@ class SituationsTest {
         assertTrue(raw.has("lowHp"), "no situation layer (escapeLow false): the raw line still enters");
     }
 
-    /** fix-designs C3：情境 pressed = (lowHp ∨ comboed) ∧ enemyNear */
+    private static void worth(Snapshot s, double avoid, double fight, double nothing) {
+        s.needValue[Need.AVOID.ordinal()] = avoid;
+        s.needValue[Need.FIGHT.ordinal()] = fight;
+        s.needValue[Need.SUPPLY.ordinal()] = nothing;
+    }
+
+    /** fix-designs C3：情境 pressed 读避险的估值，不读血线与距离线；致死下落不算 */
     @Test
-    void pressedIsLowHpOrComboedWithAnEnemyClose() {
+    void pressedReadsWhatGettingAwayIsWorth() {
         Snapshot s = snap();
         Situations st = new Situations();
         s.self.hp = 5;
-        st.eval(s, CTX, null, 0);
-        assertTrue(st.has("lowHp"));
-        assertFalse(st.has("pressed"), "low but nobody close");
-        Snapshot.EnemyView e = new Snapshot.EnemyView();
-        e.visible = true;
-        e.pos = new Vec3(3, 0, 0);
-        s.targets.add(e);
-        st.eval(s, CTX, null, 1);
-        assertTrue(st.has("pressed"));
-        e.pos = new Vec3(7, 0, 0);
-        st.eval(s, CTX, null, 2);
-        assertFalse(st.has("pressed"), "enemy beyond enemyNear (6)");
-        e.pos = new Vec3(2, 0, 0);
-        s.self.hp = 20;
-        st.eval(s, CTX, null, 3);
-        assertFalse(st.has("pressed"), "full health, not comboed");
         s.self.hitsInRow = 4;
-        st.eval(s, CTX, null, 4);
-        assertTrue(st.has("pressed"), "comboed with the enemy close");
+        st.eval(s, CTX, null, 0);
+        assertFalse(st.has("pressed"), "low and comboed, but nobody to get away from");
+        s.self.hp = 20;
+        s.self.hitsInRow = 0;
+        worth(s, -10, -12, -30);
+        st.eval(s, CTX, null, 1);
+        assertTrue(st.has("pressed"), "full health");
+        worth(s, -30, -12, -30);
+        st.eval(s, CTX, null, 2);
+        assertFalse(st.has("pressed"));
+        worth(s, -10, -12, -30);
+        s.descend.falling = true;
+        s.descend.fallDamage = 30;
+        st.eval(s, CTX, null, 3);
+        assertFalse(st.has("pressed"), "the fall comes first");
     }
 
     /**
@@ -312,12 +305,14 @@ class SituationsTest {
         fall.self.onGround = false;
         fall.descend.falling = true;
         fall.descend.fallDamage = 30;
+        worth(fall, -10, -20, -30);
         assertEquals(Need.AVOID, new NeedLayer().update(fall, CTX, null, 0));
         assertFalse(SituationTags.pressedAvoid(fall), "lethal fall at full health: avoid, but not under enemy pressure");
         assertFalse(AirEscape.needed(fall));
         Snapshot low = snap();
         low.targets.add(e);
         low.self.hp = 5;
+        worth(low, -10, -20, -30);
         assertEquals(Need.AVOID, new NeedLayer().update(low, CTX, null, 0));
         assertTrue(SituationTags.pressedAvoid(low));
         assertTrue(AirEscape.needed(low));
@@ -358,7 +353,7 @@ class SituationsTest {
 
     /**
      * AC-M2-6，场景 (f)（发货的 needs.json）：满血贴身打着看得见够得着的敌人，跟随的首领离开本维度 → 注意延迟后执行命令压过打；
-     * 残血（逃逸线以下）时避险照旧压过执行命令；首领回来 → 当 tick 标签消失，打重新成立
+     * 保命比接着打强很多时避险照旧压过执行命令；首领回来 → 当 tick 标签消失，打重新成立
      */
     @Test
     void scenarioFLeaderLeavingTheWorldMakesCommandWinUnlessLethal() {
@@ -387,12 +382,13 @@ class SituationsTest {
 
         NeedLayer low = new NeedLayer();
         s.self.hp = 5;
+        worth(s, -20, -40, -50);
         for (long t = 100; t < 160; t++) {
             s.tick = t;
             s.leaderElsewhere = true;
             low.update(s, CTX, null, t, null, 0);
         }
-        assertEquals(Need.AVOID, low.current(), "below the escape line with the enemy close: avoid still beats following");
+        assertEquals(Need.AVOID, low.current(), "staying alive is worth 20 health points more than fighting on: avoid still beats following");
     }
 
     /** 需要层经 SituationTags.eval 读同一份，也写进 s.tags */

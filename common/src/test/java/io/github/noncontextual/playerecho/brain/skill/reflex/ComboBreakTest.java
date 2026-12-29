@@ -3,8 +3,11 @@ package io.github.noncontextual.playerecho.brain.skill.reflex;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.core.WeaponProfile;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
@@ -20,7 +23,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** pvp_skills_0806.md §4 防连击：前提（连 ≥ 2 下、着地、近战入口）、节奏（落地后 0–4 tick、18% 跳过）、每多挨一下一次机会、≥ 4 下交给珍珠逃生、失败（断连 / 打回去 / 逃生不接） */
+/** pvp_skills_0806.md §4 防连击：他的下一刀先到才跳、节奏（落地后 0–4 tick、18% 跳过）、每多挨一下一次机会、走比留下划算才交给珍珠逃生、失败（打回去 / 逃生不接） */
 class ComboBreakTest {
     private record Params(Map<String, Double> nums) implements ProfParams {
         @Override
@@ -45,7 +48,7 @@ class ComboBreakTest {
     }
 
     private static ProfParams prof(Map<String, Double> over) {
-        Map<String, Double> m = new HashMap<>(Map.of("jumpAt", 2.0, "pearlAt", 4.0, "jumpCooldown", 12.0, "pearlCooldown", 60.0, "chainFresh", 12.0,
+        Map<String, Double> m = new HashMap<>(Map.of("jumpCooldown", 12.0, "pearlCooldown", 60.0,
                 "armTicks", 30.0, "hopDelayMax", 4.0, "hopSkip", 0.18));
         m.putAll(over);
         return new Params(m);
@@ -68,10 +71,10 @@ class ComboBreakTest {
     private final Snapshot snap = new Snapshot();
     private int pearlCalls;
     private boolean accept;
-    private ComboBreak cb = new ComboBreak((s, h) -> {
+    private ComboBreak cb = new ComboBreak(new ComboBreak.Response(c -> {
         pearlCalls++;
         return accept;
-    });
+    }, since -> accept));
     private final SkillRun run = new SkillRun(cb, null, Band.REFLEX, 0, 0, null);
     private Rng rng = Rng.seeded(1);
     private ProfParams p = NO_SKIP;
@@ -79,9 +82,11 @@ class ComboBreakTest {
     {
         snap.tick = 100;
         snap.self.onGround = true;
+        snap.self.hp = 20;
         Snapshot.EnemyView e = new Snapshot.EnemyView();
         e.id = 7;
         e.dist = 2;
+        e.pos = new Vec3(0, 0, 2);
         e.visible = true;
         snap.targets.add(e);
     }
@@ -112,24 +117,29 @@ class ComboBreakTest {
     @Test
     void skillFileHasEveryParam() {
         ProfParams real = ContentRegistry.get().skill("comboBreak").tier("3");
-        for (String k : new String[]{"jumpAt", "pearlAt", "jumpCooldown", "pearlCooldown", "chainFresh", "armTicks", "hopDelayMax", "hopSkip"})
+        for (String k : new String[]{"jumpCooldown", "pearlCooldown", "armTicks", "hopDelayMax", "hopSkip"})
             assertFalse(Double.isNaN(real.num(k, Double.NaN)), k);
         assertEquals(0.18, real.num("hopSkip", 0), 1e-9);
         assertEquals(4, real.num("hopDelayMax", 0));
     }
 
+    /** 挨的下数一样：他的下一刀先到就跳，自己的剑先转好就留着还手 */
     @Test
-    void oneHitNeverJumps() {
-        assertFalse(step(true));
-        assertEquals(0, idle(60));
-        assertFalse(cb.armed());
+    void theNextBlowDecidesNotTheCount() {
+        for (int hits = 1; hits <= 4; hits++) {
+            for (boolean ready : new boolean[]{false, true}) {
+                cb = new ComboBreak(null);
+                snap.self.hitsInRow = 0;
+                snap.self.attackProgress = ready ? 1 : 0;
+                for (int i = 0; i < hits; i++) step(true);
+                assertEquals(ready ? 0 : 1, idle(10), hits + " 下");
+            }
+        }
     }
 
-    /** 两下连击、一直在地上：受击那一 tick 不跳，之后 1–4 tick 内跳一次，再不挨打不再跳 */
+    /** 一直在地上挨了一下：受击那一 tick 不跳，之后 1–4 tick 内跳一次，再不挨打不再跳 */
     @Test
-    void secondHitJumpsOnceWithinTheHopDelay() {
-        step(true);
-        idle(3);
+    void aHitJumpsOnceWithinTheHopDelay() {
         assertFalse(step(true), "受击那一 tick 不跳");
         int at = untilJump(10);
         assertTrue(at >= 0 && at <= 3, "跳在受击后 1–4 tick：" + at);
@@ -147,6 +157,86 @@ class ComboBreakTest {
         snap.self.onGround = true;
         int at = untilJump(10);
         assertTrue(at >= 0 && at <= 4, "落地后 0–4 tick：" + at);
+    }
+
+    private void landing(double separation) {
+        p = prof(Map.of("hopDelayMax", 0.0, "hopSkip", 0.0));
+        snap.self.onGround = false;
+        step(true);
+        step(true);
+        snap.self.onGround = true;
+        snap.self.mainHandClass = "sword";
+        snap.self.eye = new Vec3(0, 1.62, 0);
+        snap.self.vel = new Vec3(0, 0, -0.04);
+        snap.self.attackProgress = 0.7f;
+        snap.mace.column = true;
+        snap.mace.strikes = List.of(new WeaponProfile(0, 0, 0, 3, 0, 7, 12.5, 0, 0, false, false, null));
+        var t = snap.target();
+        t.pos = new Vec3(0, 0, separation);
+        t.eye = new Vec3(0, 1.62, separation);
+        t.dist = separation;
+        t.reachDist = separation - 0.3;
+        t.onGround = true;
+        t.mainHandClass = "sword";
+        t.swingAgo = 10;
+        t.facingDot = 1;
+    }
+
+    @Test
+    void stayingDownKeepsTheNextSwingAtTheEdgeWithoutRedrawing() {
+        landing(3.19);
+        assertFalse(step(false));
+        assertFalse(cb.armed());
+        assertEquals(0, cb.jumps());
+        assertEquals(0, cb.skips());
+        assertFalse(step(true));
+        assertEquals(0, idle(5));
+        Rng reference = Rng.seeded(1);
+        reference.nextInt(1);
+        reference.nextDouble();
+        assertEquals(reference.nextLong(), rng.nextLong());
+    }
+
+    @Test
+    void aLowCeilingBringsTheSameHopDownInTime() {
+        landing(3.19);
+        snap.mace.headroom = 2 - snap.self.eye.y();
+        assertTrue(step(false));
+        assertEquals(1, cb.jumps());
+    }
+
+    @Test
+    void theSameRecoilCloserInKeepsTheHop() {
+        landing(2.8);
+        assertTrue(step(false));
+    }
+
+    @Test
+    void missingColumnDoesNotPretendTheCeilingIsOpen() {
+        landing(3.19);
+        snap.mace.column = false;
+        assertTrue(step(false));
+    }
+
+    private void sprintingIntoReach() {
+        landing(4.4);
+        snap.self.vel = new Vec3(0, 0, 0.1);
+        snap.self.sprinting = true;
+        snap.self.attackProgress = 0;
+        snap.target().swingAgo = 9;
+    }
+
+    @Test
+    void sprintHopWouldExposeUsBeforeOurOwnSwing() {
+        sprintingIntoReach();
+        assertFalse(step(false));
+    }
+
+    @Test
+    void theSameApproachWhileHurtHasNoExtraExposure() {
+        sprintingIntoReach();
+        snap.self.hurtTime = 6;
+        assertTrue(step(false));
     }
 
     /** 间隔均匀落在 0..4；跳过率约 18%（每个周期以 hopSkip 跳过、重掷） */
@@ -197,15 +287,15 @@ class ComboBreakTest {
         assertEquals(2, cb.jumps());
     }
 
-    /** 连击断了（冷却过完时距上次挨打已超过 chainFresh）：不再给新机会 */
+    /** 冷却过完时距上次挨打已超过 armTicks：不再给新机会 */
     @Test
-    void staleChainGivesNoNewChance() {
-        p = prof(Map.of("hopSkip", 0.0, "jumpCooldown", 20.0));
+    void anOldHitGivesNoNewChance() {
+        p = prof(Map.of("hopSkip", 0.0, "jumpCooldown", 50.0));
         step(true);
         step(true);
         assertTrue(untilJump(10) >= 0);
         step(true);
-        assertEquals(0, idle(60), "第三下之后 19 tick 才过冷却，连击已断");
+        assertEquals(0, idle(60));
         assertEquals(1, cb.jumps());
     }
 
@@ -257,13 +347,24 @@ class ComboBreakTest {
         assertEquals(0, idle(10), "没有目标不跳");
     }
 
-    /** ≥ 4 下：每个连击数申请一次珍珠；接下了就不跳（站在地上扔），冷却 60 内不再申请、照常给起跳机会 */
-    @Test
-    void fourHitsHandToThePearlEscape() {
-        accept = true;
+    private void hurting(float hp) {
         snap.self.onGround = false;
-        for (int i = 0; i < 3; i++) step(true);
-        assertEquals(0, pearlCalls, "3 下不申请");
+        snap.self.hp = hp;
+        snap.inv.slots.put(ItemIds.PEARL, 3);
+        snap.target().mainHandClass = "sword";
+        snap.target().swingAgo = 5;
+        snap.target().feltHit = 3;
+        snap.target().facingDot = 1;
+    }
+
+    /** 同样被连着打：还扛得住就不花珍珠；下一轮多半要死，拉开更划算。接下了就不跳，冷却内不再申请、照常给起跳机会 */
+    @Test
+    void thePearlGoesOutWhenStayingWouldCostMore() {
+        accept = true;
+        hurting(20);
+        for (int i = 0; i < 4; i++) step(true);
+        assertEquals(0, pearlCalls);
+        snap.self.hp = 10;
         step(true);
         assertEquals(1, pearlCalls);
         assertEquals(1, cb.pearls());
@@ -271,15 +372,15 @@ class ComboBreakTest {
         assertEquals(0, idle(20), "逃生接下了：不跳");
         step(true);
         assertEquals(1, pearlCalls, "珍珠冷却中不再申请");
-        assertEquals(1, idle(10), "第五下照常给起跳机会");
+        assertEquals(1, idle(10), "下一下照常给起跳机会");
     }
 
     /** 逃生不接（没珍珠、冷却、落地扛不住）：照常跳 */
     @Test
     void refusedPearlStillJumps() {
         accept = false;
-        snap.self.onGround = false;
-        for (int i = 0; i < 4; i++) step(true);
+        hurting(10);
+        step(true);
         assertEquals(1, pearlCalls);
         assertEquals(0, cb.pearls());
         snap.self.onGround = true;

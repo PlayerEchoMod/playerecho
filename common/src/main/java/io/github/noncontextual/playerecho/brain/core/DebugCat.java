@@ -34,6 +34,8 @@ public enum DebugCat {
     FULL("full"),
     /** 追打效用 [chase] 行：每次在追打那一格选出手方式时各候选的 m / L / B / τ / U、pushEdge / pushDrop、选中的（design/chase_utility.md） */
     CHASE("chase"),
+    /** 可见交战决策的离线重放输入。 */
+    REPLAY("replay"),
     /** 槽位争抢 [claim] 行：仲裁被拒的「败方&gt;胜方」与打断表抢占「被抢方&lt;抢占方:结局」，每兵约每 200 tick 一行累计（ClaimCensus，BM1207） */
     CLAIM("claim"),
     /** 快捷栏普查 [hotbar] 行：开打后空格数、取物次数、因不在快捷栏没开的技能 tick 数（HotbarCensus，hotbar_lru_1207 §5） */

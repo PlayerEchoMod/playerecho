@@ -283,6 +283,7 @@
       "io.github.noncontextual.playerecho.SupplyRecoveryGameTests",
       "io.github.noncontextual.playerecho.SupplyRestartGameTests",
       "io.github.noncontextual.playerecho.AllSpecialItemsGameTests",
+      "io.github.noncontextual.playerecho.WeaponReaderGameTests",
       "io.github.noncontextual.playerecho.TeamFriendlyFireGameTests",
       "io.github.noncontextual.playerecho.SpecialItemsGameTests",
       "io.github.noncontextual.playerecho.BotNameGameTests",

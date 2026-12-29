@@ -6,6 +6,41 @@ package io.github.noncontextual.playerecho.brain.core;
  */
 public final class MaceView {
     public boolean carries;
+
+    // EFFECT1227
+    public double smash(Snapshot.EnemyView target, double fall) {
+        return smash(target, fall, 1, true);
+    }
+
+    // CONTACT1228
+    public double smashAt(Snapshot.SelfView me, Snapshot.EnemyView target, double fall, double delay, boolean stopSprint, int maceAt) {
+        double charge = maceAt > 0 ? Math.clamp((delay - maceAt + 0.5) / Mechanics.attackCooldownTicks("mace"), 0, 1)
+                : Math.min(1, me.attackProgress + delay / Math.max(1.0, me.attackPerTick));
+        boolean mayCrit = (!me.sprinting || stopSprint && delay > 0) && !me.climbing && !me.vehicle && !me.blind && !me.inWater;
+        return smash(target, fall, charge, mayCrit);
+    }
+
+    private double smash(Snapshot.EnemyView target, double fall, double charge, boolean mayCrit) {
+        double main = damage(target, fall, density, maceBreach < 0 ? breach : 0, charge, mayCrit);
+        return maceBreach < 0 ? main : Math.max(main, damage(target, fall, 0, breach, charge, mayCrit));
+    }
+
+    public int strikeSlot(Snapshot.EnemyView target, double fall, double chain) {
+        if (mace < 0 || maceBreach < 0 || target == null) return mace;
+        double follow = windBurst > 0 ? chain * damage(target, Ballistics.WIND_BURST_RISE * windBurst, density, 0) : 0;
+        return damage(target, fall, 0, breach) > damage(target, fall, density, 0) + follow ? maceBreach : mace;
+    }
+
+    private static double damage(Snapshot.EnemyView t, double fall, int density, int breach) {
+        return damage(t, fall, density, breach, 1, true);
+    }
+
+    private static double damage(Snapshot.EnemyView t, double fall, int density, int breach, double charge, boolean mayCrit) {
+        double raw = Ballistics.smashRaw(fall, density, charge, mayCrit);
+        if (t == null) return Ballistics.afterNetherite(raw, breach);
+        return DiveForecast.afterArmor(raw, t.armor, t.toughness, breach, t.estimatedProtection(), -1);
+    }
+
     /** W3 R3 L3：战斗俯冲 / 冲锋的直线计划（宿主按事件排，见 DiveLine）；没在战斗飞行为 null */
     public DiveLine dive;
 
@@ -19,25 +54,22 @@ public final class MaceView {
     public int elytraHotbar = -1, chestHotbar = -1, emptySlot = -1;
     /** 鞘翅只在背包里时的界面格号 9–35 */
     public int elytraInv = -1;
-    /** Reserved backpack working slot and unfinished native inventory transaction, including pending open/close. */
-    public int backpackFlex = -1;
     public boolean inventoryBusy;
     public int spearInv = -1;
-    /** 背包主区那支矛的突进等级 */
-    public int lungeInv;
     public int riptideSlot = -1;
     public int throwTridentSlot = -1;
     public boolean tridentReturns;
     public double riptideStrength;
-    public boolean riptideWet;
+    public boolean riptideWet, spinDive, spinOwned;
     public int maceBreachInv = -1, foodInv = -1;
     /** 胸甲槽穿着鞘翅；鞘翅还能用（不是下一次就坏） */
     public boolean wearingElytra, elytraUsable;
+    public Snapshot.Armor glideChange = Snapshot.Armor.ZERO;
     /** 那件鞘翅剩下的耐久比例（0–1；没有为 1）：跟随航线低于 FollowLift.ELYTRA_LOW 提前降落 */
     public double elytraDurability = 1;
     public boolean airSkillActive;
     /** 主锤的风爆、密度等级，第二把锤的破甲等级；长矛的突进等级 */
-    public int windBurst, density, breach, lunge;
+    public int windBurst, density, breach, lunge, spearUses;
     /** 快捷栏里的数量 */
     public int winds, fireworks, pearls;
     /** All clean propulsion rockets in main inventory, hotbar and offhand; boxed/ender stock is excluded. */
@@ -53,6 +85,11 @@ public final class MaceView {
     }
     /** 眼睛往上开阔的格数（封顶 HEADROOM_OPEN）；脚下那一列第一个可站面的高度（64 格内没有为 NaN） */
     public double headroom = HEADROOM_OPEN, groundY = Double.NaN;
+
+    /** REACH1226 */
+    public record Stance(Vec3 feet, double clearance, double waitTicks) {}
+    public Stance adjacent;
+    public double pillarWait;
     /** 头顶柱扫描的封顶：扫满 = 露天 */
     public static final double HEADROOM_OPEN = 30;
 
@@ -72,12 +109,25 @@ public final class MaceView {
     /** 摔落伤害的保护点数（保护 + 摔落保护附魔，未封顶） */
     public double protection;
     /** 长矛的攻击射程（attack_range 组件，max / min）；没有长矛为 0 */
+    public java.util.List<WeaponProfile> weapons = java.util.List.of(), strikes = java.util.List.of();
+
+    public WeaponProfile weapon(int slot) {
+        for (int i = 0; i < weapons.size(); i++) if (weapons.get(i).slot() == slot) return weapons.get(i);
+        return null;
+    }
+
+    public Vec3 velocity = Vec3.ZERO;
     public double spearReach, spearMinReach;
     /** 这一 tick 开头手上那件（切格前）的攻击射程：带 attack_range 的取它的 max，否则 3.0（BotInput 的准星按它判，MACE.md §4.10） */
     public double heldReach = 3.0;
     /** 当前目标在这一 tick 的准星上（准星按手上那件的 attack_range 判：手上是长矛时 = 长矛射程 1.875–4.625 格 + 移动外推；只有手上就是长矛时有意义）；没有目标为 false */
     public boolean spearCrosshair;
     public boolean spearAllyAhead;
+    public double weaponWall = Double.POSITIVE_INFINITY;
+    public int blockedWeapons;
+    public boolean blocked(int slot) {
+        return slot >= 0 && ((blockedWeapons & 1 << slot) != 0 || slot == spear && spearAllyAhead);
+    }
     /** Own un-interpolated attack meter; STAB's client gate uses tick delta zero. */
     public float attackCharge;
     /** 饥饿值 &gt; 6（疾跑、突进的门槛） */
@@ -130,31 +180,37 @@ public final class MaceView {
         carries = false;
         mace = maceBreach = axe = sword = spear = wind = firework = pearl = -1;
         elytraHotbar = chestHotbar = emptySlot = elytraInv = -1;
-        backpackFlex = -1; inventoryBusy = false;
+        inventoryBusy = false;
         spearInv = -1;
-        lungeInv = 0;
         riptideSlot = -1;
         throwTridentSlot = -1;
         tridentReturns = false;
         riptideStrength = 0;
-        riptideWet = false;
+        riptideWet = spinDive = spinOwned = false;
         maceBreachInv = foodInv = -1;
         wearingElytra = elytraUsable = false;
+        glideChange = Snapshot.Armor.ZERO;
         elytraDurability = 1;
         airSkillActive = false;
-        windBurst = density = breach = lunge = 0;
+        windBurst = density = breach = lunge = spearUses = 0;
         winds = fireworks = pearls = rocketStock = 0;
         fireworkFlight = 1;
         fireworkLow = -1; fireworkLowFlight = 1;
         headroom = HEADROOM_OPEN;
+        adjacent = null;
+        pillarWait = 0;
         sites = null;
         groundY = Double.NaN;
         targetGroundY = Double.NaN;
         protection = 0;
+        strikes = weapons = java.util.List.of();
+        velocity = Vec3.ZERO;
         spearReach = spearMinReach = 0;
         heldReach = 3.0;
         spearCrosshair = false;
         spearAllyAhead = false;
+        weaponWall = Double.POSITIVE_INFINITY;
+        blockedWeapons = 0;
         attackCharge = 0;
         fed = true;
         others.clear();

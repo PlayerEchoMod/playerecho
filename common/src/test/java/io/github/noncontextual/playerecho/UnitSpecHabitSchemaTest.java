@@ -51,7 +51,7 @@ class UnitSpecHabitSchemaTest {
             SquadPersons.byId("underscore").spec().habits().forEach((key, value) -> role.profile().override(key, ((Number) value).doubleValue()));
             assertEquals(commander.drawn(), role.drawn());
             assertEquals(commander.profile().habitTree().get("tier"), role.profile().habitTree().get("tier"));
-            assertEquals(commander.profile().prefs("maceOpener", java.util.Map.of()), role.profile().prefs("maceOpener", java.util.Map.of()));
+            assertEquals(commander.profile().prefs("maceOpener"), role.profile().prefs("maceOpener"));
             assertEquals(commander.profile().habitTree().get("mace"), role.profile().habitTree().get("mace"));
             assertEquals(0, role.profile().num("invisibility.renew", -1));
             SquadPersons.byId("underscore").spec().habits().forEach((key, value) -> assertEquals(((Number) value).doubleValue(), role.profile().num(key, Double.NaN), key));

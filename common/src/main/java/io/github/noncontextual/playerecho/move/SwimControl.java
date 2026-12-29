@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.move;
 
 import io.github.noncontextual.playerecho.input.BotInput;
+import io.github.noncontextual.playerecho.input.MovementAxes;
 import io.github.noncontextual.playerecho.input.InputSession;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
@@ -18,13 +19,11 @@ import io.github.noncontextual.playerecho.brain.control.nav.SwimSteer;
 import io.github.noncontextual.playerecho.brain.control.nav.SwimSurface;
 import io.github.noncontextual.playerecho.brain.control.nav.WaterExit;
 import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.item.component.UseEffects;
 import net.minecraft.world.phys.Vec3;
 
 
@@ -306,7 +305,7 @@ public final class SwimControl {
             return false;
         }
         // 不能疾跑（饱食度 ≤ 6、失明、在用挡疾跑的物品）：交回步态，SwimRule 照旧按跳浮着（= W1）
-        boolean blocked = p.isUsingItem() && !p.getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).canSprint();
+        boolean blocked = !MovementAxes.useAllowsSprint(p);
         if (!canSprint(p) || blocked) return false;
         BotInput in = BotInput.of(p);
         boolean canSwim = true;

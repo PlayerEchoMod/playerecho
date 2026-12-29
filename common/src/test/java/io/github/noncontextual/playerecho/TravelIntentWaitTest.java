@@ -3,6 +3,7 @@ package io.github.noncontextual.playerecho;
 import io.github.noncontextual.playerecho.move.TravelIntent;
 import io.github.noncontextual.playerecho.brain.control.route.Candidate;
 import io.github.noncontextual.playerecho.brain.control.route.Features;
+import io.github.noncontextual.playerecho.brain.control.route.GateOffer;
 import io.github.noncontextual.playerecho.brain.control.route.MeansKind;
 import io.github.noncontextual.playerecho.brain.control.route.Reservations;
 import io.github.noncontextual.playerecho.brain.control.route.RouteScorer;
@@ -36,6 +37,52 @@ class TravelIntentWaitTest {
         RouteScorer.Offsets o = RouteScorer.Offsets.population(Tuning.get());
         assertEquals("land0", RouteScorer.choose(List.of(a, b), o, 3, null).chosen().detail());
         assertEquals("land1", RouteScorer.choose(out, o, 3, null).chosen().detail(), "the held landing loses to the free one once its wait counts");
+    }
+
+    @Test
+    void flightPicksItsLandingLaterAndDoesNotQueueAtTheLipOrCentre() {
+        var at = new Vec3(3.5, 64, 1.5);
+        var t = new Reservations();
+        t.reserve(Reservations.Resource.of(Reservations.Kind.LANDING, W, 3, 64, 1), id(1), 0, 40);
+        var wait = TravelIntent.waitIn(t, W, id(2), 0);
+        for (var c : List.of(Candidate.of(MeansKind.ELYTRA, at, "hop", 8), Candidate.of(MeansKind.ELYTRA, at, "direct", 18),
+                Candidate.of(MeansKind.WIND_GLIDE, at, "edge", 8), Candidate.of(MeansKind.WIND_GLIDE, at, "wind", 18),
+                Candidate.of(MeansKind.BUILD_GLIDE, at, "pillar2", 2))) {
+            assertNull(TravelIntent.resourceOf(W, c));
+            assertEquals(0, wait.wait(c));
+        }
+        for (var kind : List.of(MeansKind.PEARL, MeansKind.WIND_PEARL, MeansKind.WIND_JUMP, MeansKind.GATE))
+            assertTrue(wait.wait(Candidate.of(kind, at, "via", 8)) > 0);
+    }
+
+    // GATEFOLLOW1228
+    @Test void queueWaitDoesNotSpendTheGateExecutionBudget() {
+        var owner = id(123);
+        var offer = new GateOffer(8, new Vec3(3.5, 64, 2.5), new Vec3(300, 64, 0), 80, new long[]{2});
+        var c = Candidate.of(MeansKind.GATE, offer.entry(), "gate#8", 4).with(new Features(100, 0, 0, 0));
+        var t = new TravelIntent();
+        t.gate = offer;
+        t.intent.commit(c, offer.exit(), 0);
+        assertNull(t.gateGoal(owner, false, true, 590));
+        t.intent.commit(c, offer.exit(), t.intent.plan().since());
+        assertSame(offer.entry(), t.gateGoal(owner, false, false, 600));
+        assertSame(offer.entry(), t.gateGoal(owner, false, false, 1200));
+        assertNull(t.gateGoal(owner, false, false, 1201));
+        assertEquals("gate:timeout", t.intent.lastFail());
+
+        t.gate = offer;
+        t.intent.commit(c, offer.exit(), 1300);
+        var slot = TravelIntent.resourceOf(W, c);
+        assertTrue(Reservations.get().reserve(slot, owner, 1900, 20));
+        assertNull(t.gateGoal(owner, false, true, 1901));
+        assertNull(Reservations.get().holder(slot, 1901));
+        assertNull(t.intent.plan());
+        assertNull(t.intent.lastFail());
+
+        t.gate = offer;
+        t.intent.commit(c, offer.exit(), 2000);
+        assertNull(t.gateGoal(owner, true, false, 2001));
+        assertNull(t.gate);
     }
 
     @Test

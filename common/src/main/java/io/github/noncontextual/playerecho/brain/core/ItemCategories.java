@@ -1,12 +1,14 @@
 package io.github.noncontextual.playerecho.brain.core;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -66,14 +68,18 @@ public final class ItemCategories {
 
     public enum Capability {
         totem, glider, flightFirework, firework, food, block, tool, shield, pearl, windCharge, mace,
-        crossbow, trident, shulkerBox, longInvisibility, potionContents, chestplate, leggings, helmet, boots, equippable
+        crossbow, trident, reachWeapon, shulkerBox, longInvisibility, potionContents, chestplate, leggings, helmet, boots, equippable
     }
 
-    public enum Supply { gapple, golden, totem, potion, tntCart, rail, arrow, pearl, firework, wind, block, reserveBox }
+    public enum Supply { gapple, golden, totem, potion, arrow, pearl, firework, wind, block, reserveBox }
 
-    public record Ctx(HabitNumbers habit, int food, boolean spawn, boolean groundWings, Set<String> carried) {
-        public static Ctx of(Snapshot s, HabitNumbers habit, boolean groundWings, String[] kinds) {
-            return new Ctx(habit, s.self.food, false, groundWings,
+    /** ROSTER1226 */
+    public static final int STASH = 17;
+    public record Box(int resource, int stacks) {}
+
+    public record Ctx(HabitNumbers habit, Set<String> carried) {
+        public static Ctx of(Snapshot s, HabitNumbers habit, String[] kinds) {
+            return new Ctx(habit,
                     carried(kinds, s.inv.offhandKind, s.mace.wearingElytra || ItemIds.ELYTRA.equals(s.self.chestSlot)));
         }
 
@@ -86,24 +92,12 @@ public final class ItemCategories {
         }
     }
 
-    public record Eat(List<String> hold, String fallback, double priority) {
-        public boolean holds(String kind) { return kind != null && hold.contains(kind); }
-    }
-
-    private record Adjustment(Predicate<Ctx> when, double add) {}
-
     public record Row(String id, List<Match> match, List<Hint> hints, boolean armor, String refines, String cat,
-                      boolean resident, Predicate<Ctx> when, Double priority, List<Adjustment> adjust,
-                      int slot, boolean offhand, boolean keep, boolean keepAlways, boolean fill, boolean weapon, double swapCost,
+                      double start, Predicate<Ctx> when, boolean offhand, boolean weapon,
                       Integer want, List<String> requires, int wantBusy, boolean keepLast,
-                      Supply ender, double supplyOrder, double below, ItemValue.Curve value) {
-        public boolean resident(Ctx ctx) { return resident && when.test(ctx); }
-
-        public double priority(Ctx ctx) {
-            double p = priority == null ? 0 : priority;
-            for (Adjustment a : adjust) if (a.when.test(ctx)) p += a.add;
-            return p;
-        }
+                      Supply ender, Box box, double supplyOrder, double below, ItemValue.Curve value) {
+        /** 没被要过时在快捷栏值几分 */
+        public double start(Ctx ctx) { return start > 0 && when.test(ctx) ? start : 0; }
     }
 
     private static final String FILE = "item_categories.json";
@@ -113,8 +107,8 @@ public final class ItemCategories {
     public static ItemCategories get() {
         if (resource == null) synchronized (ItemCategories.class) {
             if (failure != null) throw failure;
-            if (resource == null) try (var in = ItemCategories.class.getResourceAsStream("/fakesoldiers/" + FILE)) {
-                resource = parse(JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject());
+            if (resource == null) try {
+                resource = parse(bundled(BundledData.root()));
             } catch (IOException | RuntimeException e) {
                 ModLog.dataFailure(FILE, e);
                 failure = new IllegalStateException(FILE, e);
@@ -124,10 +118,42 @@ public final class ItemCategories {
         return resource;
     }
 
-    private final int reserveFree, workSlots, prefetchWaitTicks;
+    static JsonObject bundled(Path root) throws IOException {
+        JsonObject table;
+        try (var in = Files.newBufferedReader(root.resolve(FILE), StandardCharsets.UTF_8)) {
+            table = JsonParser.parseReader(in).getAsJsonObject();
+        }
+        var extra = new JsonArray();
+        try (var files = Files.list(root.resolve("items"))) {
+            for (var file : files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
+                try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                    extra.addAll(JsonParser.parseReader(reader).getAsJsonArray());
+                } catch (IOException | RuntimeException e) {
+                    ModLog.dataFailure("items/" + file.getFileName(), e);
+                    throw e;
+                }
+            }
+        }
+        var marker = new JsonObject();
+        marker.addProperty("include", "items");
+        var rows = new JsonArray();
+        boolean included = false;
+        for (var row : table.getAsJsonArray("rows")) {
+            if (!marker.equals(row)) rows.add(row);
+            else {
+                if (included) throw new IllegalArgumentException("duplicate items include");
+                rows.addAll(extra);
+                included = true;
+            }
+        }
+        if (!included) throw new IllegalArgumentException("missing items include");
+        table.add("rows", rows);
+        return table;
+    }
+
+    private final Row[] boxes = new Row[Integer.SIZE];
+    private final int reserveFree;
     private final List<Binding> bindings = new ArrayList<>();
-    private final boolean spawnFill, runningFill;
-    private final Eat eat;
     private final ItemValue.Curve empty, other;
     private final List<Row> rows;
     private final Map<String, Row> byId = new LinkedHashMap<>(), aliases = new LinkedHashMap<>();
@@ -136,19 +162,11 @@ public final class ItemCategories {
 
     private ItemCategories(JsonObject root) {
         reserveFree = integer(root, "reserveFree");
-        workSlots = integer(root, "workSlots");
-        prefetchWaitTicks = integer(root, "prefetchWaitTicks");
-        if (reserveFree < 0 || reserveFree > 36 || workSlots < 0 || workSlots > 9 || prefetchWaitTicks <= 0)
-            throw new IllegalArgumentException("reserveFree/workSlots/prefetchWaitTicks");
-        JsonObject fill = root.getAsJsonObject("fill"), meal = root.getAsJsonObject("eat");
-        spawnFill = bool(fill, "spawn");
-        runningFill = bool(fill, "running");
-        var hold = strings(meal.get("hold"));
-        String fallback = string(meal.get("fallback"));
-        double priority = number(meal, "priority");
+        if (reserveFree < 0 || reserveFree > 36) throw new IllegalArgumentException("reserveFree");
         empty = curve(root.get("valueEmpty"));
         other = curve(root.get("valueOther"));
         var references = new LinkedHashMap<String, Set<String>>();
+        var boxItems = new HashSet<String>();
         int index = 0;
         for (var element : root.getAsJsonArray("rows")) {
             index++;
@@ -160,6 +178,11 @@ public final class ItemCategories {
                 names.add(row.id.toLowerCase(Locale.ROOT));
                 if (o.has("aliases")) for (String a : strings(o.get("aliases"))) names.add(a.toLowerCase(Locale.ROOT));
                 for (String a : names) if (aliases.containsKey(a)) throw new IllegalArgumentException("duplicate alias " + a);
+                if (row.box != null) {
+                    if (boxes[row.box.resource] != null) throw new IllegalArgumentException("duplicate box " + row.box.resource);
+                    if (!boxItems.add(row.match.getFirst().item)) throw new IllegalArgumentException("duplicate box item " + row.id);
+                    boxes[row.box.resource] = row;
+                }
                 byId.put(row.id, row);
                 references.put(row.id, refs);
                 for (String a : names) aliases.put(a, row);
@@ -176,6 +199,7 @@ public final class ItemCategories {
                 for (String ref : entry.getValue()) if (!byId.containsKey(ref)) {
                     ModLog.dataFailure(FILE + "#" + row.id, new IllegalArgumentException("unknown id " + ref));
                     byId.remove(row.id);
+                    if (row.box != null) boxes[row.box.resource] = null;
                     aliases.values().removeIf(r -> r == row);
                     it.remove();
                     removed = true;
@@ -185,19 +209,12 @@ public final class ItemCategories {
         } while (removed);
         rows = List.copyOf(byId.values());
         for (Row row : rows) for (Hint hint : row.hints) bindings.add(new Binding(hint, row.id, row.refines != null));
-        eat = new Eat(hold.stream().filter(id -> {
-            if (byId.containsKey(id)) return true;
-            ModLog.dataFailure(FILE + "#eat.hold." + id, new IllegalArgumentException(id));
-            return false;
-        }).toList(), fallback, priority);
     }
 
-    public int prefetchWaitTicks() { return prefetchWaitTicks; }
     public int reserveFree() { return reserveFree; }
-    public int workSlots() { return workSlots; }
-    public boolean fill(boolean spawn) { return spawn ? spawnFill : runningFill; }
-    public Eat eat() { return eat; }
     public List<Row> rows() { return rows; }
+    public Row box(int resource) { return resource >= 0 && resource < boxes.length ? boxes[resource] : null; }
+    public int stacks(int resource) { return box(resource) == null ? 1 : boxes[resource].box.stacks; }
     public Row row(String id) { return byId.get(id); }
     public boolean armor(String id) { return row(id) != null && row(id).armor; }
     public boolean keepLast(String id) { return row(id) != null && row(id).keepLast; }
@@ -225,31 +242,25 @@ public final class ItemCategories {
         refs.addAll(requires);
         if (o.has("refines")) refs.add(string(o.get("refines")));
         if (o.has("cat")) refs.add(string(o.get("cat")));
-        boolean resident = o.has("state") && switch (string(o.get("state"))) {
-            case "resident" -> true;
-            case "onDemand" -> false;
-            default -> throw new IllegalArgumentException("state");
-        };
-        var adjust = new ArrayList<Adjustment>();
-        if (o.has("adjust")) for (var element : o.getAsJsonArray("adjust")) {
-            JsonObject a = element.getAsJsonObject();
-            adjust.add(new Adjustment(all(a.get("when"), refs), number(a, "add")));
-        }
-        int slot = o.has("slot") ? integer(o, "slot") : -1;
-        if (slot < -1 || slot > 8 || slot == -1 && o.has("slot")) throw new IllegalArgumentException("slot");
-        double cost = !o.has("swapCost") ? 0 : "max".equals(o.get("swapCost").getAsString())
-                ? Double.POSITIVE_INFINITY : number(o, "swapCost");
         Supply supply = o.has("ender") ? Supply.valueOf(string(o.get("ender"))) : null;
-        double below = supply == null ? 0 : number(o, "below");
+        Box box = null;
+        if (o.has("box")) {
+            int resource = integer(o, "box");
+            int stacks = o.has("stacks") ? integer(o, "stacks") : 1;
+            if (resource != 14 && resource != 15 && (resource <= STASH || resource >= Integer.SIZE)
+                    || supply != null || match.size() != 1 || match.getFirst().item == null || stacks < 1 || stacks > 27)
+                throw new IllegalArgumentException("box");
+            box = new Box(resource, stacks);
+        }
+        boolean stocked = supply != null || box != null;
+        double below = stocked ? number(o, "below") : 0;
         if (below < 0 || below > 1) throw new IllegalArgumentException("below");
         return new Row(id, match, hints, armor, o.has("refines") ? string(o.get("refines")) : null, o.has("cat") ? string(o.get("cat")) : id,
-                resident, o.has("when") ? all(o.get("when"), refs) : c -> true,
-                o.has("priority") ? number(o, "priority") : null, List.copyOf(adjust), slot,
-                !o.has("offhand") || bool(o, "offhand"), o.has("keep") && bool(o, "keep") && !o.has("when"),
-                o.has("keepAlways") && bool(o, "keepAlways"), !o.has("fill") || bool(o, "fill"), o.has("weapon") && bool(o, "weapon"), cost,
+                o.has("start") ? number(o, "start") : 0, o.has("when") ? all(o.get("when"), refs) : c -> true,
+                !o.has("offhand") || bool(o, "offhand"), o.has("weapon") && bool(o, "weapon"),
                 o.has("want") ? integer(o, "want") : null, requires,
                 o.has("wantBusy") ? integer(o, "wantBusy") : 0, o.has("keepLast") && bool(o, "keepLast"),
-                supply, supply == null ? 0 : number(o, "supplyOrder"), below, o.has("value") ? curve(o.get("value")) : null);
+                supply, box, stocked ? number(o, "supplyOrder") : 0, below, o.has("value") ? curve(o.get("value")) : null);
     }
 
     private static Match match(String selector) {
@@ -288,10 +299,6 @@ public final class ItemCategories {
             refs.add(id);
             return c -> c.carried.contains(id);
         }
-        if (o.has("food")) {
-            double min = number(o, "food");
-            return c -> c.food >= min;
-        }
         if (o.has("tier")) {
             String key = "tier." + string(o.get("tier"));
             double min = number(o, "min"), fallback = o.has("default") ? number(o, "default") : 0;
@@ -304,11 +311,7 @@ public final class ItemCategories {
             double fallback = number(o, "default");
             return c -> c.habit != null && c.habit.num(key, fallback) > above;
         }
-        return switch (string(o.get("fact"))) {
-            case "spawn" -> Ctx::spawn;
-            case "groundWings" -> Ctx::groundWings;
-            default -> throw new IllegalArgumentException("fact");
-        };
+        throw new IllegalArgumentException("condition " + o);
     }
 
     private static String string(JsonElement e) {

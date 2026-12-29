@@ -10,15 +10,19 @@ import java.util.Map;
 
 /**
  * 选项的档（docs/design/param_layers.md §4.2，0.8.3 第 6 步取代熟练度系数）：选项档 = min(选项 maxTier, 各关键原子整数档的最低值)，
- * 链条按最弱一环（审计 #8、10-31 审计 #7）；只比整数档，小数不参与选招（作者 10-30）。选招三步见 core.TierPick / Selector。
- * 原来的熟练度系数 f = {0.5, 1, 1.8, 3}（与 styles 的 select.proficiency）删除（作者 10-30，代定条目 #4）。
+ * 链条按最弱一环（审计 #8、10-31 审计 #7）；0 = 不会；其余档进把握和耗时，不排名次。
  */
 public final class Proficiency {
     private Proficiency() {}
 
+    public static double pickupMiss(HabitView habits, double[] miss) {
+        int tier = habits == null ? 3 : Math.max(0, Math.min(3, tier(habits, "place")));
+        return miss[tier];
+    }
+
     /**
      * 关键原子与选项 maxTier 的权威在技能文件（param_layers §4.2、§5）：skills/&lt;候选键&gt;.json 写了 keyAtoms 的，原子取它、maxTier 取该文件的 maxTier
-     * （跳劈 / 疾跑一击 / 普通出手 / 跳跃卸力 / 举盾 / 横移，0.8.3 第 6 步）。没有技能文件或文件没写 keyAtoms 的候选（锤兵起跳组合、逃生入口、地面近战、追击、空中修向…）
+     * （跳劈 / 疾跑一击 / 普通出手 / 跳跃卸力 / 举盾 / 横移，0.8.3 第 6 步）。没有技能文件或文件没写 keyAtoms 的候选（锤兵起跳组合、逃生入口、地面近战、追击…）
      * 退回下面这张表（TODO 4z7①），maxTier 3；表里也没有的键按键名本身找 tier.&lt;键&gt;
      */
     private static final Map<String, List<String>> ATOMS = new HashMap<>();
@@ -29,15 +33,13 @@ public final class Proficiency {
         ATOMS.put("windJumpSmash:moving", List.of("windThrow", "maceSmash"));
         // 珍珠风弹同样要扔风弹（S4，design/one_brain.md §3）
         ATOMS.put("pearlWind:height", List.of("pearlThrow", "windThrow", "maceSmash"));
-        ATOMS.put("pearlWind:approach", List.of("pearlThrow", "windThrow", "maceSmash"));
         ATOMS.put("elytraDive", List.of("glide", "firework", "armorSwap"));
         ATOMS.put("lungeChase", List.of("spearStab"));
         // 烟花鞘翅 + 矛长按冲锋（elytra_spear_1115）：起飞、烟花、换甲、用矛，按最弱一环
-        ATOMS.put("elytraSpear", List.of("glide", "firework", "armorSwap", "spearStab"));
-        // I10（审计 #9）：地面近战取近战关键原子的档；直接追击、失足自救的空中修向各自一个 maxTier 3 的档键
+        ATOMS.put("elytraSpear", List.of("glide", "firework", "armorSwap"));
+        // I10（审计 #9）：地面近战取近战关键原子的档；直接追击一个 maxTier 3 的档键
         ATOMS.put("groundMelee", List.of("swing"));
         ATOMS.put("pursue", List.of("pursuit"));
-        ATOMS.put("rescue:steer", List.of("airSteer"));
         ATOMS.put("escape:windPearl", List.of("windThrow", "pearlThrow"));
         ATOMS.put("windLunge:entry", List.of("windThrow", "spearStab", "quickSwap"));
         ATOMS.put("escape:windLunge", List.of("windThrow", "spearStab"));
@@ -73,10 +75,5 @@ public final class Proficiency {
         int t = d != null && !d.keyAtoms.isEmpty() ? d.maxTier : 3;
         for (String atom : atoms(key, d)) t = Math.min(t, tier(h, atom));
         return t;
-    }
-
-    /** 选招松紧系数 k（§4.3；作者 10-31 Q8 = 0：只在最高整数档里抽） */
-    public static double k(HabitView h) {
-        return h.required("select.k");
     }
 }

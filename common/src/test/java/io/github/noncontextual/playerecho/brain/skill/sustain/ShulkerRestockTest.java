@@ -96,13 +96,15 @@ class ShulkerRestockTest {
         snap.restock.allowed=false; assertTrue(tick().isEmpty()); assertFalse(skill.working());
         snap.restock.allowed=true; snap.restock.sources=List.of(); assertTrue(tick().isEmpty()); assertFalse(skill.working());
     }
-    @Test void threatenedUnitClosesItsMenuAndYieldsUntilTheObservedThreatIsQuiet() {
+    @Test void aHitClosesTheMenuThenTheTakeIsFinishedAndTheBoxWaitsForQuiet() {
         placedMenu(); tick(); snap.self.freshHit=true;
         var close=tick(); assertTrue(op(close,InvOp.Kind.CLOSE)); assertFalse(skill.active()); assertTrue(skill.working());
         assertTrue(close.stream().anyMatch(i->i.band()==Band.REFLEX));
         snap.self.freshHit=false; snap.descend.screenOpen=false; snap.restock.menuOwned=false; snap.restock.takeSlot=-1;
-        assertTrue(tick().isEmpty());
-        snap.tick+=60; assertFalse(tick().isEmpty());
+        var again=txn(tick()); assertNotNull(again,"nobody in sight: one more click is worth the loot");
+        again.finish(AtomResult.DONE); snap.restock.looseResource=true; snap.restock.tool=1; snap.inv.selected=1;
+        assertTrue(tick().stream().noneMatch(i->i.has(Channel.MOUSE_L)),"mining the box back waits for quiet");
+        snap.tick+=60; assertTrue(tick().stream().anyMatch(i->i.get(Channel.MOUSE_L)==Button.HOLD));
     }
     @Test void foreignMenusYieldAndDisplacedOwnedJobsRequestNavigationOnlyWhileSafe() {
         placedMenu(); snap.restock.otherMenu=true; snap.restock.menuOwned=false;

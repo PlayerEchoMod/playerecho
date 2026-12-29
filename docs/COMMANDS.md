@@ -59,6 +59,7 @@
 | squad | `squad template list` / `template set <名> <士兵> <将军> <指挥官> [wraith <n>] [<人物 id>…]` / `template rename <旧名> <新名>` / `template delete <名>` | 持信物 | 编队模板（按玩家 × 阵营存，每阵营最多 9 个；人物 id：`slicee`、`underscore`）：列出（聊天栏）/ 新建或覆盖（同步绑定它的编队）/ 改名 / 删除（被绑定时拒绝）。设计 《编队模板》旧稿 |
 | squad | `squad new <模板名> [<1–27>]` | 持信物 | 从模板建队：占编号最小的（或指定的）空编队、绑定模板，从未编队池调合适的兵与人物；不生成（作者 11-08「编队只管编队」），缺的留作「缺 N」，回执带「池里没有可调的兵，去生成界面补兵」；用 `army stage fill` 或生成页「填入缺额」补 |
 | army | `army reinforce [@n[,m…]]` | 持信物 | 补充兵力：本军全部（或所选）模板队按缺额从对应种类的未编队池调；不生成（11-08），池里没有时回执「池里没有可调的兵，去生成界面补兵」；人物在别的编队时只显示不挪，在未编队·特殊时直接分配。`leader squad prepare` 已删 |
+| army | `army autofill <on\|off\|toggle> @<编队>` | 持信物 | 模板队自动补兵：每 2 分钟按缺额补，先调未编队池、仍缺才生成，从地狱门出来，直接进这一队。编队页「自动补兵」同一个开关 |
 | squad | `squad assign <兵名或人物名> <0–27>` | 持信物 | 把兵放进第 n 队（`0` = 它自己种类的未编队池，亲手放入的不参与闲散兵补缺）；移进空编队 = 建手动队，手动队永不补、一变空就撤销 |
 | squad | `squad disband <n>[,<m>…]` | 持信物 | 解散第 1–27 队：成员各回自己种类的未编队池，编队重置为默认、模板绑定清掉 |
 | squad | `squad merge <n>,<n>[,…]` | 持信物 | 合并（第 2 期 11-01）：所选编队的成员都进编号最小的第 1–27 队，它保留姿态与指令；其余第 1–27 队清空并恢复默认，参与的池只清空；写法同编队（`0` = 四池，`0s` 等 = 单个池），少于两项或没有第 1–27 队时拒绝 |
@@ -69,7 +70,7 @@
 | army | `army targets <生物种类\|all> <on\|off>` | 持信物 | 主动目标：被动 / 中立生物里哪些种类当敌人打（同交战设置页；all = 全选 / 全不选） |
 | dev | `dev as <阵营> <army\|squad\|gate\|cannon\|tnt\|config> …` | 管理员 | 不持信物代某阵营领袖下命令（原 `dev leader <阵营> …`；`squad new` 除外；编队不写 = @all），回执带 [dev] |
 | dev | `dev stab <玩家>` | 管理员 | 原 `strike stab` |
-| summon | `/playerecho summon`、`summon <名字> [at <x y z>] [target <玩家>]`、`summon <名字> fresh`、`summon <名字> remove` | 管理员 | 不带名字打开召唤面板；召唤 / 撤下角色（fresh = 不接管残部重新召唤）。生成敌军 → 选目标 → 敌军编队设置，分队设置跟随阵型、间距、方阵每排人数和已有凋零炮的波次。只影响本次新召唤，补员沿用原设置，退出操作页清空草稿。Agyl 单人队可在召唤面板的预设中选择。 |
+| summon | `/playerecho summon`、`summon <名字> [at <x y z>] [target <玩家>]`、`summon <名字> fresh`、`summon <名字> remove` | 管理员 | 不带名字打开召唤面板；召唤 / 撤下角色（fresh = 不接管残部重新召唤）。生成敌军 → 选目标 → 敌军编队设置，分队设置跟随阵型、间距、方阵每排人数和已有凋零炮的波次。只影响本次新召唤，补员沿用原设置，退出操作页清空草稿。Wemmbu、FlameFrags 没有军队，召唤出来是带 `ffa` 的独立 Bot。Agyl 单人队可在召唤面板的预设中选择。 |
 | welcome | `/playerecho welcome` | 管理员 | 再看一遍进入世界提示 |
 | language | `/playerecho language zh` / `en` / `auto` | 管理员 | 选择自己看到的界面语言：中文、英文，或跟随游戏语言（默认）。只影响自己 |
 | give | `give totem [<阵营>] [confirm\|force]` | 管理员 | 领信物（不写阵营 = NULL；confirm = 确认解散有兵的军队后重发，force = 信物在别人身上也强制重发） |
@@ -106,6 +107,7 @@
 | faction | `faction skill <军队> <技能> <布尔>`、`faction leaderkit <军队> <Kit\|none>` | 管理员 | 仅自建。军队技能、首领装备 |
 | bot | `bot list` | 管理员 | 列出独立 Bot，点名字填入 `/pecho bot <名字> ` |
 | bot | `bot <Bot> attack <目标>` / `follow [<玩家> [<半径>]]` / `area [x y z] [半径]` / `stance <active\|passive\|ceasefire>` / `stop [attack]` / `status` | 管理员 | 下令；`<Bot>` = 名字或选择器（`@a[tag=red]`），只匹配独立 Bot。与领袖命令同一个 Action：attack = 攻击（临时）、follow = 跟随玩家（默认你）、area = 守一个区域（同 `army order area`）、stop = 结束攻击并站在原地、stop attack = 只结束攻击。生成后默认以生成点为中心自由活动；没有下过带半径的指令时，独立 Bot 追敌不设距离上限，丢了目标去最后看见对手的地方附近找；找完或打完就在当时所在处附近自由活动，不回生成点；attack 令结束后照旧回到原来的活动中心 |
+| bot | `bot <Bot> ffa [on\|off]` | 管理员 | 自由混战：和不在同一个原版队伍的玩家、Bot 开打，同队不打；没进队伍的 Bot 之间也互打。不写 = 开。两队对打只要给其中一队开：`bot @a[team=111] ffa`。姿态是被动或停火时不会主动开打 |
 | bot | `bot <Bot> kit <kit>` / `tier <0-5>`（熟练度等级，1 最强，0 = T0 测试中） | 管理员 | 换装（只换背包与末影箱；锤战 kit 只能生成时给）/ 改熟练度 |
 | bot | `bot <Bot> kill [confirm]` | 管理员 | 移除；选中多名要加 confirm |
 | crew | `crew leave` / `crew accept <token>` / `crew deny <token>` | 仅管理员 | 珍珠投送队员登记（design/pearl_crew.md §4）：队员只能是管理员（作者 11-06 夜）；首领在编队页「队员登记」邀请（邀请非管理员当场回「珍珠队员只能是管理员」，不发邀请；名单里不是管理员的行在启动、读名单、发射前删掉），对方聊天栏点 [加入] / [拒绝]（即 accept / deny，60 秒过期）；登记即同意由首领用珍珠投送，`leave` 本人退出 |
@@ -235,7 +237,7 @@ NULL 在场上限（生成时检查，含末地待命和正在上线的），按
 
 - **NULL 首领面板**（主手持有效 Totem of NULL 右键）：各页的确认操作和去向见本文第 10 节，通用规则（点法、什么进页、确认格、标题、行数、去向）见 `design/panel_rules.md`；面板最后一步发的命令同上表（`stance` / `target` / `order` / `ceremony posture` / `ceremony action` 等）。编队、换队、命令选队共用队伍列表（未编队池 → 模板队 → 普通队），编队主界面末尾可新建队伍，点开一队后点头像换队，见 `编队菜单设计`；难度在开发者工具；存档槽、演示只剩命令（`config slot`、`demo`）。
 - **持信物左键**（`首领命令设计` §5）：平时只向上一组编队（默认名下全部）下攻击：左键敌方活体 = 攻击（这一下不造成伤害，目标发光 3 秒）；左键本军的兵 = 动作栏简报；左键方块、空处或潜行左键 = 仅提示打开首领面板，不改变命令。面板移动命令选「驻扎」「自由活动」「巡逻」、选编队后「下一步：在世界中点目的地 / 画路线」进入选点状态，左键为该指令取点，潜行左键取消这次选点（巡逻完成与取消见设计 §5.1）。相邻包 ≤ 4 tick 算同一次按下；右键之后 1 tick 内的挥手不算左键。图腾作废时左键照常攻击。
-- **开发者工具**（管理员；`dev`、`dev panel` 或物品「PlayerEcho 开发者工具」主手右键，`give devtool` 领）：布局以 `DevSwitchOnlyTest.compactDevLayoutContainsTheAuthorizedControls` 为准。第 1 行 难度（子面板）、打法、Spoke 滞留图腾、地图假人摔伤、Boss 战 Bot 方块破坏（子面板：放置、挖掘，默认都开）、领取 dev 图腾，行末鸣谢；第 2 行 光效、死亡音效、爆炸破坏（子面板：掉落物、TNT 矿车、TNT 轨道炮、凋零轨道炮；破坏地形默认开、掉落物默认关，作者 12-12）；第 3 行 计分板队伍（只读）、队内伤害；第 4 行 道具说明、进入世界提示、简化 Bot 进服提示；第 5 行 MSPT 保护、调试、配置（存档共享／存档隔离，默认共享，作者 11-18）、迁移旧版配置。每格悬停的「默认值为」读代码里的默认（`PanelSpec.DEV`）。快速生成、分配队伍、存档槽、演示、NULL 上限已从面板去掉（`StrikePanel.Control` 旧控件注释），快速生成只剩 `dev spawn`。
+- **开发者工具**（管理员；`dev`、`dev panel` 或物品「PlayerEcho 开发者工具」主手右键，`give devtool` 领）：布局以 `DevSwitchOnlyTest.compactDevLayoutContainsTheAuthorizedControls` 为准。第 1 行 难度（子面板）、打法、Spoke 滞留图腾、地图假人摔伤、Boss 战 Bot 方块破坏（子面板：放置、挖掘，默认都开）、领取 dev 图腾，行末鸣谢；第 2 行 光效、死亡音效、爆炸破坏（子面板：掉落物、TNT 矿车、TNT 轨道炮、凋零轨道炮；破坏地形默认开、掉落物默认关，作者 12-12）；第 3 行 计分板队伍（只读）、队内伤害；第 4 行 道具说明、进入世界提示、简化 Bot 进服提示；第 5 行 MSPT 保护、调试、配置（存档共享／存档隔离，默认共享，作者 11-18）、迁移旧版配置（打开世界时已自动迁移，这里是手动再跑）、恢复默认（子页：列出本人改过的召唤编制、兵种替换、内置 Kit、出兵设置，逐项或整类恢复，点两次确认，先备份；自建的不动）。每格悬停的「默认值为」读代码里的默认（`PanelSpec.DEV`）。快速生成、分配队伍、存档槽、演示、NULL 上限已从面板去掉（`StrikePanel.Control` 旧控件注释），快速生成只剩 `dev spawn`。
 
 ## 10. 面板操作与确认
 

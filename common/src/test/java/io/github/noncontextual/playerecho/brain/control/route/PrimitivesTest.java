@@ -105,6 +105,23 @@ class PrimitivesTest {
         assertEquals(Primitives.StepKind.PARKOUR, p.stepKind(5));
         assertEquals(3, p.mined(4));
         assertEquals(2, p.placed(1));
+
+        // GROUNDROUTE1228
+        var times = new Primitives.PathTimes();
+        assertEquals(want, times.measure(p, Primitives.SWIM, null), 1e-9);
+        var c = new RouteContext();
+        c.speed = 2;
+        var left = times.remaining(2, 0, Swim.SPRINT_SWIM, 7, c);
+        assertEquals(0, left.bridged() + left.pillared());
+        assertEquals(3, left.mined());
+        assertEquals(7 + Math.sqrt(2) * Swim.SPRINT_SWIM + Primitives.SPRINT, left.walkTicks(), 1e-9);
+        assertEquals(7 + Primitives.pathTime(p, 2, Swim.SPRINT_SWIM, c),
+                left.walkTicks() + Primitives.edits(left.bridged(), left.pillared(), left.mined(), c), 1e-9);
+        assertEquals(0, times.remaining(4, 0, Swim.SPRINT_SWIM, 0, c).mined());
+        Path water = new Path(List.of(p.get(0), new Path.Step(1, 2, 0, Moves.Kind.SWIM, null),
+                new Path.Step(1, 3, 0, Moves.Kind.SWIM, null)), true);
+        assertEquals(4 * Swim.SPRINT_SWIM, times.measure(water, Swim.SPRINT_SWIM, null), 1e-9);
+        assertEquals(Primitives.SWIM, times.remaining(1, 0, Primitives.SWIM, 0, c).walkTicks(), 1e-9);
     }
 
     /** walkTicks = Navigator.remainingWalk 改前的式子（平走疾跑、斜走 √2、上 1 格按起跳） */

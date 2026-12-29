@@ -53,7 +53,7 @@ class CrowdTest {
         assertEquals(java.util.Set.of(Channel.MOVE_PLANAR), spacing.channels());
         for (Band band : new Band[]{Band.MAIN, Band.PARALLEL, Band.REFLEX, Band.ESCAPE, Band.COMMAND}) {
             for (int sub : new int[]{0, 1}) {
-                // MAIN 1 注册在后：KeepRange WAIT / S-hold；MAIN 0：接近 / 前压 / HitSelect。
+                // MAIN 1 注册在后：KeepRange WAIT；MAIN 0：接近 / 前压 / HitSelect。
                 SkillRun rival = owner(band, 11);
                 Intent move = Intent.of(rival).subPriority(sub).put(Channel.MOVE_PLANAR, new Move(1, 0));
                 SkillRun hit = owner(Band.MAIN, 0);

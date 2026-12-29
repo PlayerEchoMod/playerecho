@@ -3,7 +3,6 @@ package io.github.noncontextual.playerecho.brain.skill.idle;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
@@ -20,6 +19,7 @@ import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
+import io.github.noncontextual.playerecho.brain.skill.melee.Arms;
 
 
 /**
@@ -330,15 +330,15 @@ public final class ComposeDrive implements Skill {
             askSlot = hotSlot;
             return;
         }
-        String weapon = s.inv.slotOf(ItemIds.SWORD) >= 0 ? ItemIds.SWORD : s.inv.slotOf(ItemIds.AXE) >= 0 ? ItemIds.AXE : null;
-        if (weapon == null || s.inv.selected == s.inv.slotOf(weapon)) {
+        var weapon = Arms.main(s, c.habit);
+        if (weapon == null || s.inv.selected == weapon.slot()) {
             dirty = false;
             restoreAt = Long.MAX_VALUE;
             return;
         }
-        out.submit(Intent.of(r).band(Band.BASELINE).subPriority(1).put(Channel.HOTBAR, weapon));
+        out.submit(Intent.of(r).band(Band.BASELINE).subPriority(1).put(Channel.HOTBAR, Arms.key(s, weapon)));
         askAt = now;
-        askSlot = s.inv.slotOf(weapon);
+        askSlot = weapon.slot();
     }
 
     private static int usedSlot(Snapshot s, Rng rng) {

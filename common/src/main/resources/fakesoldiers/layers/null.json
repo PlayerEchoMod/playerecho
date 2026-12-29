@@ -36,8 +36,6 @@
       "gapDistance": 0
     },
     "select": {
-      "cutFrac": 0.0,
-      "commitment": 0.0,
       "failCooldown": 0
     }
   },
@@ -208,8 +206,7 @@
               "hi": 3.0
             }
           },
-          "mace": 3.5,
-          "tntCart": 0.064
+          "mace": 3.5
         },
         "mace": {
           "riptideBias": 1.6
@@ -238,7 +235,7 @@
           }
         }
       },
-      "status": "MA1210（docs/design/mace_align_1210.md）：12-10 作者「拆开」，不再复用 ranks.commander；熟练度、开场偏好与 drift / elytraSpear 习惯按拆开时的指挥官原样写在本层（锤十项 add 2，期望 2.92）。Kit、身份、隐身入场、续药与三叉戟重锤性格偏移（12-09）照旧。WCART1213（docs/design/role_mix_1213.md）：锤 Wraith 的矿车偏好 style.tntCart 1.3 → 0.064 = 1.3 × 0.3^2.5，抵掉 CARTCAL1212 只给矿车的 1/0.3 校准经锐化放大的 ×20；矿车手层自写 4.5 不受影响",
+      "status": "MA1210（docs/design/mace_align_1210.md）：12-10 作者「拆开」，不再复用 ranks.commander；熟练度、开场偏好与 drift / elytraSpear 习惯按拆开时的指挥官原样写在本层（锤十项 add 2，期望 2.92）。Kit、身份、隐身入场、续药与三叉戟重锤性格偏移（12-09）照旧。矿车与锤按同一种分比（docs/design/utility_unify_1211.md「打的十二个做法」），本层不再压 style.tntCart；矿车手层自写 4.5",
       "tierAll": 0,
       "tier": {
         "maceSmash": {

@@ -9,6 +9,7 @@ import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Dist;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
@@ -27,7 +28,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** sword_092 D2（AC-SWORD-D2）：挨打还手 tradeHit——反应先于接手的可用窗口、每次挨打一抽、出手与放弃线、下落时不丢暴击、在跑的 hitSelect 不抢、排在 pCrit 之前问 */
+/** sword_092 D2（AC-SWORD-D2）：挨打还手 tradeHit——反应先于接手的可用窗口、每次挨打一抽、出手与放弃线、下落时不丢暴击、在跑的 hitSelect 不抢、同拍比较借力与还手 */
 class TradeHitTest {
     private final Fix f = new Fix();
     private final ContentRegistry reg;
@@ -270,6 +271,179 @@ class TradeHitTest {
         return p;
     }
 
+    // TRADE1228
+    private SkillContext apex() {
+        f.snap.tick = 100;
+        hitNow();
+        var s = f.snap.self;
+        s.onGround = false;
+        s.sprinting = true;
+        s.pos = new Vec3(0, .6, 0);
+        s.eye = new Vec3(0, 2.22, 0);
+        s.vel = new Vec3(0, -.08, 0);
+        s.mainHandClass = "sword";
+        f.snap.inv.slots.remove("#axe");
+        f.snap.mace.groundY = 0;
+        var t = f.target();
+        t.crosshair = t.onGround = true;
+        t.mainHandClass = "axe";
+        t.pushWall = .1;
+        t.reachDist = Math.hypot(2.2, .42);
+        return new SkillContext(f.snap, null, null, profile(), null, f.rng, 7);
+    }
+
+    @Test
+    void chosenTradeCanReleaseSprintForTheNextFallingHit() {
+        var c = apex();
+        var p = (ResolvedProfile) c.habit;
+        p.overridePref("engage", "tradeHit", 1);
+        var th = new TradeHit(Fix.AIM, fixedReact(0), log, null);
+        var slot = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("tradeHit", th, null)), p, s -> s.fight.engage(), log);
+        slot.tick(mount, c, f);
+        assertEquals("tradeHit", slot.currentKey());
+        assertEquals(101, mount.plannedAttack);
+        assertEquals(Boolean.FALSE, f.get(Channel.SPRINT));
+        assertEquals(Move.NONE, f.get(Channel.MOVE_PLANAR));
+        assertNotNull(f.get(Channel.LOOK));
+        assertNull(f.get(Channel.MOUSE_L));
+        nextQuiet();
+        f.snap.self.sprinting = false;
+        f.snap.self.fallDistance = .08;
+        slot.tick(mount, c, f);
+        assertEquals(Button.CLICK, f.get(Channel.MOUSE_L));
+        assertNull(f.get(Channel.SPRINT));
+    }
+
+    @Test
+    void aTradeTakesTheKillOrLastReachableTick() {
+        var c = apex();
+        assertEquals(1, ChaseUtility.tradeWait(c, 4, 0));
+        assertEquals(0, ChaseUtility.tradeWait(c, 1, 0));
+        assertEquals(0, ChaseUtility.tradeWait(c, 4, .55));
+        f.snap.foeEhp = 1;
+        assertEquals(0, ChaseUtility.tradeWait(c, 4, 0));
+        f.snap.foeEhp = 20;
+        var t = f.target();
+        t.pos = new Vec3(0, 0, 3.24);
+        t.eye = new Vec3(0, 1.62, 3.24);
+        t.reachDist = Math.hypot(2.94, .42);
+        assertEquals(1, ChaseUtility.tradeWait(c, 4, 0));
+        f.snap.self.vel = new Vec3(1, -.08, 0);
+        var th = new TradeHit(Fix.AIM, fixedReact(0), log, null);
+        assertTrue(th.ready(c));
+        assertEquals(Status.SUCCESS, th.tick(th.start(c), c, f));
+        assertEquals(Button.CLICK, f.get(Channel.MOUSE_L));
+    }
+
+    // OPEN1228
+    @Test
+    void immediateTradeUsesTheSprintAlreadyActiveAtTheClick() {
+        hitNow();
+        var me = f.snap.self;
+        var t = f.target();
+        me.mainHandClass = t.mainHandClass = "sword";
+        me.canSprint = t.crosshair = t.onGround = true;
+        t.reachDist = 2.2;
+        t.pushEdge = 3;
+        t.facingDot = 0;
+        var p = profile();
+        p.overridePref("engage", "tradeHit", 1);
+        var c = new SkillContext(f.snap, null, null, p, null, f.rng, 7);
+        for (boolean active : new boolean[]{false, true}) {
+            f.out.clear();
+            me.sprinting = active;
+            var th = new TradeHit(Fix.AIM, fixedReact(0), log, null);
+            var offer = ChaseUtility.prepare(c);
+            assertTrue(offer.sprint() > offer.ground(), "only sprint knockback reaches the edge");
+            assertEquals((active ? offer.sprint() : offer.ground()) * offer.hit(), offer.value(th, c), 1e-9);
+            var slot = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("tradeHit", th, null)), p, s -> s.fight.engage(), log);
+            slot.tick(mount, c, f);
+            assertTrue(slot.pendingConfirm());
+            assertEquals(Button.CLICK, f.get(Channel.MOUSE_L));
+            assertEquals(Boolean.TRUE, f.get(Channel.SPRINT));
+        }
+    }
+
+    @Test
+    void counterPricesTheBodyAtTheOpponentsLanding() {
+        for (double height : new double[]{.6, .05}) {
+            var c = apex();
+            var me = c.self();
+            me.freshHit = me.sprinting = false;
+            me.pos = new Vec3(0, height, 0);
+            me.eye = me.pos.add(new Vec3(0, 1.62, 0));
+            me.fallDistance = .2;
+            var t = f.target();
+            t.onGround = false;
+            t.hurtTime = 6;
+            t.pos = new Vec3(0, .1, 2.5);
+            t.estVel = new Vec3(0, -.2, 0);
+            t.eye = t.pos.add(new Vec3(0, 1.62, 0));
+            var pc = new PCrit(Fix.AIM, tiers("pCrit"), log, null);
+            assertTrue(pc.ready(c));
+            var offer = ChaseUtility.prepare(c);
+            double ground = offer.strike(ChaseUtility.Option.GROUND, 1, offer.start(), 0);
+            double crit = offer.strike(ChaseUtility.Option.CRIT, 1, offer.start(), 0);
+            assertTrue(crit > ground);
+            assertEquals((height > .08 ? crit : ground) * offer.hit(), offer.value(pc, c), 1e-9);
+            f.out.clear();
+            var run = pc.start(c);
+            assertEquals(Status.RUNNING, pc.tick(run, c, f));
+            assertNull(f.get(Channel.MOUSE_L));
+            nextQuiet();
+            t.onGround = true;
+            t.pos = new Vec3(0, 0, 2.5);
+            me.onGround = height <= .08;
+            me.pos = new Vec3(0, Math.max(0, height - .08), 0);
+            if (me.onGround) me.fallDistance = 0;
+            assertEquals(Status.SUCCESS, pc.tick(run, c, f));
+            assertEquals(Button.CLICK, f.get(Channel.MOUSE_L));
+        }
+    }
+
+    @Test
+    void simultaneousChancesCompareTheHitEvenIfTheListIsReversed() {
+        for (boolean reverse : new boolean[]{false, true}) {
+            assertEquals("pCrit", both(20, reverse));
+            both(1, reverse);
+        }
+    }
+
+    private String both(double remaining, boolean reverse) {
+        f.out.clear();
+        var c = apex();
+        var p = (ResolvedProfile) c.habit;
+        p.overridePref("engage", "tradeHit", 1);
+        p.overridePref("engage", "pCrit", 1);
+        c = new SkillContext(f.snap, null, null, p, null, Rng.Centre.RNG, 7);
+        var pc = new PCrit(Fix.AIM, fixedReact(1), log, null);
+        var th = new TradeHit(Fix.AIM, fixedReact(0), log, null);
+        var me = f.snap.self;
+        var pos = me.pos;
+        f.snap.tick = 99;
+        me.onGround = true;
+        me.pos = Vec3.ZERO;
+        pc.ready(c);
+        f.snap.tick = 100;
+        me.onGround = false;
+        me.pos = pos;
+        me.yaw = 180;
+        me.fallDistance = 0;
+        f.snap.inv.bestMeleeDmg = 8;
+        f.target().crosshair = false;
+        f.snap.foeEhp = remaining;
+        assertTrue(pc.ready(c) && th.ready(c));
+        assertTrue(pc.suitability(c) > 0 && th.suitability(c) > 0);
+        var projection = ChaseUtility.prepare(c);
+        double borrow = projection.value(pc, c), trade = projection.value(th, c);
+        assertTrue(remaining > 1 ? borrow > trade : trade > borrow, "borrow=" + borrow + " trade=" + trade);
+        var a = new MainSlot.Candidate("tradeHit", th, null);
+        var b = new MainSlot.Candidate("pCrit", pc, null);
+        var slot = new MainSlot("engage", "engage", reverse ? List.of(b, a) : List.of(a, b), p, s -> s.fight.engage(), log);
+        slot.tick(mount, c, f);
+        return slot.currentKey();
+    }
+
     /** 在跑的是 hitSelect（有意等对手先打）：挨打的机会不抢；在跑的是别的招：同档、权重压倒时换成还手 */
     @Test
     void doesNotPreemptARunningHitSelect() {
@@ -304,12 +478,12 @@ class TradeHitTest {
         assertEquals("tradeHit", other.currentKey());
     }
 
-    /** 同一 tick 还手与 pCrit（反击：对手在空中、受击中）都出现：先问还手；还手开始后 pCrit 这次机会算用掉，下一 tick 不来抢 */
+    /** 同一 tick 还手与 pCrit（反击：对手在空中、受击中）都出现：选了还手，pCrit 这次机会算用掉，下一 tick 不来抢 */
     @Test
-    void askedBeforePCritAndConsumesTheSameTickChance() {
+    void consumesTheChanceThatOpenedOnTheSameTick() {
         ResolvedProfile p = profile();
         p.overridePref("engage", "tradeHit", 1000);
-        p.overridePref("engage", "pCrit", 1000);
+        p.overridePref("engage", "pCrit", 1e-9);
         f.snap.tick = 100;
         f.snap.self.attackProgress = 1f;
         MainSlot slot = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("tradeHit", new TradeHit(Fix.AIM, fixedReact(0), log, null), null),
@@ -321,7 +495,7 @@ class TradeHitTest {
         f.target().hurtTime = 5;
         f.snap.self.freshHit = true;
         slot.tick(mount, c, f);
-        assertEquals("tradeHit", slot.currentKey(), "没有运行中的技能、两个机会同 tick：按顺序先问还手");
+        assertEquals("tradeHit", slot.currentKey(), "两个机会同 tick、触及距离未知：算不出差别，按偏好");
         f.next();
         f.snap.self.freshHit = false;
         slot.tick(mount, c, f);

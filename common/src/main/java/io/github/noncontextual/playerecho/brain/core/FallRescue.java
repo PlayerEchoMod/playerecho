@@ -7,8 +7,6 @@ package io.github.noncontextual.playerecho.brain.core;
 public final class FallRescue {
     public enum Way { STEER, WATER, BLOCK, WIND, ELYTRA, PEARL }
 
-    public static final String[] CLUTCH_BLOCKS = {"minecraft:slime_block", "minecraft:hay_block", ItemIds.COBWEB};
-
     private FallRescue() {}
 
     /** 脚下离落点多高；没探到落点为 NaN */
@@ -17,15 +15,19 @@ public final class FallRescue {
         return Double.isNaN(d.groundY) ? Double.NaN : s.self.pos.y() - d.groundY;
     }
 
+    /** 落地时原版算的摔落距离：已摔 + 离地高度；被炸起来的只从爆点往下算 */
+    public static double distance(DescendView d, double fallen, double h) {
+        double all = Math.max(0, fallen) + Math.max(0, h);
+        return Double.isNaN(d.blastY) || Double.isNaN(d.groundY) ? all : Math.clamp(d.blastY - d.groundY, 0, all);
+    }
+
     public static boolean usable(Way w, Snapshot s) {
         DescendView d = s.descend;
         double h = height(s), vy = s.self.vel.y();
         if (Double.isNaN(h)) return false;
         return switch (w) {
-            case STEER -> d.waterNear != null;
-            case WATER -> s.inv.slotOf(ItemIds.WATER_BUCKET) >= 0 && d.waterAllowed && !d.groundWater && Ballistics.waterWindow(h, vy) != null;
-            case BLOCK -> clutch(s) != null && !d.groundWater && Ballistics.waterWindow(h, vy) != null;
-            case WIND -> ready(s, ItemIds.WIND) && Ballistics.windWindow(h, vy) != null;
+            case STEER -> d.softNear != null;
+            case WATER, BLOCK, WIND -> held(s, w) != null;
             case ELYTRA -> (s.inv.slotOf(ItemIds.ELYTRA) >= 0 || d.elytraSlot >= 0 || d.wearingElytra) && d.elytraUsable && h >= 8
                     && Ballistics.glideLevelsOff(h, vy, elytraFastestTicks(s));
             case PEARL -> ready(s, ItemIds.PEARL) && pearlHp(s) && h >= 4 && d.voidPearl;
@@ -51,20 +53,30 @@ public final class FallRescue {
         return false;
     }
 
-    /** 快捷栏里第一种减伤方块（只作"有没有"的判据；选哪一种按效用，Descend.rescueChoice） */
-    public static String clutch(Snapshot s) {
-        for (String b : CLUTCH_BLOCKS) if (s.inv.slotOf(b) >= 0) return b;
+    /** 手上这件东西落地时怎么用：扔出去的、收得回来的、放下就留在那的 */
+    public static Way way(FallModel.Cushion c) {
+        return c.thrown() ? Way.WIND : c.back() ? Way.WATER : Way.BLOCK;
+    }
+
+    /** 从现在起第几到第几 tick 出手来得及；来不及为 null */
+    public static int[] window(FallModel.Cushion c, double h, double vy) {
+        return c.thrown() ? Ballistics.windWindow(h, vy) : Ballistics.waterWindow(h, vy);
+    }
+
+    /** 这件东西现在拿得出手、来得及 */
+    public static boolean ready(Snapshot s, String item, FallModel.Cushion c) {
+        return ready(s, item) && !s.descend.groundWater && window(c, height(s), s.self.vel.y()) != null;
+    }
+
+    /** 按 way 用得上的第一件（只作"有没有"的判据；用哪一件按效用，RescueMove.rescueChoice） */
+    public static String held(Snapshot s, Way way) {
+        for (var e : s.descend.cushions.entrySet()) if (way(e.getValue()) == way && ready(s, e.getKey(), e.getValue())) return e.getKey();
         return null;
     }
 
-    /** 落在放下的减伤方块上的落点修正（FallModel.Landing，与寻路器 McBlockGrid.landing 同一组常量） */
-    public static FallModel.Landing clutchLanding(String block) {
-        return "minecraft:hay_block".equals(block) ? FallModel.Landing.HAY : FallModel.Landing.NONE;
-    }
-
-    /** 放 block 接住时还剩的摔伤（FallModel.damage，同预测摔伤 fallDamage 的口径） */
-    public static double clutchDamage(DescendView d, String block) {
-        return d.groundWater ? 0 : d.fallModel.damage(d.fallDistance, clutchLanding(block));
+    /** 垫上 cushion 还剩的摔伤（同预测摔伤 fallDamage 的口径） */
+    public static double damage(DescendView d, FallModel.Cushion cushion) {
+        return d.groundWater ? 0 : d.fallModel.damage(d.fallDistance, cushion.landing());
     }
 
     public static double pearlDamage(DescendView d) {
@@ -76,7 +88,7 @@ public final class FallRescue {
         return s.self.hp + s.self.absorption - pearlDamage(s.descend) > 0;
     }
 
-    private static boolean ready(Snapshot s, String id) {
+    public static boolean ready(Snapshot s, String id) {
         return s.inv.slotOf(id) >= 0 && !s.self.itemCooldowns.containsKey(id);
     }
 }

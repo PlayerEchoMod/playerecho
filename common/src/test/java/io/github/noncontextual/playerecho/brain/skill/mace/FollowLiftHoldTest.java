@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
+import io.github.noncontextual.playerecho.brain.SkillClaims.Fact;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
@@ -44,5 +46,28 @@ class FollowLiftHoldTest {
         var lift = new FollowLift(null, FollowLift.Listener.NONE);
         assertFalse(lift.holdsBody());
         assertEquals(Interruptibility.ANY, lift.interruptibility(null));
+    }
+
+    @Test
+    void cruiseReleasesOnlyHandsUntilAnotherRocketIsPending() {
+        var lift = new FollowLift(null, FollowLift.Listener.NONE);
+        var s = new io.github.noncontextual.playerecho.brain.core.Snapshot();
+        s.self.gliding = true;
+        s.lift.routeClear = true;
+        s.self.fireworkBoostLeft = 20;
+        lift.resumeRoute(s, java.util.List.of(s.self.pos), 0, lift.fireworkRequest);
+        var gates = new io.github.noncontextual.playerecho.brain.SkillGates(f -> f == Fact.LIFT || f == Fact.LIFT_ACTIVE, () -> s)
+                .skills(java.util.Map.of("lift", lift));
+        assertNull(gates.holder(Resource.HANDS));
+        assertFalse(gates.anyHolds(Resource.HANDS));
+        assertTrue(gates.open("postureKeep"));
+        for (Resource r : EnumSet.of(Resource.LEGS, Resource.LOOK, Resource.CARRIER)) assertEquals("lift", gates.holder(r));
+        assertFalse(gates.open("sustain"));
+        lift.hop = true;
+        assertFalse(gates.open("postureKeep"), "a short hop keeps the hands for its rocket");
+        lift.hop = false;
+        lift.fireworkRequest.submit(1, 2, 1, false);
+        assertEquals("lift", gates.holder(Resource.HANDS));
+        assertFalse(gates.open("postureKeep"));
     }
 }

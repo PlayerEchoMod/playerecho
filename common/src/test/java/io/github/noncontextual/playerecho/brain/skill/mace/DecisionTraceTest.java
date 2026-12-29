@@ -6,7 +6,6 @@ import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,12 +14,11 @@ class DecisionTraceTest {
     @Test
     void sameSeedSameTrace() throws Exception {
         ContentRegistry reg = ContentRegistry.load(ContentRegistry.classpath());
-        List<Map<String, Object>> buckets = DecisionTrace.buckets().subList(0, 16);
         for (String type : new String[]{"soldier", "general", "commander", "slicee"}) {
             for (int i = 0; i < 10; i++) {
                 long seed = type.hashCode() * 31L + i;
-                List<String> a = DecisionTrace.trace(UnitDraw.unit(reg, type, Rng.seeded(seed), seed).profile(), seed, buckets);
-                List<String> b = DecisionTrace.trace(UnitDraw.unit(reg, type, Rng.seeded(seed), seed).profile(), seed, buckets);
+                List<String> a = DecisionTrace.trace(UnitDraw.unit(reg, type, Rng.seeded(seed), seed).profile(), seed);
+                List<String> b = DecisionTrace.trace(UnitDraw.unit(reg, type, Rng.seeded(seed), seed).profile(), seed);
                 assertFalse(a.isEmpty());
                 assertEquals(a, b, type + "/" + i);
             }

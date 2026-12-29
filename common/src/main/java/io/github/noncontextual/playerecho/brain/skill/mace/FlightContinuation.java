@@ -1,7 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.skill.flight.FireworkRequest;
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 import io.github.noncontextual.playerecho.brain.skill.escape.AirEscape;
@@ -88,7 +87,7 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
     public boolean ledgerPending() { return request != null && request.pending(); }
     public void observeLedger(Snapshot s) {
         if (request == null) return;
-        request.observe(s.tick,s.mace.rocketStock,ItemIds.ROCKET.equals(s.report.consumed),s.self.fireworkBoostLeft>0);
+        request.observe(s);
         if (request.expired(s.tick)) request.reset();
     }
     /** Reserving is reversible; only fresh receiver body grants permit abandoning this source run. */
@@ -122,10 +121,24 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
     public FlightContinuation(MaceAir air, FollowLift lift, Function<Snapshot, Plan> planner) {
         this.air = air; this.lift = lift; this.planner = planner;
     }
-    public boolean owns(SkillRun run) { return owner == run; }
+    public boolean owns(SkillRun run) { return owner != null && owner == run; }
     public boolean active() { return owner != null; }
     public boolean from(Source from) { return active() && source == from; }
     public boolean combat() { return active() && mode == Mode.AIR_COMBAT; }
+
+    @Override
+    public boolean steering(Snapshot s) {
+        if (!active() || takeoverPending || revoked || s.tick > deadline || !s.self.gliding || !s.mace.elytraUsable
+                || s.self.onGround || s.self.inWater || ledgerPending() || s.lift.taskKey != task
+                || s.lift.contextKey != context || s.lift.lifeKey != life
+                || source == Source.AIR && air.cancelled() || source == Source.FOLLOW && lift.revoked()) return false;
+        return switch (mode) {
+            case AIR_COMBAT -> air.steeringBody(s);
+            case AIR_ROUTE -> lift.steeringBody(s);
+            case LOITER -> orbit != null && s.hpLow && !orbitNeedsBoost(s) && !AirEscape.pressured(s);
+            default -> false;
+        };
+    }
     /** Reflexes run before the dispatcher: invalidate old combat phase callbacks from this same fresh snapshot. */
     public boolean combatPermitted(Snapshot s) {
         return combat() && !s.combatDefendOnly && !revoked && !takeoverPending && s.tick<=deadline && s.lift.taskKey==task
@@ -190,7 +203,7 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         if (takeoverPending) {
             observeLedger(s);
             hold(run,s,out,ground,-1);
-            if (s.self.usingItem) out.submit(Intent.of(run).subPriority(-1).put(Channel.MOUSE_R,Button.RELEASE));
+            if (s.self.usingItem) out.submit(UseAtom.release(run).subPriority(-1));
             return Status.RUNNING;
         }
         if (s.lift.taskKey != task || s.lift.contextKey != context || s.lift.lifeKey != life || source == Source.AIR && air.cancelled()
@@ -211,10 +224,10 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         }
         if (down) {
             hold(run, s, out, ground);
-            if (s.self.usingItem) out.submit(Intent.of(run).put(Channel.MOUSE_R, Button.RELEASE));
+            if (s.self.usingItem) out.submit(UseAtom.release(run));
             return Status.RUNNING;
         }
-        request.observe(s.tick, s.mace.rocketStock, ItemIds.ROCKET.equals(s.report.consumed), s.self.fireworkBoostLeft > 0);
+        request.observe(s);
         if (request.expired(s.tick)) request.reset();
         if (ground != null && !clear.test(s.self.pos, ground)) ground = null;
         if (revoked || s.tick > deadline || !s.self.gliding || !s.mace.elytraUsable) {
@@ -223,7 +236,7 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         if ((mode == Mode.SELECT || mode == Mode.GROUND_APPROACH || mode == Mode.SAFETY_SEARCH)
                 && (request.pending() || s.self.usingItem)) {
             hold(run, s, out, ground);
-            out.submit(Intent.of(run).put(Channel.MOUSE_R, Button.RELEASE));
+            out.submit(UseAtom.release(run));
             return Status.RUNNING;
         }
         if (mode == Mode.SELECT) {
@@ -268,7 +281,7 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
             air.tickBody(run, c, out); return Status.RUNNING;
         }
         hold(run, s, out, ground);
-        if (s.self.usingItem) out.submit(Intent.of(run).put(Channel.MOUSE_R, Button.RELEASE));
+        if (s.self.usingItem) out.submit(UseAtom.release(run));
         return Status.RUNNING;
     }
 
@@ -296,6 +309,11 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         double lag=Math.max(0,estimate.applyAsInt(30)*cadence*.5);
         return OrbitCourse.course(s.self.pos,s.self.vel,spec.anchor(),spec.cruiseY(),spec.direction(),turn,cadence,lag,radius,preference);
     }
+    private boolean orbitNeedsBoost(Snapshot s) {
+        return s.self.fireworkBoostLeft <= 0 && (s.self.pos.y() < orbit.cruiseY() - 1
+                || s.self.vel.horizontalLength() < .65 && s.self.pos.y() < orbit.cruiseY() + 2);
+    }
+
     private Status loiter(SkillRun run,SkillContext c,IntentSink out){
         Snapshot s=c.snap;
         if(!s.hpLow||combatReady(s,c)||!orbitStillCurrent(s)){
@@ -303,9 +321,9 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         }
         var course=orbitCourse(s,orbit,orbitRadius,1);
         var forecastBudget=new FlightEnvelope.Budget();
-        boolean needsPower=s.self.pos.y()<orbit.cruiseY()-1||s.self.vel.horizontalLength()<.65&&s.self.pos.y()<orbit.cruiseY()+2;
+        boolean needsPower = orbitNeedsBoost(s);
         double yaw=Math.abs(Angles.wrapWithOffset(s.self.yaw-course.yaw())),pitch=Math.abs(s.self.pitch-course.pitch());
-        boolean newRocket=needsPower&&!s.self.usingItem&&!request.pending()&&s.self.fireworkBoostLeft<=0&&s.handsFree()
+        boolean newRocket=needsPower&&request.canUse(s,s.mace.firework,false)
                 &&MaceKit.tier(c.habit,"firework")>=1&&yaw<=12&&pitch<=8;
         if(cadence>NetFlightSafety.TICKS||AirEscape.pressured(s)||!course.feasible()||s.self.pos.sub(orbit.anchor()).horizontalLength()>orbit.allowedRadius()+2
                 ||s.mace.firework<0||s.mace.rocketStock<1||!forecastBody(s,course,forecastBudget,newRocket)){
@@ -316,10 +334,11 @@ public final class FlightContinuation implements DirectFlightEscape.Continuation
         out.submit(Intent.of(run).put(Channel.LOOK,Aim.steady(course.look().add(new Vec3(0,s.self.eye.y()-s.self.pos.y(),0))))
                 .put(Channel.MOVE_PLANAR,new Move(0,0)).put(Channel.JUMP,false).put(Channel.SPRINT,false)
                 .put(Channel.SNEAK,false).plan(MoveGuard.Plan.flight(LOITER_BODY)).motor(Intent.Motor.ORBIT_COURSE));
-        if(s.self.usingItem){out.submit(Intent.of(run).put(Channel.MOUSE_R,Button.RELEASE));return Status.RUNNING;}
+        if (s.self.usingItem && (needsPower || request.pending())) { out.submit(UseAtom.release(run)); return Status.RUNNING; }
         if(newRocket){
-            out.submit(Intent.of(run).put(Channel.HOTBAR,new HotbarSlot(s.mace.firework)).put(Channel.MOUSE_R,Button.CLICK).plan(MoveGuard.Plan.flight(LOITER_ROCKET)).motor(Intent.Motor.ORBIT_BOOST));
-            request.submit(s.tick,s.mace.rocketStock,s.mace.fireworkFlight,false);
+            var action = request.use(run, s, s.mace.firework, s.mace.fireworkFlight, false);
+            if (action == null) return Status.RUNNING;
+            out.submit(action.plan(MoveGuard.Plan.flight(LOITER_ROCKET)).motor(Intent.Motor.ORBIT_BOOST));
             motorProof=new MotorProof(run,s.tick,s.self.pos,s.self.vel,s.self.yaw,s.self.pitch,motorProof.boost(),forecastBudget,true,request.submission());
         }
         return Status.RUNNING;

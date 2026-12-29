@@ -24,10 +24,31 @@ public final class Snapshot {
         public static final BowView STALE = new BowView(false, null, List.of());
     }
 
-    /** Bound to this snapshot tick; only BowShot's genuine release candidate reads it. */
+    public record Bolt(int slot, boolean rocket, int flight, ArrowProfile profile) {
+        public Bolt(int slot, boolean rocket, int flight) { this(slot, rocket, flight, null); }
+        public boolean damaging() { return !rocket || flight >= 0; }
+    }
+
+    public record Flight(double yaw, double pitch, double ticks, double chance, Vec3 centre) {}
+
+    @FunctionalInterface
+    public interface ShotPredictor {
+        Flight predict(Snapshot s, EnemyView foe, double wait, ArrowProfile weapon, boolean rocket);
+    }
+
+    public Thrown.Terrain projectileTerrain;
     /** Native motion inherited by an arrow; sampled during the actual draw without querying allies. */
     public Vec3 bowLaunchMovement = Vec3.ZERO;
     public java.util.function.DoubleFunction<BowView> bowSight = range -> BowView.EMPTY;
+
+    /** WINDOW1227 */
+    public record Armor(double points, double toughness, double protection) {
+        public static final Armor ZERO = new Armor(0, 0, 0);
+
+        public Armor minus(Armor other) {
+            return new Armor(points - other.points, toughness - other.toughness, protection - other.protection);
+        }
+    }
 
     /** 自身状态：服务端当前值 */
     public static final class SelfView {
@@ -41,7 +62,7 @@ public final class Snapshot {
         /** 上次突然换位置（一 tick 水平移动超过 3 格：珍珠、传送门；滑翔和激流不算）的 tick；没有为 Long.MIN_VALUE */
         public long suddenAt = Long.MIN_VALUE;
         public float yaw, pitch;
-        public boolean onGround, sprinting, usingItem, inWater, gliding, climbing, vehicle, mountedFire;
+        public boolean onGround, sprinting, usingItem, inWater, spinning, gliding, climbing, vehicle, mountedFire;
         public boolean firingFromSeat() { return vehicle && mountedFire; }
         public boolean rain;
         /** Host-proven full, flat, clear ground around a moving soldier; false by default. */
@@ -56,9 +77,13 @@ public final class Snapshot {
         public boolean slowFalling;
         public float hp, absorption, maxHp = 20f;
         public int food;
+        /** Saturation, which the client is told together with food; NaN = unknown, or hunger heals nobody in this world */
+        public double saturation = Double.NaN;
         public String activeItem;
         /** useLeft = 正在用的物品还要几 tick 用完（没在用为 0）；activeConsumable = 主手在用、且是可食用的物品（在吃） */
         public int useTicks, useLeft, hurtTime;
+        public int immunity;
+        public boolean usingOff;
         public boolean activeConsumable;
         /** 本 tick 吃完的物品 id（原版 finishConsumption 给这件物品的 USED 统计 +1；只看上一 tick 正在吃的那件），没有为 null */
         public String ate;
@@ -85,8 +110,11 @@ public final class Snapshot {
         public boolean abSide;
         /** 自己扔出、还在飞的末影珍珠数（扔的人看得见；原版 getEnderPearls） */
         public int ownPearls;
-        // MC1223
-        public Vec3 seenOwnPearl;
+        /** CATCH1227 */
+        public record OwnPearl(Vec3 from, Vec3 speed, long thrown) {
+            public int flown(long now) { return (int) (now - thrown) - 1; }
+        }
+        public OwnPearl ownPearl;
         /** 自己的珍珠把自己传送过去的累计次数（原版传送成功后才调 onLanding；EnderPearlEntityMixin 记）：比扔的那一 tick 多了 = 这发送到了 */
         public int pearlTeleports;
         public AttackKind prevAttack = AttackKind.NONE;
@@ -101,7 +129,23 @@ public final class Snapshot {
     }
 
     /** 对手：连续量读 t − d 帧，举盾动画读 t − 2 帧（B1a，docs/SKILLS.md §3.7.2） */
-    public static final class EnemyView {
+    public static final class EnemyView implements Cloneable {
+        /** NETLAND1226 */
+        public EnemyView landed(Vec3 feet, Vec3 from) {
+            try {
+                var v = (EnemyView) clone();
+                v.pos = feet;
+                v.estVel = Vec3.ZERO;
+                v.dist = feet.sub(from).length();
+                v.dy = feet.y() - from.y();
+                v.onGround = true;
+                v.gliding = false;
+                return v;
+            } catch (CloneNotSupportedException e) {
+                throw new AssertionError(e);
+            }
+        }
+
         public int id;
         /** 可辨认的末影龙外形（DragonWait 用，每 tick 都写）；dragonStrike 只在空中网击需要时才有，不能当身份判断。 */
         public boolean dragon;
@@ -123,20 +167,34 @@ public final class Snapshot {
             return projected;
         }
         /** 看得见对手的举盾动画，以及连续看见的 tick 数。 */
-        public boolean raising;
+        public boolean raising, carriesGuard;
         public int raiseTicks;
         public Vec3 pos = Vec3.ZERO, estVel = Vec3.ZERO, eye = Vec3.ZERO;
+        // DRIFT1228
+        public double usualSpeed, motionError = Double.NaN, usualAloft, usualHeight, takeoffRate;
         public double dist, dy;
         public boolean blocking;
         public int blockingTicks;
         /**
          * 这名对手的盾"举着却挡不住"的连续次数（AC-VEX-1）：我在它正面、它举满 5 tick、我挥手后看见它受伤记一次，看见挡住清零。
-         * 是兵记住的反馈，看不见时也保留；用不用、几次算数由 axeBreak 档表的 leakTrust 定
+         * 是兵记住的反馈，看不见时也保留；{@link #shieldHolds} 用它折算这面盾挡得住的把握
          */
         public int shieldLeaks;
+
+        /** 连着漏了 n 次之后，下一次挡得住的把握（一次「盾会挡」的先验 + n 次没挡） */
+        public double shieldHolds() {
+            return 1.0 / (1 + shieldLeaks);
+        }
+
         public String mainHandClass;
         public int swingAgo;
         public float estCooldown;
+
+        /** 3 格内、看得见、推算冷却将满：它的下一剑马上要来（冷却早已满着、一直不挥的不算） */
+        public boolean swingDue() {
+            return visible && dist < 3 && estCooldown >= 0.9f && estCooldown < 1f;
+        }
+
         /**
          * 看得见的挥手节奏：相邻两次看到的挥手间隔（tick）的指数平均与平均绝对偏差、计入的间隔数。
          * 少于 2 个间隔时 swingInterval 为 NaN（没节奏可看，用 estCooldown）
@@ -147,11 +205,19 @@ public final class Snapshot {
         public double facingDot;
         /** 头朝向（度，原版 yaw 约定）：盾挡不挡看攻击者相对它的水平夹角（1b Backstab） */
         public float headYaw;
-        public boolean onGround, gliding, visible, wet;
+        public boolean onGround, gliding, visible, wet, riding, continuous;
+        public Fluid fluid, heldFluid;
+        public boolean burning, fireProtected;
         /** SEEN1213：看不见但知道在哪（名牌 / 目标记忆 / OthersView 记得） */
         public boolean remembered;
         /** HUM1223：最后一次看得见时手上的武器类别（mainHandClass 在看不见时清空） */
         public String lastMainClass;
+        /** 他手里那件打在盾上让盾冷却几 tick，0 = 破不了，−1 = 没有宿主读数（按类别补） */
+        public int breaks = -1, lastBreaks = -1;
+        /** 他手里那件的原版属性，按看得见的种类和材质（附魔和改过的属性看不见，不读）；null = 没有宿主读数（按类别补） */
+        public Mechanics.Blade blade, lastBlade;
+        /** ARMORSEEN1226 */
+        public float lastArmor, lastToughness;
 
         /** SEEN1213：威胁与躲避方向读它，身体线索读 visible */
         public boolean located() {
@@ -162,6 +228,9 @@ public final class Snapshot {
          * 网的轮廓是整格：准星射线先碰到网，网里那一截身体打不到；击退在网里被吃掉
          */
         public boolean webFeet, webHead;
+        public WebWindow.Tool webMain = WebWindow.Tool.NONE, webOff = WebWindow.Tool.NONE;
+        public WebWindow.Timing webTiming;
+        public int webElapsed;
         /**
          * P-115：眼睛到眼睛的线被挡、只有身体某一处看得见时是哪一处（BODY_TOP / BODY_MID / BODY_LOW，见 bodyPoint），眼睛线通或看不见为 BODY_NONE。
          * 瞄准点改瞄这一处（boxPoint），准星才不会落在挡住眼睛的方块上
@@ -170,11 +239,95 @@ public final class Snapshot {
         /** 大型目标（碰撞箱宽 > 2 格：末影龙这类）：鞘翅俯冲前拉得更高（MACE §4.4.9） */
         public boolean large;
         public int hurtTime;
+        public double foeEhp = StyleDrift.FULL_HP;
         /** 0.8.0 part 7（风格漂移 Ĥ）：主手附魔光效、视线俯仰、看得见的护甲值 / 韧性、在吃东西；只在看得见时更新 */
         public boolean glint, eating, knownMace;
+        public int eatingTicks, drawTicks, loadTicks;
+        public double observedShieldDuration;
+        public boolean chargedCrossbow;
+        public boolean frameSeen;
+        public double arrowAt = Double.NaN;
         public float pitch, armor, toughness;
-        /** 0.9.3 F4：看得见的头 / 胸 / 腿 / 脚四件里钻石或下界合金的件数（0–4，按物品材质，附魔看不见不读）；看不见时为 0 */
-        public int heavyArmor;
+        public int glintPieces, lastGlintPieces;
+        private static final double PROTECTION_PER_GLINT = 4;
+        private static final double RANGED_DAMAGE = 9, UNKNOWN_DAMAGE = 2;
+        public double feltHit;
+        /** 他出手打中我的份额：1 = 每隔 Mechanics.blowTicks 打中我一下。近战由 StyleDrift 边打边量，NaN = 没量过 */
+        public double share = Double.NaN;
+        /** 我够得到他时每 tick 打中他几刀；0 = 没打过人 */
+        public double pace;
+
+        public double minReach() {
+            return "spear".equals(weaponClass()) ? WeaponProfile.SPEAR.lo() : 0;
+        }
+
+        public double maxReach() {
+            return "spear".equals(weaponClass()) ? WeaponProfile.SPEAR.hi() : Range.MELEE_REACH;
+        }
+
+        public String weaponClass() {
+            return visible ? mainHandClass : lastMainClass;
+        }
+
+        private Mechanics.Blade held() {
+            var b = visible ? blade : lastBlade;
+            return b != null ? b : Mechanics.Blade.of(weaponClass());
+        }
+
+        /** 他手里那件两下之间的冷却 */
+        public float cooldown() {
+            return held().ticks();
+        }
+
+        /** 他最快几 tick 再打进来一下：他的冷却，和原版受击后同样重的一下打不进来的 10 tick，取长的 */
+        public double blowTicks() {
+            return Math.max(10, cooldown());
+        }
+
+        /** 他多久挥一次：看到了节奏就照看到的，没看到照手里那件的冷却 */
+        public double swingPeriod() {
+            return Float.isFinite(swingInterval) && swingInterval > 0 ? swingInterval : cooldown();
+        }
+
+        public boolean breaksShield() {
+            int ticks = visible ? breaks : lastBreaks;
+            return ticks < 0 ? "axe".equals(weaponClass()) : ticks > 0;
+        }
+
+        public double blowAgainst(SelfView me) {
+            return feltHit > 0 ? feltHit : blowAgainst(me, Armor.ZERO);
+        }
+
+        private double rawBlow() {
+            String cls = weaponClass();
+            return Mechanics.ranged(cls) ? RANGED_DAMAGE : Math.max(UNKNOWN_DAMAGE, held().damage());
+        }
+
+        public double extraDamage(SelfView me, double bonus) {
+            double raw = rawBlow();
+            return DiveForecast.afterArmor(raw + bonus, me.armor, me.toughness, 0, me.protEpf, me.resistance)
+                    - DiveForecast.afterArmor(raw, me.armor, me.toughness, 0, me.protEpf, me.resistance);
+        }
+
+        public double blowAgainst(SelfView me, Armor change) {
+            double raw = rawBlow();
+            if (change == Armor.ZERO) return feltHit > 0 ? feltHit
+                    : DiveForecast.afterArmor(raw, me.armor, me.toughness, 0, me.protEpf, me.resistance);
+            double projected = DiveForecast.afterArmor(raw, Math.max(0, me.armor + change.points),
+                    Math.max(0, me.toughness + change.toughness), 0, me.protEpf + change.protection, me.resistance);
+            if (feltHit <= 0) return projected;
+            double baseline = DiveForecast.afterArmor(raw, me.armor, me.toughness, 0, me.protEpf, me.resistance);
+            return baseline > 0 ? feltHit * projected / baseline : projected;
+        }
+
+        // WINDOW1227
+        public double estimatedProtection() {
+            return PROTECTION_PER_GLINT * glintPieces;
+        }
+
+        public double meleeTaken(double raw, int breach) {
+            return DiveForecast.afterArmor(raw, armor, toughness, breach, estimatedProtection(), -1);
+        }
         /** 0.8.0 part 8（AC-DRIFT-4 ②）：看得见的这一帧离它最近一次爆图腾 ≤ 40 tick（图腾动画还在屏幕上）时 = 爆图腾的 tick，否则 Long.MIN_VALUE */
         public long totemPopAt = Long.MIN_VALUE;
         /** 当前朝向的准星落在它（兵的客户端画出来的碰撞箱）身上（原版准星规则，方块挡住无效）；只在 inReach 时算，否则 false。F6e 起不再要求再按 lead() 走一 tick 也还在 */
@@ -182,6 +335,7 @@ public final class Snapshot {
         /** 眼睛到它碰撞箱的最近距离 ≤ 3.0 */
         public boolean inReach;
         /** 沿 兵→它 的水平方向到第一列会摔 / 虚空 / 岩浆的距离（格，含半宽）与那一列的落差（虚空 / 岩浆 = +∞）；没有 = +∞（chase_utility §5，宿主每 4 tick 刷） */
+        public double pushWall = Double.POSITIVE_INFINITY, lastFloor = Double.NaN;
         public double pushEdge = Double.POSITIVE_INFINITY, pushDrop = Double.POSITIVE_INFINITY;
         /**
          * R4-10：眼睛到它碰撞箱的最近距离（与 inReach 同一口径；inReach 按客户端插值的碰撞箱判，这里按延迟视图的位置），击退流控距的边缘距离读它；
@@ -216,7 +370,7 @@ public final class Snapshot {
         /**
          * 准星前可先清除的方块：本目标在触及内、准星不在它身上，而停在挡在它前面的一格可先清除的方块上（Sight.clearBefore）——清掉它要几 tick，没有为 0。
          * 草 / 花 1 tick（作者 11-19「士兵在高草丛 / 花丛不劈开杂草后攻击」）；持剑时的蛛网约 9 tick（作者 11-19「敌人躲在两格的蜘蛛网里，要会用剑剪掉其中一格，然后砍」）。
-         * 原版左键先打到这一格、把它清掉，出手门与攻击原子把它当作对上了（AttackAtom.aimed），多 tick 的按住左键（AttackAtom.click）；只在 inReach 时算
+         * 原版左键先打到这一格、把它清掉，出手门与攻击原子把它当作对上了（ItemAttack.aimed），多 tick 的按住左键（ItemAttack.click）；只在 inReach 时算
          */
         public int clearTicks;
 
@@ -251,7 +405,7 @@ public final class Snapshot {
         }
 
         public double height() {
-            return Math.max(0.5, (eye.y() - pos.y()) / 0.9);
+            return gliding ? DiveForecast.GLIDE_HEIGHT : Math.max(0.5, (eye.y() - pos.y()) / 0.9);
         }
 
         public static Vec3 boxPoint(Vec3 from, Vec3 c, double h, boolean webFeet, boolean webHead) {
@@ -273,13 +427,19 @@ public final class Snapshot {
          */
         public static final double CLIENT_LAG = 3;
 
+        public int displayDelay() {
+            return Math.max(0, viewDelay - (int) CLIENT_LAG);
+        }
+
         private static double clamp(double v, double lo, double hi) {
             return v < lo ? lo : Math.min(v, hi);
         }
 
-        /** 外推瞄准用的每 tick 位移：一 tick 超过 1 格（传送、换目标）当 0 */
+        /** CONTACT1227 */
         public Vec3 lead() {
-            return estVel.x() * estVel.x() + estVel.y() * estVel.y() + estVel.z() * estVel.z() > 1.0 ? Vec3.ZERO : estVel;
+            double horizontal = estVel.x() * estVel.x() + estVel.z() * estVel.z();
+            double limit = gliding || !onGround && estVel.y() < 0 && (horizontal <= 1 || continuous) ? MaceWatch.TELEPORT : 1;
+            return horizontal + estVel.y() * estVel.y() > limit * limit ? Vec3.ZERO : estVel;
         }
     }
 
@@ -293,11 +453,25 @@ public final class Snapshot {
         public long frame;
         public Vec3 pos = Vec3.ZERO, vel = Vec3.ZERO, vel3 = Vec3.ZERO;
         public double eyeHeight = 1.62;
+        public double observedFall;
+        public float armor, toughness;
+        public int glintPieces;
+        public boolean riding;
+        public double meleeTaken(double raw) {
+            return DiveForecast.afterArmor(raw, armor, toughness, 0, EnemyView.PROTECTION_PER_GLINT * glintPieces, -1);
+        }
         public float yaw, pitch;
         public boolean visible, onGround, gliding, glint;
-        /** 本兵见过他持锤，目前正在下落。 */
-        public boolean maceRecent;
+        /** 在往下落，见过他的锤，或者他是展着翅膀扑下来的 */
+        public boolean mayMace;
+        public double maceChance = 1;
         public String mainHandClass;
+        /** 同 EnemyView.breaks */
+        public int breaks = -1;
+
+        public boolean breaksShield() {
+            return breaks < 0 ? "axe".equals(mainHandClass) : breaks > 0;
+        }
     }
 
     /** 声音、受击与旧观测只提供搜寻方向，不能充当可出手的身体。 */
@@ -335,8 +509,12 @@ public final class Snapshot {
     public final List<ItemView> items = new ArrayList<>();
     /** 0.8.0 part 7 战中风格漂移（Brain 每 tick 在建快照后写）：s ∈ [−1, 1]、本兵 k；k = 0 时一切逐位不变 */
     public double driftS, driftK;
+    /** 打过、挨过的每个对手的记录 */
+    public StyleDrift foes;
     /** 当前目标还剩多少血的估计（StyleDrift.foeEhp，只用看得见的线索） */
-    public double foeEhp = 20;
+    public double foeEhp = StyleDrift.FULL_HP;
+    /** （还剩多少血，这一下打掉多少）→ 这一下值多少血；大脑接上需要层算命价的那一条 */
+    public java.util.function.DoubleBinaryOperator blowWorth = (hp, damage) -> damage;
     public Aim frameAim;
 
     /**
@@ -375,7 +553,35 @@ public final class Snapshot {
     }
 
     /** 背包摘要：按物品选择器（#axe、minecraft:ender_pearl）查快捷栏格号；{@link #where} 查整个背包（36 格 + 副手） */
+    public record Use(int block, ArrowProfile arrow, boolean consumes, int cooldown, double spin) {
+        public Use(int block, ArrowProfile arrow, boolean consumes, int cooldown) {
+            this(block, arrow, consumes, cooldown, 0);
+        }
+
+        public static Use trident(boolean breaks, double strength, boolean wet, int cooldown, ArrowProfile cast) {
+            boolean spin = strength > 0;
+            return new Use(-1, breaks || spin ? null : cast, !breaks && spin && wet, cooldown,
+                    !breaks && wet ? strength : 0);
+        }
+
+        public boolean accepts() {
+            return cooldown == 0 && (block >= 0 || arrow != null || consumes);
+        }
+
+        // The reader supplies an arrow profile only for a loaded shot or matching ammunition.
+        public static boolean available(Snapshot.Use[] uses, int bar) {
+            for (int i = 0; i <= bar; i++) {
+                var use = uses[i == bar ? uses.length - 1 : i];
+                if (use != null && use.cooldown() == 0 && (use.block() >= 0 || use.arrow() != null || use.spin() > 0)) return true;
+            }
+            return false;
+        }
+    }
+
     public static final class InventoryView {
+        public Use[] uses;
+        public int fetchTicks = 1;
+        public String healSelector;
         public final Map<String, Integer> slots = new HashMap<>();
         /** 同 slots 的选择器口径，背包主区（9–35）里第一格；只在快捷栏没有时才有意义，where 先查快捷栏 */
         public final Map<String, Integer> packSlots = new HashMap<>();
@@ -391,6 +597,19 @@ public final class Snapshot {
         /** 举副手盾前要先切到的快捷栏格；−1 = 不用切，主手那件不会抢右键 */
         public int shieldHand = -1;
         public final String[] hotbarItems = new String[9];
+        /** 主背包每格能左键打人的那件，别的为 null；整个数组为 null = 没有宿主读过（合成快照） */
+        public MeleeArm[] arms;
+        /** 主背包每格拿在手里的全部攻击属性，空格按空手算；整个数组为 null = 没有宿主读过 */
+        public WeaponProfile[] weapons;
+        /** 这一份快照选好的武器（Arms），没人问过为 null */
+        public MeleeArm.Choice choice;
+        public final Bolt[] bolts = new Bolt[9];
+        public int armedSlots;
+        public Bolt loaded() {
+            if (armedSlots == 0) return null;
+            return selected >= 0 && selected < bolts.length && bolts[selected] != null ? bolts[selected]
+                    : bolts[Integer.numberOfTrailingZeros(armedSlots)];
+        }
         /** Main inventory only; boxed reserves are not immediately usable. */
         public int invisibilityInv = -1;
 
@@ -401,14 +620,13 @@ public final class Snapshot {
         /** 背包变化计数，门控缓存以它失效 */
         public int version;
         /** 换副手按键序列（选格 → 下一 tick F）进行中的剩余 tick：这期间不开吃，免得按下捆抢掉 F（C6，同旧 startEating） */
-        public int slotLock;
+        public int slotLock, lungePack;
+        public float lungePeriod;
         /**
          * 背包 36 格（0–8 快捷栏、9–35 背包，PlayerInventory 下标）每格的物品种类与数量（S3-2 D6 丢 / 捡）；空格 kind 为 null、数量 0。
          * 副手的种类 / 数量单列
          */
         public final String[] mainKinds = new String[36];
-        public int returnFrom = -1, returnTo = -1, borrowed, forgetLoan = -1;
-        public boolean releasePrefetch;
         public final int[] mainCounts = new int[36];
         /**
          * SA1210 §9：长效隐身喷溅（种类 INVIS_POTION）对本兵的边际值参数，宿主按习惯填：续隐身的兵（invisibility.renew &gt; 0）
@@ -423,12 +641,18 @@ public final class Snapshot {
          * 背包 36 格 + 副手里的箭总数（普通箭、光灵箭、药箭）；弓的 USED 统计（原版射出一箭 +1，射出的确认用）
          */
         public boolean canLoadCartArrow;
-        public int bowSlot = -1, bowInv = -1, arrows, bowUses;
+        public long tridents;
+        public WeaponProfile otherWeapon;
+        public int bowSlot = -1, bowInv = -1, arrows, bowUses, crossbowUses, crossbowBroken, tridentUses;
         /**
          * 统一进攻效用（docs/design/unified_attack_utility_1209.md）：背包最优近战武器单次伤害 / 满冷却 tick，以及最优弓满拉平均箭伤；
          * 0 表示未由宿主填充（单测合成快照走默认基准值）
          */
         public float bestMeleeDmg, bestMeleeCd, bowPowerDmg;
+        public boolean freeArrow;
+        public double heldBase, heldDamage;
+        /** 身上的效果给每一下加了多少，上面几个伤害里已经含了 */
+        public double might;
 
         /**
          * 背包主区（0–35）常驻留空 1 格（2026-12-09：平时不再硬空 5 格浪费背包，让双修兵种装得下全套武器；
@@ -460,14 +684,18 @@ public final class Snapshot {
             if (selector == null) return Where.NONE;
             int h = slotOf(selector);
             if (h >= 0) return new Where(Where.Loc.HOTBAR, h);
-            if (offhandSelectors.contains(selector) || selector.equals(offhand)) return Where.OFFHAND;
+            if (offhandMatches(selector)) return Where.OFFHAND;
             Integer p = packSlots.get(selector);
             return p == null ? Where.NONE : new Where(Where.Loc.PACK, p);
         }
 
         /** 身上任何地方有（可行） */
+        private boolean offhandMatches(String selector) {
+            return offhandSelectors.contains(selector) || selector.equals(offhand);
+        }
+
         public boolean has(String selector) {
-            return where(selector).has();
+            return ready(selector) || selector != null && packSlots.get(selector) != null;
         }
 
         private boolean flameBow() {
@@ -486,7 +714,7 @@ public final class Snapshot {
 
         /** 在快捷栏或副手（能出手） */
         public boolean ready(String selector) {
-            return where(selector).ready();
+            return selector != null && (slotOf(selector) >= 0 || offhandMatches(selector));
         }
 
         public int count(String selector) {
@@ -501,19 +729,38 @@ public final class Snapshot {
         public String selectedItem;
         public boolean swung;
         /** 执行的左键落在实体上（hitsInRow 清零用） */
-        public boolean hitEntity;
+        public boolean hitEntity, stab;
+        public boolean sprintImpact;
         /** 左键落在哪个实体上（实体 id，没有为 −1）：打中的不一定是选择器的目标（准星扫到挡在中间的人，0.6.0） */
         public int hitId = -1;
+        /** 上一次打中的人、那一下带没带疾跑、过了几 tick */
+        private int lastHit = -1, sinceHit;
+        private boolean lastSprint;
         public String consumed;
         public int useTicks;
         /** Observed native Lunge impulse on ourselves after the previous input. */
         public double lungeImpulse;
 
+        /** 打中这个人到现在几 tick：0 = 就是这一 tick 的回报，没打中过 = 很大 */
+        public int sinceHit(int id) {
+            return hitEntity && hitId == id ? 0 : lastHit == id ? sinceHit : Integer.MAX_VALUE;
+        }
+
+        public boolean sprinted() {
+            return hitEntity ? sprintImpact : lastSprint;
+        }
+
         public void reset() {
+            if (hitEntity) {
+                lastHit = hitId;
+                lastSprint = sprintImpact;
+                sinceHit = 0;
+            }
+            sinceHit++;
             attack = use = select = Outcome.NONE;
             selectedSlot = -1;
             selectedItem = null;
-            swung = hitEntity = false;
+            swung = hitEntity = stab = sprintImpact = false;
             hitId = -1;
             consumed = null;
             useTicks = 0;
@@ -528,7 +775,12 @@ public final class Snapshot {
             selectedItem = o.selectedItem;
             swung = o.swung;
             hitEntity = o.hitEntity;
+            stab = o.stab;
+            sprintImpact = o.sprintImpact;
             hitId = o.hitId;
+            lastHit = o.lastHit;
+            lastSprint = o.lastSprint;
+            sinceHit = o.sinceHit;
             consumed = o.consumed;
             useTicks = o.useTicks;
             lungeImpulse = o.lungeImpulse;
@@ -585,7 +837,7 @@ public final class Snapshot {
         /** 雨天 / 涉水、偏好副手激流戟且带着锤和激流戟（SoldierHands.wantsOffhandRiptide） */
         public boolean riptideOffhand;
         /** 快捷栏第一把弩已上弦 */
-        public boolean crossbowCharged;
+        public boolean volleyReady;
         /** 追击的最后一跳松了疾跑、还在空中（docs/NAVIGATION.md §5.1）：桶变量 chaseCrit，偏好表据此选跳劈 */
         public boolean chaseCrit;
         /** 这一 tick 在朝目标挖路（导航 20 tick 内挖过，目标在墙 / 栏杆后）：KeepRange 不卡边距（TODO 4x：卡边距的横移把挖路的兵带着沿栏杆走）。只管挖、不管搭 / 垫：搭 / 垫也算时 AC-BRIDGE-1 峡谷场景整套里 3 / 3 多放 1 块（18，线 < 18） */
@@ -597,19 +849,29 @@ public final class Snapshot {
         public float navYaw;
         /** 弩的取物和装填时间，已上弦且在手边为 0，无弩、缺弹或贴身时为 MAX_VALUE。 */
         public int shooterTicks = Integer.MAX_VALUE;
+        public ShotPredictor shots;
+        public java.util.function.BiConsumer<IntentOwner, Vec3> fightPath;
+        public ArrowProfile bow, crossbow;
+        public Bolt bolt;
         /** W4-B：弩贴身滞回的进入距离（crossbowVolley.closeEnter） */
         public double closeEnter = Double.NaN;
         /** 身上着火（建快照时写）：着火时不站着等高空龙（同改前 act 的等龙条件） */
         public boolean onFire;
         /** 8 格内有看得见、活着的自己人（同队 / 首领 / 所属玩家，同 IdleView.mates 的判据，有目标时也写）：避险拉开之后有人接手（sword_092 D1） */
         public boolean mateNear;
+        public final List<Contact.Body> friends = new ArrayList<>();
 
         public void reset() {
+            friends.clear();
             chaseCrit = opening = marching = navLookFree = onFire = mateNear = false;
             shooterTicks = Integer.MAX_VALUE;
+            shots = null;
+            fightPath = null;
+            bow = crossbow = null;
+            bolt = null;
             closeEnter = Double.NaN;
             offhandClear = null;
-            boss = riptideOffhand = crossbowCharged = false;
+            boss = riptideOffhand = volleyReady = false;
         }
     }
 
@@ -617,17 +879,13 @@ public final class Snapshot {
      * 包抄事实（docs/COLLAB.md §11–12）：包抄停用期间宿主占位写恒假；S2 按作者 11-06 裁决 4「恢复包抄」由打法内走位写（legacy_migration S2）
      */
     public static final class EncircleView {
-        /** 追击时抄到了逃跑目标的前面（TODO 4i，docs/COLLAB.md §11）：桶变量 cutOffFront，偏好表据此选疾跑击退把人打回自己人那边 */
-        public boolean cutOffFront;
         /** 人多时包围（TODO 4l，docs/COLLAB.md §12）：正在绕向 / 守着自己的方位。KeepRange 卡边距、Crowd 外圈横移这时不接管移动 */
         public boolean encircling;
         /** 这一段在占包围方位（AC-ENC-6）：Crowd 外圈等待 / 横移不接管 */
         public boolean flanking;
-        /** 包围里我的击退方向上没有队友（AC-ENC-8）：桶变量 encircleOut，偏好表不选疾跑一击 / 击退位移 */
-        public boolean encircleOut;
 
         public void reset() {
-            cutOffFront = encircling = flanking = encircleOut = false;
+            encircling = flanking = false;
         }
     }
 
@@ -646,6 +904,8 @@ public final class Snapshot {
         public double radius = Double.NaN;
         /** 空闲走动 / 站位落点的安全检查（宿主适配器给，查方块）：落点上或旁边有危险格、脚下会摔超过安全高度、贴着边缘都不安全（4o②） */
         public interface Spots {
+            default List<GroundSpot> nearby(Vec3 pos) { return List.of(); }
+
             boolean safe(double x, double y, double z);
 
             /**
@@ -768,7 +1028,7 @@ public final class Snapshot {
     public boolean hpLow;
     // MC1223
     public long smashDue = Long.MIN_VALUE;
-    public double smashDamage;
+    public double smashDamage, smashGlideDamage, smashCovered, smashChance = 1;
     /** 逃逸线的滞回桶（retreatHp.enter 进、retreatHp.exit 出，生命 + 吸收；Brain.classify 写，情境 lowHp 读）；宿主没有情境层时恒为 false */
     public boolean escapeLow;
     /**
@@ -777,9 +1037,12 @@ public final class Snapshot {
      */
     public Need need = Need.IDLE;
     /** 本 tick 当前需要的主技能 id（v3.1 §2.5，Brain 选完后写；没有为 null）：做法读它决定开不开始（Skill.chosen） */
-    public String primary;
+    public String primary, parallel;
+    public boolean steeringOnly;
     public boolean primaryControlsUse, usesRocketCrossbow;
+    public boolean handAssigned() { return primaryControlsUse || parallel != null; }
     public List<String> reservedItems = List.of();
+    public ItemDemand demand;
     public boolean standardMelee() { return !mace.carries && !self.firingFromSeat(); }
     public boolean canIgnite() {
         EnemyView t = target();
@@ -795,11 +1058,19 @@ public final class Snapshot {
     public final Situations situationState = new Situations();
     /** 情境事实（v3.1 §2.3，宿主 BotUnit.situationFacts 写）：身体四周脚与头两格都挡着的水平方向数（0–4）；跟随的首领在别的维度 */
     public int walledSides;
+    public int wallMask;
+
+    public static int side(int x, int z) {
+        return x != 0 ? (x > 0 ? 1 : 2) : (z > 0 ? 4 : 8);
+    }
     public boolean leaderElsewhere;
     /** 情境事实（v3_contracts §7，宿主写）：本 tick 跟随视距圈 / 牵引区挡掉过已知在外线外的敌人，或自己在圈 / 区外（情境 outOfScope） */
     public boolean outOfScope;
     /** 情境事实（宿主写，BotUnit.struckBy）：快照目标（target()）上次打中我离现在几 tick；没打中过 / 超出受击记录窗口 / 没有目标为 Integer.MAX_VALUE（情境 targetAttacking） */
     public int targetHitAgo = Integer.MAX_VALUE;
+    public double directDrop, meleePace, shotEvery;
+    /** 这一 tick 亲手打中我的是谁，没有为 -1 */
+    public int struckBy = -1;
     /**
      * 编队的交战姿态与移动命令（stance_v3 §2 §3，宿主每 tick 写）：ceasefire = 交战姿态停火（不躲不撤：避险只在致死 / 被困时成立）；
      * stand = 移动命令坚守原地（不逃、不补给，吃喝照常）；standAway = 坚守原地且被推离了站点（这时只走回去，不打）
@@ -828,8 +1099,8 @@ public final class Snapshot {
     public boolean commandMove;
     /** Current FOLLOW return commitment permits physical defense, not renewed pursuit or air-combat entry. */
     public boolean combatDefendOnly;
-    /** 到当前目标身边按选路打分最快的 tick 当量（含珍珠 / 风弹 / 鞘翅，宿主每 10 tick 估一次；没有为 NaN；CART1211） */
-    public double routeEta = Double.NaN;
+    // ROUTEREACH1228
+    public double routeWalk = Double.NaN, routeEta = Double.NaN;
     /** ATTN1211 本兵的串行注意队列（宿主每 tick 挂上；单测可为 null = 不排队） */
     public AttentionQueue attention;
     /** 在门边作战平台的范围里、有改地形权限和方块（end_campaign §2.6）：龙高飞够不着时去补环格，不原地等（DragonWait 让给它） */
@@ -1190,37 +1461,70 @@ public final class Snapshot {
     }
     public final RestockView restock = new RestockView();
 
-    /** BuffSplash（pvp_skills_0806 §1）读的自身信息：身上的效果、着火 / 岩浆、四种喷溅药的背包位置；宿主补首领距离 */
+    /** 喷溅药（pvp_skills_0806 §1）读的自身信息：身上的效果、着火 / 岩浆、带着的每种喷溅药；宿主补首领距离 */
     public static final class BuffView {
-        /** 快捷栏选择器（进 InventoryView.slots）；下标 = BuffSplash.Kind 序号 = 触发优先级 */
-        public static final String HEALING = "#splashHealing", FIRE_RES = "#splashFireRes", STRENGTH = "#splashStrength", SWIFTNESS = "#splashSwiftness", TURTLE = "#splashTurtle";
-        public static final String[] SELECTORS = {HEALING, FIRE_RES, STRENGTH, SWIFTNESS, TURTLE};
+        /** 能瞬间治疗的那瓶的选择器（进 InventoryView.slots / packSlots） */
+        public static final String HEALING = "#splashHealing";
+        /** 一瓶喷溅药是什么：只有属性，没有药名。ticks = 持续效果里最短的一种 */
+        public record Dose(int ticks, double healing, double regen, double damage, double run, double cover, boolean fire) {
+            public int duration(double strength) {
+                int t = (int) (ticks * strength + .5);
+                return t > 20 ? t : 0;
+            }
+        }
+        /** 属性一样的算同一种，选择器相同 */
+        public record Bottle(String selector, Dose dose) {
+            public static Bottle of(Dose d) { return new Bottle(d.healing() > 0 ? HEALING : "#splash" + d, d); }
+        }
+        public static double regeneration(int amp) {
+            return 1.0 / Math.max(1, 50 >> Math.min(5, amp));
+        }
+        /** 背包里的喷溅药，每种一瓶，快捷栏的在前 */
+        public final List<Bottle> bottles = new ArrayList<>();
+        public Dose invisibility;
         /** 效果剩余 tick（没有为 0，无限为 Integer.MAX_VALUE） */
-        public int strengthTicks, speedTicks, fireResTicks, resistanceTicks;
+        public int strengthTicks, speedTicks, fireResTicks, resistanceTicks, regenTicks;
+        /** 身上的再生每 tick 回多少血（没有为 0） */
+        public double regenRate;
         /** 自己扔的治疗药在路上，还没看到加血（BuffSplash.healInFlight） */
         public boolean healInFlight;
+        public final SplashPath path = new SplashPath();
+        public SplashPath.Hit pendingImpact;
+        public int impactAge;
+        public double healPower = StyleDrift.SPLASH_HEAL, pendingPower = StyleDrift.SPLASH_HEAL;
         /** 身上的火还要烧多少 tick */
         public int fireTicks;
         public boolean onFire, inLava, nether;
-        /** 下界中、身边 LAVA_RANGE 格内有看得见的岩浆格（宿主隔几 tick 扫一次） */
-        public boolean lavaNear;
         /** 滑翔中、脚下这一列往下第一块有东西的格是岩浆（LAVA_BELOW_SCAN 格内；不滑翔时恒假）：避险鞘翅不在这里压坡降落 */
         public boolean lavaBelow;
-        /** 主背包（9–35）里第一瓶该种药的格号，没有为 −1；下标同 SELECTORS */
-        public final int[] mainSlot = {-1, -1, -1, -1, -1};
-        public boolean has(InventoryView inv, int kind) {
-            return inv.slotOf(SELECTORS[kind]) >= 0 || mainSlot[kind] >= 0;
+        /** 没有这种药为 null */
+        public Bottle bottle(String selector) {
+            for (int i = 0; i < bottles.size(); i++) if (bottles.get(i).selector().equals(selector)) return bottles.get(i);
+            return null;
         }
 
-        public boolean has(InventoryView inv, String selector) {
-            for (int kind = 0; kind < SELECTORS.length; kind++) {
-                if (SELECTORS[kind].equals(selector)) return has(inv, kind);
-            }
-            throw new IllegalArgumentException(selector);
+        /** 这瓶药给的持续效果，身上还剩几 tick（几种取最短；没有持续效果为 Integer.MAX_VALUE） */
+        public int left(Dose d) {
+            int t = Integer.MAX_VALUE;
+            if (d.fire()) t = Math.min(t, fireResTicks);
+            if (d.damage() > 0) t = Math.min(t, strengthTicks);
+            if (d.run() > 0) t = Math.min(t, speedTicks);
+            if (d.cover() > 0) t = Math.min(t, resistanceTicks);
+            if (d.regen() > 0) t = Math.min(t, regenTicks);
+            return t;
+        }
+
+        public boolean available(InventoryView inv) {
+            return !bottles.isEmpty() || hasHealing(inv) || inv.hasInvisibility();
         }
 
         public boolean hasHealing(InventoryView inv) {
-            return has(inv, 0);
+            return carried(inv, HEALING);
+        }
+
+        /** 在快捷栏或背包主区（副手的不算：扔药要换到主手） */
+        public static boolean carried(InventoryView inv, String selector) {
+            return inv.slotOf(selector) >= 0 || inv.packSlots.containsKey(selector);
         }
         /** 到首领的距离（看不到 / 不同维度为 NaN） */
         public double leaderDist = Double.NaN;
@@ -1237,8 +1541,16 @@ public final class Snapshot {
         public boolean retryAllowed = true;
         /** Read-only duration estimate from the actual motor profile; no planning or RNG draws. */
         public java.util.function.IntUnaryOperator flightTurnTicks;
+        /** 转这么多度、过几 tick 还差几度，同一个转头模型算 */
+        public Ballistics.TurnLeft turnLeft;
         /** Opaque current task and life/world context, compared only for continuation validity. */
         public Object taskKey, contextKey, lifeKey;
+        // ROUTELUNGE1228
+        public record Dash(Vec3 start, Vec3 touch, Vec3 end, Vec3 stop, double yaw, int slot, int level, int setup,
+                           int ticks, boolean swap, boolean jump, double cost) {
+            public boolean equipped(MaceView m) { return m.spear == slot && m.lunge == level; }
+        }
+        public Dash dash;
         public PearlLanding crossing;
         /** 珍珠的做法（直扔 / 风弹跳后空中扔）：选路 M0 选中的候选种类（登记表 #43）；crossing 为 null 时无意义 */
         public PearlLanding.Method crossingVariant;
@@ -1286,10 +1598,21 @@ public final class Snapshot {
 
     // ---- MendRepair（pvp_skills_0806 §3）：自己身上的护甲耐久与经验瓶，都是自己看得到的 ----
     public static final class MendView {
-        /** 头 / 胸 / 腿 / 脚（下标 0–3）已穿护甲的剩余耐久比例（1 − 损伤 / 最大耐久）；空槽或不会损坏为 1 */
-        public final float[] armor = {1, 1, 1, 1};
-        /** 同下标的护甲带经验修补 */
-        public final boolean[] mending = new boolean[4];
+        // MEND1228 选瓶时原主手已收起，只有已穿和实际副手能留在身上。
+        public static final int OFFHAND = 4;
+        public final float[] armor = {1, 1, 1, 1, 1};
+        public final boolean[] mending = new boolean[armor.length];
+        public final int[] maximum = new int[armor.length], stack = new int[armor.length];
+        public int pickupDelay;
+        /** 受损的修补工具或盾也可能分走经验，但不算修甲收益。 */
+        public boolean otherReceiver;
+
+        public float worst() {
+            float low = 1;
+            for (int i = 0; i < armor.length; i++) if (mending[i]) low = Math.min(low, armor[i]);
+            return low;
+        }
+
         /** 背包 36 格 + 副手的经验瓶总数 */
         public int bottles;
         /** 主背包（9–35，PlayerInventory 下标）里第一格经验瓶，没有为 −1；快捷栏里的按 inv.slotOf 查 */

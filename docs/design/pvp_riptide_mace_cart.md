@@ -17,7 +17,7 @@
 
 ## 投掷三叉戟
 
-交战层可选实物为耐久足够、无激流的三叉戟。按原版至少蓄力 10 tick，预判可见目标，发射前检查弹道与友军。举盾、近身和投出后无法召回都会降低效用。动作被抢占或目标离开时结束蓄力，原版处理出手、命中和忠诚回收。
+交战层可选实物为耐久足够、无激流的三叉戟。按原版至少蓄力 10 tick，预判可见目标，发射前检查弹道与友军。举盾会降低效用；投出后收不回来的，按这把三叉戟值多少扣（`ItemValue`）。贴身时不设下限，和近战比谁打得多。动作被抢占或目标离开时结束蓄力，原版处理出手、命中和忠诚回收。
 
 ## TNT 矿车
 
@@ -53,8 +53,10 @@ VexBot 的选轨、撤步和弩箭穿火见矿车调研 §4。调研按 ARR 处�
 
 原条件只看目标会不会在 16 tick 准备期里走出 4 格，冲上来的敌人永远打不到（展示局 6v6 放车 0）。改为 VexBot CartDoctrine 的思路，只用真人看得见的信息（不读对手血量）：
 
-- 满分 1：对手举盾 / 脚下有网 / 正在吃东西 / 40 tick 内刚爆图腾 / 自己比对手高 ≥ 1.5 格（高打低，炸点在下方，自己脚下有地形挡）。
-- 其余：站得住的目标仍按原「准备期位移」打分 × 0.8；在动的目标，近战距离外（> 3.6 格）0.6，贴身 0.15（贴身让给剑）。
+CARTWORTH1226 和 CARTONE1227 起下面的分数由 brain_model.md 的同名两节取代，留作来历。
+
+- 满分 1：对手举盾 / 正在吃东西 / 40 tick 内刚爆图腾 / 自己比对手高 ≥ 1.5 格（高打低，炸点在下方，自己脚下有地形挡）。
+- 其余：按准备期位移打分，和现有距离权重取高。网通过 TIMELINE1226 改变位移，取消踩网满分和额外的 1.35 倍，进食修正保留。
 - 数在 skills/tntCart.json：punishTicks、heightEdge、meleeRange、openGapWeight、meleeWeight。
 
 矿车套装的护腿统一为爆炸保护 IV（导入器 cart_blast_legs + 手写 null:wraith_cart）。
@@ -65,8 +67,7 @@ VexBot 的选轨、撤步和弩箭穿火见矿车调研 §4。调研按 ARR 处�
 
 ## 复刻 VexBot 出车时序（作者 11-30「尝试复刻 vexbot 那套」，依据 水晶、重生锚与矿车调研 §4）
 
-- 不先退远再射：放车（弩线还要点火）后直接进 SHOOT，边对准边后退（backAwayOnceArmed），离轨不足 selfMin 时只后退不出手。
-- selfMin 按自身血 + 吸收：≥18 → 3 格，≥12 → 4 格，否则 5 格；选轨要求离自己 ≥ selfMin − 0.5。
+- 不先退远再射：放车（弩线还要点火）后直接进 SHOOT，边对准边后退（backAwayOnceArmed），会炸死自己时只后退不出手，退多远见 brain_model.md 的 CARTWORTH1226。
 - 总时限 102 tick；只在超时、只自卫、场上没有看得见的敌人时放弃（不再因目标走开或换目标放弃）。
 - 待做：INSTA / PRE_RAIL（火矢先落轨位再放轨放车）、来车挡轨、6.5–30 格追过去出车。
 
@@ -79,22 +80,28 @@ VexBot 的选轨、撤步和弩箭穿火见矿车调研 §4。调研按 ARR 处�
 六人物混战（boss_ffa 种子 1210，util3f_new）SargeLAW 11 次架车、10 次落车、1 次引爆，其余在 SHOOT 超时。逐 tick（t1333–1361）：
 
 - 原版 1.21.11 字节码：插地的箭（inGround）不再碰实体，MinecartTNT 只在「着火的箭命中」时 explode → 火矢必须在飞行中撞上刚落的车，先落地就作废。上文「火矢先射到轨位再放轨放车」的说法按此更正：VexBot INSTA 是松弓后 4 tick 内放轨放车，靠箭在空中的那几 tick
-- 代码顺序是 RAIL → PRESHOT → CART，拉弓 clamp(round(3.9 + 0.5 × 离轨距离), 5, 6) tick 低抛（与上文 VexBot 公式不同，有意：铺轨在前，只剩放车，要慢箭留时间）
+- 火矢弓铺轨后按 brain_model.md 的 TIMELINE1226 比较先箭和先车。预射时拉弓 clamp(round(3.9 + 0.5 × 离轨距离), 5, 6) tick 低抛（与上文 VexBot 公式不同，有意：铺轨在前，只剩放车，要慢箭留时间）
 - 坏在两处：① 等准星对准时一直拉着，拉到 10 tick 才松，瞄点仍按 3 tick 的慢吊射算，箭飞过轨位；② 放车瞄铁轨用 steady（角半径 0，AimModel 不做视觉修正），甩过头 10° 后 12 tick 才回到轨上
 - 改：没拉弓时准星未到吊射角不开拉；拉过 reqDraw 按下一 tick 松手的初速重瞄；放车瞄点带铁轨轮廓（半宽 0.5、高 0.125）的屏幕范围，甩出轮廓时照常视觉修正。人手上限（转头速度、反应）不动
-- 弩车从没出现：wraith_cart 的弩开局空着，出车时有火矢弓就走弓。CARTLOAD1212 顺手装填（照 VexBot CrossbowChargeController 战斗中预装）：TntCart 多一个只装弩的段，出车会走弩（有打火石、火矢弓不在快捷栏）且快捷栏矿车弩空着、有箭时参选；估值 = 装好后出车少等的装填 tick 折成矿车伤害 − 装填期间近战够得着的 tick 打不出的伤害（AttackUtility.cartLoadDamage）；装好即收，不进冷却。弹药只装箭：副手是烟花时 canLoad 拦下
+- 弩车从没出现：wraith_cart 的弩开局空着，出车时有火矢弓就走弓。CARTLOAD1212 顺手装填（照 VexBot CrossbowChargeController 战斗中预装）：TntCart 多一个只装弩的段，出车会走弩（有打火石、火矢弓不在快捷栏）且快捷栏矿车弩空着、有箭时参选；估值 = 装好后出车少等的装填 tick 折成矿车伤害 − 还要装的那几 tick 里近战少打的伤害（`AttackUtility.loadAhead`）；装填中每次决策照这个值和别的招比，更值的来了就放下；装好即收，不进冷却。弹药只装箭：副手是烟花时 canLoad 拦下
 
 ## 12-12 出车锁链与台阶站位（CARTLOCK1212 / CARTSTEP1212）
 
 - 选法：快捷栏有装好的矿车弩 + 打火石就走弩，火矢弓在不在快捷栏都一样；顺手装填同样不再因火矢弓在快捷栏而跳过。
-- 锁链：非顺手装填的出车一开工，整条链 `interruptibility = NEVER`；看不见目标不放弃。原 `timeout` 102 tick（照抄 VexBot）、射车等 28 tick、后撤 28 tick 三个总时限全部删掉，只按事实收：东西用光、轨 / 车没了（`Port.cartAlive`）、射不到、放置失败、只自卫。
+- 锁链（12-26 起由 CARTBEAT1226 取代，见 brain_model.md 同名段）：非顺手装填的出车一开工，整条链锁到做完；看不见目标不放弃。原 `timeout` 102 tick（照抄 VexBot）、射车等 28 tick、后撤 28 tick 三个总时限全部删掉，只按事实收：东西用光、轨 / 车没了（`Port.cartAlive`）、射不到、放置失败、只自卫。
 - 台阶站位（12-12 定）：弓「人高车低」，自己站在台子上，轨格 = 脚面 −1，往下射；弩「人低车高」，轨格 = 脚面 +1，车在面前高 1 格的台面上平射。两者都由中间那块挡住爆心到脚的连线。
 - 弩车完全不后撤：去掉 RETREAT 阶段，弩只用台阶站位，没有台阶就不出弩车（身上有火矢弓则改走弓）。有台阶时 `shieldedWeight` 0.9 → 1.0。
 
+## 12-26 爆炸换血（TRADE1226）
+
+见 brain_model.md 同名段。以下 12-12 的按人数线性倍增、旧车的原始伤害计价由双方预估掉血取代。多人仍相加，自己的代价整车扣一次，队友仍只过安全复查。CartCrowdTest 据此按同一份自伤检查群体收益。TntCartStepShieldTest 把有防护和无防护分开，裸身两种顺序都亏时不再要求一定出手。
+
 ## 12-12 出车估值校准与 Wraith 不出车（CARTCAL1212 / CARTCROWD1212）
 
+CARTONE1227 起 `cartCrowd` 已并入 `BlastTrade`。12-28 起近战按实测节奏、过护甲估，矿车估值不再乘 1/0.3（utility_unify_1211「打的十二个做法」）。下面留作来历。
+
 - 作者 12-12「友伤先别在意，先确保爽炸」：矿车估值不扣队友，只加敌人。`AttackUtility.cartCrowd`：目标以外每个看得见的敌人按爆心距离加 `Blast.raw(d)/Blast.raw(0)`，目标本身记 1。
-- CARTCAL1212：近战模型每 40 tick 约 52，util3i 实测只落 15.7（109,470 个 bot-tick）；矿车每次架车实测约 125（11 次）。两边口径按实测对齐：矿车估值 × 1/0.3（`CART_TO_MODEL`）。试过把近战乘 0.3，会打破「近距离近战压过空弩」等两条 L1 单测，已撤回。
+- CARTCAL1212：近战模型每 40 tick 约 52，util3i 实测只落 15.7（109,470 个 bot-tick）；矿车每次架车实测约 125（11 次）。两边口径按实测对齐：矿车估值 × 1/0.3。试过把近战乘 0.3，会打破「近距离近战压过空弩」等两条 L1 单测，已撤回。
 - 参数：`meleeWeight` 0.45 → 0.6（作者「贴身 0.45」之后，util3j 复核贴身窗口太少再上调）；`heightEdge` 1.5 → 1.0（高低差一格就算地形优势）。
 - 收尾补漏：放车那一 tick 预射的箭就把车点爆了，原来记成 place failed，现在记 cart gone 并按完成收；射停着的车（detonate）射不到就收，下一 tick 重新挑，不锁着等。
 - Wraith 从不出车（12-12 util3l 查明）：`CartProbe.plan` 先查军队「放置」权限，原来否决时不留日志。作者存档 NULL 军整体地形关、按池单开放置 28–31 / 36 / 37；三套 Wraith 拆分后 roster 末尾新增 32 Wraith 长矛、33 Wraith 矿车两个池，没有单开，回落到「全军关」。GameTest 里的 Wraith 不在军队中、不受此限，所以一直没测出来。三条否决（不准放置、TNT 不爆、要引爆的车已没）现在都记事件。作者「问题是生成的军队的地形破坏和我有啥关系」：敌对 Boss 带的军队和玩家自己的 NULL 首领共用同一个 `LeaderArmy` 对象，Boss 军却读了玩家下给首领的地形令。改为 `LeaderArmy.editAllowed` 先看 `ArmyBossFacts.leads`：敌对 Boss 带的军只按开发者面板「Boss 战 Bot 方块破坏」，玩家的首领令只管玩家的军。
@@ -103,7 +110,7 @@ VexBot 的选轨、撤步和弩箭穿火见矿车调研 §4。调研按 ARR 处�
 
 - 作者「可以保留兜底，但是你要根据实战看出比如在三格外大概一整套要多久」。util3i–m 成功出车 n=16，铁轨在手到车炸 22–42 tick（中位约 30，距离 1.35–7.3 格）。初版兜底 85 = 最长 42 × 2。util3n 实测它掐掉 13 / 24 次出车：代码按墙钟从开始出车起算，中途被别的技能插断也照算，而校准只量了连续手持铁轨的段。按同口径重量（util3i–n 成功 n=25，21–52 tick 占 19 次，被插断的最长 156），`fallback` 改为 312，乘每兵 `timing`，弩另加装填 tick；到点记 `fallback` 事件并收车。
 - 引爆场上停着的矿车（含从远处走进射程）没有实测时长，暂不设兜底。GameTest `detonates_resting_cart_beside_enemies` 在套了兜底时：一次 500 tick 没炸，一次射手近身后自炸。
-- CARTEXIT1212：util3m 有一车放车段被击退到 11 格外，锁着等了 1460 tick。CART / PRESHOT 段两个事实出口：铁轨已铺却超出够得着的距离 + 1.2，或目标离铁轨超过 STEP_KILL + safetyMargin（离开爆炸圈），记事件并作废这一车。
+- CARTEXIT1212：util3m 有一车放车段被击退到 11 格外，锁着等了 1460 tick。CART / PRESHOT 段的事实出口：铁轨已铺却超出够得着的距离 + 1.2，记事件并作废这一车。目标走出爆炸圈改由 CARTBEAT1226 的估值归零放手，不再写固定距离。
 
 ## 矿车与其他打法的竞争
 
@@ -116,7 +123,7 @@ VexBot 的选轨、撤步和弩箭穿火见矿车调研 §4。调研按 ARR 处�
 - 友伤只剩存活一条（C1）：`CartProbe.lethal`，原版爆炸伤害（威力取最弱 `Blast.minecartPower(箭速, 0)`（CARTU1212 前取 U 上界），按难度缩放、过护甲、不计爆炸保护）≥ 队友血 + 吸收才不选这个落点 / 不出手。放车（plan / safe）与射爆停着的车同一判断。原来的「踩轨 0.9 格内，或 allyRadius 2.2 格内血 + 吸收 < 14」（07d7d9da5，14 是拍的数，不看护甲与距离）删掉；`allyRadius` 参数删掉，Port 第四个参数改为这一车的最坏威力。
 - 估值不扣队友：作者 12-12「友伤先别在意，先确保爽炸」原只落在 cartCrowd，射爆估值（`AttackUtility.detonation`）还按 BlastCost 扣看得见的自己人 × λ；改为只扣自己。
 - 自己人：`OthersView.friend` 一处（不是敌人，且是队友或 NULL 兵），感知层 allies 一列与 CartProbe 都用它；CartProbe 原用 `Relations.friendly`（中立的 NULL 兵不算），只收玩家。（CARTU1212 起矿车不再用它，见下）
-- 敌人多只由 `cartCrowd` 计：删掉 suitability 里「目标 3.5 格内看得见的敌人 ≥ 2 → 1」（与 cartCrowd 相乘，同一事实算两次；不在出车条令里）。速放「8 格内敌多于己 → 1」是作者 11-30 条令，留着。
+- 敌人多只由 `cartCrowd` 计：删掉 suitability 里「目标 3.5 格内看得见的敌人 ≥ 2 → 1」（与 cartCrowd 相乘，同一事实算两次；不在出车条令里）。速放「8 格内敌多于己 → 1」由 CARTWORTH1226 并入 cartCrowd。
 - `dangerRadius` 删掉（算了没人读）。
 - 矿车威力公式收成 `Blast.minecartPower(v, U)` 一处（原版 MinecartTNT.explode(v²)；v = 箭速 / 车速 / 落差 ÷ 10；估值取 U = 0.5、保护取 1）：Blast.cartPower、Ballistics.cartBlastRadius、ExplosiveIndex 两处、TntPlan.maxPower、AttackUtility 两处都调它。
 - CARTU1212（12-12 GameTest 回归）：`ac_selfplay_tnt_cart_eight` 在 519ef44d6（CARTUNIFY 前）放 40 车、打死 LettuceK，CARTUNIFY 后 0 车。根因是自己人名单：`OthersView.friend` 把别的首领的兵也算自己人（锤战要它们的身位，用途不同），LettuceK 的 40 名部下全被当成队友，铁轨附近处处「会炸死队友」。矿车改回 `Relations.friendly`（队友或本军），`OthersView.friend` 收回私有。同时友伤判断的威力从 U 上界改为 U = 0（最弱的一炸也炸死才不放）：U 取 1 时满弓伤害半径 17 格，取均值时成团的 Wraith 仍互相否决（同场 7 车）；关掉友伤否决同场 37 车。对齐作者 12-12「友伤先别在意，先确保爽炸」。

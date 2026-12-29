@@ -3,9 +3,11 @@ package io.github.noncontextual.playerecho.brain.skill.mace;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 
 import io.github.noncontextual.playerecho.brain.control.Fetch;
+import io.github.noncontextual.playerecho.brain.core.ItemValue;
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
+import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.skill.Proficiency;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -21,6 +23,7 @@ public final class RiptideLift {
     private int target, chargeTicks, bucketsLeft;
     private ProfParams params;
     private Fetch fetch, bucketFetch;
+    private Intent releaseRequest;
     /** 目标最后看见的位置与速度（A0：短暂看不见时按记得的继续，同 MaceKit.RECALL_TICKS） */
     private Vec3 seenPos, seenVel;
     /** 自己倒水的那格（脚下；水桶自湿，riptide_1207 §7），收回之前非 null */
@@ -70,7 +73,7 @@ public final class RiptideLift {
         int flight = Ballistics.ticksToLand(Ballistics.RIPTIDE_GROUND_LIFT + Math.max(0, s.self.pos.y() - dest.y()), speed * Math.sin(pitch));
         double advance = speed * Math.cos(pitch) * Ballistics.airDrift(flight);
         double saved = (dist - Math.abs(dist - advance)) * Primitives.SPRINT;
-        double wet = s.mace.riptideWet ? 1 : params(c).need("bucketWet");
+        double wet = s.mace.riptideWet ? 1 : params(c.habit).need("bucketWet");
         double bucket = wet > 0 ? -Math.log(wet) * Primitives.RIPTIDE_POUR : Double.POSITIVE_INFINITY;
         return saved - flight - exposure(s) - bucket;
     }
@@ -82,11 +85,11 @@ public final class RiptideLift {
     /** 倒水后等身上湿的 tick；落地收水耐心（先保湿蓄力激流，落地后再由 collect() 兜底收水） */
     static final int POUR_GRACE = 3, COLLECT_PATIENCE = 12;
     /** 收水（riptide_1207 §7）：够得着的距离；走回去的速度（格 / tick，走路）；收回一桶的值（与 Fetch.standCost × 秒数比，AI 助手定：这桶水是下一次自湿的本钱，且水不能留在场上） */
-    static final double COLLECT_REACH = 4.5, WALK_SPEED = 0.216, COLLECT_VALUE = 1;
+    static final double COLLECT_REACH = 4.5, WALK_SPEED = 0.216;
 
     /** 激流这一招身上的条件：戟（任何一格，背包的先取）、湿或能用水桶把自己弄湿、头顶净空、不在滑翔 / 载具 / 缓降 */
     static boolean stocked(Snapshot s) {
-        return s.mace.riptideSlot >= 0 && (s.mace.riptideWet || wettable(s)) && s.mace.headroom > Ballistics.SMASH_MIN_FALL
+        return !s.mace.spinOwned && s.mace.riptideSlot >= 0 && (s.mace.riptideWet || wettable(s)) && s.mace.headroom > Ballistics.SMASH_MIN_FALL
                 && !s.self.gliding && !s.self.vehicle && !s.self.slowFalling;
     }
 
@@ -99,10 +102,9 @@ public final class RiptideLift {
         return c.snap.tick >= next && stocked(c.snap) && Proficiency.optionTier(c.habit, ID) > 0;
     }
 
-    static double preference(SkillContext c) {
-        double raw = c == null || c.habit == null ? Double.NaN : c.habit.num("mace.riptideBias", Double.NaN);
-        double bias = Double.isNaN(raw) ? 1.0 : Math.max(0.1, raw);
-        return params(c).need("weight") * bias;
+    static double preference(HabitView h) {
+        double bias = h.num("mace.riptideBias", Double.NaN);
+        return params(h).need("weight") * (Double.isNaN(bias) ? 1 : Math.max(0.1, bias));
     }
 
     static Range range(Snapshot s) {
@@ -119,7 +121,7 @@ public final class RiptideLift {
         double rise = Ballistics.RIPTIDE_GROUND_LIFT + Ballistics.rise(s.mace.riptideStrength * vertical(dist, max));
         if (rise + s.self.pos.y() - t.pos.y() <= Ballistics.SMASH_MIN_FALL) return 0;
         if (fatal(s, t.pos)) return 0;
-        ProfParams p = params(c);
+        ProfParams p = params(c.habit);
         // 斜向上激流自带高速水平突进：对移动目标的惩罚折半，并用平滑平方根距离衰减避免中远距追击过早归零
         double stationary = 1 / (1 + t.estVel.horizontalLength() * p.need("motionCost") * 0.5);
         double distFactor = Math.sqrt(Math.max(0, 1 - dist / max));
@@ -159,8 +161,8 @@ public final class RiptideLift {
         return t;
     }
 
-    private static ProfParams params(SkillContext c) {
-        return ContentRegistry.get().skill(ID).tier(Integer.toString(Math.max(1, Proficiency.optionTier(c.habit, ID))));
+    private static ProfParams params(HabitView h) {
+        return ContentRegistry.get().skill(ID).tier(Integer.toString(Math.max(1, Proficiency.optionTier(h, ID))));
     }
 
     static double vertical(double dist, double max) {
@@ -173,10 +175,11 @@ public final class RiptideLift {
     }
 
     private void start(SkillContext c, int id, Vec3 pos, Vec3 velocity) {
-        params = params(c);
+        params = params(c.habit);
         if (timing == 0) timing = params.dist("timing").sample(c.rng);
         beganAt = c.snap.tick;
         releasedAt = Long.MIN_VALUE;
+        releaseRequest = null;
         armedAt = pourAt = Long.MIN_VALUE;
         target = id;
         seenPos = pos;
@@ -225,12 +228,19 @@ public final class RiptideLift {
     private void cancelCharge(SkillRun run, Snapshot s, IntentSink out) {
         int slot = s.mace.mace >= 0 ? s.mace.mace : travelling ? s.mace.sword : -1;
         if (slot >= 0 && slot < 9)
-            out.submit(Intent.of(run).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_R, Button.RELEASE));
+            out.submit(UseAtom.release(run).select(slot));
     }
 
     Result tick(SkillRun run, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         if (releasedAt != Long.MIN_VALUE) {
+            if (s.tick <= releasedAt) return Result.RUNNING;
+            if (releaseRequest != null && releaseRequest.deniedUse()) {
+                why = "denied";
+                if (ItemIds.TRIDENT.equals(s.self.activeItem)) cancelCharge(run, s, out);
+                return Result.FAILED;
+            }
+            releaseRequest = null;
             if (!s.self.onGround && s.self.vel.y() > 0) return Result.AIRBORNE;
             if (!s.self.usingItem || s.tick - releasedAt > params.need("releaseGrace")) {
                 why = "grace";
@@ -273,7 +283,7 @@ public final class RiptideLift {
         int holdSlot = offhandUse ? s.mace.mace : slot;
         if (armedAt == Long.MIN_VALUE) armedAt = s.tick;
         // 瞄松手那一刻目标的位置（A0）：记得的位置 + 速度 × 剩下的蓄力 tick
-        int left = Math.max(0, chargeTicks - (ItemIds.TRIDENT.equals(s.self.activeItem) ? s.self.useTicks : 0));
+        int left = ItemUse.remaining(s, holdSlot, ItemIds.TRIDENT, chargeTicks);
         Vec3 at = seenPos.add(seenVel.scale(left));
         double dist = Vec3.horizontalDistance(s.self.pos, at);
         double pitch = travelling ? travelPitch(s, dist) : -Math.toDegrees(Math.asin(vertical(dist, range(s).hi())));
@@ -282,7 +292,7 @@ public final class RiptideLift {
         var direction = Ballistics.direction(yaw, pitch);
         var aim = new Aim(s.self.eye.add(direction.scale(Ballistics.REACH)), tolerance, true);
         boolean aligned = Math.abs(Angles.wrap(s.self.yaw - yaw)) < tolerance && Math.abs(Angles.wrap(s.self.pitch - pitch)) < tolerance;
-        boolean release = aligned && s.inv.selected == holdSlot && ItemIds.TRIDENT.equals(s.self.activeItem) && s.self.useTicks >= chargeTicks;
+        boolean release = aligned && left == 0;
         if (release && travelling && !admission.getAsBoolean()) release = false;
         if (release && !clear.test(s.self.eye, s.self.eye.add(direction.scale(2 * s.mace.riptideStrength)))) {
             cancelCharge(run, s, out);
@@ -290,11 +300,12 @@ public final class RiptideLift {
             return Result.FAILED;
         }
         var input = Intent.of(run).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.SPRINT, false)
-                .put(Channel.LOOK, aim).put(Channel.HOTBAR, new HotbarSlot(holdSlot))
-                .put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, release ? Button.RELEASE : Button.HOLD);
-        input.chargedItem = ItemIds.TRIDENT;
-        out.submit(input);
-        if (release) releasedAt = s.tick;
+                .put(Channel.LOOK, aim).select(holdSlot).put(Channel.MOUSE_L, Button.RELEASE);
+        out.submit(ItemUse.releaseWhen(input, ItemIds.TRIDENT, release));
+        if (release) {
+            releasedAt = s.tick;
+            releaseRequest = input;
+        }
         return Result.RUNNING;
     }
 
@@ -302,7 +313,7 @@ public final class RiptideLift {
     private Result pour(SkillRun run, SkillContext c, IntentSink out, boolean waitingWet) {
         Snapshot s = c.snap;
         if (waitingWet) {
-            out.submit(Intent.of(run).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.SPRINT, false).put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, Button.RELEASE));
+            out.submit(UseAtom.release(run).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.SPRINT, false).put(Channel.MOUSE_L, Button.RELEASE));
             return Result.RUNNING;
         }
         var w = s.inv.where(ItemIds.WATER_BUCKET);
@@ -318,8 +329,8 @@ public final class RiptideLift {
         Vec3 feet = new Vec3(Math.floor(s.self.pos.x()) + 0.5, Math.floor(s.self.pos.y()) - 0.5, Math.floor(s.self.pos.z()) + 0.5);
         boolean held = ItemIds.WATER_BUCKET.equals(s.inv.selected >= 0 && s.inv.selected < 9 ? s.inv.hotbarItems[s.inv.selected] : null);
         boolean click = held && s.self.pitch > 75 && s.self.onGround;
-        out.submit(Intent.of(run).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.SPRINT, false).put(Channel.HOTBAR, ItemIds.WATER_BUCKET)
-                .put(Channel.LOOK, new Aim(feet, 10, true)).put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, click ? Button.CLICK : Button.RELEASE));
+        out.submit(ItemUse.tapWhen(Intent.of(run).put(Channel.MOVE_PLANAR, Move.NONE).put(Channel.SPRINT, false).put(Channel.HOTBAR, ItemIds.WATER_BUCKET)
+                .put(Channel.LOOK, new Aim(feet, 10, true)).put(Channel.MOUSE_L, Button.RELEASE), click));
         if (click) {
             pourAt = s.tick;
             pourCell = new Vec3(Math.floor(s.self.pos.x()), Math.floor(s.self.pos.y()), Math.floor(s.self.pos.z()));
@@ -334,8 +345,8 @@ public final class RiptideLift {
     }
 
     /**
-     * 倒的水放完收回（riptide_1207 §7）：落地后身上有空桶，够不着就看着那格走回去，够得着就看着它右键收。走回去的代价 = Fetch.standCost × 走路秒数，
-     * 大于 COLLECT_VALUE 才不收；落地那一 tick 起 走路 tick + COLLECT_PATIENCE 内收不上就算了。
+     * 倒的水放完收回（riptide_1207 §7）：落地后身上有空桶，够不着就看着那格走回去，够得着就看着它右键收。走回去亏的血，
+     * 比一桶水值得多才不收；落地那一 tick 起 走路 tick + COLLECT_PATIENCE 内收不上就算了。
      * 返回 true = 这一 tick 在收
      */
     boolean collect(SkillRun run, SkillContext c, IntentSink out) {
@@ -350,7 +361,7 @@ public final class RiptideLift {
         boolean reach = center.sub(s.self.eye).length() <= COLLECT_REACH;
         String end = s.inv.count(ItemIds.WATER_BUCKET) > bucketsLeft ? "collected"
                 : !s.inv.where(ItemIds.BUCKET).ready() ? "noBucket"
-                : !reach && io.github.noncontextual.playerecho.brain.control.Fetch.standCost(s) * walk / 20 > COLLECT_VALUE ? "far"
+                : !reach && io.github.noncontextual.playerecho.brain.skill.style.NeedValue.price(s, walk) > ItemValue.marginal(ItemIds.WATER_BUCKET, bucketsLeft) ? "far"
                 : s.tick > collectBy ? "patience" : null;
         if (end != null) {
             note = "rt-collect " + end + " after=" + (s.tick - collectFrom);
@@ -362,8 +373,8 @@ public final class RiptideLift {
         boolean held = ItemIds.BUCKET.equals(s.inv.selected >= 0 && s.inv.selected < 9 ? s.inv.hotbarItems[s.inv.selected] : null);
         boolean yawOk = pitch > 80 || Math.abs(Angles.wrap(s.self.yaw - yaw)) < 8;
         boolean click = held && reach && yawOk && Math.abs(s.self.pitch - pitch) < 8 && (s.tick - collectFrom) % 2 == 0;
-        out.submit(Intent.of(run).put(Channel.MOVE_PLANAR, reach ? Move.NONE : new Move(1, 0)).put(Channel.SPRINT, false).put(Channel.HOTBAR, ItemIds.BUCKET)
-                .put(Channel.LOOK, Aim.steady(center)).put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, click ? Button.CLICK : Button.RELEASE));
+        out.submit(ItemUse.tapWhen(Intent.of(run).put(Channel.MOVE_PLANAR, reach ? Move.NONE : new Move(1, 0)).put(Channel.SPRINT, false).put(Channel.HOTBAR, ItemIds.BUCKET)
+                .put(Channel.LOOK, Aim.steady(center)).put(Channel.MOUSE_L, Button.RELEASE), click));
         return true;
     }
 }

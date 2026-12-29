@@ -49,7 +49,7 @@ public class AirEscapeTransitionGameTests {
             var gates=probe.legacy("shadow.gates()",io.github.noncontextual.playerecho.brain.SkillGates.class);
             var facts=BrainProbe.legacyOf(gates,"facts",io.github.noncontextual.playerecho.brain.SkillClaims.Facts.class);
             var state=new StringBuilder();
-            for(var resource:io.github.noncontextual.playerecho.brain.SkillClaims.Resource.values())
+            for(var resource:io.github.noncontextual.playerecho.brain.skill.Skill.Resource.values())
                 state.append(' ').append(resource).append('=').append(probe.holders(resource));
             for(String fact:java.util.List.of("LIFT","CONT_ACTIVE","CONT_DIRECT","CONT_FOLLOW","LEDGER","CARRIES"))
                 state.append(' ').append(fact).append('=').append(facts.is(io.github.noncontextual.playerecho.brain.SkillClaims.Fact.valueOf(fact)));
@@ -127,7 +127,7 @@ public class AirEscapeTransitionGameTests {
                     h.override("travel.preferFlight",combat?0:1);h.override("travel.windLaunch",0);h.override("airEscape.glide",1);h.override("airEat.glide",1);h.override("idle.style","stand");
                     if(combat) {
                         actor.getInventory().setItem(0,new ItemStack(Items.MACE));
-                        for(String candidate:java.util.List.of("elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","pearlWind:approach","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))
+                        for(String candidate:java.util.List.of("elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))
                             h.overridePref("mace",candidate,candidate.equals("elytraDive")?1:candidate.equals("pursue")||candidate.equals("groundMelee")?1e-9:0);
                         h.override("dive.takeoff","ground");h.override("diveRedive.use",0);h.override("glideSmash.use",1);
                         enemy[0]=SoldierGameTests.dummy(ctx,new Vec3(179.5,1,112.5));

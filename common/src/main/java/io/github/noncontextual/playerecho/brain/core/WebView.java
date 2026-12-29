@@ -28,29 +28,41 @@ public final class WebView {
     public Vec3 cutCell;
     /** 这个维度能放水（不是下界这类水会蒸发的维度，原版 WATER_EVAPORATES） */
     public boolean waterAllowed = true;
-    /**
-     * 倒水的格：本列最上面那张网的正上方一格（是空气、没有液体）；没有为 null。
-     * 网在脚格、头格空：这一格就是头格（眼睛所在格）；头格是网：头格再上一格。头格是网、上一格不空（墙缝里的网）：头格旁边的一格空气
-     */
-    public Vec3 waterCell;
-    /**
-     * 对准这一点右键，水会放进 waterCell（[推] 原版 BucketItem：放在准星命中格沿命中面外移一格）。
-     * 头格空：瞄脚格网的顶面中心（线段整段在头格里，先碰到的就是那张网的顶面）；眼睛在网里：射线起点在网的轮廓内，命中面取视线主方向的反面，
-     * 所以瞄脚底中心（竖直分量占优 → 命中面朝上 → 外移一格 = 头格上一格）；倒进头格旁边那格时水平朝反方向看（命中面朝那一侧）
-     */
-    public Vec3 waterAim;
+    /** WATER1226 */
+    public Vec3 waterCell, waterAim;
+    public boolean falls;
+    private Vec3 feed;
+    private long seen;
+
+    public void feed(Vec3 cell, long tick) {
+        if (cell == null || !cell.equals(feed) || tick < seen) seen = tick;
+        feed = cell;
+    }
+
+    public int steps(Vec3 source, boolean drops) {
+        if (source == null || cutCell == null) return -1;
+        return WaterFlow.through(WaterFlow.updates(source, cutCell, drops), headWeb && feetWeb ? 2 : 1);
+    }
+
+    public int incoming(long tick, int delay) {
+        int steps = steps(feed, false);
+        if (steps <= 0) return 0;
+        return (int) Math.max(0, steps * delay - (tick - seen));
+    }
+
     /** 按此刻的朝向用水桶右键，原版会把水放进 WebEscape 正在倒的那一格（宿主按 BucketItem 的规则对准星射线判） */
     public boolean waterAimed;
     /** WebEscape 正在倒的那一格此刻是水（源或流动的都算） */
     public boolean waterPlaced;
     /** 身边最近的静止水源格（收水对准它的中心；正在倒的那一格是水源时优先它）；没有为 null */
     public Vec3 source;
-    /** 按此刻的朝向用空桶右键会舀到一格水源（准星射线只认水源，同原版空桶） */
+    /** WATER1226 */
     public boolean drainAimed;
 
     /** 被困之外的字段置空（宿主没算的 tick） */
     public void clearDetail() {
-        waterCell = waterAim = source = null;
+        waterCell = waterAim = source = feed = null;
+        falls = false;
         waterAimed = waterPlaced = drainAimed = false;
     }
 }

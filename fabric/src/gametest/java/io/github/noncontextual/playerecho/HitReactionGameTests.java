@@ -33,7 +33,7 @@ public class HitReactionGameTests {
             if (a[0] == null) {
                 p.getInventory().clearContent();
                 p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
-                a[0] = dummy(ctx, new Vec3(22.5, 1, 20.5));
+                a[0] = armored(dummy(ctx, new Vec3(22.5, 1, 20.5)));
                 a[0].setSilent(true);
                 return;
             }
@@ -43,19 +43,19 @@ public class HitReactionGameTests {
                 return;
             }
             if (hitAt[0] < 0) {
-                if (t - engaged[0] < 42) return;
+                if (t - engaged[0] < 20) return;
                 ctx.assertTrue(u.target == a[0], "AC-HITBY-1: light damage should not displace A");
                 if (lightAt[0] >= 0 && t - lightAt[0] < 20) return;
                 Vec3 behind = p.position().add(p.getLookAngle().multiply(1, 0, 1).normalize().scale(-2));
                 if (b[0] == null) {
-                    b[0] = dummy(ctx, ctx.relativeVec(behind));
+                    b[0] = armored(dummy(ctx, ctx.relativeVec(behind)));
                     b[0].setSilent(true);
                     lightAt[0] = t;
                 } else {
                     b[0].setPos(behind);
                     hitAt[0] = t;
                 }
-                float damage = hitAt[0] < 0 ? 1f : 8f;
+                float damage = hitAt[0] < 0 ? 1f : 12f;
                 float before = p.getHealth();
                 p.hurtServer(ctx.getLevel(), ctx.getLevel().damageSources().mobAttack(b[0]), damage);
                 ctx.assertTrue(before - p.getHealth() == damage, "AC-HITBY-1: damage " + (before - p.getHealth()) + " expected " + damage);
@@ -72,7 +72,7 @@ public class HitReactionGameTests {
                     ctx.assertTrue(t - hitAt[0] >= 1, "AC-HITBY-1: switched before any reaction delay");
                     return;
                 }
-                ctx.assertTrue(t - hitAt[0] <= 23, "AC-HITBY-1: not on the attacker after threat overtook A; target=" + u.target);
+                ctx.assertTrue(t - hitAt[0] <= 23, "AC-HITBY-1: not on the attacker after he became worth more than A; target=" + u.target);
                 return;
             }
             ctx.assertTrue(u.target == b[0], "AC-HITBY-1: after the switch the attacker must be retained; target=" + u.target);
@@ -85,6 +85,15 @@ public class HitReactionGameTests {
             }
             ctx.assertTrue(t - switchedAt[0] <= 120, "AC-HITBY-1: turned to the attacker but did not hit it within 120 ticks");
         });
+    }
+
+    /** 穿下界合金套：几刀打不倒，兵不会先收掉 A 再转身 */
+    private static Husk armored(Husk h) {
+        h.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_HELMET));
+        h.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_CHESTPLATE));
+        h.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_LEGGINGS));
+        h.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_BOOTS));
+        return h;
     }
 
     /** AC-XHAIR-1：目标 A 在触及内，B 挡在兵与 A 之间（准星落在 B 身上），兵照点、打中 B */

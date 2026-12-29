@@ -185,7 +185,7 @@ kit/person:SargeLAW.law	version=12 sha=ab8d192bfc35365a random=null tokenOnly=fa
 kit/person:SargeLAW.missions	version=7 sha=3f1b8e6d983f7ad1 random=null tokenOnly=false leaderOf=-
 kit/person:SargeRaxby.law	version=11 sha=a01cdce65ce2fac1 random=null tokenOnly=false leaderOf=-
 kit/person:ShoeBilly_.cinder	version=6 sha=b0f4444682849795 random=null tokenOnly=false leaderOf=-
-kit/person:ShoeBilly_.nether	version=1 sha=af7a1bc16b2b51ae random=null tokenOnly=false leaderOf=-
+kit/person:ShoeBilly_.nether	version=2 sha=5a9e14e32b4abf0b random=null tokenOnly=false leaderOf=-
 kit/person:SpokeIsHere.null_leader	version=9 sha=7624499f71580480 random=null tokenOnly=false leaderOf=null/spokeishere
 kit/person:Swight.banditcart	version=7 sha=c6bad0ec004024fc random=null tokenOnly=false leaderOf=-
 kit/person:Swight.banditsmp	version=7 sha=26aa5bc2b3ce4844 random=null tokenOnly=false leaderOf=-
@@ -227,7 +227,7 @@ kit/troop:cave_soldier.diamond	version=2 sha=1e39a1f19b51250d random=null tokenO
 kit/troop:cave_soldier.iron	version=2 sha=bbaac396794ee6f5 random=null tokenOnly=false leaderOf=-
 kit/troop:cave_soldier.netherite	version=2 sha=ad658e8a0e3b74cf random=null tokenOnly=false leaderOf=-
 kit/troop:cinder_captain.saparata	version=10 sha=b1ab5167fca6606b random=null tokenOnly=false leaderOf=-
-kit/troop:cinder_soldier.saparata	version=9 sha=490d8b75996a96dd random=null tokenOnly=false leaderOf=-
+kit/troop:cinder_soldier.saparata	version=10 sha=b8189684842af76b random=null tokenOnly=false leaderOf=-
 kit/troop:law_elite.lettuce	version=9 sha=9e5658041fff128f random=null tokenOnly=false leaderOf=-
 kit/troop:law_elytramacer.lettuce	version=10 sha=f0596c9071e87877 random=null tokenOnly=false leaderOf=-
 kit/troop:law_grunt.lettuce	version=7 sha=07499d54e685e9cc random=preset:grunt tokenOnly=false leaderOf=-

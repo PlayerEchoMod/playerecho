@@ -14,6 +14,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.Fluid;
+import io.github.noncontextual.playerecho.brain.core.WebWindow;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -33,26 +35,60 @@ public final class WorldTape {
         public float yaw, headYaw, pitch;
         public double lookX, lookY, lookZ;
         /** 在用盾（举盾动画，开始用就看得见）/ 格挡已生效（举盾 5 tick 后） */
-        public boolean raising, blocking;
-        public boolean swinging, onGround, gliding;
+        public boolean raising, blocking, carriesGuard;
+        public boolean swinging, onGround, gliding, riding, burning, fireProtected;
         public int swingTicks, hurtTime;
         public String mainClass;
+        public int breaks;
+        public io.github.noncontextual.playerecho.brain.core.Mechanics.Blade blade;
+        private WebWindow.Tool webMain, webOff;
+        private Fluid held;
+
+        private static WebWindow.Tool tool(ItemStack item) {
+            if (item.is(Items.SHEARS)) return WebWindow.Tool.SHEARS;
+            if (item.is(Items.WATER_BUCKET)) return WebWindow.Tool.WATER;
+            if (item.is(Items.ENDER_PEARL)) return WebWindow.Tool.PEARL;
+            if (item.is(Items.CHORUS_FRUIT)) return WebWindow.Tool.FRUIT;
+            return WebWindow.Tool.NONE;
+        }
         /** 0.8.0 part 7：主手物品有附魔光效（种类看不到）、看得见的护甲值与韧性（由穿着的甲决定，附魔不计）、在吃东西（防锤 / 风格漂移） */
-        public boolean mainGlint, eating;
+        public boolean mainGlint, eating, drawing, loading, charged;
+
+        public void ranged(Snapshot.EnemyView v, Snapshot.EnemyView previous, long gap, boolean seen) {
+            v.chargedCrossbow = seen && charged;
+            v.drawTicks = duration(seen && drawing, previous == null ? 0 : previous.drawTicks, gap);
+            v.loadTicks = duration(seen && loading, previous == null ? 0 : previous.loadTicks, gap);
+        }
+
+        private static int duration(boolean using, int prior, long gap) {
+            if (!using) return 0;
+            return gap == 0 ? prior : gap == 1 ? prior + 1 : 1;
+        }
         public float armor, toughness;
-        public int heavyArmor;
+        public int glintPieces;
 
         public void appearance(Snapshot.EnemyView v) {
             v.mainHandClass = mainClass;
+            v.carriesGuard = carriesGuard;
+            v.breaks = breaks;
+            v.blade = blade;
+            v.heldFluid = held;
+            v.webMain = webMain;
+            v.webOff = webOff;
             v.glint = mainGlint;
             v.eating = eating;
             v.headYaw = headYaw;
             v.pitch = pitch;
             v.onGround = onGround;
             v.gliding = gliding;
+            v.riding = riding;
+            armorAppearance(v);
+        }
+
+        public void armorAppearance(Snapshot.EnemyView v) {
             v.armor = armor;
             v.toughness = toughness;
-            v.heavyArmor = heavyArmor;
+            v.glintPieces = glintPieces;
         }
 
         /** 0.8.0 part 8（AC-DRIFT-4 ②）：这名实体最近一次爆图腾的 tick（服务端发实体状态 35，原版客户端播动画与粒子）；没爆过为 Long.MIN_VALUE */
@@ -81,13 +117,26 @@ public final class WorldTape {
             swinging = e.swinging;
             swingTicks = e.swingTime;
             hurtTime = flashTicks(t, FLASH.get(e));
+            burning = e.isOnFire();
+            fireProtected = Visibility.particles(e, net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE.value().getColor());
             onGround = e.onGround();
             gliding = e.isFallFlying();
-            mainClass = ItemCaps.weaponClass(e.getMainHandItem());
-            mainGlint = e.getMainHandItem().hasFoil();
+            riding = e.isPassenger();
+            ItemStack main = e.getMainHandItem();
+            mainClass = ItemCaps.weaponClass(main);
+            breaks = ItemCaps.disableTicks(main);
+            blade = ItemCaps.blade(main);
+            mainGlint = main.hasFoil();
+            held = main.is(Items.LAVA_BUCKET) ? Fluid.LAVA : main.is(Items.WATER_BUCKET) ? Fluid.WATER : null;
+            webMain = tool(main);
+            webOff = tool(e.getOffhandItem());
+            carriesGuard = main.has(DataComponents.BLOCKS_ATTACKS) || e.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS);
+            drawing = e.isUsingItem() && e.getUseItem().is(Items.BOW);
+            loading = e.isUsingItem() && ItemCaps.crossbow(e.getUseItem());
+            charged = ItemCaps.crossbow(main) && net.minecraft.world.item.CrossbowItem.isCharged(main);
             eating = e.isUsingItem() && e.getUseItem().has(DataComponents.CONSUMABLE);
             armor = e.getArmorValue();
-            heavyArmor = WorldTape.heavyArmor(e);
+            readArmor(this, e);
             toughness = (float) e.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS);
             Long pop = POPS.get(e);
             popTick = pop == null ? Long.MIN_VALUE : pop;
@@ -106,15 +155,12 @@ public final class WorldTape {
     /** 0.9.3 F4：身上穿着的钻石 / 下界合金护甲件数（看得见的材质） */
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
-    private static int heavyArmor(LivingEntity t) {
-        int n = 0;
+    private static void readArmor(Frame frame, LivingEntity t) {
+        frame.glintPieces = 0;
         for (var slot : ARMOR) {
             ItemStack st = t.getItemBySlot(slot);
-            // 不做静态集合：单元测试不引导原版注册表，类初始化时碰 Items 会让整个 WorldTape 加载失败
-            if (st.is(Items.DIAMOND_HELMET) || st.is(Items.DIAMOND_CHESTPLATE) || st.is(Items.DIAMOND_LEGGINGS) || st.is(Items.DIAMOND_BOOTS)
-                    || st.is(Items.NETHERITE_HELMET) || st.is(Items.NETHERITE_CHESTPLATE) || st.is(Items.NETHERITE_LEGGINGS) || st.is(Items.NETHERITE_BOOTS)) n++;
+            if (st.hasFoil() && st.is(net.minecraft.tags.ItemTags.ARMOR_ENCHANTABLE)) frame.glintPieces++;
         }
-        return n;
     }
 
     // LivingEntity.handleDamageEvent starts a ten-tick flash. A shield block sends no damage packet.
@@ -152,17 +198,17 @@ public final class WorldTape {
             ring[(int) Math.floorMod(tick, SIZE)] = new Frame();
             first = previous.first;
             newest = previous.newest;
-            threatAt = previous.threatAt;
+            armedAt = previous.armedAt;
         }
 
-        private long threatAt = Long.MIN_VALUE / 2;
+        private long armedAt = Long.MIN_VALUE / 2;
 
         void record(LivingEntity e, long t) {
             // 只往后记：读旧帧的调用（客户端插值按 tick − 1 读）不能用当前状态覆盖已记下的旧帧
             if (newest != Long.MIN_VALUE && t <= newest) return;
             Frame fr = ring[(int) Math.floorMod(t, SIZE)];
             fr.copy(e, t);
-            if (!fr.onGround || fr.gliding || "mace".equals(fr.mainClass)) threatAt = t;
+            if (fr.gliding || "mace".equals(fr.mainClass)) armedAt = t;
             if (newest == Long.MIN_VALUE) first = t;
             newest = t;
         }
@@ -244,13 +290,42 @@ public final class WorldTape {
     private static final Map<LivingEntity, Track> TRACKS = new IdentityHashMap<>();
     private static Batch preparing;
 
+    /** Armed: some frame on the tape holds a mace or glides. The others concern only a soldier already watching them. */
+    record ThreatCandidate(SpatialGrid.Entry<LivingEntity> entry, Track track, boolean armed) {}
+
+    /** The players of one world, in column order, sifted when the batch is sealed; brain workers read it after that. */
+    static final class ThreatRoster {
+        private final long tick;
+        private final java.util.List<SpatialGrid.Entry<LivingEntity>> players;
+        private java.util.List<ThreatCandidate> candidates = java.util.List.of();
+
+        private ThreatRoster(long tick, java.util.List<SpatialGrid.Entry<LivingEntity>> players) {
+            this.tick = tick;
+            this.players = new ArrayList<>(players);
+            this.players.sort(java.util.Comparator.<SpatialGrid.Entry<LivingEntity>>comparingInt(e -> (int) Math.floor(e.x() / SpatialGrid.CELL))
+                    .thenComparingInt(e -> (int) Math.floor(e.z() / SpatialGrid.CELL)));
+        }
+
+        java.util.List<ThreatCandidate> candidates() {
+            return candidates;
+        }
+
+        private void settle(Batch batch) {
+            candidates = new ArrayList<>(players.size());
+            for (var e : players) {
+                Track track = batch.touch(e.ref(), tick);
+                candidates.add(new ThreatCandidate(e, track, track.newest - track.armedAt < SIZE));
+            }
+        }
+    }
+
     /** docs/design/perf_parallel_decide.md ADR M2 */
     public static final class Batch {
         private record Touch(LivingEntity entity, Track track, long tick) {}
 
         private final Map<LivingEntity, Touch> latest = new IdentityHashMap<>();
         private final ArrayList<ArrayList<Touch>> roster = new ArrayList<>();
-        private final Map<ServerLevel, ArrayList<SpatialGrid.Entry<LivingEntity>>> threatCandidates = new IdentityHashMap<>();
+        private final Map<ServerLevel, ThreatRoster> threats = new IdentityHashMap<>();
         private ArrayList<Touch> current;
 
         public void nextSoldier() {
@@ -276,30 +351,15 @@ public final class WorldTape {
             return track;
         }
 
-        private boolean threatCandidate(LivingEntity e, long tick) {
-            Touch pending = latest.get(e);
-            Track track = pending == null ? TRACKS.get(e) : pending.track;
-            long read = pending == null ? track == null ? Long.MIN_VALUE : track.lastRead : pending.tick;
-            return track == null || read != tick || track.newest < tick || track.newest - track.threatAt < SIZE;
-        }
-
-        private ArrayList<SpatialGrid.Entry<LivingEntity>> threatCandidates(ServerLevel world, long tick,
-                java.util.List<SpatialGrid.Entry<LivingEntity>> ordered) {
-            var candidates = threatCandidates.computeIfAbsent(world, ignored -> {
-                var list = new ArrayList<>(ordered);
-                list.sort(java.util.Comparator.<SpatialGrid.Entry<LivingEntity>>comparingInt(e -> (int) Math.floor(e.x() / SpatialGrid.CELL))
-                        .thenComparingInt(e -> (int) Math.floor(e.z() / SpatialGrid.CELL)));
-                return list;
-            });
-            // Once read this tick, an entity whose whole tape cannot produce a threat has no remaining scan effects.
-            candidates.removeIf(e -> !threatCandidate(e.ref(), tick));
-            return candidates;
-        }
-
         public void seal() {
             MtGuard.check("WorldTape.Batch.seal");
             if (preparing != this) throw new IllegalStateException("WorldTape batch is not active");
-            preparing = null;
+            nextSoldier();
+            try {
+                threats.values().forEach(r -> r.settle(this));
+            } finally {
+                preparing = null;
+            }
         }
 
         public void commit() {
@@ -323,11 +383,12 @@ public final class WorldTape {
         return preparing = new Batch();
     }
 
-    static java.util.List<SpatialGrid.Entry<LivingEntity>> threatCandidates(ServerLevel world, long tick,
-            java.util.List<SpatialGrid.Entry<LivingEntity>> ordered) {
-        MtGuard.check("WorldTape.threatCandidates");
-        return preparing == null ? null : preparing.threatCandidates(world, tick, ordered);
+    /** Null outside a batch */
+    static ThreatRoster threatRoster(ServerLevel world, long tick, java.util.List<SpatialGrid.Entry<LivingEntity>> players) {
+        MtGuard.check("WorldTape.threatRoster");
+        return preparing == null ? null : preparing.threats.computeIfAbsent(world, w -> new ThreatRoster(tick, players));
     }
+
     /** 最近一次 record 的 tick：END 时是本 tick，下一 tick HEAD 时仍是它（客户端插值读这一帧） */
     private static long lastRecorded = Long.MIN_VALUE;
 

@@ -1,10 +1,14 @@
 package io.github.noncontextual.playerecho.brain.skill.escape;
 
+import io.github.noncontextual.playerecho.brain.control.BucketUse;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
 import io.github.noncontextual.playerecho.brain.core.AtomFailMemory;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.BurstThreat;
+import io.github.noncontextual.playerecho.brain.core.Contact;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.ItemValue;
+import io.github.noncontextual.playerecho.brain.core.NeedLayer;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.core.WebView;
@@ -21,8 +25,6 @@ final class WebEscapeValue {
     private WebEscapeValue() {}
 
     static final int CUT = 0, WATER = 1, PEARL = 2, CHORUS = 3, N = 4;
-    /** 习惯为 0 的做法只在别的都远不如它时才选（保命不被习惯挡住） */
-    static final double HABIT_FLOOR = 1e-6;
     /** 脱网后跑的一步（格） */
     static final double STEP = 0.25;
     /** 玩家碰撞箱半宽 */
@@ -36,7 +38,11 @@ final class WebEscapeValue {
               List<PearlPlan.WebOut> outs) {}
 
     /** u = 各做法的效用（物理前提不成立、做了也会死为 −∞）；pearl = 珍珠效用最高的那个扔法 */
-    record Out(double[] u, PearlPlan.WebOut pearl) {}
+    record Out(double[] u, PearlPlan.WebOut pearl, double alternative) {}
+
+    static int flow(WebView w) {
+        return w.steps(w.waterCell, w.falls) * Primitives.WATER_TICK;
+    }
 
     /** 失败 strikes 次、最近一次在 since tick 前：成功率乘 1 − 2^(−since / (half × strikes))（同 AtomFailMemory.odds 的形状） */
     static double retry(int strikes, long since, int half) {
@@ -65,13 +71,14 @@ final class WebEscapeValue {
             pr[WATER] = in.odds[WATER];
             double bucket = ItemValue.marginal(ItemIds.WATER_BUCKET, s.inv.count(ItemIds.WATER_BUCKET));
             for (int i = 0; i < N; i++) if (i != WATER) cost[i] += bucket;
-        } else if (!lavaOnly && s.inv.has(ItemIds.WATER_BUCKET) && w.waterAllowed && w.waterCell != null && w.waterAim != null
+        } else if (!lavaOnly && s.inv.has(ItemIds.WATER_BUCKET) && w.waterAllowed && w.waterAim != null && flow(w) > 0
                 && !failed(c, AtomFailMemory.Kind.PLACE, w.waterCell, now)) {
             can[WATER] = true;
-            t[WATER] = Math.max(1, p.waterEscape() + p.pickupTicks() - (in.cur == WATER ? in.elapsed : 0));
+            long aim = Math.max(0, p.waterEscape() - Primitives.WATER_TICK - (in.cur == WATER ? in.elapsed : 0));
+            if (w.waterAimed && BucketUse.held(s, ItemIds.WATER_BUCKET)) aim = 0;
+            t[WATER] = aim + (in.cur == WATER ? in.waterLeft : flow(w)) + p.pickupTicks();
             pr[WATER] = in.odds[WATER];
-            int tier = c.habit == null ? 3 : Math.max(0, Math.min(3, Proficiency.tier(c.habit, "place")));
-            cost[WATER] += p.pickupMiss()[tier] * ItemValue.consumeCost(ItemIds.WATER_BUCKET, s.inv.count(ItemIds.WATER_BUCKET));
+            cost[WATER] += Proficiency.pickupMiss(c.habit, p.pickupMiss()) * ItemValue.consumeCost(ItemIds.WATER_BUCKET, s.inv.count(ItemIds.WATER_BUCKET));
         }
         Integer cd = s.self.itemCooldowns.get(ItemIds.PEARL);
         double pearlP = 0;
@@ -94,22 +101,24 @@ final class WebEscapeValue {
         double h = p.horizon();
         for (int i = 0; i < N; i++) if (can[i] && i != PEARL) h = Math.max(h, t[i]);
         for (double x : pearlT) h = Math.max(h, x);
-        double d = danger(s, p, in), drain = drain(s, p, in), hp = s.self.hp + s.self.absorption;
+        double drain = in.pressed ? p.hit() : 0;
+        double d = p.stuck() + drain + (in.chasing ? p.chase() : 0), hp = s.self.hp + s.self.absorption;
         // 留在原地的损失：会死再加 danger.death。做法自己的「会不会死」单独判（死了就不做），不与原地的死亡代价相减
-        double here = loss(s, p, terrain, h, Double.POSITIVE_INFINITY, null, false);
+        double here = loss(s, p, terrain, h, Double.POSITIVE_INFINITY, null, false) + Contact.trapped(s, h, h, h);
         if (here + drain * h >= hp) here += p.death();
         // 走回上一颗珍珠出来的那片网：再扔一颗出去，路还会穿回来，「不被网粘着」这份价值留不住；避开爆发、少困几 tick 照算
         double pearlV = in.loopBack ? 0 : p.value();
         for (int i = 0; i < N; i++) {
             if (!can[i] || i == PEARL) continue;
-            double li = loss(s, p, terrain, h, t[i], null, i != CHORUS);
+            double wet = i != WATER ? h : now1 ? t[i] : Math.max(0, t[i] - p.pickupTicks());
+            double li = loss(s, p, terrain, h, t[i], null, i != CHORUS) + Contact.trapped(s, h, t[i], wet);
             if (li + drain * t[i] < hp) u[i] = pr[i] * (p.value() + d * (h - t[i]) + here - li) - cost[i];
         }
         PearlPlan.WebOut best = null;
-        double selfHurt = Ballistics.protect(Ballistics.PEARL_DAMAGE, s.mace.column ? s.mace.protection : 0);
+        double selfHurt = Ballistics.pearlDamage(s);
         for (int k = 0; k < pearlT.length; k++) {
             PearlPlan.WebOut o = in.outs.get(k);
-            double li = selfHurt + loss(s, p, terrain, h, pearlT[k], o.teleport(), false);
+            double li = selfHurt + loss(s, p, terrain, h, pearlT[k], o.teleport(), false) + Contact.trapped(s, h, pearlT[k], h);
             if (li + drain * pearlT[k] >= hp) continue;
             double uk = pearlP * (pearlV + d * (h - pearlT[k]) + here - li) - cost[PEARL];
             if (best == null || uk > u[PEARL]) {
@@ -117,37 +126,33 @@ final class WebEscapeValue {
                 best = o;
             }
         }
-        return new Out(u, best);
+        double alternative = p.walkOut();
+        int incoming = now1 ? 0 : w.incoming(s.tick, Primitives.WATER_TICK);
+        if (incoming > 0) {
+            double li = loss(s, p, terrain, h, incoming, null, true) + Contact.trapped(s, h, incoming, incoming);
+            if (li + drain * incoming < hp)
+                alternative = Math.max(alternative, p.value() + d * (h - incoming) + here - li);
+        }
+        return new Out(u, best, alternative);
     }
 
     /**
      * 取舍：starts = 这次被困里已经开始过几次做法。初选（cur 为 −1）在 U &gt; walkOut + switchMargin × starts 的里抽（第一次就是 walkOut，经「不出手」再开始也越来越难）；
      * 正在做 cur 时，别的做法要高过 max(walkOut, U_cur + switchMargin × starts) 才换，当前做法跌到 walkOut 以下而没有别的够格时返回 −1（不出手）。
-     * U 差在温度量级以内时按习惯抽
+     * 够格的里先扣不爱用的代价，近似平手的按习惯抽（同避险 / 回血的 WeightedChoice.nearTie）；ref = 习惯的人群中心
      */
-    static int decide(SkillContext c, WebEscape.Params p, double[] u, double[] habit, int cur, int starts) {
-        boolean keep = cur >= 0 && u[cur] > p.walkOut();
-        double bar = keep ? Math.max(p.walkOut(), u[cur] + p.switchMargin() * starts) : p.walkOut() + p.switchMargin() * starts;
+    static int decide(SkillContext c, WebEscape.Params p, Out quote, double[] habit, double[] ref, int cur, int starts) {
+        double[] u = quote.u;
+        boolean keep = cur >= 0 && u[cur] > quote.alternative;
+        double bar = keep ? Math.max(quote.alternative, u[cur] + p.switchMargin() * starts) : quote.alternative + p.switchMargin() * starts;
         boolean[] ok = new boolean[N];
-        double best = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < N; i++) {
-            ok[i] = i != cur && u[i] > bar;
-            if (ok[i]) best = Math.max(best, u[i]);
-        }
-        if (best == Double.NEGATIVE_INFINITY) return keep ? cur : -1;
-        double[] wt = new double[N];
-        for (int i = 0; i < N; i++) if (ok[i]) wt[i] = Math.max(HABIT_FLOOR, habit[i]) * Math.exp((u[i] - best) / p.temperature());
-        return WeightedChoice.pick(wt, ok, c.rng);
-    }
-
-    /** 每多困 1 tick 的代价 D（HP 当量） */
-    static double danger(Snapshot s, WebEscape.Params p, In in) {
-        return p.stuck() + drain(s, p, in) + (in.chasing ? p.chase() : 0);
-    }
-
-    /** 困着时每 tick 掉的血（着火、岩浆、挨打） */
-    static double drain(Snapshot s, WebEscape.Params p, In in) {
-        return (s.host.onFire ? p.fire() : 0) + (s.web.lava ? p.lava() : 0) + (in.pressed ? p.hit() : 0);
+        boolean any = false;
+        for (int i = 0; i < N; i++) any |= ok[i] = i != cur && u[i] > bar;
+        if (!any) return keep ? cur : -1;
+        var table = NeedLayer.Table.get();
+        double[] v = u.clone();
+        WeightedChoice.prefCost(v, ok, habit, ref, table.prefCost());
+        return WeightedChoice.nearTie(v, habit, ok, table.tieBand(), c.rng);
     }
 
     /**

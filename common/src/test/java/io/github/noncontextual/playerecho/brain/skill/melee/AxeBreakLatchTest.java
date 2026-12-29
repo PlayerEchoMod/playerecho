@@ -33,8 +33,6 @@ class AxeBreakLatchTest {
             f.rng = Rng.seeded(seed);
             f.habits.nums.put("tier.axeBreak", 1.0);
             f.habits.nums.put("tier.reaction", 2.0);
-            // 本测试只测反应锁存；C6 起"切不切斧"另有每次举盾一掷（decideBase），用完全体标记固定为必切，见 decisionPerRaise
-            f.habits.nums.put("tier.perfect", 1.0);
             AxeBreak axe = new AxeBreak(Fix.AIM, tiers("axeBreak"), null, tiers("reaction"));
             SkillContext c = f.ctx(Fix.NONE);
             Snapshot.EnemyView t = f.target();
@@ -64,85 +62,42 @@ class AxeBreakLatchTest {
         }
     }
 
-    /** C6：每次举盾只掷一次切不切斧（档 2 decideBase 0.05；12-15 起档 3 / 玩家视角 t1 0.4）；完全体恒切 */
+    /** 切不切斧不掷骰子：看清了、破开划算就切。档位只差在看清要多久；盾放得快，慢的人就来不及 */
     @Test
-    void decisionPerRaise() {
-        perRaise(2, 0.05);
-        perRaise(3, 0.4);
+    void everyoneBreaksAShieldOnceTheyHaveSeenIt() {
+        double[] slow = opened(1, 1), quick = opened(3, 3);
+        assertEquals(1, slow[0], .02, "举 30 tick，档 1 也切");
+        assertEquals(1, quick[0], 1e-9);
+        assertTrue(slow[1] < quick[1] - .2, "只举 4 tick：档 1 " + slow[1] + "，档 3 " + quick[1]);
     }
 
-    private void perRaise(int tier, double base) {
-        int opened = 0, n = 4000;
+    /** 举 30 tick 和只举 4 tick 时，切过斧的比例 */
+    private double[] opened(int tier, int reaction) {
         Fix f = new Fix();
         f.rng = Rng.seeded(7);
         f.habits.nums.put("tier.axeBreak", (double) tier);
-        f.habits.nums.put("tier.reaction", 2.0);
+        f.habits.nums.put("tier.reaction", (double) reaction);
         AxeBreak axe = new AxeBreak(Fix.AIM, tiers("axeBreak"), null, tiers("reaction"));
         SkillContext c = f.ctx(Fix.NONE);
         Snapshot.EnemyView t = f.target();
-        for (int i = 0; i < n; i++) {
-            boolean any = false;
-            // 每次举盾 19 tick（< decideEvery 20）：只掷一次
-            for (int k = 1; k <= 19; k++) {
+        double[] out = new double[2];
+        int n = 1000;
+        for (int which = 0; which < 2; which++) {
+            for (int i = 0; i < n; i++) {
+                boolean any = false;
+                for (int k = 1; k <= (which == 0 ? 30 : 4); k++) {
+                    f.snap.tick++;
+                    t.raising = true;
+                    t.raiseTicks = k;
+                    any |= axe.ready(c);
+                }
+                if (any) out[which] += 1.0 / n;
                 f.snap.tick++;
-                t.raising = true;
-                t.raiseTicks = k;
-                any |= axe.ready(c);
+                t.raising = false;
+                t.raiseTicks = 0;
+                axe.ready(c);
             }
-            if (any) opened++;
-            f.snap.tick++;
-            t.raising = false;
-            t.raiseTicks = 0;
-            axe.ready(c);
         }
-        assertEquals(base, opened / (double) n, Math.max(0.015, 4 * Math.sqrt(base * (1 - base) / n)), "档 " + tier + " 每次举盾切斧比例");
-        f.habits.nums.put("tier.perfect", 1.0);
-        boolean any = false;
-        for (int k = 1; k <= 25; k++) {
-            f.snap.tick++;
-            t.raising = true;
-            t.raiseTicks = k;
-            any |= axe.ready(c);
-        }
-        assertTrue(any, "完全体看见举盾必切");
-    }
-
-    /**
-     * F5b：对手这次举盾每多撑一个 decideEvery（20）段，重掷的概率翻倍（上限 1）；第一次仍是 decideBase（上面 decisionPerRaise 的 19 tick 举盾不变）。
-     * 档 3 一直举 60 tick：三次掷 0.15 / 0.30 / 0.60，切过斧的比例 = 1 − 0.85 × 0.70 × 0.40
-     */
-    @Test
-    void decisionGrowsWhileTheShieldStaysUp() {
-        for (int tier = 1; tier <= 3; tier++)
-            assertEquals(2, reg.skill("axeBreak").tier(String.valueOf(tier)).num("decideGrowth", -1), 0, "档 " + tier + " decideGrowth");
-        assertEquals(0.64, AxeBreak.decideProb(0.02, 2, 5), 1e-9, "档 1 约 100 tick 后");
-        assertEquals(0.8, AxeBreak.decideProb(0.05, 2, 4), 1e-9, "档 2 约 80 tick 后");
-        assertEquals(0.6, AxeBreak.decideProb(0.15, 2, 2), 1e-9, "档 3 40 tick 后");
-        assertEquals(1, AxeBreak.decideProb(0.15, 2, 5), 0, "上限 1");
-        int opened = 0, n = 4000;
-        Fix f = new Fix();
-        f.rng = Rng.seeded(11);
-        f.habits.nums.put("tier.axeBreak", 3.0);
-        f.habits.nums.put("tier.reaction", 2.0);
-        AxeBreak axe = new AxeBreak(Fix.AIM, tiers("axeBreak"), null, tiers("reaction"));
-        SkillContext c = f.ctx(Fix.NONE);
-        Snapshot.EnemyView t = f.target();
-        for (int i = 0; i < n; i++) {
-            boolean any = false;
-            for (int k = 1; k <= 60; k++) {
-                f.snap.tick++;
-                t.raising = true;
-                t.raiseTicks = k;
-                any |= axe.ready(c);
-            }
-            if (any) opened++;
-            f.snap.tick++;
-            t.raising = false;
-            t.raiseTicks = 0;
-            axe.ready(c);
-        }
-        // decideBase = 0.4, growth = 2 → 三次重掷概率 0.4 / 0.8 / 1.0，60 tick 内必切斧
-        double p = 1 - 0.60 * 0.20 * 0.00;
-        assertEquals(p, opened / (double) n, Math.max(1e-9, 4 * Math.sqrt(p * (1 - p) / n)), "档 3 一直举 60 tick 切过斧的比例");
+        return out;
     }
 }

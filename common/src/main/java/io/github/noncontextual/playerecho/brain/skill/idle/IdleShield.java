@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.idle;
 
-import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
+import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
@@ -50,14 +51,15 @@ final class IdleShield implements IntentSink {
         double rate = Math.max(0, Math.min(120, c.habit.num("idle.shieldLove", 0)));
         boolean idle = s.idle.on && s.idle.spot != null && !s.idle.lookOnly
                 && s.targets.isEmpty() && !s.idle.enemyNear;
-        boolean safe = p != null && idle && !conflicting && rate > 0 && s.inv.idleShieldSafe && s.inv.slotLock == 0
+        boolean safe = p != null && idle && !conflicting && rate > 0 && s.parallel == null && s.inv.idleShieldSafe && s.inv.slotLock == 0
+                && ItemUse.blockPremise(s) == null
                 && s.self.onGround && !s.self.inWater && !s.self.gliding && !s.self.climbing && !s.self.vehicle
                 && s.self.hurtTime == 0 && s.self.hp >= p.minHp && s.self.food == 20
                 && s.self.vel.horizontalLength() < 0.02
-                && (!s.self.usingItem || java.util.Objects.equals(s.inv.offhand, s.self.activeItem));
+                && (!s.self.usingItem || ItemUse.raising(s.self));
         if (!safe || last < s.tick - Idle.CONTINUOUS_GAP) {
             // Never submit a COMMAND release over a combat skill taking ownership of the same shield.
-            if (raised && idle && s.self.usingItem && java.util.Objects.equals(s.inv.offhand, s.self.activeItem)) release(run);
+            if (raised && idle && s.parallel == null && ItemUse.raising(s.self) && ItemUse.blockPremise(s) == null) release(run);
             raised = false; left = 0; at = Long.MIN_VALUE;
         }
         last = s.tick;
@@ -82,12 +84,12 @@ final class IdleShield implements IntentSink {
     }
 
     private void hold(SkillRun run) {
-        Intent intent = Intent.of(run).put(Channel.MOUSE_R, Button.HOLD);
+        Intent intent = UseAtom.hold(run).keepSelection();
         intent.passiveShield = true;
         out.submit(intent);
     }
 
     private void release(SkillRun run) {
-        out.submit(Intent.of(run).subPriority(run.subPriority()+1).put(Channel.MOUSE_R, Button.RELEASE));
+        out.submit(UseAtom.release(run).subPriority(run.subPriority() + 1));
     }
 }

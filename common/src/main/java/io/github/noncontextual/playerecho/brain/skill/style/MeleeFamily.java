@@ -1,5 +1,9 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.data.Perfect;
+import io.github.noncontextual.playerecho.brain.core.Mechanics;
+import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.DragonWait;
 import io.github.noncontextual.playerecho.brain.core.FormationKind;
 import io.github.noncontextual.playerecho.brain.core.Channel;
@@ -17,7 +21,7 @@ import io.github.noncontextual.playerecho.brain.skill.melee.Footwork;
  * 出手是 engage（MainSlot）等零件挂载，读本打法写的 Snapshot.fight。可行性：有目标、不是只自卫、不是够不着的高空龙（着火时照打，同改前 act）、阵型与本打法相符。
  * 武器不进可行性：空手也能打
  */
-abstract class MeleeFamily extends StyleBase {
+abstract class MeleeFamily extends StyleBase implements FightStyle.Walking {
     /** 走位的打法（A35：Footwork.style 读当前打法）；null = 不改（游击沿用最近一次开始的出手） */
     private final String footStyle;
     private Footwork footwork;
@@ -27,36 +31,41 @@ abstract class MeleeFamily extends StyleBase {
         this.footStyle = footStyle;
     }
 
+    /** 走过去砍一样多；走位只顺着一种出手，那种出手比另一种少拿的扣掉 */
+    @Override public double value(SkillContext c) {
+        if (c.snap.target() == null) return Double.NaN;
+        double ground = ShotValue.comparing(c.snap) ? ShotValue.walk(c.snap) : AttackUtility.ground(c.snap);
+        return footwork == null || footStyle == null ? ground : ground - footwork.behind(footStyle, c.snap);
+    }
+
+    /** FOLLOWHIT1228 */
+    @Override public double followUp(SkillContext c, Footing.Scene scene) {
+        var s = c.snap;
+        var foe = s.target();
+        if (!ready(c) || foe == null || !foe.visible || s.inv.bestMeleeDmg <= 0 && !Perfect.on(c.habit)) return 0;
+        // 没有武器就用拳头，挨打的人 10 tick 才吃得下一下
+        double cooldown = s.inv.bestMeleeDmg > 0 ? s.inv.bestMeleeCd : Primitives.HURT_TICKS;
+        int ready = Mechanics.ticksToReady(s.self.attackProgress, s.self.attackPerTick, 1);
+        if (scene.busy() > 0) ready = Math.max(ready, scene.busy() + (int) Math.ceil(cooldown));
+        return AttackUtility.strikeAfter(s, scene, ready, 0, Range.MELEE_REACH,
+                NeedValue.strike(s, foe), cooldown, null);
+    }
+
     /** 接上本兵的走位状态（宿主建脑时） */
     public MeleeFamily footwork(Footwork f) {
         footwork = f;
         return this;
     }
 
-
-    /**
-     * 近身防抖选择锁（docs/design/unified_attack_utility_1209.md §2.3）：
-     * 仅在近身交战（触及内或 6 格内）锁定击退/暴击流，敌人拉远后自动释放，避免并层后死锁远程/矿车
-     */
-    static boolean holdCloseMelee(Snapshot s) {
-        var t = s == null ? null : s.target();
-        if (t == null) return false;
-        return t.inReach || t.dist <= 6.0;
-    }
-
     /** W4-B */
     @Override
-    public double commitment(SkillContext c) {
-        return Math.max(super.commitment(c), ready(c) && SwitchCost.keepMelee(c.snap) ? 1 : 0);
+    public boolean holdsSelection(SkillContext c) {
+        return !ShotValue.comparing(c.snap) && ready(c) && SwitchCost.keepMelee(c.snap);
     }
 
     abstract boolean skirmish();
 
     @Override public Motion motion() { return skirmish() ? Motion.DEFAULT : Motion.MELEE; }
-
-    @Override public boolean yieldsHold(Snapshot s) {
-        return s.target() != null && (!s.target().inReach || s.self.attackProgress < 0.75f);
-    }
 
     @Override
     public boolean ready(SkillContext c) {

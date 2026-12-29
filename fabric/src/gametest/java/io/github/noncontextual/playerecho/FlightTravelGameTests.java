@@ -693,7 +693,7 @@ public class FlightTravelGameTests {
                         var terrain = new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> actor);
                         var impact = io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.travelImpact(
                                 snap.self.eye,snap.self.projectileMotion,false,snap.self.yaw,snap.self.pitch,
-                                io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.visibleEnemies(snap),terrain);
+                                io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.knownEnemies(snap),terrain);
                         SoldierGameTests.log("AC-CROSS-AIM t=%d actually=%.2f/%.2f movement=%s expectedTP=%s top=%s visible=%s",
                                 tick,snap.self.yaw,snap.self.pitch,snap.self.projectileMotion,
                                 impact == null ? "miss" : impact.teleport().sub(accepted.feet()),

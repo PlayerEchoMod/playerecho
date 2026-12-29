@@ -8,11 +8,11 @@ import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
+import io.github.noncontextual.playerecho.brain.skill.style.AttackRoster;
+import io.github.noncontextual.playerecho.brain.skill.style.FightStyle;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
 
 
 import static io.github.noncontextual.playerecho.brain.SkillRegistry.Stage.AIR;
@@ -62,13 +62,11 @@ public final class SkillLayout {
 
         HabitView habit(String key);
 
-        BooleanSupplier gate(String id);
+        SkillGates gates();
 
-        BooleanSupplier maceGear(boolean finish);
+        default BooleanSupplier gate(String id) { return gates().gate(id); }
 
-        default Predicate<Set<Skill>> start(String id) {
-            return null;
-        }
+        default BooleanSupplier maceGear(boolean finish) { return gates().maceGear(finish); }
     }
 
     /** 按名字查表的零件；缺键抛（挂载参数可以登记为 null = 显式档 0）；门由 gates 按条目 id 给 */
@@ -86,11 +84,7 @@ public final class SkillLayout {
 
             public HabitView habit(String key) { return need(habits, key, "habit view"); }
 
-            public BooleanSupplier gate(String id) { return gates.gate(id); }
-
-            public BooleanSupplier maceGear(boolean finish) { return gates.maceGear(finish); }
-
-            public Predicate<Set<Skill>> start(String id) { return gates.start(id); }
+            public SkillGates gates() { return gates; }
         };
     }
 
@@ -100,14 +94,14 @@ public final class SkillLayout {
         return v;
     }
 
-    public static SkillRegistry register(SkillRegistry r, Parts k) {
+    public static SkillRegistry register(SkillRegistry r, Parts k, AttackRoster.Mounts attacks) {
         Rng unit = k.rng("unit"), slotRng = k.rng("slot");
         HabitView habit = k.habit("unit"), maceHabit = k.habit("mace");
         ProfParams eat = k.prof("eat"), shield = k.prof("shield"), combo = k.prof("combo"), aim = k.prof("aim");
         Skill slot = k.skill("slot"), descend = k.skill("descend"), bowl = k.skill("bowl"), escape = k.skill("escape"), jumpReset = k.skill("jumpReset"),
                 shieldReact = k.skill("shieldReact"), comboBreak = k.skill("comboBreak"), aimTrack = k.skill("aimTrack");
         // S2c §2.1
-        r.add(Entry.of("totem", k.skill("totem")).band(Band.REFLEX).prof(k.prof("totem")).habit(habit).rng(unit)
+        r.add(Entry.of("totem", k.skill("totem")).band(Band.REFLEX).habit(habit).rng(unit)
                 .role(MountRole.REFLEX).at(HEAD, 20));
         r.add(Entry.of("maceDefence", k.skill("maceDefence")).band(Band.REFLEX).habit(habit).rng(k.rng("defence"))
                 .freeze(k.gate("maceDefence")).role(MountRole.REFLEX).at(HEAD, 30));
@@ -116,7 +110,7 @@ public final class SkillLayout {
         r.add(Entry.of("loadout", k.skill("loadout")).band(Band.MAIN).habit(maceHabit).rng(unit)
                 .freeze(k.gate("loadout")).role(MountRole.POSTURE).at(AIR, 10));
         // 出锤反射常驻（AirSmash 类注释：不受任何技能槽门控）：挂成 R_FIGHT 时切到避险 / 回血就被门控挂起，空中段到触及不出锤（fix-designs R5-1）；
-        // 残血砸中后不连砸由 AirSmash 内 LOW_HP（AC-CHAIN-1）管
+        // 弹起后接不接着砸由 MaceAir.bounced 比
         r.add(Entry.of("smash", k.skill("smash")).band(Band.STRIKE).habit(maceHabit).rng(k.rng("smash")).gated(k.maceGear(false))
                 .gated(k.gate("smash")).role(MountRole.REFLEX).at(AIR, 40));
         // S2c §2.4
@@ -153,15 +147,19 @@ public final class SkillLayout {
         // ---- 车道（s2_design S2a）：原旧近战段在任何需要下都做的两件，打法挂载之前。出门持腿的那一 tick 打法的门关（同改前出门后当 tick 返回），
         // 同 tick 稍后的指令技能读 leavingPortal 不动（B8）；姿态在打法之前写快捷栏 / 右键，同 band 先拿（改前在近战段体内最先做）
         r.add(Entry.of("portalExit", k.skill("portalExit")).band(Band.MAIN).habit(habit).rng(unit)
-                .gated(k.gate("portalExit")).role(MountRole.BACKGROUND).at(FIGHT_COMMAND, 5));
+                .gated(k.gate("portalExit")).role(MountRole.BACKGROUND).at(SkillRegistry.Stage.PREPARE_FIGHT, 5));
         r.add(Entry.of("postureKeep", k.skill("postureKeep")).band(Band.MAIN).habit(habit).rng(unit).role(MountRole.BACKGROUND)
-                .at(FIGHT_COMMAND, 6).after("portalExit"));
-        r.add(Entry.of("tntCart", k.skill("tntCart")).band(Band.MAIN).habit(habit).rng(k.rng("tntCart")).gated(k.gate("tntCart"))
-                .role(R_FIGHT).at(FIGHT_COMMAND, 8).after("portalExit", "sustain"));
-        r.add(Entry.of("tridentThrow", k.skill("tridentThrow")).band(Band.MAIN).habit(habit).rng(k.rng("tridentThrow")).gated(k.gate("tridentThrow"))
-                .role(R_FIGHT).at(FIGHT_COMMAND, 9).after("portalExit", "sustain"));
+                .at(SkillRegistry.Stage.PREPARE_FIGHT, 6).after("portalExit"));
+        for (int i = 0; i < attacks.independent().size(); i++) {
+            var attack = attacks.independent().get(i);
+            FightStyle style = attack.style();
+            k.gates().attack(style);
+            MountRole role = style instanceof FightStyle.Hand ? MountRole.POSTURE : R_FIGHT;
+            r.add(Entry.attack(style).band(Band.MAIN).habit(habit)
+                    .rng(attack.rng()).gated(k.gate(style.id())).role(role).at(SkillRegistry.Stage.ATTACK, i));
+        }
         // S2b §2 / S2c §2.7
-        r.add(Entry.of("fight", k.skill("fight")).band(Band.MAIN).habit(habit).rng(unit).gated(k.gate("fight")).role(R_FIGHT).at(FIGHT_COMMAND, 10)
+        r.add(Entry.of("fight", attacks.fight()).band(Band.MAIN).habit(habit).rng(unit).gated(k.gate("fight")).role(R_FIGHT).at(FIGHT_COMMAND, 10)
                 .after("buff", "sustain", "retreat", "restock", "invisibility", "descend", "escape", "bow", "portalExit"));
         // ---- 指令技能（legacy_migration S1）：执行命令 / 闲置的正式候选，接在旧命令段的位置（同 band：起飞在前、Idle 在后）。赶路三者是腿的正式持有者，
         // 挂注册表门（打断表：回血 / 补给 / 喝药 / 修甲 / 捡东西开始时挂起它们）；其余只写停顿或进门 / 搭环格，不挂门。不抽签（只用公共部分的攻击原子）
@@ -229,8 +227,9 @@ public final class SkillLayout {
         // v3.1 §2.4（M1-c）：需要类挂载的可行性还要门开始得了（SkillGates.start；换需要会放下的技能不算挡）。执行命令与闲置不接：命令的执行者仍是
         // 旧命令段（BACKGROUND，不进候选），起飞的门关着不等于命令做不了（M4 COMMAND 候选落地时再接）；闲置是兜底，不判不可行
         for (Entry e : r.entries())
-            if (e.role != null && e.role.kind() == MountRole.Kind.NEED && !e.role.serves(Need.COMMAND) && !e.role.serves(Need.IDLE))
-                e.start(k.start(e.id()));
+            if (e.skill instanceof Skill.HandOffer || e.role != null && e.role.kind() == MountRole.Kind.NEED
+                    && !e.role.serves(Need.COMMAND) && !e.role.serves(Need.IDLE))
+                e.start(k.gates().start(e.id()));
         return r;
     }
 }

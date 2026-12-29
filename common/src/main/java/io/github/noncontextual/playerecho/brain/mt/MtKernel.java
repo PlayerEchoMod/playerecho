@@ -16,7 +16,7 @@ public enum MtKernel {
     PROBE("probe"),
     /** OthersView（BotUnit.othersForHost） */
     OTHERS("others"),
-    /** 矛线自己人（MacePack.friendlyInSpearLane） */
+    /** COMPOSE1227 */
     SPEAR("spear"),
     /** 准星的实体判定（BotInput.seenRaycast），按本 tick 第几次调用对齐 */
     SEENRAY("seenRay"),

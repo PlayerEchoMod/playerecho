@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.brain.skill.sustain;
 
 import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 
+import io.github.noncontextual.playerecho.brain.core.HealingFood;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.control.EatMove;
 import io.github.noncontextual.playerecho.brain.core.AtomResult;
@@ -11,6 +12,7 @@ import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
 import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
@@ -22,11 +24,11 @@ import java.util.Set;
 
 /**
  * 吃（docs/SKILLS.md §4.7 Eat 的时间线、EatInterrupt）。用途 HEAL 吃金苹果（选择器 #heal：普通金苹果优先，没有才是附魔金苹果；
- * 紧急时按习惯选 #heal.enchanted，见 healSelector），FEED 吃食物（#food），格号由输入层在执行那一 tick 查。
+ * 紧急时按习惯选 #heal.enchanted，见 NeedValue.healSelector），FEED 吃食物（#food），格号由输入层在执行那一 tick 查。
  * 步骤：腾手（手上在用物品就先松右键：客户端在用物品的 tick 丢弃右键按下）→ 按下（选格 + 右键一捆）→ 确认（下一 tick 在吃这一用途的物品：
  * HEAL 两种金苹果之一、FEED 金苹果以外的食物，否则进食卡死 FAILURE）→ 按住（每 tick 占住右键，EatMove 交视角和移动；边走边吃时不交，腿 / 视角归赶路）。按住期间：原版吃完了这件物品
  * （快照 ate，USED 统计）= 吃完；停止使用而没吃完、或在用的换成了别的物品 = 外部中止（切格、右键被松、物品被挪走）；
- * 目标进入 eatInterrupt.dist 且剩余 tick > 打断线 = 放下（EatInterrupt，交松右键；打断线 = k × commit.eat，见 line）。heal.shieldInterleave 未实现（档案里必须是 false）。
+ * 吃到一半放不放由需要层按分数定（剩余 tick 不多于打断线 k × commit.eat 的吃完，见 line）。heal.shieldInterleave 未实现（档案里必须是 false）。
  * 吃完、放下、外部中止返回 SUCCESS（不进失败冷却），只有进食卡死和按下捆连续被拒返回 FAILURE；结果见 outcome()。
  * 情境切换不打断：血回到退出线以上也吃完这一口，同旧 Survival.heal。实例状态每兵一份。
  */
@@ -40,8 +42,10 @@ public final class Eat implements Skill {
     private final EatMove move;
     /** 边走边吃（Sustain.walkEat，宿主判）：成立的 tick 不跑 EatMove，腿 / 视角归赶路 */
     private final java.util.function.BooleanSupplier walking;
+
+    boolean walking() { return walking.getAsBoolean(); }
     /** 这一口的 use 原子（atoms_framework §5 第 2 步：腾手 / 按下 / 确认 / 按住与效果确认都在原子里） */
-    private UseAtom use;
+    private ItemUse use;
     /** 按住中的物品 id */
     private String item;
     private Outcome outcome;
@@ -75,63 +79,41 @@ public final class Eat implements Skill {
         return java.util.EnumSet.of(Purpose.HEAL, Purpose.FEED, Purpose.BUFF);
     }
 
-    /**
-     * 身上（整个背包，hotbar_v2 §1）有这一用途、此刻能吃上的物品（{@link #usable}）；HEAL 另要求不在滑翔；BUFF 只吃普通金苹果（附魔金苹果留着回血），习惯 topUp 的兵吃附魔的补吸收（AC-PA-2②）。
-     * 只在背包主区的由宿主 Sustain 报招式物品（{@link #item}），Brain 的统一前奏先取上快捷栏再开吃
-     */
     @Override
     public boolean ready(SkillContext c) {
-        if (NeedValue.lethalDuringMeal(c.snap)) return false;
-        if (c.purpose == Purpose.BUFF) return usable(c.snap, topUp(c) ? ItemIds.HEAL_ENCHANTED : ItemIds.GOLDEN_APPLE);
-        // 滑翔中回血吃：每兵 airEat.glide ≥ 0.5 的兵照吃（AC-AIREAT-1；原版滑翔不挡用物品：javap LivingEntity.setCurrentHand / ConsumableComponent.consume 不查 isGliding，滑翔的 travel 不读移动输入）
-        return usable(c.snap, selector(c.purpose)) && !(c.purpose == Purpose.HEAL && c.self().gliding && c.habit.num("airEat.glide", 0) < 0.5);
+        return delay(c, c.purpose, 0) == 0;
     }
 
-    /**
-     * 此刻能吃上（11-07 B3，research/idle_ring_1107 §2.3）：在快捷栏且不在物品冷却（按下用快捷栏格，UseAtom.premise），或只在背包主区（统一前奏能取上来，Fetch.need）。
-     * 只在副手的不算：按下只认快捷栏格（noItem），取物把副手当已在手边不取——改前算「有」，回血每 tick 开吃、卡死、站桩
-     */
-    static boolean usable(Snapshot s, String sel) {
+    /** 解饿、补吸收占着手值不值：好处对照剩下这几 tick 会挨的、会死的、少打出去的。回血不在这里算，需要层已经比过 */
+    static boolean worth(Snapshot s, Purpose p, double ticks) {
+        double gain = p == Purpose.FEED ? HealingFood.foodUtility(s, HealingFood.Kind.FOOD, 0) : HealingFood.absorptionGain(s, HealingFood.apple(s));
+        return gain > 0 && NeedValue.worth(s, gain, ticks) > 0;
+    }
+
+    /** 从现在起第 at tick 想吃 p 那一口，还要等几 tick 才按得下去；没得吃为负。在背包里的那件，取它和冷却同时走 */
+    static double delay(SkillContext c, Purpose p, double at) {
+        var s = c.snap;
+        if (p == Purpose.BUFF && !topUp(c) && HealingFood.apple(s) != HealingFood.Kind.GOLDEN_APPLE) return -1;
+        String sel = selector(c, p);
         int slot = s.inv.slotOf(sel);
-        if (slot >= 0) {
-            String id = s.inv.hotbarItems[slot];
-            return id == null || !s.self.itemCooldowns.containsKey(id);
-        }
-        return s.inv.where(sel).pack();
+        var where = s.inv.where(sel);
+        if (slot < 0 && !where.pack()) return -1;
+        double busy = at + (slot < 0 ? s.inv.fetchTicks : 0), left = 0;
+        for (var e : s.self.itemCooldowns.entrySet())
+            if (slot >= 0 ? e.getKey().equals(s.inv.hotbarItems[slot]) : s.inv.packSlots.getOrDefault(e.getKey(), -1) == where.slot())
+                left = Math.max(0, e.getValue() - busy);
+        return left;
     }
 
     /** 这一用途开吃前要取上快捷栏的那件（只在背包主区时；已在手边或没有为 null）：HEAL 两种金苹果任一在手边就不取，普通的优先 */
     static String item(SkillContext c, Purpose p) {
-        if (p == Purpose.BUFF) return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, topUp(c) ? ItemIds.HEAL_ENCHANTED : ItemIds.GOLDEN_APPLE);
-        if (p == Purpose.FEED) return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, ItemIds.FOOD);
-        return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, ItemIds.HEAL, ItemIds.HEAL_ENCHANTED);
+        return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, selector(c, p));
     }
 
-    static String selector(Purpose p) {
-        return p == Purpose.FEED ? ItemIds.FOOD : ItemIds.HEAL;
-    }
-
-    /**
-     * 按下那一 tick 选哪种金苹果。#heal 本身普通金苹果优先、快捷栏没有才落到附魔金苹果；另外血量（health + 吸收，同逃逸线口径）
-     * ≤ retreatHp.enter 时按每兵习惯 heal.enchantedApple：emergency / topUp = 直接吃附魔的，save = 照样先吃普通的、留着附魔的；
-     * BUFF（topUp 满血补吸收）吃附魔的
-     */
-    static String healSelector(SkillContext c) {
-        Snapshot s = c.snap;
-        if (s.inv.slotOf(ItemIds.HEAL_ENCHANTED) < 0) return ItemIds.HEAL;
-        if (c.purpose == Purpose.BUFF) return topUp(c) ? ItemIds.HEAL_ENCHANTED : ItemIds.HEAL;
-        if (c.purpose != Purpose.HEAL) return ItemIds.HEAL;
-        // C4（constraints_audit_1212.md）：逃逸线带情境层同一个滞回桶（escapeLow）
-        boolean low = s.escapeLow || s.self.hp + s.self.absorption <= c.habit.required("retreatHp.enter");
-        String habit = c.habit.str("heal.enchantedApple", "save");
-        if ("save".equals(habit)) return ItemIds.HEAL;
-        double openRisk = io.github.noncontextual.playerecho.brain.core.BurstThreat.openRisk(s, 32, 0,
-                io.github.noncontextual.playerecho.brain.control.route.Primitives.HURT_TICKS);
-        if ((low && !io.github.noncontextual.playerecho.brain.core.HealingFood.buffed(s))
-                || io.github.noncontextual.playerecho.brain.core.HealingFood.preferEnchanted(s, habit, openRisk)) {
-            return "emergency".equals(habit) || "topUp".equals(habit) ? ItemIds.HEAL_ENCHANTED : ItemIds.HEAL;
-        }
-        return ItemIds.HEAL;
+    static String selector(SkillContext c, Purpose p) {
+        if (p == Purpose.BUFF) return topUp(c) ? ItemIds.HEAL_ENCHANTED : ItemIds.HEAL;
+        if (p != Purpose.HEAL) return p == Purpose.FEED ? ItemIds.FOOD : ItemIds.HEAL;
+        return c.snap.inv.healSelector != null ? c.snap.inv.healSelector : NeedValue.healSelector(c.snap, c.habit);
     }
 
     static boolean topUp(SkillContext c) {
@@ -142,7 +124,7 @@ public final class Eat implements Skill {
     public SkillRun start(SkillContext c) {
         SkillRun r = new SkillRun(this, c.purpose, Band.MAIN, c.regOrder, c.snap.tick, c.snap.situation);
         r.step = c.self().usingItem ? FREE : PRESS;
-        use = UseAtom.consume(c.self().usingItem, a -> matches(c.purpose, a), null);
+        use = ItemUse.consume(c.self().usingItem, a -> matches(c.purpose, a), null);
         item = null;
         outcome = null;
         endLeft = endK = -1;
@@ -155,10 +137,10 @@ public final class Eat implements Skill {
         Snapshot s = c.snap;
         Snapshot.SelfView self = s.self;
         moved = false;
-        if (use.phase() == UseAtom.Phase.PRESS || use.phase() == UseAtom.Phase.FREE && !self.usingItem) {
+        if (use.phase() == ItemUse.Phase.PRESS || use.phase() == ItemUse.Phase.FREE && !self.usingItem) {
             if (r.deniedTooLong()) return end(Outcome.STUCK, self, -1, Status.FAILURE);
         }
-        Intent it = use.tick(s, r, () -> r.purpose == Purpose.FEED ? ItemIds.FOOD : healSelector(c), true);
+        Intent it = use.tick(s, r, () -> selector(c, r.purpose), true);
         r.step = use.phase().ordinal();
         AtomResult res = use.result();
         if (res != null) {
@@ -166,22 +148,20 @@ public final class Eat implements Skill {
             if (use.active() == null || "consumeTimeout".equals(res.reason())) return end(Outcome.STUCK, self, -1, Status.FAILURE);
             return end(res.done() ? Outcome.FINISHED : Outcome.BROKEN, self, -1, Status.SUCCESS);
         }
-        if (use.phase() != UseAtom.Phase.HOLD) {
+        if (use.phase() != ItemUse.Phase.HOLD) {
             if (it != null) out.submit(it);
             return Status.RUNNING;
         }
         item = use.active();
         double line = line(c, item);
         int k = (int) Math.floor(line);
-        // EATSTOP1212（utility_unify_1211.md）：回血吃停不停只归需要层（承诺锁 + suspend）；距离打断只管不在估值口径里的解饿 / 补吸收
-        Snapshot.EnemyView t = s.target();
-        boolean tooLate = NeedValue.lethalBefore(s, self.useLeft);
-        if (tooLate || r.purpose != Purpose.HEAL && t != null && t.dist < c.habit.required("eatInterrupt.dist") && self.useLeft > line) {
+        // EATSTOP1212（utility_unify_1211.md）：回血吃停不停归需要层（承诺锁 + suspend）
+        if (r.purpose != Purpose.HEAL && !s.steeringOnly && !worth(s, r.purpose, self.useLeft)) {
             out.submit(UseAtom.release(r));
             return end(Outcome.INTERRUPTED, self, k, Status.SUCCESS);
         }
         out.submit(it);
-        if (walking.getAsBoolean()) return Status.RUNNING;
+        if (s.steeringOnly || walking()) return Status.RUNNING;
         EatMove.Mode mode = "standStill".equals(c.prof.method()) ? EatMove.Mode.NONE : EatMove.mode(c.habit);
         moved = move.fails(c.fails).tick(r, s, c.habit, mode, c.rng, out);
         return Status.RUNNING;

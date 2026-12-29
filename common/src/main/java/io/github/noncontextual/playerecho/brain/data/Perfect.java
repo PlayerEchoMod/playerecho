@@ -17,12 +17,13 @@ public final class Perfect {
      */
     static final java.util.Map<String, Object> NEUTRAL = java.util.Map.ofEntries(
             java.util.Map.entry("mace.opener.elytra", 1.0), java.util.Map.entry("mace.opener.windJump", 1.0), java.util.Map.entry("mace.opener.pearlWind", 1.0),
+            java.util.Map.entry("style.bow", 1.0), java.util.Map.entry("style.crossbow", 1.0),
             java.util.Map.entry("mace.spearBias", 1.0),
             java.util.Map.entry("firework.mace", 1.0), java.util.Map.entry("firework.afterLift", 0.5), java.util.Map.entry("elytra.steepScale", 1.0),
             java.util.Map.entry("dive.boost.use", 1.0), java.util.Map.entry("dive.takeoff", "ground"), java.util.Map.entry("diveRedive.use", 1.0),
-            java.util.Map.entry("glideSmash.use", 1.0), java.util.Map.entry("elytraStun.use", 1.0), java.util.Map.entry("elytraSpear.use", 1.0),
+            java.util.Map.entry("glideSmash.use", 1.0), java.util.Map.entry("elytraSpear.use", 1.0),
             java.util.Map.entry("pearlWind.elytra", 1.0), java.util.Map.entry("lunge.use", 1.0), java.util.Map.entry("lungeSwap.methodPref.sameTick", 1.0), java.util.Map.entry("chain.use", 1.0),
-            java.util.Map.entry("stunSlam.use", 1.0), java.util.Map.entry("reachSwap.use", 1.0), java.util.Map.entry("maceShield.use", 1.0),
+            java.util.Map.entry("reachSwap.use", 1.0), java.util.Map.entry("maceShield.use", 1.0),
             java.util.Map.entry("maceDef.response.sidestep", 1.0), java.util.Map.entry("maceDef.response.shield", 1.0),
             java.util.Map.entry("maceDef.response.web", 1.0), java.util.Map.entry("maceDef.response.landingWeb", 1.0),
             java.util.Map.entry("maceDef.mainTotemUse", 1.0), java.util.Map.entry("windJump.runUp", 0.0), java.util.Map.entry("windJump.shieldLow", 0.0),

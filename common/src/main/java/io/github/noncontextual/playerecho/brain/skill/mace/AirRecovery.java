@@ -5,6 +5,7 @@ import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
+import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -17,7 +18,7 @@ import java.util.function.BooleanSupplier;
 
 /**
  * 落地保护（docs/MACE.md §4.9，band ESCAPE 的常驻技能）：在空中、没有锤技能在管这段空中（宿主给的 busy 为假：没被打上天之外的技能接手）、
- * 不在滑翔（滑翔归 Descend / ElytraDive）、按 Recovery.expectedDamage 预计落地伤害 ≥ 习惯 recover.minDamage 时，按 Recovery 的顺序取做法。
+ * 不在滑翔（滑翔归 Descend / ElytraDive）、做失足自救选中的鞘翅或风弹；没接失足自救时自己比。
  */
 public final class AirRecovery implements Skill {
     private static final Range NONE = new Range(0, 0);
@@ -84,6 +85,16 @@ public final class AirRecovery implements Skill {
         return running;
     }
 
+    @Override
+    public boolean ownsCarrier(SkillContext c) {
+        return running;
+    }
+
+    @Override
+    public Set<Resource> held(Set<Resource> declared, Snapshot s) {
+        return running && s != null && recovery.steering(s) ? MaceKit.STEERING : declared;
+    }
+
     /** 推进契约判卡死：这一次恢复结束（接网租约归 ElytraNet，不动） */
     @Override
     public void forceEnd(io.github.noncontextual.playerecho.brain.core.Snapshot s) {
@@ -118,22 +129,17 @@ public final class AirRecovery implements Skill {
             Recovery.Method only = handoff == null ? null : handoff.call(s);
             if (only == Recovery.Method.NONE) return Status.RUNNING;
             if (only != null) {
-                // 失足自救已按效用判过值得救、选中了这一种：不再看 recover.minDamage
-                boolean took = recovery.begin(c, 0, only) != Recovery.Method.NONE;
+                boolean took = recovery.begin(c, only) != Recovery.Method.NONE;
                 handoff.answer(s, took);
                 if (!took) return Status.RUNNING;
-            } else {
-                double min = c.habit.required("recover.minDamage");
-                if (Recovery.expectedDamage(s) < min) return Status.RUNNING;
-                if (recovery.begin(c, min) == Recovery.Method.NONE) return Status.RUNNING;
-            }
+            } else if (recovery.begin(c) == Recovery.Method.NONE || recovery.handsOver()) return Status.RUNNING;
             running = true;
         }
         if (s.self.gliding && flight.getAsBoolean()) {
             running = false;
             return Status.RUNNING;
         }
-        if (recovery.tick(r, c, out)) running = false;
+        if (recovery.fallOver(s) || recovery.tick(r, c, out)) running = false;
         return Status.RUNNING;
     }
 }

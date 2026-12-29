@@ -20,7 +20,7 @@ public final class PanelTitle {
 
     // 首领面板（StrikePanel.View）
     public static final String LEADER = "首领面板", GENERATE = "生成", DEPLOY = "出兵", OPEN_GATE = "开地狱门", CLOSE_GATE = "关地狱门", CANNON = "发射凋零轨道炮", TNT = "发射 TNT 矿车",
-            TEMPLATE_EDIT = "编辑模板", DEV = "开发者工具", DIFFICULTY = "设置难度", EXPLOSION = "设置爆炸破坏", BOSS_BLOCKS = "设置 Boss 战 Bot 方块破坏",
+            TEMPLATE_EDIT = "编辑模板", DEV = "开发者工具", DIFFICULTY = "设置难度", EXPLOSION = "设置爆炸破坏", BOSS_BLOCKS = "设置 Boss 战 Bot 方块破坏", DEFAULTS = "恢复默认",
             STANCE = "设置交战姿态", POSTURE = "设置仪态", PRESET = "选择预设", INSTANT = "选择即时指令";
     static final String FACTION_SKILLS = "设置阵营技能", GENERATION_ARMY = "选择预设所属军队", GENERATION_PRESETS = "管理生成预设", AUXILIARIES = "选择外援",
             CANNON_PRESETS = "选择凋零轨道炮模板", CANNON_WAVES = "设置波次序列", TNT_GATE = "选择 TNT 矿车使用的门批次";

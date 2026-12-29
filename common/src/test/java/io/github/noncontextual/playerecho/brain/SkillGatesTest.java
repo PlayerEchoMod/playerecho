@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.brain;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Fact;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Fate;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Interrupt;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import org.junit.jupiter.api.Test;
 
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -266,6 +266,24 @@ class SkillGatesTest {
     }
 
     @Test
+    void crossbowUsesFreeHandsWhileSteeringAndYieldsToRecovery() {
+        var s = new Snapshot();
+        s.steeringOnly = true;
+        var bow = new io.github.noncontextual.playerecho.brain.skill.ranged.CrossbowHold();
+        var gate = new SkillGates(on::contains, () -> s).skills(java.util.Map.of("crossbow", bow)).start("crossbow");
+        var declared = SkillClaims.of("crossbow").claims();
+        assertEquals(Set.of(Resource.HANDS), bow.requested(declared, s));
+        on.add(Fact.FOLLOWING);
+        assertTrue(gate.test(Set.of()));
+        on.add(Fact.RECOVERY);
+        assertFalse(gate.test(Set.of()));
+        on.remove(Fact.RECOVERY);
+        assertTrue(gate.test(Set.of()));
+        assertThrows(IllegalArgumentException.class,
+                () -> SkillClaims.plan("crossbow").derived(on::contains, Set.of(Resource.LOOK)));
+    }
+
+    @Test
     void anyHoldsAnswersExternalReadBacks() {
         assertFalse(gates.anyHolds(Resource.HANDS));
         on.add(Fact.RESTOCK);
@@ -314,13 +332,13 @@ class SkillGatesTest {
             assertEquals(Fate.SUSPEND, r.fate(), r.holder() + " <- " + r.preempting());
             assertTrue(rows.add(r.holder() + "<-" + r.preempting()), "duplicate row " + r);
         }
-        // §7.7：T1 回血 6 + 后撤 5；T2 例外 4；T5 逃生 / 逃生情境 Engage 抢占补给类 4 + 4、Engage 抢占捡盒 1、防锤抢占起飞 1；对照修正补出的 restock 4（§7.3 末）；§8.3 补的 22 行
+        // EMERGE1226
         assertEquals(Set.of("bow<-sustain", "buff<-sustain", "invisibility<-sustain", "mend<-sustain", "pickup<-sustain", "retreat<-sustain", "restock<-sustain",
                 "bow<-retreat", "buff<-retreat", "invisibility<-retreat", "mend<-retreat", "pickup<-retreat", "restock<-retreat",
                 "webEscape<-sustain", "webEscape<-escape", "webEscape<-descend", "webEscape<-totem",
                 "buff<-escape", "invisibility<-escape", "mend<-escape", "pickup<-escape", "restock<-escape",
                 "buff<-engageSlotEscape", "invisibility<-engageSlotEscape", "mend<-engageSlotEscape", "pickup<-engageSlotEscape", "restock<-engageSlotEscape",
-                "pickup<-engageSlot", "lift<-maceDefence",
+                "pickup<-engageSlot",
                 "douse<-sustain", "douse<-escape", "douse<-descend", "douse<-retreat", "douse<-engageSlotEscape",
                 // AI 助手 11-05 对 §8.3 第 1 条：逃生 / 下高处 / 空中恢复 / 起飞 / 逃生情境 Engage 开始时暂停正在跑的（改前它们的门读抢占方）；
                 // N3 第 4 步删去逃生 → 进食 / 后撤 / 拉弓三行（避险对回血归需要层：门控 + 承诺锁）

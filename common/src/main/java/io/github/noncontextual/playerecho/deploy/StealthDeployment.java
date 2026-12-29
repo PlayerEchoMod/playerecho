@@ -963,7 +963,7 @@ public final class StealthDeployment {
     }
 
     /** 玩家飞在空中（脚下 4 格内没有实心面）时往下投影到正下方地面，避免 StealthSites 的 dy±4 搜不到站位；在地面或室内按原高度 */
-    private static Vec3 groundAnchor(ServerPlayer player) {
+    static Vec3 groundAnchor(ServerPlayer player) {
         if (player.onGround()) return player.position();
         ServerLevel world = player.level();
         net.minecraft.core.BlockPos feet = player.blockPosition();

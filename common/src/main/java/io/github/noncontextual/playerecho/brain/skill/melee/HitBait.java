@@ -1,6 +1,10 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.core.Knockback;
+import io.github.noncontextual.playerecho.brain.core.Mechanics;
 import io.github.noncontextual.playerecho.brain.core.Aim;
+import io.github.noncontextual.playerecho.brain.core.AttackAtom;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
@@ -20,7 +24,7 @@ import io.github.noncontextual.playerecho.brain.skill.Triggers;
  * 挥手动画对手看得见，服务端冷却清零），再在出手时刻 W 进场、准星在目标上出手。运行中离开触及也继续（§6.6）。
  * 阶段存在 SkillRun 参数里：0 BACK、1 已发出点空等回报、2 PUNISH。
  */
-public final class HitBait extends TechniqueSkill {
+public final class HitBait extends TechniqueSkill implements ChaseUtility.Action {
     private static final String PHASE = "phase", BACK_TICKS = "backTicks", BAIT_TICK = "baitTick", RESPONDED = "responded",
             DENIED_MARK = "deniedMark", DENIALS = "denials", RETRIED = "retried";
     private static final int BACK = 0, CONFIRM = 1, PUNISH = 2;
@@ -43,17 +47,35 @@ public final class HitBait extends TechniqueSkill {
 
     @Override
     public boolean ready(SkillContext c) {
-        if (!capable(c)) return false;
-        Snapshot.SelfView s = c.self();
-        Snapshot.EnemyView t = c.target();
-        int tier = tier(c);
-        return t.visible && t.facingDot > c.habit.required("shield.faceDot") && s.sinceSwing <= 3 && s.prevAttack != Snapshot.AttackKind.SPRINT
-                && (tier < 2 || t.estCooldown >= 0.75f) && (tier < 3 || t.dist <= 3.8);
+        return capable(c) && c.target().visible;
     }
 
+    // MELEEBID1228
     @Override
-    public double suitability(SkillContext c) {
-        return ready(c) && c.target().dist <= 4 ? 1 : 0;
+    public double bid(ChaseUtility.Prepared p, SkillContext c) {
+        var t = c.target();
+        var s = p.situation();
+        var path = Exchange.motion(c.snap, t);
+        int ready = -1, open = 0;
+        double outward = opponentReach(c), advance = 0, v = s.self();
+        for (int tick = 0; ; tick++) {
+            double moved = path.x - advance, gap = s.reachDist() + moved, other = outward + moved;
+            if (ready < 0) {
+                if (gap > REACH && other > REACH && t.dist + moved <= BAIT_RANGE)
+                    ready = tick + Mechanics.ticksToReady(0, c.self().attackPerTick, readyAt(c));
+                else if (tick >= MAX_BACK) ready = Math.max(tick, s.due());
+            }
+            if (tick >= MAX_TICKS || ready >= 0 && tick >= ready && gap <= REACH) {
+                var at = new ChaseUtility.Approach(s, tick, gap, path.x, v, path.grounded, open, 0);
+                return p.strike(ChaseUtility.Option.GROUND, tick, at, 0);
+            }
+            if (tick >= s.answerAt() && Exchange.reaches(t, other)) open++;
+            if (tick >= s.webTicks()) path.advance(path.floor(s.pushEdge(), s.pushDrop()));
+            int move = ready < 0 ? -1 : tick + 1 >= ready && gap > REACH ? 1 : 0;
+            v += move * (1 - Knockback.GROUND_DRAG) / Primitives.WALK;
+            advance += v;
+            v *= Knockback.GROUND_DRAG;
+        }
     }
 
     @Override
@@ -70,7 +92,7 @@ public final class HitBait extends TechniqueSkill {
         Snapshot.EnemyView t = c.target();
         if (t == null || weapon(c) == null || c.snap.tick - r.startTick > MAX_TICKS) return Status.FAILURE;
         Snapshot.SelfView s = c.self();
-        String weapon = weapon(c);
+        Object weapon = weapon(c);
         int phase = (int) r.param(PHASE);
         if (phase == CONFIRM) {
             // 上一 tick 交了点空。被仲裁拒了：这一步不前进（§6.6 I1），回到 BAIT 重发，连续被拒超过 MAX_DENIED 判 FAILURE
@@ -111,7 +133,7 @@ public final class HitBait extends TechniqueSkill {
             if (!t.inReach && opponentReach(c) > REACH && t.dist <= BAIT_RANGE && !s.usingItem) {
                 out.submit(Intent.of(r).put(Channel.LOOK, new Aim(t.eye)));
                 // subPriority 1：触及外旧接近段每 tick 写选格（MAIN、0、挂载在前），同 subPriority 会把这一捆整捆挤掉
-                Intent it = Intent.of(r).subPriority(1).put(Channel.MOUSE_L, Button.CLICK).put(Channel.HOTBAR, weapon);
+                Intent it = AttackAtom.click(r).subPriority(1).hotbar(weapon);
                 out.submit(it);
                 count("hitBait:click");
                 r.param(DENIED_MARK, r.attackDenied);

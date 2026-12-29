@@ -297,7 +297,7 @@ public class MeleeReachGameTests {
         var board = server.getScoreboard();
         if (board.getPlayerTeam("gt_law") == null) board.addPlayerTeam("gt_law");
         GtFixtures.enemyTeam("gt_law", true);
-        String target = edge ? "GtChaseE" : "GtChaseF", group = (edge ? "edge " : "flat ") + (io.github.noncontextual.playerecho.brain.skill.melee.ChaseUtility.enabled() ? "on" : "off");
+        String target = edge ? "GtChaseE" : "GtChaseF", group = (edge ? "edge " : "flat ") + "on";
         Vec3 botAt = new Vec3(30.5, PLAT + 1, 40.5), targetAt = new Vec3(34.5, PLAT + 1, 40.5);
         SoldierGameTests.spawn(ctx, botAt, -90f, TroopFixture.SOLDIER, null);
         ServerPlayer[] bot = {null};

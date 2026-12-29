@@ -12,6 +12,8 @@ import io.github.noncontextual.playerecho.brain.mech.McBlockGrid;
 import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.Crosshair;
 import io.github.noncontextual.playerecho.world.TeamCache;
+import io.github.noncontextual.playerecho.brain.core.GroundSpot;
+import io.github.noncontextual.playerecho.brain.control.nav.Cell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +24,26 @@ import net.minecraft.world.entity.player.Player;
 /** 空闲视图的静态事实（原 BotUnit 静态段）：被自己人捶、落点检查、快捷栏、近处自己人；idleInventory 在快照工作线程上跑，只读玩家与快照 */
 public final class IdleFacts {
     private IdleFacts() {}
+
+    /** EAVES1226 */
+    private static final int[] DX = {0, 1, -1, 0, 0}, DZ = {0, 0, 0, 1, -1};
+    private static int sampleTick, samples;
+
+    private static synchronized boolean sample(int tick) {
+        if (sampleTick != tick) {
+            sampleTick = tick;
+            samples = 0;
+        }
+        return samples++ < 6;
+    }
+
+    public static synchronized void reset() {
+        sampleTick = samples = 0;
+    }
+
+    private static boolean pass(int cell) {
+        return Cell.has(cell, Cell.OPEN) && !Cell.has(cell, Cell.AVOID | Cell.PORTAL | Cell.WATER | Cell.SLOW | Cell.UNLOADED);
+    }
 
     /**
      * 玩家左键攻击实体的入口（PlayerEntityMixin → LeaderSwing.attacked，打没打中都算）：被攻击的是兵、攻击者是自己人 / 首领且空着手时记下来。
@@ -47,6 +69,29 @@ public final class IdleFacts {
     /** 空闲落点检查（4o②）：每次调用按此刻的方块建一个网格（分类缓存每世界共享，方块变化时按段失效） */
     static Snapshot.IdleView.Spots spots(ServerPlayer p) {
         return new Snapshot.IdleView.Spots() {
+            @Override
+            public List<GroundSpot> nearby(Vec3 pos) {
+                if (!sample(p.level().getServer().getTickCount())) return List.of();
+                return spotQuery(p, g -> {
+                    var sites = new ArrayList<GroundSpot>(5);
+                    int x = (int) Math.floor(pos.x()), y = (int) Math.floor(pos.y() + 0.01), z = (int) Math.floor(pos.z());
+                    for (int i = 0; i < 5; i++) {
+                        int bx = x + DX[i], bz = z + DZ[i];
+                        if (!Cell.floor(g.cell(bx, y - 1, bz)) || !pass(g.cell(bx, y, bz)) || !pass(g.cell(bx, y + 1, bz))) continue;
+                        for (int h = 2; h <= 3; h++) {
+                            int ceiling = g.cell(bx, y + h, bz);
+                            if (Cell.has(ceiling, Cell.UNLOADED)) break;
+                            if (Cell.has(ceiling, Cell.SOLID | Cell.LOW)) {
+                                sites.add(new GroundSpot(new Vec3(bx + 0.5, y, bz + 0.5), h));
+                                break;
+                            }
+                            if (!Cell.has(ceiling, Cell.OPEN)) break;
+                        }
+                    }
+                    return sites;
+                });
+            }
+
             @Override
             public boolean safe(double x, double y, double z) {
                 return spotQuery(p, g -> io.github.noncontextual.playerecho.move.NavGeometry.safeSpot(g, x, y, z));

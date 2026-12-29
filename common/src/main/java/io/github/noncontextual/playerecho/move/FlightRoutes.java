@@ -7,6 +7,8 @@ import io.github.noncontextual.playerecho.brain.core.GlideHop;
 import io.github.noncontextual.playerecho.brain.core.DiveCut;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.control.route.Goals;
+import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.control.route.RouteParams;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -37,9 +39,10 @@ public final class FlightRoutes {
 
     /**
      * 航线形状的分界（格），不决定飞不飞（作者 11-20 §9-4：40 格必飞作废，是否飞由选路效用定）：MIN_LEG 以上短程跳规划交给常规航线、跟飞首领的长航线（follow）
-     * 从这里起排（选路的烟花直飞候选也从这里起出，更近的只出短程跳 / 近处高台爬升，route/means/Elytra）；跟飞中重排用 {@link #MIN_LEG_WATER}
+     * 从这里起排。跟飞中重排用 {@link #MIN_LEG_WATER}，直飞缩短爬升段见 DIRECTROUTE1228
      */
-    public static final int MIN_LEG = 40, MIN_LEG_WATER = io.github.noncontextual.playerecho.brain.control.route.RouteParams.SHORT_FLIGHT;
+    public static final int MIN_LEG = RouteParams.LONG_FLIGHT, MIN_LEG_WATER = 16;
+    public static final int MIN_LEG_DIRECT = (int) (RouteParams.MIN_RUN / RouteParams.SHORT_RUN);
     /** 搭路改飞（作者 2026-11-17，AC-FLIGHT-BRIDGE-1）：地面路要放块时的最短航线（格），几格宽的坑也飞；航线形状见 {@link #hop} */
     public static final int MIN_LEG_GAP = io.github.noncontextual.playerecho.brain.control.route.RouteParams.GAP_MIN;
 
@@ -213,25 +216,24 @@ public final class FlightRoutes {
         if (goal == null) return refuse("noLanding");
         if (!clear(world, player, start, start.add(new Vec3(0, 6, 0)))) return refuse("noHeadroom");
         double dx = goal.x() - start.x(), dz = goal.z() - start.z(), length = Math.hypot(dx, dz);
-        // 巡航高度（role_travel 11-05）：先试"起点已够高就不再加高"，进场点只比落点高约 6 格、沿斜线滑下来；全不通再退回原来的 起点 / 落点较高者 + 余量
+        // DIRECTROUTE1228
+        boolean groundLaunch = player.onGround() && !player.isFallFlying();
         java.util.LinkedHashSet<Double> altitudes = new java.util.LinkedHashSet<>();
-        for (double extra : new double[]{6, 12, 20}) altitudes.add(Math.max(start.y(), goal.y() + extra));
-        for (double extra : new double[]{6, 12, 20}) altitudes.add(Math.max(start.y(), goal.y()) + extra);
+        if (groundLaunch) altitudes.add(start.y() + Primitives.directRise(goal.y() - start.y()));
+        for (double extra : new double[]{APPROACH_ABOVE, 12, 20}) altitudes.add(Math.max(start.y(), goal.y() + extra));
+        for (double extra : new double[]{APPROACH_ABOVE, 12, 20}) altitudes.add(Math.max(start.y(), goal.y()) + extra);
         int tried = 0;
         // 过水的短腿（minLeg < MIN_LEG，群 N21）：爬升段 12 格 + 进场段 16 格要 28 格以上，16–28 格的河一条航线都排不出（repro：tooShortToClimb length 28）；
         // 短腿按长度缩：爬升 0.45 × 长度、进场 0.35 × 长度，爬升段不足 6 格才放弃
         boolean shortHop = minLeg < MIN_LEG;
         for (double altitude : altitudes) {
-            double run = Math.max(12, (altitude - start.y()) / Math.tan(Math.toRadians(30))), back = 16;
-            if (run + back >= length) {
-                if (!shortHop || altitude - start.y() > 8) continue;
-                run = length * 0.45;
-                back = length * 0.35;
-                if (run < 6) continue;
-            }
+            if (groundLaunch && !Primitives.poweredStart(altitude - start.y())) continue;
+            var leg = Primitives.flightLeg(length, altitude - start.y(), shortHop);
+            if (leg == null) continue;
+            double run = leg.run(), back = leg.back();
             tried++;
             double approachY = goal.y() + Math.min(altitude - goal.y(), APPROACH_ABOVE);
-            for (double side : shortHop && run + back < 28 ? new double[]{0} : new double[]{0, 12, -12, 24, -24}) {
+            for (double side : leg.compact() ? new double[]{0} : new double[]{0, 12, -12, 24, -24}) {
                 Vec3 climb = new Vec3(start.x() + dx / length * run - dz / length * side, altitude,
                         start.z() + dz / length * run + dx / length * side);
                 Vec3 approach = new Vec3(goal.x() - dx / length * back - dz / length * side, approachY,
@@ -241,6 +243,28 @@ public final class FlightRoutes {
             }
         }
         return refuse((tried == 0 ? "tooShortToClimb" : "noCorridor") + " length=" + Math.round(length * 10) / 10.0 + " goal=" + goal);
+    }
+
+    // BUILDGLIDE1228
+    static boolean buildGlide(ServerPlayer player, Vec3 base, Vec3 top, Vec3 destination) {
+        ServerLevel world = player.level();
+        if (!PearlCrossing.safeFootprint(player, base, 0) || !clear(player, base, top.add(new Vec3(0, Primitives.JUMP_PEAK, 0)))) return false;
+        BlockPos feet = BlockPos.containing(base.x(), base.y(), base.z());
+        for (int i = 0; i < top.y() - base.y(); i++) {
+            var state = world.getBlockState(feet.above(i));
+            if (!state.canBeReplaced() || !state.getFluidState().isEmpty()) return false;
+        }
+        var landing = Goals.landingNear(player.getUUID(), WorldScope.id(world), destination, top, footing(world, player), world.getServer().getTickCount());
+        if (landing == null) return false;
+        Vec3 goal = landing.goal().at();
+        double length = Vec3.horizontalDistance(top, goal);
+        if (length < MIN_LEG_GAP) return false;
+        double ux = (goal.x() - top.x()) / length, uz = (goal.z() - top.z()) / length;
+        double lip = 0;
+        while (Math.floor(top.x() + ux * lip) == feet.getX() && Math.floor(top.z() + uz * lip) == feet.getZ()) lip += 0.1;
+        if (!dropAt(world, top, ux, uz, lip)) return false;
+        AABB pillar = new AABB(base.x() - 0.5, base.y(), base.z() - 0.5, base.x() + 0.5, top.y(), base.z() + 0.5);
+        return glideReaches(top, ux, uz, lip, goal, (a, b, m) -> glideClear(world, player, a, b, m, pillar), canSprint(player));
     }
 
     /**
@@ -332,7 +356,7 @@ public final class FlightRoutes {
      */
     public static boolean glideReaches(Vec3 start, double ux, double uz, double lip, Vec3 goal, GlideHop.Clear body, boolean sprint) {
         // 规划留 0.5 格高度余量（开翼起点按低 0.5 格推演）：实机视角跟不上，滑翔实际比推演多掉一点（GameTest 坡降 2.2 的坑推演够、实飞差 0.7 格撞在对岸沿下）
-        Vec3 pos = GlideHop.launchPos(start, ux, uz, lip, sprint).add(new Vec3(0, -REACH_MARGIN, 0)), vel = GlideHop.launchVel(ux, uz, sprint);
+        Vec3 pos = GlideHop.plannedOpen(start, ux, uz, lip, sprint), vel = GlideHop.launchVel(ux, uz, sprint);
         double yaw = io.github.noncontextual.playerecho.brain.core.Ballistics.yawTo(ux, uz);
         if (GlideHop.glideReaches(pos, vel, yaw, goal, body)) return true;
         // 恒定俯仰判不到的短跳（低 3 格、5–6 格远）：飞行中每 tick 挑俯仰的那套（20 tick 推演）落得到也算
@@ -402,9 +426,6 @@ public final class FlightRoutes {
         return EDGE_REACH;
     }
 
-    /** 纯滑翔规划的高度余量（格） */
-    static final double REACH_MARGIN = 0.5;
-
     /** 坑沿离脚最远几格还算「在沿上」（FollowLift 起飞时走过去，HOP_WALK tick 内走得到） */
     static final double EDGE_REACH = 4.5;
 
@@ -426,9 +447,14 @@ public final class FlightRoutes {
      * GlideHop 每个候选每 tick 问一次（一个盒子），比 {@link #clear} 的站立体逐 0.75 格取样便宜
      */
     public static boolean glideClear(ServerLevel world, ServerPlayer player, Vec3 from, Vec3 to, double margin) {
+        return glideClear(world, player, from, to, margin, null);
+    }
+
+    private static boolean glideClear(ServerLevel world, ServerPlayer player, Vec3 from, Vec3 to, double margin, AABB pillar) {
         double h = 0.3 + margin;
         AABB box = new AABB(Math.min(from.x(), to.x()) - h, Math.min(from.y(), to.y()) - margin, Math.min(from.z(), to.z()) - h,
                 Math.max(from.x(), to.x()) + h, Math.max(from.y(), to.y()) + 0.6 + margin, Math.max(from.z(), to.z()) + h);
+        if (pillar != null && pillar.intersects(box)) return false;
         if (box.minY < world.getMinY() || box.maxY > world.getMaxY() || box.getXsize() > 8 || box.getYsize() > 8 || box.getZsize() > 8) return false;
         for (double x : new double[]{box.minX, box.maxX}) for (double z : new double[]{box.minZ, box.maxZ}) {
             BlockPos corner = BlockPos.containing(x, box.minY, z);
@@ -486,7 +512,7 @@ public final class FlightRoutes {
     }
 
     /** 进场点比落点高的上限（role_travel 11-05） */
-    static final double APPROACH_ABOVE = 6;
+    static final double APPROACH_ABOVE = RouteParams.APPROACH_ABOVE;
 
     private static boolean brakingRoom(ServerLevel world, ServerPlayer player, Vec3 approach, Vec3 goal, double altitude) {
         // Measured flare height is larger than the cruise height; reserve the whole arrival envelope.

@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.unit;
 
+import io.github.noncontextual.playerecho.brain.skill.TierLerp;
 import io.github.noncontextual.playerecho.move.CeilingCache;
 import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.brain.core.Range;
@@ -34,16 +35,25 @@ import io.github.noncontextual.playerecho.brain.skill.melee.KeepRange;
 import io.github.noncontextual.playerecho.brain.skill.melee.PCrit;
 import io.github.noncontextual.playerecho.brain.skill.melee.TradeHit;
 import io.github.noncontextual.playerecho.brain.skill.melee.PlainHit;
-import io.github.noncontextual.playerecho.brain.skill.melee.ShieldUse;
+import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldUse;
 import io.github.noncontextual.playerecho.brain.skill.melee.SprintHit;
 import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
 import io.github.noncontextual.playerecho.brain.skill.ranged.TridentThrow;
+import io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak;
 import io.github.noncontextual.playerecho.brain.skill.reflex.EquipmentNormalizer;
 import io.github.noncontextual.playerecho.brain.skill.reflex.JumpReset;
 import io.github.noncontextual.playerecho.input.InputObserver;
 import io.github.noncontextual.playerecho.brain.skill.reflex.OffhandSwap;
 import io.github.noncontextual.playerecho.brain.skill.reflex.ShieldReact;
 import io.github.noncontextual.playerecho.brain.skill.reflex.TotemSwap;
+import io.github.noncontextual.playerecho.brain.skill.style.AttackRoster;
+import io.github.noncontextual.playerecho.brain.skill.style.CritStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.CrossbowStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.DragonWaitStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.HeightPlay;
+import io.github.noncontextual.playerecho.brain.skill.style.Pour;
+import io.github.noncontextual.playerecho.brain.skill.style.KnockStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.SkirmishStyle;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Eat;
 import io.github.noncontextual.playerecho.brain.skill.sustain.Sustain;
 import io.github.noncontextual.playerecho.brain.BrainHost.Mount;
@@ -71,7 +81,7 @@ final class SkillWiring {
         // 五个主力技巧按本兵的档挂（I6，TechniqueMounts；值为 null = 显式档 0 不会）
         var tech = io.github.noncontextual.playerecho.brain.skill.TechniqueMounts.of(reg, prof);
         // B1a：换副手的反应 = 本兵的判断性反应（§3.7.4）
-        OffhandSwap swap = new OffhandSwap(soldier.u.judge);
+        OffhandSwap swap = new OffhandSwap(soldier.u.judge).refill(TierLerp.at(tiers(reg, "totemSwap"), Math.max(1, TierLerp.x(prof, "armorSwap", 2, 3))).dist("refill"));
         soldier.sprint = new SprintHit(aim, tiers(reg, "sprintHit"));
         // 1b 技巧：档读本兵的 tier.<id>（§8.6），各档参数取技能 JSON；触发记进本兵的 Triggers
         var log = soldier.u.triggers;
@@ -96,7 +106,7 @@ final class SkillWiring {
         var breachSwap = new io.github.noncontextual.playerecho.brain.skill.melee.BreachSwap();
         for (var k : engageCands) if (k.skill() instanceof io.github.noncontextual.playerecho.brain.skill.melee.MeleeSkill m) m.share(nextHit).footwork(soldier.footwork).breach(breachSwap);
         soldier.strafe.footwork(soldier.footwork);
-        soldier.engage = new MainSlot("engage", "engage", engageCands, prof, s -> s.fight.engage(), log).draftSelection();
+        soldier.engage = new MainSlot("engage", "engage", engageCands, prof, s -> s.fight.engage(), log).footwork(soldier.footwork).exchange(aim).draftSelection();
         ProfParams shield = tech.get("shieldUse");
         // 后退方向看本 tick 的地形（RetreatDir，first_principles_1104 D1）：边吃边退与残血拉开共用
         java.util.function.Supplier<io.github.noncontextual.playerecho.brain.control.nav.BlockGrid> grid = () -> soldier.p == null ? null : new io.github.noncontextual.playerecho.brain.mech.McBlockGrid(soldier.p, pos -> false, false);
@@ -121,6 +131,7 @@ final class SkillWiring {
                 .chooser(soldier.flightIntake.descendChoice)
                 .airRecoveryRunning(soldier.mace.recovery::owned);
         var rescue = soldier.descend.rescueMove;
+        soldier.mace.descents(rescue.swings(io.github.noncontextual.playerecho.brain.skill.mace.MaceAir::swing));
         soldier.mace.recovery.handoff(new io.github.noncontextual.playerecho.brain.skill.mace.AirRecovery.Handoff() {
             public io.github.noncontextual.playerecho.brain.skill.flight.Recovery.Method call(Snapshot q) {return rescue.airCall(q);}
             public void answer(Snapshot q, boolean took) {rescue.airAnswer(q, took);}
@@ -136,14 +147,20 @@ final class SkillWiring {
         // 拉开做法的宿主（v3_contracts §6 M5-A）：士兵珍珠、锤用法两项与直飞（MacePack.attach 接）、疾跑击退（不耗道具，兜底层 1）、出一手开窗口（只回血，兜底层 3，D4）、
         // 用网拉开（兜底层 0，排在最后）
         ProfParams eat = reg.skill("eat").shared();
-        soldier.escape = new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot(soldier.pearlEscape, soldier.mace::carries)
-                .knock(new io.github.noncontextual.playerecho.brain.skill.escape.SprintKnockbackGap(grid))
-                .hit(new io.github.noncontextual.playerecho.brain.skill.sustain.HitGap(grid, eat))
-                .web(soldier.webGap);
+        soldier.escape = new io.github.noncontextual.playerecho.brain.skill.escape.EscapeSlot(soldier.pearlEscape);
         soldier.maceDefence = new io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence(soldier.u.judge, a -> {
             BotInput in = soldier.p == null ? null : BotInput.of(soldier.p);
             return in != null && in.aim != null ? in.aim.turnTicks(a) : 3;
-        }, tiers(reg, "maceDefence"), prof, null);
+        }, tiers(reg, "maceDefence"), prof, !io.github.noncontextual.playerecho.brain.core.DebugCat.LIFT.on ? null
+                : new io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence.Listener() {
+            @Override public void latched(long tick, int r, long frame) {
+                ModLog.LOG.info("[mdef-see] {} tick={} react={}", soldier.p.getName().getString(), tick, r);
+            }
+
+            @Override public void decided(long tick, io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence.Choice choice, boolean totem, double damage, int eta) {
+                ModLog.LOG.info("[mdef] {} tick={} {} damage={} {}", soldier.p.getName().getString(), tick, choice, Math.round(damage), soldier.maceDefence.why());
+            }
+        });
         soldier.blastDefence = new io.github.noncontextual.playerecho.brain.skill.reflex.BlastDefence(soldier.u.judge, a -> {
             BotInput in = soldier.p == null ? null : BotInput.of(soldier.p);
             return in != null && in.aim != null ? in.aim.turnTicks(a) : 3;
@@ -155,6 +172,9 @@ final class SkillWiring {
                 () -> soldier.gates.open("recovery"));
         // 手 / 背包门（原 H1–H6 六份手写）：按声明推导（资源空闲 ∧ when，打断表的挂起），当前视图里这一条的门
         BooleanSupplier restockHands = () -> soldier.gates.open("restock");
+        soldier.escape.add(new io.github.noncontextual.playerecho.brain.skill.escape.SprintKnockbackGap(grid))
+                .add(new io.github.noncontextual.playerecho.brain.skill.sustain.HitGap(grid))
+                .add(soldier.webGap);
         soldier.restock = new io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock(restockHands,
                 prof.required("supply.recoverRange"), (int) Math.round(prof.required("supply.abandonPatience")));
         // 补给盒回程 / 捡远处的东西：技能自己调 NavPort
@@ -176,7 +196,12 @@ final class SkillWiring {
         soldier.buffHeal = new io.github.noncontextual.playerecho.brain.skill.sustain.BuffSplash(() -> soldier.gates.open("buffHeal"), buffParams).healOnly();
         soldier.buff.peer(soldier.buffHeal);
         var douse = io.github.noncontextual.playerecho.brain.skill.sustain.Douse.Params.of(reg.skill("douse").json);
-        soldier.douse = new io.github.noncontextual.playerecho.brain.skill.sustain.Douse(() -> soldier.gates.open("douse"), douse);
+        java.util.function.Consumer<String> fluidTrace = message -> {
+            if (soldier.p != null) BotUnit.observer.note(soldier.p, "fluidTrial", message);
+        };
+        var pickup = new io.github.noncontextual.playerecho.brain.control.BucketReturn(webProbe,
+                douse.clickGap(), douse.pickupPatience(), douse.retryTicks(), fluidTrace);
+        soldier.douse = new io.github.noncontextual.playerecho.brain.skill.sustain.Douse(() -> soldier.gates.open("douse"), douse, pickup);
         soldier.idle.water(new io.github.noncontextual.playerecho.brain.skill.web.WaterPickup(webProbe, douse.aimPatience()));
         // 捡掉落物（S3-2 D6）：手空着、补给盒没在干活（when）
         BooleanSupplier pickupHands = () -> soldier.gates.open("pickup");
@@ -199,14 +224,40 @@ final class SkillWiring {
         // 游击后撤按键提到 COMMAND 档（原命令段 band）：只改这名 owner 本 tick 已交的意图
         soldier.approach = new io.github.noncontextual.playerecho.brain.skill.style.Approach(soldier.commandNav);
         soldier.commandNav.raise((owner, band) -> { for (Intent it : soldier.pending) if (it.owner() == owner) it.band(band); });
-        soldier.fight = io.github.noncontextual.playerecho.brain.skill.style.FightSlot.of(soldier.approach, soldier.footwork);
         soldier.bow.approach(soldier.approach);
         soldier.mace.slot.approach(soldier.approach);
         // 被网困住三选一（vexbot_reference §2.4，0.8.6 第 6 项）：替换原 WebCut 挂载（同 ESCAPE band、同注册位置、同 POSTURE 角色）。砍网仍是
         // Navigator.cutWeb 经 顺序执行段；目标在触及内时照打不脱困（D2）；三选一的抽签用自己一条流（只在被网住时抽，不动士兵流）
         var webTerrain = new io.github.noncontextual.playerecho.brain.mech.PearlTerrain(() -> soldier.p);
         var webParams = io.github.noncontextual.playerecho.brain.skill.escape.WebEscape.Params.of(reg.skill("webEscape").json);
+        soldier.builder.webTiming = new io.github.noncontextual.playerecho.brain.core.WebWindow.Timing(
+                webParams.waterEscape(), io.github.noncontextual.playerecho.brain.control.route.Primitives.WATER_TICK, webParams.pearlAim(), webParams.web().prefer(), webParams.chorusEat());
+        var cast = new io.github.noncontextual.playerecho.brain.skill.style.BucketCast(webProbe, pickup, webParams.pickupMiss(), douse.aimPatience(), douse.clickGap());
+        java.util.function.Consumer<String> opening = message -> {
+            if (soldier.p != null) BotUnit.observer.note(soldier.p, "opening", message);
+        };
+        soldier.webGap.trace(opening);
+        soldier.retreat.trace(opening);
         var cart = new TntCart(tiers(reg, TntCart.ID), new CartProbe(() -> soldier.p, soldier.u, webProbe)).approach(soldier.approach);
+        var pour = new Pour(webProbe, cast);
+        var roster = new AttackRoster()
+                .add(cart, Rng.seeded(ms ^ 0xCA471L))
+                .add(new TridentThrow(tiers(reg, TridentThrow.ID)), Rng.seeded(ms ^ 0x771DE471L))
+                .add(pour, Rng.seeded(ms ^ 0x504f5552L))
+                .add(new HeightPlay(() -> io.github.noncontextual.playerecho.brain.mech.McBlockGrid.placeAllowed.test(soldier.p)), Rng.seeded(ms ^ 0x484549474854L))
+                .add(new io.github.noncontextual.playerecho.brain.skill.style.ReachAttack(), soldier.u.rng)
+                .add(new io.github.noncontextual.playerecho.brain.skill.style.KineticUse(), soldier.u.rng)
+                .add(new io.github.noncontextual.playerecho.brain.skill.mace.PearlCatch(), soldier.u.rng)
+                .add(new CrossbowStyle())
+                .add(new DragonWaitStyle())
+                .add(new SkirmishStyle().footwork(soldier.footwork))
+                .add(new KnockStyle().footwork(soldier.footwork))
+                .add(new CritStyle().footwork(soldier.footwork));
+        soldier.webPlay.trace(message -> {
+            if (soldier.p != null) BotUnit.observer.note(soldier.p, "webTrial", message);
+        });
+        var attacks = roster.mount(soldier.approach);
+        soldier.fight = attacks.fight();
         soldier.maceDefence.web(new io.github.noncontextual.playerecho.brain.skill.reflex.MaceWeb(webProbe, grid, webTerrain, cart, webParams, prof, reg.skill("maceDefence").json));
         soldier.webEscape = new io.github.noncontextual.playerecho.brain.skill.escape.WebEscape(owner -> {
             boolean[] cutting = {false};
@@ -217,7 +268,8 @@ final class SkillWiring {
         });
         var defenceWeb = soldier.maceDefence.web();
         soldier.webGap.defence(defenceWeb::busy);
-        soldier.sustain.cover(new io.github.noncontextual.playerecho.brain.skill.web.MealCover(soldier.webGap, webProbe), defenceWeb::busy);
+        soldier.sustain.cover(new io.github.noncontextual.playerecho.brain.skill.web.MealCover(soldier.webGap, webProbe, cast), defenceWeb::busy);
+        soldier.webEscape.water(pickup);
         soldier.webEscape.selfNet(s -> defenceWeb.protects(s) || soldier.sustain.selfNet(s));
         soldier.webPlay.occupied(() -> defenceWeb.busy() || soldier.webGap.busy() || soldier.webEscape.busy()
                 || soldier.sustain.active(soldier.snap.tick));
@@ -225,13 +277,13 @@ final class SkillWiring {
         Rng webRng = Rng.seeded(ms ^ io.github.noncontextual.playerecho.brain.assign.WebEscapeDraw.SEED);
         JumpReset jumpReset = new JumpReset().listener(jrLog);
         // 防连击只向逃生挂载申请「要逃」，做法由它在士兵珍珠 / 风弹珍珠 / 风弹长矛里按偏好 × 档抽（作者 11-06；两视图同一条路）
-        soldier.comboBreak = new io.github.noncontextual.playerecho.brain.skill.reflex.ComboBreak(soldier.escape::comboRequest);
-        ProfParams combo = reg.skill("comboBreak").tier("3");
+        soldier.comboBreak = new ComboBreak(new ComboBreak.Response(soldier.escape::comboRequest, soldier.escape::comboStarted));
+        ProfParams combo = TierLerp.of(tiers(reg, "comboBreak"), prof, "jumpReset", 2, 3);
         KeepRange keepRange = new KeepRange(tiers(reg, "keepRange"), log).footwork(soldier.footwork);
         AimTrack aimTrack = new AimTrack();
         // 两列共用同一个实例（锤列也挂盾的使用，S3-2 D5；门互斥，同一时刻只有一列在跑）
-        ShieldReact shieldReact = new ShieldReact();
-        ShieldUse shieldUse = new ShieldUse(soldier.u.shieldRng);
+        ShieldUse shieldUse = new ShieldUse();
+        ShieldReact shieldReact = new ShieldReact(shieldUse);
         // 载体 / 姿态车道（S2a）：出门与手上姿态从旧近战段搬出，按键仍由宿主写（经 segment 交意图）；姿态的手门问注册表（HANDS 空闲）
         var portalExit = new io.github.noncontextual.playerecho.brain.skill.mobility.PortalExit(o -> {
             boolean[] leaving = {false};
@@ -239,13 +291,12 @@ final class SkillWiring {
             return leaving[0];
         });
         var postureKeep = new io.github.noncontextual.playerecho.brain.skill.reflex.PostureKeep(() -> soldier.gates.open("postureKeep"), soldier::postureStep);
-        var crossbow = new io.github.noncontextual.playerecho.brain.skill.ranged.CrossbowHold();
+        var crossbow = new io.github.noncontextual.playerecho.brain.skill.ranged.CrossbowHold(
+                (s, bolt, flight, it) -> soldier.u.rangedWork.admit(soldier.p, s, bolt, flight, it));
         var compose = new io.github.noncontextual.playerecho.brain.skill.idle.ComposeDrive();
-        ProfParams totemTier = reg.skill("totemSwap").shared();
-        soldier.eatProf = eat;
         var maceHabit = soldier.mace.habits.profile();
         // S2c §2.2
-        soldier.gates = new io.github.noncontextual.playerecho.brain.SkillGates(soldier::gateFact)
+        soldier.gates = new io.github.noncontextual.playerecho.brain.SkillGates(soldier::gateFact, () -> soldier.snap)
                 .prepare("lift", soldier.mace::prepareMounts)
                 .prepare("escape", soldier.mace::prepareMounts).prepare("escape", soldier::voidAbort)
                 .prepare("engageSlot", soldier.mace::prepareMounts).prepare("engageSlot", soldier::voidAbort)
@@ -260,8 +311,6 @@ final class SkillWiring {
         skillParts.put("smash", soldier.mace.smash); skillParts.put("recovery", soldier.mace.recovery); skillParts.put("slot", soldier.mace.slot); skillParts.put("buff", soldier.buff);
         skillParts.put("sustain", soldier.sustain); skillParts.put("retreat", soldier.retreat); skillParts.put("restock", soldier.restock); skillParts.put("invisibility", soldier.invisibility);
         skillParts.put("lift", soldier.mace.lift); skillParts.put("bow", soldier.bow); skillParts.put("fight", soldier.fight); skillParts.put("idle", soldier.idle);
-        skillParts.put(TntCart.ID, cart);
-        skillParts.put(TridentThrow.ID, new TridentThrow(tiers(reg, TridentThrow.ID)));
         skillParts.put("jumpReset", jumpReset); skillParts.put("shieldReact", shieldReact); skillParts.put("comboBreak", soldier.comboBreak); skillParts.put("engage", soldier.engage);
         skillParts.put("sprintTail", soldier.sprint.tail()); skillParts.put("keepRange", keepRange); skillParts.put("strafe", soldier.strafe);
         skillParts.put("aimTrack", aimTrack);
@@ -303,13 +352,12 @@ final class SkillWiring {
         rngParts.put("blast", Rng.seeded(ms ^ 0xB1A57DEFL));
         // 放网一条流（只在要判的那一刀抽，不动别的流）
         rngParts.put("webPlay", Rng.seeded(ms ^ 0xC0BEB5L));
-        rngParts.put("tntCart", Rng.seeded(ms ^ 0xCA471L));
-        rngParts.put("tridentThrow", Rng.seeded(ms ^ 0x771DE471L));
         java.util.Map<String, ProfParams> profParts = new java.util.HashMap<>();
-        profParts.put("totem", totemTier); profParts.put("eat", eat); profParts.put("combo", combo); profParts.put("shield", shield); profParts.put("aim", aim);
+        profParts.put("eat", eat); profParts.put("combo", combo); profParts.put("shield", shield); profParts.put("aim", aim);
         profParts.put("jumpReset", tech.get("jumpReset")); profParts.put("strafe", tech.get("strafe"));
         SkillRegistry skillReg = SkillLayout.register(new SkillRegistry(MacePack::freeze),
-                SkillLayout.parts(skillParts, rngParts, profParts, java.util.Map.<String, io.github.noncontextual.playerecho.brain.data.HabitView>of("unit", prof, "mace", maceHabit), soldier.gates));
+                SkillLayout.parts(skillParts, rngParts, profParts, java.util.Map.<String, io.github.noncontextual.playerecho.brain.data.HabitView>of("unit", prof, "mace", maceHabit), soldier.gates),
+                attacks);
         if (io.github.noncontextual.playerecho.brain.HolderProbe.ON) soldier.servedBy = io.github.noncontextual.playerecho.brain.HolderProbe.served(skillReg);
         List<Mount> mounts = skillReg.list();
         // Keep navigation on the existing input pipeline while actual gear remains in escrow.
@@ -369,7 +417,6 @@ final class SkillWiring {
         @Override
         public void triggered(long tick, JumpReset.Outcome o) {
             if (soldier.p != null) BotInput.of(soldier.p).jrOutcome = switch (o) {
-                case NONE -> InputObserver.JumpOutcome.NONE;
                 case ACCURATE -> InputObserver.JumpOutcome.ACCURATE;
                 case EARLY -> InputObserver.JumpOutcome.EARLY;
                 case LATE -> InputObserver.JumpOutcome.LATE;

@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
+import io.github.noncontextual.playerecho.brain.core.ShotReceipt;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 
@@ -37,9 +38,9 @@ public final class TravelPearl {
     private Vec3 staging;
     private Shot aim, preview;
     private double pitchRate, yawRate;
-    private boolean boosted, consumed;
-    private long started, clicked, solved, expectedLanding, landBy;
-    private int teleports, stock;
+    private boolean boosted;
+    private final ShotReceipt.Release pearl = ShotReceipt.PEARL.track();
+    private long started, solved, expectedLanding, landBy;
 
     public TravelPearl(TierTable tiers, PearlPlan.Terrain terrain) {
         this(tiers, terrain, (p, extra) -> terrain.standable(p) && !terrain.lava(p) && !terrain.web(p));
@@ -130,7 +131,7 @@ public final class TravelPearl {
     /** 调试：begin 时的输入与两条弹道各自的模拟落点、放不放得了手 */
     private String beginTrace(Snapshot s, PearlLanding dest, Method variant) {
         StringBuilder b = new StringBuilder();
-        List<Snapshot.EnemyView> others = PearlPlan.visibleEnemies(s);
+        List<Snapshot.EnemyView> others = PearlPlan.knownEnemies(s);
         b.append(variant).append(" from=").append(f(s.self.pos)).append(" v=").append(f(s.self.projectileMotion))
                 .append(" g=").append(s.self.onGround).append(" pearl=").append(hasPearl(s)).append(" slot=").append(s.inv.slotOf(ItemIds.PEARL))
                 .append(" head=").append(s.mace.headroom).append(" wind=").append(WindLift.available(s)).append(" others=").append(others.size());
@@ -173,7 +174,7 @@ public final class TravelPearl {
 
     /** 这名兵的珍珠落地伤害（HP，按护甲）：选路打分的 RouteContext.pearlDamage 与这里的可行性同一个数 */
     public static double damage(Snapshot s) {
-        return Ballistics.protect(Ballistics.PEARL_DAMAGE, s.mace.column ? s.mace.protection : 0);
+        return Ballistics.pearlDamage(s);
     }
 
     /** 能出手：快捷栏有、不在冷却、没有在飞的珍珠、手上空闲；血量只问「扔了会不会死」（RouteParams.pearlSurvives，唯一一处，作者 11-20），留多少血归选路的风险项 */
@@ -213,7 +214,7 @@ public final class TravelPearl {
      */
     static Start plan(Snapshot s, PearlLanding dest, Method variant, PearlPlan.Terrain terrain, java.util.function.BiPredicate<Vec3,Double> supported) {
         if (dest == null || variant == null || !canStart(s) || dest.contains(s.self.pos) || !safe(dest.feet(), dest, terrain)) return Start.no(1);
-        List<Snapshot.EnemyView> others = PearlPlan.visibleEnemies(s);
+        List<Snapshot.EnemyView> others = PearlPlan.knownEnemies(s);
         if (variant == Method.DIRECT) {
             Shot aim = solve(s.self.eye, s.self.projectileMotion, s.self.onGround, dest, others, terrain, supported);
             return aim == null ? Start.no(2) : new Start(0, aim, null, null, false);
@@ -259,7 +260,7 @@ public final class TravelPearl {
         if (boosted && !plan.stage()) wind.start(c, WindLift.Use.ELYTRA);
         goal = dest;
         started = solved = s.tick;
-        consumed = false;
+        pearl.reset();
         pitchRate = yawRate = 0;
         phase = !boosted ? Phase.AIM : plan.stage() ? Phase.STAGE : Phase.WIND;
         return boosted ? Method.WIND_THEN_PEARL : Method.DIRECT;
@@ -339,10 +340,9 @@ public final class TravelPearl {
             return s.self.onGround && safeArrival(s.self.pos) ? finish(true) : Status.RUNNING;
         }
         if (phase == Phase.SENT) {
-            consumed |= ItemIds.PEARL.equals(s.report.consumed) || s.inv.count(ItemIds.PEARL) < stock
-                    || s.self.itemCooldowns.containsKey(ItemIds.PEARL);
-            if (s.self.pearlTeleports > teleports) {
-                if (!consumed || !safeArrival(feetBelow(s.self.pos, goal))) return fail(3);
+            pearl.observe(s);
+            if (pearl.landed(s)) {
+                if (!safeArrival(feetBelow(s.self.pos, goal))) return fail(3);
                 int fallTicks = Ballistics.ticksToLand(Math.max(.01, s.self.pos.y() - goal.feet().y()), s.self.vel.y());
                 landBy = s.tick + (fallTicks == Integer.MAX_VALUE ? 20 : Math.max(20, fallTicks + 2));
                 phase = Phase.LAND;
@@ -350,7 +350,7 @@ public final class TravelPearl {
                 // still describe the *old* bank for this first pre-impact teleport position.
                 return s.self.onGround && safeArrival(s.self.pos) ? finish(true) : Status.RUNNING;
             }
-            if (s.tick - clicked > 100 || !consumed && s.tick - clicked > 4) return fail(4);
+            if (pearl.age(s.tick) > 100 || !pearl.confirmed() && !pearl.pending()) return fail(4);
             // W3-7/9
             out.submit(Intent.of(owner).put(Channel.LOOK, Aim.steady(goal.feet())).band(Band.BASELINE));
             return Status.RUNNING;
@@ -383,7 +383,7 @@ public final class TravelPearl {
             return Status.RUNNING;
         }
         if (boosted && s.self.onGround) return fail(8);
-        List<Snapshot.EnemyView> others = PearlPlan.visibleEnemies(s);
+        List<Snapshot.EnemyView> others = PearlPlan.knownEnemies(s);
         if (!boosted && aim != null && s.tick - solved >= 3) {
             // 直投：每 3 tick 按此刻的眼睛与移动重查瞄的这条弹道（起手时验过；兵还在减速、挪了位置可能变）。不行就从平到陡重解，没有放得了手的就算失败。
             // 准星还没到位时的落点不算数（11-21 ko：按「准星差 6° 内的落点」换弹道，没瞄到就把两条都换掉了，why=9）
@@ -425,11 +425,8 @@ public final class TravelPearl {
         }
         if (release) {
             MaceKit.look(owner, out, Aim.steady(MaceKit.along(s, s.self.yaw, s.self.pitch)));
-            MaceKit.use(owner, out, slot);
-            clicked = s.tick;
-            expectedLanding = clicked + hit.ticks() + 1;
-            teleports = s.self.pearlTeleports;
-            stock = s.inv.count(ItemIds.PEARL);
+            pearl.submit(s, MaceKit.use(owner, out, slot));
+            expectedLanding = s.tick + hit.ticks() + 1;
             phase = Phase.SENT;
         } else {
             MaceKit.look(owner, out, Aim.steady(MaceKit.along(s, currentYaw + 3 * yawRate, Math.clamp(currentPitch + 3 * pitchRate, -89.9, 89.9))));

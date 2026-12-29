@@ -2,10 +2,13 @@ package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.skill.flight.TravelGlide;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.DescendView;
+import io.github.noncontextual.playerecho.brain.core.DiveForecast;
 import io.github.noncontextual.playerecho.brain.core.DiveLine;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 
 /** W4-F（movement_fit_o11 §9 #17；coding_loop「W4 L5 落地」） */
 final class WallRisk {
@@ -21,7 +24,27 @@ final class WallRisk {
         DiveLine d = s.mace.dive;
         if (d == null) return 0;
         int turn = TravelGlide.turn(s.lift.flightTurnTicks, 1, TURN_AWAY);
-        return Ballistics.protect(d.wallHitCost(s.self.pos, s.self.vel, turn), s.mace.protection);
+        double hit = d.wallHitCost(s.self.pos, s.self.vel, turn);
+        if (hit > 0 && covered(s, d)) {
+            double speed = s.self.vel.horizontalLength(), travel = speed * turn;
+            if (travel + DiveForecast.HALF <= DescendView.WALL_SIGHT)
+                return DiveLine.crash(s, d.yaw(), travel, speed);
+        }
+        return Ballistics.protect(hit, s.mace.protection);
+    }
+
+    // OVERHANG1228
+    private static boolean covered(Snapshot s, DiveLine d) {
+        if (!s.self.gliding || !s.descend.probed || s.descend.walls == null || s.descend.aheadBlocked
+                || !(s.mace.headroom < MaceView.HEADROOM_OPEN) || d.plan().floors().isEmpty()) return false;
+        double[] floor = d.plan().floors().getFirst();
+        return floor.length > 0 && floor[0] == Double.NEGATIVE_INFINITY;
+    }
+
+    /** 撞上去亏多少，撞死算一条命 */
+    static double loss(Snapshot s) {
+        double wall = cost(s);
+        return wall <= 0 ? 0 : NeedValue.loss(s, wall) - NeedValue.loss(s, 0);
     }
 
     static double aversion(HabitView h) {
@@ -32,26 +55,15 @@ final class WallRisk {
         var t = s.target();
         MaceView m = s.mace;
         double fall = t == null ? 0 : Math.max(0, s.self.pos.y() - t.pos.y());
-        return smash(m, fall);
+        return m.smash(t, fall);
     }
 
     static double ground(Snapshot s) {
-        return smash(s.mace, 0);
-    }
-
-    /** 致密和破甲在两把锤上时不叠加，取打得多的那把 */
-    static double smash(MaceView m, double fall) {
-        if (m.maceBreach < 0) return Ballistics.smashVsNetherite(fall, m.density, m.breach);
-        return Math.max(Ballistics.smashVsNetherite(fall, m.density, 0), Ballistics.smashVsNetherite(fall, 0, m.breach));
+        return s.mace.smash(s.target(), 0);
     }
 
     static Choice choose(Snapshot s, HabitView h, boolean canClimb) {
-        double wall = cost(s);
-        // C1 存活优先：预计撞墙/撞树动能伤害危及生命（≥ 70% 当前有效血量）时，绝不为了高锤伤硬撞，改拉升或中止俯冲
-        if (wall > 0 && s.self.hp > 0 && wall >= 0.70 * (s.self.hp + s.self.absorption)) {
-            return canClimb ? Choice.OVER : Choice.ABORT;
-        }
-        return pick(strike(s), wall, aversion(h), ground(s), canClimb);
+        return pick(strike(s), loss(s), aversion(h), ground(s), canClimb);
     }
 
     static Choice pick(double hit, double wall, double aversion, double down, boolean canClimb) {
@@ -59,15 +71,5 @@ final class WallRisk {
         double straight = hit - aversion * wall, over = canClimb ? hit : Double.NEGATIVE_INFINITY;
         if (over > straight && over >= down) return Choice.OVER;
         return straight >= down ? Choice.CONTINUE : Choice.ABORT;
-    }
-
-    static double keep(Snapshot s, HabitView h) {
-        return keep(strike(s), cost(s), aversion(h));
-    }
-
-    static double keep(double hit, double wall, double aversion) {
-        if (wall <= 0) return 1;
-        hit = Math.max(1e-6, hit);
-        return hit / (hit + aversion * wall);
     }
 }

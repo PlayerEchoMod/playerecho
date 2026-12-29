@@ -17,12 +17,14 @@ import net.minecraft.world.level.block.TntBlock;
 import io.github.noncontextual.playerecho.brain.control.HotbarLayout.Cat;
 import io.github.noncontextual.playerecho.brain.control.LoadoutPlan;
 import io.github.noncontextual.playerecho.brain.core.ItemCategories;
+import io.github.noncontextual.playerecho.brain.core.Mechanics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -81,7 +83,7 @@ public final class ItemCaps {
      * 默认 kit 的末地石当然算；改 kit 换成圆石、木板也认
      */
     public static boolean block(ItemStack s) {
-        if (!(s.getItem() instanceof BlockItem bi)) return false;
+        if (!(s.getItem() instanceof BlockItem bi) || BoxItems.RESOURCES.containsKey(bi)) return false;
         Block b = bi.getBlock();
         if (b instanceof BaseEntityBlock || b instanceof FallingBlock || b instanceof TntBlock) return false;
         return b.defaultBlockState().isSolidRender() && b.defaultDestroyTime() >= 0;
@@ -128,6 +130,44 @@ public final class ItemCaps {
 
     public static boolean axe(ItemStack s) {
         return s.is(ItemTags.AXES);
+    }
+
+    public static double meleeBase(ItemStack s) {
+        if (s == null || s.isEmpty()) return Double.NaN;
+        var mods = s.get(DataComponents.ATTRIBUTE_MODIFIERS);
+        double damage = mods == null ? 1 : mods.compute(Attributes.ATTACK_DAMAGE, 1, EquipmentSlot.MAINHAND);
+        return damage > 1 || s.has(DataComponents.WEAPON) || reachWeapon(s) ? damage : Double.NaN;
+    }
+
+    public static double meleePeriod(ItemStack s) {
+        var mods = s.get(DataComponents.ATTRIBUTE_MODIFIERS);
+        double speed = mods == null ? 4 : mods.compute(Attributes.ATTACK_SPEED, 4, EquipmentSlot.MAINHAND);
+        return 20 / Math.max(0.01, speed);
+    }
+
+    private static final Map<Item, Mechanics.Blade> BLADES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 这种物品出厂的攻击属性：别人手里那件只看得出种类和材质 */
+    public static Mechanics.Blade blade(ItemStack s) {
+        return BLADES.computeIfAbsent(s.getItem(), i -> {
+            var plain = i.getDefaultInstance();
+            var mods = plain.get(DataComponents.ATTRIBUTE_MODIFIERS);
+            return new Mechanics.Blade(mods == null ? 1 : mods.compute(Attributes.ATTACK_DAMAGE, 1, EquipmentSlot.MAINHAND), (float) meleePeriod(plain));
+        });
+    }
+
+    /** 打在盾上让盾冷却几 tick；破不了盾的为 0 */
+    public static int disableTicks(ItemStack s) {
+        var weapon = s == null ? null : s.get(DataComponents.WEAPON);
+        return weapon == null ? 0 : Math.round(20 * weapon.disableBlockingForSeconds());
+    }
+
+    public static double sharpness(int level) {
+        return level > 0 ? 0.5 * (level + 1) : 0;
+    }
+
+    public static boolean reachWeapon(ItemStack s) {
+        return s.has(DataComponents.PIERCING_WEAPON) || s.has(DataComponents.KINETIC_WEAPON);
     }
 
     public static boolean spear(ItemStack s) {
@@ -206,6 +246,22 @@ public final class ItemCaps {
         return stack -> has(match.cap(), stack);
     }
 
+    /** ROSTER1226 */
+    private static final class BoxItems {
+        static final Map<Item, Integer> RESOURCES = resources();
+
+        private static Map<Item, Integer> resources() {
+            var resources = new java.util.HashMap<Item, Integer>();
+            for (var row : ItemCategories.get().rows()) if (row.box() != null)
+                resources.put(BuiltInRegistries.ITEM.getValue(Identifier.parse(row.match().getFirst().item())), row.box().resource());
+            return Map.copyOf(resources);
+        }
+    }
+
+    public static boolean boxSupply(int kind, ItemStack stack) {
+        return kind >= 0 && BoxItems.RESOURCES.getOrDefault(stack.getItem(), -1) == kind;
+    }
+
     public static String kind(ItemStack s) {
         return Classifier.KIND.apply(s);
     }
@@ -239,6 +295,7 @@ public final class ItemCaps {
             case mace -> mace(s);
             case crossbow -> crossbow(s);
             case trident -> trident(s);
+            case reachWeapon -> reachWeapon(s);
             case longInvisibility -> longInvisibility(s);
             case shulkerBox -> s.getItem() instanceof BlockItem b && b.getBlock() instanceof ShulkerBoxBlock;
             case potionContents -> s.has(DataComponents.POTION_CONTENTS);

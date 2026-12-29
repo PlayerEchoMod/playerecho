@@ -1,38 +1,47 @@
 package io.github.noncontextual.playerecho.brain.skill.escape;
 
-import io.github.noncontextual.playerecho.brain.core.HealingFood;
+import io.github.noncontextual.playerecho.brain.core.ShotReceipt;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
-import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
-import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
+import io.github.noncontextual.playerecho.brain.core.NeedLayer;
+import io.github.noncontextual.playerecho.brain.core.NetFlightSafety;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.core.WeightedChoice;
+import io.github.noncontextual.playerecho.brain.data.HabitCentre;
+import io.github.noncontextual.playerecho.brain.data.HabitView;
+import io.github.noncontextual.playerecho.brain.skill.flight.FlightActions;
+import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
+import io.github.noncontextual.playerecho.brain.skill.style.Displacement;
+import io.github.noncontextual.playerecho.brain.skill.style.FlightCourse;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 
 import java.util.function.BiPredicate;
 import java.util.function.ToDoubleFunction;
 
-/**
- * 空中逃生（docs/MACE.md §4.9，作者 10-27「风爆弹起已经有高度了，残血就用这个高度逃，不接着砸」）：
- * <ul>
- * <li>GLIDE：选鞘翅右键穿上 → 下一 tick 起空格边沿展开 → 背向看得见的敌人重心、偏向看得见的自己人（没有就只背向敌人）浅滑，
- *     有烟花且档位会时先放一发拉开，然后选金苹果按住右键边滑边吃。原版滑翔不看是否在用物品（LivingEntity.canGlide：不在地上、没骑、
- *     没有漂浮、胸甲槽能滑翔；1.21.11 字节码），吃东西不打断滑翔。落地或吃完交回。空中走廊被挡时在技能内重选方向 / 爬升（steer），候选全挡才失败。</li>
- * <li>PEARL：到顶点（vy ≤ 0.1）按 PearlPlan 挑落点（看得见的敌人 ≥ 8 格、视线不被方块挡），转到位右键珍珠，确认出手后按住吃，
- *     挨打不松（同 WindPearlEscape.eat）。挑不到落点就不扔、改滑翔或交回。</li>
- * </ul>
- * 选哪种看物品与冷却（鞘翅能穿、珍珠没冷却且有落点），两种都行时按每兵习惯 airEscape.glide / airEscape.pearl × 档位（glide / pearlThrow）抽。
- * 两种都不行返回 false，调用方照旧（接着砸或地面逃生连招）。物品格与地形由宿主给，可复用。
- */
+/* COMPOSE1227 */
 public final class AirEscape {
-    public enum Method { NONE, GLIDE, PEARL }
+    public enum Method {
+        NONE(""), GLIDE("glide"), PEARL("pearlThrow");
+
+        final String tier;
+
+        Method(String tier) { this.tier = tier; }
+    }
+
+    private PearlPlan.Pick entryPearl;
+    private Displacement airPearl;
+    private long airPearlAt = Long.MIN_VALUE;
 
     public enum Out { RUNNING, DONE, FAILED }
 
@@ -45,9 +54,6 @@ public final class AirEscape {
     private final Kit kit;
     private EscapeCoursePlanner planner;
     private boolean expert, departing;
-    private double previousSide, threatDistance;
-    private long lastPlan;
-    private Vec3 planOrigin;
 
     public AirEscape planning(EscapeCoursePlanner value) { planner = value; return this; }
     private EscapeCoursePlanner planner() {
@@ -57,31 +63,84 @@ public final class AirEscape {
     private boolean expert(Snapshot s, io.github.noncontextual.playerecho.brain.data.HabitView habit) {
         return habit.num("tier.glide",0) >= 3;
     }
-    private boolean chooseCourse(SkillContext c, boolean ground, boolean avoidOldSide) {
+    private boolean chooseCourse(SkillContext c, boolean ground) {
         Snapshot s = c.snap;
-        var options = planner().options(s,c.habit,ground,avoidOldSide ? previousSide : 0);
+        var options = planner().options(s,c.habit,ground);
         if (options.isEmpty() && ground) options = planner().urgentStraight(s);
         if (options.isEmpty()) return false;
-        var selected = options.getFirst();
-        double total = 0;
-        for (var option : options) {
-            double weight = Math.exp(2*(option.score()-options.getFirst().score()));
-            total += weight;
-            if (c.rng.nextDouble()*total < weight) selected = option;
+        int n = options.size();
+        double[] value = new double[n], weight = new double[n];
+        boolean[] in = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            value[i] = options.get(i).score();
+            weight[i] = options.get(i).weight();
+            in[i] = true;
         }
-        yaw = selected.yaw();
-        climb = selected.pitch() == CRUISE ? Double.NaN : selected.pitch();
-        previousSide = Math.signum(Angles.wrapWithOffset(yaw-planner().basis()));
-        planOrigin = s.self.pos;
-        threatDistance = nearestThreat(s);
-        lastPlan = s.tick;
+        var selected = options.get(WeightedChoice.nearTie(value, weight, in, NeedLayer.Table.get().tieBand(), c.rng));
+        steer(s, selected.yaw(), selected.pitch());
+        reviewAt = s.tick + FlightCourse.REVIEW;
         return true;
     }
-    private static double nearestThreat(Snapshot s) {
-        double closest = Double.POSITIVE_INFINITY;
-        for (var e : PearlPlan.visibleEnemies(s)) if (e.located() && e.pos != null)
-            closest = Math.min(closest,e.pos.sub(s.self.pos).horizontalLength());
-        return closest;
+
+    private void steer(Snapshot s, double yaw, double pitch) {
+        this.yaw = yaw;
+        climb = pitch == level(s) ? Double.NaN : pitch;
+    }
+
+    private boolean clear(Snapshot s, double yaw, double pitch, boolean ignite) {
+        return expert ? planner().arc(s, new EscapeCoursePlanner.Course(yaw, pitch), ignite, new io.github.noncontextual.playerecho.brain.core.FlightEnvelope.Budget())
+                : corridor(s, yaw, pitch, ignite);
+    }
+
+    /** 隔 REVIEW tick（或推力有无变了）重看一次；换过去的那条要先查身体过得去 */
+    private void review(SkillContext c) {
+        Snapshot s = c.snap;
+        boolean boosting = s.self.fireworkBoostLeft > 0;
+        if (s.tick < reviewAt && boosting == boosted) return;
+        reviewAt = s.tick + FlightCourse.REVIEW;
+        boosted = boosting;
+        boolean firing = firework.pending() || needsBoost(s);
+        var rocket = boosting || !canBoost(s) ? null : FlightActions.estimate(c, true, false);
+        if (rocket != null && !rocket.rocket()) rocket = null;
+        if (rocket != null && firework.pending()) {
+            int delay = Math.max(rocket.delay(), firework.retryIn(s.tick) + Ballistics.THRUST_DELAY - 1);
+            rocket = new Displacement.Launch(rocket.equipAt(), rocket.openAt(), delay, true);
+        }
+        boolean more = !firing && s.self.pos.sub(escapeStart).horizontalLength() < MAX_ESCAPE_DIST && s.tick - rocketConfirmedAt >= 6;
+        var next = AirEscapeUtility.evaluate(s, yaw, thrust(s) ? heading(s) : level(s), firing && rocket != null ? rocket : FlightCourse.COAST,
+                more ? rocket : null, () -> boosting || firing || release.confirmed() || !canThrow(s) ? null
+                        : PearlPlan.choose(s, kit.groundY().applyAsDouble(s), PearlPlan.RELEASE_AWAY, kit.clear()));
+        if (next.pearl() != null) {
+            climb = Double.NaN;
+            method = Method.PEARL;
+            yaw = next.yaw();
+            pitch = next.pitch();
+            pearlPlanUntil = s.tick + REPLAN;
+            return;
+        }
+        if ((next.yaw() != yaw || next.pitch() != heading(s)) && !clear(s, next.yaw(), next.pitch(), next.rocket())) return;
+        if (next.rocket()) {
+            powered = false;
+            phaseAt = s.tick;
+        }
+        steer(s, next.yaw(), next.pitch());
+    }
+
+    /** 照现在这样飞，窗口里还会挨的不到一档平手 */
+    private static boolean away(Snapshot s) {
+        return NeedValue.loss(s, NeedValue.during(s, NeedValue.H)) - NeedValue.loss(s, 0) <= NeedLayer.Table.get().tieBand();
+    }
+
+    private boolean thrust(Snapshot s) {
+        return s.self.fireworkBoostLeft > 0 || firework.pending() || needsBoost(s);
+    }
+
+    private double level(Snapshot s) {
+        return thrust(s) ? CRUISE : AirEscapeUtility.SOAR;
+    }
+
+    private double heading(Snapshot s) {
+        return cruise(level(s));
     }
     private BiPredicate<Vec3, Vec3> flightClear = (from, to) -> false;
 
@@ -92,12 +151,14 @@ public final class AirEscape {
         return habit.required("airEscape.glide") > 0 && habit.required("airEat.glide") > 0;
     }
     private Method method = Method.NONE;
-    private long started, phaseAt, pearlAt, eatAt = Long.MIN_VALUE;
-    private int pearlsBefore, teleportsBefore, flyingBefore;
-    private int step;
-    private boolean jumpHeld, rocket, pearlThrown, ate;
-    private boolean direct, airborne, equipped, gliding;
-    private long jumpRequestAt = Long.MIN_VALUE / 2;
+    private long reviewAt;
+    private boolean boosted;
+    private static final int REPLAN = 4;
+    private long started, phaseAt, releasedAt = Long.MIN_VALUE;
+    private final ShotReceipt.Release release = ShotReceipt.PEARL.track();
+    private long pearlPlanUntil;
+    private boolean powered, canFire, direct, airborne, gliding;
+    private final FlightActions launch = new FlightActions();
     private double yaw, pitch;
     /** 走廊被挡时重选出的抬头角（NaN = 照常的巡航俯仰）；平飞走廊重新通了就放下 */
     private double climb = Double.NaN;
@@ -130,7 +191,7 @@ public final class AirEscape {
     /** 同一条，需要按 n 算（锤兵空中逃生做法 escape:maceAir 的可行性按被问的需要问，fix-designs R6-5） */
     public static boolean needed(Snapshot s, io.github.noncontextual.playerecho.brain.core.Need n) {
         if (io.github.noncontextual.playerecho.brain.core.SituationTags.pressedAvoid(s, n)) return true;
-        if (n != io.github.noncontextual.playerecho.brain.core.Need.HEAL || !HealingFood.healPays(s)) return false;
+        if (n != io.github.noncontextual.playerecho.brain.core.Need.HEAL || !GapTechnique.healMeans(s)) return false;
         Snapshot.EnemyView target = s.target();
         return s.escapeLow && target != null && target.located() || pressured(s);
     }
@@ -147,9 +208,6 @@ public final class AirEscape {
         return !s.self.gliding && (!s.self.inWater || riptideLaunchable(s)) && Double.isFinite(groundY) && s.self.pos.y() - groundY <= HOP_HEIGHT;
     }
 
-    private static boolean handsReady(Snapshot s) {
-        return s.handsFree();
-    }
 
     /** A resource/geometry gate; no weapon, rank or healing-item requirement. */
     public boolean flightReady(SkillContext c) { return flightReady(c.snap, c.habit); }
@@ -161,11 +219,11 @@ public final class AirEscape {
         if (!enabled(habit) || !s.mace.probed || !s.mace.elytraUsable || !(kit.elytra().applyAsInt(s) >= 0 || kit.wearingElytra().test(s)) || habit.num("tier.glide", 0) < 1 || habit.required("tier.firework") < 1
                 || (kit.firework().applyAsInt(s) < 0 || s.mace.rocketStock < 1) && !firework.pending() && s.self.fireworkBoostLeft <= 0 || s.self.inWater && !riptideLaunchable(s) || s.self.climbing || s.self.vehicle) return false;
         boolean ground = takeoffFromGround(s, kit.groundY().applyAsDouble(s));
-        if (ground && (!handsReady(s) || s.self.usingItem || s.mace.headroom < 4 || !Double.isFinite(kit.groundY().applyAsDouble(s)))) return false;
+        if (ground && (!s.handsFree() || s.self.usingItem || s.mace.headroom < 4 || !Double.isFinite(kit.groundY().applyAsDouble(s)))) return false;
         // 激流升空是竖直的：头顶净空（上一行 headroom ≥ 4）够就能起，地面起跳的水平走廊不适用；升空后照常按空中走廊选向
         if (ground && riptideLaunchable(s)) return true;
         if (expert(s,habit)) {
-            return !planner().options(s,habit,ground,0).isEmpty() || ground && !planner().urgentStraight(s).isEmpty();
+            return !planner().options(s,habit,ground).isEmpty() || ground && !planner().urgentStraight(s).isEmpty();
         }
         if (ground) return takeoffClear(s, kit.groundY().applyAsDouble(s));
         return corridor(s, s.self.yaw, s.self.pitch, false) && corridor(s, escapeYaw(s), -10, true);
@@ -176,7 +234,8 @@ public final class AirEscape {
     /** 起跳顶点（格，原地跳约 1.25）；展开后到对准、放烟花前按 10° 低头滑的 tick（glide：离地后 look 10，滑起来再转 -10 放烟花） */
     static final double TAKEOFF_APEX = 1.25;
     static final int TAKEOFF_DEPLOY = 2;
-    /** 推演上限（tick）：烟花推进下水平 16 格约 14 tick，到不了按不通算 */
+    static final int TAKEOFF_COAST = TAKEOFF_DEPLOY + Ballistics.THRUST_DELAY - 1;
+    /** 推演上限（tick）：烟花推进下水平 16 格约 15 tick，到不了按不通算 */
     static final int TAKEOFF_TICKS = 40;
 
     /**
@@ -195,7 +254,7 @@ public final class AirEscape {
             if (!flightClear.test(at, next)) return false;
             at = next;
             if (at.sub(foot).horizontalLength() >= TAKEOFF_REACH) return true;
-            if (t >= TAKEOFF_DEPLOY && t < TAKEOFF_DEPLOY + Ballistics.FIREWORK_LIFE_MIN) Ballistics.fireworkStep(v, look);
+            Ballistics.carryFirework(v, look, t + 1 - TAKEOFF_COAST, Ballistics.FIREWORK_LIFE_MIN);
         }
         return false;
     }
@@ -203,10 +262,12 @@ public final class AirEscape {
     private boolean corridor(Snapshot s, double yaw, double pitch, boolean powered) {
         Vec3[] previous = {s.self.pos};
         // The native snapshot reports attached-rocket presence, not its randomized remaining lifetime.
-        int boost = powered || s.self.fireworkBoostLeft>0 ? io.github.noncontextual.playerecho.brain.core.NetFlightSafety.TICKS : 0;
-        return io.github.noncontextual.playerecho.brain.core.NetFlightSafety.forecast(s.self.pos, s.self.vel, yaw, pitch, boost, at -> {
+        boolean attached = s.self.fireworkBoostLeft > 0;
+        int boost = powered || attached ? NetFlightSafety.TICKS : 0;
+        int coast = powered && !attached ? Ballistics.THRUST_DELAY - 1 : 0;
+        return NetFlightSafety.forecast(s.self.pos, s.self.vel, yaw, pitch, boost, coast, at -> {
             boolean clear = flightClear.test(previous[0], at); previous[0] = at;
-            return clear ? io.github.noncontextual.playerecho.brain.core.NetFlightSafety.Cell.CLEAR : io.github.noncontextual.playerecho.brain.core.NetFlightSafety.Cell.BLOCK;
+            return clear ? NetFlightSafety.Cell.CLEAR : NetFlightSafety.Cell.BLOCK;
         }).clear();
     }
 
@@ -219,16 +280,23 @@ public final class AirEscape {
     private void begin(SkillContext c, Method method, boolean direct) {
         Snapshot s = c.snap;
         this.method = method; this.direct = direct;
-        started = phaseAt = s.tick;
-        step = 0; jumpHeld = rocket = pearlThrown = ate = false; jumpRequestAt = Long.MIN_VALUE / 2; riptideReleasedAt = Long.MIN_VALUE; riptideFetch = null;
-        airborne = !takeoffFromGround(s, kit.groundY().applyAsDouble(s)); equipped = kit.wearingElytra().test(s); gliding = false;
-        pearlAt = Long.MIN_VALUE; eatAt = Long.MIN_VALUE;
+        started = phaseAt = reviewAt = s.tick;
+        boosted = s.self.fireworkBoostLeft > 0;
+        canFire = tier(c, "firework") >= 1;
+        pearlPlanUntil = s.tick; powered = false; launch.reset(); riptideReleasedAt = Long.MIN_VALUE; riptideFetch = null;
+        airborne = !takeoffFromGround(s, kit.groundY().applyAsDouble(s)); gliding = false;
+        release.reset(); releasedAt = Long.MIN_VALUE;
         escapeStart = s.self.pos; rocketConfirmedAt = Long.MIN_VALUE / 2;
         yaw = escapeYaw(s); climb = Double.NaN;
-        previousSide = 0; planOrigin = null; lastPlan = s.tick; threatDistance = Double.POSITIVE_INFINITY;
+        if (method == Method.PEARL && entryPearl != null) {
+            yaw = entryPearl.yaw();
+            pitch = entryPearl.pitch();
+            pearlPlanUntil = s.tick + REPLAN;
+        }
+        entryPearl = null;
         expert = method == Method.GLIDE && expert(s,c.habit);
-        departing = expert && !airborne;
-        if (expert) chooseCourse(c,departing,false);
+        departing = direct && expert && !airborne;
+        if (expert) chooseCourse(c,departing);
     }
 
     public AirEscape(Kit kit) {
@@ -240,51 +308,107 @@ public final class AirEscape {
     }
 
     /** 这一刻能用的方法：鞘翅（快捷栏有或已穿）/ 珍珠（没冷却、挑得到 ≥ 8 格的落点） */
-    boolean glideOk(Snapshot s, SkillContext c) {
-        return (kit.elytra().applyAsInt(s) >= 0 || kit.wearingElytra().test(s)) && tier(c, "glide") >= 1;
+    private boolean glideOk(SkillContext c) {
+        var s = c.snap;
+        if (s.self.onGround || s.self.inWater || s.self.climbing || s.self.vehicle) return false;
+        if (kit.elytra().applyAsInt(s) < 0 && !kit.wearingElytra().test(s)) return false;
+        return !expert(s, c.habit) || !planner().options(s, c.habit, false).isEmpty();
     }
 
     private boolean canThrow(Snapshot s) {
-        return kit.pearl().applyAsInt(s) >= 0 && !s.self.itemCooldowns.containsKey(ItemIds.PEARL)
+        return kit.pearl().applyAsInt(s) >= 0 && s.self.cooldownTicks(ItemIds.PEARL) == 0
                 && PearlPlan.survivable(s);
     }
 
-    boolean pearlOk(Snapshot s) {
-        return canThrow(s) && PearlPlan.choose(s, kit.groundY().applyAsDouble(s), PearlPlan.MIN_AWAY, kit.clear()) != null;
+    private boolean pearlOk(SkillContext c) {
+        var s = c.snap;
+        if (!canThrow(s)) return false;
+        entryPearl = PearlPlan.preferred(s, kit.groundY().applyAsDouble(s), kit.clear());
+        return entryPearl != null;
+    }
+
+    // AIRPEARL1227
+    public Displacement pearlMove(SkillContext c) {
+        var s = c.snap;
+        return s.self.onGround || s.self.gliding || tier(c, Method.PEARL.tier) < 1 || !canThrow(s) ? null : thrown(c);
+    }
+
+    private Displacement thrown(SkillContext c) {
+        var s = c.snap;
+        if (airPearlAt != Long.MIN_VALUE && s.tick >= airPearlAt && s.tick - airPearlAt < REPLAN) return airPearl;
+        airPearlAt = s.tick;
+        double up = 0, vy = s.self.vel.y();
+        int apex = 0;
+        for (; !s.self.gliding && vy > 0.1; apex++) {
+            up += vy;
+            vy = Ballistics.nextFallVy(vy);
+        }
+        airPearl = PearlPlan.move(s, up, vy, Math.max(apex, WindPearlEscape.TURN), kit.groundY().applyAsDouble(s), PearlPlan.DEFAULT_DIST, kit.clear(),
+                new Displacement.Motion(s.self.vel, 0, Snapshot.Armor.ZERO, 0), ItemIds.PEARL, null);
+        if (airPearl != null && airPearl.chance() <= 0) airPearl = null;
+        return airPearl;
+    }
+
+    public boolean beginPearl(SkillContext c) {
+        if (pearlMove(c) == null) return false;
+        begin(c, Method.PEARL, false);
+        return true;
     }
 
     private static int tier(SkillContext c, String atom) {
         return (int) Math.max(0, Math.min(3, c.habit.num("tier." + atom, 0)));
     }
 
-    /**
-     * 选滑翔还是珍珠（0 / 1；空集 −1）。选招三步（param_layers §4.1）：权重 = airEscape.*（每兵倍数已在习惯里）；去掉不可用的，只留整数档高的一档（tier.glide / tier.pearlThrow），
-     * 同档按权重（I5：原来的档位乘数 (1 + 档) / 4 删除）。AC-AIREAT-1：有每兵 airEat.glide 习惯时权重再乘它（作者偏好边滑边吃）；没有（未经 GaitDraw 的档案）只用 airEscape.*
-     */
-    static int choose(SkillContext c, boolean glide, boolean pearl) {
-        double eat = c.habit.num("airEat.glide", Double.NaN);
-        double[] w = !Double.isNaN(eat) ? new double[]{c.habit.required("airEscape.glide") * eat, c.habit.required("airEscape.pearl") * (1 - eat)}
-                : new double[]{c.habit.required("airEscape.glide"), c.habit.required("airEscape.pearl")};
-        return io.github.noncontextual.playerecho.brain.core.TierPick.pick(w, new boolean[]{glide, pearl}, new int[]{tier(c, "glide"), tier(c, "pearlThrow")},
-                io.github.noncontextual.playerecho.brain.skill.Proficiency.k(c.habit), c.rng);
+    /** 滑走还是扔珍珠：两条路按同一个窗口各净赚多少命比，差不到一档平手的才按习惯挑 */
+    Method choose(SkillContext c) {
+        boolean glide = tier(c, Method.GLIDE.tier) >= 1 && glideOk(c), pearl = tier(c, Method.PEARL.tier) >= 1 && pearlOk(c);
+        if (!glide || !pearl) return glide ? Method.GLIDE : pearl ? Method.PEARL : Method.NONE;
+        var thrown = thrown(c);
+        if (thrown == null) return Method.GLIDE;
+        double[] value = {planned(c).value(c, c.snap.need), thrown.value(c, c.snap.need)}, wish = wishes(c.habit);
+        boolean[] in = {true, true};
+        var table = NeedLayer.Table.get();
+        WeightedChoice.prefCost(value, in, wish, wishes(new HabitCentre(c.habit)), table.prefCost());
+        return WeightedChoice.nearTie(value, wish, in, table.tieBand(), c.rng) == 0 ? Method.GLIDE : Method.PEARL;
     }
 
-    /** 选方法并开始；都不行返回 false */
+    private static double[] wishes(HabitView h) {
+        return new double[]{MaceKit.flightShare(h), h.required("airEscape.pearl") * (1 - h.required("airEat.glide"))};
+    }
+
     public boolean begin(SkillContext c) {
         Snapshot s = c.snap;
-        if (s.inv.slotOf(ItemIds.HEAL) < 0 && s.inv.slotOf(ItemIds.HEAL_ENCHANTED) < 0) return false;
-        int k = choose(c, glideOk(s, c), pearlOk(s));
-        if (k < 0) return false;
-        if (k == 0 && expert(s,c.habit) && !flightReady(c)) { if (!pearlOk(s)) return false; k=1; }
-        begin(c, k == 0 ? Method.GLIDE : Method.PEARL, false);
+        if (s.need == io.github.noncontextual.playerecho.brain.core.Need.HEAL && !GapTechnique.healMeans(s)) return false;
+        Method pick = choose(c);
+        if (pick == Method.NONE) return false;
+        begin(c, pick, false);
         return true;
     }
 
-    /** 滑走的方向：背向看得见的敌人重心，有看得见的自己人时往自己人那边偏一半 */
+    /** 这一次逃会飞的那条：这一 tick 查过走廊的用查过的，没查过的取各方向里最好的；不会挑方向的兵只背着敌人直飞 */
+    public Displacement planned(SkillContext c) {
+        var checked = planner == null ? null : planner.checked(c.snap);
+        return checked != null ? checked.move() : movement(c);
+    }
+
+    public static Displacement movement(SkillContext c) {
+        Snapshot s = c.snap;
+        var launch = FlightActions.estimate(c, true, false);
+        if (launch == null) return new Displacement(NeedValue.H, 0, null);
+        var courses = new FlightCourse(s);
+        if (s.self.gliding) return courses.best(launch, s.self.yaw, launch.rocket() ? CRUISE : s.self.pitch).move();
+        double yaw = escapeYaw(s, false);
+        return (tier(c, Method.GLIDE.tier) >= 3 ? courses.best(launch, yaw, CRUISE) : courses.line(launch, yaw, CRUISE)).move();
+    }
+
     static double escapeYaw(Snapshot s) {
+        return escapeYaw(s, true);
+    }
+
+    private static double escapeYaw(Snapshot s, boolean withAllies) {
         double ex = 0, ez = 0;
         int n = 0;
-        for (Snapshot.EnemyView e : PearlPlan.visibleEnemies(s)) {
+        for (Snapshot.EnemyView e : PearlPlan.knownEnemies(s)) {
             if (!e.located()) continue;
             ex += e.pos.x() - s.self.pos.x();
             ez += e.pos.z() - s.self.pos.z();
@@ -294,6 +418,7 @@ public final class AirEscape {
         double len = Math.max(1e-6, Math.hypot(ax, az));
         ax /= len;
         az /= len;
+        if (!withAllies) return Ballistics.yawTo(ax, az);
         if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("b1:alliesRead", 1);
         java.util.List<Vec3> allies = s.mace.allies();
         if (!allies.isEmpty()) {
@@ -316,142 +441,92 @@ public final class AirEscape {
         Snapshot s = c.snap;
         long now = s.tick;
         if (expert) planner().observeInput(now);
-        boolean confirmed = firework.observe(now, s.mace.rocketStock, ItemIds.ROCKET.equals(s.report.consumed), s.self.fireworkBoostLeft > 0);
-        if (confirmed || ItemIds.ROCKET.equals(s.report.consumed)) { rocket = true; rocketConfirmedAt = now; }
-        else if (!firework.pending() && s.self.fireworkBoostLeft > 0) rocket = true;
-        if (eatAt != Long.MIN_VALUE && (ItemIds.GOLDEN_APPLE.equals(s.self.ate) || ItemIds.ENCHANTED_APPLE.equals(s.self.ate))) ate = true;
+        boolean confirmed = firework.observe(s);
+        if (confirmed || !firework.pending() && !powered && s.self.fireworkBoostLeft > 0) {
+            powered = true;
+            rocketConfirmedAt = now;
+        }
         if (firework.expired(now)) firework.reset();
         if (now - started > MAX_ESCAPE_TICKS) return Out.FAILED;
         // C2：开始时贴着地面的小跳还没落地（还没按过起跳）：按地面起飞等落地，不对下落中的身体跑走廊预测
         if (method == Method.GLIDE && !s.self.onGround && !s.self.inWater && !hopping(s)) {
             if (expert) {
-                boolean blocked = !planner().arc(s,new EscapeCoursePlanner.Course(yaw,cruise(CRUISE),0),false,new io.github.noncontextual.playerecho.brain.core.FlightEnvelope.Budget());
-                double nearest = nearestThreat(s);
                 // The selected ground course certifies the first powered leg. A stationary pre-boost glide
                 // cannot substitute its six-tick unpowered horizon for the 16-block departure corridor.
                 if (departing && s.self.pos.sub(escapeStart).horizontalLength() >= TAKEOFF_REACH) departing=false;
-                boolean flank = !departing && EscapeCoursePlanner.gain(s,yaw) < -.25;
-                boolean stalled = !departing && now-lastPlan >= 10 && nearest+1 < threatDistance
-                        && planOrigin != null && s.self.pos.sub(planOrigin).length()>2;
-                if (blocked && departing) return Out.FAILED;
-                if ((blocked || (flank || stalled) && now-lastPlan >= 4) && !chooseCourse(c,false,true) && blocked) return Out.FAILED;
+                if (!clear(s, yaw, heading(s), false) && (departing || !chooseCourse(c,false))) return Out.FAILED;
             } else {
             if (!Double.isNaN(climb) && corridor(s, yaw, CRUISE, false)) climb = Double.NaN;
             // R5-7：眼前走廊被挡先在技能内重选方向 / 爬升，候选全挡才交回（原来直接 FAILED，惯性撞墙）
             if (!corridor(s, s.self.yaw, s.self.pitch, false) && !steer(s, false)) return Out.FAILED;
             }
+            if (s.self.gliding && !departing && (expert || powered)) review(c);
         }
         return method == Method.PEARL ? pearl(r, c, out) : glide(r, c, out);
     }
 
     /** 直飞按地面起飞开始、还没按过起跳，身体还在开始时那一次小跳里（离地、贴近地面） */
     private boolean hopping(Snapshot s) {
-        return direct && !airborne && jumpRequestAt < started && !s.self.onGround && takeoffFromGround(s, kit.groundY().applyAsDouble(s));
+        return direct && !airborne && launch.lastJump() < started && !s.self.onGround && takeoffFromGround(s, kit.groundY().applyAsDouble(s));
     }
 
     private Out glide(IntentOwner r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap; long now = s.tick;
         boolean wearing = kit.wearingElytra().test(s);
-        if (direct && !airborne) {
-            boolean hop = hopping(s);
-            if (!s.self.onGround && !hop) {
-                airborne = true; phaseAt = now;
-                if (now - jumpRequestAt < 2) { look(r, out, s, yaw, 10); keys(r, out, false); return Out.RUNNING; }
-                // An intervening native frame already released JUMP; do not waste another LOD decision.
-            } else {
-                // 激流起飞自己出视线和快捷栏：先于地面起飞的看向，免得同一帧两个 LOOK
-                if (wearing && !hop && riptideLaunch(r, out, s, c.habit)) { equipped = true; return Out.RUNNING; }
-                look(r, out, s, yaw, -25);
-                if (s.self.inWater && !riptideLaunchable(s) || expert && s.mace.headroom < 4 || now - phaseAt > 30) return Out.FAILED;
-                if (!wearing) {
-                    keys(r, out, false);
-                    if (handsReady(s) && (now - phaseAt) % 3 == 0) use(r, out, kit.elytra().applyAsInt(s));
-                    return Out.RUNNING;
-                }
-                if (!equipped) { equipped = true; phaseAt = now; }
-                // 小跳里先不按起跳：落地后按地面起飞
-                boolean aligned = !expert || Math.abs(Angles.wrapWithOffset(s.self.yaw-yaw)) <= 12;
-                keys(r, out, aligned && !hop && jump(now));
+        boolean hop = hopping(s);
+        if (!s.self.onGround && !hop && !airborne) {
+            airborne = true;
+            phaseAt = now;
+        }
+        boolean ground = direct && !airborne && !s.self.gliding;
+        if (!ground && (s.self.onGround || s.self.inWater)) return Out.DONE;
+        if (!s.self.gliding) {
+            if (now - phaseAt > 30) return Out.FAILED;
+            if (ground && wearing && !hop && !firework.pending() && riptideLaunch(r, out, s, c.habit)) return Out.RUNNING;
+            look(r, out, s, yaw, ground ? -25 : 10);
+            if (ground && (s.self.inWater && !riptideLaunchable(s)
+                    || expert && s.mace.headroom < 4)) return Out.FAILED;
+            if (firework.pending() && !wearing) {
+                keys(r, out, false);
                 return Out.RUNNING;
             }
-        }
-        if (s.self.onGround || s.self.inWater) return Out.DONE;
-        if (!s.self.gliding) {
-            look(r, out, s, yaw, 10);
-            if (!wearing) {
-                keys(r, out, false);
-                int slot = kit.elytra().applyAsInt(s);
-                if (slot < 0 || !s.mace.elytraUsable) return Out.FAILED;
-                if (handsReady(s) && (now - phaseAt) % 3 == 0) use(r, out, slot);
-                return now - phaseAt > 12 ? Out.FAILED : Out.RUNNING;
-            }
-            keys(r, out, jump(now));
-            return now - phaseAt > 30 ? Out.FAILED : Out.RUNNING;
+            boolean aligned = !ground || !expert || Math.abs(Angles.wrapWithOffset(s.self.yaw - yaw)) <= 12;
+            var step = launch.advance(r, c, out, FlightActions.Goal.GLIDE, wearing,
+                    kit.elytra().applyAsInt(s), aligned && !hop);
+            if (step == FlightActions.Result.FAILED) return Out.FAILED;
+            keys(r, out, step == FlightActions.Result.JUMP);
+            return Out.RUNNING;
         }
         if (!gliding) { gliding = true; phaseAt = now; }
         keys(r, out, false);
         if (firework.pending()) {
-            look(r, out, s, yaw, cruise(CRUISE));
-            if (s.self.usingItem) out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.RELEASE));
+            look(r, out, s, yaw, heading(s));
+            if (s.self.usingItem) out.submit(UseAtom.release(r));
             return Out.RUNNING;
         }
-        if (!direct && (kit.firework().applyAsInt(s) < 0 || tier(c, "firework") < 1) && !firework.pending()) rocket = true;
-        double awayDist = escapeStart == null ? 0 : s.self.pos.sub(escapeStart).horizontalLength();
-        if (rocket && pressured(s) && awayDist < MAX_ESCAPE_DIST && s.self.fireworkBoostLeft <= 0 && now - rocketConfirmedAt >= 6
-                && kit.firework().applyAsInt(s) >= 0 && s.mace.rocketStock > 0 && tier(c, "firework") >= 1) {
-            rocket = false; phaseAt = now;
-        }
-        if (!rocket) {
-            look(r, out, s, yaw, cruise(CRUISE));
+        if (needsBoost(s)) {
+            look(r, out, s, yaw, heading(s));
             if (s.self.usingItem) {
-                out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.RELEASE));
+                out.submit(UseAtom.release(r));
                 return Out.RUNNING;
             }
-            if (firework.pending()) return Out.RUNNING;
             if (now - phaseAt > 40 || kit.firework().applyAsInt(s) < 0 || s.mace.rocketStock < 1) return Out.FAILED;
             double angle = Angles.wrapWithOffset(s.self.yaw - yaw);
-            if (handsReady(s) && Math.abs(angle) <= 12 && Math.abs(s.self.pitch - cruise(CRUISE)) < 8) {
+            if (Math.abs(angle) <= 12 && Math.abs(s.self.pitch - cruise(CRUISE)) < 8
+                    && firework.canUse(s, kit.firework().applyAsInt(s), false)) {
                 // 带推进的走廊被挡：同样先重选方向 / 爬升，转到位后下一次再放
-                if (expert && !planner().arc(s,new EscapeCoursePlanner.Course(yaw,cruise(CRUISE),0),true,new io.github.noncontextual.playerecho.brain.core.FlightEnvelope.Budget()))
-                    return !departing && chooseCourse(c,false,true) ? Out.RUNNING : Out.FAILED;
-                if (!expert && !corridor(s, yaw, cruise(CRUISE), true)) return steer(s, true) ? Out.RUNNING : Out.FAILED;
-                if (expert) out.submit(Intent.of(r).put(Channel.HOTBAR,new HotbarSlot(kit.firework().applyAsInt(s)))
-                        .put(Channel.MOUSE_R,Button.CLICK).plan(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("airEscapeRocket")).motor(Intent.Motor.ESCAPE_BOOST));
-                else use(r, out, kit.firework().applyAsInt(s));
-                firework.submit(now, s.mace.rocketStock, s.mace.fireworkFlight, s.self.fireworkBoostLeft > 0);
+                if (!clear(s, yaw, heading(s), true))
+                    return (expert ? !departing && chooseCourse(c,false) : steer(s, true)) ? Out.RUNNING : Out.FAILED;
+                var action = firework.use(r, s, kit.firework().applyAsInt(s), s.mace.fireworkFlight, false);
+                if (action != null) {
+                    if (expert) action.plan(io.github.noncontextual.playerecho.brain.core.MoveGuard.Plan.flight("airEscapeRocket")).motor(Intent.Motor.ESCAPE_BOOST);
+                    out.submit(action);
+                }
             }
             return Out.RUNNING;
         }
-        boolean boosting = s.self.fireworkBoostLeft > 0;
-        boolean canRocket = kit.firework().applyAsInt(s) >= 0 && s.mace.rocketStock > 0 && tier(c, "firework") >= 1;
-        boolean canPearl = !pearlThrown && canThrow(s);
-        PearlPlan.Pick pearlPick = !boosting && canPearl && (awayDist >= PearlPlan.MIN_AWAY || s.self.pos.y() - (escapeStart == null ? s.self.pos.y() : escapeStart.y()) >= 10)
-                ? PearlPlan.choose(s, kit.groundY().applyAsDouble(s), PearlPlan.MIN_AWAY, kit.clear()) : null;
-        double climbBias = c.habit == null ? 1.0 : Math.clamp(c.habit.required("escapeCourse.climb"), 0, 2);
-        var directive = AirEscapeUtility.evaluate(s, escapeStart, yaw, previousSide, now - started,
-                pressured(s), boosting, canRocket, ate, canPearl, pearlPick != null, climbBias);
-        if (directive.mode() == AirEscapeUtility.Maneuver.AERIAL_PEARL && pearlPick != null) {
-            climb = Double.NaN;
-            method = Method.PEARL;
-            yaw = pearlPick.yaw();
-            pitch = pearlPick.pitch();
-            step = 1;
-            phaseAt = now;
-            return pearl(r, c, out);
-        }
-        if (directive.mode() == AirEscapeUtility.Maneuver.SPIRAL_LAND) {
-            climb = Double.NaN;
-            look(r, out, s, directive.yaw(), directive.pitch());
-            if (pressured(s)) return Out.RUNNING;
-            return eat(r, s, out);
-        }
-        if (directive.mode() == AirEscapeUtility.Maneuver.CLIMB_RESET) {
-            look(r, out, s, directive.yaw(), directive.pitch());
-        } else {
-            look(r, out, s, directive.yaw(), cruise(directive.pitch()));
-        }
-        if (awayDist < PearlPlan.MIN_AWAY || pressured(s)) return Out.RUNNING;
-        return eat(r, s, out);
+        look(r, out, s, yaw, heading(s));
+        return away(s) ? coast(s) : Out.RUNNING;
     }
 
     public static boolean pressured(Snapshot s) {
@@ -464,11 +539,9 @@ public final class AirEscape {
         return false;
     }
 
-    /** 平飞放烟花的俯仰（抬头 10°）；最大水平逃逸距离（防窜太远拉新区块卡服）；爬升转降落/珍珠的高度阈值；受控降落俯仰 */
+    /** 平飞放烟花的俯仰（抬头 10°）；飞出这么远不再放烟花（拉新区块卡服，与打不打得过无关） */
     static final double CRUISE = -10;
     static final double MAX_ESCAPE_DIST = 48.0;
-    static final double CLIMB_PEAK_DY = 18.0;
-    static final double LAND_PITCH = 32.0;
     static final int MAX_ESCAPE_TICKS = 140;
     /** 重选的候选：离当前逃离方向的水平偏角（近的先、左右交替）× 抬头角（平飞 → 爬升）；同一方向先试爬升再转向，尽量不偏离逃离方向 */
     static final double[] STEER_YAW = {0, 30, -30, 60, -60, 90, -90, 135, -135, 180};
@@ -495,13 +568,6 @@ public final class AirEscape {
         return Double.isNaN(climb) ? ordinary : climb;
     }
 
-    private boolean jump(long now) {
-        boolean press = now - jumpRequestAt >= 2;
-        if (press) jumpRequestAt = now;
-        jumpHeld = press;
-        return press;
-    }
-
     /** pvp_riptide_mace_cart §激流起飞：戟在身上任何一格（背包里的先取上来，1 tick，hotbar_lru_1207 §4） */
     public static boolean riptideLaunchable(Snapshot s) {
         return s.mace.riptideSlot >= 0 && s.mace.riptideWet && s.mace.headroom >= 4
@@ -512,7 +578,12 @@ public final class AirEscape {
     private io.github.noncontextual.playerecho.brain.control.Fetch riptideFetch;
 
     private boolean riptideLaunch(IntentOwner r, IntentSink out, Snapshot s, io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        if (riptideReleasedAt != Long.MIN_VALUE) return s.tick - riptideReleasedAt < 3;
+        if (riptideReleasedAt != Long.MIN_VALUE) {
+            if (s.tick - riptideReleasedAt >= 3) return false;
+            keys(r, out, false);
+            look(r, out, s, yaw, RIPTIDE_PITCH);
+            return true;
+        }
         if (!riptideLaunchable(s)) return false;
         int slot = s.mace.riptideSlot;
         if (slot >= 9) {
@@ -523,96 +594,84 @@ public final class AirEscape {
         }
         double pitch = RIPTIDE_PITCH;
         boolean aligned = Math.abs(Angles.wrapWithOffset(s.self.yaw - yaw)) <= 12 && Math.abs(s.self.pitch - pitch) <= 12;
-        boolean release = aligned && s.inv.selected == slot && ItemIds.TRIDENT.equals(s.self.activeItem) && s.self.useTicks >= Ballistics.TRIDENT_MIN_USE;
+        boolean release = aligned && ItemUse.remaining(s, slot, ItemIds.TRIDENT, Ballistics.TRIDENT_MIN_USE) == 0;
         var input = Intent.of(r).put(Channel.MOVE_PLANAR, new Move(0, 0)).put(Channel.SPRINT, false).put(Channel.JUMP, false)
                 .put(Channel.LOOK, new Aim(s.self.eye.add(Ballistics.direction(yaw, pitch).scale(Ballistics.REACH)), 12, true))
-                .put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_R, release ? Button.RELEASE : Button.HOLD);
-        input.chargedItem = ItemIds.TRIDENT;
-        out.submit(input);
+                .select(slot);
+        out.submit(ItemUse.releaseWhen(input, ItemIds.TRIDENT, release));
         if (release) riptideReleasedAt = s.tick;
         return true;
     }
 
     static final double RIPTIDE_PITCH = -50;
 
-    private void use(IntentOwner r, IntentSink out, int slot) {
-        if (slot >= 0 && !firework.pending()) out.submit(Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_R, Button.CLICK));
-    }
-
     private Out pearl(IntentOwner r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         long now = s.tick;
-        if (!pearlThrown && pearlAt != Long.MIN_VALUE) {
-            if (now - pearlAt >= 6) return Out.FAILED;
-            boolean confirmed = s.inv.count(ItemIds.PEARL) < pearlsBefore || ItemIds.PEARL.equals(s.report.consumed)
-                    || s.self.itemCooldowns.containsKey(ItemIds.PEARL) || s.self.pearlTeleports > teleportsBefore
-                    || s.self.ownPearls > flyingBefore;
-            if (now == pearlAt || !confirmed) return Out.RUNNING;
-            pearlThrown = true;
-            eatAt = now;
-        }
-        if (!pearlThrown && !canThrow(s)) return Out.FAILED;
+        if (release.pending() && !release.observe(s)) return Out.RUNNING;
+        if (!release.confirmed() && !canThrow(s)) return Out.FAILED;
         keys(r, out, false);
         if (firework.pending()) {
             look(r,out,s,yaw,10);
-            if (s.self.usingItem) out.submit(Intent.of(r).put(Channel.MOUSE_R,Button.RELEASE));
+            if (s.self.usingItem) out.submit(UseAtom.release(r));
             return Out.RUNNING;
         }
-        if (pearlThrown) return eat(r, s, out);
+        if (release.confirmed()) return coast(s);
+        if (s.self.usingItem || !s.handsFree()) {
+            if (s.self.usingItem) out.submit(UseAtom.release(r));
+            return Out.RUNNING;
+        }
         // 到顶点再挑（之前位置还在变）；之后每 4 tick 按新位置重挑
         if (s.self.vel.y() > 0.1 && !s.self.onGround) {
-            out.submit(Intent.of(r).subPriority(-1).put(Channel.HOTBAR, new HotbarSlot(kit.pearl().applyAsInt(s))).put(Channel.MOUSE_R, Button.RELEASE));
+            pearlPlanUntil = now;
+            out.submit(UseAtom.release(r).select(kit.pearl().applyAsInt(s)).subPriority(-1));
             return Out.RUNNING;
         }
-        if (step == 0 || (now - phaseAt) % 4 == 0) {
+        if (now >= pearlPlanUntil) {
             // 空中逃生允许对准后按基础距离出手，提前扔时仍要留余量。
             // （扔出那一 tick 的速度和规划时差一 tick 重力），原来只按 8 格挑，套件里约 1/3 次落在最近敌人 7.2–8 格
-            PearlPlan.Pick pick = PearlPlan.choose(s, kit.groundY().applyAsDouble(s), PearlPlan.PREFERRED_AWAY, kit.clear());
-            if (pick == null) pick = PearlPlan.choose(s, kit.groundY().applyAsDouble(s), PearlPlan.MIN_AWAY, kit.clear());
+            PearlPlan.Pick pick = PearlPlan.preferred(s, kit.groundY().applyAsDouble(s), kit.clear());
             if (pick == null) return s.self.onGround ? Out.FAILED : Out.RUNNING;
             yaw = pick.yaw();
             pitch = pick.pitch();
-            step = 1;
+            pearlPlanUntil = now + REPLAN;
         }
         look(r, out, s, yaw, pitch);
-        out.submit(Intent.of(r).subPriority(-1).put(Channel.HOTBAR, new HotbarSlot(kit.pearl().applyAsInt(s))).put(Channel.MOUSE_R, Button.RELEASE));
+        out.submit(UseAtom.release(r).select(kit.pearl().applyAsInt(s)).subPriority(-1));
         double dy = Angles.wrapWithOffset(s.self.yaw - yaw), dp = s.self.pitch - pitch;
         double off = Math.hypot(dy * Math.cos(Math.toRadians(s.self.pitch)), dp);
-        if (off < 5 || off < 30 && PearlPlan.safeNow(s, kit.groundY().applyAsDouble(s), PearlPlan.RELEASE_AWAY, kit.clear())) {
-            pearlsBefore = s.inv.count(ItemIds.PEARL);
-            teleportsBefore = s.self.pearlTeleports;
-            flyingBefore = s.self.ownPearls;
-            out.submit(Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(kit.pearl().applyAsInt(s))).put(Channel.MOUSE_R, Button.CLICK));
-            pearlAt = now;
+        double required = off < 5 ? PearlPlan.MIN_AWAY : PearlPlan.RELEASE_AWAY;
+        if (off < 30 && PearlPlan.safeNow(s, kit.groundY().applyAsDouble(s), required, kit.clear())) {
+            out.submit(release.submit(s, UseAtom.click(r).select(kit.pearl().applyAsInt(s))));
         }
         if (s.self.onGround && now - started > 10) return Out.FAILED;
         return Out.RUNNING;
     }
 
-    public static int mealSlot(Snapshot s) {
-        int slot = s.inv.slotOf(ItemIds.HEAL);
-        return slot >= 0 ? slot : s.inv.slotOf(ItemIds.HEAL_ENCHANTED);
+    private boolean canBoost(Snapshot s) {
+        return canFire && kit.firework().applyAsInt(s) >= 0 && s.mace.rocketStock > 0;
     }
 
-    /** Only native self.ate confirms a meal; interruption retries and attempt exhaustion asks the owner for recovery. */
-    private Out eat(IntentOwner r, Snapshot s, IntentSink out) {
-        if (firework.pending()) {
-            if (s.self.usingItem) out.submit(Intent.of(r).put(Channel.MOUSE_R,Button.RELEASE));
-            return Out.RUNNING;
-        }
-        if (ate) return direct && pressured(s) ? Out.RUNNING : Out.DONE;
-        int slot = mealSlot(s);
-        if (slot < 0) return direct && pressured(s) ? Out.RUNNING : Out.DONE;
-        if (eatAt == Long.MIN_VALUE) eatAt = s.tick;
-        if (s.tick - eatAt > 60) return Out.FAILED;
-        if (!handsReady(s)) return Out.RUNNING;
-        boolean eating = s.self.activeConsumable && (ItemIds.GOLDEN_APPLE.equals(s.self.activeItem) || ItemIds.ENCHANTED_APPLE.equals(s.self.activeItem));
-        if (s.self.usingItem && !eating) {
-            out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.RELEASE));
-            return Out.RUNNING;
-        }
-        out.submit(Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(slot)).put(Channel.MOUSE_R, eating ? Button.HOLD : Button.CLICK));
-        return Out.RUNNING;
+    private boolean needsBoost(Snapshot s) {
+        return s.self.fireworkBoostLeft <= 0 && !powered && (direct || canBoost(s));
+    }
+
+    // CATCH1227
+    public boolean pearlAway(Snapshot s) {
+        return method == Method.PEARL && release.confirmed() && !release.landed(s) && s.self.ownPearl != null;
+    }
+
+    public boolean steering(Snapshot s) {
+        if (firework.pending()) return false;
+        if (method == Method.PEARL) return release.confirmed();
+        return method == Method.GLIDE && s.self.gliding && !needsBoost(s);
+    }
+
+    private Out coast(Snapshot s) {
+        if (releasedAt == Long.MIN_VALUE) releasedAt = s.tick;
+        if (s.tick - releasedAt > 60) return Out.FAILED;
+        if (release.confirmed() && !release.landed(s) && s.self.ownPearls > 0) return Out.RUNNING;
+        return s.tick == releasedAt && !s.steeringOnly || s.parallel != null || s.self.usingItem || s.buff.healInFlight ? Out.RUNNING : Out.DONE;
     }
 
     private void look(IntentOwner r, IntentSink out, Snapshot s, double yaw, double pitch) {

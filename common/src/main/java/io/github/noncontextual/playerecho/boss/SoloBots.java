@@ -30,9 +30,13 @@ import java.util.Map;
 final class SoloBots {
     private SoloBots() {}
 
-    static boolean grounded(MinecraftServer server, BossSummons.Instance inst) {
-        ServerPlayer q = inst.summoner == null ? null : server.getPlayerList().getPlayer(inst.summoner);
-        return q == null || q.onGround() && !q.isInWater();
+    /** 出场点离地不超过一批门的高度窗口（6 格）：起跳、低飞、站在浅水里召唤也算 */
+    static boolean nearGround(ServerLevel world, BlockPos at) {
+        for (int d = 1; d <= 6; d++) {
+            BlockPos below = at.below(d);
+            if (!world.getBlockState(below).getCollisionShape(world, below).isEmpty()) return true;
+        }
+        return false;
     }
 
     static List<String> reserveNames(MinecraftServer server, BossSummons.Instance inst, Map<String, Integer> counts) {

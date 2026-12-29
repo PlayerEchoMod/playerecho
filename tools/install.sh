@@ -1,7 +1,7 @@
 #!/bin/bash
 # 把构建好的 jar 装进 HMCL 实例。Minecraft 正在运行时拒绝覆盖：
 # 游戏按需从 jar 读类，运行中覆盖会让之后第一次用到的类读出错位数据而崩溃（2026-10-24 17:48 实例崩溃即此原因）。
-# 0.8.0 起 jar 名 playerecho-<版本>.jar；复制前删掉改名前的 fake-soldiers-*.jar 和其他版本的 playerecho-*.jar（AC-NAME-9）。
+# 默认只装主实例。显式指定时每个实例名占一个参数，见 C29。
 # PE_VERSIONS 可指向别的 versions 目录（脚本自测用），默认是本机 HMCL；PE_VERSION 可覆写版本号。
 set -e
 ROOT="$(dirname "$0")/.."
@@ -15,10 +15,13 @@ if [ "${running//[$'\r\n ']/}" != "0" ]; then
   echo "Minecraft 正在运行，没有安装。关掉游戏后重跑 tools/install.sh"
   exit 1
 fi
-for inst in "${@:-1.21.11-Fabric 1.21.11-Fabric-Alt}"; do
-  for i in $inst; do
-    # 换版本 / 改名时先删旧 jar，避免同一个 mod 两份同时加载
-    find "$VERSIONS/$i/mods" -maxdepth 1 \( -name 'fake-soldiers-*.jar' -o \( -name 'playerecho-*.jar' ! -name "$NAME" \) \) -print -delete
-    cp "$JAR" "$VERSIONS/$i/mods/" && echo "installed $VER -> $i"
-  done
+if [ "$#" -eq 0 ]; then set -- 1.21.11-Fabric; fi
+for inst in "$@"; do
+  case "$inst" in ''|.|..|*/*|*\\*) echo "无效的实例名：$inst" >&2; exit 1;; esac
+  mods="$VERSIONS/$inst/mods"
+  [ -d "$mods" ] || { echo "找不到 $mods" >&2; exit 1; }
+  # 录制插件也以 playerecho- 开头，只有主模组紧跟数字版本号。
+  find "$mods" -maxdepth 1 -type f \( -name 'fake-soldiers-[0-9]*.jar' -o -name 'playerecho-[0-9]*.jar' \) ! -name "$NAME" -print -delete
+  cp "$JAR" "$mods/"
+  echo "installed $VER -> $inst"
 done

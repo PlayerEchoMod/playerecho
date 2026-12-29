@@ -1,7 +1,9 @@
 package io.github.noncontextual.playerecho.brain.mech;
 
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -36,20 +38,27 @@ public final class ArmorProbe {
             ItemStack s = inv.getItem(i);
             int a = slot(s);
             if (a < 0 || !v.open[a]) continue;
-            double[] armor = {0, 0};
-            var mods = s.get(DataComponents.ATTRIBUTE_MODIFIERS);
-            if (mods != null) mods.forEach(SLOTS[a], (attr, mod) -> {
-                if (attr.equals(Attributes.ARMOR)) armor[0] += mod.amount();
-                else if (attr.equals(Attributes.ARMOR_TOUGHNESS)) armor[1] += mod.amount();
-            });
-            // 南瓜、头颅、鞘翅等能戴但不挡伤害的不算护甲
-            if (armor[0] <= 0) continue;
+            var value = measure(s, SLOTS[a], protection);
+            if (value.points() <= 0) continue;
             v.fits[i] = a;
-            v.points[i] = armor[0];
-            v.toughness[i] = armor[1];
-            v.protection[i] = EnchantmentHelper.getItemEnchantmentLevel(protection, s);
+            v.points[i] = value.points();
+            v.toughness[i] = value.toughness();
+            v.protection[i] = (int) value.protection();
             v.durability[i] = s.isDamageableItem() ? s.getMaxDamage() - s.getDamageValue() : Integer.MAX_VALUE;
         }
+    }
+
+    static Snapshot.Armor measure(ItemStack stack, EquipmentSlot slot, Holder<Enchantment> protection) {
+        if (stack.isEmpty()) return Snapshot.Armor.ZERO;
+        double[] armor = {0, 0};
+        var mods = stack.get(DataComponents.ATTRIBUTE_MODIFIERS);
+        if (mods != null) mods.forEach(slot, (attr, mod) -> {
+            if (attr.equals(Attributes.ARMOR)) armor[0] += mod.amount();
+            else if (attr.equals(Attributes.ARMOR_TOUGHNESS)) armor[1] += mod.amount();
+        });
+        int level = EnchantmentHelper.getItemEnchantmentLevel(protection, stack);
+        return armor[0] == 0 && armor[1] == 0 && level == 0 ? Snapshot.Armor.ZERO
+                : new Snapshot.Armor(armor[0], armor[1], level);
     }
 
     /** 这一格该不该补：空着、编队不是盔甲脱、不在装备托管中 */

@@ -1,7 +1,6 @@
 package io.github.noncontextual.playerecho.brain.core;
 
 import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -155,16 +154,11 @@ class StyleDriftTest {
                 expect.put(c, v);
                 sum += v;
             }
-            Map<String, Integer> n = new LinkedHashMap<>();
-            Rng rng = Rng.seeded(drop + 100);
-            int N = 20_000;
-            for (int i = 0; i < N; i++) n.merge(MaceDefence.pick(feasible, w, k * s, h, rng), 1, Integer::sum);
-            for (String c : all) {
-                double p = feasible.contains(c) ? expect.get(c) / sum : 0;
-                double f = n.getOrDefault(c, 0) / (double) N;
-                if (p == 0) assertEquals(0, n.getOrDefault(c, 0), c + " not feasible but drawn");
-                else assertTrue(Math.abs(f - p) <= 4 * Math.sqrt(p * (1 - p) / N), c + " freq " + f + " vs " + p);
-            }
+            w.keySet().retainAll(feasible);
+            Map<String, Double> got = StyleDrift.weigh(w, k * s, h, "maceDef");
+            double total = got.values().stream().mapToDouble(Double::doubleValue).sum();
+            assertEquals(feasible, got.keySet());
+            for (String c : feasible) assertEquals(expect.get(c) / sum, got.get(c) / total, 1e-12, c);
         }
         Random r = new Random(1);
         for (int i = 0; i < 10_000; i++) {
@@ -263,5 +257,93 @@ class StyleDriftTest {
             }
             assertTrue(max <= 2.0 / tau + 1e-12, "tau " + tau + " max step " + max);
         }
+    }
+
+    /** 他打中我几成是量出来的：够得到却没打中就往下掉，打中一下往上跳，够不到的时候不算；他身边还有我的人，先按平分 */
+    @Test
+    void theShareOfHisSwingsThatLandOnMeIsMeasured() {
+        Snapshot s = facing();
+        Snapshot.EnemyView e = s.target();
+        StyleDrift d = new StyleDrift();
+        d.update(s, 3, 200);
+        assertEquals(1, e.share, 0.02);
+        for (; s.tick < 50; s.tick++) d.update(s, 3, 200);
+        double missing = e.share;
+        assertTrue(missing < 0.7, "in reach and not hitting: " + missing);
+        e.dist = 8;
+        d.update(s, 3, 200);
+        assertEquals(missing, e.share, 1e-9);
+        e.dist = 2;
+        s.struckBy = e.id;
+        d.update(s, 3, 200);
+        assertTrue(e.share > missing);
+
+        Snapshot shared = facing();
+        shared.host.friends.add(new Contact.Body(new Vec3(3, 0, 0), Vec3.ZERO, null));
+        new StyleDrift().update(shared, 3, 200);
+        assertEquals(0.5, shared.target().share, 0.02);
+    }
+
+    /** 贴着触及边连打：每刀都中，够得到我的只有几 tick，也最多算刀刀命中 */
+    @Test
+    void aComboAtTheEdgeOfReachIsAtMostEverySwing() {
+        Snapshot s = facing();
+        Snapshot.EnemyView e = s.target();
+        StyleDrift d = new StyleDrift();
+        for (; s.tick < 200; s.tick++) {
+            int beat = (int) (s.tick % 13);
+            e.dist = beat < 3 ? 2.5 : 5;
+            s.struckBy = beat == 0 ? e.id : -1;
+            d.update(s, 3, 200);
+            assertTrue(e.share <= 1, "tick " + s.tick + ": " + e.share);
+        }
+        assertTrue(e.share > .9, "" + e.share);
+    }
+
+    /** 换了目标还记得刚才那个剩多少血；从背后打我的没看见他，也记得一下多疼 */
+    @Test
+    void aFoeILeftAndOneIOnlyFeltAreStillKnown() {
+        Snapshot s = facing();
+        Snapshot.EnemyView first = s.target();
+        StyleDrift d = new StyleDrift();
+        s.inv.heldDamage = s.inv.bestMeleeDmg = 8;
+        d.update(s, 3, 200);
+        s.tick++;
+        s.report.hitEntity = true;
+        s.report.hitId = first.id;
+        first.hurtTime = 10;
+        d.update(s, 3, 200);
+        double left = d.foeEhp();
+        assertTrue(left < 20);
+
+        Snapshot next = facing();
+        next.target().id = 10;
+        next.tick = s.tick + 1;
+        next.struckBy = 11;
+        next.directDrop = 6;
+        d.update(next, 3, 200);
+        assertEquals(20, d.foeEhp(), 1e-9);
+        Snapshot.EnemyView back = new Snapshot.EnemyView();
+        back.id = first.id;
+        d.recall(back);
+        assertEquals(left, back.foeEhp, 0.5);
+        Snapshot.EnemyView unseen = new Snapshot.EnemyView();
+        unseen.id = 11;
+        d.recall(unseen);
+        assertEquals(6, unseen.feltHit, 1e-9);
+    }
+
+    private static Snapshot facing() {
+        Snapshot s = new Snapshot();
+        s.self.pos = Vec3.ZERO;
+        s.self.hp = 20;
+        Snapshot.EnemyView e = new Snapshot.EnemyView();
+        e.id = 9;
+        e.visible = true;
+        e.mainHandClass = "sword";
+        e.pos = new Vec3(2, 0, 0);
+        e.dist = 2;
+        s.targets.add(e);
+        return s;
     }
 }

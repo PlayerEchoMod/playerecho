@@ -1,6 +1,10 @@
 package io.github.noncontextual.playerecho.brain.skill.web;
 
+import io.github.noncontextual.playerecho.brain.core.AtomFailMemory;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.Fluid;
+import io.github.noncontextual.playerecho.brain.skill.style.Opening;
+import io.github.noncontextual.playerecho.brain.control.BucketReturn;
 import io.github.noncontextual.playerecho.brain.control.nav.BlockGrid;
 import io.github.noncontextual.playerecho.brain.control.nav.Cell;
 import io.github.noncontextual.playerecho.brain.core.Band;
@@ -298,12 +302,13 @@ class WebPlayTest {
     }
 
     /** 打中（report）之后一 tick 目标腾空背离我飞开；跑 n tick */
-    static Log hitAndFly(int tier, Need need, int n) {
+    static Log hitAndFly(int tier, Need need, int n, double gain) {
         Snapshot s = self();
         s.need = need;
         Probe pr = new Probe();
         Log log = new Log();
         WebPlay wp = new WebPlay(pr, Flat::new, TIERS, log);
+        wp.followUp((ctx, scene) -> scene.busy() > 0 && scene.contact() != null ? gain : 0, null);
         SkillRun run = wp.start(new SkillContext(s, null, null, prof(tier), null, Rng.seeded(1)));
         SkillContext c = new SkillContext(s, null, null, prof(tier), null, Rng.seeded(1));
         for (int t = 0; t < n; t++) {
@@ -321,15 +326,16 @@ class WebPlayTest {
 
     @Test
     void tierThreeWebsTheLandingAfterAKnockbackHit() {
-        Log log = hitAndFly(3, Need.FIGHT, 3);
+        assertEquals(java.util.List.of("roll false"), hitAndFly(3, Need.FIGHT, 3, 0).events);
+        Log log = hitAndFly(3, Need.FIGHT, 3, 20);
         assertTrue(log.events.contains("roll true"), log.events.toString());
         assertTrue(log.events.stream().anyMatch(e -> e.startsWith("start hit")), log.events.toString());
     }
 
     @Test
     void tiersBelowTwoAndOtherNeedsNeverHitWeb() {
-        for (int tier : new int[]{0, 1}) assertTrue(hitAndFly(tier, Need.FIGHT, 4).events.isEmpty(), "tier " + tier);
-        assertTrue(hitAndFly(3, Need.HEAL, 4).events.isEmpty(), "only while fighting");
+        for (int tier : new int[]{0, 1}) assertTrue(hitAndFly(tier, Need.FIGHT, 4, 20).events.isEmpty(), "tier " + tier);
+        assertTrue(hitAndFly(3, Need.HEAL, 4, 20).events.isEmpty(), "only while fighting");
     }
 
     @Test
@@ -351,6 +357,23 @@ class WebPlayTest {
 
     // ---------------- WebGap（W-B） ----------------
 
+    /** WEBSHARE1227 */
+    @Test
+    void aWebAMateIsAlreadyPlacingIsWorthLessNotMore() {
+        Snapshot s = self();
+        s.need = Need.AVOID;
+        WebGap g = new WebGap(new Probe(), TIERS);
+        foe(s, new Vec3(3.3, 0, 0.4), Vec3.ZERO, true).mainHandClass = "sword";
+        SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1));
+        assertArrayEquals(new int[]{3, 0, 0}, g.pick(s, s.target(), prof(3)));
+        double alone = g.value(c);
+        Vec3 mate = new Vec3(3.5, 0, 3), eye = mate.add(new Vec3(0, io.github.noncontextual.playerecho.brain.core.DiveForecast.EYE, 0));
+        Vec3 aim = new Vec3(3.5, 0, 0.5).sub(eye);
+        s.host.friends.add(new io.github.noncontextual.playerecho.brain.core.Contact.Body(mate, Vec3.ZERO, null, aim.scale(1 / aim.length())));
+        assertTrue(io.github.noncontextual.playerecho.brain.core.WebWindow.remaining(s, 3, 0, 0) < 0.01);
+        assertTrue(alone < 0 && g.value(c) < alone, "alone=" + alone + " doubled=" + g.value(c));
+    }
+
     @Test
     void gapWebsTheChasersFeetOrTheLineBetween() {
         Snapshot s = self();
@@ -370,6 +393,42 @@ class WebPlayTest {
         s.target().webFeet = true;
         SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1));
         assertFalse(g.feasible(c, Need.AVOID));
+
+        s.need = Need.HEAL;
+        s.self.pos = new Vec3(0.2, 0, 0.5);
+        s.inv.bestMeleeCd = 12.5f;
+        var chase = foe(s, new Vec3(5.2, 0, 0.5), new Vec3(-0.18, 0, 0), true);
+        chase.mainHandClass = "axe";
+        Vec3 cell = new Vec3(4, 0, 0);
+        var web = new Opening(s, chase).web(cell, Opening.PLACE);
+        assertFalse(web.before().canEat());
+        assertTrue(web.after().canEat());
+        assertTrue(web.after().canHit());
+        chase.mainHandClass = "sword";
+        assertFalse(new Opening(s, chase).web(cell, Opening.PLACE).after().canEat());
+        chase.mainHandClass = "axe";
+        var second = new Snapshot.EnemyView();
+        second.visible = true;
+        second.dist = 2;
+        second.id = 8;
+        s.targets.add(second);
+        assertFalse(new Opening(s, chase).web(cell, Opening.PLACE).after().canHit());
+
+        var runner = foe(s, new Vec3(2.85, 0, 0.5), Vec3.ZERO, true);
+        runner.webFeet = true;
+        runner.mainHandClass = "axe";
+        var habit = prof(3);
+        var retreat = new Opening(s, runner).walk(habit);
+        assertTrue(retreat.step().leave() > 0 && retreat.step().leave() < retreat.step().end());
+        assertFalse(retreat.after().canEat());
+        s.host.friends.add(new io.github.noncontextual.playerecho.brain.core.Contact.Body(
+                retreat.step().to(), Vec3.ZERO, io.github.noncontextual.playerecho.brain.core.Contact.exposed(false)));
+        assertNotEquals(0.0, new Opening(s, runner).walk(habit).step().direction().z());
+        s.host.friends.clear();
+        runner.mainHandClass = "sword";
+        assertTrue(new Opening(s, runner).walk(habit).step().back() < retreat.step().back());
+        s.wallMask = Snapshot.side(-1, 0);
+        assertEquals(0, new Opening(s, runner).walk(habit).step().direction().x(), 1e-9);
     }
 
     /** 档表 enclose 开（缺省全关，design §11）：网上追兵脚格后接着网它的头格（点脚格那张网的顶面）；关着只网脚格 */
@@ -468,10 +527,78 @@ class WebPlayTest {
         out.clear();
         s.tick += 5;
         wp.tick(run, c, out::add);
-        assertTrue(out.stream().noneMatch(i -> new HotbarSlot(6).equals(i.get(Channel.HOTBAR))));
+        assertTrue(out.stream().noneMatch(i -> ItemIds.BUCKET.equals(i.get(Channel.HOTBAR))));
         s.tick += WebPlay.DRAIN_COOLDOWN;
         wp.tick(run, c, out::add);
-        assertTrue(out.stream().anyMatch(i -> new HotbarSlot(6).equals(i.get(Channel.HOTBAR))));
+        assertTrue(out.stream().anyMatch(i -> ItemIds.BUCKET.equals(i.get(Channel.HOTBAR))));
+    }
+
+    @Test
+    void recoverySurvivesTargetLossAndChecksTheReturnedMaterial() {
+        Snapshot s = self();
+        Vec3 cell = new Vec3(1, 0, 0);
+        Probe pr = new Probe() {
+            @Override public Drain drain(Vec3 at, Fluid kind) {
+                return cell.equals(at) && kind == Fluid.LAVA ? Drain.AIMED : Drain.WAIT;
+            }
+        };
+        var pickup = new BucketReturn(pr, 4, 20, 20, ignored -> {});
+        var ctx = new SkillContext(s, null, null, prof(3), null, Rng.seeded(2));
+        var run = new WebPlay(pr, Flat::new, TIERS, null).start(ctx);
+        List<Intent> out = new ArrayList<>();
+        s.tick = 10;
+        s.inv.counts.put(Fluid.LAVA.bucket, 1);
+        s.inv.counts.remove(ItemIds.BUCKET);
+        pickup.watch(s, Fluid.LAVA, cell, 4, () -> "");
+        s.tick++;
+        s.inv.counts.remove(Fluid.LAVA.bucket);
+        s.inv.counts.put(ItemIds.BUCKET, 1);
+        s.inv.slots.put(ItemIds.BUCKET, 6);
+        s.inv.selected = 6;
+        assertTrue(pickup.tick(s, run, out::add));
+        assertTrue(out.stream().noneMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        s.targets.clear();
+        s.tick += 8;
+        assertTrue(pickup.tick(s, run, out::add));
+        assertTrue(out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        s.tick++;
+        s.inv.counts.put(ItemIds.WATER_BUCKET, 1);
+        assertTrue(pickup.tick(s, run, out::add));
+        s.tick++;
+        s.inv.counts.put(Fluid.LAVA.bucket, 1);
+        assertFalse(pickup.tick(s, run, out::add));
+        assertFalse(pickup.outstanding(s));
+    }
+
+    /** 两桶水都没收成：各记各的，隔了多久都不忘，走到够得着的地方就收 */
+    @Test
+    void everyPourIsRememberedUntilItIsBackInTheBucket() {
+        Snapshot s = self();
+        Vec3 near = new Vec3(1, 0, 0), far = new Vec3(40, 0, 0);
+        Probe pr = new Probe() {
+            @Override public Drain drain(Vec3 at, Fluid kind) { return Drain.AIMED; }
+        };
+        var pickup = new BucketReturn(pr, 4, 20, 20, ignored -> {});
+        var ctx = new SkillContext(s, null, null, prof(3), null, Rng.seeded(2));
+        var run = new WebPlay(pr, Flat::new, TIERS, null).start(ctx);
+        List<Intent> out = new ArrayList<>();
+        s.inv.counts.put(ItemIds.BUCKET, 2);
+        s.inv.slots.put(ItemIds.BUCKET, 6);
+        s.inv.selected = 6;
+        s.tick = 10;
+        pickup.owe(s, Fluid.WATER, far);
+        pickup.owe(s, Fluid.WATER, near);
+        assertNull(pickup.ready(s));
+        s.tick = 5000;
+        assertEquals(Fluid.WATER, pickup.ready(s));
+        assertTrue(pickup.tick(s, run, out::add));
+        assertTrue(out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        s.tick++;
+        s.inv.counts.put(ItemIds.WATER_BUCKET, 1);
+        assertFalse(pickup.tick(s, run, out::add));
+        assertNull(pickup.ready(s));
+        s.self.eye = new Vec3(40.5, 1.62, 0.5);
+        assertEquals(Fluid.WATER, pickup.ready(s));
     }
 
     @Test
@@ -484,6 +611,7 @@ class WebPlayTest {
         Vec3 water = new Vec3(3.5, 1.5, 0.5);
         Probe pr = new Probe() {
             @Override public Vec3 drainSpot(Vec3 pos, Vec3 eye) { return water; }
+            @Override public boolean drainsNow(Vec3 source) { return s.tick >= 12 && water.equals(source); }
         };
         WebPlay wp = new WebPlay(pr, Flat::new, TIERS, null);
         SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(2));
@@ -491,13 +619,70 @@ class WebPlayTest {
         List<Intent> out = new ArrayList<>();
         s.tick = 10;
         wp.tick(run, c, out::add);
-        assertTrue(out.stream().anyMatch(i -> new HotbarSlot(6).equals(i.get(Channel.HOTBAR))), "切到空桶格");
+        assertTrue(out.stream().anyMatch(i -> ItemIds.BUCKET.equals(i.get(Channel.HOTBAR))), "切到空桶格");
         out.clear();
         s.tick = 11;
         s.inv.selected = 6;
         wp.tick(run, c, out::add);
-        assertEquals(1, wp.drained, "右键抽走对手用来冲网的水源");
+        assertTrue(out.stream().noneMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        s.tick++;
+        wp.tick(run, c, out::add);
         assertTrue(out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK));
+        assertEquals(0, wp.drained);
+        s.tick++;
+        s.inv.counts.put(ItemIds.WATER_BUCKET, 1);
+        s.inv.slots.remove(ItemIds.BUCKET);
+        wp.tick(run, c, out::add);
+        assertEquals(1, wp.drained);
+    }
+
+    static List<String> offered(double x, double vx, double gain) {
+        Snapshot s = self();
+        foe(s, new Vec3(x, 0, 0.5), new Vec3(vx, 0, 0), true);
+        Log log = new Log();
+        WebPlay wp = new WebPlay(new Probe(), Flat::new, TIERS, log);
+        wp.followUp((ctx, scene) -> scene.busy() > 0 ? gain : 0, null);
+        SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1));
+        s.tick = 10;
+        wp.tick(wp.start(c), c, i -> {});
+        return log.events;
+    }
+
+    /** 迎面来、站着、背身跑问的是同一个报价；赚不回来、够不着就不放 */
+    @Test
+    void oneQuoteDecidesWhicheverWayTheFoeIsMoving() {
+        for (double vx : new double[]{-0.2, 0, 0.2}) {
+            assertTrue(offered(3, vx, 20).stream().anyMatch(e -> e.startsWith("start path")), "vx " + vx);
+            assertTrue(offered(3, vx, 0).isEmpty(), "vx " + vx);
+        }
+        assertTrue(offered(9, 0, 20).isEmpty());
+    }
+
+    /** 对着放不上的那一格：没到再试的时候不开始；放得上了，早先的落空不让他一直不放 */
+    @Test
+    void missesFadeInsteadOfEndingHisWebs() {
+        Snapshot s = self();
+        foe(s, new Vec3(3, 0, 0.5), Vec3.ZERO, true);
+        Probe pr = new Probe();
+        Log log = new Log();
+        WebPlay wp = new WebPlay(pr, Flat::new, TIERS, log);
+        wp.followUp((ctx, scene) -> scene.busy() > 0 ? 6 : 0, null);
+        SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1), 0, new AtomFailMemory());
+        SkillRun run = wp.start(c);
+        for (int t = 10; t < 1000; t++) {
+            s.tick = t;
+            wp.tick(run, c, i -> {});
+        }
+        long missed = log.events.stream().filter(e -> e.startsWith("end false")).count();
+        assertTrue(missed > 1 && missed < 6, log.events.toString());
+        pr.aimed = true;
+        s.inv.selected = 6;
+        for (int t = 1000; t < 2000 && wp.placed == 0; t++) {
+            s.tick = t;
+            wp.tick(run, c, i -> {});
+            if (wp.active()) pr.cells.put(key(3, 0, 0), PlaceProbe.WEB);
+        }
+        assertEquals(1, wp.placed, log.events.toString());
     }
 
     /** 双层叠网：对手脚已在网中、头格空着 → 补头顶 y+1 那一格 */
@@ -513,17 +698,19 @@ class WebPlayTest {
         pr.cells.put(key(3, 0, 0), PlaceProbe.WEB);
         Log log = new Log();
         WebPlay wp = new WebPlay(pr, Flat::new, TIERS, log);
+        wp.followUp((ctx, scene) -> scene.busy() > 0 ? 20 : 0, null);
         SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(3));
         SkillRun run = wp.start(c);
         s.tick = 10;
         wp.tick(run, c, i -> {});
-        assertTrue(log.events.stream().anyMatch(e -> e.startsWith("start double 3,1,0")), log.events.toString());
+        assertTrue(log.events.stream().anyMatch(e -> e.startsWith("start head 3,1,0")), log.events.toString());
     }
 
     @Test void healCancelsOffensiveWebBeforeItCanClick() {
         Snapshot s = self();
         s.need = Need.FIGHT;
         WebPlay wp = new WebPlay(new Probe(), Flat::new, TIERS, new Log());
+        wp.followUp((ctx, scene) -> scene.busy() > 0 ? 20 : 0, null);
         SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1));
         SkillRun run = wp.start(c);
         foe(s, new Vec3(2.5, 0, 0.5), Vec3.ZERO, true);
@@ -550,7 +737,9 @@ class WebPlayTest {
         enemy.knownMace = true;
         Probe pr = new Probe();
         WebGap gap = new WebGap(pr, TIERS);
-        MealCover meal = new MealCover(gap, pr);
+        MealCover meal = new MealCover(gap, pr, null);
+        s.smashDue = s.tick + 14;
+        s.smashDamage = 10;
         SkillContext c = new SkillContext(s, null, null, prof(3), null, Rng.seeded(1));
         var run = new SkillRun(gap, null, Band.MAIN, 0, 0, null);
         assertTrue(meal.benefit(c) > 0);

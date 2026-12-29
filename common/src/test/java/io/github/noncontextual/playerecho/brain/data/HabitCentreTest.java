@@ -30,6 +30,7 @@ class HabitCentreTest {
         assertEquals(0.5, c.num("escapePearl.use", -1), 1e-12, "Beta(2, 2) with 30% zeros");
         assertEquals(4 / 5.5, c.num("webPlay.use", -1), 1e-12, "Beta(4, 1.5) with 20% zeros");
         assertEquals(0.5, c.num("webPlay.gap", -1), 1e-12);
+        assertEquals(5 / 7.0, c.num("chain.use", -1), 1e-12, "mace.draw.habits writes full paths");
         assertEquals(7, bot(Map.of("no.such.habit", 7.0)).num("no.such.habit", -1));
         assertEquals(7, new HabitCentre(bot(Map.of("no.such.habit", 7.0))).num("no.such.habit", -1), 1e-12, "no distribution: the bot's own value");
     }

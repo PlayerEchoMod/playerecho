@@ -91,7 +91,7 @@ public class GroundSwordGameTests {
                     // 盐 2 抽到的线在 9 格内，兵吃完金苹果后站在 9 格外拿背包弓射（箭有命中），测的近战分支不出现。线钉在封顶 meleeCap 12
                     h.override("bow.meleeWithin",12);
                     // SUITE1207 回归修复：riptide_1207 §7 起背包戟 + 水桶自湿让激流在干地上也可选，一并冻住
-                    for(String candidate:List.of("riptideMace","elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","pearlWind:approach","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))
+                    for(String candidate:List.of("riptideMace","elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))
                         h.overridePref("mace",candidate,candidate.equals("groundMelee")?1:candidate.equals("pursue")?1e-9:0);
                     target[0]=SoldierGameTests.dummy(ctx,new Vec3(12.5,1,12.5));target[0].getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
                     probe[0]=new Probe(actor);ACTIVE.put(target[0].getUUID(),probe[0]);originalId[0]=actor.getUUID();originalLife[0]=StagedBots.life(name[0]);

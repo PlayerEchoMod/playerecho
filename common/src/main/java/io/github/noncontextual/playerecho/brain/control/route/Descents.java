@@ -61,8 +61,7 @@ public final class Descents {
                             landing + t.risk(k, c.tiers.pearl(), 1), t.keep(c, 1), 1);
                 }
                 case WIND -> new Features(walkOut + Primitives.time(Primitives.Prim.FALL, drop, c) + below, t.pFail(k, c.tiers.wind()) * hurt, 0, 1);
-                case WATER -> new Features(walkOut + Primitives.time(Primitives.Prim.FALL, drop, c) + Primitives.time(Primitives.Prim.BUCKET, 1, c) + below,
-                        t.pFail(k, c.tiers.place()) * hurt, 0, 0);
+                case WATER -> WaterBucket.descent(c, drop, walkOut, below);
                 case ELYTRA -> new Features(walkOut + Primitives.time(Primitives.Prim.EDGE_GLIDE, edge.sub(g.to()).horizontalLength() + drop, c),
                         t.risk(k, c.tiers.glide(), 1), 0, 0);
                 case WALK -> new Features(Double.isFinite(g.walkTicks()) ? g.walkTicks() : Primitives.rest(g.from(), g.to(), c), 0, 0, 0); // replay_fix_1121 A2

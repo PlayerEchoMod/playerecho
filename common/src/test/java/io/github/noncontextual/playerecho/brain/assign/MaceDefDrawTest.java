@@ -4,7 +4,6 @@ import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
 import io.github.noncontextual.playerecho.brain.data.TierDistribution;
-import io.github.noncontextual.playerecho.brain.skill.reflex.MaceDefence;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -65,7 +64,8 @@ class MaceDefDrawTest {
             for (Map.Entry<String, String> e : b.labels().entrySet())
                 if (!e.getKey().startsWith("bridgeLadder.")) assertEquals(e.getValue(), r.labels().get(e.getKey()));
             ResolvedProfile p = r.profile();
-            Map<String, Double> w = MaceDefence.response(p);
+            Map<String, Double> w = new java.util.HashMap<>();
+            for (String c : all) w.put(c, p.num("maceDef.response." + c, 0));
             double sum = 0;
             for (String c : all) sum += w.get(c);
             int i = 0;
@@ -83,25 +83,6 @@ class MaceDefDrawTest {
         for (String c : all) assertEquals(base.get(c), share[i++], 0.04, c + " population share");
         double p0 = othersZero / (double) others;
         assertTrue(p0 >= 0.27 && p0 <= 0.33, "P(0) " + p0);
-    }
-
-    /** ③缺盾的兵 shield 份额 = 0，其余按乘过倍数的权重归一：20,000 次抽签频率差 ≤ 4 个标准误 */
-    @Test
-    void ac_mdef_10_missingShield() {
-        ResolvedProfile p = chain(ContentRegistry.get().unit("null", null), 17).profile();
-        Map<String, Double> w = MaceDefence.response(p);
-        Set<String> feasible = new LinkedHashSet<>(List.of("sidestep", "cover"));
-        double sum = w.get("sidestep") + w.get("cover");
-        Rng rng = Rng.seeded(3);
-        int n = 20_000, side = 0, shield = 0;
-        for (int i = 0; i < n; i++) {
-            String c = MaceDefence.pick(feasible, w, 0, p, rng);
-            if ("sidestep".equals(c)) side++;
-            if ("shield".equals(c)) shield++;
-        }
-        double ps = w.get("sidestep") / sum, f = side / (double) n;
-        assertEquals(0, shield);
-        assertTrue(Math.abs(f - ps) <= 4 * Math.sqrt(ps * (1 - ps) / n), "sidestep freq " + f + " vs " + ps);
     }
 
     /** 显式开启漂移：drift.draw.kOn 改回 bernoulli p（默认 12-07 关为 0，design/wemmbu_1207.md） */

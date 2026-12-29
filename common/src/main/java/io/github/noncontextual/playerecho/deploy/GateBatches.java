@@ -51,7 +51,7 @@ public final class GateBatches {
         }
 
         /** 出兵前还要等 gate 成立（GateWave：一波的门全开完、兵全上线） */
-        AutoOrder gated(java.util.function.BooleanSupplier g) {
+        public AutoOrder gated(java.util.function.BooleanSupplier g) {
             return new AutoOrder(kind, stage, squads, patience, g, linger);
         }
 

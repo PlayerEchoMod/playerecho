@@ -111,7 +111,6 @@ class TechniqueTimelineTest {
         f.habits.nums.put("tier.hitSelect", 3.0);
         cooldown(0);
         SkillContext c = ctx();
-        assertEquals(1.0, hs.suitability(c), "对手朝向我、3.6 格内");
         SkillRun r = hs.start(c);
         r.param("offset", 0);
         // 冷却未到（L 档：冷却到 0.9 出手，剑第 11 tick）
@@ -407,31 +406,32 @@ class TechniqueTimelineTest {
         assertFalse(r2.has(SkillRun.FAIL_COOLDOWN));
     }
 
-    /** 0.9.3 F5c：对手最近 20 tick 一直正面跟着我时绕背适合度为 0；断一 tick（没看见 / 转开）从头数 */
+    /** 0.9.3 F5c：对手一直正面跟着我转，绕背越来越不值；转开就恢复 */
     @Test
-    void backstabUnsuitableWhileTrackedForTwentyTicks() {
+    void backstabIsWorthLessTheLongerItIsTracked() {
         tier("backstab", 3);
+        f.habits.nums.put("crit.chase.weight", 1.0);
+        f.habits.nums.put("crit.chase.horizon", 40.0);
+        f.snap.self.mainHandClass = "sword";
+        f.snap.inv.bestMeleeDmg = 7;
+        f.snap.lift.flightTurnTicks = angle -> 1;
         Backstab bs = new Backstab(Fix.AIM, tiers("backstab"), log, sprint);
         SkillContext c = ctx();
         Snapshot.EnemyView t = f.target();
         t.blocking = true;
         t.headYaw = 180;
-        for (int k = 1; k < Backstab.TRACKED_TICKS; k++) {
-            if (k > 1) f.next();
-            bs.watch(c);
-        }
-        assertEquals(1, bs.suitability(c), 0, "跟了 19 tick");
-        f.next();
-        f.next();
-        assertEquals(1, bs.suitability(c), 0, "中间断了一 tick（没 watch）：从头数");
-        for (int k = 1; k < Backstab.TRACKED_TICKS; k++) {
+        t.reachDist = 2.2;
+        double fresh = ChaseUtility.prepare(c).value(bs, c);
+        for (int k = 0; k < 20; k++) {
             f.next();
             bs.watch(c);
         }
-        assertEquals(0, bs.suitability(c), 0, "连续跟满 20 tick");
+        double tracked = ChaseUtility.prepare(c).value(bs, c);
+        assertTrue(tracked < fresh, fresh + " → " + tracked);
         f.next();
-        t.headYaw = 90;  // 夹角 90°
-        assertEquals(1, bs.suitability(c), 0, "转开了");
+        t.headYaw = 90;
+        bs.watch(c);
+        assertTrue(ChaseUtility.prepare(c).value(bs, c) > tracked, "转开了");
     }
 
     // ---------------- KbDisplacement ----------------
@@ -502,9 +502,6 @@ class TechniqueTimelineTest {
         t.inReach = true;
         cooldown(1);
         assertTrue(hb.ready(c));
-        f.snap.self.prevAttack = Snapshot.AttackKind.SPRINT;
-        assertFalse(hb.ready(c), "上一击是疾跑击退：不与尾段抢移动键");
-        f.snap.self.prevAttack = Snapshot.AttackKind.CRIT;
         SkillRun r = hb.start(c);
         assertEquals(Status.RUNNING, hb.tick(r, c, f));
         Intent back = f.with(Channel.MOVE_PLANAR);
@@ -545,7 +542,7 @@ class TechniqueTimelineTest {
     // ---------------- KeepRange ----------------
 
     @Test
-    void keepRangeHoldsTheEdgeThenAdvancesAndSHolds() {
+    void keepRangeHoldsTheEdgeThenAdvances() {
         tier("keepRange", 1);
         f.habits.nums.put("keepRange.use", 1.0);
         f.habits.nums.put("keepRange.waitDistance", 3.6);
@@ -578,14 +575,55 @@ class TechniqueTimelineTest {
         Intent adv = f.with(Channel.MOVE_PLANAR);
         assertEquals(Band.PARALLEL, adv.band());
         assertTrue(((Steer) adv.get(Channel.MOVE_PLANAR)).dz() > 0, "往对手进");
-        // S-hold：连挨两下没打回
-        f.next();
-        cooldown(2);
-        f.snap.report.swung = true;
-        f.snap.self.hitsInRow = 2;
-        kr.tick(r, c, f);
-        assertEquals(new Move(-1, 0), f.get(Channel.MOVE_PLANAR));
-        assertEquals(1, log.get("keepRange:sHold"));
+    }
+
+    /** 连挨着也一样：先退到他够不着，刀好时已经回到出手距离，不会一路退开；连挨几下本身不改变走法 */
+    @Test
+    void aComboedBotLeavesHisReachAndIsBackWhenTheBladeIsReady() {
+        tier("keepRange", 1);
+        f.habits.nums.put("keepRange.use", 1.0);
+        f.habits.nums.put("spacing.hitDistance", 2.0);
+        double[] fresh = walk(0), comboed = walk(4);
+        assertArrayEquals(fresh, comboed, 1e-9);
+        double far = 0;
+        for (double d : comboed) far = Math.max(far, d);
+        assertTrue(far > 3.3 && far < 4, "farthest " + far);
+        assertTrue(comboed[comboed.length - 1] < 3, "back in reach for the swing: " + comboed[comboed.length - 1]);
+    }
+
+    /** 挥完一刀后站在 2.8 格，他 4 tick 后能还手；每 tick 照申请的键走，返回各 tick 离他的距离 */
+    private double[] walk(int hitsInRow) {
+        f.rng = io.github.noncontextual.playerecho.brain.core.Rng.seeded(5);
+        KeepRange kr = new KeepRange(tiers("keepRange"), log);
+        SkillContext c = ctx();
+        SkillRun r = kr.start(c);
+        Snapshot.EnemyView t = f.target();
+        t.mainHandClass = "sword";
+        t.swingInterval = 12.5f;
+        t.pos = new Vec3(0, 0, 2.8);
+        t.eye = new Vec3(0, 1.62, 2.8);
+        f.snap.self.mainHandClass = "sword";
+        f.snap.self.pos = Vec3.ZERO;
+        f.snap.self.vel = Vec3.ZERO;
+        f.snap.self.hitsInRow = hitsInRow;
+        double[] seen = new double[11];
+        for (int i = 0; i < seen.length; i++) {
+            f.next();
+            f.snap.report.swung = i == 0;
+            cooldown(i);
+            t.swingAgo = 8 + i;
+            t.dist = t.pos.z() - f.snap.self.pos.z();
+            t.reachDist = t.dist - 0.3;
+            t.inReach = t.reachDist <= 3;
+            kr.tick(r, c, f);
+            Object move = f.get(Channel.MOVE_PLANAR);
+            double push = move instanceof Steer s ? s.dz() / Math.hypot(s.dx(), s.dz()) : 0;
+            double v = f.snap.self.vel.z() * 0.546 + push * 0.098;
+            f.snap.self.vel = new Vec3(0, 0, v);
+            f.snap.self.pos = f.snap.self.pos.add(f.snap.self.vel);
+            seen[i] = t.pos.z() - f.snap.self.pos.z();
+        }
+        return seen;
     }
 
     @Test

@@ -2,6 +2,12 @@ package io.github.noncontextual.playerecho.brain.control.route;
 
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.GlideHop;
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.ItemValue;
+import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
+import io.github.noncontextual.playerecho.move.RouteInputs;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import org.junit.jupiter.api.Test;
 
@@ -237,8 +243,9 @@ class MeansTest {
             gain[i] = w.estimate(w.propose(Affordances.EMPTY, c).getFirst(), c).T() - e.estimate(e.propose(Affordances.EMPTY, c).getFirst(), c).T();
         }
         assertTrue(gain[0] < gain[1] && gain[1] < gain[2], "§9.4: farther → flight relatively better");
-        // 11-21：常规航线从 40 格起出（更近的只出短程跳 / 近处高台爬升，Elytra 的航线形状分界）；平地 20 格没有起飞沿 = 不出鞘翅候选
-        assertTrue(e.propose(Affordances.EMPTY, ctx(new Vec3(0, 64, 0), new Vec3(20, 64, 0), full(), true)).isEmpty());
+        // DIRECTROUTE1228
+        assertTrue(e.propose(Affordances.EMPTY, ctx(new Vec3(0, 64, 0), new Vec3(13, 64, 0), full(), true)).isEmpty(), "爬升段不足 6 格又没有沿口");
+        assertEquals("direct", e.propose(Affordances.EMPTY, ctx(new Vec3(0, 64, 0), new Vec3(20, 64, 0), full(), true)).getFirst().detail());
         Map<Stock.Item, Integer> one = full();
         one.put(Stock.Item.ROCKET, 1);
         RouteContext far = ctx(new Vec3(0, 64, 0), new Vec3(150, 64, 0), one, true);
@@ -247,6 +254,41 @@ class MeansTest {
         RouteContext noRoute = ctx(new Vec3(0, 64, 0), new Vec3(50, 64, 0), full(), true);
         noRoute.flightRoute = false;
         assertFalse(e.verify(e.propose(Affordances.EMPTY, noRoute).getFirst(), noRoute, Affordances.EMPTY));
+    }
+
+    @Test
+    void directFlightNeedsRoomToClimbAndTimeToEquipAndTurn() {
+        var m = new Elytra();
+        RouteContext c = ctx(new Vec3(0, 64, 0), new Vec3(14, 64, 0), full(), true);
+        c.situation = Situation.FOLLOW;
+        var leg = Primitives.directLeg(14, 0);
+        assertNotNull(leg);
+        assertTrue(leg.compact());
+        assertTrue(leg.run() >= RouteParams.MIN_RUN);
+        assertNull(Primitives.directLeg(14, 3), "爬升超过短航线余量");
+        assertFalse(Primitives.directLeg(39, 0).compact(), "足够长就能排常规爬升和进场段");
+        var direct = m.propose(Affordances.EMPTY, c).getFirst();
+        assertEquals("direct", direct.detail());
+        c.launch = new RouteContext.Launch(4, 1, false, null);
+        double first = m.estimate(direct, c).T();
+        c.situation = Situation.CHASE;
+        assertEquals(first, m.estimate(direct, c).T(), 1e-9, "同一段直飞不会因追敌加收固定时间");
+        c.launch = new RouteContext.Launch(12, 1, false, null);
+        assertEquals(8, m.estimate(direct, c).T() - first, 1e-9);
+        c.launch = new RouteContext.Launch(Integer.MAX_VALUE, 1, false, null);
+        assertFalse(m.estimate(direct, c).feasible());
+    }
+
+    @Test
+    void directFlightCutUsesTheFirstPossibleDropWhileBoosted() {
+        Vec3 at = new Vec3(0, 3, -6), v = new Vec3(0, 0, 1);
+        var drop = io.github.noncontextual.playerecho.brain.core.DiveCut.zoneDrop(at, v, Vec3.ZERO, 20, 3, false);
+        assertNotNull(drop);
+        var cut = Primitives.arrival(at, v, Vec3.ZERO, 0, 0, 0, 30, 4, Ballistics.FIREWORK_LIFE_MAX, true, 20);
+        assertEquals(drop.contact().tick(), cut.steps());
+        assertEquals(Vec3.horizontalDistance(drop.land(), Vec3.ZERO), cut.miss(), 1e-9);
+        var glide = Primitives.arrival(at, v, Vec3.ZERO, 0, 0, 0, 30, 4, Ballistics.FIREWORK_LIFE_MAX, false, 20);
+        assertNotEquals(cut, glide, "没胸甲时继续滑翔");
     }
 
     @Test
@@ -266,11 +308,103 @@ class MeansTest {
         RouteContext upCtx = ctx(low, up, full(), true);
         Candidate upWind = new WindGlide().propose(aff(low, up, cliff), upCtx).stream().filter(x -> x.detail().equals("wind")).findFirst().orElseThrow();
         assertTrue(Double.isFinite(new WindGlide().estimate(upWind, upCtx).T()));
-        // flat 30 blocks: pillar ceil(30 / 8) = 4 then glide
-        RouteContext flat = ctx(new Vec3(0, 64, 0), new Vec3(30, 64, 0), full(), true);
-        Candidate p = new BuildGlide().propose(Affordances.EMPTY, flat).getFirst();
-        assertEquals(4, p.span());
-        assertEquals(4, new BuildGlide().estimate(p, flat).items());
+    }
+
+    @Test
+    void windGlidePricesTouchdownAndTheWalkBackSeparatelyFromTheCharge() {
+        WindGlide m = new WindGlide();
+        RouteContext c = ctx(Vec3.ZERO, new Vec3(10, 0, 0), without(Stock.Item.ROCKET), true);
+        c.situation = Situation.FOLLOW;
+        Candidate wind = m.propose(Affordances.EMPTY, c).getFirst();
+        Features flat = m.estimate(wind, c);
+        assertTrue(flat.feasible());
+        assertEquals(ItemValue.consumeCost(ItemIds.WIND, c.stock.n(Stock.Item.WIND)) * Tuning.get().m("hpTicks"), flat.keep(), 1e-9);
+        c.situation = Situation.CHASE;
+        assertEquals(flat.T(), m.estimate(wind, c).T(), 1e-9);
+        assertEquals(flat.keep() * RouteParams.keepWeight(c.situation), m.estimate(wind, c).keep(), 1e-9);
+        c.speed = 2;
+        assertTrue(m.estimate(wind, c).T() < flat.T(), "落地折返用本兵地面速度");
+        c.speed = 1;
+        c.goal = new Vec3(10, 10, 0);
+        assertTrue(m.estimate(m.propose(Affordances.EMPTY, c).getFirst(), c).T() < flat.T(), "同一水平距离，高台提前截住下降段");
+    }
+
+    @Test
+    void windGlideCanCutWithoutRocketsButAbsorptionDoesNotRaiseTheCutHeight() throws Exception {
+        var base = ContentRegistry.load(ContentRegistry.classpath()).unit("null", null);
+        var tree = base.habitTree();
+        tree.add("tier", new com.google.gson.JsonObject());
+        var habits = base.withHabits(tree);
+        habits.set("tier.windThrow", 3);
+        Snapshot s = new Snapshot();
+        s.self.pos = Vec3.ZERO;
+        s.self.hp = 20;
+        s.mace.wearingElytra = true;
+        s.inv.counts.put(ItemIds.WIND, 1);
+        Vec3 goal = new Vec3(10, 0, 0);
+        WindGlide m = new WindGlide();
+        var bare = RouteInputs.followContext(s, habits, goal, 0, true, false, Double.NaN, false);
+        Candidate wind = m.propose(Affordances.EMPTY, bare).getFirst();
+        double glide = m.estimate(wind, bare).T();
+        assertTrue(Double.isFinite(glide));
+        s.mace.chestHotbar = 2;
+        var ready = RouteInputs.followContext(s, habits, goal, 0, true, false, Double.NaN, false);
+        assertTrue(ready.launch.chest());
+        assertEquals(Integer.MAX_VALUE, ready.launch.ready());
+        assertTrue(new Elytra().propose(Affordances.EMPTY, ready).isEmpty());
+        assertNotNull(Primitives.directLeg(14, 0));
+        assertTrue(Double.isInfinite(Primitives.directTicks(14, 0, ready)));
+        double cut = m.estimate(wind, ready).T();
+        assertTrue(cut < glide, "能提前换甲落地");
+        s.self.hp = 8;
+        s.self.absorption = 12;
+        var hurt = RouteInputs.followContext(s, habits, goal, 0, true, false, Double.NaN, false);
+        assertEquals(ready.hp, hurt.hp);
+        double late = m.estimate(wind, hurt).T();
+        assertTrue(cut < late && late < glide, "要降到安全高度才换甲");
+        bare.goal = ready.goal = new Vec3(26, 0, 0);
+        Candidate farther = m.propose(Affordances.EMPTY, bare).getFirst();
+        assertTrue(m.estimate(farther, bare).T() < m.estimate(farther, ready).T(), "较远时提前换甲落在目标前方，还要走完余路");
+    }
+
+    @Test
+    void buildGlidePricesTheLowestReachableLaunchAndNeedsEveryBlock() {
+        RouteContext c = ctx(new Vec3(0.5, 64, 0.5), new Vec3(0.5, 64, 30.5), full(), true);
+        BuildGlide means = new BuildGlide();
+        assertTrue(means.propose(Affordances.EMPTY, c).isEmpty());
+        c.sprintLaunch = c.buildGlide = true;
+        Candidate p = means.propose(Affordances.EMPTY, c).getFirst();
+        int height = (int) p.span();
+        assertTrue(height >= 2);
+        for (int h = 2; h <= height; h++) {
+            Vec3 pos = GlideHop.plannedOpen(BuildGlide.top(c.from, h), 0, 1, 0.5, true);
+            Vec3 vel = GlideHop.launchVel(0, 1, true);
+            GlideHop.Clear floor = (a, b, margin) -> b.y() >= c.goal.y() + margin;
+            double pitch = GlideHop.reachPitch(pos, vel, 0, c.goal, floor);
+            assertEquals(h == height, Double.isFinite(pitch) && GlideHop.simulate(pos, vel, 0, pitch, 0, c.goal, GlideHop.REACH_HORIZON, floor).miss() <= GlideHop.ARRIVE_XZ);
+        }
+        assertEquals(height, means.estimate(p, c).items());
+        assertEquals(Primitives.time(Primitives.Prim.PLACE_PILLAR, height, c) + Primitives.time(Primitives.Prim.GLIDE, 30, c), means.estimate(p, c).T(), 1e-9);
+        c.stock = Stock.of(Map.of(Stock.Item.BLOCKS, height - 1), true);
+        assertTrue(means.propose(Affordances.EMPTY, c).isEmpty());
+        assertFalse(means.estimate(p, c).feasible());
+        c.stock = Stock.of(full(), false);
+        assertTrue(means.propose(Affordances.EMPTY, c).isEmpty());
+        c.stock = Stock.of(full(), true);
+        c.onGround = false;
+        assertTrue(means.propose(Affordances.EMPTY, c).isEmpty());
+    }
+
+    @Test
+    void buildGlideCanUseOneBlockAtADropButNeedsTwoOnFlatGround() {
+        int span = RouteParams.GAP_MIN;
+        while (span <= GlideHop.REACH_HORIZON && (!GlideHop.edgeFits(1, span - 0.5, true) || !GlideHop.edgeFits(2, span - 0.5, true))) span++;
+        assertTrue(span <= GlideHop.REACH_HORIZON);
+        RouteContext c = ctx(new Vec3(0.5, 64, 0.5), new Vec3(span + 0.5, 64, 0.5), full(), true);
+        c.sprintLaunch = c.buildGlide = true;
+        BuildGlide means = new BuildGlide();
+        assertEquals(1, means.propose(aff(c.from, c.goal, ground(1, 1, -1)), c).getFirst().span());
+        assertEquals(2, means.propose(aff(c.from, c.goal, ground(0, 0, -1)), c).getFirst().span());
     }
 
     /** 平地 y = 64，x ∈ [lo, hi] 是高 top 的台（z 不限） */
@@ -283,10 +417,64 @@ class MeansTest {
         Vec3 from = new Vec3(0.5, 64, 0.5), goal = new Vec3(2.5, 69, 0.5);
         RouteContext near = ctx(from, goal, full(), false);
         WindJump m = new WindJump();
-        Candidate c = m.propose(aff(from, goal, deck(2, 4, 69)), near).getFirst();
-        assertEquals(Primitives.time(Primitives.Prim.WIND_JUMP, 1, near), m.estimate(c, near).T(), 1e-9);
+        Affordances a = aff(from, goal, deck(2, 4, 69));
+        List<Candidate> cs = m.propose(a, near);
+        assertEquals(1, cs.size(), "同一个落点只算一次");
+        Features f = m.estimate(cs.getFirst(), near);
+        assertEquals(Ballistics.WIND_PREP + 30, f.T(), 1e-9, "离地脚高 1.89、vy 1.36，第 30 次移动下穿 5 格台面");
+        assertEquals(1, f.items());
+        assertTrue(f.keep() > 0);
+        assertTrue(m.propose(a, ctx(from, goal, without(Stock.Item.WIND), false)).isEmpty());
+        near.onGround = false;
+        assertTrue(m.propose(a, near).isEmpty());
+
         Vec3 high = new Vec3(2.5, 74, 0.5);
-        assertTrue(m.propose(aff(from, high, deck(2, 4, 74)), ctx(from, high, full(), false)).isEmpty(), "10 high > WIND_DY");
+        RouteContext c = ctx(from, high, full(), false);
+        Affordances top = aff(from, high, deck(2, 4, 74));
+        assertEquals(high, m.propose(top, c).getFirst().via());
+        c.tiers = new RouteContext.Tiers(3, 3, 3, 3, 3, 2);
+        assertTrue(m.propose(top, c).isEmpty(), "低档达不到 10 格");
+        Vec3 beyond = new Vec3(2.5, 77, 0.5);
+        assertTrue(m.propose(aff(from, beyond, deck(2, 4, 77)), ctx(from, beyond, full(), false)).isEmpty(), "高档也达不到 13 格");
+    }
+
+    @Test
+    void windJumpWalksToTheFootOfADistantLedgeAndPricesThatWalk() {
+        Vec3 from = new Vec3(0.5, 64, 0.5), goal = new Vec3(8.5, 69, 0.5);
+        RouteContext c = ctx(from, goal, full(), false);
+        Affordances a = aff(from, goal, deck(8, 8, 69));
+        WindJump m = new WindJump();
+        Candidate jump = m.propose(a, c).getFirst();
+        Vec3 base = WindJump.approach(a, jump);
+        assertEquals(new Vec3(7.5, 64, 0.5), base);
+        assertFalse(Double.isFinite(Primitives.windJumpTicks(from, goal, c.tiers.wind())));
+        assertEquals(Primitives.walk(from, base, c) + Ballistics.WIND_PREP + 30, m.estimate(jump, c).T(), 1e-9);
+    }
+
+    @Test
+    void walkingBeforeTheJumpNeedsARealFootAndEnoughReach() {
+        var from = new Vec3(0.5, 64, 0.5);
+        var goal = new Vec3(6.5, 69, 0.5);
+        var c = ctx(from, goal, full(), false);
+        var jump = new WindJump();
+        var deck = aff(from, goal, deck(2, 6, 69));
+        var cs = jump.propose(deck, c);
+        var now = cs.stream().filter(x -> x.via().x() == 5.5).findFirst().orElseThrow();
+        var later = cs.stream().filter(x -> x.via().equals(goal)).findFirst().orElseThrow();
+        assertEquals(5, cs.size(), "one route per landing");
+        assertNull(WindJump.approach(deck, now));
+        var foot = WindJump.approach(deck, later);
+        assertEquals(new Vec3(1.5, 64, 0.5), foot);
+        assertEquals(jump.estimate(now, c).T(), jump.estimate(later, c).T());
+        for (var bad : List.of(Affordances.Column.VOID, Affordances.Column.at(64, true, false), Affordances.Column.at(64, false, true))) {
+            var blocked = aff(from, goal, (x, z, y) -> x == 1 ? bad : Affordances.Column.at(x >= 2 ? 69 : 64, false, false));
+            assertFalse(jump.propose(blocked, c).stream().anyMatch(x -> x.via().equals(goal)));
+        }
+        c.bodies = List.of(foot);
+        assertFalse(jump.propose(deck, c).stream().anyMatch(x -> x.via().equals(goal)));
+        c.bodies = List.of();
+        c.tiers = new RouteContext.Tiers(3, 3, 3, 3, 3, 2);
+        assertFalse(jump.propose(deck, c).stream().anyMatch(x -> x.via().equals(goal)));
     }
 
     /** BILI1207 B2-a：落点那一层没有可站、没被占的格 = 落不上去，不出候选；台面有空格落到空格 */
@@ -387,6 +575,24 @@ class MeansTest {
         Affordances.clear();
     }
 
+    @Test
+    void theSameMouthCanSaveItsRocketsWhenGlidingWins() {
+        Vec3 lip = new Vec3(2.5, 64, 0.5);
+        RouteContext c = ctx(new Vec3(0.5, 64, 0.5), new Vec3(22.5, 58, 0.5), full(), true);
+        c.mouths = List.of(new RouteContext.Mouth(lip, new Vec3(3.5, 64, 0.5), List.of("stone"), 14));
+        c.breakTicks = b -> 2;
+        var cand = Candidate.of(MeansKind.DIG, lip, Dig.MOUTH, 1);
+        var downhill = Dig.mouth(cand, c);
+        assertTrue(downhill.feasible());
+        assertEquals(0, downhill.items());
+        c.stock = Stock.of(without(Stock.Item.ROCKET), true);
+        assertEquals(downhill, Dig.mouth(cand, c));
+        c.goal = new Vec3(22.5, 64, 0.5);
+        assertFalse(Dig.mouth(cand, c).feasible());
+        c.stock = Stock.of(full(), true);
+        assertTrue(Dig.mouth(cand, c).items() > 0);
+    }
+
     /** W3-4：挖到洞口的 T = Σ每块用时 + 块数 × breakPenalty × digVsDetour；没有硬度门、没有烟花档门；挖不动不可行 */
     @Test
     void mouthDigCostIsPerBlockTimeAndHabitPenalty() {
@@ -419,7 +625,7 @@ class MeansTest {
         Dig d = new Dig();
         RouteContext.Mouth away = new RouteContext.Mouth(new Vec3(2.5, 15, 0.5), new Vec3(3.5, 15, 0.5), List.of("stone", "stone"), 14);
         RouteContext.Mouth toward = new RouteContext.Mouth(new Vec3(-1.5, 15, 0.5), new Vec3(-2.5, 15, 0.5), List.of("stone", "stone"), 14);
-        for (double gx : new double[]{-20.5, -60.5}) {
+        for (double gx : new double[]{-8.5, -20.5, -60.5}) {
             RouteContext c = ctx(from, new Vec3(gx, 15, 0.5), full(), true);
             c.mouths = List.of(away, toward);
             c.breakTicks = b -> 2;
@@ -428,7 +634,7 @@ class MeansTest {
             Features fa = d.estimate(cs.stream().filter(x -> x.via().equals(away.lip())).findFirst().orElseThrow(), c);
             Features ft = d.estimate(cs.stream().filter(x -> x.via().equals(toward.lip())).findFirst().orElseThrow(), c);
             assertTrue(ft.feasible(), "exit toward the goal");
-            assertEquals(gx < -40, fa.feasible(), "exit away from the goal: only a direct flight (≥ HOP_MAX) follows");
+            assertEquals(gx < -10, fa.feasible(), "背离目标的出口要排得下直飞航线");
         }
         assertTrue(Affordances.firstColumn(new Vec3(0.5, 15, 0.5), new Vec3(10.5, 15, 3.5), new Vec3(1.5, 15, 0.5)));
         assertFalse(Affordances.firstColumn(new Vec3(0.5, 15, 0.5), new Vec3(10.5, 15, 9.5), new Vec3(1.5, 15, 0.5)), "diagonal line: first column is the corner cell");

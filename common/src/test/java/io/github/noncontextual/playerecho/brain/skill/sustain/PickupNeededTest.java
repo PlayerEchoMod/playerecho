@@ -254,7 +254,14 @@ class PickupNeededTest {
         s.items.add(rockets(5, new Vec3(3, 0, 0), 64));
         assertTrue(skill.feasible(c));
         s.targets.add(enemy(10, true));
-        assertFalse(skill.feasible(c), "a visible enemy within the safe range");
+        s.self.hp = 20;
+        assertFalse(skill.feasible(c), "navigation is still unsafe");
+        s.items.getFirst().pos = new Vec3(1, 0, 0);
+        assertTrue(skill.feasible(c), "the pickup finishes before melee contact");
+        s.smashDue = s.tick;
+        s.smashDamage = 20;
+        assertFalse(skill.feasible(c), "the pickup would miss a lethal impact");
+        s.smashDamage = 0;
         s.targets.clear();
         s.self.freshHit = true;
         tick(s);

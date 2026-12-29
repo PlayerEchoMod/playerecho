@@ -17,7 +17,7 @@ class AirEscapePearlTest {
     final SkillRun run = new SkillRun(null, null, Band.ESCAPE, 0, 0, null);
     final List<Intent> out = new ArrayList<>();
     final SkillContext c = new SkillContext(s, null, null, SoldierPearlEscapeTest.habit(Map.of(
-            "airEscape.glide", 0.0, "airEscape.pearl", 1.0, "tier.pearlThrow", 3.0, "select.k", 1.0)), null, Rng.seeded(4));
+            "airEscape.glide", 0.0, "airEscape.pearl", 1.0, "tier.pearlThrow", 3.0)), null, Rng.seeded(4));
 
     AirEscapePearlTest() {
         s.self.onGround = false;
@@ -47,23 +47,29 @@ class AirEscapePearlTest {
         assertTrue(clicked(s.mace.pearl));
     }
 
-    @Test void rejectedClickDoesNotEatOrRetryAndExpiresAtSixTicks() {
+    @Test void aClickThatThrewNothingIsRetriedOnceItsReportIsDue() {
         launch();
-        for (int i = 1; i < 6; i++) {
+        for (int i = 1; i <= AtomResult.REPORT_TICKS; i++) {
             s.tick++;
             assertEquals(AirEscape.Out.RUNNING, tick());
+            assertFalse(escape.steering(s));
             assertTrue(out.stream().noneMatch(intent -> intent.has(Channel.HOTBAR) || intent.has(Channel.MOUSE_R)));
         }
         s.tick++;
-        assertEquals(AirEscape.Out.FAILED, tick());
-        assertTrue(out.isEmpty());
+        assertEquals(AirEscape.Out.RUNNING, tick());
+        assertTrue(clicked(s.mace.pearl));
+        s.tick++;
+        s.self.itemCooldowns.put(ItemIds.PEARL, 1);
+        assertEquals(AirEscape.Out.RUNNING, tick());
+        assertTrue(escape.steering(s));
+        assertFalse(clicked(s.mace.pearl), "the cooldown shows it left: no second one");
     }
 
-    @Test void onlyNewWorldEvidenceAllowsTheMeal() {
+    @Test void onlyNewWorldEvidenceReleasesTheHands() {
         for (int signal = 0; signal < 5; signal++) {
             var f = new AirEscapePearlTest();
             f.launch();
-            f.s.tick += 3;
+            f.s.tick++;
             switch (signal) {
                 case 0 -> f.s.inv.counts.put(ItemIds.PEARL, 1);
                 case 1 -> f.s.self.itemCooldowns.put(ItemIds.PEARL, 1);
@@ -72,7 +78,8 @@ class AirEscapePearlTest {
                 case 4 -> f.s.report.consumed = ItemIds.PEARL;
             }
             assertEquals(AirEscape.Out.RUNNING, f.tick());
-            assertTrue(f.clicked(AirEscape.mealSlot(f.s)), "signal " + signal);
+            assertTrue(f.escape.steering(f.s), "signal " + signal);
+            assertTrue(f.out.stream().noneMatch(i -> i.has(Channel.HOTBAR) || i.has(Channel.MOUSE_R)));
         }
     }
 

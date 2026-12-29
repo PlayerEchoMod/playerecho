@@ -130,7 +130,7 @@ public final class GateNetwork {
         var t = new io.github.noncontextual.playerecho.brain.core.Vec3(g.at.x, g.at.y, g.at.z);
         List<GateExitChoice.Exit> cands = new ArrayList<>(pool.size());
         for (int i = 0; i < pool.size(); i++) cands.add(exit(i, pool.get(i), now));
-        cands = GateExitChoice.nearest(GateExitChoice.grounded(cands, t), t, K);
+        cands = GateExitChoice.shortlist(cands, t, K);
         double[] eps = new double[cands.size()];
         for (int i = 0; i < eps.length; i++) eps[i] = RNG.nextDouble() * 2 - 1;
         var pick = GateExitChoice.choose(cands, t, GateExitChoice.Weights.DEFAULT, eps);
@@ -164,7 +164,7 @@ public final class GateNetwork {
     }
 
     /**
-     * §12.1 #3：有门技能的兵（GateAccess.plans）够得着的入口门（全服任意军队的网络门），最近 ENTRIES 扇；预估出口 = 同维度里离 goal 最近（含高差惩罚、先剔过高浮空门）的另一扇。
+     * §12.1 #3：有门技能的兵（GateAccess.plans）够得着的入口门（全服任意军队的网络门），最近 ENTRIES 扇；预估出口与穿门共用高差、距离和排队效用。
      * 只在选路节拍上调（TravelIntent.decide），不按 tick。有传送冷却时一扇也传不了：站在门格里冷却每 tick 续满，得先走出门框
      */
     public static List<io.github.noncontextual.playerecho.brain.control.route.GateOffer> offers(ServerPlayer p, io.github.noncontextual.playerecho.brain.core.Vec3 goal) {
@@ -178,26 +178,20 @@ public final class GateNetwork {
         entries.sort(java.util.Comparator.comparingDouble(x -> x.job.exitPos(x.gate).distanceToSqr(p.position())));
         List<GateExitChoice.Exit> ranked = new ArrayList<>(exits.size());
         for (int i = 0; i < exits.size(); i++) ranked.add(exit(i, exits.get(i), now));
-        ranked = new ArrayList<>(GateExitChoice.grounded(ranked, goal));
-        ranked.sort(java.util.Comparator.comparingDouble(x -> GateExitChoice.reach(x.at(), goal, GateExitChoice.Weights.DEFAULT)));
+        var near = GateExitChoice.shortlist(ranked, goal, K);
         List<io.github.noncontextual.playerecho.brain.control.route.GateOffer> out = new ArrayList<>();
         // 先看这扇入口有没有能用的出口，再数够 ENTRIES 扇（12-10 审阅 #9）
         for (Ref in : entries) {
             if (out.size() >= ENTRIES) break;
-            Ref best = null;
-            for (GateExitChoice.Exit x : ranked) {
-                Ref r = exits.get((int) x.id());
-                if (r.job != in.job || r.gate != in.gate) { best = r; break; }
-            }
+            var best = GateExitChoice.forecast(ranked, near, goal, K, exits.indexOf(in));
             if (best == null) continue;
             LongSet cells = in.job.portalCellsOf(in.gate);
             long low = cells.longIterator().nextLong();
             for (long c : cells) if (BlockPos.of(c).getY() < BlockPos.of(low).getY()) low = c;
             BlockPos lp = BlockPos.of(low);
-            Vec3 ex = best.job.exitPos(best.gate);
             out.add(new io.github.noncontextual.playerecho.brain.control.route.GateOffer(((long) System.identityHashCode(in.job) << 8) | in.gate,
                     new io.github.noncontextual.playerecho.brain.core.Vec3(lp.getX() + 0.5, lp.getY(), lp.getZ() + 0.5),
-                    new io.github.noncontextual.playerecho.brain.core.Vec3(ex.x, ex.y, ex.z), PLAYER_WAIT + 10 * queue(best, now), cells.toLongArray()));
+                    best.at(), PLAYER_WAIT + 10 * best.queue(), cells.toLongArray()));
         }
         return out;
     }

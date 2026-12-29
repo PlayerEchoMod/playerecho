@@ -4,6 +4,9 @@ import io.github.noncontextual.playerecho.brain.core.Angles;
 
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
+import io.github.noncontextual.playerecho.brain.skill.flight.FlightActions;
+import io.github.noncontextual.playerecho.brain.skill.style.Displacement;
+import io.github.noncontextual.playerecho.brain.skill.style.FlightCourse;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,7 +17,11 @@ import java.util.function.Predicate;
 
 /** Per soldier. The three possible flight owners share the preview and the world's planning allowance. */
 public final class EscapeCoursePlanner {
-    public record Course(double yaw, double pitch, double score) {}
+    /** weight = 分数接近时按习惯抽的份额 */
+    public record Course(double yaw, double pitch, double score, double weight, Displacement move) {
+        Course(double yaw, double pitch) { this(yaw, pitch, 0, 1, null); }
+    }
+    private static final double[] PITCHES = {AirEscape.CRUISE, -35, -55};
     private final FlightEnvelope.Clearance clearance;
     private final Predicate<Vec3> supported;
     private final BooleanSupplier admission;
@@ -25,7 +32,6 @@ public final class EscapeCoursePlanner {
     private int cadence = 1;
     private long lastInput = Long.MIN_VALUE;
     private Object world, life;
-    private double basis;
     private long emergencyAt = Long.MIN_VALUE;
     private Vec3 emergencyOrigin;
     private List<Course> emergency = List.of();
@@ -53,10 +59,13 @@ public final class EscapeCoursePlanner {
         lastInput=tick;
     }
 
-    double basis() { return basis; }
+    /** 这一 tick 已经查过走廊的最好那条；没查过为 null */
+    Course checked(Snapshot s) {
+        return episode == s && observed == s.tick && !cached.isEmpty() ? cached.getFirst() : null;
+    }
 
-    /** Ready and begin can both ask on the same frame, including through different carrier mounts. */
-    List<Course> options(Snapshot s, HabitView habits, boolean ground, double sidePenalty) {
+    /** Ready and begin can both ask on the same frame, including through different carrier mounts. 按分数从高到低，只留和最好的差不到一档平手的 */
+    List<Course> options(Snapshot s, HabitView habits, boolean ground) {
         if (world != s.lift.contextKey || life != s.lift.lifeKey || s.tick < observed) {
             invalidate();
             world=s.lift.contextKey; life=s.lift.lifeKey;
@@ -67,35 +76,28 @@ public final class EscapeCoursePlanner {
         cached = List.of();
         if (!admission.getAsBoolean()) return cached;
         lastDemand = s.tick;
-        double away = basis = AirEscape.escapeYaw(s);
-        var enemies = PearlPlan.visibleEnemies(s);
+        double away = AirEscape.escapeYaw(s);
         List<Course> candidates = new ArrayList<>();
-        boolean scarce = s.mace.rocketStock <= 1;
-        double sideBias = Math.clamp(habits.required("escapeCourse.side"), -1, 1) - sidePenalty;
-        double climbBias = Math.clamp(habits.required("escapeCourse.climb"), 0, 2);
-        boolean closeGround = ground && closeEnemy(s, enemies);
-        for (double pitch : new double[]{-10, -35, -55}) {
-            for (double offset : new double[]{0, -85, 85, -38, 38, -135, 135, 180}) {
-                double y = away + offset;
-                if (scarce && pitch < -10) continue;
-                double threat = gain(s, y, enemies);
-                if (crossesThreat(s,y,enemies)) continue;
-                double pitchScore = pitch == -10 ? 0
-                        : pitch <= -50 ? -0.60 + 0.35 * climbBias + (closeGround ? 0.30 : 0.0)
-                        : -0.45 + 0.30 * climbBias + (closeGround ? 0.25 : 0.0);
-                double score = 1.2 * Math.cos(Math.toRadians(offset)) + threat
-                        + .28 * sideBias * Math.signum(offset) + pitchScore;
-                candidates.add(new Course(y, pitch, score));
+        double side = Math.clamp(habits.required("escapeCourse.side"), -1, 1);
+        double climb = Math.clamp(habits.required("escapeCourse.climb"), 0, 2) - 1;
+        var courses = new FlightCourse(s);
+        var launch = FlightActions.estimate(s, habits, true, false);
+        if (launch == null) launch = FlightCourse.COAST;
+        for (int i = 0; i < PITCHES.length; i++) {
+            for (double offset : FlightCourse.TURNS) {
+                var line = courses.line(launch, away + offset, PITCHES[i]);
+                double weight = (1 + side * Math.signum(offset)) * (1 + climb * (i - 1)) * (1 + Math.cos(Math.toRadians(offset)));
+                candidates.add(new Course(line.yaw(), line.pitch(), line.value(), weight, line.move()));
             }
         }
-        // On foot, try both distinct side exits before spending the budget on nearby variants.
-        if (!ground) candidates.sort(Comparator.comparingDouble(Course::score).reversed());
+        candidates.sort(Comparator.comparingDouble(Course::score).reversed());
+        double band = NeedLayer.Table.get().tieBand();
         var budget = new FlightEnvelope.Budget();
         var choices = new ArrayList<Course>();
         var floors = new java.util.HashMap<Double,Boolean>();
         for (var c : candidates) {
             if (budget.queries() >= FlightEnvelope.Budget.MAX_QUERIES) break;
-            if (!ground && !choices.isEmpty() && choices.getFirst().score() - c.score() > .65) break;
+            if (!choices.isEmpty() && choices.getFirst().score() - c.score() > band) break;
             Vec3 endpoint = s.self.pos.add(Ballistics.direction(c.yaw(), 0).scale(ground ? 16 : 8));
             boolean safe = ground ? launch(s, c, budget) : arc(s, c, false, budget);
             if (!safe) continue;
@@ -107,11 +109,6 @@ public final class EscapeCoursePlanner {
             }
             if (support) choices.add(c);
         }
-        choices.sort(Comparator.comparingDouble(Course::score).reversed());
-        if (!choices.isEmpty()) {
-            double cutoff = choices.getFirst().score() - .65;
-            choices.removeIf(option -> option.score() < cutoff);
-        }
         cached = List.copyOf(choices);
         return cached;
     }
@@ -122,8 +119,8 @@ public final class EscapeCoursePlanner {
         if (emergencyAt != s.tick && (emergencyOrigin == null || s.tick-emergencyAt >= 4 || emergencyOrigin.sub(s.self.pos).length()>1)) {
             emergencyAt = s.tick;
             emergencyOrigin = s.self.pos;
-            double away = basis = AirEscape.escapeYaw(s);
-            var course = new Course(away,AirEscape.CRUISE,0);
+            double away = AirEscape.escapeYaw(s);
+            var course = new Course(away,AirEscape.CRUISE);
             boolean safe = launch(s,course,new FlightEnvelope.Budget())
                     && supported.test(s.self.pos.add(Ballistics.direction(away,0).scale(AirEscape.TAKEOFF_REACH)));
             emergency = safe ? List.of(course) : List.of();
@@ -132,45 +129,6 @@ public final class EscapeCoursePlanner {
     }
 
 
-    private static boolean closeEnemy(Snapshot s, List<Snapshot.EnemyView> enemies) {
-        for (var e : enemies) {
-            if (e.located() && e.pos != null && e.pos.sub(s.self.pos).horizontalLength() < 8.0) return true;
-        }
-        return false;
-    }
-
-    private static boolean crossesThreat(Snapshot s,double yaw,List<Snapshot.EnemyView> enemies) {
-        Vec3 d = Ballistics.direction(yaw,0);
-        for (var e : enemies) {
-            if (!e.located() || e.pos == null || Math.abs(e.pos.y()-s.self.pos.y())>4) continue;
-            Vec3 rel = e.pos.sub(s.self.pos);
-            double along = rel.x()*d.x()+rel.z()*d.z();
-            if (along>0 && along<16 && Math.abs(rel.x()*d.z()-rel.z()*d.x())<1.5) return true;
-        }
-        return false;
-    }
-
-    /** Signed gain per horizontal block along the heading, using only visible host observations. */
-    static double gain(Snapshot s, double yaw) { return gain(s,yaw,PearlPlan.visibleEnemies(s)); }
-
-    private static double gain(Snapshot s, double yaw,List<Snapshot.EnemyView> enemies) {
-        Vec3 d = Ballistics.direction(yaw, 0);
-        double worst = 1;
-        boolean seen = false;
-        for (var enemy : enemies) {
-            if (!enemy.located() || enemy.pos == null) continue;
-            Vec3 velocity = enemy.estVel == null ? Vec3.ZERO : enemy.estVel;
-            // Perception already filters estVel. Limit extrapolation so stale side contacts cannot dominate.
-            double speed = velocity.length();
-            Vec3 toward = enemy.pos.add(velocity.scale(speed > 1 ? 2/speed : 2)).sub(s.self.pos);
-            double dist = toward.horizontalLength();
-            if (dist < .01 || dist > 24) continue;
-            worst = Math.min(worst, -(toward.x()*d.x() + toward.z()*d.z()) / dist);
-            seen = true;
-        }
-        return seen ? worst : 0;
-    }
-
     /** Jump is held until physically facing the checked launch heading; sweep the native jump and glide. */
     private boolean launch(Snapshot s, Course c, FlightEnvelope.Budget budget) {
         Vec3 foot = s.self.onGround ? s.self.pos : new Vec3(s.self.pos.x(), s.mace.groundY, s.self.pos.z());
@@ -178,6 +136,7 @@ public final class EscapeCoursePlanner {
         if (!segment(foot, at, budget)) return false;
         double[] v = {0,0,0};
         Vec3 min = at, max = at;
+        Vec3 look = Ballistics.direction(c.yaw(), c.pitch());
         for (int t=0; t<AirEscape.TAKEOFF_TICKS; t++) {
             Ballistics.glideStep(v, c.yaw(), t < AirEscape.TAKEOFF_DEPLOY ? 10 : c.pitch());
             at = at.add(new Vec3(v[0],v[1],v[2]));
@@ -189,8 +148,7 @@ public final class EscapeCoursePlanner {
                 if (reach) return true;
                 min = max = at;
             }
-            if (t>=AirEscape.TAKEOFF_DEPLOY && t<AirEscape.TAKEOFF_DEPLOY+Ballistics.FIREWORK_LIFE_MIN)
-                Ballistics.fireworkStep(v,Ballistics.direction(c.yaw(),c.pitch()));
+            Ballistics.carryFirework(v, look, t + 1 - AirEscape.TAKEOFF_COAST, Ballistics.FIREWORK_LIFE_MIN);
         }
         return false;
     }
@@ -202,9 +160,7 @@ public final class EscapeCoursePlanner {
     boolean arc(Snapshot s, Course c, boolean ignite, FlightEnvelope.Budget budget) {
         double dy = Angles.wrap(c.yaw()-s.self.yaw), dp = c.pitch()-s.self.pitch;
         double angle = Math.hypot(dy,dp);
-        var estimate = s.lift.flightTurnTicks;
-        int turns = estimate == null ? (int)Math.ceil(angle / Ballistics.PITCH_RATE) : estimate.applyAsInt((int)Math.ceil(angle));
-        double duration = Math.max(1, turns) * (double)cadence;
+        double duration = Ballistics.turnTicks(s.lift.flightTurnTicks, angle) * (double) cadence;
         var nominal = new FlightEnvelope.Heading[NetFlightSafety.TICKS];
         var delayed = new FlightEnvelope.Heading[nominal.length];
         var fast = new FlightEnvelope.Heading[nominal.length];
@@ -216,12 +172,7 @@ public final class EscapeCoursePlanner {
         var boost = s.self.fireworkBoostLeft > 0 ? FlightEnvelope.Boost.ATTACHED
                 : ignite ? FlightEnvelope.Boost.STARTING : FlightEnvelope.Boost.NONE;
         var path = FlightEnvelope.predictPaths(s.self.pos,s.self.vel,boost,nominal,delayed,fast);
-        if (!path.known()) return false;
-        for (var enemy : PearlPlan.visibleEnemies(s)) {
-            if (!enemy.located() || enemy.pos == null || enemy.pos.sub(s.self.pos).horizontalLength()<1.5) continue;
-            for (var slice : path.slices()) if (slice.contains(enemy.pos.add(new Vec3(0,.75,0)))) return false;
-        }
-        return budget.clear(path,clearance);
+        return path.known() && budget.clear(path,clearance);
     }
 
     private static FlightEnvelope.Heading heading(Snapshot s,double dy,double dp,double progress) {

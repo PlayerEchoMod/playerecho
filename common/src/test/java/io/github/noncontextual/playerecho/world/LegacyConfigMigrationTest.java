@@ -268,6 +268,17 @@ class LegacyConfigMigrationTest {
         assertEquals(2, soldiers(slot(WorldState.read(worldDir), "1")));
     }
 
+    @Test void unversionedSaveIsPendingOnceThenReadable() throws Exception {
+        Path worldDir = Files.createDirectory(dir.resolve("unversioned"));
+        Path world = worldDir.resolve("playerecho.json"), shared = dir.resolve("no-scope.json");
+        Files.writeString(world, "{\"leaderUiVersion\":2,\"leaderGateBlocks\":{},\"joinNotice\":{}}");
+        assertTrue(LegacyConfigMigration.pending(world, shared));
+        LegacyConfigMigration.migrateAll(worldDir, shared, null, null, null, GEN);
+        assertFalse(LegacyConfigMigration.pending(world, shared));
+        assertTrue(WorldState.read(worldDir).has("leaderGateBlocks"));
+        assertTrue(Files.exists(worldDir.resolve("playerecho.json.legacy.bak")));
+    }
+
     @Test void unsupportedCurrentVersionRefusesMerge() throws Exception {
         Path worldDir = Files.createDirectory(dir.resolve("future"));
         String future = "{\"schemaVersion\":\"2.0.0\"}";

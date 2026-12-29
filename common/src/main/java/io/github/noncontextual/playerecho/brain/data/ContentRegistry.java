@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.brain.data;
 
 import io.github.noncontextual.playerecho.brain.core.FollowFlight;
+import io.github.noncontextual.playerecho.brain.core.BundledData;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.core.Situation;
@@ -16,12 +17,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystemNotFoundException;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -42,9 +38,7 @@ import java.util.stream.Stream;
  * situations.json（参数分层 docs/design/param_layers.md §5）。任何错误都拒绝本次加载，reload 时保留旧注册表。
  */
 public final class ContentRegistry {
-    /** §8.2 桶变量封闭集合 */
-    public static final Set<String> BUCKETS = Set.of("hpBand", "distBand", "targetBlocking", "airborne", "weapon", "prevAttack", "justPopped", "chaseCrit", "cutOffFront", "encircleOut", "offhandShield", "targetWebbed");
-    public static final String DEFAULTS = "defaults.json";
+    public static final String DEFAULTS = BundledData.DEFAULTS;
     /** NULL 阵营 id（factions/null.json） */
     public static final String NULL = "null";
     /** 中性档案：只有 defaults.json 一层，不属于任何阵营（非 NULL 人物的内置打法，player_layer_1213 §4d） */
@@ -959,41 +953,20 @@ public final class ContentRegistry {
     }
 
     private static void table(JsonObject t, Set<String> cs, String where, List<String> errors) {
+        for (String k : t.keySet()) if (!TABLE_KEYS.contains(k)) errors.add(where + "." + k + ": a preference table only takes " + TABLE_KEYS);
         if (t.has("w")) keys(t.getAsJsonObject("w"), cs, where + ".w", errors);
-        for (String by : new String[]{"byWeapon"}) {
-            if (!t.has(by)) continue;
-            for (Map.Entry<String, JsonElement> e : t.getAsJsonObject(by).entrySet()) {
-                keys(e.getValue().getAsJsonObject(), cs, where + "." + by + "." + e.getKey(), errors);
-            }
-        }
-        if (t.has("when")) {
-            int i = 0;
-            for (JsonElement c : t.getAsJsonArray("when")) {
-                String w = where + ".when[" + i++ + "]";
-                JsonObject o = c.getAsJsonObject();
-                if (!o.has("if") || !o.has("w")) {
-                    errors.add(w + ": needs if and w");
-                    continue;
-                }
-                for (String k : o.getAsJsonObject("if").keySet()) if (!BUCKETS.contains(k)) errors.add(w + ".if." + k + ": not a bucket variable " + BUCKETS);
-                keys(o.getAsJsonObject("w"), cs, w + ".w", errors);
-                if (o.has("share")) {
-                    JsonObject s = o.getAsJsonObject("share");
-                    if (!s.has("habit") || !s.has("a") || !s.has("b")) errors.add(w + ".share: needs habit, a and b");
-                    else for (String k : new String[]{"a", "b"})
-                        if (!o.getAsJsonObject("w").has(s.get(k).getAsString())) errors.add(w + ".share." + k + ": '" + s.get(k).getAsString() + "' is not in this row's w");
-                }
-            }
-        }
-        if (t.has("groups")) {
-            for (Map.Entry<String, JsonElement> g : t.getAsJsonObject("groups").entrySet()) {
-                for (JsonElement m : g.getValue().getAsJsonArray()) {
-                    if (!cs.contains(m.getAsString())) errors.add(where + ".groups." + g.getKey() + ": '" + m.getAsString() + "' is not a candidate");
-                }
-            }
-        }
+        if (t.has("share")) share(t, where, errors);
         if (t.has("mul")) keys(t.getAsJsonObject("mul"), cs, where + ".mul", errors);
-        if (t.has("renorm") && !Set.of("flat", "nested").contains(t.get("renorm").getAsString())) errors.add(where + ".renorm: flat or nested");
+    }
+
+    /** 一组偏好只有一张表：局面由各做法的估价比出来，不按情境换表 */
+    private static final Set<String> TABLE_KEYS = new java.util.TreeSet<>(Set.of("w", "share", "mul", "status", "evidence"));
+
+    private static void share(JsonObject row, String where, List<String> errors) {
+        JsonObject s = row.getAsJsonObject("share");
+        if (!s.has("habit") || !s.has("a") || !s.has("b") || !row.has("w")) errors.add(where + ".share: needs habit, a and b beside w");
+        else for (String k : new String[]{"a", "b"})
+            if (!row.getAsJsonObject("w").has(s.get(k).getAsString())) errors.add(where + ".share." + k + ": '" + s.get(k).getAsString() + "' is not in this row's w");
     }
 
     private static void keys(JsonObject w, Set<String> cs, String where, List<String> errors) {
@@ -1051,21 +1024,6 @@ public final class ContentRegistry {
 
     /** 类路径上的 /fakesoldiers/（开发环境是目录，打包后在模组 jar 里）；以 defaults.json 定位（param_layers §5，审计 #13） */
     public static Source classpath() throws IOException {
-        URL url = ContentRegistry.class.getResource("/fakesoldiers/" + DEFAULTS);
-        if (url == null) throw new IOException("/fakesoldiers/" + DEFAULTS + " not on classpath");
-        try {
-            URI uri = url.toURI();
-            Path anchor;
-            if (uri.getScheme().equals("jar")) {
-                try {
-                    anchor = FileSystems.getFileSystem(uri).provider().getPath(uri);
-                } catch (FileSystemNotFoundException e) {
-                    anchor = FileSystems.newFileSystem(uri, Map.of()).provider().getPath(uri);
-                }
-            } else anchor = Path.of(uri);
-            return directory(anchor.getParent());
-        } catch (URISyntaxException e) {
-            throw new IOException(e);
-        }
+        return directory(BundledData.root());
     }
 }

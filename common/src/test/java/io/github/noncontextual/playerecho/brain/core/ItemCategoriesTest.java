@@ -6,17 +6,13 @@ import io.github.noncontextual.playerecho.brain.control.LoadoutPlan;
 import io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx;
 import org.junit.jupiter.api.Test;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ItemCategoriesTest {
     private static JsonObject preset() throws Exception {
-        try (var in = ItemCategories.class.getResourceAsStream("/fakesoldiers/item_categories.json")) {
-            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-        }
+        return ItemCategories.bundled(BundledData.root());
     }
 
     private static ItemCategories table(String rows) throws Exception {
@@ -38,14 +34,30 @@ class ItemCategoriesTest {
         seen.setAccessible(true);
         Set<?> keys = (Set<?>) seen.get(gate);
         int base = rows.size();
-        assertEquals(38, base);
+        var bundled = ItemCategories.get();
+        assertEquals(38, bundled.rows().stream().filter(row -> row.box() == null || row.box().resource() < ItemCategories.STASH).count());
+        assertEquals("TNT_CART", bundled.box(14).id());
+        assertEquals("minecraft:tnt_minecart", bundled.box(14).match().getFirst().item());
+        assertEquals(4, bundled.stacks(14));
+        assertEquals("RAIL", bundled.box(15).id());
+        assertEquals("minecraft:rail", bundled.box(15).match().getFirst().item());
+        assertEquals(1, bundled.stacks(15));
+        var sample = table("""
+                {"id":"EXTRA","match":["item:test:extra"],"box":31,"below":0.5,"supplyOrder":2}
+                """);
+        assertSame(sample.row("EXTRA"), sample.box(31));
+        assertEquals(1, sample.stacks(31));
+        assertNull(sample.box(17));
         assertEquals(base, ItemCategories.parse(root).rows().size());
         for (int i = 1; i <= base; i++) assertFalse(keys.contains("item_categories.json#" + i));
         var bad = JsonParser.parseString("""
                 [{}, {"id":"A","match":[],"when":[{"unknown":1}]},
                  {"id":"B","match":["cap:missing"]}, {"id":"C","match":[],"aliases":["aPpLe"]},
-                 {"id":"D","match":[],"value":[1]}, {"id":"E","match":[],"state":"other"},
-                 {"id":"F","match":[],"ender":"bad","below":0.25,"supplyOrder":1}]
+                 {"id":"D","match":[],"value":[1]}, {"id":"E","match":[],"start":"other"},
+                 {"id":"F","match":[],"ender":"bad","below":0.25,"supplyOrder":1},
+                 {"id":"G","match":["item:test:g"],"box":14,"below":0.25,"supplyOrder":1},
+                 {"id":"H","match":["item:test:h"],"box":17,"below":0.25,"supplyOrder":1},
+                 {"id":"I","match":["item:test:i"],"box":32,"below":0.25,"supplyOrder":1}]
                 """).getAsJsonArray();
         rows.addAll(bad);
         rows.add(JsonParser.parseString("""
@@ -64,81 +76,32 @@ class ItemCategoriesTest {
 
     @Test void conditionsAndNestedGroups() throws Exception {
         var table = table("""
-                {"id":"X","match":[],"state":"resident","when":[
-                  {"fact":"spawn"},{"food":20},{"has":"GLIDER"},{"tier":"a","min":3,"default":3},
+                {"id":"X","match":[],"start":3,"when":[
+                  {"has":"GLIDER"},{"tier":"a","min":3,"default":3},
                   {"habit":"knows.reachSwap","above":-1},{"habit":"b","above":0,"default":1},
-                  {"any":[[{"fact":"groundWings"}],[{"any":[[{"has":"APPLE"}]]}]]}]},
-                {"id":"Y","match":[],"state":"resident","when":[{"tier":"hi","min":4}]},
-                {"id":"Z","match":[],"state":"resident","when":[{"tier":"lo","min":0}]}
+                  {"any":[[{"has":"MISSING_NOW"}],[{"any":[[{"has":"APPLE"}]]}]]}]},
+                {"id":"MISSING_NOW","match":[]},
+                {"id":"Y","match":[],"start":3,"when":[{"tier":"hi","min":4}]},
+                {"id":"Z","match":[],"start":3,"when":[{"tier":"lo","min":0}]}
                 """);
         var s = new Snapshot();
         s.mace.wearingElytra = true;
         s.inv.mainKinds[12] = "APPLE";
         var values = new HashMap<>(Map.of("tier.hi", 9.0, "tier.lo", -2.0));
         HabitNumbers h = values::getOrDefault;
-        var carried = Ctx.of(s, h, false, s.inv.mainKinds).carried();
-        var ok = new Ctx(h, 20, true, false, carried);
+        var carried = Ctx.of(s, h, s.inv.mainKinds).carried();
+        var ok = new Ctx(h, carried);
         var x = table.row("X");
-        assertTrue(x.resident(ok));
-        assertFalse(table.row("Y").resident(ok));
-        assertTrue(table.row("Z").resident(ok));
-        assertTrue(x.resident(new Ctx(h, 20, true, true, Set.of("GLIDER"))));
-        assertFalse(x.resident(new Ctx(h, 20, true, false, Set.of("GLIDER"))));
-        assertFalse(x.resident(new Ctx(h, 19, true, false, carried)));
-        assertFalse(x.resident(new Ctx(h, 20, false, false, carried)));
-        assertFalse(x.resident(new Ctx(h, 20, true, false, Set.of())));
-        assertFalse(x.resident(new Ctx(null, 20, true, true, carried)));
+        assertEquals(3, x.start(ok));
+        assertEquals(0, table.row("Y").start(ok));
+        assertEquals(3, table.row("Z").start(ok));
+        assertEquals(3, x.start(new Ctx(h, Set.of("GLIDER", "MISSING_NOW"))));
+        assertEquals(0, x.start(new Ctx(h, Set.of("GLIDER"))));
+        assertEquals(0, x.start(new Ctx(h, Set.of())));
+        assertEquals(0, x.start(new Ctx(null, carried)));
         values.put("b", 0.0);
-        assertFalse(x.resident(ok));
+        assertEquals(0, x.start(ok));
         assertTrue(Ctx.carried(new String[]{"A", null}, "B", false).containsAll(Set.of("A", "B")));
-    }
-
-    private static Ctx ctx(boolean spawn) {
-        return new Ctx(null, 20, spawn, false, Set.of());
-    }
-
-    @Test void adjustmentReversesOrderAndProtectsResidentsAndFood() throws Exception {
-        var table = table("""
-                {"id":"A","match":[],"state":"resident","priority":3},
-                {"id":"B","match":[],"state":"resident","priority":1,
-                 "adjust":[{"when":[{"fact":"spawn"}],"add":3}]},
-                {"id":"C","match":[],"keep":true}
-                """);
-        var v = new LoadoutPlan.Inv();
-        Arrays.fill(v.kinds, 0, 9, "C");
-        v.kinds[1] = "FOOD";
-        v.kinds[2] = "OTHER";
-        v.kinds[9] = "A";
-        v.kinds[10] = "B";
-        assertEquals(new LoadoutPlan.Move(9, 2), LoadoutPlan.plan(v, ctx(false), table).next());
-        var p = LoadoutPlan.plan(v, ctx(true), table);
-        assertEquals(10, p.perm()[2]);
-        assertEquals(9, p.perm()[9]);
-        assertEquals(1, p.perm()[1]);
-    }
-
-    @Test void spawnFillCountsEmptyFlexAndSkipsHeldSlots() {
-        var v = new LoadoutPlan.Inv();
-        Arrays.fill(v.kinds, 0, 9, "OTHER");
-        v.reserved = 4;
-        v.kinds[4] = null;
-        v.kinds[10] = "WIND";
-        v.kinds[11] = "BOX";
-        v.kinds[12] = "FLIGHT_FIREWORK";
-        v.kinds[13] = "BLOCKS";
-        assertNull(LoadoutPlan.plan(v, ctx(true)).next());
-        v.kinds[1] = v.kinds[3] = v.kinds[6] = v.kinds[7] = null;
-        v.hold(1);
-        assertNull(LoadoutPlan.plan(v, ctx(false)).next());
-        var p = LoadoutPlan.plan(v, ctx(true)).perm();
-        assertEquals(10, p[3]);
-        assertEquals(12, p[6]);
-        assertEquals(-1, p[1]);
-        assertEquals(-1, p[4]);
-        assertEquals(-1, p[7]);
-        v.kinds[4] = "OTHER";
-        v.kinds[7] = "OTHER";
-        assertEquals(-1, LoadoutPlan.plan(v, ctx(true)).perm()[6]);
     }
 
     @Test void windFollowsCarriedMaceAndPreference() {
@@ -146,23 +109,14 @@ class ItemCategoriesTest {
         var s = new Snapshot();
         HabitNumbers defaults = (key, fallback) -> fallback;
         s.self.kitClass = "mace";
-        assertFalse(wind.resident(Ctx.of(s, defaults, false, LoadoutPlan.Inv.of(s).kinds)));
+        assertEquals(0, wind.start(Ctx.of(s, defaults, LoadoutPlan.Inv.of(s).kinds)));
         s.self.kitClass = "sword";
         s.inv.mainKinds[21] = "MACE";
-        assertTrue(wind.resident(Ctx.of(s, defaults, false, LoadoutPlan.Inv.of(s).kinds)));
-        assertFalse(wind.resident(Ctx.of(s, Map.of("style.mace", 0.0)::getOrDefault, false, LoadoutPlan.Inv.of(s).kinds)));
+        assertTrue(wind.start(Ctx.of(s, defaults, LoadoutPlan.Inv.of(s).kinds)) > 0);
+        assertEquals(0, wind.start(Ctx.of(s, Map.of("style.mace", 0.0)::getOrDefault, LoadoutPlan.Inv.of(s).kinds)));
         s.inv.mainKinds[21] = null;
         s.inv.offhandKind = "MACE";
-        assertTrue(wind.resident(Ctx.of(s, defaults, false, LoadoutPlan.Inv.of(s).kinds)));
-    }
-
-    @Test void conditionalKeepEndsWithItsCondition() {
-        var v = new LoadoutPlan.Inv();
-        Arrays.fill(v.kinds, 0, 9, "SWORD");
-        v.kinds[6] = "WIND";
-        v.kinds[10] = "TOTEM";
-        assertEquals(new LoadoutPlan.Move(10, 6), LoadoutPlan.plan(v, ctx(true)).next());
-        assertNull(LoadoutPlan.plan(v, new Ctx((key, fallback) -> fallback, 20, true, false, Set.of("MACE"))).next());
+        assertTrue(wind.start(Ctx.of(s, defaults, LoadoutPlan.Inv.of(s).kinds)) > 0);
     }
 
     private record Facts(String capability) implements ItemCategories.ItemFacts {
@@ -174,16 +128,18 @@ class ItemCategoriesTest {
     @Test void spareLeggingsNeverReplaceTheShieldAsAChestplate() {
         var table = ItemCategories.get();
         var v = new LoadoutPlan.Inv();
-        Arrays.fill(v.kinds, 0, 9, "SWORD");
+        Arrays.fill(v.kinds, 0, 9, "MACE");
+        var use = new Ctx((key, fallback) -> 3, Set.of());
+        for (int h = 0; h < 9; h++) if (h != 4) v.hold(h);
         v.kinds[4] = "SHIELD";
         for (var name : List.of("leggings", "boots", "helmet")) {
             v.kinds[9] = table.classify(new Facts(name));
             assertEquals(name.toUpperCase(Locale.ROOT), v.kinds[9]);
-            assertNull(LoadoutPlan.plan(v, ctx(true)).next());
+            assertNull(LoadoutPlan.next(v, use));
         }
         assertEquals("GLIDER", table.classify(new Facts("glider")));
         v.kinds[9] = table.classify(new Facts("chestplate"));
-        assertEquals(new LoadoutPlan.Move(9, 4), LoadoutPlan.plan(v, ctx(true)).next());
+        assertEquals(4, LoadoutPlan.next(v, use).to());
     }
 
     @Test void invalidReferencesAreRemovedEvenBehindForwardReferences() throws Exception {
@@ -195,14 +151,11 @@ class ItemCategoriesTest {
                  {"id":"BAD2","match":[],"when":[{"any":[[{"has":"missing"}]]}]},
                  {"id":"BAD3","match":[],"requires":["BAD4"]},
                  {"id":"BAD4","match":[],"refines":"missing"},
-                 {"id":"BAD5","match":[],"cat":"missing"},
-                 {"id":"BAD6","match":[],"adjust":[{"when":[{"has":"BAD3"}],"add":1}]}]
+                 {"id":"BAD5","match":[],"cat":"missing"}]
                 """).getAsJsonArray());
-        root.getAsJsonObject("eat").getAsJsonArray("hold").add("BAD3");
         var parsed = ItemCategories.parse(root);
         assertEquals(size, parsed.rows().size());
-        assertEquals(ItemCategories.get().eat(), parsed.eat());
-        root.addProperty("prefetchWaitTicks", 0);
+        root.addProperty("reserveFree", 37);
         assertThrows(IllegalArgumentException.class, () -> ItemCategories.parse(root));
     }
 
@@ -222,7 +175,6 @@ class ItemCategoriesTest {
         var s = new Snapshot();
         s.mace.wind = 3;
         assertEquals("GUST", LoadoutPlan.Inv.of(s, table).kinds[3]);
-        assertEquals(99, table.row("GLIDER").priority());
     }
 
     @Test void compiledSelectorsAreBoundOnceAndPreserveRowOrder() {

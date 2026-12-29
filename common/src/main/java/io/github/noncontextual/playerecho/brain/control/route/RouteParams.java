@@ -64,10 +64,10 @@ public record RouteParams(double placePenalty, double breakPenalty, int webCutTi
 
     /** 坑至少这么宽才用珍珠 / 鞘翅跳过（PearlCrossing 的坑宽、FlightRoutes 搭路改飞的最短航线） */
     public static final int GAP_MIN = 4;
-    // SPAR15
-    public static final int SHORT_FLIGHT = 16;
-    /** 风弹跳的门：落点比脚高 ≤ WIND_DY、水平 ≤ WIND_XZ（锤兵 FollowLift 选风弹跳、M2 WindJump 提候选同一门） */
-    public static final double WIND_DY = 7, WIND_XZ = 4;
+    // DIRECTROUTE1228
+    public static final int LONG_FLIGHT = 40;
+    public static final double APPROACH_ABOVE = 6, MIN_RUN = 6, SHORT_RUN = 0.45, SHORT_BACK = 0.35, SHORT_RISE = 8;
+    public static final double FLIGHT_RUN = 12, FLIGHT_BACK = 16;
     /** W3-4：洞口从脚下那一格沿四个水平方向最远找几格；出口下的落差最多往下数几格 */
     public static final int MOUTH_REACH = 6, MOUTH_DROP_SCAN = 32;
     /** W3 R4 cave：挖往洞口时离口子比此前最近还近这么多格算有进展，失败时限从此刻重计 FAIL_TTL */
@@ -104,18 +104,6 @@ public record RouteParams(double placePenalty, double breakPenalty, int webCutTi
     /** B3-2（o11_batch3_interfaces §B3-2，movement_fit_o11 §9-6）；珍珠另有每兵系数（Tuning.weight，design/pearl_cost_1210.md） */
     private static final EnumMap<Situation, Double> KEEP_WEIGHT = new EnumMap<>(Map.of(
             Situation.DISENGAGE, 0.0, Situation.CHASE, 0.5, Situation.FOLLOW, 1.0, Situation.TRAVEL, 1.0));
-
-    /** 追敌珍珠：对手身边这么多格内有别的敌人就不扔 */
-    public static final double CHASE_PEARL_MATES = 8;
-
-    /** 追敌时扔不扔珍珠（P1217b）：看得见的主目标在吃东西，它 CHASE_PEARL_MATES 格内没有别的看得见的敌人 */
-    public static boolean chasePearl(io.github.noncontextual.playerecho.brain.core.Snapshot s) {
-        var t = s.target();
-        if (t == null || !t.visible || !t.eating) return false;
-        for (var e : s.visibleEnemies())
-            if (e.id != t.id && e.pos.sub(t.pos).length() <= CHASE_PEARL_MATES) return false;
-        return true;
-    }
 
     /** B3-2：用途 → 道具「留作脱身」的保留权重（乘 routeScore.json keep.pearl） */
     public static double keepWeight(Situation purpose) {

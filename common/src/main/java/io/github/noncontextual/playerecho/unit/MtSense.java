@@ -108,7 +108,7 @@ public final class MtSense {
         b.record(MtKernel.OTHERS, where, fastLos ? 1 : 0);
     }
 
-    /** MacePack.friendlyInSpearLane 开头；slot = snap.mace.spear */
+    /** COMPOSE1227 */
     static void spear(ServerPlayer p, BotUnit u, int slot) {
         MtBuffer b = Mt.consumer();
         if (b == null) return;

@@ -20,6 +20,7 @@ playerecho.boss	prop	rollback	boss/JamatoBoss
 playerecho.botTrace	prop	debug	dev/BotTrace
 playerecho.brainThreads	prop	tuning	brain/mt/Mt
 playerecho.configScopeDefault	prop	test-only	world/ConfigurationScope
+playerecho.core	prop	rollback	brain/skill/core2/Planner
 playerecho.debug	prop	debug	brain/core/DebugCat
 playerecho.debugFull	prop	test-only	brain/core/Dbg
 playerecho.deckTrailW	prop	tuning	move/LeaderDeck
@@ -67,7 +68,7 @@ playerecho.perfYieldIdle	prop	rollback	input/EdgeYield
 playerecho.repertoire	prop	test-only	brain/assign/Repertoire
 playerecho.snapIdleSort	prop	rollback	unit/IdleScan
 playerecho.snapMateNear	prop	rollback	unit/IdleScan
-playerecho.snapSpearLane	prop	rollback	unit/MacePack
+playerecho.snapSpearLane	prop	rollback	unit/WeaponLane
 playerecho.snapThreatTeams	prop	rollback	unit/Soldier
 playerecho.snapXhairOnce	prop	rollback	input/Sight
 playerecho.standBuildMax	prop	tuning	brain/control/nav/StandCells

@@ -265,20 +265,23 @@ class PackDefsTest {
 
     /** 公开协议暂存目录的示例包与代码同一口径；公开导出不含该目录，缺失则跳过 */
     @Test void publicExamplePackLoads() throws java.io.IOException {
-        var data = java.nio.file.Path.of("docs/protocols_public/bot/examples/data");
-        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isDirectory(data));
-        List<PackDefs.Source> sources = new ArrayList<>();
-        for (Table<?> t : PackDefs.TABLES) {
-            var dir = data.resolve("example/playerecho").resolve(t.key());
-            try (var files = java.nio.file.Files.list(dir)) {
-                for (var f : files.sorted().toList()) {
-                    String name = f.getFileName().toString();
-                    sources.add(new PackDefs.Source("examples", t, "example:" + name.substring(0, name.length() - 5), java.nio.file.Files.readString(f)));
+        for (var pack : java.util.Map.of("bot", 4, "army", 5).entrySet()) {
+            var data = java.nio.file.Path.of("docs/protocols_public/" + pack.getKey() + "/examples/data");
+            org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isDirectory(data));
+            List<PackDefs.Source> sources = new ArrayList<>();
+            for (Table<?> t : PackDefs.ALL) {
+                var dir = data.resolve("example/playerecho").resolve(PackDefs.dir(t));
+                if (!java.nio.file.Files.isDirectory(dir)) continue;
+                try (var files = java.nio.file.Files.list(dir)) {
+                    for (var f : files.sorted().toList()) {
+                        String name = f.getFileName().toString();
+                        sources.add(new PackDefs.Source("examples", t, "example:" + name.substring(0, name.length() - 5), java.nio.file.Files.readString(f)));
+                    }
                 }
             }
+            assertEquals(pack.getValue(), sources.size(), pack.getKey());
+            assertEquals(List.of(), problems(sources), pack.getKey());
         }
-        assertEquals(3, sources.size());
-        assertEquals(List.of(), problems(sources));
     }
 
     @SuppressWarnings("unchecked")

@@ -5,7 +5,6 @@ import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Drop;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.Move;
-import io.github.noncontextual.playerecho.brain.core.Situation;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry;
@@ -29,7 +28,7 @@ class WallGuardTest {
         snap.self.onGround = true;
         snap.self.wallAhead = true;
         snap.self.yaw = 0;
-        snap.situation = Situation.ENGAGE;
+        snap.fight.set("knock", Snapshot.FightView.Phase.ENGAGE);
         snap.targets.add(new Snapshot.EnemyView());
     }
 
@@ -80,9 +79,9 @@ class WallGuardTest {
         snap.self.wallAhead = false;
         assertSame(w, filtered(MAIN, w), "前面没墙");
         snap.self.wallAhead = true;
-        snap.situation = Situation.APPROACH;
+        snap.fight.set(null, null);
         assertSame(w, filtered(MAIN, w), "不在近战");
-        snap.situation = Situation.ENGAGE;
+        snap.fight.set("knock", Snapshot.FightView.Phase.ENGAGE);
         snap.targets.clear();
         assertSame(w, filtered(MAIN, w), "没目标");
     }

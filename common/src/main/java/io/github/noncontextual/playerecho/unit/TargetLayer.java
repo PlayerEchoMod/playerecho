@@ -123,7 +123,7 @@ public final class TargetLayer {
 
     /** 当前或上一个交战的人（F5-1218）：不管背对还是侧对，没被墙挡住就知道它在哪；吃、逃、在空中时也一样 */
     boolean glance(ServerPlayer p, LivingEntity e) {
-        return (e.getId() == unit.targeting.current() || e.getUUID().equals(curFoe) || e.getUUID().equals(lastFoe))
+        return io.github.noncontextual.playerecho.brain.perception.Seen.Camera.glances(unit.habits.profile(), p.level().getServer().getTickCount(), p.getId()) && (e.getId() == unit.targeting.current() || e.getUUID().equals(curFoe) || e.getUUID().equals(lastFoe))
                 && io.github.noncontextual.playerecho.brain.perception.Visibility.body(p, e, io.github.noncontextual.playerecho.brain.perception.Seen.TARGET_TTL, true);
     }
 

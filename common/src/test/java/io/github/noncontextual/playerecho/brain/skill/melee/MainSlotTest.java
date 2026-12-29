@@ -15,7 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** MainSlot 接管旧 critPlan：legacy 权重 6 : 4、举盾桶换斧、跳劈放弃后同 tick 改抽 */
+/** 主技能槽：各招按净生命点比、举盾换斧、跳劈放弃后同 tick 改选 */
 class MainSlotTest {
     private final Fix f = new Fix();
     private final ResolvedProfile legacy;
@@ -41,39 +41,44 @@ class MainSlotTest {
         return new SkillContext(f.snap, null, null, legacy, null, f.rng, 7);
     }
 
+    /** 两边都拿剑、距离看得清：各招才有血量可比 */
+    private void swords() {
+        f.snap.self.mainHandClass = f.target().mainHandClass = "sword";
+        f.snap.inv.bestMeleeDmg = 7;
+        f.target().reachDist = 2.2;
+    }
+
+    /** 选中的那招不会比最好的差出「平手带 + 使用代价」；在跑时不重选 */
     @Test
-    void drawsCritSixTenthsAndRedrawsOnlyAfterTheAttackEnds() {
+    void picksNearTheBestHitAndKeepsRunning() {
         f.rng = Rng.seeded(42);
-        int n = 20_000;
-        for (int i = 0; i < n; i++) {
-            MainSlot s = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("critTiming", crit, Fix.CRIT),
-                    new MainSlot.Candidate("sprintHit", sprint, Fix.SPRINT), new MainSlot.Candidate("plainHit", new PlainHit(Fix.AIM), Fix.NONE),
-                    new MainSlot.Candidate("axeBreak", axe, Fix.NONE)), legacy, x -> x.fight.engage());
+        swords();
+        var table = io.github.noncontextual.playerecho.brain.core.NeedLayer.Table.get();
+        var u = ChaseUtility.prepare(ctx());
+        double best = Math.max(u.value(crit, ctx()), Math.max(u.value(sprint, ctx()), u.value(new PlainHit(Fix.AIM), ctx())));
+        for (int i = 0; i < 500; i++) {
+            MainSlot s = newSlot();
             s.tick(mount, ctx(), f);
             f.out.clear();
-            if (i == 0) {
-                SkillRun first = s.current();
-                s.tick(mount, ctx(), f);
-                assertSame(first, s.current(), "运行中不重抽");
-                assertEquals(7, first.regOrder(), "主技能按槽的挂载位置仲裁");
-            }
-            slot.picks().merge(s.current().skill.id(), 1, Integer::sum);
+            SkillRun first = s.current();
+            assertTrue(u.value(first.skill, ctx()) >= best - table.tieBand() - table.prefCost(), first.skill.id());
+            s.tick(mount, ctx(), f);
+            f.out.clear();
+            assertSame(first, s.current(), "运行中不重选");
+            assertEquals(7, first.regOrder(), "主技能按槽的挂载位置仲裁");
         }
-        // 这份档案没抽档位：各招都回落到底子 1，plainHit（maxTier 1）同档，I17 后按 0.05 分到份额（0.8.3 第 6 步）
-        double p = slot.picks().getOrDefault("critTiming", 0) / (double) n, ph = slot.picks().getOrDefault("plainHit", 0) / (double) n;
-        assertEquals(0.6 / 1.05, p, 4.89 * Math.sqrt(0.25 / n), "prefs.engage critTiming 0.6 / (0.6 + 0.4 + 0.05)");
-        assertEquals(0.05 / 1.05, ph, 4.89 * Math.sqrt(0.05 / n), "plainHit 同档份额");
     }
 
     @Test
     void targetBlockingSwitchesToAxeBreakImmediately() {
+        swords();
         slot.tick(mount, ctx(), f);
         String first = slot.current().skill.id();
         assertNotEquals("axeBreak", first);
         f.target().blocking = true;
         f.next();
         slot.tick(mount, ctx(), f);
-        assertEquals("axeBreak", slot.current().skill.id(), "当前技能在举盾桶里权重 0，让出");
+        assertEquals("axeBreak", slot.current().skill.id(), "破盾之后多打的血远超在跑的那招，让出");
         assertEquals("#axe", f.get(Channel.HOTBAR));
         f.target().blocking = false;
         f.next();
@@ -122,6 +127,7 @@ class MainSlotTest {
      */
     @Test
     void axeOnlyInTheBackpackIsFetchedThenBreaksTheShield() {
+        swords();
         f.snap.inv.slots.remove("#axe");
         f.snap.inv.packSlots.put("#axe", 20);
         assertEquals("#axe", axe.moveItem(new SkillContext(f.snap, null, Fix.NONE, legacy, null, f.rng, 7)));
@@ -184,7 +190,7 @@ class MainSlotTest {
         assertEquals(14, ticks, "13 个出手 tick 在等（WAIT 0..12），第 14 个放弃");
         SkillRun next = s.current();
         assertNotNull(next, "同一 tick 改抽");
-        assertEquals("sprintHit", next.skill.id(), "跳劈在失败冷却里");
+        assertNotEquals("critTiming", next.skill.id(), "跳劈在失败冷却里");
         assertTrue(f.out.stream().anyMatch(i -> i.owner() == next), "新技能同一 tick 就申请");
         assertTrue(f.out.stream().noneMatch(i -> i.owner() == critRun), "放弃的跳劈这一 tick 不再申请");
     }
@@ -197,6 +203,7 @@ class MainSlotTest {
 
     /** 只剩疾跑一击可抽（水里不跳劈）、不能疾跑（直接出手）、冷却早到、准星在目标上：第一 tick 就交出手捆 */
     private SkillRun clickNow() {
+        legacy.overridePref("engage", "plainHit", 0);
         f.snap.self.inWater = true;
         f.snap.self.canSprint = false;
         f.snap.self.sinceSwing = 100;
@@ -240,7 +247,7 @@ class MainSlotTest {
         slot.tick(mount, ctx(), f);
         assertNotSame(run, slot.current(), "连续被拒超过 MAX_DENIED：FAILURE");
         assertTrue(slot.selector().cooling("sprintHit", f.snap.tick), "疾跑一击进失败冷却");
-        assertEquals("plainHit", slot.current().skill.id(), "同 tick 改抽（其余都被门控时权重 0 的均匀抽）");
+        assertEquals("plainHit", slot.current().skill.id(), "只剩平砍：偏好 0 不否决唯一做得到的");
     }
 
     @Test

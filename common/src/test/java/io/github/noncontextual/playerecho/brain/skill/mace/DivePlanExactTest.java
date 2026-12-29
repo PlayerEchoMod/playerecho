@@ -28,6 +28,12 @@ class DivePlanExactTest {
     private static void bits(double a,double b,String field) {if(a!=b)assertEquals(a,b,1e-9,field);}
     private static void equal(DivePlanReference.Result a,DivePlan.Result b) {
         assertEquals(a.ok(),b.ok());assertEquals(a.swapNow(),b.swapNow());assertEquals(a.swapIn(),b.swapIn());assertEquals(a.beyond(),b.beyond());
+        if (a.ok()) {
+            assertNotNull(b.touch());
+            assertTrue(b.touch().descent() > 1.5);
+            assertTrue(b.touch().falling() > 0 && b.touch().falling() <= DivePlan.FALL_TICKS);
+            assertTrue(b.touch().swap() >= b.swapIn());
+        } else assertNull(b.touch());
         bits(a.pitch(),b.pitch(),"pitch");bits(a.yaw(),b.yaw(),"yaw");bits(a.score(),b.score(),"score");
         bits(a.nowScore(),b.nowScore(),"nowScore");bits(a.miss(),b.miss(),"miss");
     }

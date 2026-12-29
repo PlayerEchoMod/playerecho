@@ -7,6 +7,7 @@ import io.github.noncontextual.playerecho.army.ArmyWeapons;
 import io.github.noncontextual.playerecho.army.LeaderArmy;
 import io.github.noncontextual.playerecho.army.NullArmy;
 import io.github.noncontextual.playerecho.army.Squad;
+import io.github.noncontextual.playerecho.army.SquadRefill;
 import io.github.noncontextual.playerecho.weapons.OrbitalCannon;
 import io.github.noncontextual.playerecho.weapons.WitherCannon;
 import io.github.noncontextual.playerecho.weapons.WitherCannonPattern;
@@ -119,6 +120,7 @@ public final class AutoSkills {
         for (LeaderArmy a : LeaderArmy.all()) {
             ServerPlayer leader = a.leader == null ? null : server.getPlayerList().getPlayer(a.leader);
             boolean human = leader != null && NullArmy.unitOf(leader) == null;
+            if (human && leader.isAlive()) SquadRefill.tick(server, a, leader);
             if (a.automation && human && leader.isAlive()) GateSkillRunner.human(server, a, leader);
             else if (!a.automation) GateSkillRunner.humanOff(a);
             if (!drives(a.automation, BossSummons.isBossArmy(a.faction), leader != null && NullArmy.unitOf(leader) == null)) {

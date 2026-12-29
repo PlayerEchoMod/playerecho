@@ -3,9 +3,8 @@ package io.github.noncontextual.playerecho.brain.skill.idle;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Aim;
-import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.AttackAtom;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
@@ -20,6 +19,7 @@ import io.github.noncontextual.playerecho.brain.data.DistJson;
 import io.github.noncontextual.playerecho.brain.data.JsonReq;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
+import io.github.noncontextual.playerecho.brain.skill.melee.Arms;
 import com.google.gson.JsonObject;
 
 /**
@@ -389,10 +389,10 @@ final class IdleCompose {
         if (sneakDown) out.submit(sneakIntent(r));
         // ---------------- 右键：饿了吃（按住；吃的时候不切格、不挥手） ----------------
         if (eating) {
-            out.submit(Intent.of(r).put(Channel.HOTBAR, ItemIds.FOOD).put(Channel.MOUSE_R, Button.HOLD));
+            out.submit(Idle.holdMeal(r));
             restoreAt = now + 10;
-        } else if (wasEating && s.self.usingItem && s.inv.selected == s.inv.slotOf(ItemIds.FOOD)) {
-            out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.RELEASE));
+        } else if (wasEating) {
+            Idle.releaseMeal(s, r, out);
         }
         // ---------------- 快捷栏：成串滚，停一阵切回武器 ----------------
         if (hotbarLeft == 0 && now >= hotbarAt) {
@@ -403,8 +403,9 @@ final class IdleCompose {
             hotbarStepAt = now;
             hotbarAt = now + wait(q.hotbar[e] / q.hotbarBurst, rng);
         }
+        boolean handsBusy = using || s.parallel != null;
         if (hotbarLeft > 0 && now >= hotbarStepAt) {
-            if (using) {
+            if (handsBusy) {
                 blocked++;
                 hotbarLeft = 0;
                 pendingHotbar = -1;
@@ -422,16 +423,16 @@ final class IdleCompose {
                 }
             }
         }
-        if (hotbarLeft == 0 && !using && now >= restoreAt) {
-            String weapon = s.inv.slotOf(ItemIds.SWORD) >= 0 ? ItemIds.SWORD : s.inv.slotOf(ItemIds.AXE) >= 0 ? ItemIds.AXE : null;
-            if (weapon == null || s.inv.selected == s.inv.slotOf(weapon)) restoreAt = Long.MAX_VALUE;
-            else out.submit(Intent.of(r).put(Channel.HOTBAR, weapon));
+        if (hotbarLeft == 0 && !handsBusy && now >= restoreAt) {
+            var weapon = Arms.main(s, c.habit);
+            if (weapon == null || s.inv.selected == weapon.slot()) restoreAt = Long.MAX_VALUE;
+            else out.submit(Intent.of(r).put(Channel.HOTBAR, Arms.key(s, weapon)));
         }
         // ---------------- 左键：挥空（身边有自己人、吃东西时不挥） ----------------
         if (now >= swingAt) {
-            if (using || Idle.nearestMate(s) <= p.swingClear()) blocked++;
+            if (handsBusy || Idle.nearestMate(s) <= p.swingClear()) blocked++;
             else {
-                out.submit(Intent.of(r).put(Channel.MOUSE_L, Button.CLICK));
+                out.submit(AttackAtom.click(r));
                 idle.swings++;
             }
             swingAt = now + wait(q.swing[e], rng);

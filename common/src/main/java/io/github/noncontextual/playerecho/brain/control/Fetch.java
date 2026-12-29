@@ -4,6 +4,7 @@ import io.github.noncontextual.playerecho.brain.core.AtomResult;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.InvOp;
 import io.github.noncontextual.playerecho.brain.core.InvTxn;
@@ -96,11 +97,11 @@ public final class Fetch {
         if (avoid >= 0 && avoid < 9) {
             LoadoutPlan.Inv inv = LoadoutPlan.Inv.of(s);
             inv.hold(avoid);
-            int to = LoadoutPlan.target(inv, inv.kinds[w.slot()], s.inv.selected);
+            int to = slot(s, inv, h);
             if (to >= 0) {
                 Fetch f = of(w.slot(), to, ticks(h), selector, listener);
                 if (w.slot() <= 35 && s.inv.mainKinds[w.slot()] != null) f.txn.expect(w.slot(), s.inv.mainKinds[w.slot()]);
-                return f.borrow();
+                return f;
             }
         }
         return toHotbar(s, w.slot(), selector, h, listener);
@@ -112,17 +113,16 @@ public final class Fetch {
     public static Fetch toHotbar(Snapshot s, int from, String why, HabitView h, AtomResult.Listener listener) {
         if ((from < 9 || from > 35) && from != OFFHAND) return null;
         LoadoutPlan.Inv inv = LoadoutPlan.Inv.of(s);
-        String kind = from == OFFHAND ? inv.offhand : inv.kinds[from];
-        int to = LoadoutPlan.target(inv, kind, s.inv.selected);
+        int to = slot(s, inv, h);
         if (to < 0) return null;
         Fetch f = of(from == OFFHAND ? InvOp.OFFHAND_SLOT : from, to, ticks(h), why, listener);
         // SUITE1207 回归修复 L1（同 Loadout R6-9）
         if (from != OFFHAND && s.inv.mainKinds[from] != null) f.txn.expect(from, s.inv.mainKinds[from]);
-        return f.borrow();
+        return f;
     }
 
     /** 成套取物只开一次背包，保留已经就位的格子。缺件或放不下时不交半笔。 */
-    public static InvTxn bundle(Snapshot s, String... selectors) {
+    public static InvTxn bundle(Snapshot s, HabitView h, String... selectors) {
         LoadoutPlan.Inv inv = LoadoutPlan.Inv.of(s);
         for (String sel : selectors) inv.hold(s.inv.slotOf(sel));
         var ops = new java.util.ArrayList<InvOp>();
@@ -130,12 +130,12 @@ public final class Fetch {
             if (s.inv.slotOf(sel) >= 0) continue;
             int from = s.inv.packSlots.getOrDefault(sel, -1);
             if (from < 9 || from > 35) return null;
-            int to = LoadoutPlan.target(inv, inv.kinds[from], s.inv.selected);
+            int to = slot(s, inv, h);
             if (to < 0) return null;
             inv.hold(to);
             ops.add(InvOp.swapPlayer(from, to));
         }
-        return ops.isEmpty() ? null : InvTxn.player(null, ops).work(InvTxn.Work.BORROW);
+        return ops.isEmpty() ? null : InvTxn.player(null, ops);
     }
 
     /** 把选择器 selector 的那件从背包主区直接换进副手（图腾，hotbar_v2 §2）；不在背包主区为 null */
@@ -158,27 +158,13 @@ public final class Fetch {
         return pack;
     }
 
-    /**
-     * 取物的代价（hotbar_lru_1207 §3 c，AI 助手定）：开背包那 1 tick 站住、不出手，按威胁折算。6 格内有看得见的敌人 0.3，16 格内 0.1，否则 0。
-     * 和招式权重（偏好 × 档）比：权重大于它才为这个招式开背包（统一前奏在逃命中、预取、背包弓近身都问这里）
-     */
-    /** 排法里空着的格填上计划那一件的值（预取，hotbar_lru_1207 §3 c，AI 助手定）：低于 6 格内的站住代价，16 格外与 6–16 格都取 */
-    public static final double PLAN_FILL = 0.2;
-
-    public static double standCost(Snapshot s) {
-        double near = Double.POSITIVE_INFINITY;
-        for (Snapshot.EnemyView e : s.targets) if (e.visible) near = Math.min(near, e.dist);
-        return near <= 6 ? 0.3 : near <= 16 ? 0.1 : 0;
+    private static int slot(Snapshot s, LoadoutPlan.Inv inv, HabitView h) {
+        return LoadoutPlan.target(inv, s.inv.selected, Ctx.of(s, h, inv.kinds));
     }
 
     static List<InvOp> ops(int from, int to) {
         if (to == CHEST) return List.of(InvOp.pickup(from), InvOp.pickup(InvOp.CHEST_SLOT), InvOp.pickup(from));
         return List.of(InvOp.swapPlayer(from, to));
-    }
-
-    public Fetch borrow() {
-        if (from >= 9 && from < 36 && to >= 0 && to < 9) txn.work(InvTxn.Work.BORROW);
-        return this;
     }
 
     public InvTxn txn() {

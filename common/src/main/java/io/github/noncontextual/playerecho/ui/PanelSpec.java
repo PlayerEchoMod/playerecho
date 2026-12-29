@@ -249,6 +249,7 @@ public final class PanelSpec {
         put(StrikePanel.Control.ITEM_DESCRIPTIONS, c -> onOff(DevTools.itemDescriptions), () -> onOff(true), tog, tog);
         put(StrikePanel.Control.CONFIG_SCOPE, c -> WorldState.configurationScope(), WorldState::defaultConfigurationScope, tog, tog);
         put(StrikePanel.Control.MIGRATE_LEGACY, "迁移旧版配置");
+        put(StrikePanel.Control.DEFAULTS, "打开恢复默认");
         put(StrikePanel.Control.MSPT, c -> onOff(MsptGuard.STATE.enabled), () -> onOff(false), tog, tog);
         put(StrikePanel.Control.CARPETFALL, c -> onOff(CarpetFall.fakeFall()), () -> onOff(false), tog, tog);
         // 作者 11-15：凋零轨道炮 / TNT 矿车的爆炸地形与掉落物搬进开发者面板（ExplosionRules；默认值读那里，12-12 起破坏地形默认开、掉落物关）

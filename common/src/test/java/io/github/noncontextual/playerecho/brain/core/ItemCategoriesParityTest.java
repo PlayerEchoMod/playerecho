@@ -17,6 +17,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** design/item_categories.md §6.1 */
 class ItemCategoriesParityTest {
+    private static boolean extension(ItemCategories.Row row) {
+        return row.box() != null && row.box().resource() > ItemCategories.STASH;
+    }
+
     private static final String VALUES = """
             15.0 1 0.65 box ender_chest minecraft:ender_chest
             14.0 1 0.45 8.0 totem minecraft:totem_of_undying
@@ -53,6 +57,7 @@ class ItemCategoriesParityTest {
         var keys = new HashSet<>(curves.keySet());
         keys.addAll(Arrays.asList(null, "other", "#sword", "#axe", "minecraft:crossbow"));
         for (var row : ItemCategories.get().rows()) {
+            if (extension(row)) continue;
             keys.add(row.id());
             keys.add(row.id().toLowerCase(Locale.ROOT));
         }
@@ -66,8 +71,9 @@ class ItemCategoriesParityTest {
     }
 
     @Test void supply() {
-        assertArrayEquals(new int[]{11, 12, 0, 10, 14, 15, 16, 4, 3, 5, 7, 13}, EnderSupply.KINDS);
-        for (int kind : EnderSupply.KINDS)
+        assertArrayEquals(new int[]{11, 12, 0, 10, 14, 15, 16, 4, 3, 5, 7, 13},
+                Arrays.stream(EnderSupply.KINDS).filter(k -> k < ItemCategories.STASH).toArray());
+        for (int kind : EnderSupply.KINDS) if (kind < ItemCategories.STASH)
             for (int n = 0; n <= 100; n++)
                 for (int kit = 0; kit <= 100; kit++)
                     assertEquals(n * 4 < kit, EnderSupply.low(kind, n, kit));
@@ -75,17 +81,24 @@ class ItemCategoriesParityTest {
 
     @Test void pickup() {
         var p = PickupRequests.get();
+        var want = new HashMap<>(p.want());
+        var requires = new HashMap<>(p.requires());
+        for (var row : ItemCategories.get().rows()) if (extension(row)) {
+            assertEquals(row.want(), want.remove(row.id()));
+            if (!row.requires().isEmpty()) assertEquals(String.join("|", row.requires()), requires.remove(row.id()));
+            assertTrue(Arrays.stream(EnderSupply.KINDS).anyMatch(k -> k == row.box().resource()));
+        }
         assertEquals(Map.ofEntries(
                 Map.entry("ENCHANTED_APPLE", 8), Map.entry("APPLE", 16), Map.entry("POTION", 6), Map.entry("GLIDER", 1),
                 Map.entry("MACE", 1), Map.entry("TOTEM", 2), Map.entry("BREEZE_ROD", 32), Map.entry("WIND", 64),
                 Map.entry("FLIGHT_FIREWORK", 64), Map.entry("FIREWORK", 64), Map.entry("PEARL", 16), Map.entry("TNT_CART", 6),
                 Map.entry("RAIL", 16), Map.entry("COBWEB", 16), Map.entry("XP_BOTTLE", 32), Map.entry("ARROW", 64),
-                Map.entry("FOOD", 32), Map.entry("BLOCKS", 64)), p.want());
+                Map.entry("FOOD", 32), Map.entry("BLOCKS", 64)), want);
         assertEquals(Map.of("FLIGHT_FIREWORK", "GLIDER", "FIREWORK", "CROSSBOW", "TNT_CART", "RAIL",
-                "RAIL", "TNT_CART", "ARROW", "BOW|CROSSBOW"), p.requires());
+                "RAIL", "TNT_CART", "ARROW", "BOW|CROSSBOW"), requires);
         assertEquals(16, p.blocksLowWater());
         Set<String> gear = Set.of("SWORD", "AXE", "SPEAR", "BOW", "CROSSBOW", "TRIDENT", "SHIELD", "WATER_BUCKET", "FLINT", "TOOL");
-        for (var row : ItemCategories.get().rows()) assertEquals(gear.contains(row.id()), row.keepLast(), row.id());
+        for (var row : ItemCategories.get().rows()) if (!extension(row)) assertEquals(gear.contains(row.id()), row.keepLast(), row.id());
         assertEquals(1, Snapshot.InventoryView.RESERVE);
     }
 

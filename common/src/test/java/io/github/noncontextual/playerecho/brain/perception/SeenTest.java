@@ -104,6 +104,12 @@ class SeenTest {
         e.hurtTime = 8;
         SnapshotBuilder.unseen(e, s.self.pos, above);
         assertEquals(0, e.armor + e.toughness + e.pitch + e.hurtTime);
+        e.lastArmor = 20;
+        e.lastToughness = 12;
+        e.armor = 3;
+        SnapshotBuilder.unseen(e, s.self.pos, above);
+        assertEquals(20, e.armor);
+        assertEquals(12, e.toughness);
         s.targets.add(e);
         m.track(e.id);
         m.saw(97, Vec3.ZERO, new Vec3(0, 1, 0));

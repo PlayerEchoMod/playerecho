@@ -44,10 +44,16 @@ class MixinGateTest {
     @Test
     void normalInstallLoadsFewerClassesAndDevLoadsAll() throws IOException {
         List<String> all = new ArrayList<>(mixins("fakesoldiers.mixins.json"));
+        assertEquals(85, all.size(), "main mixins");
+        String food = "io.github.noncontextual.playerecho.mixin.FoodDataAccessor";
+        assertFalse(all.contains(food), food);
+        String living = "io.github.noncontextual.playerecho.mixin.LivingEntityAccessor";
+        assertTrue(all.contains(living), living);
+        assertTrue(MixinGate.apply(living, env(false, Set.of("carpet"), Map.of())), living);
         all.addAll(mixins("fakesoldiers.tickprof.mixins.json"));
         assertEquals(all.size(), new HashSet<>(all).size(), "no mixin may be listed twice (ExplosionImplMixin was)");
-        assertEquals(100, all.size(), "84 main + 16 tickprof classes");
-        for (String name : List.of("ItemCooldownsAccessor", "ItemCooldownsAccessor$Entry"))
+        assertEquals(101, all.size(), "85 main + 16 tickprof classes");
+        for (String name : List.of("ItemCooldownsAccessor", "ItemCooldownsAccessor$Entry", "BucketPlacementMixin"))
             assertTrue(all.contains("io.github.noncontextual.playerecho.mixin." + name), name);
         long normal = applied(all, env(false, Set.of("carpet"), Map.of()));
         assertEquals(all.size() - 16 - 3 - 2, normal, "normal install: no tickprof (16), no Crit Fix compat (3), no world guards (2)");

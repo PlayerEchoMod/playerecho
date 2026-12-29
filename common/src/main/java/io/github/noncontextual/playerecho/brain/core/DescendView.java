@@ -14,13 +14,18 @@ public final class DescendView {
     public boolean falling;
     /** 下落中按已摔距离 + 离地高度预测的落地伤害（落点是水为 0）；不在下落为 0 */
     public double fallDamage;
-    /** fallDamage 用的摔落距离（已摔 + 离地高度）与本兵的摔伤模型：放减伤方块接住时按同一份算（FallRescue.clutchDamage） */
+    /** fallDamage 用的摔落距离（已摔 + 离地高度）与本兵的摔伤模型：放减伤方块接住时按同一份算（FallRescue.damage） */
     public double fallDistance;
     public FallModel fallModel = FallModel.BARE;
-    /** 这次腾空是风弹 / 爆炸炸起来的（原版按爆点算摔落，是自己的风弹跳之类，不当失足） */
+    /** 这次腾空是风弹 / 爆炸炸起来的 */
     public boolean explosionLift;
-    /** 按剩余下落时间空中横移够得着的水面中心（离预测落地点最近的一格）；没有为 null */
-    public Vec3 waterNear;
+    /** 炸起来的那个爆点的高度：原版只从这里往下算摔落；不是炸起来的为 NaN */
+    public double blastY = Double.NaN;
+    /** 快捷栏里落地时接得住人的东西：物品 id → 怎么接（下落中才填） */
+    public final java.util.Map<String, FallModel.Cushion> cushions = new java.util.LinkedHashMap<>();
+    /** 按剩余下落时间空中横移够得着、摔得最轻的一处（水面、干草、蛛网……，瞄准点）与它怎么接；没有为 null */
+    public Vec3 softNear;
+    public FallModel.Cushion soft;
     /** 这一 tick 算过（其余字段有效） */
     public boolean probed;
     /** 想去的点（寻路目标） */
@@ -48,6 +53,22 @@ public final class DescendView {
     public Vec3 waterSource;
     /** 滑翔中沿速度方向 4 格内有方块（撞墙风险） */
     public boolean aheadBlocked;
+    /** 看几个方向的墙（从 yaw 0 起均分一圈） */
+    public static final int WALLS = 8;
+    // OVERHANG1228
+    public static final int WALL_SIGHT = 32;
+    /** 往下掉或滑翔时，身体高度上每个方向多远有墙（格，∞ = 看得到的地方没有）；null = 没看 */
+    public double[] walls;
+
+    /** 朝 yaw 多远撞墙；夹在两条视线之间的按平的墙面算 */
+    public double wall(double yaw) {
+        if (walls == null) return Double.POSITIVE_INFINITY;
+        double step = 360.0 / WALLS, turn = ((yaw % 360) + 360) % 360 / step;
+        int i = (int) turn % WALLS;
+        double a = Math.toRadians((turn - Math.floor(turn)) * step), all = Math.toRadians(step);
+        double near = (Math.sin(all - a) / walls[i] + Math.sin(a) / walls[(i + 1) % WALLS]) / Math.sin(all);
+        return near <= 0 ? Double.POSITIVE_INFINITY : 1 / near;
+    }
     /** 背包界面开着 */
     public boolean screenOpen;
     /** 鞘翅只在背包里（不在快捷栏）时的界面格号 9–35；没有为 −1 */

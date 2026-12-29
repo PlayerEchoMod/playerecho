@@ -198,6 +198,7 @@ public final class InputWriter {
                         if (c == Channel.MOUSE_R && it.chargedItem != null && it.get(Channel.HOTBAR) instanceof HotbarSlot slot) {
                             in.drawSlot = slot.slot();
                             in.drawItem = it.chargedItem;
+                            in.drawOffhand = it.chargedOffhand;
                             in.drawFire = v == Button.RELEASE;
                         }
                         if (c == Channel.MOUSE_R && v == Button.HOLD && it.passiveShield) {

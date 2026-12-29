@@ -32,12 +32,10 @@ final class FlightTable {
 
     /** lands = 现在就穿着胸甲掉下去砸得到；rocket = 有烟花可放或正在推 */
     static Move move(Where w, Body b, double vy, boolean lands, boolean rocket) {
-        if (b == Body.WINGS) return lands ? Move.SWAP : Move.OPEN;
-        return switch (w) {
-            case BELOW -> b == Body.GLIDING ? lands ? Move.SWAP : vy > RISING ? Move.STALL : Move.DIVE
-                    : lands ? Move.STRIKE : vy > STILL ? Move.WAIT : Move.WINGS;
-            case LEVEL -> b == Body.GLIDING ? rocket ? Move.CLIMB : Move.DIVE : lands ? Move.STRIKE : vy > STILL ? Move.WAIT : Move.WINGS;
-            case ABOVE -> b == Body.GLIDING ? rocket ? Move.CLIMB : Move.DIVE : Move.WINGS;
-        };
+        if (lands) return b == Body.CHEST ? Move.STRIKE : Move.SWAP;
+        if (b == Body.WINGS) return Move.OPEN;
+        if (b == Body.CHEST) return w != Where.ABOVE && vy > STILL ? Move.WAIT : Move.WINGS;
+        if (w == Where.BELOW) return vy > RISING ? Move.STALL : Move.DIVE;
+        return rocket ? Move.CLIMB : Move.DIVE;
     }
 }

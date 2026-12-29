@@ -3,8 +3,11 @@ package io.github.noncontextual.playerecho.brain.skill.sustain;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
+import io.github.noncontextual.playerecho.brain.core.Mechanics;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.SplashPath;
+import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 
@@ -14,27 +17,32 @@ import io.github.noncontextual.playerecho.brain.skill.SkillRun;
  * 这时瓶子落到下面那一层、喷不到自己。落不到脚下就先往碰撞箱压着的那一列挪（潜行，不掉下去），最多等 {@link #EDGE_WAIT} tick 再照扔
  */
 public final class SplashAim {
-    /** 瓶子从眼睛落到脚下约几 tick（0.5 格 / tick 往下，加重力） */
-    static final int FALL_TICKS = 3;
     /** 落不到脚下时最多先挪这么久，之后照扔（总比一直不喷强） */
     public static final int EDGE_WAIT = 40;
 
     private SplashAim() {}
 
-    public static boolean inReach(Snapshot s, boolean up) {
-        return !s.self.inWater || s.idle.spots != null && s.idle.spots.splashInReach(up, s.tick, s.self.pos);
+    private static final java.util.Set<Skill.Resource> HANDS = java.util.Set.of(Skill.Resource.HANDS, Skill.Resource.INVENTORY);
+
+    static java.util.Set<Skill.Resource> requested(java.util.Set<Skill.Resource> declared, Snapshot s, boolean fetching) {
+        if (fetching && s != null && SplashPath.moving(s)) return HANDS;
+        if (s == null || !SplashPath.moving(s) || !s.buff.available(s.inv)) return declared;
+        var hit = SplashPath.offer(s);
+        return hit != null && hit.aligned() ? HANDS : declared;
     }
 
-    /** 这一瓶落地前的水平漂移（格）：低头角的水平分量 × 速度 0.5 + 身体水平速度，各乘 FALL_TICKS */
-    static Vec3 drift(Snapshot s) {
-        double yaw = Math.toRadians(s.self.yaw), h = 0.5 * Math.cos(Math.toRadians(Math.min(90, Math.max(-90, s.self.pitch))));
-        return new Vec3((-Math.sin(yaw) * h + s.self.vel.x()) * FALL_TICKS, 0, (Math.cos(yaw) * h + s.self.vel.z()) * FALL_TICKS);
+    static boolean canLand(Snapshot s) {
+        return SplashPath.moving(s) ? SplashPath.offer(s) != null : inReach(s, false);
+    }
+
+    public static boolean inReach(Snapshot s, boolean up) {
+        return !s.self.inWater || s.idle.spots != null && s.idle.spots.splashInReach(up, s.tick, s.self.pos);
     }
 
     /** 落不到脚下时该挪去的那一列中心；落得到（或宿主没给落点检查）为 null */
     public static Vec3 step(Snapshot s) {
         if (s.idle.spots == null) return null;
-        Vec3 d = drift(s);
+        Vec3 d = Mechanics.splashDrift(s, s.self.pitch);
         return s.idle.spots.splashStep(s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), d.x(), d.z());
     }
 
@@ -63,17 +71,38 @@ public final class SplashAim {
 
     /** 若处于边缘且仍在等待窗口内，返回需挪向的格心；否则 null */
     public static Vec3 activeEdgeStep(Snapshot s, long aimSince) {
+        if (SplashPath.moving(s)) return null;
         Vec3 step = step(s);
         return waiting(step, s.tick, aimSince) ? step : null;
     }
 
     /** 统一抛投就绪判据：选中药格 + 低头到位 + 水平停稳（或过 settle 上限）+ 不在边缘等待 */
     public static boolean readyToThrow(Snapshot s, int slot, double minPitch, double settleTicks, long aimSince, Vec3 edgeStep) {
+        if (SplashPath.moving(s)) {
+            var hit = SplashPath.offer(s);
+            return hit != null && hit.aligned() && s.inv.selected == slot && !s.self.usingItem && !s.descend.screenOpen;
+        }
         boolean settled = settleTicks <= 0 || s.self.vel.horizontalLength() < 0.08 || s.tick - aimSince >= settleTicks;
         return s.inv.selected == slot && s.self.pitch >= minPitch && settled && edgeStep == null;
     }
 
     /** 喷溅药取药/瞄准期的腿部姿态意图：靠边时潜行挪回格心，水中保持跳跃上浮不沉水 */
+    static Intent aim(Intent toss, Snapshot s) {
+        return aim(toss, s, null);
+    }
+
+    static Intent aim(Intent toss, Snapshot s, java.util.function.Consumer<SplashPath.Hit> projected) {
+        var hit = SplashPath.offer(s);
+        if (hit == null) return toss.put(Channel.LOOK, feetLook(s));
+        if (hit.aligned()) toss.acceptsAim(winner -> {
+            var shared = SplashPath.shared(s, winner);
+            if (shared == null) return false;
+            if (projected != null) projected.accept(shared);
+            return true;
+        });
+        return toss.put(Channel.LOOK, hit.look(s));
+    }
+
     public static Intent stanceIntent(SkillRun run, Snapshot s, Vec3 edgeStep) {
         boolean step = edgeStep != null;
         return Intent.of(run)

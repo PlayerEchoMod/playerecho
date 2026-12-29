@@ -178,6 +178,37 @@ public class InputGameTests {
         });
     }
 
+    @GameTest(environment = "fakesoldiers-gametest:ac_slot_use_dependency", structure = "fakesoldiers-gametest:arena", maxTicks = 160)
+    public void ac_tap_hold1228(GameTestHelper ctx) {
+        var owner = new io.github.noncontextual.playerecho.brain.skill.SkillRun(new io.github.noncontextual.playerecho.brain.skill.reflex.ShieldReact(),
+                null, io.github.noncontextual.playerecho.brain.core.Band.REFLEX, 0, 0, null);
+        fixture(ctx, "gt_i_tap_hold", f -> {
+            f.target.discard();
+            f.input.release(f.p);
+            if (f.tick == 0) {
+                f.p.getInventory().clearContent();
+                f.p.getInventory().setSelectedSlot(0);
+                f.p.getInventory().setItem(0, new ItemStack(Items.ELYTRA));
+                f.p.getInventory().setItem(1, new ItemStack(Items.SHIELD));
+                f.p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+                f.p.setXRot(-80);
+            }
+            var action = f.tick == 0 ? io.github.noncontextual.playerecho.brain.core.UseAtom.click(owner).select(0)
+                    : io.github.noncontextual.playerecho.brain.core.UseAtom.hold(owner).select(1);
+            InputWriter.write(f.p, f.input, java.util.List.of(action), java.util.Map.of());
+            f.head();
+            SoldierGameTests.log("TAP-HOLD tick=%d slot=%d use=%s age=%d", f.tick, f.p.getInventory().getSelectedSlot(),
+                    f.p.getUseItem(), f.p.getTicksUsingItem());
+            ctx.assertTrue(f.p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(Items.ELYTRA), "tap must equip wings once");
+            if (f.tick == 0) return;
+            ctx.assertTrue(f.p.isUsingItem() && f.p.getUseItem().is(Items.SHIELD), "first hold must press immediately and stay held");
+            if (f.tick >= 6) {
+                ctx.assertTrue(f.p.isBlocking(), "the shield should now be active");
+                f.done();
+            }
+        });
+    }
+
     @GameTest(environment = "fakesoldiers-gametest:ac_bow_cancel_inputs", structure = "fakesoldiers-gametest:arena", maxTicks = 220)
     public void managedDrawWaitsForRealSwapThroughLockMenuAndMissingKeys(GameTestHelper ctx) {
         var owner = new io.github.noncontextual.playerecho.brain.skill.SkillRun(new io.github.noncontextual.playerecho.brain.skill.reflex.ShieldReact(),

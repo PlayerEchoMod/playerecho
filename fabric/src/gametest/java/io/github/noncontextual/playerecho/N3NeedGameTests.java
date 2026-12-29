@@ -54,12 +54,10 @@ public class N3NeedGameTests {
     }
 
     /**
-     * 开吃空档的远门压到 2 格：敌人在 2 格外就能就地开吃（只测需要的取舍，不测拉开）；吃的时候不走。敌人在放下距离（eatInterrupt.dist）内就地吃完，
-     * 靠承诺 1（生效打断线 = k × commit.eat，D3）：钉 commit.eat = 1
+     * 吃的时候不走；敌人贴着也就地吃完，靠承诺 1（生效打断线 = k × commit.eat，D3）：钉 commit.eat = 1
      */
     static void eatInPlace(ServerPlayer p) {
         var h = NullArmy.unitOf(p).habits.profile();
-        h.override("gapGate.far", 2);
         h.override("heal.moveWhileEating", "none");
         h.override("commit.eat", 1);
     }
@@ -214,7 +212,7 @@ public class N3NeedGameTests {
             if (pearlAt[0] < 0 && count(p, Items.ENDER_PEARL) < PEARLS) pearlAt[0] = t;
             if (pearlAt[0] < 0 && t - closeAt[0] < 200) return;
             SoldierGameTests.log("%s close@%d eaten@%d pearl@%d need=%s", tag, closeAt[0], eatenAt[0], pearlAt[0], need(p));
-            // 作者 11-08「满血不扔，血低才扔」：承诺强的吃完这口后血量回到逃逸线 / 回血线之上，被连击也不再扔珍珠（改前判据要它吃完再扔）；
+            // 承诺强的吃完这口后血量回来，还扔不扔珍珠看值不值，不作要求；
             // 测的仍是承诺锁：先吃完、没在吃到一半时扔
             if (commit > 0.5)
                 ctx.assertTrue(eatenAt[0] >= 0 && (pearlAt[0] < 0 || eatenAt[0] <= pearlAt[0]), tag + ": high commitment must finish the apple before any pearl (eaten@" + eatenAt[0] + " pearl@" + pearlAt[0] + ")");

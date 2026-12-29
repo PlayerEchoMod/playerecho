@@ -61,7 +61,7 @@ class IdleGreetingTest {
                 s->s.idle.on=false,s->s.idle.lookOnly=true,s->s.host.marching=true,s->s.host.opening=true,s->s.idle.enemyNear=true,
                 s->s.targets.add(new Snapshot.EnemyView()),s->s.self.onGround=false,s->s.self.sprinting=true,s->s.self.usingItem=true,
                 s->s.self.inWater=true,s->s.self.gliding=true,s->s.self.climbing=true,s->s.self.vehicle=true,s->s.self.hurtTime=1,
-                s->s.self.freshHit=true,s->s.hpLow=true,s->s.self.vel=new Vec3(.1,0,0),s->s.inv.slotLock=1,s->s.crowd.sideTicks=1,
+                s->s.self.freshHit=true,s->s.self.vel=new Vec3(.1,0,0),s->s.inv.slotLock=1,s->s.crowd.sideTicks=1,
                 s->s.idle.spots=(x,y,z)->false,s->s.idle.spots=new Snapshot.IdleView.Spots(){public boolean safe(double x,double y,double z){return true;}public boolean perched(double x,double y,double z){return true;}});
         for(var gate:gates){
             var rejected=new Unit();rejected.event(0);gate.accept(rejected.s);rejected.tick(0);assertFalse(rejected.greeting.active());assertTrue(rejected.out.isEmpty());

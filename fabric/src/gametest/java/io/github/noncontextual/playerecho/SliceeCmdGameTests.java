@@ -82,8 +82,8 @@ public class SliceeCmdGameTests {
                     ctx.assertTrue(u.profile().equals(GtFixtures.SLICEE.profile()), "AC-SLICEE-CMD-1 ①: profile " + u.profile());
                     // 习惯：maceOpener 的 ground 中心是 slicee 的（指挥官那层 × 0.2，IntendedChangeTest），去掉每兵倍数后逐位比
                     ContentRegistry reg = ContentRegistry.get();
-                    double mine = u.habits.profile().prefs("maceOpener", Map.of()).get("ground") / u.habits.profile().num("prefsUnit.maceOpener.ground", 1);
-                    double sl = io.github.noncontextual.playerecho.army.PresetCatalog.profile("preset:person:slicee").prefs("maceOpener", Map.of()).get("ground"), cm = io.github.noncontextual.playerecho.army.PresetCatalog.profile("preset:troop:null_commander.spoke").prefs("maceOpener", Map.of()).get("ground");
+                    double mine = u.habits.profile().prefs("maceOpener").get("ground") / u.habits.profile().num("prefsUnit.maceOpener.ground", 1);
+                    double sl = io.github.noncontextual.playerecho.army.PresetCatalog.profile("preset:person:slicee").prefs("maceOpener").get("ground"), cm = io.github.noncontextual.playerecho.army.PresetCatalog.profile("preset:troop:null_commander.spoke").prefs("maceOpener").get("ground");
                     ctx.assertTrue(Math.abs(mine - sl) < 1e-9 * Math.max(1, sl) && Math.abs(sl - cm) > 1e-6,
                             String.format(Locale.ROOT, "AC-SLICEE-CMD-1 ①: maceOpener.ground centre %.4f, slicee %.4f, commander %.4f", mine, sl, cm));
                     // kit：四件护甲都是 null:slicee 里的那件（带纹饰），且至少一件不在指挥官 kit 里（两套头盔相同，胸甲纹饰不同）

@@ -24,7 +24,6 @@ docs/NULL_STRIKE.md
 docs/README.md
 docs/REALISM.md
 docs/ROADMAP.md
-docs/SITUATIONS.md
 docs/SKILLS.md
 docs/TODO.md
 docs/WORKSPACE.md

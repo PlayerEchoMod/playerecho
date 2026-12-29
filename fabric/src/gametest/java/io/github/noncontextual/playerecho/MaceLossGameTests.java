@@ -46,7 +46,6 @@ public class MaceLossGameTests {
             if(phase[0]==1){
                 ctx.assertTrue(BrainProbe.of(unit).legacy("command.held()",Boolean.class)&&MacePack.carries(actor),"configure only the real armed staged body");
                 for(String skill:new String[]{"glide","firework","armorSwap","maceSmash","spearStab"})unit.habits.profile().override("tier."+skill,3);
-                unit.habits.profile().override("recover.minDamage",.1);
                 unit.habits.profile().override("travel.preferFlight", 1000);unit.habits.profile().override("route.ELYTRA", 1000);
                 unit.habits.profile().override("travel.windLaunch",0);
                 unit.habits.profile().override("idle.style","stand");

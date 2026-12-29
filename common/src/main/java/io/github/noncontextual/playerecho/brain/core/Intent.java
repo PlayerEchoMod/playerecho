@@ -1,8 +1,10 @@
 package io.github.noncontextual.playerecho.brain.core;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * 一捆申请：同一 tick 必须一起生效的若干 (通道, 值)，仲裁时整捆拿或整捆不拿（§5.3）。
@@ -14,14 +16,31 @@ public final class Intent {
     private final IntentOwner owner;
     private Band band;
     private int subPriority;
+    private Predicate<Aim> sharedAim;
+
+    public Intent acceptsAim(Predicate<Aim> compatible) {
+        sharedAim = compatible;
+        return this;
+    }
+
+    boolean accepts(Aim winner) {
+        return sharedAim != null && sharedAim.test(winner);
+    }
     /** 仲裁器自己补的申请（lookahead 松右键），被拒时不回调 owner */
     boolean synthetic;
+    boolean keepsSelection;
+
+    public Intent keepSelection() {
+        keepsSelection = true;
+        return this;
+    }
     /** Arbiter.carry */
     boolean carried;
     /** The host must recheck hands and the interaction ray before this idle HOLD. */
     public boolean passiveShield;
     /** Owner-authorized charge or release for the projectile weapon in the selected slot or the off hand. */
     public String chargedItem;
+    public boolean chargedOffhand;
     /**
      * 左键只挥空（仪式 v2 的左键动作，ceremony_v2 实现 2）：输入层执行这一下时再看准星，准星下是实体或方块就不点（绝不打到人、不开挖），
      * 手上是穿刺武器（刺击不看准星）也不点
@@ -37,6 +56,11 @@ public final class Intent {
 
     /** 被拒的原因（Arbiter 写，诊断用）：shield 盾未举满、hotbar 快捷栏被持有、busy 通道已被更高的捆占用 */
     public String denyReason;
+
+    /** COMPOSE1227 */
+    public boolean deniedUse() {
+        return denyReason != null || !has(Channel.MOUSE_R);
+    }
 
     /** 仲裁器合成的松盾（出手 T−1，§5.5）；探针用 */
     public boolean isSynthetic() {
@@ -81,6 +105,37 @@ public final class Intent {
     public Intent put(Channel channel, Object value) {
         values.put(channel, Objects.requireNonNull(value));
         return this;
+    }
+
+    /** PEARL1226 */
+    public Intent select(int slot) {
+        return put(Channel.HOTBAR, new HotbarSlot(slot));
+    }
+
+    public Intent hotbar(Object selection) {
+        return selection == null ? this : put(Channel.HOTBAR, selection);
+    }
+
+    private record Use(long tick, int slot, int used, Predicate<Snapshot> worth) {}
+    private Use use;
+
+    public Intent keepUsing(Snapshot s, Predicate<Snapshot> worth) {
+        int slot = get(Channel.HOTBAR) instanceof HotbarSlot h ? h.slot() : s.inv.selected;
+        use = new Use(s.tick, slot, s.self.useTicks, worth);
+        return put(Channel.MOUSE_R, Button.HOLD);
+    }
+
+    public static void continueUse(Snapshot s, List<Intent> granted, List<Intent> next) {
+        if (!s.self.activeConsumable || s.self.ate != null || s.self.useLeft <= 0 || s.mainHeld()) return;
+        for (Intent it : next) if (it.has(Channel.HOTBAR) || it.has(Channel.MOUSE_L) || it.has(Channel.MOUSE_R)) return;
+        for (Intent it : granted) {
+            Use u = it.use;
+            if (u != null && it.get(Channel.MOUSE_R) == Button.HOLD && s.tick == u.tick + 1
+                    && s.inv.selected == u.slot && s.self.useTicks == u.used + 1 && u.worth.test(s)) {
+                next.add(of(it.owner).band(Band.BASELINE).keepUsing(s, u.worth));
+                return;
+            }
+        }
     }
 
     public Intent plan(MoveGuard.Plan plan) {

@@ -68,7 +68,7 @@ final class IdleGreeting {
                 && s.idle.on && s.idle.spot != null && !s.idle.lookOnly && !s.host.marching && !s.host.opening
                 && s.targets.isEmpty() && !s.idle.enemyNear && s.inv.slotLock == 0
                 && s.self.onGround && !s.self.sprinting && !s.self.usingItem && !s.self.inWater && !s.self.gliding && !s.self.climbing && !s.self.vehicle
-                && s.self.hurtTime == 0 && !s.self.freshHit && !s.hpLow && s.self.vel.horizontalLength() < 0.02 && s.self.vel.y() < 0.05
+                && s.self.hurtTime == 0 && !s.self.freshHit && s.self.vel.horizontalLength() < 0.02 && s.self.vel.y() < 0.05
                 && s.crowd.sideTicks == 0 && s.idle.safe(s.self.pos) && !s.idle.perched(s.self.pos);
     }
 }

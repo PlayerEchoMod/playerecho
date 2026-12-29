@@ -23,10 +23,16 @@ public final class InvPaceDraw {
         JsonObject tree = base.profile().habitTree();
         if (!(tree.get("inv") instanceof JsonObject inv) || !inv.has("stepGapLo")) return base;
         double x = tier(tree, inv.get("stepGapAtom").getAsString());
-        double v = sample(inv.getAsJsonArray("stepGapLo"), inv.getAsJsonArray("stepGapHi"), x, Rng.seeded(seed ^ SEED));
+        Rng pace = Rng.seeded(seed ^ SEED);
+        double v = sample(inv.getAsJsonArray("stepGapLo"), inv.getAsJsonArray("stepGapHi"), x, pace);
         inv.addProperty("stepGap", v);
         var drawn = new TreeMap<>(base.drawn());
         drawn.put("inv.stepGap", v);
+        if (inv.has("fetchLo")) {
+            double f = Math.max(1, sample(inv.getAsJsonArray("fetchLo"), inv.getAsJsonArray("fetchHi"), x, pace));
+            inv.addProperty("fetchTicks", f);
+            drawn.put("inv.fetchTicks", f);
+        }
         if (inv.get("container") instanceof JsonObject box) {
             Rng own = Rng.seeded(seed ^ BOX_SEED);
             for (String step : new String[]{"look", "click", "leave"}) {

@@ -19,6 +19,20 @@ class HypotThreatKindTest {
     }
 
     @Test
+    void airborneThreatUsesBothBodies() {
+        var f = new WorldTape.Frame();
+        f.y = 60;
+        f.mainClass = "mace";
+        assertEquals(1, SnapshotBuilder.threatKind(f, 0, 64, 0, 0, 3, true, false));
+        assertEquals(2, SnapshotBuilder.threatKind(f, 0, 64, 0, 0, 0, false, false));
+        assertEquals(0, SnapshotBuilder.threatKind(f, 0, 64, 0, 3, 0, true, false));
+        f.mainClass = "sword";
+        assertEquals(1, SnapshotBuilder.threatKind(f, 0, 64, 0, 0, 0, true, true));
+        f.onGround = true;
+        assertEquals(0, SnapshotBuilder.threatKind(f, 0, 64, 0, 0, 0, true, true));
+    }
+
+    @Test
     void threatKindMatchesTheOldFormula() {
         boolean was = Hypot.on;
         Random rnd = new Random(0x4c2L);

@@ -11,6 +11,7 @@ import io.github.noncontextual.playerecho.world.MapSupplies;
 import io.github.noncontextual.playerecho.world.SupplyMarks;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import io.github.noncontextual.playerecho.brain.mt.WorldScope;
+import io.github.noncontextual.playerecho.brain.core.ItemCategories;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock;
@@ -36,13 +37,12 @@ public final class ShulkerProbe {
      * XP_BOTTLE（11-07 审计 G4）：经验瓶只在穿着带修补、耐久不满 mendRepair.stopAbove 的护甲时才算缺（{@link #mendingWanted}），不修甲不开盒取瓶
      */
     public static final int FLIGHT_FIREWORK = 8, XP_BOTTLE = 9, RESOURCE_COUNT = 10;
-    /** 潜影盒全量扫描的补给品类（含原 0..9 + 矿车/铁轨/箭） */
-    public static final int[] SHULKER_KINDS = {0, 1, 2, 3, 4, 5, 6, 7, FLIGHT_FIREWORK, XP_BOTTLE,
-            EnderSupply.TNT_CART, EnderSupply.RAIL, EnderSupply.ARROW};
-    /** history/kit_eras.md §3.5；潜影盒扫描只到 RESOURCE_COUNT。 */
-    public static final int ENDER_POTION = ShulkerRestock.ENDER_POTION, ENDER_GAPPLE = ShulkerRestock.ENDER_GAPPLE, ENDER_GOLDEN = ShulkerRestock.ENDER_GOLDEN, KINDS = EnderSupply.ARROW + 1;
-    /** SA1210 §4：存放一趟的资源号紧接在补的类之后 */
-    static { if (ShulkerRestock.STASH != KINDS) throw new IllegalStateException("STASH must be ShulkerProbe.KINDS"); }
+    /** ROSTER1226 */
+    public static final int[] SHULKER_KINDS = java.util.stream.IntStream.range(0, Integer.SIZE)
+            .filter(i -> i < RESOURCE_COUNT || i == EnderSupply.ARROW || ItemCategories.get().box(i) != null).toArray();
+    public static final int ENDER_POTION = ShulkerRestock.ENDER_POTION, ENDER_GAPPLE = ShulkerRestock.ENDER_GAPPLE,
+            ENDER_GOLDEN = ShulkerRestock.ENDER_GOLDEN, KINDS = Integer.SIZE;
+
     /** SA1210 §4：能存进末影箱（补给扫描 tick 算，之间沿用） */
     private boolean stashable;
     /** 末影箱补的类与顺序（{@link EnderSupply#KINDS}） */
@@ -106,11 +106,9 @@ public final class ShulkerProbe {
                 var contents = stack.get(DataComponents.CONTAINER);
                 yield SupplyMarks.box(stack) && contents != null && contents.nonEmptyStream().findAny().isPresent();
             }
-            case EnderSupply.TNT_CART -> stack.is(Items.TNT_MINECART);
-            case EnderSupply.RAIL -> stack.is(Items.RAIL);
             case EnderSupply.ARROW -> stack.is(Items.ARROW) || stack.is(Items.TIPPED_ARROW);
-            case ShulkerRestock.STASH -> false;
-            default -> ItemCaps.block(stack);
+            case EnderSupply.BLOCK -> ItemCaps.block(stack);
+            default -> ItemCaps.boxSupply(kind, stack);
         };
     }
 
@@ -254,11 +252,11 @@ public final class ShulkerProbe {
         boolean opening=v.ownedBox && (skill.phase()==4 || skill.phase()==5);
         if(opening && skill.resource()==ShulkerRestock.STASH) v.deposits=stashSlots(p,v.containerRoom);
         if(ender && opening) v.takes=enderTakes(p);
-        else if(!ender && opening && skill.resource()==EnderSupply.TNT_CART) {
+        else if(!ender && opening && ItemCategories.get().stacks(skill.resource()) > 1) {
             int free=freeSlots(p);
-            int take=Math.min(4, Math.max(1, free));
+            int take=Math.min(ItemCategories.get().stacks(skill.resource()), Math.max(1, free));
             var ops=new java.util.ArrayList<io.github.noncontextual.playerecho.brain.core.InvOp>(take);
-            for(int k=0;k<take;k++) ops.add(io.github.noncontextual.playerecho.brain.core.InvOp.takeShulkerResource(EnderSupply.TNT_CART));
+            for(int k=0;k<take;k++) ops.add(io.github.noncontextual.playerecho.brain.core.InvOp.takeShulkerResource(skill.resource()));
             v.takes=java.util.List.copyOf(ops);
         } else if(!ender && opening && skill.resource()!=ShulkerRestock.STASH) v.takes=boxTakes(p,(ShulkerBoxBlockEntity)placed);
         v.otherMenu=p.containerMenu!=p.inventoryMenu && !v.menuOwned;
@@ -606,7 +604,7 @@ public final class ShulkerProbe {
     /**
      * 敲盒用哪一格（M5-S，11-05 实机 Wraith 没拿镐敲不掉盒子）：快捷栏里挖完最快的一格（同耗时不换，留在选中的格）；主背包里有算上取物开销
      * （inv.fetchTicks，同 MiningInput.selectTool）还更快的，报它那一格，由技能用取物原子换进来（目标格 LoadoutPlan.target）。
-     * 长矛不用（按左键是戳不是挖）。在用的格告诉 HostFetch（是寻路取来的工具就推迟换回，同寻路挖掘）
+     * 长矛不用（按左键是戳不是挖）
      */
     private static void tools(Snapshot.RestockView v,ServerPlayer p,net.minecraft.world.level.block.state.BlockState state,long now,boolean ender) {
         var inv=p.getInventory();
@@ -615,7 +613,6 @@ public final class ShulkerProbe {
         v.tool=io.github.noncontextual.playerecho.brain.control.nav.MiningChoice.best(inv.getSelectedSlot(),9,0,progress).slot();
         var all=io.github.noncontextual.playerecho.brain.control.nav.MiningChoice.best(v.tool,36,HostFetch.fetchTicks(p),progress);
         if(all.slot()>=9) v.toolFrom=all.slot();
-        if(v.tool>=0) HostFetch.of(p).mined(v.tool,now);
     }
 
     private static final net.minecraft.world.entity.EquipmentSlot[] ARMOR={net.minecraft.world.entity.EquipmentSlot.HEAD,net.minecraft.world.entity.EquipmentSlot.CHEST,net.minecraft.world.entity.EquipmentSlot.LEGS,net.minecraft.world.entity.EquipmentSlot.FEET};

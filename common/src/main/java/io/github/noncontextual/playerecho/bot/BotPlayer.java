@@ -70,7 +70,11 @@ public class BotPlayer extends ServerPlayer {
             return;
         }
         MinecraftServer server = level().getServer();
-        server.schedule(new TickTask(server.getTickCount(), () -> connection.onDisconnect(new DisconnectionDetails(reason))));
+        server.schedule(new TickTask(server.getTickCount(), () -> {
+            // 补血要等到这时：原版在 die 之后才用剩余血量算击杀者的「造成伤害」，提前补满会让他倒扣 20 点
+            if (isDeadOrDying()) setHealth(20);
+            connection.onDisconnect(new DisconnectionDetails(reason));
+        }));
     }
 
     @Override
@@ -84,7 +88,7 @@ public class BotPlayer extends ServerPlayer {
         if (isAlive()) hurtServer(level(), damageSources().fellOutOfWorld(), Float.MAX_VALUE);
     }
 
-    /** 死了（含 /kill），或信物触发坠虚空后送走：退出行按阵亡算（BotJoinLines.quietLeft）。die 会把血量补回 20，下线时已看不出死过 */
+    /** 死了（含 /kill），或信物触发坠虚空后送走：退出行按阵亡算（BotJoinLines.quietLeft） */
     public boolean fell;
 
     @Override
@@ -92,7 +96,6 @@ public class BotPlayer extends ServerPlayer {
         fell = true;
         shakeOff();
         super.die(cause);
-        setHealth(20);
         foodData = new FoodData();
         despawn(getCombatTracker().getDeathMessage());
     }

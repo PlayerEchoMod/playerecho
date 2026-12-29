@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain;
 
+import io.github.noncontextual.playerecho.brain.core.AtomResult;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
@@ -164,6 +165,59 @@ class BrainTest {
         @Override
         public void backfill() {
             calls.add("backfill");
+        }
+    }
+
+    @Test
+    void aLiveBidCanAdvanceOneTidyButCannotReserveTheSlot() {
+        var h = new HabitView() {
+            public double num(String key, double fallback) {
+                if (key.startsWith("tier.")) return 3;
+                return key.equals("maceShield.use") ? 1 : fallback;
+            }
+            public String str(String key, String fallback) { return fallback; }
+        };
+        for (boolean rival : List.of(false, true)) {
+            var brain = new Brain(new FakeHost());
+            var s = brain.snap;
+            s.tick = 100;
+            s.self.hp = 20;
+            s.demand = brain.fetching.demand;
+            String[] hot = {"SWORD", "SPEAR", "AXE", "MACE", "PEARL", "APPLE", "WIND", "GLIDER", "FLIGHT_FIREWORK"};
+            System.arraycopy(hot, 0, s.inv.mainKinds, 0, hot.length);
+            s.inv.mainKinds[17] = "SHIELD";
+            brain.fetching.prefetch(h);
+            assertNull(brain.fetching.prefetch);
+
+            s.demand.offer("SHIELD", 5, ++s.tick, 101, true);
+            brain.fetching.prefetch(h);
+            assertNull(brain.fetching.prefetch);
+            s.demand.offer("SHIELD", 20, ++s.tick, 101, true);
+            assertEquals(0, s.demand.early(s.tick));
+            brain.fetching.prefetch(h);
+            assertNull(brain.fetching.prefetch);
+            s.self.usingItem = true;
+            s.demand.offer("SHIELD", 20, ++s.tick, 103, true);
+            brain.fetching.prefetch(h);
+            assertNull(brain.fetching.prefetch);
+            s.self.usingItem = false;
+            assertEquals(0, s.demand.hp("SHIELD", ++s.tick));
+            brain.fetching.prefetch(h);
+            assertNull(brain.fetching.prefetch);
+
+            s.demand.offer("SHIELD", 20, ++s.tick, 105, true);
+            if (rival) {
+                s.inv.mainKinds[18] = "CROSSBOW";
+                s.demand.want("CROSSBOW", 25, s.tick);
+            }
+            brain.fetching.prefetch(h);
+            assertNotNull(brain.fetching.prefetch);
+            assertEquals(rival ? 18 : 17, brain.fetching.prefetch.from());
+            assertEquals(2, brain.fetching.prefetch.to());
+            brain.fetching.prefetch.txn().finish(AtomResult.failed("rejected"));
+            s.demand.offer("SHIELD", 20, ++s.tick, 106, true);
+            brain.fetching.prefetch(h);
+            assertNull(brain.fetching.prefetch);
         }
     }
 

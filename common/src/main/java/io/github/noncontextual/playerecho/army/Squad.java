@@ -360,6 +360,10 @@ public final class Squad {
     public String identity;
     public String name;
     public boolean totemRecall;
+    /** 模板队自动补兵（AUTOFILL1226）；refillAt = 下次最早补的 tick，refillOwed = 补来的兵还没出门；都不落盘 */
+    public boolean autofill;
+    int refillAt;
+    boolean refillOwed;
     public State state;
     public int seq;
     /** 模板绑定（null = 没有：有成员时是手动队）；人物阵亡记录（只显示，§5.5） */
@@ -403,6 +407,9 @@ public final class Squad {
         identity = UUID.randomUUID().toString();
         name = null;
         totemRecall = false;
+        autofill = false;
+        refillAt = 0;
+        refillOwed = false;
         LeaderOrderSpec spec = LeaderOrderSpec.get();
         state = new State(spec.defStance(), new Order(spec.defOrder(), null, null, 0), null);
         template = null;
@@ -459,6 +466,7 @@ public final class Squad {
         o.addProperty("identity", identity);
         if (name != null) o.addProperty("name", name);
         if (totemRecall) o.addProperty("totemRecall", true);
+        if (autofill) o.addProperty("autofill", true);
         o.addProperty("stance", state.stance());
         // 攻击不落盘：读档时视为结束，存回退指令（§8）
         o.add("order", state.standing().json());
@@ -477,6 +485,7 @@ public final class Squad {
         if (o.get("identity") instanceof com.google.gson.JsonPrimitive id && id.isString()) identity = id.getAsString();
         if (!isPool(no) && o.get("name") instanceof com.google.gson.JsonPrimitive label && label.isString()) name = validName(label.getAsString());
         totemRecall = o.get("totemRecall") instanceof com.google.gson.JsonPrimitive recall && recall.isBoolean() && recall.getAsBoolean();
+        autofill = o.get("autofill") instanceof com.google.gson.JsonPrimitive auto && auto.isBoolean() && auto.getAsBoolean();
         LeaderOrderSpec.Option so = o.has("stance") ? LeaderOrderSpec.get().stance(o.get("stance").getAsString()) : null;
         String st = so != null ? so.id() : state.stance();
         Order od = readOrder(o.get("order"));

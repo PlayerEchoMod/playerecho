@@ -27,6 +27,8 @@ class DeterminismGuardTest {
 
     static final List<Allow> ALLOW = List.of(
             new Allow("perception/SnapshotBuilder.java", "ITER", "st.getEnchantments().keySet()", "anyMatch 只问有没有火焰附魔，与顺序无关"),
+            new Allow("mech/WeaponReader.java", "ITER", "getEnchantments().entrySet()", "点燃、弹起取最大的一个，突进只有一种，与顺序无关"),
+            new Allow("perception/SnapshotBuilder.java", "ITER", "p.getActiveEffects", "各效果的攻击加成求和，都是整数，与顺序无关"),
             new Allow("control/nav/NavProf.java", "ITER", "LIVE", "剖析：只在 Prof.profile 开着时累加整数计数，不进决策"),
             new Allow("mech/McBlockGrid.java", "ITER", "CELLS.values()", "卸载世界时逐个 clear，与顺序无关"),
             new Allow("control/route/coarse/CoarseRoute.java", "ITER", "WORLDS.values()", "非服务端线程改过方块后逐个整张清，与顺序无关"),
@@ -35,6 +37,7 @@ class DeterminismGuardTest {
             new Allow("perception/PlayerIndex.java", "ITER", "GRIDS.values()", "每 tick 逐个 clear 后重建，与顺序无关"),
             new Allow("perception/Visibility.java", "ITER", "FOG", "每名观察者的暗适应各自独立推进：不抽数、不读别人的状态"),
             new Allow("perception/WorldTape.java", "ITER", "TRACKS", "每个被观察实体各记各的一帧；移除条件只看这条记录自己"),
+            new Allow("perception/WorldTape.java", "ITER", "threats.values()", "每个世界各自结算自己的名单，实体不跨世界，与顺序无关"),
             new Allow("Brain.java", "SOURCE", "System.nanoTime()", "分段计时，只进剖析表"),
             new Allow("control/nav/JumpSim.java", "SOURCE", "System.nanoTime()", "起跳模拟的耗时计数（性能 GameTest 读），不进决策"),
             new Allow("perception/SoundTape.java", "SOURCE", "System.nanoTime()", "记录声音的耗时计数（snd:tape:record），只在剖析开着时取，不进决策"),

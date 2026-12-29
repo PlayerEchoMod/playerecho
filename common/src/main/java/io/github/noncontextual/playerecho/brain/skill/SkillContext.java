@@ -18,6 +18,7 @@ public final class SkillContext {
     public final int regOrder;
     /** 本兵的通用失败记忆（atoms_framework §7.1）；单测里可为 null */
     public final AtomFailMemory fails;
+    public final ActionBook actions;
 
     // Fabric fixtures still pass null in the former WorldQuery position.
     public SkillContext(Snapshot snap, Void unused, ProfParams prof, HabitView habit, Purpose purpose, Rng rng) {
@@ -33,6 +34,11 @@ public final class SkillContext {
     }
 
     public SkillContext(Snapshot snap, ProfParams prof, HabitView habit, Purpose purpose, Rng rng, int regOrder, AtomFailMemory fails) {
+        this(snap, prof, habit, purpose, rng, regOrder, fails, null);
+    }
+
+    public SkillContext(Snapshot snap, ProfParams prof, HabitView habit, Purpose purpose, Rng rng, int regOrder, AtomFailMemory fails, ActionBook actions) {
+        this.actions = actions;
         this.snap = snap;
         this.prof = prof;
         this.habit = habit;
@@ -40,6 +46,10 @@ public final class SkillContext {
         this.rng = rng;
         this.regOrder = regOrder;
         this.fails = fails;
+    }
+
+    public SkillContext child(ProfParams params, Purpose work, int order) {
+        return new SkillContext(snap, params, habit, work, rng, order, fails, actions);
     }
 
     public Snapshot.SelfView self() {

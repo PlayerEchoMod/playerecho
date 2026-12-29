@@ -68,11 +68,12 @@ class Tier3TableTest {
     void meleeTier3() {
         // 档 3 的同 tick 概率与每次举盾切斧概率独立；完全体由 tier.perfect 保留 1.0（CodexFindingsTest、AxeBreakLatchTest）
         assertEquals(0.85, ((Dist.Bernoulli) reg.skill("axeBreak").tier("3").dist("sameTickProb")).p(), 0);
-        assertEquals(0.4, reg.skill("axeBreak").tier("3").num("decideBase", -1), 0);
         assertEquals(0, fixed(reg.skill("hitSelect").tier("3"), "offset"), 0);
         assertEquals(0, fixed(reg.skill("pCrit").tier("3"), "react"), 0);
-        for (String sk : new String[]{"windJump", "totemSwap"})
-            for (int t = 1; t <= 3; t++)
-                assertEquals(1, reg.skill(sk).json.getAsJsonObject("tiers").getAsJsonObject(String.valueOf(t)).size(), sk + " tier " + t + " keeps only the status pointer");
+        for (int t = 1; t <= 3; t++) {
+            String tier = String.valueOf(t);
+            assertEquals(java.util.Set.of("status"), reg.skill("windJump").json.getAsJsonObject("tiers").getAsJsonObject(tier).keySet());
+            assertEquals(java.util.Set.of("status", "refill"), reg.skill("totemSwap").json.getAsJsonObject("tiers").getAsJsonObject(tier).keySet());
+        }
     }
 }

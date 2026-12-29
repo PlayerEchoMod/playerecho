@@ -1,7 +1,6 @@
 package io.github.noncontextual.playerecho.brain.data;
 
 import io.github.noncontextual.playerecho.brain.core.HabitNumbers;
-import io.github.noncontextual.playerecho.brain.core.Selector;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -16,7 +15,7 @@ import java.util.Map;
 
 /**
  * 沿 extends 链解析好的档案（docs/SKILLS.md §8.2）。habits 从 _base 到本档逐层深合并，子档覆盖父档的叶子；
- * prefs 不合并：每层先查 when / byWeapon / w，本层命中就整张用它，否则到父档再查；再乘各层表上的 mul。
+ * prefs 不合并：取最上面写了 w 的一层整张用它，再乘各层表上的 mul。
  * 新布局（param_layers §1.1）的层是 兵种 → 时期 prefs → 阵营 → 全局，见 ContentRegistry.unit。
  */
 public final class ResolvedProfile implements HabitView {
@@ -105,29 +104,21 @@ public final class ResolvedProfile implements HabitView {
         return new ResolvedProfile(id, chain, next);
     }
 
-    /**
-     * 偏好键：table = null 作用于全组（组.做法），否则只乘命中这张表时的结果：w、byWeapon.&lt;武器&gt;、when[&lt;if 按键排序的紧凑 JSON&gt;]
-     * （组.w.做法、组.byWeapon.键.做法、组.when[条件].做法）；组可以是带点的路径，如 phase.ascend
-     */
-    public record PrefKey(String group, String table, String candidate) {
+    /** 偏好键「组.做法」；组可以是带点的路径，如 phase.ascend。旧写法「组.w.做法」读成同一个键 */
+    public record PrefKey(String group, String candidate) {
         public static PrefKey parse(String key) {
-            int when = key.indexOf(".when[");
-            if (when > 0) {
-                int close = key.lastIndexOf("].");
-                if (close < when || close + 2 >= key.length()) throw new IllegalArgumentException("pref: " + key);
-                return new PrefKey(key.substring(0, when), key.substring(when + 1, close + 1), key.substring(close + 2));
-            }
             String[] seg = key.split("\\.", -1);
             int n = seg.length;
             if (n < 2 || java.util.Arrays.stream(seg).anyMatch(String::isEmpty)) throw new IllegalArgumentException("pref must be group.candidate: " + key);
-            if (n >= 3 && seg[n - 2].equals("w")) return new PrefKey(String.join(".", java.util.Arrays.copyOf(seg, n - 2)), "w", seg[n - 1]);
-            if (n >= 4 && seg[n - 3].equals("byWeapon"))
-                return new PrefKey(String.join(".", java.util.Arrays.copyOf(seg, n - 3)), "byWeapon." + seg[n - 2], seg[n - 1]);
-            return new PrefKey(String.join(".", java.util.Arrays.copyOf(seg, n - 1)), null, seg[n - 1]);
+            return new PrefKey(String.join(".", java.util.Arrays.copyOf(seg, n >= 3 && seg[n - 2].equals("w") ? n - 2 : n - 1)), seg[n - 1]);
+        }
+
+        @Override public String toString() {
+            return group + "." + candidate;
         }
     }
 
-    /** 偏好倍率写成一层：全组 {"prefs": {组: {"mul": {做法: 倍率}}}}，单表 {"prefs": {组: {"mulAt": {表: {做法: 倍率}}}}}；没有倍率为 null */
+    /** 偏好倍率写成一层：{"prefs": {组: {"mul": {做法: 倍率}}}}；没有倍率为 null */
     public static JsonObject mulOverlay(Map<String, Double> mul) {
         if (mul == null || mul.isEmpty()) return null;
         JsonObject root = new JsonObject(), top = new JsonObject();
@@ -135,13 +126,8 @@ public final class ResolvedProfile implements HabitView {
         new java.util.TreeMap<>(mul).forEach((key, x) -> {
             PrefKey k = PrefKey.parse(key);
             JsonObject at = top;
-            for (String seg : k.group().split("\\.")) {
-                if (!at.has(seg)) at.add(seg, new JsonObject());
-                at = at.getAsJsonObject(seg);
-            }
-            at = child(at, k.table() == null ? "mul" : "mulAt");
-            if (k.table() != null) at = child(at, k.table());
-            at.addProperty(k.candidate(), x);
+            for (String seg : k.group().split("\\.")) at = child(at, seg);
+            child(at, "mul").addProperty(k.candidate(), x);
         });
         return root;
     }
@@ -149,30 +135,6 @@ public final class ResolvedProfile implements HabitView {
     private static JsonObject child(JsonObject at, String key) {
         if (!at.has(key)) at.add(key, new JsonObject());
         return at.getAsJsonObject(key);
-    }
-
-    /** 链上是否有这张偏好表（table = null 为整组） */
-    public boolean hasPrefTable(String group, String table) {
-        for (JsonObject layer : layers) {
-            JsonObject t = table(layer, group);
-            if (t == null) continue;
-            if (table == null || tables(t).contains(table)) return true;
-        }
-        return false;
-    }
-
-    private static java.util.List<String> tables(JsonObject table) {
-        var out = new java.util.ArrayList<String>();
-        if (table.has("w")) out.add("w");
-        if (table.has("byWeapon")) for (String k : table.getAsJsonObject("byWeapon").keySet()) out.add("byWeapon." + k);
-        if (table.has("when")) for (JsonElement c : table.getAsJsonArray("when")) out.add(when(c.getAsJsonObject().getAsJsonObject("if")));
-        return out;
-    }
-
-    private static String when(JsonObject cond) {
-        JsonObject sorted = new JsonObject();
-        new java.util.TreeMap<>(cond.asMap()).forEach(sorted::add);
-        return "when[" + sorted + "]";
     }
 
     /** 抽完习惯之后再叠偏好倍率（mulOverlay）：层多最上面一层，习惯树原样保留 */
@@ -349,118 +311,68 @@ public final class ResolvedProfile implements HabitView {
         return e != null && e.isJsonPrimitive() ? e.getAsString() : fallback;
     }
 
-    /**
-     * 当前情境的偏好权重表；key 为 "engage" 这类情境名或 "phase.ascend" 这类阶段槽。
-     * buckets 是桶变量当前值（weapon 也在里面）；整条链都没写返回空表 = 候选均匀。
-     */
-    public Map<String, Double> prefs(String key, Map<String, ?> buckets) {
-        Map<String, Double> out = Map.of();
-        String hit = null;
-        for (JsonObject layer : layers) {
-            JsonObject table = table(layer, key);
-            if (table == null) continue;
-            hit = pick(table, buckets);
-            if (hit != null) {
-                out = share(weights(at(table, hit)), shareOf(table, buckets));
-                break;
-            }
-        }
-        // 各层表上的 mul（param_layers §1.2）：只乘已有的候选，不把没写的候选变出来
-        if (!out.isEmpty()) {
-            Map<String, Double> m = null;
-            for (JsonObject layer : layers) {
-                JsonObject table = table(layer, key);
-                if (table == null) continue;
-                for (JsonObject mul : new JsonObject[]{table.get("mul") instanceof JsonObject all ? all : null,
-                        table.get("mulAt") instanceof JsonObject at && at.get(hit) instanceof JsonObject one ? one : null}) {
-                    if (mul == null) continue;
-                    if (m == null) m = new LinkedHashMap<>(out);
-                    for (Map.Entry<String, JsonElement> e : mul.entrySet())
-                        m.computeIfPresent(e.getKey(), (cand, v) -> v * e.getValue().getAsDouble());
-                }
-            }
-            if (m != null) out = m;
-        }
+    /** 这一组的偏好权重；key 为 "engage" 这类组名或 "phase.ascend" 这类阶段槽。整条链都没写返回空表 = 候选均匀 */
+    public Map<String, Double> prefs(String key) {
+        Map<String, Double> out = base(key, this);
+        prefMul(key).forEach((cand, x) -> out.computeIfPresent(cand, (k, v) -> v * x));
         // 每兵倍数（AC-WEIGHT-4，出兵时 ChoiceDraw 抽的 prefsUnit.<表>.<候选>）；调试覆盖不乘
-        if (!out.isEmpty() && habits.has("prefsUnit")) {
-            Map<String, Double> j = new LinkedHashMap<>(out);
-            j.replaceAll((cand, v) -> v * num("prefsUnit." + key + "." + cand, 1));
-            out = j;
-        }
+        if (habits.has("prefsUnit")) out.replaceAll((cand, v) -> v * num("prefsUnit." + key + "." + cand, 1));
         Map<String, Double> o = prefOverrides.get(key);
-        if (o == null) return out;
-        Map<String, Double> merged = new LinkedHashMap<>(out);
-        merged.putAll(o);
-        return merged;
-    }
-
-    /** 一张可能命中的偏好表：hit 同 PrefKey.table（w、byWeapon.键、when[条件]），base = 首个含它的层的权重，mul = 各层 mul 与 mulAt[hit] 的合乘（只乘已有候选） */
-    public record PrefTable(String hit, Map<String, Double> base, Map<String, Double> mul) {}
-
-    /** 预览（pecho_ui_1214 §5）：key 这组沿链按 pick 的命中顺序（每层 when 行序 → byWeapon → w，有 w 的层之下不可达）列出各表；不抽、不看情境和 share */
-    public java.util.List<PrefTable> prefTables(String key) {
-        var hits = new LinkedHashMap<String, JsonObject>();
-        for (JsonObject layer : layers) {
-            JsonObject table = table(layer, key);
-            if (table == null) continue;
-            if (table.has("when")) for (JsonElement c : table.getAsJsonArray("when")) hits.putIfAbsent(when(c.getAsJsonObject().getAsJsonObject("if")), table);
-            if (table.has("byWeapon")) for (var e : table.getAsJsonObject("byWeapon").entrySet())
-                if (e.getValue().isJsonObject()) hits.putIfAbsent("byWeapon." + e.getKey(), table);
-            if (table.has("w")) {
-                hits.putIfAbsent("w", table);
-                break;
-            }
-        }
-        var out = new java.util.ArrayList<PrefTable>();
-        hits.forEach((hit, table) -> {
-            Map<String, Double> base = weights(at(table, hit)), mul = new LinkedHashMap<>();
-            for (JsonObject layer : layers) {
-                JsonObject t = table(layer, key);
-                if (t == null) continue;
-                for (JsonObject m : new JsonObject[]{t.get("mul") instanceof JsonObject all ? all : null,
-                        t.get("mulAt") instanceof JsonObject at && at.get(hit) instanceof JsonObject one ? one : null}) {
-                    if (m == null) continue;
-                    for (Map.Entry<String, JsonElement> e : m.entrySet())
-                        if (base.containsKey(e.getKey())) mul.merge(e.getKey(), e.getValue().getAsDouble(), (a, b) -> a * b);
-                }
-            }
-            out.add(new PrefTable(hit, java.util.Collections.unmodifiableMap(base), java.util.Collections.unmodifiableMap(mul)));
-        });
+        if (o != null) out.putAll(o);
         return out;
     }
 
-    /** 这张偏好表沿链各层、各桶（w / when / byWeapon）里出现过的候选名，按首次出现的顺序 */
+    /** 最上面写了 w 的一层，share 按 habits 分；都没写为空表 */
+    private Map<String, Double> base(String key, HabitView habits) {
+        for (JsonObject layer : layers) {
+            JsonObject table = table(layer, key);
+            if (table != null && table.has("w")) return share(weights(table.getAsJsonObject("w")), table.getAsJsonObject("share"), habits);
+        }
+        return new LinkedHashMap<>();
+    }
+
+    /** 各层表上 mul 的合乘（param_layers §1.2）：只乘 w 里已有的候选，不把没写的候选变出来 */
+    private Map<String, Double> prefMul(String key) {
+        Map<String, Double> out = new LinkedHashMap<>();
+        for (JsonObject layer : layers) {
+            JsonObject table = table(layer, key);
+            if (table != null && table.has("mul"))
+                table.getAsJsonObject("mul").entrySet().forEach(e -> out.merge(e.getKey(), e.getValue().getAsDouble(), (a, b) -> a * b));
+        }
+        return out;
+    }
+
+    /** 预览（pecho_ui_1214 §5）：一个做法的基础权重 w 与各层 mul 的合乘；share 按习惯分布的中心分，不抽 */
+    public record Pref(double base, double mul) {}
+
+    public Map<String, Pref> prefPreview(String key) {
+        Map<String, Double> mul = prefMul(key);
+        Map<String, Pref> out = new LinkedHashMap<>();
+        base(key, new HabitCentre(this)).forEach((cand, w) -> out.put(cand, new Pref(w, mul.getOrDefault(cand, 1.0))));
+        return out;
+    }
+
+    /** 这张偏好表沿链各层 w 里出现过的候选名，按首次出现的顺序 */
     public java.util.Set<String> prefCandidates(String key) {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         for (JsonObject layer : layers) {
             JsonObject table = table(layer, key);
-            if (table == null) continue;
-            if (table.has("w")) out.addAll(table.getAsJsonObject("w").keySet());
-            if (table.has("when")) for (JsonElement c : table.getAsJsonArray("when")) out.addAll(c.getAsJsonObject().getAsJsonObject("w").keySet());
-            for (String f : new String[]{"byWeapon"}) {
-                if (!table.has(f)) continue;
-                for (Map.Entry<String, JsonElement> e : table.getAsJsonObject(f).entrySet())
-                    if (e.getValue().isJsonObject()) out.addAll(e.getValue().getAsJsonObject().keySet());
-            }
+            if (table != null && table.has("w")) out.addAll(table.getAsJsonObject("w").keySet());
         }
         return out;
     }
 
-    /** 调试用（/playerecho unit <兵> pref）：这张偏好表里 candidate 的权重改成 w，不论命中 when / byWeapon 哪张都生效 */
+    /** 调试用（/playerecho unit <兵> pref）：这张偏好表里 candidate 的权重改成 w */
     public void overridePref(String key, String candidate, double w) {
         if (w < 0 || !Double.isFinite(w)) throw new IllegalArgumentException("weight must be ≥ 0: " + w);
         prefOverrides.computeIfAbsent(key, k -> new LinkedHashMap<>()).put(candidate, w);
         revision++;
     }
 
-    /** 该偏好表的重新归一方式：与 prefs 一样取链上第一张表，表里没写 renorm 时为 nested（§14 第 6 条裁决） */
-    public Selector.Renorm renorm(String key) {
-        for (JsonObject layer : layers) {
-            JsonObject table = table(layer, key);
-            if (table == null || !(table.has("w") || table.has("when") || table.has("byWeapon"))) continue;
-            return table.has("renorm") ? Selector.Renorm.valueOf(table.get("renorm").getAsString().toUpperCase(Locale.ROOT)) : Selector.Renorm.NESTED;
-        }
-        return Selector.Renorm.NESTED;
+    /** 这组偏好在人群中心的值（使用代价的参考）：全局层的 w，share 按习惯分布的中心分，不乘各层与每兵倍数 */
+    public Map<String, Double> prefCentre(String key) {
+        JsonObject table = table(layers.get(layers.size() - 1), key);
+        return table == null || !table.has("w") ? Map.of() : share(weights(table.getAsJsonObject("w")), table.getAsJsonObject("share"), new HabitCentre(this));
     }
 
     private static JsonObject table(JsonObject layer, String key) {
@@ -472,67 +384,19 @@ public final class ResolvedProfile implements HabitView {
         return cur != null && cur.isJsonObject() ? cur.getAsJsonObject() : null;
     }
 
-    /** 命中的表：w、byWeapon.&lt;武器&gt; 或 when[条件]；都不中为 null */
-    private static String pick(JsonObject table, Map<String, ?> buckets) {
-        if (table.has("when")) {
-            for (JsonElement c : table.getAsJsonArray("when")) {
-                JsonObject o = c.getAsJsonObject();
-                if (matches(o.getAsJsonObject("if"), buckets)) return when(o.getAsJsonObject("if"));
-            }
-        }
-        if (sub(table, "byWeapon", buckets.get("weapon")) != null) return "byWeapon." + buckets.get("weapon");
-        return table.has("w") ? "w" : null;
-    }
-
-    private static JsonObject at(JsonObject table, String hit) {
-        if (hit.equals("w")) return table.getAsJsonObject("w");
-        if (hit.startsWith("byWeapon.")) return table.getAsJsonObject("byWeapon").getAsJsonObject(hit.substring("byWeapon.".length()));
-        for (JsonElement c : table.getAsJsonArray("when"))
-            if (when(c.getAsJsonObject().getAsJsonObject("if")).equals(hit)) return c.getAsJsonObject().getAsJsonObject("w");
-        throw new IllegalStateException(hit);
-    }
-
-    /** 命中的 when 行的 share 段（没有为 null）：{habit, a, b}，见 {@link #share} */
-    private static JsonObject shareOf(JsonObject table, Map<String, ?> buckets) {
-        if (!table.has("when")) return null;
-        for (JsonElement c : table.getAsJsonArray("when")) {
-            JsonObject o = c.getAsJsonObject();
-            if (matches(o.getAsJsonObject("if"), buckets)) return o.has("share") ? o.getAsJsonObject("share") : null;
-        }
-        return null;
-    }
-
     /**
-     * 行内两项按本兵习惯重分（拟真 R1，design/sword_realism.md）：a : b = p : 1 − p，两项之和不变；习惯缺省或不在 [0, 1] 时照表。
+     * 表内两项按习惯重分（share 段 {habit, a, b}；拟真 R1，design/sword_realism.md）：a : b = p : 1 − p，两项之和不变；习惯缺省或不在 [0, 1] 时照表。
      * 每兵倍数（prefsUnit）在这之后照乘
      */
-    private Map<String, Double> share(Map<String, Double> w, JsonObject spec) {
+    private static Map<String, Double> share(Map<String, Double> w, JsonObject spec, HabitView habits) {
         if (spec == null) return w;
         String a = spec.get("a").getAsString(), b = spec.get("b").getAsString();
-        double p = num(spec.get("habit").getAsString(), Double.NaN);
+        double p = habits.num(spec.get("habit").getAsString(), Double.NaN);
         if (!(p >= 0 && p <= 1) || !w.containsKey(a) || !w.containsKey(b)) return w;
         double sum = w.get(a) + w.get(b);
-        // 已是这个比例（最好的兵钉 0.7 = 表）原样返回，1 − p 的舍入不改表里的数
-        if (w.get(a) == sum * p) return w;
         w.put(a, sum * p);
         w.put(b, sum * (1 - p));
         return w;
-    }
-
-    private static JsonObject sub(JsonObject table, String field, Object key) {
-        if (key == null || !table.has(field)) return null;
-        JsonElement e = table.getAsJsonObject(field).get(key.toString());
-        return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
-    }
-
-    private static boolean matches(JsonObject cond, Map<String, ?> buckets) {
-        for (Map.Entry<String, JsonElement> e : cond.entrySet()) {
-            Object v = buckets.get(e.getKey());
-            if (v == null) return false;
-            JsonPrimitive want = e.getValue().getAsJsonPrimitive();
-            if (!(want.isBoolean() ? want.getAsBoolean() == Boolean.parseBoolean(v.toString()) : want.getAsString().equals(v.toString()))) return false;
-        }
-        return true;
     }
 
     private static Map<String, Double> weights(JsonObject w) {

@@ -2,11 +2,125 @@ package io.github.noncontextual.playerecho.brain.skill.ranged;
 
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
+import io.github.noncontextual.playerecho.brain.skill.style.ActionEffect;
+import io.github.noncontextual.playerecho.brain.skill.style.Composition;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
+import io.github.noncontextual.playerecho.brain.skill.sustain.Sustain;
 import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CrossbowPlanTest {
+    private static Snapshot loaded() {
+        var s = new Snapshot();
+        s.steeringOnly = s.self.gliding = s.host.volleyReady = true;
+        s.self.onGround = false;
+        s.self.hp = 6;
+        s.self.maxHp = s.self.food = 20;
+        s.self.eye = new Vec3(0, .4, 0);
+        s.self.pitch = -5;
+        s.inv.armedSlots = 1;
+        s.inv.bolts[0] = new Snapshot.Bolt(0, false, 0);
+        s.inv.hotbarItems[0] = ItemIds.CROSSBOW;
+        s.inv.healSelector = ItemIds.HEAL;
+        s.inv.slots.put(ItemIds.HEAL, 4);
+        s.inv.slots.put(ItemIds.GOLDEN_APPLE, 4);
+        s.inv.hotbarItems[4] = ItemIds.GOLDEN_APPLE;
+        s.inv.counts.put(ItemIds.GOLDEN_APPLE, 3);
+        s.projectileTerrain = (x, y, z) -> false;
+        var target = new Snapshot.EnemyView();
+        target.pos = new Vec3(0, 0, 30);
+        target.eye = new Vec3(0, 1.62, 30);
+        target.visible = target.onGround = true;
+        target.dist = 30;
+        s.targets.add(target);
+        return s;
+    }
+
+    @Test void theHandCanUseOnlyThePiercingSlotThroughCover() {
+        var s = loaded();
+        var hand = new CrossbowHold((snap, bolt, flight, input) -> true);
+        s.target().raising = true;
+        s.target().headYaw = 180;
+        s.inv.armedSlots = 3;
+        s.inv.bolts[1] = new Snapshot.Bolt(1, false, 0, new ArrowProfile(true, true, 25, 2, 0, 1, 1, 0));
+        assertTrue(hand.blocked(s));
+        s.host.shots = new ShotLead();
+        assertFalse(hand.blocked(s));
+        assertEquals(2, hand.slots(s));
+        s.target().raising = false;
+        assertEquals(3, hand.slots(s));
+    }
+
+    @Test void aBoltInFlightLeavesTimeForFoodButDoesNotCountAsAnEarlyHit() {
+        var s = loaded();
+        var bow = new CrossbowHold((snap, bolt, flight, input) -> fail("preview fired a shot"));
+        var meal = new Sustain(null);
+        for (boolean free : List.of(false, true)) {
+            var book = new ActionBook();
+            var c = new SkillContext(s, null, null, null, Rng.seeded(1), 0, new AtomFailMemory(), book);
+            var shot = bow.estimate(c, 0);
+            double at = bow.impact(s, 0, shot.projectile());
+            assertTrue(Double.isFinite(at) && at + HealingFood.remaining(s) > NeedValue.H);
+            if (free) bow.registerActions(c);
+            else Composition.add(c, bow, Composition.HANDS, v -> true, (ctx, w) ->
+                    w.projectile(shot.effect(s, at, bow.cost(s, 0)), false));
+            meal.registerActions(c);
+            book.seal();
+            assertSame(free ? bow : meal, Composition.partner(c, k -> k.handsFeasible(c)));
+            if (free) {
+                s.tick++;
+                s.projectileTerrain = (x, y, z) -> z == 12;
+                assertSame(meal, Composition.partner(c, k -> k.handsFeasible(c)));
+            }
+        }
+    }
+
+    @Test void aCrossingRewardsOnlyTheActionWhoseFreeHandMeetsTheShot() {
+        var s = loaded();
+        s.self.pos = new Vec3(0, 8, 0);
+        s.self.eye = new Vec3(0, 8.4, 0);
+        s.self.vel = new Vec3(0, .09, .4);
+        var t = s.target();
+        t.pos = new Vec3(-2.16, 8, 14);
+        t.eye = t.pos.add(new Vec3(0, 1.62, 0));
+        t.estVel = new Vec3(.22, 0, 0);
+        t.dist = t.pos.sub(s.self.pos).length();
+        var bow = new CrossbowHold((snap, bolt, flight, input) -> fail("preview fired a shot"));
+        var book = new ActionBook();
+        var c = new SkillContext(s, null, null, null, Rng.seeded(1), 0, new AtomFailMemory(), book);
+        var quick = new Sustain(null);
+        var slow = new Sustain(null);
+        for (var action : List.of(quick, slow)) {
+            int delay = action == quick ? 6 : 12;
+            double gain = action == quick ? 1 : 2;
+            Composition.add(c, action, Composition.HANDS, v -> true, (ctx, w) ->
+                    w.apply(null, new ActionEffect(delay, delay, gain, 0, 0, 0), 0, Composition.HEALTH | Composition.HANDS));
+        }
+        bow.registerActions(c);
+        book.seal();
+        var bolt = bow.estimate(c, 0).projectile();
+        assertFalse(Double.isFinite(bow.impact(s, 0, bolt)));
+        assertTrue(Double.isFinite(bow.impact(s, 6, bolt)));
+        assertFalse(Double.isFinite(bow.impact(s, 12, bolt)));
+        assertSame(slow, Composition.partner(c, k -> k != bow));
+        assertSame(quick, Composition.partner(c, k -> k != bow || k.handsFeasible(c)));
+        assertEquals(-1, bow.chosenSlot);
+
+        s.tick++;
+        s.projectileTerrain = (x, y, z) -> z == 10;
+        assertSame(slow, Composition.partner(c, k -> true));
+        s.tick++;
+        s.projectileTerrain = (x, y, z) -> false;
+        t.allyInCrosshair = true;
+        assertSame(slow, Composition.partner(c, k -> true));
+        s.tick++;
+        t.allyInCrosshair = false;
+        s.self.vel = new Vec3(0, -.5, .4);
+        s.mace.groundY = 7;
+        assertSame(slow, Composition.partner(c, k -> true));
+    }
+
     private static CrossbowPlan plan(boolean charged,boolean loading,boolean loadable,boolean ammo,
                                       boolean visible,double distance,int cooldown,int hold) {
         return CrossbowPlan.choose(charged,loading,loadable,ammo,visible,distance,24,cooldown,hold);

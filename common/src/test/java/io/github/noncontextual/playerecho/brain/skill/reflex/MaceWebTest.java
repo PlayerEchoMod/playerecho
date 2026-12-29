@@ -9,6 +9,7 @@ import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan;
 import io.github.noncontextual.playerecho.brain.skill.escape.WebEscape;
 import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
+import io.github.noncontextual.playerecho.brain.skill.style.Opening;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -16,27 +17,79 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MaceWebTest {
-    @Test void compareRiskTimeAndCounterDamage() {
-        var weights = MaceDefence.response(MaceDefenceTest.soldier(77));
-        assertTrue(weights.get("web") > 0 && weights.get("landingWeb") > 0);
-        assertEquals(Double.POSITIVE_INFINITY, MaceWeb.cost(18, -1, 0, 20));
-        assertTrue(MaceWeb.cost(18, 0, 0, 0) > MaceWeb.cost(18, 2, 0, 0));
-        assertTrue(MaceWeb.cost(18, 3, 5, 0) > 0);
-        assertTrue(MaceWeb.cost(18, 3, 5, 8) < MaceWeb.cost(18, 3, 0, 0));
+    @Test void aLateNetIsRiskyAndAWideOneCatchesMoreOfHisDrift() {
+        assertEquals(1, MaceWeb.caught(1, 0));
+        assertTrue(MaceWeb.caught(5, 3) > MaceWeb.caught(1, 3));
+        assertTrue(MaceWeb.late(0) > MaceWeb.late(4));
+        assertEquals(0, MaceWeb.late(20));
+    }
+
+    private static Snapshot.EnemyView diver(Snapshot s) {
+        var foe = new Snapshot.EnemyView();
+        foe.id = 42;
+        foe.visible = true;
+        foe.mainHandClass = "mace";
+        foe.facingDot = 1;
+        foe.pos = new Vec3(0.5, 20, 0.5);
+        foe.dist = 20;
+        s.targets.add(foe);
+        return foe;
+    }
+
+    @Test void aNetUnderHisLandingIsWorthTheTimeItHoldsHim() {
+        Snapshot s = MaceDefenceTest.self(20, 12, 0);
+        s.inv.heldDamage = s.inv.bestMeleeDmg = 8;
+        s.inv.bestMeleeCd = 12.5f;
+        var foe = diver(s);
+        Vec3 feet = new Vec3(0.5, 0, 0.5), near = new Vec3(4.5, 0, 0.5);
+        double held = Opening.afterLanding(s, foe, feet, near, 10, 1, null);
+        assertTrue(held > 0, () -> "held " + held);
+        assertTrue(held > Opening.afterLanding(s, foe, feet, near, 40, 1, null));
+        foe.webMain = WebWindow.Tool.WATER;
+        foe.webTiming = new WebWindow.Timing(3, 5, 5, 10, 32);
+        assertTrue(held > Opening.afterLanding(s, foe, feet, near, 10, 1, null));
+        assertEquals(20, foe.dist);
+        assertEquals(20, foe.pos.y());
+    }
+
+    @Test void netAndPearlDoNotNeedACart() {
+        var h = MaceDefenceTest.soldier(80);
+        var route = route(h, new Floor());
+        Snapshot s = MaceDefenceTest.self(20, 12, 0);
+        int slot = 0;
+        for (String item : List.of(ItemIds.COBWEB, ItemIds.PEARL)) {
+            s.inv.slots.put(item, slot);
+            s.inv.hotbarItems[slot++] = item;
+            s.inv.counts.put(item, 2);
+        }
+        diver(s);
+        var seen = new Snapshot.ThreatView();
+        seen.id = 42;
+        seen.visible = true;
+        seen.pos = new Vec3(0.5, 20, 0.5);
+        seen.vel = Vec3.ZERO;
+        var c = new SkillContext(s, null, null, h, null, Rng.seeded(80));
+        var hurt = new java.util.HashMap<String, Double>();
+        route.offer(new MaceDefence.Eval(null, seen, DiveForecast.Forecast.NONE, 19), c, 19, 0, 1, angle -> 3, hurt);
+        assertEquals(java.util.Set.of("web"), hurt.keySet());
+        double alone = hurt.get("web");
+        s.targets.clear();
+        route.offer(new MaceDefence.Eval(null, seen, DiveForecast.Forecast.NONE, 19), c, 19, 0, 1, angle -> 3, hurt);
+        assertTrue(alone < hurt.get("web"));
     }
 
     @Test void oneTransactionReservesDistinctSlotsAndKeepsReadyItems() {
         Snapshot s = new Snapshot();
         s.inv.packSlots.put(ItemIds.TNT_CART, 10);
         s.inv.packSlots.put(ItemIds.FLINT, 11);
-        assertNull(Fetch.bundle(s, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT));
+        assertNull(Fetch.bundle(s, null, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT));
         s.inv.packSlots.put(ItemIds.RAIL, 9);
-        var all = Fetch.bundle(s, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT);
+        var all = Fetch.bundle(s, null, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT);
         assertEquals(List.of(9, 10, 11), all.clicks().stream().map(InvOp::slot).toList());
         assertEquals(3, all.clicks().stream().map(InvOp::argument).distinct().count());
         int ready = all.clicks().getFirst().argument();
         s.inv.slots.put(ItemIds.RAIL, ready);
-        var two = Fetch.bundle(s, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT);
+        var two = Fetch.bundle(s, null, ItemIds.RAIL, ItemIds.TNT_CART, ItemIds.FLINT);
         assertEquals(2, two.clicks().size());
         assertTrue(two.clicks().stream().noneMatch(op -> op.argument() == ready));
     }
@@ -66,11 +119,11 @@ class MaceWebTest {
     private void verticalDive(int existing) {
         var h = MaceDefenceTest.soldier(79);
         h.override("tier.maceDefence", 3);
-        h.override("webPlay.use", 1);
         var md = MaceDefenceTest.skill(h, new Dist.Fixed(1), new MaceDefenceTest.Out());
         var floor = new Floor();
         md.web(route(h, floor));
         Snapshot s = MaceDefenceTest.self(0, 0, 0);
+        s.idle.spots = (x, y, z) -> false; // nowhere to run and nothing to block with
         s.inv.offhand = null;
         s.inv.arrows = 12;
         int slot = 0;
@@ -123,23 +176,19 @@ class MaceWebTest {
         assertFalse(md.active());
     }
 
-    @Test void rangeRoofRailAndDiveLine() {
-        var h = MaceDefenceTest.soldier(78);
+    @Test void rangeRailAndDiveLine() {
         Vec3 enemy = Vec3.ZERO, forward = new Vec3(1, 0, 0), side = new Vec3(0, 0, 4.5);
-        for (double d : new double[]{2.99, 7.51})
-            assertEquals(Double.NEGATIVE_INFINITY, MaceWeb.score(new Vec3(0, 0, d), enemy, forward, 7.5, true, true, h));
-        for (double d : new double[]{3, 7.5})
-            assertTrue(Double.isFinite(MaceWeb.score(new Vec3(0, 0, d), enemy, forward, 7.5, false, true, h)));
-        assertEquals(Double.NEGATIVE_INFINITY, MaceWeb.score(side, enemy, forward, 7.5, true, false, h));
-        assertEquals(Double.NEGATIVE_INFINITY, MaceWeb.score(forward.scale(4), enemy, forward, 7.5, true, true, h));
-        assertTrue(MaceWeb.score(side, enemy, forward, 7.5, true, true, h) > MaceWeb.score(side, enemy, forward, 7.5, false, true, h));
+        for (double d : new double[]{2.99, 7.51}) assertFalse(MaceWeb.clear(new Vec3(0, 0, d), enemy, forward, 7.5, true));
+        for (double d : new double[]{3, 7.5}) assertTrue(MaceWeb.clear(new Vec3(0, 0, d), enemy, forward, 7.5, true));
+        assertFalse(MaceWeb.clear(side, enemy, forward, 7.5, false));
+        assertFalse(MaceWeb.clear(forward.scale(4), enemy, forward, 7.5, true));
     }
 
     private static MaceWeb route(io.github.noncontextual.playerecho.brain.data.ResolvedProfile h, Floor floor) {
         var reg = ContentRegistry.get();
         var cart = new TntCart(t -> reg.skill("tntCart").tier(String.valueOf(t)), new TntCart.Port() {
             public boolean railFrom(Vec3 feet, Vec3 enemy, boolean crossbow) { return !crossbow; }
-            public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double power) { return null; }
+            public TntCart.Plan plan(Snapshot s, boolean crossbow, java.util.function.ToDoubleFunction<Vec3> worth, double power) { return null; }
             public boolean admit(long tick) { return true; }
             public TntCart.Click place(TntCart.Plan plan, TntCart.Stage stage, boolean observe) { return null; }
             public boolean preshot(TntCart.Plan plan, double speed) { return true; }
@@ -165,7 +214,7 @@ class MaceWebTest {
         md.web().start(c, false, 3);
         assertTrue(md.web().busy());
         s.tick += 4;
-        md.observe(s, h);
+        md.observe(s, h, c.rng);
         assertFalse(md.web().busy());
         md.web().start(c, false, 3);
         md.forceEnd(s);
@@ -175,7 +224,6 @@ class MaceWebTest {
 
     @Test void landingNetRequiresLateralTravelAndPlacementWithoutAPriorHit() {
         var h = MaceDefenceTest.soldier(80);
-        h.override("webPlay.use", 1);
         var floor = new Floor();
         var route = route(h, floor);
         Snapshot s = MaceDefenceTest.self(0, 0, 0);
@@ -189,11 +237,10 @@ class MaceWebTest {
         diver.pos = new Vec3(6, 20, 0);
         diver.vel = new Vec3(-0.6, -0.1, 0);
         var e = new MaceDefence.Eval(null, diver, DiveForecast.Forecast.NONE, 19);
-        var feasible = new java.util.LinkedHashMap<String, Double>();
         var hurt = new java.util.HashMap<String, Double>();
-        route.offer(e, c, 19, 20, 0, 1, angle -> 3, feasible, hurt);
-        assertEquals(java.util.Set.of("landingWeb"), feasible.keySet());
-        assertEquals(0.0, hurt.get("landingWeb"));
+        route.offer(e, c, 19, 0, 1, angle -> 3, hurt);
+        assertEquals(java.util.Set.of("landingWeb"), hurt.keySet());
+        assertTrue(hurt.get("landingWeb") > 0);
         route.start(c, false, 19);
         var intents = new ArrayList<Intent>();
         route.tick(run, c, intents::add);

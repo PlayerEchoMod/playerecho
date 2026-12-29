@@ -120,7 +120,7 @@ public class ContinuationVoidGameTests {
                     h.override("airEscape.glide",1);h.override("airEat.glide",1);h.override("travel.preferFlight",0);h.override("travel.windLaunch",0);h.override("idle.style","stand");
                     if(combat){
                         actor.getInventory().setItem(0,new ItemStack(Items.MACE));
-                        for(String candidate:List.of("elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","pearlWind:approach","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))h.overridePref("mace",candidate,candidate.equals("elytraDive")?1:candidate.equals("pursue")||candidate.equals("groundMelee")?1e-9:0);
+                        for(String candidate:List.of("elytraDive","windJumpSmash:height","windJumpSmash:approach","windJumpSmash:moving","pearlWind:height","lungeChase","windLunge:entry","elytraSpear","groundMelee","pursue"))h.overridePref("mace",candidate,candidate.equals("elytraDive")?1:candidate.equals("pursue")||candidate.equals("groundMelee")?1e-9:0);
                         h.override("dive.takeoff","ground");h.override("diveRedive.use",0);
                     }
                     enemy[0]=SoldierGameTests.dummy(ctx,new Vec3(110.5,1,combat?164.5:144.5));

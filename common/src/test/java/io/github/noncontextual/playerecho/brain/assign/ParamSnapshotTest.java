@@ -47,7 +47,10 @@ class ParamSnapshotTest {
                     HabitDraw.Result r = UnitDraw.draw(reg, faction, rank, Rng.seeded(seed), seed);
                     ResolvedProfile p = r.profile();
                     for (String k : new String[]{"median0", "median3", "sigma", "min", "max"}) p.need("follow.start." + k);   // BotUnit 的 StartDelay 读法
-                    String text = p.habitTree() + "|" + new TreeMap<>(r.drawn()) + "|" + new TreeMap<>(r.labels());
+                    var tree = p.habitTree();
+                    var web = tree.getAsJsonObject("webPlay");
+                    for (String k : List.of("hit", "use")) web.getAsJsonObject(k).remove("status");
+                    String text = tree + "|" + new TreeMap<>(r.drawn()) + "|" + new TreeMap<>(r.labels());
                     out.add(faction + "/" + rank + "/" + i + "\t" + HexFormat.of().formatHex(md.digest(text.getBytes(StandardCharsets.UTF_8))).substring(0, 24));
                 }
             }

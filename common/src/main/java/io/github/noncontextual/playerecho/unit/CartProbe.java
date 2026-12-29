@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.unit;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Blast;
+import io.github.noncontextual.playerecho.brain.core.TrialGround;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
@@ -30,6 +31,7 @@ import net.minecraft.world.phys.HitResult;
 
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 
 final class CartProbe implements TntCart.Port {
     private final Supplier<ServerPlayer> body;
@@ -49,7 +51,7 @@ final class CartProbe implements TntCart.Port {
         return p != null && admission.grant(p.level(), tick);
     }
 
-    @Override public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double power) {
+    @Override public TntCart.Plan plan(Snapshot s, boolean crossbow, ToDoubleFunction<Vec3> worth, double power) {
         ServerPlayer p = body.get();
         if (p == null || !s.canSetCart()) return null;
         // 这两条否决原来不留日志：12-12 util3k Wraith 被选中出车 28 次、零条矿车日志
@@ -65,15 +67,22 @@ final class CartProbe implements TntCart.Port {
         BlockPos[] nearby = {feet, feet.relative(towardPlayer), feet.relative(side), feet.relative(side.getOpposite()),
                 feet.relative(behind), feet.relative(behind).relative(side), feet.relative(behind).relative(side.getOpposite()),
                 feet.relative(towardPlayer, 2), feet.relative(towardPlayer).relative(side), feet.relative(towardPlayer).relative(side.getOpposite())};
+        // CARTWORTH1226
+        Vec3 front = new Vec3(towardPlayer.getStepX() * 0.35, 0.05, towardPlayer.getStepZ() * 0.35);
+        AABB hull = AABB.ofSize(nativeVec(enemy.pos).add(0, 0.9, 0), 0.6, 1.8, 0.6);
+        java.util.Map<BlockPos, Double> order = new java.util.HashMap<>();
+        for (BlockPos b : nearby) order.put(b, worth.applyAsDouble(top(b))
+                - (hull.clip(nativeVec(s.self.eye), nativeVec(top(b).add(front))).isPresent() ? BLOCKED : 0));
+        java.util.Arrays.sort(nearby, java.util.Comparator.comparingDouble(b -> -order.get(b)));
         var origin = nativeVec(top(feet));
         double reach = Blast.radius(power);
         var region = new AABB(origin, origin).inflate(reach + TntCart.STEP_KILL, reach + 2, reach + TntCart.STEP_KILL);
         List<ServerPlayer> allies = allies(p, region);
         int none = 0, unsafe = 0, tries = 0;
-        // 先找自己前方高 1 格的台阶：车放台面上，台阶挡住爆心到自己脚，不必退 selfMin
+        // 先找自己前方高 1 格的台阶：车放台面上，台阶挡住爆心到自己脚
         for (int[] c : TntCart.stepCells(s.self.pos, enemy.pos, crossbow)) {
             if (tries++ >= STEP_TRIES) break;
-            var candidate = candidate(p, s, new BlockPos(c[0], c[1], c[2]), towardPlayer, crossbow, distance, true);
+            var candidate = candidate(p, s, new BlockPos(c[0], c[1], c[2]), towardPlayer, crossbow, true);
             if (candidate != null && safeLocation(candidate, power, allies)) return candidate;
             if (candidate == null) none++; else unsafe++;
         }
@@ -85,7 +94,7 @@ final class CartProbe implements TntCart.Port {
         for (BlockPos location : nearby) {
             for (int dy : new int[]{0, -1, 1}) {
                 BlockPos loc = dy == 0 ? location : location.above(dy);
-                var candidate = candidate(p, s, loc, towardPlayer, crossbow, distance, false);
+                var candidate = candidate(p, s, loc, towardPlayer, crossbow, false);
                 if (candidate != null && safeLocation(candidate, power, allies)) return candidate;
                 if (candidate == null) none++; else unsafe++;
             }
@@ -97,7 +106,7 @@ final class CartProbe implements TntCart.Port {
             BlockPos trap = block(new Vec3(s.self.pos.x() + dx / h * TntCart.TRAP_DISTANCE, s.self.pos.y(), s.self.pos.z() + dz / h * TntCart.TRAP_DISTANCE));
             for (int dy : new int[]{0, -1, 1}) {
                 BlockPos loc = dy == 0 ? trap : trap.above(dy);
-                var candidate = candidate(p, s, loc, towardPlayer, crossbow, distance, false);
+                var candidate = candidate(p, s, loc, towardPlayer, crossbow, false);
                 if (candidate != null && safeLocation(candidate, power, allies)) return candidate;
                 if (candidate == null) none++; else unsafe++;
             }
@@ -116,7 +125,7 @@ final class CartProbe implements TntCart.Port {
             for (int[] c : TntCart.stepCells(feet, enemy, true)) {
                 if (tries++ >= STEP_TRIES) break;
                 BlockPos rail = new BlockPos(c[0], c[1], c[2]);
-                if (railFace(p, rail, eye) && shields(p, rail, feet) && pickFireCell(p, rail, toward, feet) != null) return true;
+                if (railFace(p, rail, eye) && cover(p, rail, feet) != TrialGround.EMPTY && pickFireCell(p, rail, toward, feet) != null) return true;
             }
             return false;
         }
@@ -171,7 +180,7 @@ final class CartProbe implements TntCart.Port {
         return allies.stream().noneMatch(e -> lethal(e, origin, power));
     }
 
-    private TntCart.Plan candidate(ServerPlayer p, Snapshot s, BlockPos rail, Direction towardPlayer, boolean crossbow, double distance, boolean step) {
+    private TntCart.Plan candidate(ServerPlayer p, Snapshot s, BlockPos rail, Direction towardPlayer, boolean crossbow, boolean step) {
         var world = p.level();
         Vec3 at = top(rail);
         if (at.sub(s.self.eye).length() > p.blockInteractionRange() - 0.1 || Vec3.horizontalDistance(at, s.self.pos) < 1.5) return null;
@@ -182,22 +191,20 @@ final class CartProbe implements TntCart.Port {
             railAim = step ? stepTopAim(p, rail, at, s.self.pos) : placement.face(rail.getX(), rail.getY(), rail.getZ(), s.self.eye);
             if (railAim == null || railAim.y() != at.y()) return null;
         }
-        if (step && !shields(p, rail, s.self.pos)) return null;
+        TrialGround cover = step ? cover(p, rail, s.self.pos) : TrialGround.EMPTY;
+        if (step && cover == TrialGround.EMPTY) return null;
         if (step && !crossbow && !arrowClears(p, rail)) return null;
         Vec3 cartAim = at.add(new Vec3(towardPlayer.getStepX() * 0.35, 0.05, towardPlayer.getStepZ() * 0.35));
         Vec3 fire = null;
-        Vec3 retreat = s.self.pos.sub(at);
         if (crossbow) {
             BlockPos fireCell = pickFireCell(p, rail, towardPlayer, s.self.pos);
             if (fireCell == null) return null;
             fire = top(fireCell);
-            retreat = new Vec3(fireCell.getX() - rail.getX(), 0, fireCell.getZ() - rail.getZ());
         }
-        double len = retreat.horizontalLength();
-        Vec3 stand = step ? s.self.pos : at.add(new Vec3(retreat.x() / len * distance, 0, retreat.z() / len * distance));
-        return new TntCart.Plan(at, railAim, cartAim, fire, stand, step);
+        return new TntCart.Plan(at, railAim, cartAim, fire, s.self.pos, step, cover);
     }
 
+    private static final double BLOCKED = 1000;
     /** 一次规划最多验几格台阶（每格一条射线） */
     private static final int STEP_TRIES = 8;
     private long stepTick = Long.MIN_VALUE;
@@ -217,16 +224,19 @@ final class CartProbe implements TntCart.Port {
             BlockPos rail = new BlockPos(c[0], c[1], c[2]);
             if (top(rail).sub(s.self.eye).length() > p.blockInteractionRange() - 0.1 || !dryCell(world, rail)) continue;
             boolean placeable = plainRail(p, rail) || StandShape.sturdyFloor(world, rail) && placement.cell(rail.getX(), rail.getY(), rail.getZ()) == 0;
-            if (placeable && shields(p, rail, s.self.pos)) return stepHit = true;
+            if (placeable && cover(p, rail, s.self.pos) != TrialGround.EMPTY) return stepHit = true;
         }
         return false;
     }
 
     /** 爆心（轨面上 0.1 格）到自己脚的连线被方块挡住 */
-    private static boolean shields(ServerPlayer p, BlockPos rail, Vec3 feet) {
+    private static TrialGround cover(ServerPlayer p, BlockPos rail, Vec3 feet) {
         var from = new net.minecraft.world.phys.Vec3(rail.getX() + 0.5, rail.getY() + 0.1, rail.getZ() + 0.5);
         var to = new net.minecraft.world.phys.Vec3(feet.x(), feet.y() + 0.1, feet.z());
-        return MtWorld.raycast(p.level(), new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() == HitResult.Type.BLOCK;
+        var hit = MtWorld.raycast(p.level(), new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        if (hit.getType() != HitResult.Type.BLOCK) return TrialGround.EMPTY;
+        var cell = hit.getBlockPos();
+        return TrialGround.EMPTY.block(cell.getX(), cell.getY(), cell.getZ());
     }
 
     /** 台阶放轨瞄点：顶面靠自己一侧、顶面中心，只认射线真打在 rail.below() 的 UP 面上的那个；侧面/墙角挡住返回 null */

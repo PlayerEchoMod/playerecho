@@ -43,7 +43,7 @@ class UseAtomTest {
     void premiseNoItemCooldownNotNeeded() {
         Snapshot s = snap();
         s.inv.slots.remove("#heal");
-        UseAtom a = UseAtom.consume(false, APPLE::equals, results::add);
+        ItemUse a = ItemUse.consume(false, APPLE::equals, results::add);
         assertNull(a.tick(s, owner, () -> "#heal", true), "快捷栏没有：不按");
         assertEquals(AtomResult.premiseLost("noItem"), a.result());
         assertEquals(List.of(AtomResult.premiseLost("noItem")), results, "结果只回一次");
@@ -51,25 +51,25 @@ class UseAtomTest {
         s = snap();
         s.inv.hotbarItems[8] = BEEF;
         s.self.itemCooldowns.put(BEEF, 1);
-        UseAtom cd = UseAtom.consume(false, BEEF::equals, null);
+        ItemUse cd = ItemUse.consume(false, BEEF::equals, null);
         assertNull(cd.tick(s, owner, () -> "#food", true));
         assertEquals(AtomResult.premiseLost("cooldown"), cd.result());
 
         s = snap();
         s.self.hp = 20;
-        UseAtom full = UseAtom.consume(false, BEEF::equals, null);
+        ItemUse full = ItemUse.consume(false, BEEF::equals, null);
         assertNull(full.tick(s, owner, () -> "#food", true), "满血满饥饿：牛排不需要吃");
         assertEquals(AtomResult.premiseLost("notNeeded"), full.result());
-        UseAtom apple = UseAtom.consume(false, APPLE::equals, null);
+        ItemUse apple = ItemUse.consume(false, APPLE::equals, null);
         assertNotNull(apple.tick(s, owner, () -> "#heal", true), "金苹果原版随时可吃（补吸收）");
 
         s = snap();
         s.inv.offhand = null;
-        assertEquals("noShield", UseAtom.blockPremise(s));
+        assertEquals("noShield", ItemUse.blockPremise(s));
         s.inv.offhand = ItemIds.SHIELD;
         s.self.itemCooldowns.put(ItemIds.SHIELD, 1);
-        assertEquals("cooldown", UseAtom.blockPremise(s));
-        UseAtom shield = UseAtom.block(null);
+        assertEquals("cooldown", ItemUse.blockPremise(s));
+        ItemUse shield = ItemUse.block(null);
         assertNull(shield.tick(s, owner, null, true));
         assertEquals(AtomResult.premiseLost("cooldown"), shield.result());
     }
@@ -78,7 +78,7 @@ class UseAtomTest {
     void crosshairGuardIsReportedNotAPremiseFailure() {
         Snapshot s = snap();
         s.self.crosshairInteractive = true;
-        UseAtom a = UseAtom.consume(false, APPLE::equals, null);
+        ItemUse a = ItemUse.consume(false, APPLE::equals, null);
         Intent press = a.tick(s, owner, () -> "#heal", true);
         assertNotNull(press);
         assertTrue(a.guarded());
@@ -88,12 +88,12 @@ class UseAtomTest {
     @Test
     void guardRule() {
         int[] probes = {0};
-        assertEquals(UseAtom.Guard.NONE, UseAtom.guard(false, false, () -> { probes[0]++; return true; }, false), "不右键");
-        assertEquals(UseAtom.Guard.NONE, UseAtom.guard(true, true, () -> { probes[0]++; return true; }, false), "本意就是开这个方块");
+        assertEquals(ItemUse.Guard.NONE, ItemUse.guard(false, false, () -> { probes[0]++; return true; }, false), "不右键");
+        assertEquals(ItemUse.Guard.NONE, ItemUse.guard(true, true, () -> { probes[0]++; return true; }, false), "本意就是开这个方块");
         assertEquals(0, probes[0], "前两条不成立时不射线");
-        assertEquals(UseAtom.Guard.NONE, UseAtom.guard(true, false, () -> false, false));
-        assertEquals(UseAtom.Guard.SNEAK_DEFER, UseAtom.guard(true, false, () -> true, false), "没在潜行：先按潜行，右键推迟一 tick");
-        assertEquals(UseAtom.Guard.SNEAK, UseAtom.guard(true, false, () -> true, true));
+        assertEquals(ItemUse.Guard.NONE, ItemUse.guard(true, false, () -> false, false));
+        assertEquals(ItemUse.Guard.SNEAK_DEFER, ItemUse.guard(true, false, () -> true, false), "没在潜行：先按潜行，右键推迟一 tick");
+        assertEquals(ItemUse.Guard.SNEAK, ItemUse.guard(true, false, () -> true, true));
     }
 
     // ---------------- 节奏 ----------------
@@ -102,14 +102,14 @@ class UseAtomTest {
     void consumeCannotWaitForeverForReleaseOrFrozenUse() {
         Snapshot s = snap();
         s.self.usingItem = true;
-        UseAtom free = UseAtom.consume(true, APPLE::equals, null);
+        ItemUse free = ItemUse.consume(true, APPLE::equals, null);
         assertNotNull(free.tick(s, owner, null, true));
         s.tick += Arbiter.SHIELD_HOLD_MAX + 2;
         assertNull(free.tick(s, owner, null, true));
         assertEquals(AtomResult.failed("releaseTimeout"), free.result());
 
         idle(s);
-        UseAtom hold = UseAtom.consume(false, APPLE::equals, null);
+        ItemUse hold = ItemUse.consume(false, APPLE::equals, null);
         hold.tick(s, owner, () -> "#heal", true);
         eating(s, APPLE);
         s.self.useLeft = 40;
@@ -126,25 +126,25 @@ class UseAtomTest {
         Snapshot s = snap();
         s.self.usingItem = true;
         s.self.activeItem = ItemIds.SHIELD;
-        UseAtom a = UseAtom.consume(true, APPLE::equals, null);
+        ItemUse a = ItemUse.consume(true, APPLE::equals, null);
         Intent free = a.tick(s, owner, () -> "#heal", true);
         assertEquals(Button.RELEASE, free.get(Channel.MOUSE_R));
         assertFalse(free.has(Channel.HOTBAR), "腾手那一 tick 只松右键");
-        assertEquals(UseAtom.Phase.FREE, a.phase());
+        assertEquals(ItemUse.Phase.FREE, a.phase());
 
         idle(s);
         Intent press = a.tick(s, owner, () -> "#heal", true);
         assertEquals("#heal", press.get(Channel.HOTBAR));
         assertEquals(Button.HOLD, press.get(Channel.MOUSE_R));
-        assertEquals(UseAtom.Phase.CONFIRM, a.phase());
+        assertEquals(ItemUse.Phase.CONFIRM, a.phase());
 
         a.denied();
-        assertEquals(UseAtom.Phase.PRESS, a.phase(), "按下捆被拒：退回按下");
+        assertEquals(ItemUse.Phase.PRESS, a.phase(), "按下捆被拒：退回按下");
         a.tick(s, owner, () -> "#heal", true);
 
         eating(s, APPLE);
         Intent hold = a.tick(s, owner, () -> "#heal", true);
-        assertEquals(UseAtom.Phase.HOLD, a.phase());
+        assertEquals(ItemUse.Phase.HOLD, a.phase());
         assertEquals(new HotbarSlot(0), hold.get(Channel.HOTBAR), "按住同捆申请当前格（AC-HOTBAR-1）");
         assertEquals(Button.HOLD, hold.get(Channel.MOUSE_R));
         assertEquals(APPLE, a.active());
@@ -154,24 +154,25 @@ class UseAtomTest {
     @Test
     void tossPressesEveryTickClicksOnlyWhenTriggered() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.toss(POTION, x -> x.self.splashUses, 40, null);
+        ItemUse a = ItemUse.toss(POTION, x -> x.self.splashUses, 40, null);
         Intent aim = a.tick(s, owner, () -> new HotbarSlot(4), false);
         assertEquals(HotbarSlot.locked(4), aim.get(Channel.HOTBAR), "SHORT1211 §3: a throw locks its slot");
         assertEquals(Button.RELEASE, aim.get(Channel.MOUSE_R), "没对准：只切格");
         Intent click = a.tick(s, owner, () -> new HotbarSlot(4), true);
         assertEquals(Button.CLICK, click.get(Channel.MOUSE_R));
-        assertEquals(UseAtom.Phase.WAIT, a.phase());
+        assertEquals(ItemUse.Phase.WAIT, a.phase());
         assertNull(a.tick(s, owner, () -> new HotbarSlot(4), true), "扔过一次就不再按");
     }
 
     @Test
     void blockHoldsEveryTick() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.block(null);
+        ItemUse a = ItemUse.block(null);
         for (int t = 0; t < 10; t++) {
             Intent it = a.tick(s, owner, null, true);
             assertEquals(Button.HOLD, it.get(Channel.MOUSE_R));
             assertFalse(it.has(Channel.HOTBAR), "副手盾不切格");
+            assertTrue(it.keepsSelection);
         }
     }
 
@@ -180,7 +181,7 @@ class UseAtomTest {
     @Test
     void consumeDoneOnlyWhenVanillaAteIt() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.consume(false, APPLE::equals, results::add);
+        ItemUse a = ItemUse.consume(false, APPLE::equals, results::add);
         a.tick(s, owner, () -> "#heal", true);
         eating(s, APPLE);
         for (int t = 0; t < 31; t++) assertNotNull(a.tick(s, owner, () -> "#heal", true));
@@ -194,7 +195,7 @@ class UseAtomTest {
     @Test
     void consumeDoneWhenVanillaAteItEvenIfTheNextBiteAlreadyStarted() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.consume(false, APPLE::equals, results::add);
+        ItemUse a = ItemUse.consume(false, APPLE::equals, results::add);
         a.tick(s, owner, () -> "#heal", true);
         eating(s, APPLE);
         for (int t = 0; t < 31; t++) assertNotNull(a.tick(s, owner, () -> "#heal", true));
@@ -206,7 +207,7 @@ class UseAtomTest {
     @Test
     void blockDoneWhenRaisedForBlockDelay() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.block(null);
+        ItemUse a = ItemUse.block(null);
         a.tick(s, owner, null, true);
         s.self.usingItem = true;
         s.self.activeItem = ItemIds.SHIELD;
@@ -223,11 +224,14 @@ class UseAtomTest {
     @Test
     void tossDoneWhenUseStatRises() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.toss(POTION, x -> x.self.splashUses, 40, null);
+        ItemUse a = ItemUse.toss(POTION, x -> x.self.splashUses, 40, null);
         a.tick(s, owner, () -> new HotbarSlot(4), true);
+        s.tick++;
         a.tick(s, owner, null, false);
         assertNull(a.result());
+        s.tick++;
         s.self.splashUses++;
+        assertTrue(a.thrown(s));
         a.tick(s, owner, null, false);
         assertEquals(AtomResult.DONE, a.result());
     }
@@ -237,12 +241,12 @@ class UseAtomTest {
     @Test
     void consumeNotStartedOrWrongItemFails() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.consume(false, APPLE::equals, null);
+        ItemUse a = ItemUse.consume(false, APPLE::equals, null);
         a.tick(s, owner, () -> "#heal", true);
         assertNull(a.tick(s, owner, () -> "#heal", true));
         assertEquals(AtomResult.failed("notStarted"), a.result(), "按下后下一 tick 没在吃");
 
-        UseAtom b = UseAtom.consume(false, APPLE::equals, null);
+        ItemUse b = ItemUse.consume(false, APPLE::equals, null);
         b.tick(s, owner, () -> "#heal", true);
         eating(s, BEEF);
         b.tick(s, owner, () -> "#heal", true);
@@ -253,7 +257,7 @@ class UseAtomTest {
     @Test
     void consumeStoppedWithoutEatingIsBroken() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.consume(false, APPLE::equals, null);
+        ItemUse a = ItemUse.consume(false, APPLE::equals, null);
         a.tick(s, owner, () -> "#heal", true);
         eating(s, APPLE);
         a.tick(s, owner, () -> "#heal", true);
@@ -266,16 +270,18 @@ class UseAtomTest {
     @Test
     void blockAndTossFailAfterPatience() {
         Snapshot s = snap();
-        UseAtom a = UseAtom.block(null);
+        ItemUse a = ItemUse.block(null);
         a.tick(s, owner, null, true);
         for (int t = 0; t <= Arbiter.SHIELD_DELAY + 2; t++) a.tick(s, owner, null, true);
         assertEquals(AtomResult.failed("notBlocking"), a.result());
 
-        UseAtom b = UseAtom.toss(POTION, x -> x.self.splashUses, 3, null);
+        ItemUse b = ItemUse.toss(POTION, x -> x.self.splashUses, 3, null);
         b.tick(s, owner, () -> new HotbarSlot(4), true);
+        s.tick++;
         b.tick(s, owner, null, false);
         b.tick(s, owner, null, false);
         assertNull(b.result());
+        s.tick += 2;
         b.tick(s, owner, null, false);
         assertEquals(AtomResult.failed("noThrow"), b.result());
         s.self.splashUses++;

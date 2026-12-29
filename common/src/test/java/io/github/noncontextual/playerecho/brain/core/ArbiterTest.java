@@ -280,6 +280,14 @@ class ArbiterTest {
     }
 
     @Test
+    void releasingAnEmptyHandBlocksNobody() {
+        TestOwner aim = new TestOwner(Band.ESCAPE, 0), eat = new TestOwner(Band.MAIN, 1);
+        for (long t = 10; t < 14; t++) resolve(t, List.of(Intent.of(aim).put(Channel.MOUSE_R, Button.RELEASE)), List.of());
+        resolve(14, List.of(raise(eat)), List.of());
+        assertEquals(Button.HOLD, arb.get(Channel.MOUSE_R));
+    }
+
+    @Test
     void newRaiseRejectedFromTMinus5() {
         TestOwner crit = new TestOwner(Band.MAIN, 0), shield = new TestOwner(Band.PARALLEL, 1);
         crit.plan = 100;

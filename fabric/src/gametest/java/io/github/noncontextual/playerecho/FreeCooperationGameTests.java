@@ -57,7 +57,7 @@ public class FreeCooperationGameTests {
             for(String name:names) {
                 var p=server.getPlayerList().getPlayerByName(name);var u=NullArmy.units().get(name);
                 ctx.assertTrue(p!=null&&u!=null&&p.isAlive(),"retain original actors");var s=BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class);
-                ctx.assertTrue(!s.crowd.ringWait&&!s.encircle.encircling&&!s.encircle.flanking&&!s.encircle.encircleOut,"real brain carries no crowd wait or encircle snapshot");
+                ctx.assertTrue(!s.crowd.ringWait&&!s.encircle.encircling&&!s.encircle.flanking,"real brain carries no crowd wait or encircle snapshot");
                 var report=BotInput.of(p).report;if(report.hitEntity&&report.hitId==target.getId())hit.add(p.getUUID());
                 ctx.assertTrue(p.getY()>=ctx.absoluteVec(Vec3.ZERO).y,"normal floor support remains intact");
             }

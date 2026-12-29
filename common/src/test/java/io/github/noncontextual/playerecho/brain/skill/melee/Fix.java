@@ -67,7 +67,7 @@ final class Fix implements IntentSink {
     static final ProfParams CRIT = new Params(Map.of("riseTicks", 7.0, "abortAfter", 12.0));
     static final ProfParams SPRINT = new Params(Map.of("wtapTicks", 3.0));
     static final ProfParams NONE = new Params(Map.of());
-    static final ProfParams SHIELD = new Params(Map.of("axeThreat", 4.0));
+    static final ProfParams SHIELD = new Params(Map.of());
 
     final Snapshot snap = new Snapshot();
     final Habits habits = new Habits();

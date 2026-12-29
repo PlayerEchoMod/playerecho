@@ -1,6 +1,5 @@
 package io.github.noncontextual.playerecho.brain.data;
 
-import io.github.noncontextual.playerecho.brain.core.Selector;
 import io.github.noncontextual.playerecho.brain.core.SituationLayer;
 import io.github.noncontextual.playerecho.brain.data.ContentRegistry.ContentException;
 import com.google.gson.JsonArray;
@@ -21,7 +20,8 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ContentRegistryTest {
-    private static final Map<String, Double> BLOCKING_WEIGHTS = Map.of("axeBreak", 1.0, "backstab", 0.3, "plainHit", 0.05);
+    private static final Map<String, Double> ENGAGE = Map.of("critTiming", 0.6, "sprintHit", 0.4, "plainHit", 0.05, "axeBreak", 1.0, "hitSelect", 0.1,
+            "tradeHit", 2.0, "pCrit", 0.5, "backstab", 0.3, "kbDisplacement", 0.05, "hitBait", 0.03);
 
     @Test void eraPrefsSitBetweenFactionAndRankForAnyTable() throws Exception {
         var reg = PatchedRegistry.load("layers/null.json", o -> {
@@ -33,16 +33,16 @@ class ContentRegistryTest {
         });
         var soldier = reg.unit("null", "soldier", "jamato");
         assertEquals(List.of("null/soldier", "null/eras/jamato", "null", "defaults"), soldier.chain);
-        assertEquals(5, soldier.prefs("heal", Map.of()).get("eat:heal"));
-        assertEquals(3, reg.unit("null", "general", "jamato").prefs("heal", Map.of()).get("eat:heal"));
-        assertEquals(2, reg.unit("null", "general", "spoke").prefs("heal", Map.of()).get("eat:heal"));
-        assertEquals(reg.unit("null", "commander", "spoke").prefs("maceOpener", Map.of()).get("windJump") * 0.25,
-                reg.unit("null", "commander", "jamato").prefs("maceOpener", Map.of()).get("windJump"));
+        assertEquals(5, soldier.prefs("heal").get("eat:heal"));
+        assertEquals(3, reg.unit("null", "general", "jamato").prefs("heal").get("eat:heal"));
+        assertEquals(2, reg.unit("null", "general", "spoke").prefs("heal").get("eat:heal"));
+        assertEquals(reg.unit("null", "commander", "spoke").prefs("maceOpener").get("windJump") * 0.25,
+                reg.unit("null", "commander", "jamato").prefs("maceOpener").get("windJump"));
         var mul = PatchedRegistry.load("layers/null.json", o -> {
             at(o, "prefs").add("idleFidget", JsonParser.parseString("{\"mul\":{\"frequency\":2}}"));
             at(o, "ranks.soldier").add("prefs", JsonParser.parseString("{\"idleFidget\":{\"mul\":{\"frequency\":3}}}"));
         });
-        assertEquals(0.6, mul.unit("null", "soldier", "jamato").prefs("idleFidget", Map.of()).get("frequency"), 1e-12);
+        assertEquals(0.6, mul.unit("null", "soldier", "jamato").prefs("idleFidget").get("frequency"), 1e-12);
     }
 
     @Test void eraPrefsUseTheSameValidationAsOtherLayers() {
@@ -123,17 +123,6 @@ class ContentRegistryTest {
         assertEquals(java.util.Set.of("null.json", "law.json", "nether.json", "cinder.json", "mafia.json", "cave.json", "soul.json", "mist.json", "pirates.json", "zam.json"), new java.util.HashSet<>(ContentRegistry.classpath().list("factions")));
     }
 
-    /**
-     * b1fix：换目标表按"原目标还活着且在 6 格内"的真人对拟合（fit_2026-10-25 §4 条件口径，Δ ≥ 2 为 19 / 31 = 0.61）。
-     * 0.4.0 用的是含原目标已死 / 跑远的全量表（0.68 / 0.78），选择器掷签时再把这些强制换目标算一遍
-     */
-    @Test
-    void switchTableIsConditionalOnLiveNearTarget() throws Exception {
-        var h = real().unit("null", null);
-        double[] expect = {0.036, 0.10, 0.26, 0.61, 0.61};
-        for (int i = 0; i < expect.length; i++) assertEquals(expect[i], h.num("target.switchByDelta.p." + i, -1), 1e-9, "p." + i);
-    }
-
     /** 迁移前 SituationLayer 的代码常数 MID 20/22、melee pad 0.5/1.5、near pad 1.5 */
     @Test
     void geometryComesFromSituations() throws Exception {
@@ -144,52 +133,30 @@ class ContentRegistryTest {
                 "hp.escape.metric");
     }
 
+    /** 只写了 mul 的层不算第一张表：权重落到下一层，mul 照乘 */
     @Test
-    void renormDefaultsToNested() throws Exception {
-        ContentRegistry reg = real();
-        assertEquals(Selector.Renorm.NESTED, reg.unit("null", null).renorm("engage"));
-        ContentRegistry flat = PatchedRegistry.load("defaults.json", o -> at(o, "prefs.engage").addProperty("renorm", "flat"));
-        assertEquals(Selector.Renorm.FLAT, flat.unit("null", "soldier").renorm("engage"));
-        assertEquals(Selector.Renorm.NESTED, flat.unit("null", null).renorm("chase"));
-        // 只写了 mul 的表不算"第一张表"：renorm 与权重都落到下一层，mul 照乘
-        ContentRegistry mulOnly = PatchedRegistry.load("layers/null.json", o -> {
-            at(o, "prefs").add("engage", JsonParser.parseString("{\"w\":{\"critTiming\":0.6,\"sprintHit\":0.4},\"renorm\":\"flat\"}"));
+    void aLayerWithOnlyMulFallsThrough() throws Exception {
+        ContentRegistry reg = PatchedRegistry.load("layers/null.json", o -> {
+            at(o, "prefs").add("engage", JsonParser.parseString("{\"w\":{\"critTiming\":0.6,\"sprintHit\":0.4}}"));
             at(o, "ranks.soldier").add("prefs", JsonParser.parseString("{\"engage\":{\"mul\":{\"critTiming\":2}}}"));
         });
-        assertEquals(Selector.Renorm.FLAT, mulOnly.unit("null", "soldier").renorm("engage"));
-        assertEquals(1.2, mulOnly.unit("null", "soldier").prefs("engage", Map.of()).get("critTiming"), 1e-12);
+        assertEquals(1.2, reg.unit("null", "soldier").prefs("engage").get("critTiming"), 1e-12);
+        assertEquals(1.0, reg.unit("null", "soldier").prefCentre("engage").get("axeBreak"), "参考值只看全局层");
     }
 
     /**
      * mul（param_layers §1.2）：乘在命中的表上；只乘已有候选，零倍数不把没写的候选变出来。
-     * I17（0.8.3 第 6 步，协调者 10-31）：NULL 不再整张覆盖 engage，用全局中心；普通、包围外和举盾三种情境都保留 plainHit 兜底
      */
     @Test
     void mulScalesPickedTable() throws Exception {
         ResolvedProfile p = real().unit("null", null);
-        assertEquals(0.05, p.prefs("engage", Map.of()).get("plainHit"));
-        assertEquals(0.05, p.prefs("engage", Map.of("encircleOut", true)).get("plainHit"));
-        assertEquals(0.05, p.prefs("engage", Map.of("targetBlocking", true)).get("plainHit"));
+        assertEquals(0.05, p.prefs("engage").get("plainHit"));
         assertTrue(p.prefCandidates("engage").contains("plainHit"), "全局并集里有 plainHit（每兵倍数照抽）");
         ResolvedProfile z = PatchedRegistry.load("layers/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"mul\":{\"critTiming\":0,\"plainHit\":0}}"))).unit("null", null);
-        assertEquals(0.0, z.prefs("engage", Map.of()).get("critTiming"));
-        assertEquals(0.0, z.prefs("engage", Map.of()).get("plainHit"));
-        assertEquals(0.4, z.prefs("engage", Map.of()).get("sprintHit"));
-        assertEquals(0.0, z.prefs("engage", Map.of("targetBlocking", true)).get("plainHit"));
-        assertFalse(z.prefs("engage", Map.of("targetBlocking", true)).containsKey("critTiming"), "零倍数不变出候选");
+        assertEquals(0.0, z.prefs("engage").get("critTiming"));
+        assertEquals(0.0, z.prefs("engage").get("plainHit"));
+        assertEquals(0.4, z.prefs("engage").get("sprintHit"));
         assertRejected("layers/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"mul\":{\"axeHit\":0}}")), "mul.axeHit: not a candidate");
-    }
-
-    /** sword_092 D6：手上是剑时 engage 份额 sprintHit 0.7 : critTiming 0.3，其余项不变；斧照 w；前面的 when 行（包围外等）照旧优先 */
-    @Test
-    void swordEngageSharesFollowTheRecordings() throws Exception {
-        ResolvedProfile p = real().unit("null", null);
-        Map<String, Double> sword = p.prefs("engage", Map.of("targetBlocking", false, "weapon", "sword", "offhandShield", false));
-        assertEquals(Map.of("critTiming", 0.3, "sprintHit", 0.7, "plainHit", 0.05, "hitSelect", 0.1, "tradeHit", 2.0, "pCrit", 0.5, "kbDisplacement", 0.05, "hitBait", 0.03), sword);
-        assertEquals(0.6, p.prefs("engage", Map.of("targetBlocking", false, "weapon", "axe", "offhandShield", false)).get("critTiming"), "斧不动");
-        assertEquals(0.6, p.prefs("engage", Map.of("targetBlocking", false, "weapon", "sword", "offhandShield", true)).get("critTiming"), "带盾的剑不套用（依据只有不带盾的剑斗）");
-        assertFalse(p.prefs("engage", Map.of("weapon", "sword", "offhandShield", false, "encircleOut", true)).containsKey("sprintHit"), "包围外那一行在前");
-        assertEquals(BLOCKING_WEIGHTS, p.prefs("engage", Map.of("weapon", "sword", "offhandShield", false, "targetBlocking", true)), "举盾桶在前");
     }
 
     /** NULL 档案与各技能共用段（shared）解析出的常数 */
@@ -200,16 +167,12 @@ class ContentRegistryTest {
         ResolvedProfile p = reg.unit("null", null);
         // BotUnit（C5 起触及内由技能直接读这些格子）
         assertEquals(0.9f, t.cooldownTarget);
-        // critTiming : sprintHit = RNG.nextInt(10) < 6；1b 技巧只对档够的兵生效（档 0 门控为假）
-        // I17：plainHit 0.05 并进来（0.8.3 第 6 步）；sword_092 D2 加挨打还手 tradeHit 2.0（机会候选），其余与 legacy 表相同
-        assertEquals(Map.of("critTiming", 0.6, "sprintHit", 0.4, "plainHit", 0.05, "hitSelect", 0.1, "tradeHit", 2.0, "pCrit", 0.5, "kbDisplacement", 0.05, "hitBait", 0.03),
-                p.prefs("engage", Map.of("targetBlocking", false)), "RNG.nextInt(10) < 6");
+        assertEquals(ENGAGE, p.prefs("engage"));
         assertEquals(7, sharedNum(reg, "critTiming", "riseTicks"));
         assertEquals(12, sharedNum(reg, "critTiming", "abortAfter"));
         assertEquals(3, sharedNum(reg, "sprintHit", "wtapTicks"));
         assertEquals(4.5, p.num("shield.preRaiseDistance", -1));
         assertEquals(0.5, p.num("shield.faceDot", -1));
-        assertEquals(4.0, sharedNum(reg, "shieldUse", "axeThreat"), "guard() d < 4");
         assertEquals(8, p.num("strafe.reversalTicks.0", -1), "8 + RNG.nextInt(13)");
         assertEquals(20, p.num("strafe.reversalTicks.1", -1));
         assertEquals(2.4, p.num("strafe.keepDistance.0", -1));
@@ -239,23 +202,7 @@ class ContentRegistryTest {
         assertEquals(16, p.num("eatInterrupt.k.food", -1));
         assertEquals(32, p.num("eatInterrupt.k.golden_apple", -1), "剩余 tick 口径：legacy 与 _base 同值");
         assertEquals(-1, p.num("jumpReset.use", -1), "C5 起每兵抽（perUnit），档案里不是一个数");
-        assertEquals(0, p.num("select.cutFrac", -1));
-        assertEquals(0, p.num("select.commitment", -1));
-        assertEquals(BLOCKING_WEIGHTS, p.prefs("engage", Map.of("targetBlocking", true, "airborne", true)));
-        assertEquals(Map.of(), p.prefs("escape", Map.of()), "legacy 没有逃逸候选");
-    }
-
-    /** 偏好逐层取第一张命中的表（本层命中即停，否则到上一层）；兵种层写了 byWeapon 的剑手不看阵营层的 when */
-    @Test
-    void whenReplacesWholeTableAndChainFallsThrough() throws Exception {
-        ContentRegistry reg = PatchedRegistry.load("layers/null.json", o -> at(o, "ranks.soldier").add("prefs",
-                JsonParser.parseString("{\"engage\":{\"byWeapon\":{\"sword\":{\"critTiming\":0.64,\"sprintHit\":0.36}}}}")));
-        ResolvedProfile p = reg.unit("null", "soldier");
-        assertEquals(Map.of("critTiming", 0.64, "sprintHit", 0.36), p.prefs("engage", Map.of("weapon", "sword", "targetBlocking", false)));
-        assertEquals(Map.of("critTiming", 0.64, "sprintHit", 0.36), p.prefs("engage", Map.of("weapon", "sword", "targetBlocking", true)));
-        // 斧手兵种层没写 → 阵营层：when 第一条全部成立的整张替换
-        assertEquals(BLOCKING_WEIGHTS, p.prefs("engage", Map.of("weapon", "axe", "targetBlocking", true)));
-        assertEquals(0.6, p.prefs("engage", Map.of("weapon", "axe")).get("critTiming"));
+        assertEquals(Map.of(), p.prefs("escape"), "legacy 没有逃逸候选");
     }
 
     @Test
@@ -272,9 +219,9 @@ class ContentRegistryTest {
     }
 
     @Test
-    void whenIfMustUseBucketVariables() {
-        assertRejected("defaults.json", o -> at(o, "prefs.engage").getAsJsonArray("when").get(0).getAsJsonObject()
-                .getAsJsonObject("if").addProperty("enemyName", "x"), "enemyName: not a bucket variable");
+    void shareMustNameRowsOfItsOwnTable() {
+        assertRejected("defaults.json", o -> at(o, "prefs.engage.share").addProperty("a", "axeHit"), "share.a: 'axeHit' is not in this row's w");
+        assertRejected("defaults.json", o -> at(o, "prefs.engage.share").remove("habit"), "share: needs habit, a and b");
     }
 
     @Test
@@ -314,7 +261,7 @@ class ContentRegistryTest {
         assertRejected("layers/null.json", o -> o.add("tier", JsonParser.parseString("{\"keepRange\":{\"add\":-3}}")), "under difficulty recruit");
         assertRejected("layers/null.json", o -> o.add("pyramid", JsonParser.parseString("{\"1\":0,\"2\":0,\"3\":0}")), "pyramid: weights sum to 0");
         assertRejected("defaults.json", o -> o.add("jitter", JsonParser.parseString("{\"-1\":0,\"0\":0,\"1\":0}")), "jitter: weights sum to 0");
-        assertRejected("layers/null.json", o -> at(o, "habits").add("gapGate", JsonParser.parseString("{\"typo\":123}")), "habits.gapGate.typo: not defined in defaults.json");
+        assertRejected("layers/null.json", o -> at(o, "habits").add("surround", JsonParser.parseString("{\"typo\":123}")), "habits.surround.typo: not defined in defaults.json");
         assertRejected("layers/null.json", o -> at(o, "ranks.soldier").add("tier", JsonParser.parseString("{\"keepRange\":{\"set\":3}}")), "ranks.soldier.tier.keepRange: proficiency only takes");
         assertRejected("layers/null.json", o -> at(o, "ranks.soldier").add("tier", JsonParser.parseString("{\"nope\":{\"add\":1}}")), "ranks.soldier.tier.nope: not a tier key");
         assertRejected("layers/null.json", o -> at(o, "prefs").add("engage", JsonParser.parseString("{\"add\":{\"critTiming\":1}}")), "prefs.engage.add: preferences only take mul");

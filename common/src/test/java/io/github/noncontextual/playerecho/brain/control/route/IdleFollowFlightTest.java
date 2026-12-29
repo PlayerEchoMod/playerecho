@@ -32,15 +32,22 @@ class IdleFollowFlightTest {
     }
 
     /** 平地上这一趟的打分选择（地面没有现成的路：walkTicks = NaN，TravelIntent 直线走时同样如此） */
-    static Candidate choose(Vec3 from) {
+    static List<Candidate> candidates(Vec3 from, Map<Stock.Item, Integer> stock) {
         Vec3 goal = dest(from);
         RouteContext c = new RouteContext();
         c.from = from;
         c.goal = goal;
-        c.stock = Stock.of(kit(), true);
+        c.stock = Stock.of(stock, true);
         c.situation = Situation.FOLLOW;
         Affordances a = Affordances.scan(from, goal, 0, (x, z, yRef) -> Affordances.Column.at(Y, false, false), 3);
-        List<Candidate> cs = RouteScorer.candidates(a, c);
+        return RouteScorer.candidates(a, c);
+    }
+
+    static Candidate choose(Vec3 from) {
+        return choose(candidates(from, kit()));
+    }
+
+    static Candidate choose(List<Candidate> cs) {
         Tuning t = Tuning.get();
         return RouteScorer.choose(cs, RouteScorer.Offsets.population(t), t.kPerFamily(), null).chosen();
     }
@@ -75,10 +82,26 @@ class IdleFollowFlightTest {
         for (Vec3 from : new Vec3[]{west, east}) {
             assertTrue(MoveIntent.anchorTrip(Goals.Source.FOLLOW, LEADER, SLOT, from));
             assertEquals(LEADER, dest(from));
-            Candidate ch = choose(from);
+            // DIRECTROUTE1228
+            var stock = kit();
+            var options = candidates(from, stock);
+            var wind = options.stream().filter(x -> x.kind() == MeansKind.WIND_GLIDE && "wind".equals(x.detail())).findFirst().orElseThrow();
+            var direct = options.stream().filter(x -> x.kind() == MeansKind.ELYTRA && "direct".equals(x.detail())).findFirst().orElseThrow();
+            assertTrue(wind.features().feasible() && direct.features().feasible());
+            assertEquals(LEADER, wind.via());
+            assertEquals(LEADER, direct.via());
+            Candidate ch = choose(options);
             assertNotNull(ch);
-            assertEquals(MeansKind.WIND_GLIDE, ch.kind(), "chose " + ch);
-            assertEquals("wind", ch.detail());
+            var offset = RouteScorer.Offsets.population(Tuning.get());
+            assertEquals(Math.max(RouteScorer.utility(wind, offset), RouteScorer.utility(direct, offset)), RouteScorer.utility(ch, offset), 1e-9);
+            assertEquals(LEADER, ch.via());
+
+            stock.remove(Stock.Item.ROCKET);
+            Candidate glide = choose(candidates(from, stock));
+            assertNotNull(glide);
+            assertEquals(MeansKind.WIND_GLIDE, glide.kind());
+            assertEquals("wind", glide.detail());
+            assertEquals(LEADER, glide.via());
         }
     }
 

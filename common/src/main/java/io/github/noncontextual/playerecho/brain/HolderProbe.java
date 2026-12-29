@@ -1,7 +1,7 @@
 package io.github.noncontextual.playerecho.brain;
 
 import io.github.noncontextual.playerecho.brain.core.ModLog;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.core.MountRole;
 import io.github.noncontextual.playerecho.brain.core.Need;
 

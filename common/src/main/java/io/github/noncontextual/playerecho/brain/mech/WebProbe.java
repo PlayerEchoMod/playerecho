@@ -12,6 +12,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
+import io.github.noncontextual.playerecho.brain.core.Fluid;
+import io.github.noncontextual.playerecho.brain.core.PlaceProbe;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
@@ -56,7 +58,7 @@ public final class WebProbe {
         return best;
     }
 
-    public static void fill(Snapshot s, ServerPlayer p, boolean dousing, Vec3 pouring, boolean lavaPearl, Body prepared) {
+    public static void fill(Snapshot s, ServerPlayer p, Vec3 pouring, boolean lavaPearl, Body prepared) {
         WebView v = s.web;
         ServerLevel w = p.level();
         Body body = prepared == null ? readBody(w, BlockPos.containing(p.getX(), p.getEyeY(), p.getZ()),
@@ -79,48 +81,61 @@ public final class WebProbe {
                 v.cutTicks = hold > io.github.noncontextual.playerecho.brain.data.NullTuning.get().nav.maxBreakTicks() ? 0 : h && f ? 2 * hold : hold;
             }
         }
-        boolean active = dousing || pouring != null;
-        if (!v.trapped && !active) {
+        if (!v.trapped && pouring == null) {
             v.clearDetail();
             return;
         }
         v.waterAllowed = !Boolean.TRUE.equals(w.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, p.blockPosition()));
-        // 倒水格：本列最上面那张网的上一格，要是空气（没有液体）
+        // WATER1226
         BlockPos pour = null;
         net.minecraft.world.phys.Vec3 aim = null;
-        if (h || f) {
-            BlockPos top = h ? head : feet;
+        v.falls = false;
+        Vec3 feed = null;
+        if (h || f || cut != null && cut.getY() <= feet.getY()) {
+            BlockPos top = h ? head : f ? feet : cut;
             BlockPos up = top.above();
-            if (open(w, up)) {
+            BlockState above = w.getBlockState(up);
+            if (above.getFluidState().is(FluidTags.WATER) && (up.equals(head) || s.self.inWater)) feed = cell(up);
+            if (above.isAir()) {
                 pour = up;
                 // 眼睛在网里：瞄脚底中心（竖直占优，命中面取反 = 朝上）；头格空：瞄脚格网的顶面中心
-                aim = h ? new net.minecraft.world.phys.Vec3(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5) : new net.minecraft.world.phys.Vec3(feet.getX() + 0.5, feet.getY() + 1.0, feet.getZ() + 0.5);
+                aim = h ? new net.minecraft.world.phys.Vec3(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5) : new net.minecraft.world.phys.Vec3(top.getX() + 0.5, top.getY() + 1.0, top.getZ() + 0.5);
             } else if (h) {
-                // 网头顶不空（墙缝里的网，O11 阶段 C #13；作者录像 11-20 对着网的侧面倒水）：倒进头格那张网旁边的空格。水源下面空着时先往下流、
-                // 下面那格成了水就往两边流，冲进头格和脚格两张网。眼睛在网里，射线起点在网的轮廓内、命中面取视线主方向的反面：
-                // 水平朝反方向看，水就放进这一侧的那格
+                // WATER1226
                 net.minecraft.world.phys.Vec3 eye = p.getEyePosition();
                 for (Direction d : SIDES) {
                     BlockPos side = head.relative(d);
                     if (!open(w, side)) continue;
                     pour = side;
                     aim = eye.add(-2.0 * d.getStepX(), 0, -2.0 * d.getStepZ());
-                    if (!open(w, side.below())) break;
+                    v.falls = falls(w, side);
+                    if (!v.falls) break;
                 }
+            }
+        }
+        v.feed(feed, s.tick);
+        BlockPos target = pouring != null ? BlockPos.containing(pouring.x(), pouring.y(), pouring.z()) : pour;
+        BlockPos facing = target != null ? bucketTarget(p) : null;
+        if (pouring == null && h && head.above().equals(pour) && facing != null && facing.getY() == head.getY()
+                && facing.distManhattan(head) == 1 && open(w, facing)) {
+            boolean drops = falls(w, facing);
+            if (v.steps(cell(facing), drops) <= v.steps(cell(pour), false)) {
+                target = pour = facing;
+                aim = p.getEyePosition().add(p.getViewVector(1.0f));
+                v.falls = drops;
             }
         }
         v.waterCell = pour == null ? null : cell(pour);
         v.waterAim = aim == null ? null : new Vec3(aim.x, aim.y, aim.z);
-        BlockPos target = pouring != null ? BlockPos.containing(pouring.x(), pouring.y(), pouring.z()) : pour;
-        v.waterAimed = target != null && target.equals(bucketTarget(p));
-        v.waterPlaced = target != null && w.getFluidState(target).is(FluidTags.WATER);
-        boolean pickup = active && s.inv.slotOf(ItemIds.BUCKET) >= 0;
+        v.waterAimed = target != null && target.equals(facing);
+        v.waterPlaced = pouring != null && w.getFluidState(target).is(FluidTags.WATER);
+        boolean pickup = pouring != null && s.inv.slotOf(ItemIds.BUCKET) >= 0;
         v.source = pickup ? source(w, p, target) : null;
-        v.drainAimed = pickup && drainTarget(p) != null;
+        v.drainAimed = pickup && v.source != null && BlockPos.containing(v.source.x(), v.source.y(), v.source.z()).equals(drainTarget(p));
     }
 
     /** 按此刻的朝向用水桶右键，原版 BucketItem 放水的那一格：命中格是可含水方块就是它本身，否则沿命中面外移一格；没命中为 null */
-    static BlockPos bucketTarget(ServerPlayer p) {
+    public static BlockPos bucketTarget(ServerPlayer p) {
         BlockHitResult hit = ray(p, ClipContext.Fluid.NONE);
         if (hit == null) return null;
         BlockState st = p.level().getBlockState(hit.getBlockPos());
@@ -130,9 +145,21 @@ public final class WebProbe {
     /** 按此刻的朝向用空桶右键会舀到的水源格；舀不到为 null */
     public static BlockPos drainTarget(ServerPlayer p) {
         BlockHitResult hit = ray(p, ClipContext.Fluid.SOURCE_ONLY);
-        if (hit == null) return null;
-        FluidState fs = p.level().getFluidState(hit.getBlockPos());
-        return fs.is(FluidTags.WATER) && fs.isSource() ? hit.getBlockPos() : null;
+        return hit != null && matches(p, hit.getBlockPos(), Fluid.WATER) ? hit.getBlockPos() : null;
+    }
+
+    private static boolean matches(ServerPlayer p, BlockPos pos, Fluid kind) {
+        FluidState fs = p.level().getFluidState(pos);
+        return fs.is(kind == Fluid.WATER ? FluidTags.WATER : FluidTags.LAVA) && fs.isSource();
+    }
+
+    public static PlaceProbe.Drain drain(ServerPlayer p, BlockPos at, Fluid kind) {
+        BlockHitResult hit = ray(p, ClipContext.Fluid.SOURCE_ONLY);
+        if (hit == null) return PlaceProbe.Drain.WAIT;
+        if (at.equals(hit.getBlockPos()))
+            return matches(p, at, kind) ? PlaceProbe.Drain.AIMED : PlaceProbe.Drain.GONE;
+        return at.equals(hit.getBlockPos().relative(hit.getDirection())) && !matches(p, at, kind)
+                ? PlaceProbe.Drain.GONE : PlaceProbe.Drain.WAIT;
     }
 
     private static BlockHitResult ray(ServerPlayer p, ClipContext.Fluid fluids) {
@@ -163,8 +190,13 @@ public final class WebProbe {
     /** 侧面倒水先试的方向：倒水格下面有地（水当场往两边流）的那一侧优先，其余按这个顺序 */
     private static final Direction[] SIDES = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
 
+    private static boolean falls(ServerLevel w, BlockPos source) {
+        BlockState below = w.getBlockState(source.below());
+        return below.isAir() || below.is(Blocks.COBWEB) || below.is(Blocks.FIRE);
+    }
+
     private static boolean open(ServerLevel w, BlockPos q) {
-        return w.getBlockState(q).isAir() && w.getFluidState(q).isEmpty();
+        return w.getBlockState(q).isAir();
     }
 
     private static boolean still(ServerLevel w, BlockPos q) {

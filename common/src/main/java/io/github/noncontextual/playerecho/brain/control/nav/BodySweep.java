@@ -26,6 +26,18 @@ public final class BodySweep {
 
     private BodySweep() {}
 
+    // SIDESTEP1228
+    public static int movementToward(double dx, double dz, double fx, double fz) {
+        double len = Math.hypot(dx, dz);
+        if (len < 1e-6) return pack(0, 0);
+        double f = (dx * fx + dz * fz) / len, s = (dx * fz - dz * fx) / len;
+        return pack(f > 0.383 ? 1 : f < -0.383 ? -1 : 0, s > 0.383 ? 1 : s < -0.383 ? -1 : 0);
+    }
+
+    public static double acceleration(int forward, boolean sprint, double moveK) {
+        return INPUT * moveK * (sprint && forward > 0 ? SPRINT : WALK);
+    }
+
     /** 打包键位：(forward + 1) × 3 + (strafe + 1) */
     public static int pack(int forward, int strafe) {
         return (forward + 1) * 3 + strafe + 1;
@@ -133,7 +145,7 @@ public final class BodySweep {
         if (f != 0 || s != 0) {
             // 方向单位化（applyDirectionalMovementSpeedFactors 让斜向长度也是 1）× 0.98 × 系数 × 移动速度
             double ix = f * fx + s * fz, iz = f * fz - s * fx, l = Math.hypot(ix, iz);
-            double a = INPUT * moveK * (sprint && f > 0 ? SPRINT : WALK) / l;
+            double a = acceleration(f, sprint, moveK) / l;
             ax = ix * a;
             az = iz * a;
         }

@@ -22,6 +22,7 @@ public abstract class WorldChunkBlockChangeMixin {
     @Inject(method = "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Lnet/minecraft/world/level/block/state/BlockState;", at = @At("HEAD"))
     private void fakesoldiers$navBlockChanged(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> cir) {
         MtGuard.check("LevelChunk.setBlockState");
+        io.github.noncontextual.playerecho.world.SpentLava.changing((LevelChunk) (Object) this, pos, state);
         // 没有寻路缓存（没出过兵）：无可失效，不读方块（mixin_audit_1120 (4)）。MT-0 预测也只在有兵时做，同样不用记
         if (!McBlockGrid.live && !io.github.noncontextual.playerecho.brain.control.route.coarse.CoarseRoute.live) return;
         LevelChunk chunk = (LevelChunk) (Object) this;

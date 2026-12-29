@@ -8,11 +8,13 @@ import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
-import io.github.noncontextual.playerecho.brain.core.Range;
+import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.skill.style.Displacement;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.Interruptibility;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
-import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
@@ -26,33 +28,36 @@ import java.util.Set;
  * → 切矛戳一下，原版突进附魔给水平冲量 → 隔 windLunge.backAt tick 切回武器、结束（下落砸交给出锤反射，落地交给落地保护 / 情境层）。
  * 切矛与左键的两种做法同 {@link LungeChase}：sameTick（档 ≥ 2）与 hold（先拿矛等满蓄力）。突进只来自原版附魔结算。
  */
-public final class WindLunge implements Skill {
+public final class WindLunge implements Displacement.Source, Opener {
     public enum Kind { ENTRY, ESCAPE }
 
-    enum Phase { LIFT, AIR, DASH, MISTAKE }
-
-    private static final Range ENTRY_RANGE = new Range(6, 18), ESCAPE_RANGE = new Range(0, 6);
+    enum Phase { LIFT, AIR }
 
     private final Kind kind;
     private final WindLift lift;
     private Phase phase;
-    private boolean sameTick, confirmed;
-    private long started, airAt, clickAt, backAt;
+    private final LungeInput input = new LungeInput();
+    private boolean sameTick;
+    private long started, airAt;
     private int spearAt, back, targetId;
     private double pitch;
     /** 最近一次戳矛那一 tick 的视线朝向与想要的方位（GameTest / 日志：AC-WL-3 / 4） */
     private double lastYaw = Double.NaN, lastWant = Double.NaN;
-    private int lunges;
 
     private final TierTable tiers;
-    /** clickEarly 失误那一 tick（AC-FSK-4）；本兵出过的次数 */
-    private long mistakeAt;
-    private int mistakes;
-
     public WindLunge(TierTable tiers, Kind kind) {
         this.kind = kind;
         this.tiers = tiers;
         this.lift = new WindLift(tiers);
+    }
+
+    @Override
+    public double preference(io.github.noncontextual.playerecho.brain.data.HabitView h) {
+        return h == null ? 1 : kind == Kind.ENTRY ? h.num("windLunge.entry", 0)
+                : io.github.noncontextual.playerecho.brain.skill.escape.GapTechnique.windShare(h, true);
+    }
+    @Override public int tier(io.github.noncontextual.playerecho.brain.data.HabitView h) {
+        return h == null ? 3 : io.github.noncontextual.playerecho.brain.skill.Proficiency.optionTier(h, id());
     }
 
     @Override
@@ -68,8 +73,7 @@ public final class WindLunge implements Skill {
     /** 原版突进不触发的情况（饥饿值 ≤ 6、水里、滑翔、骑乘）与物品、档位门 */
     static boolean gate(Snapshot s, io.github.noncontextual.playerecho.brain.data.HabitView h) {
         MaceView m = s.mace;
-        // 起跳：有风弹按 WeightedChoice 选风弹跳 / 普通跳，没风弹也能普通跳（AC-WL-7，作者 10-29 更正）
-        return m.probed && m.spear >= 0 && m.lunge > 0 && m.fed && s.self.onGround && !s.self.usingItem && !s.self.inWater && !s.self.gliding
+        return m.probed && LungeInput.level(s) > 0 && m.fed && s.self.onGround && !s.self.usingItem && !s.self.inWater && !s.self.gliding
                 && !s.self.vehicle && MaceKit.tier(h, "spearStab") >= 2;
     }
 
@@ -77,28 +81,99 @@ public final class WindLunge implements Skill {
     public boolean ready(SkillContext c) {
         Snapshot s = c.snap;
         if (!gate(s, c.habit)) return false;
-        if (kind == Kind.ESCAPE) return !PearlPlan.visibleEnemies(s).isEmpty();
+        if (kind == Kind.ESCAPE) return !PearlPlan.knownEnemies(s).isEmpty();
         Snapshot.EnemyView t = s.target();
         if (t == null || !t.visible) return false;
-        double d = io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, t.pos);
-        return d >= c.habit.required("windLunge.entryMin") && d <= c.habit.required("windLunge.entryMax") && s.mace.headroom >= 4;
+        double d = Vec3.horizontalDistance(s.self.pos, t.pos);
+        return !t.inReach && d > io.github.noncontextual.playerecho.brain.core.DiveForecast.REACH
+                && (reachable(s, d, false) || windAvailable(c) && reachable(s, d, true));
+    }
+
+    private boolean windAvailable(SkillContext c) {
+        return c.snap.mace.headroom >= 4 && WindLift.available(c.snap) && MaceKit.tier(c.habit, "windThrow") >= 1
+                && (kind == Kind.ESCAPE || !WindLift.knockedUp(c.snap));
+    }
+
+    @Override
+    public String moveItem(SkillContext c) {
+        return LungeInput.packed(c.snap) ? ItemIds.LUNGE : null;
+    }
+
+    private static int window(boolean wind) {
+        return wind ? LiftReach.WIND_AIR : LungeChase.JUMP_AIR;
+    }
+
+    private static double reach(Snapshot s, boolean wind) {
+        int air = window(wind);
+        return Ballistics.impulseRange(Ballistics.LUNGE_PUSH * LungeInput.level(s), air)
+                + Ballistics.airSteer(air, s.self.canSprint);
+    }
+
+    private static boolean reachable(Snapshot s, double d, boolean wind) {
+        int air = window(wind);
+        double away = LiftReach.fleeing(s, s.target());
+        return d + away * (air + (wind ? Ballistics.WIND_PREP : 0))
+                <= io.github.noncontextual.playerecho.brain.core.DiveForecast.REACH + reach(s, wind);
     }
 
     @Override
     public double suitability(SkillContext c) {
-        return 1;   // 熟练度系数由 EngageSlot.weight 乘（Proficiency 的 windLunge:entry / escape:windLunge 原子）
+        if (kind == Kind.ESCAPE) return 1;
+        double d = Vec3.horizontalDistance(c.snap.self.pos, c.target().pos);
+        double lo = c.habit.required("windLunge.entryMin"), hi = c.habit.required("windLunge.entryMax");
+        double outside = Math.max(0, Math.max(lo - d, d - hi));
+        return 1 / (1 + outside / Math.max(1, hi - lo));
+    }
+
+    /** 比走过去早几 tick 够到他，减去风弹 */
+    @Override
+    public double value(SkillContext c, double chance) {
+        var s = c.snap;
+        double away = LiftReach.fleeing(s, s.target()), gap = Vec3.horizontalDistance(s.self.pos, s.target().pos)
+                - io.github.noncontextual.playerecho.brain.core.DiveForecast.REACH;
+        boolean wind = launch(c, false);
+        double early = gap / Math.max(0.02, (s.self.canSprint ? 1 / io.github.noncontextual.playerecho.brain.control.route.Primitives.SPRINT : 1 / io.github.noncontextual.playerecho.brain.control.route.Primitives.WALK) - away)
+                - window(wind) - (wind ? Ballistics.WIND_PREP : 0);
+        early -= LungeInput.fetch(c);
+        return early <= 0 ? Double.NaN : chance * NeedValue.sooner(s, early) - NeedValue.cost(s, wind ? ItemIds.WIND : null);
+    }
+
+    private static Displacement impulse(SkillContext c, boolean wind) {
+        int delay = wind ? Ballistics.WIND_PREP : JUMP_SPEAR_MAX;
+        double gap = Ballistics.impulseRange(Ballistics.LUNGE_PUSH * LungeInput.level(c.snap), window(wind) - delay);
+        return new Displacement(delay + LungeInput.fetch(c), gap, wind ? ItemIds.WIND : null);
+    }
+
+    @Override
+    public Displacement movement(SkillContext c) {
+        return impulse(c, launch(c, false));
+    }
+
+    private boolean launch(SkillContext c, boolean commit) {
+        if (!windAvailable(c)) return false;
+        var s = c.snap;
+        if (kind == Kind.ENTRY && s.target() != null) {
+            double d = Vec3.horizontalDistance(s.self.pos, s.target().pos);
+            if (!reachable(s, d, false)) return true;
+            if (!reachable(s, d, true)) return false;
+        } else {
+            var jump = impulse(c, false);
+            var lift = impulse(c, true);
+            double benefit = NeedValue.separation(s, lift.exposure(), jump.deltaGap(), lift.deltaGap());
+            double cost = NeedValue.cost(s, lift.item());
+            if (benefit != cost) return benefit > cost;
+        }
+        return commit ? pickWind(c.habit, true, c.rng)
+                : c.habit.required("windLunge.via.wind") > c.habit.required("windLunge.via.jump");
     }
 
     @Override
     public SkillRun start(SkillContext c) {
         Snapshot s = c.snap;
-        boolean windOk = WindLift.available(s) && MaceKit.tier(c.habit, "windThrow") >= 1 && (kind == Kind.ESCAPE || !WindLift.knockedUp(s));
-        useWind = pickWind(c.habit, windOk, c.rng);
+        useWind = launch(c, true);
         if (useWind) lift.start(c, kind == Kind.ENTRY ? WindLift.Use.APPROACH : WindLift.Use.ELYTRA, kind == Kind.ESCAPE);
         // 作者 36/37 同 tick 切 + 左键（owner_spear_mace_1029 §2.4）：档够就同 tick，不够才先切矛等满蓄力
         sameTick = useWind && MaceKit.tier(c.habit, "quickSwap") >= 2;
-        twice = kind == Kind.ESCAPE && c.rng.nextDouble() < c.habit.num("windLunge.twice", 0.4);
-        secondDone = false;
         spearAt = (int) Math.max(0, Math.round(MaceKit.habitDraw(c.habit, "windLunge.spearAt", c.rng, 8)));
         if (!useWind) spearAt = Math.min(spearAt, JUMP_SPEAR_MAX);
         back = (int) Math.max(1, Math.round(MaceKit.habitDraw(c.habit, "windLunge.backAt", c.rng, 2)));
@@ -106,7 +181,7 @@ public final class WindLunge implements Skill {
         targetId = s.target() == null ? -1 : s.target().id;
         phase = Phase.LIFT;
         started = s.tick;
-        confirmed = false;
+        input.reset();
         return new SkillRun(this, kind == Kind.ENTRY ? Purpose.APPROACH : Purpose.ESCAPE, kind == Kind.ENTRY ? Band.MAIN : Band.ESCAPE,
                 c.regOrder, s.tick, s.situation);
     }
@@ -123,7 +198,7 @@ public final class WindLunge implements Skill {
             return t == null ? s.self.yaw : Ballistics.yawTo(t.pos.x() - s.self.pos.x(), t.pos.z() - s.self.pos.z());
         }
         Snapshot.EnemyView near = null;
-        for (Snapshot.EnemyView e : PearlPlan.visibleEnemies(s)) if (near == null || e.dist < near.dist) near = e;
+        for (Snapshot.EnemyView e : PearlPlan.knownEnemies(s)) if (near == null || e.dist < near.dist) near = e;
         return near == null ? s.self.yaw : Ballistics.yawTo(s.self.pos.x() - near.pos.x(), s.self.pos.z() - near.pos.z());
     }
 
@@ -135,9 +210,7 @@ public final class WindLunge implements Skill {
 
     /** 普通起跳离地后最多等这么多 tick 就戳（跳的顶点约 6 tick） */
     static final int JUMP_SPEAR_MAX = 5;
-    /** 逃生两连发的间隔（作者 4 对都是 8 tick） */
-    static final int TWICE_GAP = 8;
-    private boolean useWind, twice, secondDone;
+    private boolean useWind;
     private long jumpAt;
 
     @Override
@@ -146,7 +219,22 @@ public final class WindLunge implements Skill {
         MaceView m = s.mace;
         long now = s.tick;
         if (now - started > 120) return Status.FAILURE;
+        if (m.lunge <= 0) return now == started && moveItem(c) != null ? Status.RUNNING : Status.FAILURE;
         boolean directed = kind == Kind.ENTRY;
+        if (input.active()) {
+            if (input.early()) {
+                if (!directed || s.sightedTarget(targetId)) MaceKit.look(r, out, Aim.steady(MaceKit.along(s, wantYaw(s), pitch)));
+                MaceKit.keys(r, out, 0, 0, false, false);
+            } else if (directed && s.sightedTarget(targetId)) {
+                var t = s.target();
+                MaceKit.look(r, out, Aim.track(t.eye, Aim.angularRadius(0.3, t.dist)));
+            }
+            Status done = input.finish(r, s, out, back, AirLunge.light(s));
+            if (done != Status.SUCCESS || directed || s.self.onGround || !m.fed || s.self.inWater || s.self.gliding) return done;
+            if (!extend(c)) return done;
+            airAt = now;
+            return Status.RUNNING;
+        }
         if (directed && (phase == Phase.AIR || phase == Phase.LIFT && !useWind)
                 && (s.combatDefendOnly || !s.sightedTarget(targetId))) return Status.FAILURE;
         switch (phase) {
@@ -191,68 +279,9 @@ public final class WindLunge implements Skill {
                     return Status.RUNNING;
                 }
                 boolean aimed = Math.abs(Angles.signedDiff(s.self.yaw, yaw)) < 8 && Math.abs(s.self.pitch - pitch) < 15;
-                boolean charged = m.attackCharge >= 1;
-                if (!sameTick && !MaceKit.holding(s, m.spear)) {
-                    MaceKit.select(r, out, m.spear);
-                    return Status.RUNNING;
-                }
-                if (aimed && charged && sameTick && clickEarlyRoll(c)) {
-                    // 失误（AC-FSK-4，作者状态差 13 / 28）：左键早了 1 tick，手上还是风弹，挥空；下一 tick 才切到矛
-                    MaceKit.click(r, out);
-                    mistakeAt = now;
-                    mistakes++;
-                    phase = Phase.MISTAKE;
-                    return Status.RUNNING;
-                }
-                if (aimed && charged) {
-                    MaceKit.attack(r, out, m.spear);
+                if (input.press(r, c, out, tiers, sameTick, aimed)) {
                     lastYaw = s.self.yaw;
                     lastWant = yaw;
-                    clickAt = now;
-                    backAt = now + LungeChase.RTT + back;
-                    confirmed = false;
-                    phase = Phase.DASH;
-                }
-                return Status.RUNNING;
-            }
-            case MISTAKE -> {
-                // T + 1 只切矛（不点）；再过 windLunge.backAt tick 切回风弹，这一段不再戳，按失败收尾（作者切回风弹在 +2 / +3 tick）
-                if (!directed || s.sightedTarget(targetId)) MaceKit.look(r, out, Aim.steady(MaceKit.along(s, wantYaw(s), pitch)));
-                MaceKit.keys(r, out, 0, 0, false, false);
-                if (now == mistakeAt + 1) {
-                    MaceKit.select(r, out, m.spear);
-                    return Status.RUNNING;
-                }
-                if (now >= mistakeAt + 1 + back) {
-                    MaceKit.select(r, out, m.wind >= 0 ? m.wind : MaceKit.airWeapon(s.mace));
-                    return Status.FAILURE;
-                }
-                return Status.RUNNING;
-            }
-            case DASH -> {
-                if (!confirmed && now > clickAt) {
-                    confirmed = s.report.lungeImpulse > 0;
-                    if (!confirmed) {
-                        MaceKit.select(r, out, MaceKit.airWeapon(s.mace));
-                        return Status.FAILURE;
-                    }
-                    lunges++;
-                }
-                if (kind == Kind.ENTRY) {
-                    Snapshot.EnemyView t = s.target();
-                    if (s.sightedTarget(targetId)) MaceKit.look(r, out, Aim.track(t.eye, Aim.angularRadius(0.3, t.dist)));
-                }
-                if (now >= backAt) {
-                    // 作者戳完 1 tick 切回风弹（风弹拿在手上蓄力快，第二发 / 下一跳都用得上）；没风弹就切回武器
-                    MaceKit.select(r, out, m.wind >= 0 ? m.wind : MaceKit.airWeapon(s.mace));
-                    if (twice && !secondDone && !s.self.onGround) {
-                        // 逃生两连发：第一发后 TWICE_GAP tick 再戳（AC-WL-7）
-                        secondDone = true;
-                        phase = Phase.AIR;
-                        airAt = clickAt + TWICE_GAP - spearAt;
-                        return Status.RUNNING;
-                    }
-                    return Status.SUCCESS;
                 }
                 return Status.RUNNING;
             }
@@ -260,23 +289,32 @@ public final class WindLunge implements Skill {
         return Status.RUNNING;
     }
 
+    // CHOICE1227
+    private boolean extend(SkillContext c) {
+        var s = c.snap;
+        double height = s.mace.height(s.self.pos.y());
+        if (!Double.isFinite(height) || height <= 0 || s.mace.lunge <= 0 || s.mace.spear < 0) return false;
+        int left = Ballistics.ticksToLand(height, s.self.vel.y()) - spearAt;
+        if (left <= LungeInput.RTT) return false;
+        var dir = Ballistics.direction(wantYaw(s), 0);
+        double speed = s.self.vel.x() * dir.x() + s.self.vel.z() * dir.z();
+        double prior = Ballistics.impulseRange(Math.max(0, speed), left + spearAt);
+        double gain = Ballistics.impulseRange(Ballistics.LUNGE_PUSH * s.mace.lunge, left);
+        return NeedValue.separation(s, spearAt, prior, prior + gain) > 0
+                && c.rng.nextDouble() < c.habit.num("windLunge.twice", 0.4);
+    }
+
     /** 最近一次戳矛时视线朝向与想要方位之差（度）；没戳过 NaN */
     public double lastYawError() {
         return Double.isNaN(lastYaw) ? Double.NaN : Math.abs(Angles.signedDiff(lastYaw, lastWant));
     }
 
-    /** 这一下切矛 + 左键会不会左键早了 1 tick（失误率 0 时不抽随机数，AC-FSK-3） */
-    private boolean clickEarlyRoll(SkillContext c) {
-        double p = MaceKit.clickEarly(tiers, c.habit, "quickSwap.lungeClickEarly");
-        return p > 0 && (p >= 1 || c.rng.nextDouble() < p);
-    }
-
     /** clickEarly 失误次数 */
     public int mistakes() {
-        return mistakes;
+        return input.mistakes();
     }
 
     public String phase() {
-        return phase == null ? "-" : phase.name().toLowerCase();
+        return input.active() ? input.phase() : phase == null ? "-" : phase.name().toLowerCase(java.util.Locale.ROOT);
     }
 }

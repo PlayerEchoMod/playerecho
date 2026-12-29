@@ -13,6 +13,7 @@ import io.github.noncontextual.playerecho.brain.core.ModLog;
 import io.github.noncontextual.playerecho.brain.Brain;
 import io.github.noncontextual.playerecho.brain.BrainSystem;
 import io.github.noncontextual.playerecho.brain.SkillClaims;
+import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
@@ -177,7 +178,7 @@ public class X1CarrierGameTests {
                     if(gates.stalls("lift")>base[0]){
                         stalledAt[0]=tick;stallPos[0]=actor.position();
                         var last=gates.stallLog().get(gates.stallLog().size()-1);
-                        ctx.assertTrue(last.resources().contains(SkillClaims.Resource.CARRIER)&&last.resources().contains(SkillClaims.Resource.LEGS),"stall names the held body resources: "+last);
+                        ctx.assertTrue(last.resources().contains(Skill.Resource.CARRIER)&&last.resources().contains(Skill.Resource.LEGS),"stall names the held body resources: "+last);
                         ctx.assertFalse(continuation.from(FlightContinuation.Source.FOLLOW),"forceEnd released the FOLLOW flight");
                         ctx.assertTrue(tick-began[0]<=100,"[stall] within ~5 s, was "+(tick-began[0]));
                         actor.setNoGravity(false);phase[0]=4;return false;

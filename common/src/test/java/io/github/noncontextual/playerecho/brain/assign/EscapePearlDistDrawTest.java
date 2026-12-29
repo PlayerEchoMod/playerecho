@@ -58,7 +58,7 @@ class EscapePearlDistDrawTest {
         }
     }
 
-    /** AC-SF-5⑥：spearFall.mainU / loyalty / heightHabit 排在 GaitDraw 最后（bridgeRun 之后），此前的习惯逐项不变 */
+    /** AC-SF-5⑥：spearFall.mainU / loyalty 排在 GaitDraw 最后（bridgeRun 之后），此前的习惯逐项不变 */
     @Test
     void spearFallHabitsAppendedLast() {
         var legacy = ContentRegistry.get().unit("null", null);
@@ -68,13 +68,13 @@ class EscapePearlDistDrawTest {
             var with = GaitDraw.draw(new HabitDraw.Result(legacy.withHabits(legacy.habitTree()), Map.of(), Map.of()), Rng.seeded(seed));
             var base = GaitDraw.draw(new HabitDraw.Result(legacy.withHabits(without), Map.of(), Map.of()), Rng.seeded(seed));
             Map<String, Double> rest = new TreeMap<>(with.drawn());
-            double u = rest.remove("spearFall.mainU"), l = rest.remove("spearFall.loyalty"), hh = rest.remove("spearFall.heightHabit");
+            double u = rest.remove("spearFall.mainU"), l = rest.remove("spearFall.loyalty");
             // 0.7.9 part 4 同批在它后面又追加了 retreatHp、keepRange.flipMid（B3），位置随 spearFall 节点去留而变，不比较
             Map<String, Double> baseRest = new TreeMap<>(base.drawn());
             for (Map<String, Double> m : List.of(rest, baseRest)) m.keySet().removeIf(k -> k.startsWith("retreatHp.") || k.equals("keepRange.flipMid") || k.startsWith("airEat.") || k.startsWith("chainDive.") || k.startsWith("maceDef.") || k.startsWith("drift.") || k.startsWith("bridgeLadder.") || k.startsWith("compose.") || k.startsWith("shield.rhythm.") || k.startsWith("buildYield.") || k.startsWith("portalFollow.") || k.startsWith("free.") || k.startsWith("realism.") || k.startsWith("idle.shield"));
             assertEquals(baseRest, rest, "seed " + seed);
             assertEquals(laterOnly(base.labels()), laterOnly(with.labels()));
-            assertTrue(u >= 0 && u < 1 && l > 0 && l < 1 && hh > 0);
+            assertTrue(u >= 0 && u < 1 && l > 0 && l < 1);
         }
     }
 

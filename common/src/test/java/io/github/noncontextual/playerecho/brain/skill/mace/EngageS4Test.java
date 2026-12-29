@@ -40,9 +40,6 @@ class EngageS4Test {
         slot.tick(r, f.ctx, f.out::add);
         assertNotEquals("wait", slot.state());
     }
-    static final int N = 20_000;
-    static final double Z = 4.89;
-
     /** 珍珠风弹选项档 = min(pearlThrow, windThrow, maceSmash) */
     @Test
     void pearlWindNeedsWindThrow() {
@@ -51,45 +48,19 @@ class EngageS4Test {
         h.m.put("tier.windThrow", 1.0);
         h.m.put("tier.maceSmash", 3.0);
         assertEquals(1, Proficiency.optionTier(h, MaceAir.Lift.PEARL.key));
-        assertEquals(1, Proficiency.optionTier(h, MaceAir.Lift.PEARL_ANGLED.key));
+        assertEquals(1, Proficiency.optionTier(h, MaceAir.Lift.PEARL.key));
         h.m.put("tier.windThrow", 3.0);
         assertEquals(3, Proficiency.optionTier(h, MaceAir.Lift.PEARL.key));
     }
 
-    /** 近了：空战组每项 × engage.air、地面组 × (1 − engage.air)，同档时空战组份额 = a·w / (a·w + (1 − a)·g) */
+    /** 偏好表覆盖直接当最终权重（GameTest 强制选用） */
     @Test
-    void groupWeightSplitsAirAndGround() {
+    void fixedPreferenceReplacesTheHabitWeight() {
         DecisionEntryTest.Habits h = new DecisionEntryTest.Habits();
-        Snapshot s = new Snapshot();
-        Snapshot.EnemyView t = new Snapshot.EnemyView();
-        t.id = 7;
-        t.visible = true;
-        t.inReach = true;
-        t.pos = new Vec3(0, 0, 2.5);
-        t.dist = 2.5;
-        s.targets.add(t);
-        s.self.onGround = true;
-        SkillContext c = new SkillContext(s, null, null, h, Purpose.ATTACK, Rng.seeded(5));
         h.m.put("w.a", 0.3);
-        h.m.put("mace.opener.ground", 0.1);
-        for (String k : new String[]{"tier.optA", "tier.swing"}) h.m.put(k, 2.0);
-        EngageSlot slot = new EngageSlot(List.of(new EngageSlot.Candidate("optA", new DecisionEntryTest.Fake("a", 1), "w.a")), null, null, null);
-        SkillRun mount = new SkillRun(slot, null, Band.MAIN, 0, 0, null);
-        for (double a : new double[]{0.25, 0.5, 0.75}) {
-            h.m.put("engage.air", a);
-            slot.picks().clear();
-            for (int i = 0; i < N; i++) {
-                s.tick = i;
-                slot.decide(c, mount);
-            }
-            double p = a * 0.3 / (a * 0.3 + (1 - a) * 0.1), fr = slot.picks().getOrDefault("optA", 0) / (double) N, se = Math.sqrt(p * (1 - p) / N);
-            System.out.printf(Locale.ROOT, "AC-BRAIN-4 engage.air %.2f: air share %.4f vs %.4f, z %.2f%n", a, fr, p, (fr - p) / se);
-            assertEquals(p, fr, Z * se, "engage.air " + a);
-        }
-        // 偏好表覆盖直接当最终权重（GameTest 强制选用）：不乘组权重
-        h.m.put("engage.air", 0.25);
-        assertEquals(0.3, slot.weight("optA", "w.a", c, Map.of()), 1e-12);
-        assertEquals(1.0, slot.weight("optA", "w.a", c, Map.of("optA", 1.0)), 1e-12);
+        var option = new EngageSlot.Candidate("optA", new DecisionEntryTest.Fake("a", 1), "w.a");
+        assertEquals(0.3, option.weight(h, Map.of()), 1e-12);
+        assertEquals(1.0, option.weight(h, Map.of("optA", 1.0)), 1e-12);
     }
 
     /**
@@ -105,7 +76,7 @@ class EngageS4Test {
             for (int i = 0; i < n; i++) {
                 long seed = type.hashCode() * 131L + i;
                 ResolvedProfile p = UnitDraw.unit(reg, type, Rng.seeded(seed), seed).profile();
-                if (centre == null) centre = p.prefs("maceOpener", Map.of());
+                if (centre == null) centre = p.prefs("maceOpener");
                 for (String k : centre.keySet()) sum.merge(k, p.num("mace.opener." + k, Double.NaN), Double::sum);
             }
             double total = centre.values().stream().mapToDouble(Double::doubleValue).sum();

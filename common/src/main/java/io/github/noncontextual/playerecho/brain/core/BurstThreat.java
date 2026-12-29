@@ -153,13 +153,37 @@ public final class BurstThreat {
 
     /** 这名看得见、在空中、持锤（或刚见过锤）的俯冲者按弹道推演会不会砸到站在 at、速度 vel 的自己（滑翔者取任一 tick 换甲下砸的最早接触，从看到的那一帧起算）；不会为 null */
     public static Smash smash(Snapshot s, Snapshot.ThreatView t, Vec3 at, Vec3 vel, boolean onGround) {
-        if (!t.visible || t.onGround || !("mace".equals(t.mainHandClass) || t.maceRecent)) return null;
-        DiveForecast.Body me = new DiveForecast.Body(at.x(), at.y(), at.z(), vel.x(), 0, vel.z());
-        DiveForecast.Forecast f = DiveForecast.forecast(DiveForecast.observed(t.pos.x(), t.pos.y(), t.pos.z(), t.vel.x(), t.vel.y(), t.vel.z(), t.gliding),
-                t.gliding, t.yaw, t.pitch, 0, me, onGround, at.y(), true);
+        if (!DiveForecast.armed(t)) return null;
+        var me = DiveForecast.Body.moving(at, vel, onGround ? at.y() : DiveForecast.support(s), !onGround && s.self.gliding,
+                !onGround && s.self.gliding ? DiveForecast.GLIDE_HEIGHT : DiveForecast.HEIGHT);
+        var f = DiveForecast.incoming(s, t, t.observedFall).against(t, me, onGround, true);
         if (!f.threat()) return null;
-        return new Smash(t, Math.max(0, f.etaMin() - (int) (s.tick - t.frame)),
-                DiveForecast.maceDamage(f.fallAtMin(), 0, 0, s.self.armor, s.self.toughness, s.self.protEpf, s.self.resistance));
+        return new Smash(t, f.etaMin(),
+                DiveForecast.received(s.self, f.fallAtMin(), t.glint, 1));
+    }
+
+    /** 会砸到自己的俯冲者与他的推演；pain = 砸中掉多少血 */
+    public record Diver(Snapshot.ThreatView view, DiveForecast.Forecast contact, double pain) {
+        /** 换过护甲（穿上翅膀）以后砸中掉多少血 */
+        public double pain(Snapshot s, Snapshot.Armor change) {
+            return DiveForecast.received(s.self, contact.fallAtMin(), view.glint, 1, change);
+        }
+    }
+
+    /** 最先砸到的那名俯冲者（同时到取疼的）；没有为 null */
+    public static Diver diver(Snapshot s) {
+        Diver best = null;
+        DiveForecast.Body me = null;
+        for (var v : s.threats) {
+            if (!DiveForecast.armed(v)) continue;
+            if (me == null) me = DiveForecast.defender(s);
+            var hit = DiveForecast.incoming(s, v, v.observedFall).against(v, me, s.self.onGround, true);
+            if (!hit.threat()) continue;
+            double pain = DiveForecast.received(s.self, hit.fallAtMin(), v.glint, 1);
+            if (best == null || hit.etaMin() < best.contact.etaMin()
+                    || hit.etaMin() == best.contact.etaMin() && pain > best.pain) best = new Diver(v, hit, pain);
+        }
+        return best;
     }
 
     private static int mergeThreat(int[] ids, double[] vals, int count, int id, double b) {
@@ -223,7 +247,7 @@ public final class BurstThreat {
         }
         double readyIn;
         if (Float.isFinite(t.swingInterval)) readyIn = Math.max(0, t.swingInterval - swingAgo);
-        else if (hit) readyIn = Math.max(0, Mechanics.attackCooldownTicks(t.mainHandClass) - swingAgo);
+        else if (hit) readyIn = Math.max(0, t.cooldown() - swingAgo);
         else if (t.estCooldown >= 1f) readyIn = 0;
         else readyIn = t.estCooldown > 0 ? swingAgo * (1 / t.estCooldown - 1) : Double.POSITIVE_INFINITY;
         double open = Math.max(reachIn, readyIn);

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SoldierPearlSupplyTest {
     private final ShulkerRestock restock = new ShulkerRestock(() -> true, 24, 400);
     private final SoldierPearlEscape low = SoldierPearlEscapeTest.esc().supply(restock);
-    private final EscapeSlot slot = new EscapeSlot(low, () -> false).knock(new SprintKnockbackGap(null));
+    private final EscapeSlot slot = new EscapeSlot(low).add(new SprintKnockbackGap(null));
     private final SkillRun mount = new SkillRun(slot, null, io.github.noncontextual.playerecho.brain.core.Band.ESCAPE, 0, 0, null);
     private final Rng rng = Rng.seeded(5);
     private final List<Intent> out = new ArrayList<>();
@@ -215,7 +215,7 @@ class SoldierPearlSupplyTest {
     @Test
     void avoidAndHealAreUnchanged() {
         SoldierPearlEscape plain = SoldierPearlEscapeTest.esc();
-        EscapeSlot plainSlot = new EscapeSlot(plain, () -> false).knock(new SprintKnockbackGap(null));
+        EscapeSlot plainSlot = new EscapeSlot(plain).add(new SprintKnockbackGap(null));
         Skill plainWrap = plainSlot.techniques().get(0);
         for (Need n : new Need[]{Need.AVOID, Need.HEAL}) {
             assertEquals(plainWrap.servesNeed(n), wrapper().servesNeed(n), n.name());

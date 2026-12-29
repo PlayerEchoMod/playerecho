@@ -34,11 +34,8 @@ public final class NeedLayer {
         boolean hasCurves;
         /** 每个需要的前提（标签位集，任一成立即可；0 = 恒成立） */
         final long[] requires = new long[NEEDS.length];
-        /** 估值已经算过的标签（位集，needs.json valued）：参选的战斗需要都有估值时，避险不再加它的分 */
-        long valued;
-        double switchMargin;
-        int minDwell;
-        double commitBonus;
+        /** 有估值就能参选的需要（needs.json valued）；requires 是另外的事实前提，和估值任一成立即可 */
+        final boolean[] valued = new boolean[NEEDS.length];
         /** 不可行的冷却（tick，N2 实施细则）；needs.json 缺这个键时用 DEFAULT_INFEASIBLE_COOLDOWN */
         int infeasibleCooldown = DEFAULT_INFEASIBLE_COOLDOWN;
         /** 近似平手带（生命点，needs.json tieBand）：期望血量差比最优低不超过它的做法算平手，偏好只在这些里挑；缺键为 1 */
@@ -65,11 +62,6 @@ public final class NeedLayer {
 
         public static Table parse(JsonObject o) {
             Table t = new Table();
-            t.switchMargin = number(o.get("switchMargin"), "switchMargin");
-            t.minDwell = (int) Math.round(number(o.get("minDwell"), "minDwell"));
-            t.commitBonus = o.has("commitBonus") ? number(o.get("commitBonus"), "commitBonus") : 0.3;
-            if (t.switchMargin < 0 || t.minDwell < 0 || t.commitBonus < 0)
-                throw new IllegalArgumentException("needs.json: switchMargin / minDwell / commitBonus must be >= 0");
             if (o.has("infeasibleCooldown")) t.infeasibleCooldown = (int) Math.round(number(o.get("infeasibleCooldown"), "infeasibleCooldown"));
             if (t.infeasibleCooldown < 0) throw new IllegalArgumentException("needs.json: infeasibleCooldown must be >= 0");
             if (o.has("tieBand")) t.tieBand = number(o.get("tieBand"), "tieBand");
@@ -85,9 +77,9 @@ public final class NeedLayer {
                 seen[n.ordinal()] = true;
                 t.base[n.ordinal()] = number(def.get("base"), "needs." + n.key() + ".base");
                 if (def.has("requires")) for (JsonElement r : def.getAsJsonArray("requires")) t.requires[n.ordinal()] |= 1L << tag(r.getAsString());
+                t.valued[n.ordinal()] = def.has("valued") && def.get("valued").getAsBoolean();
             }
             for (Need n : NEEDS) if (!seen[n.ordinal()]) throw new IllegalArgumentException("needs.json: need " + n.key() + " missing");
-            if (o.has("valued")) for (JsonElement r : o.getAsJsonArray("valued")) t.valued |= 1L << tag(r.getAsString());
             JsonObject weights = o.getAsJsonObject("weights");
             if (weights != null) for (Map.Entry<String, JsonElement> row : weights.entrySet()) {
                 int i = tag(row.getKey());
@@ -154,14 +146,6 @@ public final class NeedLayer {
             return prefCost;
         }
 
-        public double switchMargin() {
-            return switchMargin;
-        }
-
-        public int minDwell() {
-            return minDwell;
-        }
-
         public int infeasibleCooldown() {
             return infeasibleCooldown;
         }
@@ -203,11 +187,6 @@ public final class NeedLayer {
      * （REFLEX 挂载不受门控，承诺不计入锁，Brain.lock）
      */
     private static final long VOID = 1L << SituationTags.index("voidOrLethalFall");
-    /**
-     * 立即反应的情境（fix-designs C1，utility_1206 §U1）：残血 / 被连击的新边沿响应不计随时间衰减的承诺加分。
-     */
-    private static final long REACT = 1L << SituationTags.index("lowHp") | 1L << SituationTags.index("comboed");
-
     private static final long TRAPPED = 1L << SituationTags.index("trapped");
 
     /**
@@ -223,14 +202,12 @@ public final class NeedLayer {
     private final Table table;
     /** 不许切入的行（need_transitions.json fate = deny，fix-designs B3）：当前需要下 when 成立时 to 不参选 */
     private final NeedTransitions transitions = NeedTransitions.get();
-    /** 每个需要读的情境位：前提 ∪ 权重非零的标签（「引起」切换的判据、不可行缓存的失效键） */
+    /** 每个需要读的情境位：前提 ∪ 权重非零的标签（不可行缓存的失效键） */
     private final long[] relevant = new long[NEEDS.length];
     private Need current, previous;
     private Cause cause;
     private long since;
     private long lastDwell = -1;
-    /** 上一 tick 与本 tick 的标签（同一 tick 重求不前移） */
-    private long prevTags, lastTags, tagsTick = Long.MIN_VALUE;
     /** 本 tick 被可行性压成 0 的需要 */
     private final boolean[] zeroed = new boolean[NEEDS.length];
     /** 可行性缓存：结果有效到哪个 tick（不含），可行与否，不可行的原因（失败记忆） */
@@ -238,11 +215,11 @@ public final class NeedLayer {
     private final boolean[] feasible = new boolean[NEEDS.length];
     private final String[] infeasibleReason = new String[NEEDS.length];
     /**
-     * 不可行缓存的失效键（fix-designs D1）：判不可行那一刻该需要的情境位、快捷栏 + 副手物品签名、当前目标 id；冷却内任一变了就重问，
+     * 不可行缓存的失效键（fix-designs D1）：判不可行那一刻该需要的情境位、快捷栏 + 副手物品签名、当前目标 id、整点血量；冷却内任一变了就重问，
      * 不变才沿用冷却（改前局面变了也要等满冷却：网、无道具拉开、补给回血顺序都栽在这）
      */
     private final long[] keyTags = new long[NEEDS.length], keyItems = new long[NEEDS.length];
-    private final int[] keyTarget = new int[NEEDS.length];
+    private final int[] keyTarget = new int[NEEDS.length], keyHp = new int[NEEDS.length];
     private boolean vehicle, mountedFire;
     private final boolean[] keyGround = new boolean[NEEDS.length];
 
@@ -261,7 +238,7 @@ public final class NeedLayer {
 
     /**
      * 求本 tick 的标签、急迫度与当前需要，写进 s.needTags / s.needUrgency（前提不成立为 -∞）/ s.need。
-     * h = 本兵习惯（need.&lt;id&gt;.offset、need.switchMargin、need.minDwell、need.commitBonus；null 用表里的值、偏移 0）
+     * h = 本兵习惯（need.&lt;id&gt;.offset；null = 偏移 0）
      */
     public Need update(Snapshot s, SituationTags.Context c, HabitNumbers h, long tick) {
         return update(s, c, h, tick, null);
@@ -269,7 +246,7 @@ public final class NeedLayer {
 
     /**
      * 同上；f ≠ null 时（N2 门控开）有效急迫度 = 急迫度 × 可行：只对按急迫度排进前二的需要问 f，可行缓存 FEASIBLE_CACHE tick，
-     * 不可行记下原因并冷却到 f.againAt 报的 tick（没报则 infeasibleCooldown tick；冷却内局面键——该需要的情境位、快捷栏 / 副手物品、当前目标——不变就不再问、按不可行算，变了即重问）。f = null 与 N1 完全相同
+     * 不可行记下原因并冷却到 f.againAt 报的 tick（没报则 infeasibleCooldown tick；冷却内局面键——该需要的情境位、快捷栏 / 副手物品、当前目标、整点血量——不变就不再问、按不可行算，变了即重问）。f = null 与 N1 完全相同
      */
     public Need update(Snapshot s, SituationTags.Context c, HabitNumbers h, long tick, Feasibility f) {
         return update(s, c, h, tick, f, 0);
@@ -280,9 +257,9 @@ public final class NeedLayer {
      */
     public Need update(Snapshot s, SituationTags.Context c, HabitNumbers h, long tick, Feasibility f, double lock) {
         long tags = SituationTags.eval(s, c);
-        score(table, transitions, current, tags, s.situationState.values(), s.ceasefire, s.stand, s.standAway, h, null, s.needUrgency);
-        rank(table, s.needValue, tags, s.needUrgency);
-        return resolve(s, h, tick, f, lock, tags);
+        score(table, transitions, current, tags, s.situationState.values(), s.needValue, s.ceasefire, s.stand, s.standAway, h, null, s.needUrgency);
+        rank(s.needValue, tags, s.needUrgency);
+        return resolve(s, tick, f, lock, tags, s.needValue);
     }
 
     /** docs/design/perf_parallel_decide.md P02, S09 */
@@ -319,36 +296,36 @@ public final class NeedLayer {
 
         public Scores compute() {
             double[] urgency = new double[NEEDS.length];
-            score(table, transitions, current, tags, values, ceasefire, stand, standAway, null, bases, urgency);
-            rank(table, value, tags, urgency);
-            return new Scores(tags, urgency);
+            score(table, transitions, current, tags, values, value, ceasefire, stand, standAway, null, bases, urgency);
+            rank(value, tags, urgency);
+            return new Scores(tags, urgency, value);
         }
     }
 
     public static final class Scores {
         private final long tags;
-        private final double[] urgency;
+        private final double[] urgency, value;
 
-        private Scores(long tags, double[] urgency) {
+        private Scores(long tags, double[] urgency, double[] value) {
             this.tags = tags;
             this.urgency = urgency;
+            this.value = value;
         }
     }
 
-    public Need finish(Snapshot s, HabitNumbers h, long tick, Feasibility f, double lock, Scores scores) {
+    public Need finish(Snapshot s, long tick, Feasibility f, double lock, Scores scores) {
         System.arraycopy(scores.urgency, 0, s.needUrgency, 0, NEEDS.length);
-        return resolve(s, h, tick, f, lock, scores.tags);
+        return resolve(s, tick, f, lock, scores.tags, scores.value);
     }
 
     private static double base(Table table, HabitNumbers h, int n) {
         return table.base[n] + (h == null ? 0 : h.num(OFFSET[n], 0));
     }
 
-    static void score(Table table, NeedTransitions transitions, Need current, long tags, double[] values,
+    static void score(Table table, NeedTransitions transitions, Need current, long tags, double[] values, double[] worth,
                               boolean ceasefire, boolean stand, boolean standAway, HabitNumbers h, double[] bases, double[] u) {
         for (int n = 0; n < NEEDS.length; n++) {
-            long req = table.requires[n];
-            if (req != 0 && (tags & req) == 0 || !postureAllows(NEEDS[n], tags, ceasefire, stand, standAway)
+            if (!open(table, n, tags, worth, current) || !postureAllows(NEEDS[n], tags, ceasefire, stand, standAway)
                     || current != null && NEEDS[n] != current && transitions.denies(current, NEEDS[n], tags)) {
                 u[n] = Double.NEGATIVE_INFINITY;
                 continue;
@@ -363,44 +340,70 @@ public final class NeedLayer {
         }
     }
 
-    /** UTIL1211 第 3 步：期望血量差每差这么多生命点，急迫度差 1（= 进攻层 AttackUtility.BASELINE） */
-    static final double VALUE_SCALE = 20;
-
-    private static final Need[] COMBAT = {Need.FIGHT, Need.HEAL, Need.AVOID};
-
     /**
-     * UTIL1211 第 3 步：参选的战斗需要（打 / 回血 / 避险，有估值；致死下落撑起的避险不算）不少于两个时，各自的标签分减去
-     * 「比估值最高的差多少」/ VALUE_SCALE。标签分留着（3f，utility_unify_1211.md）：标签管的威胁（TNT、水晶、俯冲锤手、弓、被围）估值看不到；
-     * 估值已经算过的（table.valued）避险不再加，参选的有一个没估值就照加（那一个只有标签分可比）
+     * 能参选：事实前提成立，或者有估值而且比「手占着干别的」强。没得打、有命令在走时和赶路比，要多出一个近似平手带才停下
      */
-    static void rank(Table table, double[] value, long tags, double[] u) {
-        if (value == null) return;
-        int n = 0;
+    private static boolean open(Table table, int n, long tags, double[] worth, Need current) {
+        long req = table.requires[n];
+        if ((tags & req) != 0 || req == 0 && !table.valued[n]) return true;
+        if (!table.valued[n] || Double.isNaN(worth[n])) return false;
+        boolean ordered = (tags & table.requires[Need.FIGHT.ordinal()]) == 0 && (tags & table.requires[Need.COMMAND.ordinal()]) != 0;
+        double band = ordered && NEEDS[n] != current ? table.tieBand : 0;
+        return !(worth[n] - band <= (ordered ? obeying(worth) : worth[Need.SUPPLY.ordinal()]));
+    }
+
+    private static double obeying(double[] worth) {
+        double own = worth[Need.COMMAND.ordinal()];
+        return Double.isNaN(own) ? worth[Need.SUPPLY.ordinal()] : own;
+    }
+
+    /** 期望血量差每差这么多生命点，急迫度差 1 */
+    public static final double VALUE_SCALE = 20;
+
+    private static final Need[] PRICED = {Need.FIGHT, Need.HEAL, Need.AVOID, Need.SUPPLY};
+
+    /** 打 / 回血 / 避险 / 补给用同一把尺：各减去「比估值最高的差多少」/ VALUE_SCALE；执行命令减去保命的差价 */
+    static void rank(double[] value, long tags, double[] u) {
         double best = Double.NEGATIVE_INFINITY;
-        for (Need k : COMBAT) {
-            if (!combat(k, value, tags, u)) continue;
-            n++;
-            best = Math.max(best, value[k.ordinal()]);
-        }
-        if (n < 2) return;
-        boolean all = combat(Need.AVOID, value, tags, u);
-        for (Need k : COMBAT) all &= u[k.ordinal()] == Double.NEGATIVE_INFINITY || combat(k, value, tags, u);
-        if (all)
-            for (long seen = tags & table.valued; seen != 0; seen &= seen - 1) u[Need.AVOID.ordinal()] -= table.weight[Long.numberOfTrailingZeros(seen)][Need.AVOID.ordinal()];
-        for (Need k : COMBAT) if (combat(k, value, tags, u)) u[k.ordinal()] -= (best - value[k.ordinal()]) / VALUE_SCALE;
+        for (Need k : PRICED) best = Math.max(best, worth(k, value, tags, u, Double.NEGATIVE_INFINITY));
+        if (best == Double.NEGATIVE_INFINITY) return;
+        u[Need.COMMAND.ordinal()] -= stake(value, tags, u, null) / VALUE_SCALE;
+        for (Need k : PRICED) u[k.ordinal()] -= (best - worth(k, value, tags, u, best)) / VALUE_SCALE;
     }
 
-    private static boolean combat(Need k, double[] value, long tags, double[] u) {
-        int i = k.ordinal();
-        return u[i] != Double.NEGATIVE_INFINITY && !Double.isNaN(value[i]) && !(k == Need.AVOID && (tags & VOID) != 0);
+    /** 命令让掉的是打，不是命：回血 / 避险比接着打（没得打就比赶路）强多少 */
+    private static double stake(double[] value, long tags, double[] u, boolean[] out) {
+        double live = Double.NEGATIVE_INFINITY;
+        if (out == null || !out[Need.HEAL.ordinal()]) live = worth(Need.HEAL, value, tags, u, live);
+        if (out == null || !out[Need.AVOID.ordinal()]) live = Math.max(live, worth(Need.AVOID, value, tags, u, Double.NEGATIVE_INFINITY));
+        double over = live - worth(Need.FIGHT, value, tags, u, obeying(value));
+        return over > 0 ? over : 0;
     }
 
-    private Need resolve(Snapshot s, HabitNumbers h, long tick, Feasibility f, double lock, long tags) {
-        if (tick != tagsTick) {
-            prevTags = tagsTick == Long.MIN_VALUE ? tags : lastTags;
-            tagsTick = tick;
+    /** 参选的 k 值多少；自己没有估值的（补给、修甲、脱困）按手占着干别的算；没参选、致死下落的避险、没得比的为 none */
+    private static double worth(Need k, double[] value, long tags, double[] u, double none) {
+        if (u[k.ordinal()] == Double.NEGATIVE_INFINITY || k == Need.AVOID && (tags & VOID) != 0) return none;
+        double own = value[k.ordinal()], other = value[Need.SUPPLY.ordinal()];
+        return !Double.isNaN(own) ? own : Double.isNaN(other) ? none : other;
+    }
+
+    /** 估值最高的那个做不了：剩下的改成和剩下里最高的比 */
+    private void rebase(double[] value, long tags, double[] u) {
+        double excluded = Double.NEGATIVE_INFINITY, remaining = Double.NEGATIVE_INFINITY;
+        for (Need k : PRICED) {
+            double v = worth(k, value, tags, u, Double.NEGATIVE_INFINITY);
+            if (zeroed[k.ordinal()]) excluded = Math.max(excluded, v);
+            else remaining = Math.max(remaining, v);
         }
-        lastTags = tags;
+        if (excluded == Double.NEGATIVE_INFINITY) return;
+        u[Need.COMMAND.ordinal()] += (stake(value, tags, u, null) - stake(value, tags, u, zeroed)) / VALUE_SCALE;
+        if (excluded <= remaining || remaining == Double.NEGATIVE_INFINITY) return;
+        double refund = (excluded - remaining) / VALUE_SCALE;
+        for (Need k : PRICED)
+            if (!zeroed[k.ordinal()] && worth(k, value, tags, u, Double.NEGATIVE_INFINITY) > Double.NEGATIVE_INFINITY) u[k.ordinal()] += refund;
+    }
+
+    private Need resolve(Snapshot s, long tick, Feasibility f, double lock, long tags, double[] value) {
         if (vehicle != s.self.vehicle || mountedFire != s.self.mountedFire) {
             vehicle = s.self.vehicle;
             mountedFire = s.self.mountedFire;
@@ -433,29 +436,27 @@ public final class NeedLayer {
                 u[c] = 0;
                 zeroed[c] = true;
             }
+            rebase(value, tags, u);
         }
         int best = -1;
         for (int n = 0; n < NEEDS.length; n++) if (u[n] != Double.NEGATIVE_INFINITY && (best < 0 || u[n] > u[best])) best = n;
-        Need pick = best < 0 ? Need.IDLE : NEEDS[best];
+        Need pick = best < 0 || zeroed[best] ? Need.IDLE : NEEDS[best];
+        // 差不到近似平手带的不为它离开：先留当前的，其次留在打里
+        // 该吃就吃：每次都差一点就接着打，累起来会带着苹果倒下
+        double near = pick == Need.HEAL && !Double.isNaN(value[pick.ordinal()]) ? 0 : table.tieBand / VALUE_SCALE;
+        if ((pick == Need.AVOID || pick == Need.HEAL) && pick != current && u[Need.FIGHT.ordinal()] > u[best] - near) pick = Need.FIGHT;
         lastDwell = -1;
         if (current == null) {
             current = pick;
             since = tick;
         } else if (pick != current) {
-            double cu = u[current.ordinal()];
-            double margin = h == null ? table.switchMargin : h.num("need.switchMargin", table.switchMargin);
-            int dwell = h == null ? table.minDwell : (int) Math.round(h.num("need.minDwell", table.minDwell));
+            int c = current.ordinal();
             boolean lethal = pick == Need.AVOID && (tags & VOID) != 0;
-            boolean react = (pick == Need.AVOID || pick == Need.HEAL) && (tags & ~prevTags & REACT & relevant[pick.ordinal()]) != 0;
-            double bonus = h == null ? table.commitBonus : h.num("need.commitBonus", table.commitBonus);
-            double commitment = !lethal && !react && dwell > 0
-                    ? Math.max(0, bonus) * Math.clamp((double) (dwell - (tick - since)) / dwell, 0, 1) : 0;
             double hold = lethal ? 0 : Math.max(0, lock);
-            // IDLE1210：当前需要经调度方回报确实抽不出主技能（reportNoPrimary）时不再要求切换余量与驻留承诺——否则别的需要都低于余量，
-            // 兵就停在做不了的需要上。只认这一种：一般的不可行（短暂、可能下 tick 就好）照旧受余量约束，v19 全放开时打 → 闲置抖动、攻击减半
-            if (zeroed[current.ordinal()] && NO_PRIMARY.equals(infeasibleReason[current.ordinal()])) margin = commitment = 0;
-            if (cu == Double.NEGATIVE_INFINITY || u[pick.ordinal()] >= cu + margin + hold + commitment) {
-                cause = cu == Double.NEGATIVE_INFINITY ? Cause.SATISFIED : zeroed[current.ordinal()] ? Cause.INFEASIBLE : Cause.OUTRANKED;
+            // IDLE1210：确实抽不出主技能（reportNoPrimary）的当前需要没有什么可留的；一般的不可行可能下 tick 就好，照旧要赢过平手带
+            if (zeroed[c] && NO_PRIMARY.equals(infeasibleReason[c])) near = 0;
+            if (u[c] == Double.NEGATIVE_INFINITY || u[pick.ordinal()] >= u[c] + near + hold) {
+                cause = u[c] == Double.NEGATIVE_INFINITY ? Cause.SATISFIED : zeroed[c] ? Cause.INFEASIBLE : Cause.OUTRANKED;
                 lastDwell = tick - since;
                 previous = current;
                 current = pick;
@@ -470,7 +471,9 @@ public final class NeedLayer {
         long items = items(s);
         int target = target(s);
         boolean ground = s.self.onGround;
-        if (tick < feasibleUntil[n] && (feasible[n] || keyTags[n] == (tags & relevant[n]) && keyItems[n] == items && keyTarget[n] == target && keyGround[n] == ground)) return feasible[n];
+        int hp = (int) (s.self.hp + s.self.absorption);
+        if (tick < feasibleUntil[n] && (feasible[n] || keyTags[n] == (tags & relevant[n]) && keyItems[n] == items && keyTarget[n] == target && keyGround[n] == ground
+                && keyHp[n] == hp)) return feasible[n];
         String why = f.infeasible(NEEDS[n]);
         feasible[n] = why == null;
         infeasibleReason[n] = why;
@@ -480,6 +483,7 @@ public final class NeedLayer {
         keyItems[n] = items;
         keyTarget[n] = target;
         keyGround[n] = ground;
+        keyHp[n] = hp;
         return feasible[n];
     }
 

@@ -89,7 +89,7 @@ public class StunSlamGameTests {
 
     /**
      * AC-STUN-SLAM-1：档 3 风弹跳砸的指挥官（maceFixPrep，强制 windJumpSmash:height、不连砸、没有长矛射程切斧），靶在 3 格外一直正对它举盾。
-     * 组 0 完全体（tier.perfect、stunSlam.use 1）n = 10；组 1 不会（stunSlam.use 0，锤砸在举着的盾上）n = 10；组 2 完全体对不举盾的靶 n = 6（空中从不出斧）；
+     * 组 0 完全体（tier.perfect）n = 10；组 1 没带斧（锤砸在举着的盾上）n = 10；组 2 完全体对不举盾的靶 n = 6（空中从不出斧）；
      * 组 3 档 3（不钉完全体，下一 tick 0.85）n = 10。每回合一次风弹跳下落
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_stun_slam_1", structure = "fakesoldiers-gametest:arena_open", maxTicks = 16000)
@@ -123,13 +123,12 @@ public class StunSlamGameTests {
                 SoldierGameTests.maceFixPrep(host, "windJumpSmash:height");
                 var h = host.habits.profile();
                 int g = group();
-                h.override("stunSlam.use", g == 1 ? 0 : 1);
                 h.set("tier.perfect", g == 3 ? 0 : 1);
                 h.override("windJump.shieldLow", 1);
                 // 鞘翅 / 推进烟花拿掉：只走风弹跳（同 ac_p2_stunslam）
                 for (int i = 0; i < 36; i++) {
                     ItemStack s = p.getInventory().getItem(i);
-                    if (s.is(Items.ELYTRA) || s.is(Items.FIREWORK_ROCKET)) p.getInventory().setItem(i, ItemStack.EMPTY);
+                    if (s.is(Items.ELYTRA) || s.is(Items.FIREWORK_ROCKET) || g == 1 && s.is(net.minecraft.tags.ItemTags.AXES)) p.getInventory().setItem(i, ItemStack.EMPTY);
                 }
                 raise[0] = g != 2;
                 ServerPlayer e = tgt[0];
@@ -257,7 +256,6 @@ public class StunSlamGameTests {
                 board.addPlayerToTeam(b.getScoreboardName(), board.getPlayerTeam(TEAM_B));
                 MacePack ha = MacePack.LIVE.get(a.getUUID());
                 SoldierGameTests.maceFixPrep(ha, "windJumpSmash:height");
-                ha.habits.profile().override("stunSlam.use", 1);
                 ha.habits.profile().set("tier.perfect", 1);
                 for (ServerPlayer q : bots)
                     for (int i = 0; i < 36; i++) {

@@ -133,7 +133,7 @@ class ElytraClimbTest {
         var air = new MaceAir(tier -> mace.tier(String.valueOf(tier)));
         var ctx = new io.github.noncontextual.playerecho.brain.skill.SkillContext(s, null, null, h, io.github.noncontextual.playerecho.brain.core.Purpose.APPROACH, Rng.of(new Random(3)));
         assertTrue(air.ready(MaceAir.Lift.PEARL, ctx), "PEARL lift should be ready while swimming in water");
-        assertTrue(air.ready(MaceAir.Lift.PEARL_ANGLED, ctx), "PEARL_ANGLED lift should be ready while swimming in water");
+        assertTrue(air.ready(MaceAir.Lift.PEARL, ctx), "PEARL lift should be ready while swimming in water");
     }
 
     /** 只为驱动 ElytraFlight.tick 的空壳 run */

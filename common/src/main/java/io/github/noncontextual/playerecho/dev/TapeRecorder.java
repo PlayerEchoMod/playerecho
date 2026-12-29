@@ -214,8 +214,8 @@ public final class TapeRecorder {
     /** 这一份磁带已写过 Y 行的兵 */
     private static final java.util.Set<Integer> maceHabitsWritten = new java.util.HashSet<>();
     /** Y 行的习惯键（锤战选招与连段相关的每兵抽值；缺的写 NA） */
-    static final String[] HABIT_KEYS = {"windJump.minHp", "engage.air", "mace.opener.elytra", "mace.opener.windJump", "mace.opener.ground",
-            "mace.opener.pearlWind", "chain.use", "diveRedive.use", "mace.decideEvery", "maceShield.use", "stunSlam.use", "tier.maceSmash", "tier.glide",
+    static final String[] HABIT_KEYS = {"engage.air", "mace.opener.elytra", "mace.opener.windJump", "mace.opener.ground",
+            "mace.opener.pearlWind", "chain.use", "diveRedive.use", "mace.decideEvery", "maceShield.use", "tier.maceSmash", "tier.glide",
             "tier.windThrow", "tier.firework", "tier.axeBreak", "tier.quickSwap", "tier.maceDefence", "tier.base"};
 
     /** 每兵每份磁带一行 Y（第一次写 X 行之前）：Y,tick,id,键=值;…（HABIT_KEYS 顺序） */
@@ -238,7 +238,7 @@ public final class TapeRecorder {
         var m = s.mace;
         var t = s.target();
         var cd = s.self.itemCooldowns;
-        String def = pack.maceDefence == null ? "?" : pack.maceDefence.traceState(s.tick);
+        String def = pack.maceDefence == null ? "?" : pack.maceDefence.traceState();
         return String.format(Locale.ROOT, "X,%d,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s,%s,%s,%.1f,%d,%d,%s", tick, id, pack.slot.state(), pack.slot.last(),
                 m.winds, m.fireworks, m.pearls, cd.containsKey("minecraft:wind_charge") ? 1 : 0, cd.containsKey("minecraft:ender_pearl") ? 1 : 0,
                 s.self.food, s.hpLow ? 1 : 0, s.combatDefendOnly ? 1 : 0, def,

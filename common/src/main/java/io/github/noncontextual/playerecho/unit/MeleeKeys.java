@@ -1,10 +1,13 @@
 package io.github.noncontextual.playerecho.unit;
 
-import io.github.noncontextual.playerecho.move.Navigator;
 import io.github.noncontextual.playerecho.brain.core.Range;
+import io.github.noncontextual.playerecho.brain.core.Contact;
+import io.github.noncontextual.playerecho.brain.perception.LosCache;
+import io.github.noncontextual.playerecho.brain.core.Fluid;
 import io.github.noncontextual.playerecho.input.BotInput;
 import io.github.noncontextual.playerecho.input.Sight;
 import io.github.noncontextual.playerecho.input.Hands;
+import io.github.noncontextual.playerecho.input.MovementAxes;
 import io.github.noncontextual.playerecho.brain.perception.PlayerIndex;
 import io.github.noncontextual.playerecho.brain.core.CommandLayer;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
@@ -24,6 +27,7 @@ import io.github.noncontextual.playerecho.brain.mech.Lean;
 /** 近战走位按键：进退、跳劈、追击、队友让位 */
 final class MeleeKeys {
     private final BotUnit unit;
+    private final WeaponLane lane = new WeaponLane();
 
     MeleeKeys(BotUnit unit) {
         this.unit = unit;
@@ -45,12 +49,15 @@ final class MeleeKeys {
         float cd = p.getAttackStrengthScale(0.5f);
         double d = motion == null ? p.distanceTo(target) : motion.distance;
         io.github.noncontextual.playerecho.brain.core.Prof.lap("fight:bodyFacts", factsTime);
-        if (keepLoadedBow && ItemCaps.crossbow(p.getMainHandItem())) Hands.hold(p, "soldier", p.getInventory().getSelectedSlot());
+        var snap = unit.shadow == null ? null : unit.shadow.snap;
+        boolean free = snap == null || !snap.handAssigned();
+        boolean fallback = !maceStyle && free && (snap == null || snap.mace.weapon(snap.inv.selected) == null);
+        if (free && keepLoadedBow && ItemCaps.crossbow(p.getMainHandItem())) Hands.hold(p, "soldier", p.getInventory().getSelectedSlot());
         // 游击后撤窗口（命令层只在游击阵型开窗口）：按键由游击打法这一 tick 交（retreatStep）
         if (skirmish && unit.command.retreating()) return io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step.walk(io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.RETREAT);
         if (!unit.targetSeen()) {
-            if (!maceStyle && !keepLoadedBow && !unit.planDigging) SoldierHands.holdWeapon(p, unit.habits.profile(), weapon); // W3 R3 L5 A
-            if (cd >= NullTuning.get().cooldownTarget) SoldierHands.lowerShield(p);
+            if (fallback && !keepLoadedBow && !unit.planDigging) SoldierHands.holdWeapon(unit, p, weapon); // W3 R3 L5 A
+            if (free && cd >= NullTuning.get().cooldownTarget) SoldierHands.lowerShield(p);
             return unit.seek(p, target) ? io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step.walk(io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.SEEK) : io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step.stand(io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.SEEK);
         }
         io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step front = dragonFront(p, target, cd, maceStyle);
@@ -60,18 +67,18 @@ final class MeleeKeys {
         boolean reach = Sight.inReachSeen(p, target, Range.MELEE_REACH) && ((ray != null ? ray : io.github.noncontextual.playerecho.brain.perception.LosCache.clearRay(p, target))
                 || unit.shadow.snap != null && unit.shadow.snap.bodyExposed(target.getId()));
         io.github.noncontextual.playerecho.brain.core.Prof.lap("fight:chaseAndReach", chaseTime);
-        if (!maceStyle && keepLoadedBow && reach) SoldierHands.holdWeapon(p, unit.habits.profile(), weapon);
+        if (fallback && keepLoadedBow && reach) SoldierHands.holdWeapon(unit, p, weapon);
         unit.nav.suppressCrit(false);
         // 只在接近段（上一 tick 还没在触及内交战）判留暴击：交战中自己跳劈的下落不算追击的最后一跳
         if (!wasEngaged) unit.nav.critTick(p);
         if (!reach) {
-            if (!maceStyle && !keepLoadedBow && !unit.planDigging) SoldierHands.holdWeapon(p, unit.habits.profile(), weapon); // W3 R3 L5 A
-            if (cd >= NullTuning.get().cooldownTarget) SoldierHands.lowerShield(p);
+            if (fallback && !keepLoadedBow && !unit.planDigging) SoldierHands.holdWeapon(unit, p, weapon); // W3 R3 L5 A
+            if (free && cd >= NullTuning.get().cooldownTarget) SoldierHands.lowerShield(p);
             if (ordinary && !maceStyle && !unit.holdSpot.standing() && unit.shadow.snap.target() != null
                     && unit.shadow.snap.target().id == target.getId()
                     && unit.shadow.footwork.waitForOpening(unit.shadow.snap, unit.habits.profile(),
                         unit.shadow.engage.current() != null && !(unit.shadow.engage.current().skill == unit.shadow.sprint && unit.shadow.footwork.knock(unit.shadow.snap.tick))
-                            && !io.github.noncontextual.playerecho.brain.skill.melee.PlainHit.holdingOnly(unit.shadow.engage.current(), unit.shadow.snap)
+                            && !io.github.noncontextual.playerecho.brain.skill.melee.PlainHit.holdingOnly(unit.shadow.engage.current(), unit.shadow.snap, unit.habits.profile())
                         || unit.shadow.sprint.pendingFootwork() || unit.shadow.mobilityCommitted()
                         || unit.nav.bridging((int)unit.shadow.snap.tick) || unit.nav.climbing((int)unit.shadow.snap.tick))) {
                 BotInput.proposeFace(p, "soldier", unit.aim(target));
@@ -79,10 +86,14 @@ final class MeleeKeys {
             }
             net.minecraft.world.phys.Vec3 dest = motion != null ? motion.meleePoint()
                     : d > 4 ? unit.approachPoint(p, target) : unit.seenPos(target);
-            unit.move(p, BotUnit.goal(p, Goals.Source.ATTACK, dest, Range.MELEE_REACH, true, false), !p.isUsingItem(), target);
+            approach(p, target, dest);
             return io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step.walk(io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.APPROACH);
         }
         return new io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step(io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.ENGAGE, false, false);
+    }
+
+    void approach(ServerPlayer p, LivingEntity target, net.minecraft.world.phys.Vec3 dest) {
+        unit.move(p, BotUnit.goal(p, Goals.Source.ATTACK, dest, Range.MELEE_REACH, true, false), MovementAxes.useAllowsSprint(p), target);
     }
 
     /**
@@ -95,8 +106,10 @@ final class MeleeKeys {
         if (!bad && reach) return null;
         net.minecraft.world.phys.Vec3 spot = DragonStance.spot(p, d, Range.MELEE_REACH);
         if (spot == null) return null;
-        if (!maceStyle) SoldierHands.holdWeapon(p, unit.habits.profile());
-        if (cd >= NullTuning.get().cooldownTarget) SoldierHands.lowerShield(p);
+        if (unit.shadow == null || unit.shadow.snap == null || !unit.shadow.snap.handAssigned()) {
+            if (!maceStyle) SoldierHands.holdWeapon(unit, p);
+            if (cd >= NullTuning.get().cooldownTarget) SoldierHands.lowerShield(p);
+        }
         if (!bad && Math.hypot(spot.x - p.getX(), spot.z - p.getZ()) < 0.6) {
             BotInput.proposeFace(p, "soldier", unit.aim(target));
             return io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step.stand(io.github.noncontextual.playerecho.brain.core.Snapshot.FightView.Phase.APPROACH);
@@ -206,33 +219,68 @@ final class MeleeKeys {
         return mateNearScan(p);
     }
 
-    java.util.function.Supplier<List<Player>> prepareMateCandidates(ServerPlayer p) {
+    record Neighbors(List<Player> mates, List<Player> players) {}
+
+    java.util.function.Supplier<Neighbors> prepareMateCandidates(ServerPlayer p, Snapshot s) {
         if (!Lean.BRAIN || unit.holdSpot.standing() || unit.target == null) return null;
-        var possible = BotUnit.relations.possibleFriends(p, unit, unit.master, unit.owner);
-        if (possible == null) return null;
-        var query = PlayerIndex.snapshotMates(p.level(), p.getX(), p.getY(), p.getZ());
+        var query = PlayerIndex.snapshotNear(p.level(), p.getX(), p.getY(), p.getZ(), WeaponLane.NEAR);
         return () -> {
             var candidates = new ArrayList<Player>();
+            var players = WeaponLane.needed(unit, s) ? new ArrayList<Player>() : null;
             query.collect(e -> {
-                if (e instanceof Player ally && ally != p && p.distanceTo(ally) <= 8 && possible.test(ally)) candidates.add(ally);
+                if (e == p || !(e instanceof Player other)) return;
+                if (players != null) players.add(other);
+                if (p.distanceTo(other) <= 8 && IdleFacts.mate(p, other, unit.master, unit.owner)) candidates.add(other);
             });
-            return candidates;
+            return new Neighbors(candidates, players);
         };
     }
 
-    boolean mateNear(ServerPlayer p, List<Player> candidates) {
-        if (candidates == null) return mateNear(p);
-        for (Player e : candidates) {
-            if (IdleFacts.mate(p, e, unit.master, unit.owner) && p.distanceTo(e) <= 8
-                    && io.github.noncontextual.playerecho.brain.perception.LosCache.canSee(p, e, IdleFacts.IDLE_MATE_LOS_TTL, false)) return true;
+    boolean mateNear(ServerPlayer p, Neighbors candidates, Snapshot s) {
+        try {
+            long t = io.github.noncontextual.playerecho.brain.core.Prof.t0();
+            if (io.github.noncontextual.playerecho.brain.mt.Mt.on) MtSense.spear(p, unit, s.mace.spear);
+            var nearby = lane.observe(p, unit, s, candidates);
+            io.github.noncontextual.playerecho.brain.core.Prof.lap("mace:spear", t);
+            if (io.github.noncontextual.playerecho.brain.core.Prof.profile) io.github.noncontextual.playerecho.brain.core.Prof.count("b2:maceFill", 1);
+            return mateNear(p, nearby, s, candidates != null);
+        } finally {
+            lane.clear();
         }
-        return false;
+    }
+
+    private boolean mateNear(ServerPlayer p, List<Player> candidates, Snapshot s, boolean sifted) {
+        var friends = s.host.friends;
+        friends.clear();
+        boolean collect = unit.target != null;
+        boolean all = collect && Fluid.carried(s.inv);
+        if (candidates == null && !collect) return mateNear(p);
+        if (candidates == null) {
+            var near = new ArrayList<Player>();
+            PlayerIndex.query(p.level(), p.getX(), p.getY(), p.getZ(), WeaponLane.NEAR, le -> {
+                if (le instanceof Player e && e != p) near.add(e);
+            });
+            candidates = near;
+        }
+        for (Player e : candidates) {
+            if (!sifted && (!IdleFacts.mate(p, e, unit.master, unit.owner) || p.distanceTo(e) > 8)) continue;
+            if (!all && !friends.isEmpty() && LosCache.needsCast(p, e, IdleFacts.IDLE_MATE_LOS_TTL)) continue;
+            if (!LosCache.canSee(p, e, IdleFacts.IDLE_MATE_LOS_TTL, false)) continue;
+            if (!collect) return true;
+            Vec3 pos = BotUnit.vec(e.position());
+            Vec3 v = pos.sub(new Vec3(e.xo, e.yo, e.zo));
+            friends.add(new Contact.Body(pos, v.length() > 1 ? Vec3.ZERO : v,
+                    Contact.exposed(e.isOnFire()), e.getMainHandItem().is(net.minecraft.world.item.Items.COBWEB)
+                    ? BotUnit.vec(e.getLookAngle()) : null));
+            if (!all && friends.size() >= 3) break;
+        }
+        return !friends.isEmpty();
     }
 
     /** 改前的 mateNear（S3 关时、或这一 tick 没做待机扫描时） */
     boolean mateNearScan(ServerPlayer p) {
         boolean[] any = {false};
-        io.github.noncontextual.playerecho.brain.perception.PlayerIndex.query(p.level(), p.getX(), p.getY(), p.getZ(), 8.5, le -> {
+        io.github.noncontextual.playerecho.brain.perception.PlayerIndex.query(p.level(), p.getX(), p.getY(), p.getZ(), WeaponLane.NEAR, le -> {
             if (!any[0] && le instanceof Player e && IdleFacts.mate(p, e, unit.master, unit.owner) && p.distanceTo(e) <= 8
                     && io.github.noncontextual.playerecho.brain.perception.LosCache.canSee(p, e, IdleFacts.IDLE_MATE_LOS_TTL, false)) any[0] = true;
         });

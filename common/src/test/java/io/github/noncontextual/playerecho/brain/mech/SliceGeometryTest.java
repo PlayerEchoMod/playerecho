@@ -2,6 +2,7 @@ package io.github.noncontextual.playerecho.brain.mech;
 
 import it.unimi.dsi.fastutil.Hash;
 import it.unimi.dsi.fastutil.objects.Object2ByteOpenCustomHashMap;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,6 +77,53 @@ class SliceGeometryTest {
         memo.readOnly(()->{assertEquals(2,height(memo,0,live));assertFalse(clear(memo,new AABB(0,0,0,1,1,1),live));return null;});
         assertEquals(4099,live.heights);assertEquals(4099,live.collisions);
     }
+    // DRAFTCOLUMN1228 Model only a full-cube floor and two air cells.
+    private static int flatReads(SliceGeometry memo,AABB body) {
+        int low=(int)Math.floor(body.minY)-1,high=(int)Math.floor(body.maxY),reads=0;
+        assertTrue(memo.draftFloorBand(low,high));
+        for(int x=(int)Math.floor(body.minX)-1;x<=(int)Math.floor(body.maxX)+1;x++)
+            for(int z=(int)Math.floor(body.minZ)-1;z<=(int)Math.floor(body.maxZ)+1;z++){
+                long key=BlockPos.asLong(x,low+1,z);
+                assertFalse(CollisionGeometry.fullCubeIntersects(x,low,z,body));
+                if(!memo.draftFloor(key)){memo.rememberDraftFloor(key);reads++;}
+            }
+        return reads;
+    }
+    @Test void draftFloorMatchesAllEightFlatSweepsAcrossChunkEdges() {
+        var memo=new SliceGeometry();
+        for(int origin:new int[]{-17,-1,15})memo.readOnly(()->{
+            int reads=0;
+            for(int x=origin-1;x<=origin+1;x++)for(int z=origin-1;z<=origin+1;z++){
+                if(x==origin&&z==origin)continue;
+                reads+=flatReads(memo,new AABB(x+.2,-63.99999,z+.2,x+.8,-62.2,z+.8));
+                reads+=flatReads(memo,new AABB(Math.min(x,origin)+.2,-63.99999,Math.min(z,origin)+.2,
+                        Math.max(x,origin)+.8,-62.2,Math.max(z,origin)+.8));
+            }
+            assertEquals(25,reads);
+            assertEquals(0,flatReads(memo,new AABB(origin+.2,-63.875,origin+.2,origin+.8,-62.075,origin+.8)));
+            assertFalse(memo.draftFloorBand(-65,-62),"the raised body reads a fourth layer");
+            assertFalse(memo.draftFloor(BlockPos.asLong(origin,-63,origin)));
+            return null;
+        });
+    }
+    @Test void draftFloorIsIndependentOfWalkStandAndDangerAndDoesNotSurviveTheSlice() {
+        var memo=new SliceGeometry(1,false);
+        long key=BlockPos.asLong(15,64,0);
+        memo.readOnly(()->{
+            memo.rememberStandable(key,true);
+            for(int d=0;d<4;d++)memo.rememberWalk(key,d,d%2==0);
+            assertFalse(memo.draftFloor(key),"standable endpoints do not prove a clear sweep");
+            memo.rememberDraftFloor(key);memo.rememberDanger(key,false);
+            assertTrue(memo.draftFloor(key));assertEquals(1,memo.standable(key));assertEquals(2,memo.danger(key));
+            for(int d=0;d<4;d++)assertEquals(d%2+1,memo.walk(key,d));
+            memo.rememberDraftFloor(key+1);assertFalse(memo.draftFloor(key+1));
+            return null;
+        });
+        memo.readOnly(()->{assertFalse(memo.draftFloor(key));return null;});
+        var shared=new SliceGeometry(8,true);
+        shared.readOnly(()->{assertFalse(shared.draftFloorBand(63,65));shared.rememberDraftFloor(key);assertFalse(shared.draftFloor(key));return null;});
+    }
+
     private static final class CountingKeys implements Hash.Strategy<AABB> {
         final boolean mixed;
         long comparisons;

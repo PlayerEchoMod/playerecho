@@ -49,6 +49,8 @@ class RescueHandoffTest {
         s.mace.wearingElytra = false;
         s.descend.groundY = 0;
         s.descend.waterAllowed = true;
+        s.descend.cushions.put(ItemIds.WATER_BUCKET, io.github.noncontextual.playerecho.brain.core.FallModel.Cushion.WATER);
+        s.descend.cushions.put(ItemIds.WIND, io.github.noncontextual.playerecho.brain.core.FallModel.Cushion.BLAST);
         s.descend.protection = 0;
     }
 

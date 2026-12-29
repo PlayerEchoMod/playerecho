@@ -13,7 +13,7 @@ public final class StyleWeapon {
 
     private StyleWeapon() {}
 
-    public static String of(SkillContext c) {
+    public static Object of(SkillContext c) {
         if (crossbow(c)) return ItemIds.CROSSBOW;
         return MeleeSkill.mainWeapon(c);
     }

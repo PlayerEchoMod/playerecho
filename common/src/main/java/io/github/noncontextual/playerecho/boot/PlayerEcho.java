@@ -5,6 +5,7 @@ import io.github.noncontextual.playerecho.brain.data.PickupRequests;
 import io.github.noncontextual.playerecho.brain.core.Situations;
 import io.github.noncontextual.playerecho.brain.NeedDiagnostics;
 import io.github.noncontextual.playerecho.world.LawFightPatches;
+import io.github.noncontextual.playerecho.world.SpentLava;
 import io.github.noncontextual.playerecho.dev.MovementDiagnostics;
 import io.github.noncontextual.playerecho.dev.NavTrace;
 import io.github.noncontextual.playerecho.unit.BotUnit;
@@ -264,6 +265,7 @@ public class PlayerEcho {
         HornControl.register();
         JoinNotice.register();
         LawFightPatches.register();
+        Hooks.TICK_END.register(SpentLava::tick);
         TokenItems.register();
         // 单人游戏里换存档时 JVM 不重启，计数要跟着存档重置
         Hooks.STARTED.register(server -> {

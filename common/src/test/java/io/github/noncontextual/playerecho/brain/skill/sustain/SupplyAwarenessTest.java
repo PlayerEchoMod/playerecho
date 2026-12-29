@@ -128,6 +128,15 @@ class SupplyAwarenessTest {
         assertTrue(ShulkerRestock.walkCost(10, false, null) < ShulkerRestock.walkCost(10, true, null));
     }
 
+    @Test void identicalPayloadPrefersTheSlotWithoutAnInventoryTransfer() {
+        var pack = new Snapshot.RestockView.Source(9, 2, 4);
+        var bar = new Snapshot.RestockView.Source(3, 3, 4);
+        snap.restock.sources = List.of(pack, bar);
+        assertSame(bar, SupplyPlan.carried(snap));
+        snap.restock.sources = List.of(bar, pack);
+        assertSame(bar, SupplyPlan.carried(snap));
+    }
+
     @Test void aNeededItemLyingCloseIsPickedUpBeforeAChestTripIsStarted() {
         snap.restock.sources = List.of(new Snapshot.RestockView.Source(9, 2, 4));
         var pearl = new Snapshot.ItemView(); pearl.id = 5; pearl.kind = "PEARL"; pearl.count = 4; pearl.room = 16; pearl.pos = new Vec3(3, 0, 0);

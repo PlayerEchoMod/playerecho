@@ -5,7 +5,7 @@ import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.*;
-import io.github.noncontextual.playerecho.brain.skill.sustain.Loadout;
+import io.github.noncontextual.playerecho.brain.control.LoadoutPlan;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,40 +106,15 @@ class GroundElytraPreferenceTest {
             assertEquals(Button.CLICK,tick(n,s,enabled).getFirst().get(Channel.MOUSE_R));
         }
     }
-    @Test void inventoryOnlyWingsReuseTheExistingNativeLoadoutClickSequence(){
-        var s=safe();s.self.hitsInRow=1;s.mace.elytraHotbar=-1;s.mace.elytraInv=9;s.mace.emptySlot=3;
-        var skill=new Loadout();var run=new SkillRun(skill,null,Band.MAIN,0,0,null);var operations=new ArrayList<InvOp>();
-        // S2-6：整理是一个背包事务（开 / 关由事务补全），断言事务里的点击序列
-        for(int i=0;i<=20;i++){
-            s.tick=i;
-            skill.tick(run,context(s,true),intent->{if(intent.get(Channel.HOTBAR) instanceof InvTxn t && operations.isEmpty())operations.addAll(t.clicks());});
-        }
-        assertEquals(List.of(InvOp.pickup(9),InvOp.pickup(39),InvOp.pickup(9)),operations);
-        // v3_contracts §9 R2-1：鞘翅是杂项，运行中不想在地面穿就不从背包提上快捷栏（AC-DESC-9：背包穿戴走自己的路），只在出生整理时补
-        s.self.hitsInRow=0;
-        var ordinary=new Loadout();var out=new ArrayList<Intent>();s.descend.screenOpen=false;
-        ordinary.tick(new SkillRun(ordinary,null,Band.MAIN,0,0,null),context(s,false),out::add);assertTrue(out.isEmpty());
-    }
-    @Test void inventoryOnlyWingsCanDisplaceAnUnclaimedFullHotbarSlotThroughTheExistingNativeSequence(){
+    @Test void wingsInThePackComeUpForWhoeverCanGlide(){
         var s=safe();s.self.kitClass="mace";s.mace.elytraHotbar=-1;s.mace.elytraInv=9;s.mace.emptySlot=-1;
         s.inv.mainKinds[9]="GLIDER";
-        s.mace.mace=0;s.mace.sword=1;s.mace.wind=4;s.mace.pearl=5;s.mace.spear=6;s.mace.firework=7;s.mace.backpackFlex=8;
+        s.mace.mace=0;s.mace.sword=1;s.mace.wind=4;s.mace.pearl=5;s.mace.spear=6;s.mace.firework=7;
         s.inv.slots.put(ItemIds.HEAL,2);
-        var skill=new Loadout();var run=new SkillRun(skill,null,Band.MAIN,0,0,null);var operations=new ArrayList<InvOp>();
-        // S2-6：整理是一个背包事务（开 / 关由事务补全），断言事务里的点击序列
-        for(int i=0;i<=20;i++){
-            s.tick=i;
-            skill.tick(run,context(s,true),intent->{if(intent.get(Channel.HOTBAR) instanceof InvTxn t && operations.isEmpty())operations.addAll(t.clicks());});
+        for(double tier:new double[]{0,2}){
+            var inv=LoadoutPlan.Inv.of(s);
+            var move=LoadoutPlan.next(inv,ItemCategories.Ctx.of(s,(k,d)->k.equals("tier.glide")?tier:d,inv.kinds));
+            assertEquals(tier==0?null:new LoadoutPlan.Move(9,8,9.9),move);
         }
-        assertEquals(List.of(InvOp.pickup(9),InvOp.pickup(39),InvOp.pickup(9)),operations,
-                "the source slot also receives the displaced item; critical hotbar slots and the backpack flex slot stay reserved");
-    }
-    @Test void fullHotbarWithEverySlotClaimedStillDefersGroundWings(){
-        var s=safe();s.self.kitClass="mace";s.mace.elytraHotbar=-1;s.mace.elytraInv=9;s.mace.emptySlot=-1;
-        s.inv.mainKinds[9]="GLIDER";
-        s.mace.mace=0;s.mace.sword=1;s.mace.wind=2;s.mace.firework=3;s.mace.pearl=4;s.mace.spear=5;s.mace.axe=6;s.mace.chestHotbar=7;s.mace.backpackFlex=8;
-        var skill=new Loadout();var out=new ArrayList<Intent>();
-        skill.tick(new SkillRun(skill,null,Band.MAIN,0,0,null),context(s,true),out::add);
-        assertFalse(skill.active());assertTrue(out.isEmpty(),"ground clothing cannot evict any active resource/weapon/armor slot");
     }
 }

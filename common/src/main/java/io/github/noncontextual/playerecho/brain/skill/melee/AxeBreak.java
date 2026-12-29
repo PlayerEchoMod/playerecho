@@ -1,10 +1,9 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
-import io.github.noncontextual.playerecho.brain.core.ItemIds;
-
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
+import io.github.noncontextual.playerecho.brain.core.MeleeArm;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
@@ -15,13 +14,20 @@ import io.github.noncontextual.playerecho.brain.skill.TierTable;
 import io.github.noncontextual.playerecho.brain.skill.Triggers;
 
 /**
- * 斧子破盾（docs/SKILLS.md §7.2 X、§4.7 AxeBreak 的档位做法）：破盾不看冷却。对手放下盾就 FAILURE，交回 MainSlot 重抽。
- * 档案没有 tier.axeBreak（共用段 = 旧"对手举盾就切斧"）：选斧，在用物品就先松右键、下一 tick 再砍。
+ * 破盾（docs/SKILLS.md §7.2 X、§4.7 AxeBreak 的档位做法）：破盾不看冷却。对手放下盾就 FAILURE，交回 MainSlot 重抽。
+ * 用哪件、值不值得破由 Arms.breaker 按物品属性估血，下面说的「斧」就是它挑的那件。
+ * 档案没有 tier.axeBreak（共用段）：选斧，在用物品就先松右键、下一 tick 再砍。
  * 有档（1b）：档 0 只在主手已是斧时砍；档 1 先切斧、下一 tick 砍；档 2–3 本次以 sameTickProb 同 tick 切斧砍，否则同档 1。
  * B1a（docs/SKILLS.md §3.7.2）：门控看举盾动画（快照 raising，t − 2 帧），连续看见 ≥ r_judge tick 才出斧，r_judge 每次 start 从本兵 reaction 档抽。
  * 各档（含 L）都要求自己在对手头朝向的正面 180° 内：盾只挡这个范围，侧后方的斧击挡不住也就破不了盾（1b 实测：侧后方连砍每 4 tick 一下）。
  */
-public final class AxeBreak extends MeleeSkill {
+public final class AxeBreak extends MeleeSkill implements MainSlot.Answer, ChaseUtility.Action {
+    // MELEEBID1228
+    @Override
+    public double bid(ChaseUtility.Prepared p, SkillContext c) {
+        return Math.min(p.situation().remaining(), p.ground() + Arms.choice(c.snap, c.habit).opening() / p.hit());
+    }
+
     private static final String REACT = "react", SAME_TICK = "sameTick", SWAPPED = "swapped";
     private final TierTable tiers, reaction;
     private final Triggers log;
@@ -33,13 +39,6 @@ public final class AxeBreak extends MeleeSkill {
     private int latchTarget = -1, latchReact = -1;
     /** 锁存所属的那次举盾的开始 tick（tick − raiseTicks）：同一名对手放下再举也重新抽，哪怕中间没调 ready 看到放下 */
     private long latchStart = Long.MIN_VALUE;
-    /** C6：本次举盾掷出的"切不切斧"（锁到这次举盾结束） */
-    private boolean latchDecide;
-    /** C6：本次举盾上次掷"切不切斧"时已看见的 tick；对手一直举着盾时每 decideEvery tick 再掷一次（不然一直举盾等于无敌） */
-    private int latchRolledAt;
-    /** F5b：本次举盾第一次掷时已看见的 tick（重掷的概率按从这里起撑过的整 decideEvery 段数翻倍） */
-    private int latchFirstAt;
-
     /** 共用段（没有档位表） */
     public AxeBreak(ProfParams aim) {
         this(aim, null, null, null);
@@ -73,26 +72,12 @@ public final class AxeBreak extends MeleeSkill {
         Snapshot.EnemyView t = c.target();
         int tier = tier(c);
         boolean b1 = tier >= 0 && reaction != null;
-        boolean shield = b1 ? t != null && raised(t, c.habit) : t != null && t.blocking;
+        boolean shield = t != null && (b1 ? t.raising : t.blocking);
         if (b1 && !reacted(c, shield)) return false;
-        // hotbar_v2 §1：斧看整个背包，只在背包主区的由统一前奏（moveItem）取上快捷栏（11-07：改前只认快捷栏，将军的斧在背包时永远不可行）
-        if (!shield || !t.visible || c.snap.inv.slotOf(ItemIds.AXE) < 0 && !c.snap.inv.where(ItemIds.AXE).pack() || TechniqueSkill.behindAngle(c) > 90) return false;
-        return tier != 0 || "axe".equals(c.self().mainHandClass);
-    }
-
-    /**
-     * 看得见的举盾算不算在格挡（AC-VEX-1）：本档 axeBreak 表写了 leakTrust 且这名对手的盾已连续漏了 ≥ leakTrust 次（{@link Snapshot.EnemyView#shieldLeaks}）
-     * 就不算；没写 leakTrust 的档照旧按举盾动画。举盾桶（MainSlot）与本技能门控共用
-     */
-    public boolean raised(Snapshot.EnemyView t, io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        if (t == null || !t.raising) return false;
-        if (tiers == null || t.shieldLeaks <= 0) return true;
-        double x = h.required("tier.axeBreak");
-        if (x < 0) return true;
-        // 按整数档取（不插值）：leakTrust 只写在档 3，2.x 的浮点档不认
-        ProfParams p = tiers.at((int) Math.min(3, Math.floor(x)));
-        double trust = p == null ? Double.NaN : p.num("leakTrust", Double.NaN);
-        return Double.isNaN(trust) || t.shieldLeaks < trust;
+        // hotbar_v2 §1：看整个背包，只在背包主区的由统一前奏（moveItem）取上快捷栏
+        if (!shield || !t.visible || TechniqueSkill.behindAngle(c) > 90) return false;
+        MeleeArm breaker = Arms.breaker(c.snap, c.habit);
+        return breaker != null && (tier != 0 || breaker.equals(Arms.held(c.snap)));
     }
 
     /** 这次举盾已看见满本次锁存的 r_judge tick；没在举盾就清掉锁存 */
@@ -110,51 +95,23 @@ public final class AxeBreak extends MeleeSkill {
             latchReact = rp == null ? 0 : (int) Math.max(0, Math.round(rp.dist("judge").sample(c.rng)));
             latchReact += io.github.noncontextual.playerecho.brain.core.AttentionQueue.extra(c.snap.attention, "shield:" + t.id, c.snap.tick + latchReact); // ATTN1211
             latchTarget = t.id;
-            latchFirstAt = latchRolledAt = seen(t);
-            latchDecide = decide(c, 0);
-        } else if (!latchDecide && seen(t) - latchRolledAt >= decideEvery(c)) {
-            latchDecide = decide(c, (seen(t) - latchFirstAt) / decideEvery(c));
-            latchRolledAt = seen(t);
         }
-        return latchDecide && seen(t) > latchReact;
+        return seen(t) > latchReact;
     }
 
-    /** 对手一直举着盾时隔多少 tick 再掷一次切不切斧（档表 decideEvery） */
-    private int decideEvery(SkillContext c) {
-        double x = c.habit.required("tier.axeBreak");
-        ProfParams p = x < 0 || tiers == null ? null : tiers.at((int) Math.min(3, Math.floor(x)));
-        return (int) Math.max(1, p == null ? 20 : p.need("decideEvery"));
-    }
-
-    /**
-     * C6：这次举盾切不切斧，每次举盾只掷一次（档表 decideBase）；完全体（tier.perfect）恒切；档表没写 decideBase（共用段 / 旧档）照旧恒切。
-     * F5b（design/shield_axe_093.md）：对手这次举盾每多撑一个 decideEvery 段，重掷的概率 × decideGrowth（上限 1）；第一次仍是 decideBase
-     */
-    private boolean decide(SkillContext c, int held) {
-        if (io.github.noncontextual.playerecho.brain.data.Perfect.on(c.habit) || tiers == null) return true;
-        double x = c.habit.required("tier.axeBreak");
-        ProfParams p = x < 0 ? null : tiers.at((int) Math.min(3, Math.floor(x)));
-        double base = p == null ? Double.NaN : p.num("decideBase", Double.NaN);
-        return Double.isNaN(base) || c.rng.nextDouble() < decideProb(base, p.need("decideGrowth"), held);
-    }
-
-    /** F5b：撑过 held 个 decideEvery 段后的切斧概率 = decideBase × growth^held，截到 [0, 1] */
-    static double decideProb(double base, double growth, int held) {
-        return Math.min(1, Math.max(0, base * Math.pow(growth, held)));
-    }
-
-    /** 招式物品（hotbar_v2 §2）：快捷栏没斧、背包主区有 → Brain 的统一前奏先取上来（取物那一 tick 不跑本技能） */
+    /** 招式物品（hotbar_v2 §2）：要用的那件只在背包主区 → Brain 的统一前奏先取上来（取物那一 tick 不跑本技能） */
     @Override
     public String moveItem(SkillContext c) {
-        return io.github.noncontextual.playerecho.brain.control.Fetch.need(c.snap, ItemIds.AXE);
+        return Arms.fetch(c.snap, Arms.breaker(c.snap, c.habit));
     }
 
     @Override
     public Status tick(SkillRun r, SkillContext c, IntentSink out) {
         observeAttack(c);
         if (!ready(c)) return Status.FAILURE;
-        if (c.snap.inv.slotOf(ItemIds.AXE) < 0) {
-            // 斧还在背包：等统一前奏取上来（选中那一 tick 前奏还没问过本技能）
+        MeleeArm breaker = Arms.breaker(c.snap, c.habit);
+        if (breaker.slot() > 8) {
+            // 还在背包：等统一前奏取上来（选中那一 tick 前奏还没问过本技能）
             r.plannedAttack = IntentOwner.NO_PLAN;
             return Status.RUNNING;
         }
@@ -168,25 +125,26 @@ public final class AxeBreak extends MeleeSkill {
         }
         r.plannedAttack = c.snap.tick;
         trackTarget(r, c, out);
+        Object key = Arms.key(c.snap, breaker);
         if (c.self().usingItem) {
-            hold(r, ItemIds.AXE, out);
+            hold(r, key, out);
             releaseUse(r, out);
             return Status.RUNNING;
         }
-        boolean axeInHand = "axe".equals(c.self().mainHandClass);
-        if (tiered && r.param(SAME_TICK) == 0 && !axeInHand) {
-            // 档 1（或本次没做到同 tick）：这一 tick 只切斧，下一 tick 砍
-            hold(r, ItemIds.AXE, out);
+        boolean inHand = breaker.equals(Arms.held(c.snap));
+        if (tiered && r.param(SAME_TICK) == 0 && !inHand) {
+            // 档 1（或本次没做到同 tick）：这一 tick 只切过去，下一 tick 砍
+            hold(r, key, out);
             r.param(SWAPPED, 1);
             return Status.RUNNING;
         }
         if (!aimed(r, c)) {
-            hold(r, ItemIds.AXE, out);
+            hold(r, key, out);
             return Status.RUNNING;
         }
-        strike(r, c, ItemIds.AXE, out);
+        strike(r, c, key, out);
         if (tiered && log != null) {
-            log.pending(!axeInHand ? "axeBreak:sameTick" : r.has(SWAPPED) ? "axeBreak:swapThenHit" : "axeBreak:held");
+            log.pending(!inHand ? "axeBreak:sameTick" : r.has(SWAPPED) ? "axeBreak:swapThenHit" : "axeBreak:held");
             log.sample("axeBreak.reactTicks", seen(t));
         }
         return Status.SUCCESS;

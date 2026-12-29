@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
-import io.github.noncontextual.playerecho.brain.skill.MaceKit;
+import io.github.noncontextual.playerecho.brain.skill.SkillContext;
+import io.github.noncontextual.playerecho.brain.skill.flight.FlightActions;
+
 import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Channel;
@@ -16,13 +18,17 @@ import java.util.Locale;
 /** 沿口短程跳：起跳、开翼、落地 */
 final class HopTakeoff {
     private final FollowLift lift;
+    private long boostUntil;
+    private boolean awaiting;
 
     HopTakeoff(FollowLift lift) {
         this.lift = lift;
     }
 
-    /** 起飞：T 按空格、T+1 松、T+2 起空中再按（边沿 → 展开），没展开每 3 tick 再按（同 ElytraFlight 的地面起飞） */
-    void jump(SkillRun r, Snapshot s, IntentSink out) {
+    void jump(SkillRun r, SkillContext c, IntentSink out) {
+        boostUntil = 0;
+        awaiting = false;
+        Snapshot s = c.snap;
         long k = s.tick - lift.phaseAt;
         boolean walkOff = lift.hop && s.self.onGround && k < FollowLift.HOP_WALK;
         if (lift.route.isEmpty()) FollowLift.look(r, out, s, lift.yawToGoal(s), -80);
@@ -51,22 +57,24 @@ final class HopTakeoff {
                     s.self.pos.x(), s.self.pos.y(), s.self.pos.z(), s.self.vel.horizontalLength(), s.self.yaw, s.self.sprinting, s.mace.inventoryBusy, s.self.usingItem, s.self.wallAhead), s);
             out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.JUMP, lip).put(Channel.SPRINT, lift.hopSprint)
                     .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(FollowLift.HOP_WALK_OFF)).motor(Intent.Motor.WALK_OFF));
-            MaceKit.select(r, out, FollowLift.hopRocketSlot(s));
+            lift.idleRocket(r, s, out, FollowLift.hopRocketSlot(s));
             return;
         }
         // 疾跑起跳后还在往上：松开跳、按住前进与疾跑，到跳顶（竖直 ≤ HOP_OPEN_VY）再按跳开翼
         if (lift.hop && lift.hopSprint && !s.self.onGround && s.tick - lift.hopJumpAt <= 12 && s.self.vel.y() > FollowLift.HOP_OPEN_VY) {
             out.submit(Intent.of(r).put(Channel.MOVE_PLANAR, new Move(1, 0)).put(Channel.JUMP, false).put(Channel.SPRINT, true)
                     .put(Channel.SNEAK, false).plan(MoveGuard.Plan.flight(FollowLift.HOP_WALK_OFF)).motor(Intent.Motor.WALK_OFF));
-            MaceKit.select(r, out, FollowLift.hopRocketSlot(s));
+            lift.idleRocket(r, s, out, FollowLift.hopRocketSlot(s));
             return;
         }
-        // Native input resets JUMP after each movement frame. Only consecutive native ticks need an explicit release.
-        boolean press = s.tick - lift.jumpRequestAt >= 2;
-        if (press) lift.jumpRequestAt = s.tick;
-        lift.jumpHeld = press;
+        var step = lift.launch.advance(r, c, out, FlightActions.Goal.GLIDE);
+        if (step == FlightActions.Result.FAILED) {
+            lift.end(false, s);
+            return;
+        }
+        boolean press = step == FlightActions.Result.JUMP;
         FollowLift.keys(r, out, lift.route.isEmpty() ? 0 : 1, press);
-        MaceKit.select(r, out, lift.hop ? FollowLift.hopRocketSlot(s) : s.mace.firework);
+        lift.idleRocket(r, s, out, lift.hop ? FollowLift.hopRocketSlot(s) : s.mace.firework);
         if (lift.hop && press) lift.listener.event(String.format(Locale.ROOT, "hop open at %.2f,%.2f,%.2f hv=%.2f vy=%.2f jump+%d", s.self.pos.x(), s.self.pos.y(), s.self.pos.z(),
                 s.self.vel.horizontalLength(), s.self.vel.y(), s.tick - lift.hopJumpAt), s);
     }
@@ -84,12 +92,14 @@ final class HopTakeoff {
      */
     void hopFly(SkillRun r, Snapshot s, IntentSink out) {
         double gx = lift.goal.x() - s.self.pos.x(), gz = lift.goal.z() - s.self.pos.z();
-        boolean boosted = s.self.fireworkBoostLeft > 0 || lift.fireworkRequest.pending();
+        boolean waiting = lift.fireworkRequest.pending();
+        int boostLeft = boostLeft(s, waiting);
+        boolean boosted = boostLeft > 0;
         // 不带推力飞过了落点：朝向不变、落在前面再走回来（作者 11-17 录像场景 1、2：0/9 次空中掉头，场景 2 着地过对岸沿口 10.6–11.7）
         double yaw = !boosted && lift.pastGoal(s) ? Ballistics.yawTo(lift.goal.x() - lift.hopFrom.x(), lift.goal.z() - lift.hopFrom.z())
                 : Math.hypot(gx, gz) > 0.3 ? Ballistics.yawTo(gx, gz) : s.self.yaw;
-        int slot = FollowLift.hopRocketSlot(s), life = Ballistics.fireworkLifeMin(FollowLift.hopRocketFlight(s));
-        int boostLeft = boosted ? (int) Math.max(1, lift.rocketAt + life - s.tick) : 0;
+        int slot = FollowLift.hopRocketSlot(s), flight = FollowLift.hopRocketFlight(s);
+        int life = Ballistics.fireworkLifeMin(flight);
         // O11-KO-2
         double hopH = hopHeight(s), hopHv = s.self.vel.horizontalLength();
         // W5R-G1
@@ -97,19 +107,19 @@ final class HopTakeoff {
             lift.hopRising = io.github.noncontextual.playerecho.brain.core.GlideHop.riseShort(hopH, hopHv, s.self.vel.y(), s.self.fallDistance, s.self.pitch, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, lift.goal));
         if (lift.hopRising && lift.windLaunch && lift.hopGlide && !boosted && s.self.vel.y() > 0) {
             FollowLift.look(r, out, s, yaw, io.github.noncontextual.playerecho.brain.core.GlideHop.WIND_RISE_PITCH); FollowLift.keys(r, out, 0, false);
-            MaceKit.select(r, out, slot);
+            lift.idleRocket(r, s, out, slot);
             if ((s.tick - lift.phaseAt) % 5 == 0) lift.listener.event(String.format(Locale.ROOT, "hop rise above=%.1f vy=%.2f pitch=%.0f", s.self.pos.y() - lift.goal.y(), s.self.vel.y(), s.self.pitch), s);
             return;
         }
         // 没有烟花（或规划成纯滑翔）、掉到落点那一层下面 1.5 格以上（撞在对岸沿口下、没够着）：这次算落空，平着滑下去落地，交还地面赶路 / 下次起飞。
         // 有烟花的照常按推演放一发拔出来（同层短跳走下沿口、开翼放烟花之前本来就会低过沿口 1–2 格）
         // O11-KO-3
-        boolean shortfall = s.self.pos.y() - lift.goal.y() < -1.5 && !boosted;
+        boolean shortfall = s.self.pos.y() - lift.goal.y() < -1.5 && !boosted && !waiting;
         if (shortfall && (slot < 0 || lift.hopGlide && !lift.overVoid(s))) {
             if (!lift.routeFailed) lift.listener.event(String.format(Locale.ROOT, "hop fell short above %.1f dist %.1f; glide down", s.self.pos.y() - lift.goal.y(), io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, lift.goal)), s);
             lift.routeFailed = true; lift.hopOk = false;
             FollowLift.look(r, out, s, yaw, 20); FollowLift.keys(r, out, 0, false);
-            MaceKit.select(r, out, slot);
+            lift.idleRocket(r, s, out, slot);
             return;
         }
         if (lift.liftDrop.zoneCut(s)) {
@@ -121,7 +131,7 @@ final class HopTakeoff {
             lift.enter(FollowLift.Phase.AIR, s);
             return;
         }
-        if (!boosted && s.tick - lift.hopReachAt >= FollowLift.HOP_REACH_EVERY) {
+        if (!boosted && !waiting && s.tick - lift.hopReachAt >= FollowLift.HOP_REACH_EVERY) {
             lift.hopReachPitch = io.github.noncontextual.playerecho.brain.core.GlideHop.reachPitch(s.self.pos, s.self.vel, yaw, lift.goal, lift.glideClear);
             lift.hopReach = !Double.isNaN(lift.hopReachPitch);
             lift.hopReachAt = s.tick;
@@ -133,7 +143,7 @@ final class HopTakeoff {
         boolean cutPush = !lift.hopGlide && s.mace.chestHotbar >= 0 && Math.abs(lift.goal.y() - lift.hopStartY) <= 1 && !lift.pastGoal(s);
         // 往下的跳（落点低于起飞点 1 格以上）不放烟花时按俯仰曲线（录像场景 2）
         double span = lift.hopStartY - lift.goal.y() >= 1 && lift.hopFrom != null ? Math.max(1, io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(lift.hopFrom, lift.goal)) : Double.NaN;
-        var d = io.github.noncontextual.playerecho.brain.core.GlideHop.decide(s.self.pos, s.self.vel, yaw, s.self.pitch, yawAligned, boostLeft, slot >= 0 && (!lift.hopGlide || shortfall), life,
+        var d = io.github.noncontextual.playerecho.brain.core.GlideHop.decide(s.self.pos, s.self.vel, yaw, s.self.pitch, yawAligned, boostLeft, !waiting && slot >= 0 && (!lift.hopGlide || shortfall), life,
                 lift.hopReach ? lift.hopReachPitch : Double.NaN, lift.hopReach, lift.goal, apexCap, span, cutPush, lift.glideClear);
         lift.hopOk = d.sim() != null && !d.sim().low();
         // 普通视角（不是赶路的平稳视角）：1.5 格 / tick 的推力下转头慢几 tick 就冲过落点（ac_flight_bridge_1 实测平稳视角俯仰落后 5–9 tick，冲到首领后面 16 格才掉头）
@@ -146,10 +156,24 @@ final class HopTakeoff {
             lift.hopFlared = io.github.noncontextual.playerecho.brain.core.GlideHop.pullUpDue(hopH, hopHv, s.self.vel.y(), s.self.fallDistance, s.self.pitch, pitch);
         if (lift.hopFlared && !boosted) pitch = Ballistics.flarePitch(s.self.vel.y());
         FollowLift.look(r, out, s, yaw, pitch); FollowLift.keys(r, out, 0, false, contact);
-        lift.rocket(r, s, out, d.fire(), slot, FollowLift.hopRocketFlight(s));
-        if ((s.tick - lift.phaseAt) % 5 == 0 || d.fire() || boosted) lift.listener.event(String.format(Locale.ROOT, "hop dist=%.1f above=%.1f hv=%.2f vy=%.2f pitch=%.0f/%.0f boost=%d reach=%s push=%s fire=%s flared=%s sim=%s",
+        long prior = lift.fireworkRequest.submission();
+        lift.rocket(r, s, out, d.fire(), slot, flight);
+        if (lift.fireworkRequest.submission() != prior) {
+            boostUntil = s.tick + Ballistics.THRUST_DELAY - 1 + life;
+            awaiting = true;
+        }
+        if ((s.tick - lift.phaseAt) % 5 == 0 || d.fire() || boosted || waiting) lift.listener.event(String.format(Locale.ROOT, "hop dist=%.1f above=%.1f hv=%.2f vy=%.2f pitch=%.0f/%.0f boost=%d reach=%s push=%s fire=%s flared=%s sim=%s",
                 io.github.noncontextual.playerecho.brain.core.Vec3.horizontalDistance(s.self.pos, lift.goal), s.self.pos.y() - lift.goal.y(), s.self.vel.horizontalLength(), s.self.vel.y(), s.self.pitch, pitch, boostLeft, lift.hopReach, cutPush, d.fire(), lift.hopFlared,
                 d.sim() == null ? "blocked" + lift.blockedWhy(s, yaw) : d.sim().arrived() ? "arrive" : d.sim().low() ? "low" : "open"), s);
+    }
+
+    // THRUST1228
+    private int boostLeft(Snapshot s, boolean waiting) {
+        boolean attached = s.self.fireworkBoostLeft > 0;
+        if (waiting) return attached ? 1 : 0;
+        if (!attached || awaiting && lift.rocketAt != s.tick) boostUntil = 0;
+        awaiting = false;
+        return attached ? (int) Math.max(1, boostUntil - s.tick) : 0;
     }
 
     /** W5R-G1：离落点那一层多高，脚下地面更高时按脚下 */

@@ -16,11 +16,11 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** D4（11-05 夜）：出一手开窗口——只服务回血、比步行后撤高一层；打中（AttackAtom 确认）后背离对手退，硬直里拉出开吃窗口 = 成功 */
+/** D4（11-05 夜）：出一手开窗口——只服务回血、比步行后撤高一层；打中（ItemAttack 确认）后背离对手退，硬直里拉出开吃窗口 = 成功 */
 class HitGapTest {
     private final EatFix f = new EatFix();
     private final AtomFailMemory fails = new AtomFailMemory();
-    private final HitGap g = new HitGap(null, EatFix.EAT_L);
+    private final HitGap g = new HitGap(null);
 
     HitGapTest() {
         f.snap.need = Need.HEAL;
@@ -65,9 +65,6 @@ class HitGapTest {
         f.snap.inv.slots.put(ItemIds.HEAL, 2);
         enemy(4.0);
         assertFalse(g.feasible(ctx(), Need.HEAL), "out of reach: no hit to make");
-        f.habits.nums.put("gapGate.near", 1.5);
-        enemy(2.0).hurtTime = 5;
-        assertFalse(g.feasible(ctx(), Need.HEAL), "in reach but the window is already there (stunned beyond this soldier's near gate): just eat");
     }
 
     @Test
@@ -122,7 +119,7 @@ class HitGapTest {
     /** 宿主 EscapeSlot：被选为回血的主技能才开始，做完回报（成功歇一会儿） */
     @Test
     void hostedInTheEscapeSlotStartsOnlyWhenChosen() {
-        EscapeSlot slot = new EscapeSlot(null, () -> false).hit(g);
+        EscapeSlot slot = new EscapeSlot(null).add(g);
         assertTrue(slot.techniques().contains(g));
         SkillRun mount = new SkillRun(slot, null, Band.ESCAPE, 4, 0, null);
         enemy(2.0);

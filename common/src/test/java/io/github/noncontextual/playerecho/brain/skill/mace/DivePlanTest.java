@@ -71,16 +71,16 @@ class DivePlanTest {
             aimK++;
             pitch = aimFrom + (aimTo - aimFrom) * DivePlan.minJerk((double) aimK / aimN);
             yaw += Math.max(-12, Math.min(12, Angles.signedDiff(r.yaw(), yaw)));
-            if (boost > 0) {
-                Ballistics.fireworkStep(v, Ballistics.direction(yaw, pitch));
-                boost--;
-            }
             Ballistics.glideStep(v, yaw, pitch);
             x += v[0];
             y += v[1];
             z += v[2];
             if (v[1] < 0) fd -= v[1];
             if (v[1] > Ballistics.GLIDE_SAFE_VY && fd > 1) fd = 1;
+            if (boost > 0) {
+                Ballistics.fireworkStep(v, Ballistics.direction(yaw, pitch));
+                boost--;
+            }
             t.pos = t.pos.add(tv);
             if (y <= 0) return new double[]{-3, 0, 0, 0};
         }
@@ -93,6 +93,66 @@ class DivePlanTest {
         double[] r = run(pos, vel, pitch, boost, 0, tv, log);
         System.out.println("== " + name + " -> " + java.util.Arrays.toString(r) + System.lineSeparator() + log);
         return r;
+    }
+
+    // THRUST1228
+    @Test void theFirstImpulseChangesSpeedOneTickBeforeDistance() {
+        double[][] observed = {
+                {5.48570, 12.00248, .98570, .00248},
+                {6.45732, 12.00464, 1.32289, .14865},
+                {7.75880, 12.15775, 1.48782, .22412},
+                {9.22253, 12.38842, 1.56895, .26290},
+                {10.76608, 12.65885, 1.60885, .28278},
+                {12.34889, 12.94964, 1.62848, .29296},
+                {13.95102, 13.25084, 1.63814, .29816},
+                {15.56264, 13.55733, 1.64289, .30081},
+                {17.17894, 13.86654, 1.64523, .30217}
+        };
+        Vec3 look = Ballistics.direction(-90, -10);
+        double[] pos = {4.5, 12, 12.5}, v = {1, 0, 0};
+        for (int k = 1; k <= observed.length; k++) {
+            ElytraTiming.glide(pos, v, look, Double.POSITIVE_INFINITY, k, 0, k >= Ballistics.THRUST_DELAY);
+            assertArrayEquals(observed[k - 1], new double[]{pos[0], pos[1], v[0], v[1]}, .001);
+        }
+        double[] at = {6.45732, 12.00464, 12.5}, tail = {1.32289, .14865, 0};
+        ElytraTiming.glide(at, tail, look, Double.POSITIVE_INFINITY, 1, 1, false);
+        assertArrayEquals(observed[2], new double[]{at[0], at[1], tail[0], tail[1]}, .001);
+    }
+
+    @Test void aNewShotCannotBorrowAnAttachedRocketsEarlierImpulse() {
+        s.self.gliding = true;
+        s.self.pos = new Vec3(0, 2.5, -7);
+        s.self.eye = new Vec3(0, 2.9, -7);
+        s.self.vel = new Vec3(0, -.9, .5);
+        s.self.pitch = 20;
+        t.onGround = true;
+        int life = Ballistics.fireworkLifeMin(1);
+        assertFalse(DivePlan.reachesAfterBoost(s, 2, 0, life, 20));
+        assertTrue(DivePlan.reachesAfterBoost(s, 2, 1, life, 20));
+        assertTrue(DivePlan.plan(s, 2, 2, life, 20).ok());
+    }
+
+    @Test void aSwapCarriesTheLatestSpeedFromTheActualPosition() {
+        s.self.gliding = true;
+        s.self.pos = new Vec3(5.48570, 12.00248, 12.5);
+        s.self.vel = new Vec3(.98570, .00248, 0);
+        s.self.yaw = -90;
+        s.self.pitch = -10;
+        s.self.fireworkBoostLeft = 1;
+        double now = ElytraTiming.apex(12.00248, .00248);
+        double next = ElytraTiming.apex(12.00464, .14865);
+        assertEquals((now + next) / 2, ElytraTiming.apexNearest(s, 0, Double.POSITIVE_INFINITY, new double[3], new double[3]), .001);
+    }
+
+    @Test void aRoofCancelsTheMotionBeforeTheAttachedRocketPushesAgain() {
+        double[] pos = {0, 10, 0}, v = {1, .7, 0};
+        Vec3 look = Ballistics.direction(-90, -45);
+        assertEquals(0, ElytraTiming.glide(pos, v, look, 10, 1, 1, false));
+        assertEquals(10, pos[1]);
+        assertEquals(.85 * look.y(), v[1], 1e-9);
+        assertEquals(0, ElytraTiming.glide(pos, v, look, 10, 2, 1, false));
+        assertEquals(0, v[1]);
+        assertEquals(10, pos[1]);
     }
 
     @Test

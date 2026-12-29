@@ -313,7 +313,7 @@ public final class PlanState {
         take(path, src, goal, asked, now);
         adoptedSource = src;
         if (MoveIntentShadow.ON && intentP != null) intentAdopt(path, src, goal, had);
-        if (ground != null && src != Source.TRAIL_EXTEND) ground.commit(path, goal, now);
+        if (ground != null) ground.commit(path, src == Source.TRAIL_EXTEND ? null : goal, now);
         if (Navigator.trace.enabled() && traceP != null && was != null && search == null && was.status() == PathSearch.Status.RUNNING)
             Navigator.trace.event(traceP, tickNow, "X " + src + " " + was.expanded());
         // P4-0b：借走廊 / 侧路换下了在跑的主搜索

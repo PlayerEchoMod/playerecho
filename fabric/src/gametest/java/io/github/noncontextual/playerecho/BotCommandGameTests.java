@@ -95,6 +95,49 @@ public class BotCommandGameTests {
         });
     }
 
+    /** 两支原版队伍的独立 Bot：什么都不设不开打；两边打 sr.enemy 标签开打；只给一边开 ffa 也开打；同队从不互打 */
+    @GameTest(environment = "fakesoldiers-gametest:ac_bot_command", structure = "fakesoldiers-gametest:arena", maxTicks = 1200)
+    public void two_vanilla_teams_fight_by_tag_or_ffa(GameTestHelper ctx) {
+        int[] arm = {0}, at = {-1};
+        java.util.Set<String> hits = new java.util.TreeSet<>();
+        LeaderPanelGameTests.run(ctx, "gt_team_fight", (player, tick) -> {
+            var server = ctx.getLevel().getServer();
+            if (tick < 3) return false;
+            // 每组换名字：同名 Bot 会带着上一条命的受击记录
+            String g = "Gt" + arm[0];
+            List<String> names = List.of(g + "a1", g + "a2", g + "b1", g + "b2");
+            try {
+                if (at[0] < 0) {
+                    hits.clear();
+                    for (String t : List.of("111", "222")) if (server.getScoreboard().getPlayerTeam(t) == null) server.getScoreboard().addPlayerTeam(t);
+                    ctx.assertTrue(run(player, "pecho bot batch " + g + "a 2 at ~ ~ ~3 team 111 kit mctiers sword") == 1, "team 111 spawned");
+                    ctx.assertTrue(run(player, "pecho bot batch " + g + "b 2 at ~ ~ ~8 team 222 kit mctiers sword") == 1, "team 222 spawned");
+                    at[0] = 0;
+                    return false;
+                }
+                var bots = names.stream().map(n -> online(server, n)).toList();
+                if (at[0] == 0) {
+                    if (bots.stream().anyMatch(p -> p == null || p.getTeam() == null)) return false;
+                    if (arm[0] == 1) ctx.assertTrue(run(player, "tag @a[team=111] add sr.enemy") == 2 && run(player, "tag @a[team=222] add sr.enemy") == 2, "vanilla selectors find both teams");
+                    if (arm[0] == 2) ctx.assertTrue(run(player, "pecho bot @a[team=111] ffa") == 2, "ffa on one team");
+                    at[0] = tick;
+                }
+                for (ServerPlayer p : bots) if (p != null && p.getLastHurtByMob() instanceof ServerPlayer by && names.contains(by.getScoreboardName()))
+                    hits.add(by.getScoreboardName() + ">" + p.getScoreboardName());
+                boolean cross = hits.stream().anyMatch(h -> h.charAt(3) != h.charAt(8)), same = hits.stream().anyMatch(h -> h.charAt(3) == h.charAt(8));
+                if (tick - at[0] < (arm[0] == 0 ? 100 : 300) && !same && !(arm[0] > 0 && cross)) return false;
+                SoldierGameTests.log("TEAM-FIGHT arm=%d ticks=%d hits=%s", arm[0], tick - at[0], hits);
+                ctx.assertTrue(!same && cross == arm[0] > 0, "arm " + arm[0] + " (0 none, 1 sr.enemy, 2 ffa): " + hits);
+                for (String n : names) SoloBots.kill(server, n);
+                at[0] = -1;
+                return ++arm[0] == 3;
+            } catch (RuntimeException | AssertionError ex) {
+                for (String n : names) SoloBots.kill(server, n);
+                throw ex;
+            }
+        });
+    }
+
     private static ServerPlayer online(net.minecraft.server.MinecraftServer server, String name) {
         ServerPlayer p = server.getPlayerList().getPlayerByName(name);
         return p != null && NullArmy.unitOf(p) != null ? p : null;

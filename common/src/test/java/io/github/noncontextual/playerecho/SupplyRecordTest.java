@@ -128,7 +128,7 @@ class SupplyRecordTest {
         }
     }
     @Test void preservesOldResourceIdsAndAcceptsTheSeparateFlightDemandWithoutRenumbering(){
-        for(int resource=0;resource<ShulkerProbe.RESOURCE_COUNT;resource++){
+        for(int resource=0;resource<=ShulkerRestock.STASH;resource++){
             var o=record();o.addProperty("resource",resource);var task=SupplyJobs.parse(id,actor,life,o,VALID);
             assertNotNull(task,"resource "+resource);assertEquals(resource,task.resource());
             assertEquals(resource,task.raw().get("resource").getAsInt());
@@ -138,9 +138,13 @@ class SupplyRecordTest {
         assertEquals(9,ShulkerProbe.XP_BOTTLE);
         // 11-15 晚末影箱补给接在后面（金苹果等），旧编号不动；「下一个没登记的编号」跟着 RESOURCE_COUNT 走
         assertTrue(ShulkerProbe.RESOURCE_COUNT>=10);
-        // 记录里的资源号到 KINDS（末影箱补给的三类接在潜影盒的 RESOURCE_COUNT 后面），再加存放一趟 STASH = KINDS（SA1210 §4）
-        var invalid=record();invalid.addProperty("resource",ShulkerRestock.STASH+1);
-        assertNull(SupplyJobs.parse(id,actor,life,invalid,VALID),"unknown next resource id is not accepted");
+        assertEquals(17,ShulkerRestock.STASH);
+        var invalid=record();
+        for(int resource=18;resource<=Integer.SIZE;resource++){
+            invalid.addProperty("resource",resource);
+            boolean registered=java.util.Arrays.binarySearch(ShulkerProbe.SHULKER_KINDS,resource)>=0;
+            assertEquals(registered,SupplyJobs.parse(id,actor,life,invalid,VALID)!=null,"resource "+resource);
+        }
         invalid.addProperty("resource",8.5);assertNull(SupplyJobs.parse(id,actor,life,invalid,VALID));
     }
 

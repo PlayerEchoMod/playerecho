@@ -18,15 +18,11 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * AC-PARAM-6⑨（10-31 审计 #4，param_layers §4.1）：机会招 pCrit 用实际 MainSlot，也走选招三步——
- * 低于其余可用招的最高整数档时不启动；同档时换的频率 = w_机会 / (w_机会 + 同档其余权重和)；独占最高档时必换
- */
+/** 机会招 pCrit 用实际 MainSlot 和各招按净生命点一起比：熟练度低不再挡住它，近似平手时熟练的抽得多 */
 class MainSlotChanceTest {
     private final Fix f = new Fix();
     private final ContentRegistry reg;
     private final SkillRun mount;
-    static final double Z = 4.89;
 
     MainSlotChanceTest() throws Exception {
         reg = ContentRegistry.load(ContentRegistry.classpath());
@@ -74,20 +70,9 @@ class MainSlotChanceTest {
     }
 
     @Test
-    void lowerTierChanceNeverStarts() {
-        assertEquals(0, starts(2000, 2, 3, 1), "pCrit 档 2、其余可用招档 3");
-    }
-
-    @Test
-    void sameTierChanceByWeight() {
-        int n = 2000;
-        double rate = starts(n, 3, 3, 2) / (double) n, expect = 0.5 / (0.5 + 0.6 + 0.4);
-        System.out.printf(java.util.Locale.ROOT, "AC-PARAM-6⑨ same tier: %.4f vs %.4f, n %d, z %.2f%n", rate, expect, n, (rate - expect) / Math.sqrt(expect * (1 - expect) / n));
-        assertEquals(expect, rate, Z * Math.sqrt(expect * (1 - expect) / n), "w_pCrit / (w_pCrit + 同档其余)");
-    }
-
-    @Test
-    void soleTopTierChanceAlwaysStarts() {
-        assertEquals(2000, starts(2000, 3, 2, 3), "pCrit 独占最高档");
+    void proficiencyWeighsTheChanceInsteadOfHidingIt() {
+        int n = 2000, low = starts(n, 2, 3, 1), high = starts(n, 3, 2, 1);
+        assertTrue(low > 0, "pCrit 档 2、其余档 3：照样会用");
+        assertTrue(high > low, "pCrit 更熟练时用得更多: " + low + " / " + high);
     }
 }

@@ -1,5 +1,7 @@
 package io.github.noncontextual.playerecho.brain.skill.escape;
 
+import io.github.noncontextual.playerecho.brain.control.BucketReturn;
+import io.github.noncontextual.playerecho.brain.control.BucketUse;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
@@ -10,15 +12,19 @@ import io.github.noncontextual.playerecho.brain.core.AtomResult;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Button;
 import io.github.noncontextual.playerecho.brain.core.Channel;
+import io.github.noncontextual.playerecho.brain.core.Fluid;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.PlaceAtom;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
+import io.github.noncontextual.playerecho.brain.core.ShotReceipt;
 import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.core.WebView;
+import io.github.noncontextual.playerecho.brain.core.WaterFlow;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.Proficiency;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
@@ -39,14 +45,14 @@ import java.util.function.BooleanSupplier;
  * <ul>
  * <li>选择（design/web_play.md §1.7）：候选只看物理前提——CUT（剑 / 剪刀，砍一张不超过 maxBreakTicks）、WATER（水桶、水不蒸发、有倒水格）、
  *   PEARL（有珍珠、传送不致死、PearlPlan 给得出网外落点；冷却记进耗时）、CHORUS（紫颂果不在冷却）。每个算效用 U = p ×（V + D ×（H − T）+ L_stay − L）− C，
- *   在 U &gt; walkOut 的里按习惯 × exp(ΔU / 温度) 抽；都不够不交意图，交回寻路的脱困。砍网、倒水的过程中每 reconsider tick 按剩余时间重算，别的做法高出
+ *   在 U &gt; walkOut 的里取最高的，近似平手按习惯抽；都不够不交意图，交回寻路的脱困。砍网、倒水的过程中每 reconsider tick 按剩余时间重算，别的做法高出
  *   switchMargin 就换。失败过的做法、回到上一颗珍珠出网的那片网，只降成功率，不排除。</li>
  * <li>CUT：沿用 Navigator.cutWeb（宿主经 legacy 段跑，头格先、单张网超时休息）；它不砍了而人还在网里 = 失败，写 (DIG, 这一格)。</li>
  * <li>WATER：选水桶 + 转头到倒水点（同一捆）→ 准星会把水放进倒水格时右键（PlaceAtom，倒水格出现水 = 放下）→ 等网消失（效果 1，耐心 = 习惯
- *   webEscape.patience）→ 换空桶对准水源右键收水（UseAtom，水桶数恢复 = 效果 2）。网没冲掉写 (PLACE, 倒水格)；收水没收到只记一次丢桶，不挡后面的事。
+ *   webEscape.patience）→ 换空桶对准水源右键收水（ItemUse，水桶数恢复 = 效果 2）。网没冲掉写 (PLACE, 倒水格)；没收到的记进 BucketReturn，不挡后面的事。
  *   倒水、收水期间不走不跳。</li>
- * <li>PEARL：PearlPlan.webOuts 里效用最高的扔法（WebEscapeValue）的落点（半径 5、高差 ±2、可站、不是网 / 岩浆、背离墙加分），选珍珠 + 转头 → 视角到位右键（UseAtom THROW，
- *   珍珠数减少 = 扔出）→ 位置跳出原地且不在网里 = 成功；落点还是网、flight tick 没到、没扔出去都写 (USE, 珍珠)。逃命珍珠不等顶点。</li>
+ * <li>PEARL：PearlPlan.webOuts 里效用最高的扔法（WebEscapeValue）的落点（半径 5、高差 ±2、可站、不是网 / 岩浆、背离墙加分），选珍珠 + 转头 → 视角到位右键（ItemUse THROW，
+ *   ShotReceipt.PEARL）→ 位置跳出原地且不在网里 = 成功；落点还是网、flight tick 没到、没扔出去都写 (USE, 珍珠)。逃命珍珠不等顶点。</li>
  * <li>目标在触及内照打（网里出手只受准星射线限制）：这时不开始、不推进任何做法；已倒下的水照收、已扔出的珍珠照等。头格是网时不照打
  *   （眼睛在网的轮廓里，准星永远是这张网，design/web_play.md §1），先脱网。</li>
  * </ul>
@@ -80,22 +86,21 @@ public final class WebEscape implements Skill {
     static final int GONE_GRACE = 2;
 
     /**
-     * skills/webEscape.json：habit 中心（习惯没抽到时用）、情境判据、效用的各项（design/web_play.md §1.7）、档系数、各档反应 / 漏收、倒水 / 珍珠的时限、失败记忆到期
+     * skills/webEscape.json：habit 中心（习惯没抽到时用）、情境判据、效用的各项（design/web_play.md §1.7）、各档反应 / 漏收、倒水 / 珍珠的时限、失败记忆到期
      */
     public record Params(double cut, double water, double pearl, double patience,
                          double chaseSpeed, double nearEnemy, int hitWindow,
-                         double value, double walkOut, int horizon, double temperature, int retryHalf, int reconsider, double switchMargin, double sprint,
-                         double stuck, double fire, double lava, double hit, double chase, double death,
-                         int cutOverhead, double[] prof, int[] react, double[] pickupMiss,
+                         double value, double walkOut, int horizon, int retryHalf, int reconsider, double switchMargin, double sprint,
+                         double stuck, double hit, double chase, double death,
+                         int cutOverhead, int[] react, double[] pickupMiss,
                          int clickGap, int waterAimPatience, int pickupPatience, int waterEscape, int pickupTicks,
                          PearlPlan.WebParams web, double aimTol, int pearlAimPatience, int flight, double land, int pearlAim,
                          int chorusEat, double chorusP, double chorusCost, int failTicks) implements PearlPlan.ThrowTiming {
         /** skills/webEscape.json；缺键抛（AG1128 R6 S-T9：数值只在 JSON） */
         public static Params of(JsonObject o) {
-            double[] prof = new double[4], miss = new double[4];
+            double[] miss = new double[4];
             int[] react = new int[4];
             for (int i = 0; i < 4; i++) {
-                prof[i] = num(o, "proficiency." + i);
                 react[i] = integer(o, "tiers." + i + ".react");
                 miss[i] = num(o, "tiers." + i + ".pickupMiss");
             }
@@ -103,10 +108,10 @@ public final class WebEscape implements Skill {
                     num(o, "pearl.dyPenalty"), num(o, "pearl.wallBonus"), num(o, "pearl.enemyPenalty"), integer(o, "pearl.candidates"));
             return new Params(centre(o, "habits.cut"), centre(o, "habits.water"), centre(o, "habits.pearl"), centre(o, "habits.patience"),
                     num(o, "situation.chaseSpeed"), num(o, "situation.nearEnemy"), integer(o, "situation.hitWindow"),
-                    num(o, "utility.value"), num(o, "utility.walkOut"), integer(o, "utility.horizon"), num(o, "utility.temperature"), integer(o, "utility.retryHalf"),
+                    num(o, "utility.value"), num(o, "utility.walkOut"), integer(o, "utility.horizon"), integer(o, "utility.retryHalf"),
                     integer(o, "utility.reconsider"), num(o, "utility.switchMargin"), num(o, "utility.sprint"),
-                    num(o, "danger.stuck"), num(o, "danger.fire"), num(o, "danger.lava"), num(o, "danger.hit"), num(o, "danger.chase"), num(o, "danger.death"),
-                    integer(o, "cut.overheadTicks"), prof, react, miss, integer(o, "water.clickGap"), integer(o, "water.aimPatience"), integer(o, "water.pickupPatience"),
+                    num(o, "danger.stuck"), num(o, "danger.hit"), num(o, "danger.chase"), num(o, "danger.death"),
+                    integer(o, "cut.overheadTicks"), react, miss, integer(o, "water.clickGap"), integer(o, "water.aimPatience"), integer(o, "water.pickupPatience"),
                     integer(o, "water.escapeTicks"), integer(o, "water.pickupTicks"), web, num(o, "pearl.aimTol"), integer(o, "pearl.aimPatience"),
                     integer(o, "pearl.flight"), num(o, "pearl.land"), integer(o, "pearl.aimTicks"),
                     integer(o, "chorus.eatTicks"), num(o, "chorus.p"), num(o, "chorus.cost"), integer(o, "failTicks"));
@@ -117,6 +122,8 @@ public final class WebEscape implements Skill {
     private final BooleanSupplier fighting;
     private final PearlPlan.Terrain terrain;
     private final Params p;
+    /** 各做法习惯在人群里的中心 */
+    private final double[] centres;
     private final Listener listener;
 
     /** 诊断 / GameTest 计数（下标 = Branch.ordinal）：选中、见效（网没了）、失败；倒下的桶数、收回的、丢的 */
@@ -125,6 +132,10 @@ public final class WebEscape implements Skill {
     private java.util.function.Predicate<Snapshot> selfNet = s -> false;
 
     public void selfNet(java.util.function.Predicate<Snapshot> active) { selfNet = active; }
+
+    private BucketReturn waters;
+
+    public void water(BucketReturn open) { waters = open; }
 
     public boolean protectedNet(Snapshot s) {
         return s != null && s.web.feetWeb && !s.web.lava && selfNet.test(s);
@@ -161,15 +172,15 @@ public final class WebEscape implements Skill {
     // WATER
     private Vec3 pourCell, pourAim;
     private PlaceAtom place;
-    private UseAtom drain;
-    private int bucketsBefore;
+    private BucketUse.Scoop drain;
+    private int bucketsBefore, flowTicks;
     private boolean clicked;
     private long lastClick = Long.MIN_VALUE / 2, pouredAt, pickupAt;
     // PEARL
     private PearlPlan.Pick plan, pick;
     private PearlPlan.WebOut planOut, pickOut;
-    private UseAtom toss;
-    private long thrownAt, goneAt = Long.MIN_VALUE;
+    private ItemUse toss;
+    private long pearlReadyAt, thrownAt, goneAt = Long.MIN_VALUE;
     private Vec3 thrownFrom;
     /** 扔出去的那颗珍珠看见过在飞（ownPearls ≥ 1） */
     private boolean pearlSeen;
@@ -180,6 +191,7 @@ public final class WebEscape implements Skill {
         this.fighting = fighting;
         this.terrain = terrain;
         this.p = java.util.Objects.requireNonNull(params, "params");
+        centres = new double[]{p.cut, p.water, p.pearl, 1};
         this.listener = listener == null ? Listener.NONE : listener;
     }
 
@@ -217,7 +229,14 @@ public final class WebEscape implements Skill {
     /** 推进契约判卡死：这一轮脱网结束，下一 tick 起按当时的候选重选 */
     @Override
     public void forceEnd(io.github.noncontextual.playerecho.brain.core.Snapshot s) {
+        if (phase == WAIT || phase == PICKUP) leaveWater(s);
         endEpisode();
+    }
+
+    /** 这桶水自己不收了：记进 BucketReturn，手空下来、还够得着时再收 */
+    private void leaveWater(Snapshot s) {
+        lost++;
+        if (waters != null) waters.owe(s, Fluid.WATER, s.web.source != null ? s.web.source : pourCell);
     }
 
     /** 宿主据此申报 WEB 对手、腿和视角的占用。 */
@@ -226,7 +245,7 @@ public final class WebEscape implements Skill {
     }
 
     private boolean watchingPearl() {
-        return phase == FLIGHT || phase == PEARL_AIM && toss.phase() == UseAtom.Phase.WAIT;
+        return phase == FLIGHT || phase == PEARL_AIM && toss.phase() == ItemUse.Phase.WAIT;
     }
 
     /** 正在倒 / 收的那一格（最小角）；没在倒水为 null（宿主的准星判定按它算） */
@@ -253,17 +272,21 @@ public final class WebEscape implements Skill {
             return Status.RUNNING;
         }
         // 仲裁后再看世界事实。即使已经脱网、进入近战或用完最后一颗，也要先结算这次点击。
-        if (phase == PEARL_AIM && toss.phase() == UseAtom.Phase.WAIT) {
+        if (phase == PEARL_AIM && toss.phase() == ItemUse.Phase.WAIT) {
             toss.tick(s, run, null, false);
-            if (toss.finished() && toss.result().done() || s.self.ownPearls > pearlsBefore
-                    || s.self.itemCooldowns.containsKey(ItemIds.PEARL) || ItemIds.PEARL.equals(s.report.consumed)) {
+            if (!toss.finished()) return Status.RUNNING;
+            if (toss.result().done()) {
                 phase = FLIGHT;
                 step++;
                 pearlSeen = false;
                 goneAt = Long.MIN_VALUE;
                 listener.event(now, "pearl thrown to " + pick.landing());
             } else {
-                if (toss.finished() || now - thrownAt >= p.clickGap) failPearl(c, "noThrow");
+                if ("denied".equals(toss.result().reason())) {
+                    branch = null;
+                    phase = NONE;
+                    nextChoose = now;
+                } else failPearl(c, toss.result().reason());
                 return Status.RUNNING;
             }
         }
@@ -273,7 +296,7 @@ public final class WebEscape implements Skill {
         }
         if (!w.trapped) {
             // 右键已点、还没看到水就没网了：水多半已经下去，照样收
-            if (phase == AIM && clicked) poured(now, "unconfirmed");
+            if (phase == AIM && clicked && s.inv.count(ItemIds.WATER_BUCKET) < bucketsBefore) poured(now, "consumed");
             if (branch != null && phase != AIM && phase != PEARL_AIM) {
                 succeed(branch, now);
                 if (phase == WAIT) {
@@ -286,7 +309,7 @@ public final class WebEscape implements Skill {
             return Status.RUNNING;
         }
         if (protectedNet(s)) {
-            if (phase == AIM && clicked && (w.waterPlaced || s.inv.count(ItemIds.WATER_BUCKET) < bucketsBefore))
+            if (phase == AIM && clicked && s.inv.count(ItemIds.WATER_BUCKET) < bucketsBefore)
                 poured(now, "covered");
             if (phase == WAIT) enterPickup(c);
             else if (episode) endEpisode();
@@ -329,8 +352,7 @@ public final class WebEscape implements Skill {
             if (s.self.usingItem && !eating) {
                 out.submit(UseAtom.release(run));
             } else {
-                out.submit(Intent.of(run).put(Channel.HOTBAR, new io.github.noncontextual.playerecho.brain.core.HotbarSlot(slot))
-                        .put(Channel.MOUSE_R, Button.HOLD).put(Channel.MOVE_PLANAR, Move.NONE));
+                out.submit(UseAtom.hold(run).select(slot).put(Channel.MOVE_PLANAR, Move.NONE));
             }
             return Status.RUNNING;
         }
@@ -354,13 +376,14 @@ public final class WebEscape implements Skill {
     private boolean choose(SkillContext c) {
         Snapshot s = c.snap;
         boolean lavaOnly = s.web.lava && s.web.cutCell == null;
-        double[] u = score(c, lavaOnly);
-        int k = WebEscapeValue.decide(c, p, u, habits(c), -1, starts);
+        var quote = score(c, lavaOnly);
+        double[] u = quote.u();
+        int k = WebEscapeValue.decide(c, p, quote, habits(c), centres, -1, starts);
         if (k < 0) {
             // 岩浆里没有值得做的（没珍珠 / 冷却 / 找不到落点 / 不划算）：这一阵不算被困，让腿照常往岸上游（Navigator.lavaEscape）
             if (lavaOnly) lavaGiveUpUntil = s.tick + LAVA_RETRY;
-            listener.event(s.tick, "no choice U=" + text(u));
-            nextChoose = s.tick + RECHECK;
+            listener.event(s.tick, "no choice U=" + text(u) + " alternative=" + quote.alternative() + " tick=" + s.tick);
+            nextChoose = s.tick + (quote.alternative() > p.walkOut ? 1 : RECHECK);
             return false;
         }
         start(Branch.values()[k], c, u);
@@ -374,8 +397,9 @@ public final class WebEscape implements Skill {
         reconsidered = now;
         Branch cur = branch;
         boolean lavaOnly = s.web.lava && s.web.cutCell == null;
-        double[] u = score(c, lavaOnly);
-        int k = WebEscapeValue.decide(c, p, u, habits(c), cur.ordinal(), starts);
+        var quote = score(c, lavaOnly);
+        double[] u = quote.u();
+        int k = WebEscapeValue.decide(c, p, quote, habits(c), centres, cur.ordinal(), starts);
         // 水已倒下：停手省不下什么（水照样冲网），只有换成别的做法才走
         if (k == cur.ordinal() || k < 0 && phase == WAIT) {
             if (cur == Branch.PEARL && planOut != null) {
@@ -385,19 +409,19 @@ public final class WebEscape implements Skill {
             return;
         }
         listener.event(now, "reconsider " + cur + " -> " + (k < 0 ? "none" : Branch.values()[k]) + " U=" + text(u));
-        if (phase == WAIT) lost++;
+        if (phase == WAIT) leaveWater(s);
         branch = null;
         phase = NONE;
         if (k < 0) {
             if (lavaOnly) lavaGiveUpUntil = now + LAVA_RETRY;
-            nextChoose = now + RECHECK;
+            nextChoose = now + (quote.alternative() > p.walkOut ? 1 : RECHECK);
             return;
         }
         start(Branch.values()[k], c, u);
     }
 
     /** 各做法此刻的效用（WebEscapeValue）；顺带定下珍珠用哪个扔法 */
-    double[] score(SkillContext c, boolean lavaOnly) {
+    WebEscapeValue.Out score(SkillContext c, boolean lavaOnly) {
         Snapshot s = c.snap;
         long now = s.tick;
         long key = pearlPremise(s) * 31 + (lavaOnly ? 1 : 0);
@@ -413,7 +437,7 @@ public final class WebEscape implements Skill {
         scoredBlasts = s.blast.list.size();
         int cur = branch == null ? -1 : branch.ordinal();
         long elapsed = branch == null ? 0 : now - branchAt;
-        double waterLeft = Math.max(1, p.waterEscape - (now - pouredAt)) + p.pickupTicks;
+        double waterLeft = phase == WAIT ? Math.max(1, flowTicks - (now - pouredAt)) + p.pickupTicks : flowTicks;
         double chorusLeft = p.chorusEat - (eatFrom == Long.MIN_VALUE ? 0 : now - eatFrom);
         double[] odds = new double[4];
         for (int i = 0; i < 4; i++) odds[i] = WebEscapeValue.retry(strikes[i], now - failAt[i], p.retryHalf);
@@ -422,15 +446,13 @@ public final class WebEscape implements Skill {
                 pressed(s, p.nearEnemy, now - lastHurt <= p.hitWindow), chasing(s, p.chaseSpeed), outs), lavaOnly);
         planOut = o.pearl();
         plan = planOut == null ? null : planOut.pick();
-        return o.u();
+        return o;
     }
 
-    /** 每兵习惯 × 关键原子档系数；紫颂果没有习惯键，按 1 */
+    /** 每兵习惯；紫颂果没有习惯键，按 1 */
     double[] habits(SkillContext c) {
         HabitView h = c.habit;
-        return new double[]{(h == null ? p.cut : h.num("webEscape.cut", p.cut)) * prof(h, "dig"),
-                (h == null ? p.water : h.num("webEscape.water", p.water)) * prof(h, "place"),
-                (h == null ? p.pearl : h.num("webEscape.pearl", p.pearl)) * prof(h, "pearlThrow"), 1};
+        return h == null ? centres : new double[]{h.num("webEscape.cut", p.cut), h.num("webEscape.water", p.water), h.num("webEscape.pearl", p.pearl), 1};
     }
 
     private static boolean near(Vec3 a, Vec3 b) {
@@ -469,10 +491,6 @@ public final class WebEscape implements Skill {
         return new PearlPlan.WebParams(r, Math.max(w.dy(), LAVA_DY), Math.max(w.prefer(), r / 2), w.dyPenalty(), w.wallBonus(), w.enemyPenalty(), w.candidates());
     }
 
-    private double prof(HabitView h, String atom) {
-        return h == null ? 1 : p.prof[Math.max(0, Math.min(3, Proficiency.tier(h, atom)))];
-    }
-
     /** 追击中：目标（看得见或记得的）的水平速度在"我 → 它"方向上的分量 &gt; speed（它在远离） */
     static boolean chasing(Snapshot s, double speed) {
         Snapshot.EnemyView t = s.target();
@@ -486,7 +504,7 @@ public final class WebEscape implements Skill {
     /** 挨打中：hitsInRow ≥ 1 且最近 hitWindow tick 内挨过打，或看得见的敌人在 near 格内 */
     static boolean pressed(Snapshot s, double near, boolean recentHurt) {
         if (s.self.hitsInRow >= 1 && recentHurt) return true;
-        for (Snapshot.EnemyView e : PearlPlan.visibleEnemies(s))
+        for (Snapshot.EnemyView e : PearlPlan.knownEnemies(s))
             if (e.visible && Math.hypot(e.pos.x() - s.self.pos.x(), e.pos.z() - s.self.pos.z()) <= near) return true;
         return false;
     }
@@ -508,6 +526,7 @@ public final class WebEscape implements Skill {
             case CUT -> phase = CUTTING;
             case WATER -> {
                 phase = AIM;
+                flowTicks = WebEscapeValue.flow(s.web);
                 pourCell = s.web.waterCell;
                 pourAim = s.web.waterAim;
                 bucketsBefore = s.inv.count(ItemIds.WATER_BUCKET);
@@ -518,7 +537,8 @@ public final class WebEscape implements Skill {
                 phase = PEARL_AIM;
                 pick = plan;
                 pickOut = planOut;
-                toss = UseAtom.toss(ItemIds.PEARL, x -> -x.inv.count(ItemIds.PEARL), p.clickGap, null);
+                pearlReadyAt = s.tick + s.self.cooldownTicks(ItemIds.PEARL);
+                toss = ItemUse.toss(ShotReceipt.PEARL, p.clickGap);
                 pearlCell = s.web.cutCell;
             }
             case CHORUS -> {
@@ -554,10 +574,9 @@ public final class WebEscape implements Skill {
             poured(now, "elsewhere");
             return;
         }
-        String sel = selected(s);
-        boolean aligned = ItemIds.WATER_BUCKET.equals(sel) && w.waterAimed;
+        boolean aligned = BucketUse.held(s, ItemIds.WATER_BUCKET) && w.waterAimed;
         boolean[] press = {false};
-        place.tick(new PlaceAtom.View(w.waterPlaced, bucket > 0, false), (int) now, () -> {
+        place.tick(new PlaceAtom.View(clicked && bucket < bucketsBefore && w.waterPlaced, bucket > 0, false), (int) now, () -> {
             if (!aligned || now - lastClick < p.clickGap) return false;
             lastClick = now;
             clicked = press[0] = true;
@@ -579,8 +598,7 @@ public final class WebEscape implements Skill {
             fail(Branch.WATER, "notAimed", now);
             return;
         }
-        out.submit(Intent.of(run).put(Channel.HOTBAR, ItemIds.WATER_BUCKET).put(Channel.LOOK, Aim.steady(pourAim)).put(Channel.MOUSE_L, Button.RELEASE)
-                .put(Channel.MOUSE_R, press[0] ? Button.CLICK : Button.RELEASE));
+        out.submit(BucketUse.pour(run, pourAim, press[0]));
         still(run, out);
     }
 
@@ -589,7 +607,7 @@ public final class WebEscape implements Skill {
         phase = WAIT;
         pouredAt = now;
         poured++;
-        listener.event(now, "poured " + how + " at " + cellText(pourCell));
+        listener.event(now, "poured " + how + " at " + cellText(pourCell) + " flow=" + flowTicks + " tick=" + now);
     }
 
     private void waterWait(SkillRun run, SkillContext c, IntentSink out, boolean fight) {
@@ -620,7 +638,7 @@ public final class WebEscape implements Skill {
         }
         int tier = c.habit == null ? 3 : Math.max(0, Math.min(3, Proficiency.tier(c.habit, "place")));
         if (p.pickupMiss[tier] > 0 && c.rng.nextDouble() < p.pickupMiss[tier]) {
-            lost++;
+            leaveWater(c.snap);
             listener.event(now, "pickup skipped (tier " + tier + ")");
             endPickup(c.snap);
         }
@@ -630,7 +648,7 @@ public final class WebEscape implements Skill {
         Snapshot s = c.snap;
         WebView w = s.web;
         long now = s.tick;
-        if (s.inv.count(ItemIds.WATER_BUCKET) >= bucketsBefore) {
+        if (drain != null && drain.received(s, run)) {
             step++;
             collected++;
             listener.event(now, "collected after " + (now - pickupAt) + " ticks");
@@ -638,18 +656,14 @@ public final class WebEscape implements Skill {
             return;
         }
         if (s.inv.slotOf(ItemIds.BUCKET) < 0 || w.source == null || now - pickupAt > p.pickupPatience) {
-            lost++;
+            leaveWater(s);
             listener.event(now, "bucket lost (bucket " + s.inv.slotOf(ItemIds.BUCKET) + " source " + cellText(w.source) + " after " + (now - pickupAt) + ")");
             endPickup(s);
             return;
         }
         if (deferredPickup) return;
-        if (drain != null && drain.finished() && !drain.result().done()) drain = null;
-        if (drain == null) drain = UseAtom.toss(ItemIds.BUCKET, x -> x.inv.count(ItemIds.WATER_BUCKET), p.clickGap, null);
-        boolean aligned = ItemIds.BUCKET.equals(selected(s)) && w.drainAimed;
-        Intent it = drain.tick(s, run, () -> ItemIds.BUCKET, aligned);
-        if (it == null) it = Intent.of(run).put(Channel.HOTBAR, ItemIds.BUCKET).put(Channel.MOUSE_R, Button.RELEASE);
-        out.submit(it.put(Channel.LOOK, Aim.steady(w.source.add(new Vec3(0.5, 0.5, 0.5)))).put(Channel.MOUSE_L, Button.RELEASE));
+        if (drain == null) drain = new BucketUse.Scoop(p.clickGap);
+        out.submit(drain.aim(s, run, WaterFlow.centre(w.source), w.drainAimed));
         still(run, out);
     }
 
@@ -669,16 +683,14 @@ public final class WebEscape implements Skill {
         // 岩浆里人在上下浮、落点又远：瞄准多给时间、容差放宽（实测 20 tick、3° 时瞄不上，notAimed）
         boolean lavaAim = s.web.lava && s.web.cutCell == null;
         double tol = lavaAim ? p.aimTol * LAVA_AIM_TOL : p.aimTol;
+        if (now - pearlReadyAt > (lavaAim ? p.pearlAimPatience * LAVA_AIM_PATIENCE : p.pearlAimPatience)) {
+            failPearl(c, "notAimed");
+            return;
+        }
         if (s.self.itemCooldowns.containsKey(ItemIds.PEARL)) {
-            // 冷却算在 T 里：转头对准、站住等，瞄准耐心从冷却结束起算
-            branchAt = now;
             out.submit(Intent.of(run).put(Channel.HOTBAR, ItemIds.PEARL).put(Channel.LOOK, Aim.steady(s.self.eye.add(Ballistics.direction(pick.yaw(), pick.pitch()).scale(8))))
                     .put(Channel.MOUSE_L, Button.RELEASE).put(Channel.MOUSE_R, Button.RELEASE));
             still(run, out);
-            return;
-        }
-        if (now - branchAt > (lavaAim ? p.pearlAimPatience * LAVA_AIM_PATIENCE : p.pearlAimPatience)) {
-            failPearl(c, "notAimed");
             return;
         }
         double yawErr = Math.abs(Angles.wrapWithOffset(s.self.yaw - pick.yaw())), pitchErr = Math.abs(s.self.pitch - pick.pitch());
@@ -745,7 +757,7 @@ public final class WebEscape implements Skill {
     private void succeed(Branch b, long now) {
         step++;
         done[b.ordinal()]++;
-        listener.event(now, "done " + b + " after " + (now - trapAt) + " ticks");
+        listener.event(now, "done " + b + " after " + (now - trapAt) + " ticks at " + now);
     }
 
     private void fail(Branch b, String why, long now) {

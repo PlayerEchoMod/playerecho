@@ -35,6 +35,47 @@ class FlightLoiterTest {
         assertEquals(12,c.orbitCruiseY());assertEquals(radius,c.orbitRadius());assertEquals(300,c.deadline());
         assertTrue(checks-first<=2*NetFlightSafety.MAX_SAMPLES,"the full ring is not rescanned per decision");
     }
+    @Test void eachSourceUsesTheDelegatedBodyForHandsAndReservesMatchingBoosts() {
+        for (var source : FlightContinuation.Source.values()) {
+            var probe = new FlightLoiterTest();
+            probe.c.release();
+            probe.skill.continuation(probe.c);
+            probe.longRoute = true;
+            var s = probe.f.s;
+            s.self.fireworkBoostLeft = 1;
+            assertTrue(probe.c.begin(probe.owner, probe.f.ctx, source, 0, 300, probe.request));
+            probe.step(0);
+            assertEquals(FlightContinuation.Mode.AIR_ROUTE, probe.c.mode());
+            var declared = java.util.Set.of(Skill.Resource.HANDS);
+            java.util.function.BooleanSupplier free = () -> switch (source) {
+                case DIRECT -> probe.skill.held(declared, s).equals(MaceKit.STEERING);
+                case AIR -> probe.air.steering(probe.owner, s);
+                case FOLLOW -> probe.lift.held(declared, s).equals(MaceKit.STEERING);
+            };
+            assertTrue(free.getAsBoolean(), source.name());
+            probe.request.submit(0, 32, 1, true);
+            assertFalse(free.getAsBoolean());
+            probe.request.reset();
+            s.lift.taskKey = new Object();
+            assertFalse(free.getAsBoolean());
+        }
+    }
+    @Test void orbitKeepsAnActiveHandUntilPowerIsNeededAgain() {
+        skill.continuation(c);
+        f.s.self.fireworkBoostLeft = 1;
+        step(0);
+        assertEquals(FlightContinuation.Mode.LOITER, c.mode());
+        assertTrue(c.steering(f.s));
+        f.s.steeringOnly = f.s.self.usingItem = true;
+        step(1);
+        assertTrue(f.out.stream().noneMatch(i -> i.has(Channel.MOUSE_R) || i.has(Channel.HOTBAR)));
+        f.s.self.fireworkBoostLeft = 0;
+        assertFalse(c.steering(f.s));
+        f.s.steeringOnly = false;
+        step(2);
+        assertTrue(f.out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.RELEASE));
+        assertTrue(f.out.stream().noneMatch(i -> i.has(Channel.HOTBAR)));
+    }
     @Test void viableLongRouteStillWinsOverWaitingOrbit(){
         longRoute=true;c.orbit(s->{fail("viable route must keep priority");return null;});step(0);
         assertEquals(FlightContinuation.Mode.AIR_ROUTE,c.mode());

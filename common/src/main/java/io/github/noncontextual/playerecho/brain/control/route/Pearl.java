@@ -16,7 +16,7 @@ public final class Pearl implements Means {
 
     public boolean available(RouteContext c) {
         // 原版珍珠空中照扔，疾跑跳追击中不再被 onGround 挡掉（仅风弹跳需要落地）
-        return c.stock.n(Stock.Item.PEARL) > 0 && c.pearlAllowed() && RouteParams.pearlSurvives(c.hp, damage(c));
+        return c.stock.n(Stock.Item.PEARL) > 0 && RouteParams.pearlSurvives(c.hp, damage(c));
     }
 
     /** 这名兵的落地伤害（宿主按护甲算好填进 RouteContext.pearlDamage；没填按原版 5 HP） */
@@ -28,15 +28,17 @@ public final class Pearl implements Means {
         return available(c) ? landings(MeansKind.PEARL, a, c, 0) : List.of();
     }
 
-    /** 机会表落点里够得着、可站没有网的（剩余代价 Primitives.rest 最小的 3 个）；rise = 出手时脚离起点的高度。近的不另设门（W3-5），走路更快由 T 比出来 */
+    // PEARLBANK1228：两种投法分别保留原有的精确核验预算，先比较报价再截取。
+    static final int BANKS = 3;
+
+    /** 机会表落点里够得着、可站没有网的。rise = 出手时脚离起点的高度。 */
     static List<Candidate> landings(MeansKind kind, Affordances a, RouteContext c, double rise) {
         List<Candidate> out = new ArrayList<>();
         for (Affordances.Landing l : a.landings) {
             double d = l.at().sub(c.from).horizontalLength();
             if (safeLanding(a, l.at()) && Double.isFinite(Primitives.pearlFlight(c.from, rise, l.at(), false))) out.add(Candidate.of(kind, l.at(), "land", d));
         }
-        out.sort((x, y) -> Double.compare(Primitives.rest(x.via(), c.goal, c), Primitives.rest(y.via(), c.goal, c))); // W5R-S2
-        return out.size() > 3 ? List.copyOf(out.subList(0, 3)) : out;
+        return out;
     }
 
     public Features estimate(Candidate cand, RouteContext c) {
@@ -44,8 +46,16 @@ public final class Pearl implements Means {
         double fly = Primitives.pearlFlight(c.from, 0, cand.via(), false);
         if (!Double.isFinite(fly)) return Features.NONE;
         Tuning t = Tuning.get();
-        double time = Primitives.time(Prim.AIM, 1, c) + fly + Primitives.rest(cand.via(), c.goal, c); // replay_fix_1121 A2；W5R-S2
-        return new Features(time, landingHurt(c) + t.risk(MeansKind.PEARL, c.tiers.pearl(), 1), t.keep(c, 1), 1);
+        double arrival = Primitives.time(Prim.AIM, 1, c) + fly;
+        return priced(c, cand.via(), arrival, landingHurt(c) + t.risk(MeansKind.PEARL, c.tiers.pearl(), 1), t.keep(c, 1), 1);
+    }
+
+    // LANDING1228
+    static Features priced(RouteContext c, Vec3 landing, double arrival, double risk, double keep, int items) {
+        double time = arrival + Primitives.rest(landing, c.goal, c);
+        double exchange = c.situation == Situation.CHASE && c.arrivalExchange != null
+                ? c.arrivalExchange.exchange(landing, arrival, Walk.ticks(c)) * Tuning.get().m("hpTicks") : 0;
+        return new Features(time, risk, keep, items, Math.min(time, exchange));
     }
 
     @Override
@@ -63,7 +73,7 @@ public final class Pearl implements Means {
         Primitives.PearlArc arc = Primitives.pearlFlight(Primitives.Release.standing(c.from, rise), landing, 0);
         if (arc == null) return Features.NONE;
         double was = Primitives.pearlFlight(c.from, rise, cand.via(), false) + Primitives.rest(cand.via(), c.goal, c);
-        return new Features(f.T() - was + arc.ticks() + Primitives.rest(landing, c.goal, c), f.R(), f.keep(), f.items());
+        return priced(c, landing, f.T() - was + arc.ticks(), f.R(), f.keep(), f.items());
     }
 
     /**

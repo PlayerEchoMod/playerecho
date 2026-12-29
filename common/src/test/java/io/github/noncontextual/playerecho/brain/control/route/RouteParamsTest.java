@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.brain.control.route;
 
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.NullTuning;
 import org.junit.jupiter.api.Test;
 
@@ -28,10 +30,17 @@ class RouteParamsTest {
     @Test
     void movedValuesKeepTheirOldNumbers() {
         assertEquals(20, RouteParams.get().webCutTicks(), "pursue.json webCutTicks");
-        assertEquals(7, RouteParams.WIND_DY);
-        assertEquals(4, RouteParams.WIND_XZ);
-        assertEquals(RouteParams.WIND_DY, io.github.noncontextual.playerecho.brain.skill.mace.FollowLift.WIND_DY);
-        assertEquals(RouteParams.WIND_XZ, io.github.noncontextual.playerecho.brain.skill.mace.FollowLift.WIND_XZ);
+    }
+
+    @Test
+    void windJumpMustTouchThePlatformBeforeHorizontalMovementOnLanding() {
+        Vec3 from = new Vec3(0.5, 64, 0.5);
+        double edge = from.x() + Ballistics.airSteer(30, false) + 0.5 + Ballistics.BODY_HALF_WIDTH;
+        assertEquals(Ballistics.WIND_PREP + 30, Primitives.windJumpTicks(from, new Vec3(edge - 0.01, 69, 0.5), 3));
+        assertFalse(Double.isFinite(Primitives.windJumpTicks(from, new Vec3(edge + 0.01, 69, 0.5), 3)));
+        assertFalse(Double.isFinite(Primitives.windJumpTicks(from, new Vec3(edge - 0.01, 74, 0.5), 3)), "高台下穿早，能走的时间更短");
+        assertEquals(Ballistics.WIND_PREP + 14, Primitives.windJumpTicks(from, new Vec3(2.5, 69, 0.5), 2));
+        assertFalse(Double.isFinite(Primitives.windJumpTicks(from, new Vec3(3.5, 69, 0.5), 2)));
     }
 
     @Test

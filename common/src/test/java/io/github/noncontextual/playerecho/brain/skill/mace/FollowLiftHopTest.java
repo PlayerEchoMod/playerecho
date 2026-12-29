@@ -119,6 +119,51 @@ class FollowLiftHopTest {
         assertTrue(lift.startable(s, h), "startable without firework tier/rockets on a glide-only hop");
     }
 
+    @Test void hopWaitsForAttachmentAndKeepsTheSubmittedRocketLifetime() {
+        s.lift.hop = true;
+        s.lift.route = List.of(new Vec3(3, 1, 0), new Vec3(16, 0, 0));
+        s.lift.goal = s.lift.route.getLast();
+        s.mace.firework = 3;
+        s.mace.fireworkFlight = 3;
+        s.mace.fireworkLow = 4;
+        s.mace.fireworkLowFlight = 1;
+        s.mace.fireworks = s.mace.rocketStock = 2;
+        var events = new ArrayList<String>();
+        var lift = new FollowLift(tiers, new FollowLift.Listener() {
+            public void event(String e, Snapshot q) { if (e.startsWith("hop dist=")) events.add(e); }
+        }).glideClear((a, b, m) -> true).escape(AirEscape.flight((a, b) -> true).flightClear((a, b) -> true));
+        var r = new SkillRun(lift, null, Band.COMMAND, 0, s.tick, null);
+        lift.tick(r, ctx(), i -> {});
+        s.self.onGround = false;
+        s.self.gliding = true;
+        s.self.pos = new Vec3(.6, 1.2, 0);
+        s.self.vel = new Vec3(.26, 0, 0);
+        s.self.yaw = -90;
+        s.self.pitch = -6;
+        s.tick++;
+        lift.tick(r, ctx(), i -> {});
+        assertTrue(lift.fireworkRequest.pending(), events.toString());
+        s.mace.fireworkLow = -1;
+        s.mace.fireworks = s.mace.rocketStock = 1;
+        s.tick++;
+        lift.tick(r, ctx(), i -> {});
+        assertTrue(events.getLast().contains(" boost=0 ") && events.getLast().contains(" fire=false "), events.toString());
+        s.self.fireworkBoostLeft = 1;
+        s.tick++;
+        lift.tick(r, ctx(), i -> {});
+        assertFalse(lift.fireworkRequest.pending());
+        assertTrue(events.getLast().contains(" boost=19 "), events.toString());
+        s.self.fireworkBoostLeft = 0;
+        s.mace.firework = -1;
+        s.tick++;
+        lift.tick(r, ctx(), i -> {});
+        s.self.fireworkBoostLeft = 1;
+        s.tick++;
+        lift.tick(r, ctx(), i -> {});
+        assertTrue(events.getLast().contains(" boost=1 "), events.toString());
+        assertEquals(1, lift.fireworkRequest.submission());
+    }
+
     @Test void glideOnlyHopLaunchesAndNeverFires() {
         s.lift.hop = s.lift.glideOnly = true;
         var events = new ArrayList<String>();

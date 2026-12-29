@@ -4,9 +4,11 @@ import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Angles;
 
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
+import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.Aim;
 import io.github.noncontextual.playerecho.brain.core.Band;
-import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.AttackAtom;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.HotbarSlot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
@@ -24,6 +26,7 @@ import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
+import io.github.noncontextual.playerecho.brain.skill.melee.Arms;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -565,6 +568,7 @@ public final class Idle implements Skill {
     private void run(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
         Snapshot.SelfView self = s.self;
+        if (s.parallel != null && (act == Activity.HOTBAR || act == Activity.SWING)) return;
         switch (act) {
             case STAND -> {
             }
@@ -623,14 +627,13 @@ public final class Idle implements Skill {
                 out.submit(Intent.of(r).put(Channel.HOTBAR, new HotbarSlot(hotbarAt)));
             }
             case EAT -> {
-                boolean done = self.food >= 20 || s.inv.slotOf(ItemIds.FOOD) < 0 || s.tick >= until;
-                if (done) {
+                if (s.tick >= until || !idleFood(s)) {
                     restoreUntil = s.tick + 10;
-                    out.submit(Intent.of(r).put(Channel.MOUSE_R, Button.RELEASE));
+                    releaseMeal(s, r, out);
                     end(s, c);
                     return;
                 }
-                out.submit(Intent.of(r).put(Channel.HOTBAR, ItemIds.FOOD).put(Channel.MOUSE_R, Button.HOLD).put(Channel.SPRINT, false));
+                out.submit(holdMeal(r).put(Channel.SPRINT, false));
             }
             case SWING -> {
                 if (s.tick >= stepAt) {
@@ -638,7 +641,7 @@ public final class Idle implements Skill {
                         end(s, c);
                         return;
                     }
-                    out.submit(Intent.of(r).put(Channel.MOUSE_L, Button.CLICK));
+                    out.submit(AttackAtom.click(r));
                     left--;
                     swings++;
                     stepAt = s.tick + Math.round(p.swingGap.sample(c.rng));
@@ -656,9 +659,10 @@ public final class Idle implements Skill {
     /** 滚完快捷栏 / 吃完 / 捶完人：切回武器（主武器不变量只管手上是吃的 / 盾 / 图腾的情况） */
     private void restore(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s = c.snap;
-        if (s.tick > restoreUntil || s.tick - selectedAt < 5 || act == Activity.HOTBAR || act == Activity.EAT || banter == Banter.PUNCH) return;
-        String weapon = s.inv.slotOf(ItemIds.SWORD) >= 0 ? ItemIds.SWORD : s.inv.slotOf(ItemIds.AXE) >= 0 ? ItemIds.AXE : null;
-        if (weapon != null && s.inv.selected != s.inv.slotOf(weapon)) out.submit(Intent.of(r).put(Channel.HOTBAR, weapon));
+        if (s.tick > restoreUntil || s.tick - selectedAt < 5 || s.parallel != null || s.self.usingItem
+                || act == Activity.HOTBAR || act == Activity.EAT || banter == Banter.PUNCH) return;
+        var weapon = Arms.main(s, c.habit);
+        if (weapon != null && s.inv.selected != weapon.slot()) out.submit(Intent.of(r).put(Channel.HOTBAR, Arms.key(s, weapon)));
     }
 
     /** Cosmetic scrolling may continue quickly, but does not immediately bounce back to the same visible item. */
@@ -825,7 +829,7 @@ public final class Idle implements Skill {
                 it.put(Channel.MOVE_PLANAR, new Steer(-Math.sin(rad), Math.cos(rad)));
             }
         } else if (handEmpty && m.inReach && m.crosshair && s.tick >= nextPunch && s.self.onGround) {
-            it.put(Channel.MOUSE_L, Button.CLICK);
+            AttackAtom.click(it);
             punches++;
             punchesLeft--;
             nextPunch = s.tick + Math.round(p.punchGap.sample(c.rng));
@@ -977,6 +981,15 @@ public final class Idle implements Skill {
 
     /** 空闲吃一口的前提：没吃饱且快捷栏有食物（Idle / IdleCompose 同一判据，C4 constraints_audit_1212.md） */
     static boolean idleFood(Snapshot s) {
-        return s.self.food < 20 && s.inv.slotOf(ItemIds.FOOD) >= 0;
+        return s.parallel == null && s.self.food < 20 && ItemUse.consumePremise(s, ItemIds.FOOD) == null
+                && (!s.self.usingItem || ItemUse.consuming(s, ItemIds.FOOD));
+    }
+
+    static Intent holdMeal(SkillRun r) {
+        return UseAtom.hold(r).hotbar(ItemIds.FOOD);
+    }
+
+    static void releaseMeal(Snapshot s, SkillRun r, IntentSink out) {
+        if (s.parallel == null && ItemUse.consuming(s, ItemIds.FOOD)) out.submit(UseAtom.release(r));
     }
 }

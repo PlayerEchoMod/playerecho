@@ -1,48 +1,56 @@
 package io.github.noncontextual.playerecho.brain.skill.style;
 
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.control.VolleyRisk;
+import io.github.noncontextual.playerecho.brain.skill.style.WeaponTrace.Projectile;
+import io.github.noncontextual.playerecho.brain.control.ShotLaunch;
+import io.github.noncontextual.playerecho.brain.core.ArrowProfile;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Blast;
-import io.github.noncontextual.playerecho.brain.core.BlastCost;
+import io.github.noncontextual.playerecho.brain.core.TrialGround;
 import io.github.noncontextual.playerecho.brain.core.BurstThreat;
+import io.github.noncontextual.playerecho.brain.core.DiveForecast;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.MovementPolicy;
 import io.github.noncontextual.playerecho.brain.core.ShieldFront;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.core.WeaponProfile;
 
 /**
- * 统一进攻效用函数（docs/design/unified_attack_utility_1209.md）：
- * 将近战、弓、弩、TNT 矿车、三叉戟、重锤/空战换算到同一物理货币——未来战术窗口 H = 40 tick 内的期望有效伤害，
- * 再经平滑幂次锐化为 CandidateSets 的 selectionFactor，消除 FIGHT 人工多层兜底与距离硬门错配（C1/C4/C6）。
+ * 「打」的各招值多少（docs/design/utility_unify_1211.md「打的十二个做法」）：近战、弓、弩、TNT 矿车、三叉戟、重锤都报同一种分——
+ * 窗口 H = 40 tick 里过了护甲多打的 − 多挨的 − 耗材，生命点。各招的 Skill.value 只从这里和 NeedValue 取数
  */
 public final class AttackUtility {
     private AttackUtility() {}
 
     /** 统一战术评估窗口（tick，2.0 秒） */
     public static final double HORIZON = 40.0;
-    /** 归一化基准伤害（窗口内 20 伤害 = 1.0 倍基准权重） */
-    public static final double BASELINE = 20.0;
-    /** 幂次锐化指数：压低显著劣势招式权重，保留势均力敌区间的性格偏好抽签 */
-    public static final double SHARPEN = 2.5;
-    /** 可行候选底权：确保唯一可行招式（如无远程追 20 格逃敌）仍能执行 */
-    public static final double FLOOR = 0.01;
 
-    private static final double DEFAULT_MELEE_DMG = 10.0;
+    static final double CRIT_RATE = 0.25;
     private static final double DEFAULT_MELEE_CD = 12.5;
     private static final double DEFAULT_BOW_DMG = 17.0;
-    private static final double CROSSBOW_DMG = 13.0;
+    // SHOTPACE1227
+    private static final double CROSSBOW_DMG = 9, CROSSBOW_EVERY = 36, BOW_EVERY = 32;
+
+    private static double every(Snapshot s, double fastest, double usual) {
+        return Math.max(fastest, s.shotEvery > 0 ? s.shotEvery : usual);
+    }
+
     /** 带烟火之星的烟花一发：5 + 2 × 星数，将军黑烟花 7 星（NullKits.blackRockets）；多发同 tick 受伤冷却只算一发 */
     private static final double ROCKET_DMG = 19.0;
     /** 自己在空中时弓 / 弩的命中率倍数（UTIL1211） */
     private static final double AIR_AIM = 0.5;
-    private static final double TNT_CART_BURST_DMG = 42.0;
-    private static final double TRIDENT_DMG = 10.5;
+    /** 原版 ThrownTrident.onHitEntity */
+    private static final double TRIDENT_DMG = 8;
     private static final double MACE_AIR_BURST_DMG = 34.0;
 
     /** 目标朝我逼近的径向水平速度（格/tick；正 = 逼近，负 = 后撤） */
     public static double closingSpeed(Snapshot s) {
-        var t = s == null ? null : s.target();
+        return s == null ? 0 : closingSpeed(s, s.target());
+    }
+
+    static double closingSpeed(Snapshot s, Snapshot.EnemyView t) {
         if (t == null) return 0;
         double dx = s.self.pos.x() - t.pos.x();
         double dz = s.self.pos.z() - t.pos.z();
@@ -51,86 +59,243 @@ public final class AttackUtility {
         return (t.estVel.x() * dx + t.estVel.z() * dz) / h;
     }
 
-    /** 期望伤害 -> 平滑选择权重因子（单调递增、无硬门，最低 FLOOR） */
-    public static double toWeight(double expectedDamage) {
-        if (expectedDamage <= 0) return FLOOR;
-        return Math.max(FLOOR, Math.pow(expectedDamage / BASELINE, SHARPEN));
+    // WINDOW1227
+    static double meleeRate(Snapshot s) {
+        return meleeRate(s, null);
     }
 
-    /** 近战在窗口 H 内的期望有效伤害 */
-    public static double meleeDamage(Snapshot s, double critRate) {
-        if (s == null || s.target() == null) return 0;
-        double closing = closingSpeed(s);
-        double eta = SwitchCost.meleeEta(s, closing);
-        if (!Double.isFinite(eta) || eta >= HORIZON) return 0;
-        double dmg = s.inv.bestMeleeDmg > 0 ? s.inv.bestMeleeDmg : DEFAULT_MELEE_DMG;
-        double cd = s.inv.bestMeleeCd > 0 ? s.inv.bestMeleeCd : DEFAULT_MELEE_CD;
-        double hits = 1.0 + Math.max(0.0, HORIZON - eta) / cd;
-        return dmg * (1.0 + 0.5 * critRate) * hits;
+    /** 打 t 每 tick 打中几刀：打过他就按打他的命中率 */
+    static double meleeRate(Snapshot s, Snapshot.EnemyView t) {
+        var arm = SwitchCost.arm(s);
+        double cd = arm != null ? arm.cooldown() : s.inv.bestMeleeCd > 0 ? s.inv.bestMeleeCd : DEFAULT_MELEE_CD, pace = t != null && t.pace > 0 ? t.pace : s.meleePace;
+        return pace > 0 ? Math.min(pace, 1 / cd) : 1 / cd;
     }
 
-    /** 追（CART1211）：到了以后近战窗口 H 内的伤害 × e^(−走到的 tick / H)，减去近战自己（含走近）已算到的；走不到（逃得比我快）为 0 */
-    public static double chaseDamage(Snapshot s) {
-        if (s == null || s.target() == null) return 0;
+    /** 跑速乘上 1 + run 以后每 tick 打中几刀：比武器冷却慢出来的那段是在追人 */
+    static double meleeRate(Snapshot s, double run) {
+        double every = 1 / meleeRate(s), cd = s.inv.bestMeleeCd > 0 ? s.inv.bestMeleeCd : DEFAULT_MELEE_CD;
+        double ready = Math.min(every, cd);
+        return 1 / (ready + (every - ready) / Math.max(0.05, 1 + run));
+    }
+
+    static double meleePower(Snapshot s) {
+        var arm = SwitchCost.arm(s);
+        if (arm != null) return arm.damage();
+        return s.inv.bestMeleeDmg > 0 ? s.inv.bestMeleeDmg : io.github.noncontextual.playerecho.brain.core.Mechanics.baseDamage(s.self.mainHandClass);
+    }
+
+    // FOLLOWHIT1228
+    static double strikeAfter(Snapshot s, Footing.Scene scene, int ready, double min, double max,
+                              double hit, double cooldown, WeaponProfile.Kinetic charge) {
+        var foe = s.target();
+        for (int tick = Math.max(scene.at(), ready); tick < HORIZON; ) {
+            var prediction = Footing.forecast(s.self.pos, foe, tick, scene);
+            var point = Snapshot.EnemyView.boxPoint(s.self.eye, prediction.feet(), foe.height(),
+                    prediction.webFeet(), prediction.webHead());
+            var delta = point.sub(s.self.eye);
+            double horizontal = delta.horizontalLength(), walk = Primitives.RUN * tick;
+            double gap = Math.hypot(Math.max(0, horizontal - walk), delta.y()) - max;
+            if (min > 0) gap = Math.max(gap, min - Math.hypot(horizontal + walk + 2 * Ballistics.BODY_HALF_WIDTH, delta.y()));
+            if (gap > 0) {
+                tick += Math.max(1, (int) Math.ceil(gap / Primitives.RUN));
+                continue;
+            }
+            if (!prediction.exposed()) return 0;
+            if (charge != null) {
+                var aim = delta.scale(1 / Math.max(1e-6, delta.length()));
+                double speed = WeaponProfile.forward(s.mace.velocity, aim);
+                double closing = speed - WeaponProfile.forward(foe.lead(), aim) * scene.mobility(tick, prediction);
+                hit = foe.meleeTaken(charge.harm(tick - scene.busy(), speed, Math.max(0, closing)), 0);
+            }
+            if (!prediction.handsBusy() && (foe.blocking || foe.raising)) hit *= 1 - ShieldFront.COVER;
+            else if (!prediction.handsBusy() && !foe.eating) {
+                double counter = foe.blowAgainst(s.self);
+                hit -= counter * Math.min(1, NeedValue.hits(foe) * cooldown / NeedValue.H);
+            }
+            return Math.max(0, hit) * (1 - tick / HORIZON);
+        }
+        return 0;
+    }
+
+    /**
+     * 走过去砍值多少，各招共用这一份底：到手以后一个窗口打出的 × e^(−走到的 tick / H)，盾朝着我举着时挡下一半，
+     * 减去因为我凑上去、比等他过来早挨的。他逃得比我快为 0
+     */
+    public static double ground(Snapshot s) {
+        var t = s.target();
+        if (t == null) return 0;
+        if (t.visible && NeedValue.crossing(s, t)) return NeedValue.beaten(s, NeedValue.dealt(s));
         double eta = SwitchCost.meleeEta(s, closingSpeed(s));
         if (!Double.isFinite(eta)) return 0;
-        double dmg = s.inv.bestMeleeDmg > 0 ? s.inv.bestMeleeDmg : DEFAULT_MELEE_DMG;
-        double cd = s.inv.bestMeleeCd > 0 ? s.inv.bestMeleeCd : DEFAULT_MELEE_CD;
-        return Math.max(0, dmg * (1.0 + HORIZON / cd) * Math.exp(-eta / HORIZON) - meleeDamage(s, 0.25));
+        double share = Math.exp(-eta / HORIZON), open = ShieldFront.raisedAt(t, s.self.pos) ? 1 - ShieldFront.COVER : 1;
+        double dealt = NeedValue.beaten(s, NeedValue.pace(s, t) * HORIZON * share * open);
+        double sooner = NeedValue.contactRate(s, t) * HORIZON * (share - Math.exp(-NeedValue.arrival(t) / HORIZON));
+        if (sooner <= 0) return dealt;
+        double all = NeedValue.during(s, HORIZON);
+        return dealt - NeedValue.loss(s, all + sooner) + NeedValue.loss(s, all);
     }
 
-    public static double chaseFactor(Snapshot s) {
-        return toWeight(chaseDamage(s));
+    /** 手占住 busy tick 少砍掉多少 */
+    public static double missed(Snapshot s, double busy) {
+        var out = NeedValue.output(s);
+        return out.value(0) - out.value(busy);
     }
 
+    // EFFECT1227
+    public record Shot(double release, double period, Projectile projectile, double damage, double keep, Aim aim, int duration,
+                       Snapshot.Flight flight, ArrowProfile weapon) {
+        public Shot(double release, double period, Projectile projectile, double damage, double keep, Aim aim, int duration) {
+            this(release, period, projectile, damage, keep, aim, duration, null, null);
+        }
 
-    /** 近战族 selectionFactor（knock/crit 并行时传 share=0.5 避免近战总权重相对单条目远程被双倍计数） */
-    public static double meleeFactor(Snapshot s, double critRate, double share) {
-        return toWeight(meleeDamage(s, critRate)) * share;
+        private double hit(Snapshot.EnemyView t) {
+            return weapon == null ? t.meleeTaken(damage, 0) : damage;
+        }
+
+        private double chance(Snapshot s, double dist, double mobility, boolean shield, double flight) {
+            double p = aim == null ? 1 : aim.hit(dist);
+            if (aim != null) p = 1 - (1 - p) * mobility;
+            if (shield && aim != null) p *= aim.shield;
+            if (!s.self.onGround && aim != null) p *= AIR_AIM;
+            if (projectile == Projectile.ROCKET && duration >= 0)
+                p *= VolleyRisk.arrival(duration, flight);
+            return p * keep;
+        }
+
+        public ActionEffect effect(Snapshot s, double at, double cost) {
+            if (!Double.isFinite(at) || keep <= 0) return ActionEffect.NONE;
+            var t = s.target();
+            double harm = hit(t) * chance(s, t.dist, 1, false, at - release);
+            if (harm <= 0) return ActionEffect.NONE;
+            return new ActionEffect(Math.max(1, release), Math.max(1, at), 0, -harm, 0, cost);
+        }
+
+        private record Impact(double at, double hit) {}
+
+        private Impact impact(Snapshot s, Footing.Scene scene) {
+            var t = s.target();
+            if (t == null || !t.visible || keep <= 0 || s.combatDefendOnly) return null;
+            double fire = Math.max(scene.at(), scene.busy() + release);
+            if (fire >= HORIZON) return null;
+            var launch = Footing.forecast(s.self.pos, t, fire, scene);
+            double distance = launch.feet().sub(s.self.pos).length();
+            double at = fire + (flight == null ? distance / projectile.speed() : Math.ceil(flight.ticks()));
+            if (at >= HORIZON) return null;
+            var impact = Footing.forecast(s.self.pos, t, at, scene);
+            if (!impact.exposed()) return null;
+            boolean shield = !impact.handsBusy() && ShieldFront.raisedAt(t, s.self.pos);
+            double mobility = scene.mobility(at, impact);
+            if (t.fluid != null && at < t.fluid.remaining(t.pos, t.lead(), (int) HORIZON))
+                mobility = Math.min(mobility, t.fluid.stride() / Primitives.RUN);
+            return new Impact(at, chance(s, distance, mobility, shield, at - fire));
+        }
+
+        /** 第一发打中以后，窗口里还能再射几发 */
+        private double later(Impact first) {
+            return Math.max(0, (HORIZON - first.at) / period - 0.5);
+        }
+
+        private double volley(Snapshot s, Impact first) {
+            var t = s.target();
+            double ordinary = chance(s, t.dist, 1, ShieldFront.raisedAt(t, s.self.pos), t.dist / projectile.speed());
+            return hit(t) * (first.hit + ordinary * later(first));
+        }
+
+        /** 一直站着射：第一发第几 tick 落到他身上，之后每 tick 打掉他多少 */
+        double lands(Snapshot.EnemyView t) {
+            return release + (flight == null ? t.dist / projectile.speed() : Math.ceil(flight.ticks()));
+        }
+
+        double rate(Snapshot s, Snapshot.EnemyView t) {
+            return hit(t) * chance(s, t.dist, 1, ShieldFront.raisedAt(t, s.self.pos), t.dist / projectile.speed()) / period;
+        }
+
+        double volley(Snapshot s) {
+            var first = impact(s, Footing.Scene.NOW);
+            return first == null ? 0 : volley(s, first);
+        }
+
+        /** 站着射一个窗口值多少：手整窗都在弓弩上，不另算砍的；sure = 熟练度给的把握，cost = 一发的弹药 */
+        public double worth(Snapshot s, double sure, double cost) {
+            var first = impact(s, Footing.Scene.NOW);
+            if (first == null) return 0;
+            if (weapon != null) return ShotValue.plans(s, this, first.at, first.hit, cost).value();
+            double spared = aim == null || projectile == Projectile.TRIDENT ? 0 : antiMace(s, aim) * keep;
+            return NeedValue.beaten(s, sure * volley(s, first)) + sure * spared - cost * (1 + later(first));
+        }
+
+        double plannedDamage(Snapshot s) {
+            var first = impact(s, Footing.Scene.NOW);
+            return first == null ? 0 : ShotValue.plans(s, this, first.at, first.hit, ShotValue.cost(s, this)).dealt();
+        }
+
+        public double follow(Snapshot s, Footing.Scene scene) {
+            var first = impact(s, scene);
+            return first == null ? 0 : hit(s.target()) * first.hit * (1 - first.at / HORIZON);
+        }
     }
 
-    /** 弓在窗口 H 内的期望有效伤害（乘上既有 OpenRisk 暴露折扣 keep） */
-    public static double bowDamage(Snapshot s, double shotInTicks, double periodTicks, double openKeep) {
-        var t = s == null ? null : s.target();
-        if (t == null || openKeep <= 0) return 0;
-        if (shotInTicks >= HORIZON) return 0;
-        double hitProb = BOW.hit(t.dist);
-        if (ShieldFront.raisedAt(t, s.self.pos)) hitProb *= BOW.shield();
-        if (!s.self.onGround) hitProb *= AIR_AIM; // UTIL1211
-        double dmg = s.inv.bowPowerDmg > 0 ? s.inv.bowPowerDmg : DEFAULT_BOW_DMG;
-        double shots = 1.0 + Math.max(0.0, HORIZON - shotInTicks) / Math.max(8.0, periodTicks);
-        return hitProb * dmg * shots * openKeep + antiMace(s, BOW) * openKeep;
+    public static Shot bow(Snapshot s) {
+        return predicted(s, s.target(), ShotValue.bowRelease(s), null, false);
     }
 
-    /** 弓 selectionFactor：保持 openKeep == 0 时严格为 0，其余经统一期望伤害锐化 */
-    public static double bowFactor(Snapshot s, double shotInTicks, double periodTicks, double openKeep) {
-        if (openKeep <= 0) return 0;
-        return toWeight(bowDamage(s, shotInTicks, periodTicks, openKeep));
+    public static Shot bow(Snapshot s, double release, double period, double keep) {
+        if (s.host.shots != null) return predicted(s, s.target(), release, null, false);
+        double damage = s.inv.bowPowerDmg > 0 ? s.inv.bowPowerDmg : DEFAULT_BOW_DMG;
+        return new Shot(release, every(s, Math.max(8, period), BOW_EVERY), Projectile.ARROW, damage, keep, BOW, -1);
     }
 
-    /** 弩在窗口 H 内的期望有效伤害（已装填瞬间出手 vs 未装填重装暴露惩罚） */
-    public static double crossbowDamage(Snapshot s) {
-        var t = s == null ? null : s.target();
-        if (t == null) return 0;
+    static Shot crossbow(Snapshot s) {
+        if (s.host.shots != null) return predicted(s, s.target(), s.host.shooterTicks, s.host.bolt, true);
         boolean loaded = s.host.shooterTicks == 0;
         double firstShot = s.host.shooterTicks == Integer.MAX_VALUE ? 20.0 : Math.max(2, s.host.shooterTicks);
-        double period = 24.0;
-        double hitProb = CROSSBOW.hit(t.dist);
-        if (ShieldFront.raisedAt(t, s.self.pos)) hitProb *= CROSSBOW.shield();
-        if (!s.self.onGround) hitProb *= AIR_AIM;
+        return crossbow(s, firstShot, loaded, s.inv.loaded());
+    }
+
+    public static Shot loaded(Snapshot s, Snapshot.Bolt bolt) {
+        if (s.host.shots != null) return predicted(s, s.target(), 1, bolt, true);
+        return crossbow(s, 0, true, bolt);
+    }
+
+    private static Shot predicted(Snapshot s, Snapshot.EnemyView foe, double release, Snapshot.Bolt bolt, boolean crossbow) {
+        return predicted(s, foe, release, bolt, crossbow, s.host.shots);
+    }
+
+    static Shot candidate(Snapshot s, Snapshot.EnemyView foe, double release, Snapshot.Bolt bolt, boolean crossbow) {
+        return predicted(s, foe, release, bolt, crossbow, ShotLaunch::initial);
+    }
+
+    private static Shot predicted(Snapshot s, Snapshot.EnemyView foe, double release, Snapshot.Bolt bolt,
+                                  boolean crossbow, Snapshot.ShotPredictor predictor) {
+        var weapon = bolt != null && bolt.profile() != null ? bolt.profile() : crossbow ? s.host.crossbow : s.host.bow;
+        boolean rocket = bolt != null && bolt.rocket();
+        var projectile = rocket ? Projectile.ROCKET : crossbow ? Projectile.BOLT : Projectile.ARROW;
+        release = Math.max(release, ShieldFront.opening(s, foe, weapon));
+        var flight = release >= HORIZON ? null : predictor.predict(s, foe, release, weapon, rocket);
+        if (flight == null || bolt != null && !bolt.damaging())
+            return new Shot(release, HORIZON, projectile, 0, 0, null, -1);
+        double damage = rocket ? foe.meleeTaken(ROCKET_DMG, 0)
+                : weapon.hit(foe, flight, crossbow ? Vec3.ZERO : s.bowLaunchMovement);
+        // A bow fires on release. A crossbow needs a separate use after release.
+        return new Shot(release, weapon.charge() + (crossbow ? 2 : 1), projectile, damage, flight.chance(), null,
+                rocket ? bolt.flight() : -1, flight, weapon);
+    }
+
+    private static Shot crossbow(Snapshot s, double firstShot, boolean loaded, Snapshot.Bolt bolt) {
         double risk = BurstThreat.openRisk(s, loaded ? 4 : 18, 0, Primitives.HURT_TICKS);
         double exposure = loaded ? Math.max(0.55, 1.0 - 0.35 * risk) : Math.max(0.15, 1.0 - 0.75 * risk);
-        double shots = 1.0 + Math.max(0.0, HORIZON - firstShot) / period;
-        double per = s.inv.has(ItemIds.BLAST_ROCKET) ? ROCKET_DMG : CROSSBOW_DMG;
-        return hitProb * per * shots * exposure + antiMace(s, CROSSBOW) * exposure;
+        boolean rocket = bolt != null ? bolt.rocket() : s.inv.has(ItemIds.BLAST_ROCKET);
+        if (bolt != null && !bolt.damaging()) exposure = 0;
+        return new Shot(firstShot, every(s, 24, CROSSBOW_EVERY), rocket ? Projectile.ROCKET : Projectile.BOLT,
+                rocket ? ROCKET_DMG : CROSSBOW_DMG, exposure, CROSSBOW, bolt == null ? -1 : bolt.flight());
     }
 
     /**
      * 缓降箭射中在空中拿锤的人 = 免掉一次重锤爆发（CART1211）：身上有缓降箭时，
-     * 看得见的空中锤手里取命中率最高的那个，价值 MACE_AIR_BURST_DMG × 命中率；命中率口径同调用方
+     * 看得见的空中锤手里取命中率最高的那个，价值 = 这一下过了我的护甲会打掉多少 × 命中率；命中率口径同调用方
      */
     /** 一把远程武器的命中率曲线：free 格内为 base，之后每格降 drop，不低于 floor；对方举盾朝我再乘 shield（C4：本武器的主射与反锤箭共用这一条） */
-    record Aim(double base, double drop, double free, double floor, double shield) {
+    public record Aim(double base, double drop, double free, double floor, double shield) {
         double hit(double d) {
             return Math.clamp(base - drop * Math.max(0.0, d - free), floor, base);
         }
@@ -138,84 +303,52 @@ public final class AttackUtility {
 
     static final Aim BOW = new Aim(0.92, 0.012, 10.0, 0.35, 0.35), CROSSBOW = new Aim(0.94, 0.010, 8.0, 0.40, 0.40);
 
+    /** 他拿这件弓弩在 dist 格外每 tick 射中几发：和我射他同一条命中曲线、同一个射速 */
+    static double shotRate(String weapon, double dist) {
+        return "crossbow".equals(weapon) ? CROSSBOW.hit(dist) / CROSSBOW_EVERY : BOW.hit(dist) / BOW_EVERY;
+    }
+
     static double antiMace(Snapshot s, Aim aim) {
         if (!s.inv.has(ItemIds.SLOWFALL_ARROW)) return 0;
         double best = 0;
         for (int i = 0, n = s.threats.size(); i < n; i++) {
             var th = s.threats.get(i);
-            if (!th.visible || th.onGround || !th.maceRecent) continue;
+            if (!th.visible || th.onGround || !th.mayMace) continue;
             double d = th.pos.sub(s.self.pos).length();
-            best = Math.max(best, aim.hit(d));
+            best = Math.max(best, th.maceChance * aim.hit(d));
         }
-        return MACE_AIR_BURST_DMG * best;
+        if (best <= 0) return 0;
+        double hurt = DiveForecast.afterArmor(MACE_AIR_BURST_DMG, s.self.armor, s.self.toughness, 0, s.self.protEpf, s.self.resistance);
+        return (NeedValue.loss(s, hurt) - NeedValue.loss(s, 0)) * best;
     }
 
-    /** 弩 selectionFactor */
-    public static double crossbowFactor(Snapshot s) {
-        return toWeight(crossbowDamage(s));
+    /** CARTBEAT1226 */
+    public static double blastAhead(Snapshot s, TrialGround cover, Vec3 centre, double power, Vec3 stand, double ticks, double foresight, double notice) {
+        var foe = s.target();
+        if (foe == null) return 0;
+        double seen = Math.min(ticks, foresight);
+        var trade = BlastTrade.estimate(s, cover, centre, power, stand, seen, notice,
+                new BlastTrade.Victim(foe.id, Footing.meet(s.self.pos, foe, seen, cover)));
+        return blastAhead(s, trade, ticks);
     }
 
-    /** TNT 矿车在窗口 H 内的期望爆发伤害；setupRange 外按走进去的 tick 折（CART1211） */
-    public static double tntCartDamage(Snapshot s, double suitability, double setupRange) {
-        if (s == null || suitability <= 0 || s.target() == null) return 0;
-        var t = s.target();
-        double gap = Math.max(0, Math.hypot(t.pos.x() - s.self.pos.x(), t.pos.z() - s.self.pos.z()) - setupRange)
-                + Math.max(0, Math.abs(t.pos.y() - s.self.pos.y()) - SwitchCost.REACH_UP);
-        double speed = SwitchCost.RUN + closingSpeed(s);
-        double eta = gap <= 0 ? 0 : speed <= 0.05 ? Double.POSITIVE_INFINITY : gap / speed;
-        if (s.routeEta < eta) eta = s.routeEta;
-        if (eta >= HORIZON) return 0;
-        return cartBurst(s, t.pos, suitability, eta);
+    /** CARTONE1227 */
+    public static double blastAhead(Snapshot s, BlastTrade trade, double ticks) {
+        var blast = trade.effect(ticks, ticks);
+        return blast.attackValue(s) - missed(s, blast.handsFree());
     }
 
-    /** 防锤反打按预测落点算，不把尚在高空的锤手当成需要走近的目标；对手踩网/进食减速时逃不出爆心，命中期望上浮。 */
-    public static double cartBurst(Snapshot s, Vec3 at, double suitability, double eta) {
-        double risk = BurstThreat.openRisk(s, 8, 0, Primitives.HURT_TICKS);
-        double exposure = Math.max(0.45, 1.0 - 0.35 * risk);
-        var t = s.target();
-        double pinned = t != null && (t.webFeet || t.eating) ? 1.35 : 1.0;
-        return TNT_CART_BURST_DMG * CART_TO_MODEL * suitability * exposure * pinned * Math.max(0, 1 - eta / HORIZON) * cartCrowd(s, at);
+    /** 走到离目标 reach 格要几 tick */
+    public static double walkIn(Snapshot s, double reach) {
+        return SwitchCost.walkIn(s, reach, closingSpeed(s));
     }
 
     /**
-     * CARTCAL1212（pvp_riptide_mace_cart.md）：矿车折到别的招式的口径（别的招式按每刀 / 每箭都中估，实打 ≈ 模型 × 0.3）
+     * 顺手装填矿车弩（CARTLOAD1212，照 VexBot CrossbowChargeController：战斗中也逐把预装）比接着砍多值多少：装好以后出车少等 loadTicks，
+     * 按此刻出车多值的折算，减去还要装的 left tick 里少砍的。出车不划算时装了也白装
      */
-    private static final double CART_TO_MODEL = 1 / 0.3;
-
-    /** 矿车预射火箭轻拉（3–5 tick，取 4）的爆炸威力：原版 MinecartTNT.explode 4 + 1.5 × U × min(箭速, 5) 取均值 */
-    private static final double CART_POWER = Blast.minecartPower(Ballistics.bowSpeed(4), Blast.U_MEAN);
-
-    /**
-     * CARTCROWD1212：落在目标脚下的一车还炸到几个敌人，按目标那一份折算（目标自己 = 1）：Σ 看得见的敌人 raw(离目标脚) / raw(0)。
-     * 友伤不扣（pvp_riptide_mace_cart.md CARTCAL1212 / CARTUNIFY1212）
-     */
-    static double cartCrowd(Snapshot s, Vec3 at) {
-        double one = Blast.raw(0, CART_POWER, 1), sum = 1;
-        for (var e : s.visibleEnemies()) {
-            if (e == s.target()) continue;
-            sum += Blast.raw(e.pos.sub(at).length(), CART_POWER, 1) / one;
-        }
-        return sum;
-    }
-
-    /**
-     * 顺手装填矿车弩（CARTLOAD1212，照 VexBot CrossbowChargeController：战斗中也逐把预装）：装好以后出车少等 loadTicks，
-     * 按此刻出车的期望伤害折算；代价 = 装填期间近战够得着的那几 tick 打不出的伤害
-     */
-    public static double cartLoadDamage(Snapshot s, double suitability, double setupRange, double loadTicks) {
-        double gain = tntCartDamage(s, suitability, setupRange) * loadTicks / HORIZON;
-        if (gain <= 0) return 0;
-        double eta = SwitchCost.meleeEta(s, closingSpeed(s));
-        if (!Double.isFinite(eta) || eta >= loadTicks) return gain;
-        double dmg = s.inv.bestMeleeDmg > 0 ? s.inv.bestMeleeDmg : DEFAULT_MELEE_DMG;
-        double cd = s.inv.bestMeleeCd > 0 ? s.inv.bestMeleeCd : DEFAULT_MELEE_CD;
-        return gain - dmg / cd * (loadTicks - eta);
-    }
-
-    /** TNT 矿车 selectionFactor */
-    public static double tntCartFactor(Snapshot s, double suitability, double setupRange) {
-        if (suitability <= 0) return 0;
-        return toWeight(tntCartDamage(s, suitability, setupRange));
+    public static double loadAhead(Snapshot s, double ahead, double loadTicks, double left) {
+        return (ahead > 0 ? ahead * loadTicks / HORIZON : ahead) - missed(s, left);
     }
 
     /** 射爆场上停着的 TNT 矿车（tnt_friendly_avoid_1210 §4.2）：拉弓 tick 数（箭速约 2，够 40 格抛射） */
@@ -224,71 +357,21 @@ public final class AttackUtility {
     /** 射爆哪一辆、期望净伤害 */
     public record Detonation(int id, Vec3 pos, double damage) {}
 
-    /**
-     * 原版 MinecartTNT.hurtServer @0–54：着火的箭命中当场 explode(箭速²)，威力 4 + 1.5 × U × min(箭速, 5)，取均值。
-     * 每辆：BlastCost 净值（可见敌 − λ × 自己）× 弓的命中率；队友只由 Port.safe 判会不会炸死（CARTUNIFY1212）。手段只判做不到（火焰弓与箭）。净值 ≤ 0 的车不是进攻选项（null）
-     */
+    /** TRADE1226 */
     public static Detonation detonation(Snapshot s) {
         if (s == null || !s.canFireFlameArrow() || s.target() == null || s.blast.dormant.isEmpty()) return null;
         double power = Blast.minecartPower(Ballistics.bowSpeed(DETONATE_DRAW), Blast.U_MEAN);
-        var enemies = s.visibleEnemies();
-        int n = enemies.size() + 1;
-        double[] xyz = new double[3 * n];
-        int[] side = new int[n];
-        int k = 0;
-        for (var e : enemies) {
-            k = put(xyz, side, k, e.pos, 1);
-        }
-        k = put(xyz, side, k, s.self.pos, -1);
         Detonation best = null;
         for (var c : s.blast.dormant) {
             double d = Vec3.horizontalDistance(s.self.pos, c.pos());
-            double hit = Math.clamp(0.92 - 0.012 * Math.max(0.0, d - 10.0), 0.35, 0.92);
-            double v = hit * BlastCost.net(c.pos().x(), c.pos().y(), c.pos().z(), power, 0, xyz, side, k);
+            double v = BOW.hit(d) * BlastTrade.estimate(s, TrialGround.EMPTY, c.pos(), power, s.self.pos, DETONATE_DRAW, BlastTrade.NOTICE, null).net();
             if (v > 0 && (best == null || v > best.damage())) best = new Detonation(c.id(), c.pos(), v);
         }
         return best;
     }
 
-    private static int put(double[] xyz, int[] side, int k, Vec3 p, int sd) {
-        xyz[3 * k] = p.x();
-        xyz[3 * k + 1] = p.y();
-        xyz[3 * k + 2] = p.z();
-        side[k] = sd;
-        return k + 1;
-    }
-
-    /** 三叉戟投掷在窗口 H 内的期望有效伤害 */
-    public static double tridentDamage(Snapshot s, double suitability) {
-        if (s == null || suitability <= 0) return 0;
-        double shots = 1.0 + Math.max(0.0, HORIZON - 12.0) / 30.0;
-        return TRIDENT_DMG * shots * suitability;
-    }
-
-    /** 三叉戟投掷 selectionFactor */
-    public static double tridentFactor(Snapshot s, double suitability) {
-        if (suitability <= 0) return 0;
-        return toWeight(tridentDamage(s, suitability));
-    }
-
-    /** 重锤/空战入口（EngageSlot，含空战组与地面近战）的期望伤害 */
-    public static double engageDamage(Snapshot s) {
-        if (s == null || s.target() == null) return 0;
-        double ground = meleeDamage(s, 0.25);
-        double d = s.target().dist;
-        // 空中或具备重锤/风弹/长矛突击条件时，4–20 格存在高爆发空战期望
-        double air = 0;
-        if (!s.self.onGround || s.self.gliding) {
-            air = MACE_AIR_BURST_DMG;
-        } else if (MovementPolicy.CombatRole.MACE_AIR.band.contains(d)) {
-            double fit = Math.clamp(1.0 - Math.abs(d - MovementPolicy.CombatRole.MACE_AIR.band.ideal()) / 14.0, 0.25, 1.0);
-            air = MACE_AIR_BURST_DMG * fit;
-        }
-        return Math.max(ground, air);
-    }
-
-    /** EngageSlot selectionFactor */
-    public static double engageFactor(Snapshot s) {
-        return toWeight(engageDamage(s));
+    /** 散布和弓一样（原版 inaccuracy 都是 1），共用弓的命中曲线 */
+    public static Shot trident(double release, double period, double keep) {
+        return new Shot(release, period, Projectile.TRIDENT, TRIDENT_DMG, keep, BOW, -1);
     }
 }

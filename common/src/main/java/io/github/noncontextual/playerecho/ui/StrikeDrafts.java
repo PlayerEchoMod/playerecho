@@ -19,6 +19,12 @@ public final class StrikeDrafts {
         return DRAFTS.computeIfAbsent(p.getUUID(), k -> StrikeSettings.copy(NullStrike.settings(p, StrikePanel.army(p))));
     }
 
+    static void drop(UUID player) {
+        DRAFTS.remove(player);
+        GEN_DRAFTS.remove(player);
+        StrikeDeploymentPage.dropDraft(player);
+    }
+
     static void beginDraft(ServerPlayer p, StrikePanel.View v) {
         DRAFTS.put(p.getUUID(), StrikeSettings.copy(NullStrike.settings(p, StrikePanel.pageArmy(p, v))));
         GEN_DRAFTS.remove(p.getUUID());

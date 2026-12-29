@@ -157,8 +157,8 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
     final Rng defenceRng;
     /** 空闲（Idle 技能）的随机流，独立于战斗流 */
     final Rng idleRng;
-    /** compose 行军 / 间隙（ComposeDrive）与常态举盾分段抽签的独立随机流（AC-COMP-*，不动战斗流的抽签序列） */
-    final Rng composeRng, shieldRng;
+    /** compose 行军 / 间隙（ComposeDrive）的独立随机流（AC-COMP-*，不动战斗流的抽签序列） */
+    final Rng composeRng;
     /** R4-10 暴击流每次起跳换不换边的抽签（Footwork，独立一条流，不扰动战斗流） */
     final Rng sideRng;
     /** 走边保护档位失误的抽签（InputGuard，determinism.md §4）：原来是每个身体一个无种子 Random，同种子两次运行不同 */
@@ -467,7 +467,6 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         hv.set("attack.allyAvoid", hv.dist("attack.allyAvoid").sample(Rng.seeded(seed ^ 0xA11EL)));
         this.idleRng = Rng.seeded(seed ^ 0x1D1EL);
         this.composeRng = Rng.seeded(seed ^ 0xC0E5EL);
-        this.shieldRng = Rng.seeded(seed ^ 0x5D1E1DL);
         this.sideRng = Rng.seeded(seed ^ 0x51DE5L);
         this.edgeRng = new java.util.Random(seed ^ 0xED6E5L);
         this.edgePassU = new java.util.Random(seed ^ 0xED6E5A55L).nextDouble();
@@ -692,7 +691,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
 
     @Override public boolean loadoutActive() { return shadow != null && shadow.mace.loadout.active(); }
 
-    @Override public int heldSlot() { return shadow == null || shadow.snap == null ? -1 : shadow.snap.heldSlot(); }
+    @Override public io.github.noncontextual.playerecho.brain.core.Snapshot seen() { return shadow == null ? null : shadow.snap; }
 
     @Override public boolean ownsSupplyMenu(ServerPlayer player) { return shadow != null && shadow.ownsSupplyMenu(player); }
 
@@ -727,7 +726,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
 
     /** Forget spatial observations after a real world transfer, retaining this unit and its draws. */
     public void relocated(ServerPlayer player) {
-        TargetSelector.relocated(atomFails); targeting.simple.relocated(); memory.track(-1); hits.clear(); targeting.threat.clear(); hitBy = xhairHit = -1; callOut.relocated();
+        TargetSelector.relocated(atomFails); targeting.simple.relocated(); memory.track(-1); hits.clear(); hitBy = xhairHit = -1; callOut.relocated();
         // Discovery is local to a world; a persistent attack order does not preserve sight authorization.
         if (atkHunt) command.hunt(null);
         atkHunt = atkRestrict = atkSeen = false;
@@ -859,7 +858,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
     }
 
     /** 锤战技能读的身边的人（MaceView.others / allies，含刚看不见的短时记忆）；视野按本兵的 view.fov */
-    private final OthersView othersSeen = new OthersView();
+    final OthersView othersSeen = new OthersView();
 
     void othersForHost(ServerPlayer p, LivingEntity target, io.github.noncontextual.playerecho.brain.core.MaceView m, long tick, boolean fastLos) {
         if (io.github.noncontextual.playerecho.brain.mt.Mt.on) MtSense.others(p, "mace", target, fastLos, this);
@@ -886,7 +885,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         nav.suppressCrit(false);
         this.master = master; this.lastPlayer = p;
         var previous = calloutAnswer.seen(target);
-        vision.camera(Seen.Camera.choose(habits.profile().num("tier.base", 2) >= 2, p.isUsingItem() && ItemCaps.food(p.getUseItem()) || shadow != null && shadow.snap != null && (shadow.snap.need == io.github.noncontextual.playerecho.brain.core.Need.HEAL || shadow.snap.need == io.github.noncontextual.playerecho.brain.core.Need.AVOID) && !p.isBlocking(), p.isFallFlying() || airBusy || Seen.Camera.aerial(previous, liftMeans)));
+        vision.camera(Seen.Camera.choose(Seen.Camera.allowed(habits.profile()), p.isUsingItem() && ItemCaps.food(p.getUseItem()) || shadow != null && shadow.snap != null && (shadow.snap.need == io.github.noncontextual.playerecho.brain.core.Need.HEAL || shadow.snap.need == io.github.noncontextual.playerecho.brain.core.Need.AVOID) && !p.isBlocking(), p.isFallFlying() || airBusy || Seen.Camera.aerial(previous, liftMeans)));
         // 编队的按键与朝向（stance_v3 §4、§5）：建快照、阵型读这一份
         posture = standalone() ? io.github.noncontextual.playerecho.brain.core.Ceremony.DEFAULT : directory.ceremonyFor(p.getName().getString());
         // 即时指令（喷隐身）：做完 / 没事可做的那一单删掉，兵照常
@@ -923,6 +922,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         int now = p.level().getServer().getTickCount();
         // 本 tick 新挨的这一下的来源（摔落、岩浆等没有攻击者；不用 getAttacker：它会留着 100 tick 前打过我的人）
         combatScope.freshAttacker = null;
+        combatScope.directDrop = 0;
         hitBy = xhairHit = -1;
         if (EquipmentEscrow.held(p)) {
             // Only the lifecycle-validated stealth approach reaches DECIDE while escrowed.（目标层的 EscrowBody：托管中不出目标）
@@ -933,9 +933,12 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         }
         if (st.freshHit) {
             DamageSource src = p.getLastDamageSource();
-            if (src != null && src.getEntity() instanceof LivingEntity a && CalloutAnswer.enemyOf(p, a)) combatScope.freshAttacker = a;
+            if (src != null && src.getEntity() instanceof LivingEntity a && CalloutAnswer.enemyOf(p, a)) {
+                combatScope.freshAttacker = a;
+                if (src.getDirectEntity() == a) combatScope.directDrop = st.lastDrop;
+            }
         }
-        if (combatScope.freshAttacker != null) { struckBy.put(combatScope.freshAttacker.getId(), now); targeting.threat.hit(combatScope.freshAttacker.getId(), st.lastDrop, now); }
+        if (combatScope.freshAttacker != null) struckBy.put(combatScope.freshAttacker.getId(), now);
         // 受击那一刻攻击者在哪（受击方向、挨打声给的），之后它躲到墙后也只知道这一刻的位置（一审 #7）；preview.17 换简化选目标时随旧块删掉了写入、读处还在，11-05 夜恢复（AI 助手代定）
         if (combatScope.freshAttacker != null) {
             var at = HitCue.at(p, p.getLastDamageSource(), combatScope.freshAttacker);
@@ -1143,28 +1146,11 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
     }
 
     /**
-     * 4g 珍珠拉开（AC-PE-1）：目标以外 16 格内看得见的敌人写进 MaceView.others（位置读录像带的延迟视图），逃生连招按敌群挑扔向。
-     * 只在残血时由宿主调（平时不查）
+     * 目标以外 16 格内看得见的敌人写进 MaceView.others（位置读录像带的延迟视图）：打着架时由宿主每次快照调
      */
     void othersView(ServerPlayer p, io.github.noncontextual.playerecho.brain.core.MaceView m, long tick) {
         if (io.github.noncontextual.playerecho.brain.mt.Mt.on) MtSense.others(p, "column", target, false, this);
-        net.minecraft.server.level.ServerLevel w = p.level();
-        List<LivingEntity> found = new ArrayList<>();
-        PlayerIndex.query(w, p.getX(), p.getY(), p.getZ(), 16, e -> { if (CalloutAnswer.enemyOf(p, e)) found.add(e); });
-        io.github.noncontextual.playerecho.brain.perception.MobIndex.box(w, p.getBoundingBox().inflate(16), e -> CalloutAnswer.enemyOf(p, e), found::add);
-        Vec3 me = vec(p.position());
-        for (LivingEntity e : found) {
-            if (e == target || !e.isAlive() || e.distanceToSqr(p) > 256 || !bodySeen(p, e)) continue;
-            WorldTape.Frame f = WorldTape.at(e, tick, tick - io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.OBSERVE);
-            Snapshot.EnemyView v = new Snapshot.EnemyView();
-            v.id = e.getId();
-            v.visible = true;
-            v.pos = new Vec3(f.x, f.y, f.z);
-            v.eye = new Vec3(f.x, f.y + f.eyeHeight, f.z);
-            v.dist = v.pos.sub(me).length();
-            v.dy = f.y - p.getY();
-            m.others.add(v);
-        }
+        othersSeen.column(this, p, target, m, tick);
     }
 
     /** 敌对生物（不在玩家索引里）的查询半径（§3.9）：作者 10-26「视距 ×4」，0.6.0 只乘了玩家，这里漏乘；0.8.3 第 6c 步补成 36 × 4（I7，AC-PARAM-15①） */
@@ -1233,14 +1219,12 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         int id = targeting.simple.commit(now, choice, memory);
         targetPick.targetAir = false;
         if (changed) {
-            glanceUntil = Integer.MIN_VALUE;
-            labelAt = Integer.MIN_VALUE / 2;
-            offScreenSince = now;
+            glance.reset(now);
             searchYaw = Double.NaN;
         }
         targets.foe(e); if (e == null) return id;
         if (bodySeen(p, e) || targets.sight.labels.contains(id) || labelSeen(p, e)) {
-            if (!targets.sight.body(id)) labelAt = now;
+            if (!targets.sight.body(id)) glance.label(now);
             targets.rememberVisible(p, e, now);
         } else if (targets.glance(p, e)) targets.remember(p, e, now, false); else {
             memory.unseen();
@@ -1316,7 +1300,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         if (postureHands()) return;
         if (target == null && rangedWork.preloadCrossbow(p)) return;
         if (target == null || !crossbowSelected()) SoldierHands.releaseStray(p);
-        if (target == null && ItemCaps.crossbow(p.getMainHandItem()) && !p.isUsingItem()) SoldierHands.holdWeapon(p, habits.profile());
+        if (target == null && ItemCaps.crossbow(p.getMainHandItem()) && !p.isUsingItem()) SoldierHands.holdWeapon(this, p);
     }
 
     // ---- 打法的宿主零件（s2_design S2b：共用接近原子经 NavService 的 FightPort 调，按键交成打法的意图；次序由接近原子按改前 act() 定）----
@@ -1332,7 +1316,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
 
     /** W4-B */
     int shooterTicks(ServerPlayer p) {
-        return closeLatch.close() || !rangedWork.usesCrossbow() ? Integer.MAX_VALUE : SoldierHands.crossbowTicks(p);
+        return closeLatch.close() || !rangedWork.usesCrossbow() ? Integer.MAX_VALUE : SoldierHands.crossbowTicks(p, null, null);
     }
 
     /** 上一 tick 有打法在触及内交战（B7，接近原子记）：游击窗口、步态统计读 */
@@ -1355,7 +1339,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
     io.github.noncontextual.playerecho.brain.skill.style.FightPort.Step dragonWaitStep(ServerPlayer p, boolean maceStyle) {
         if (!dragonWaiting) nav.disengage("dragonWait");
         dragonWaiting = true;
-        if (!maceStyle) SoldierHands.holdWeapon(p, habits.profile());
+        if (!maceStyle) SoldierHands.holdWeapon(this, p);
         // 等龙不能把还在进岛 / 归队的兵钉在出生平台；这里只走自己命令的已知目的地，不追龙的投影。
         if (order != null && order.dest() != null && p.distanceToSqr(pos(order.dest())) > 64) {
             nav.leaderTrip(order.exact(), null, -1);
@@ -1447,7 +1431,7 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
 
     /** 游击后撤窗口：举盾面朝目标按 S 后撤（用物品时原版输入 ×0.2）；方向经 RetreatDir 避开身后的墙 / 悬崖 */
     private void retreatKeys(ServerPlayer p, LivingEntity target) {
-        SoldierHands.holdWeapon(p, habits.profile());
+        SoldierHands.holdWeapon(this, p);
         SoldierHands.raiseShield(p);
         BotInput.proposeFace(p, "soldier", aim(target));
         BotInput.proposeSteer(p, "soldier", retreatDir(p, p.position().subtract(seenPos(target)), retreatStep));
@@ -1494,26 +1478,23 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
     boolean seek(ServerPlayer p, LivingEntity t) {
         int now = now(p);
         net.minecraft.world.phys.Vec3 at = seenPos(t);
-        if (memory.tracked(now) && !nav.climbing(now) && p.position().distanceTo(at) <= Range.MELEE_REACH + 1) { BotInput.proposeFace(p, "soldier", at.add(0, p.getEyeHeight(), 0)); return false; }
+        net.minecraft.world.phys.Vec3 look = at.add(0, p.getEyeHeight(), 0);
+        boolean onScreen = Notice.onScreen(vec(p.getEyePosition()), p.getYRot(), p.getXRot(), vec(look), noticeFov, noticeFovV);
+        glance.screen(onScreen, now);
+        // COVERED1226
+        boolean near = memory.tracked(now) && !nav.climbing(now) && p.position().distanceTo(at) <= Range.MELEE_REACH + 1;
+        if (near && glance.lost(now)) {
+            BotInput.proposeFace(p, "soldier", look);
+            return false;
+        }
         if (memory.orienting(now) && !memory.arrived() && !nav.climbing(now)) return false;
-        if (!memory.arrived() || nav.climbing(now)) { // 垫脚起跳时短暂够高，不能转头搜索打断脚下放块
+        if (near || !memory.arrived() || nav.climbing(now)) { // 垫脚起跳时短暂够高，不能转头搜索打断脚下放块
             searchYaw = Double.NaN;
-            // 边走边看一眼：它（名牌或估计位置）离开屏幕超过 GLANCE_AFTER tick 就停下转头看，看到它回到屏幕上（最多 GLANCE_TICKS）再走
-            net.minecraft.world.phys.Vec3 look = at.add(0, p.getEyeHeight(), 0);
-            boolean onScreen = Notice.onScreen(vec(p.getEyePosition()), p.getYRot(), p.getXRot(), vec(look), noticeFov, noticeFovV);
-            // 只对刚才还靠名牌跟着的目标回头看（潜行 / 隐身的看不到名牌，回头也没用，照旧去估计位置找）；看到它回到屏幕上为止，最多 GLANCE_TICKS
-            boolean viaLabel = now - labelAt <= LABEL_RECENT;
-            if (now < glanceUntil && !onScreen && viaLabel && !planDigging) { // W3 R3 L5 A
+            if (glance.back(onScreen, now, planDigging)) {
                 BotInput.proposeFace(p, "soldier", look);
                 return false;
             }
-            glanceUntil = Integer.MIN_VALUE;
-            if (onScreen) offScreenSince = now;
-            else if (viaLabel && now - offScreenSince >= GLANCE_AFTER) {
-                glanceUntil = now + GLANCE_TICKS;
-                offScreenSince = now;
-            }
-            move(p, goal(p, Goals.Source.ATTACK, at, Range.MELEE_REACH, true, false), !p.isUsingItem(), t);
+            move(p, goal(p, Goals.Source.ATTACK, at, near ? 1 : Range.MELEE_REACH, true, false), !p.isUsingItem(), t);
             return true;
         }
         if (Navigator.trace.enabled() && Double.isNaN(searchYaw)) Navigator.trace.event(p, now, String.format(java.util.Locale.ROOT, "V arrived tid=%d at=%.1f,%.1f,%.1f real=%.1f",
@@ -1523,13 +1504,11 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         double yaw = memory.lookDue(now)
                 ? memory.lookYaw(now, searchYaw, (int) Math.round(lookHold.sample(memoryRng)), lookSwing.sample(memoryRng))
                 : memory.lookYaw(now, searchYaw, 1, 0);
-        BotInput.proposeLook(p, "soldier", (float) yaw, memory.searchPitch(at.y - p.getY() > TargetMemory.SKY_SEARCH_RISE || memory.remembersMace(now), noticeFovV));
+        BotInput.proposeLook(p, "soldier", (float) yaw, memory.searchPitch(at.y - p.getY() > TargetMemory.SKY_SEARCH_RISE || memory.remembersMace(), noticeFovV));
         return false;
     }
 
-    /** 找看不见的目标时回头看一眼：离开屏幕多久后看、看几 tick（推理） */
-    static final int GLANCE_AFTER = 15, GLANCE_TICKS = 8, LABEL_RECENT = 60;
-    private int offScreenSince, glanceUntil = Integer.MIN_VALUE, labelAt = Integer.MIN_VALUE / 2;
+    private final Glance glance = new Glance();
 
     static int now(ServerPlayer p) {
         return p.level().getServer().getTickCount();
@@ -1707,17 +1686,11 @@ public class BotUnit implements io.github.noncontextual.playerecho.brain.control
         private final TargetSelector.Params params;
         final SimpleTargetPolicy simple;
         private final int leaderMemory;
-        final io.github.noncontextual.playerecho.brain.core.ThreatTable threat;
 
         Targeting(HabitView h) {
-            double[] edges = new double[4], p = new double[5];
-            for (int i = 0; i < edges.length; i++) edges[i] = need(h, "target.switchByDelta.edges." + i);
-            for (int i = 0; i < p.length; i++) p[i] = need(h, "target.switchByDelta.p." + i);
             params = new TargetSelector.Params(need(h, "target.acquireRange"), need(h, "target.dropRange"), (int) need(h, "target.unseenTicks"),
-                    (int) need(h, "target.forgetTicks"), (int) need(h, "target.considerEvery"), need(h, "target.considerMinDelta"),
-                    need(h, "target.hitRadius"), edges, p, need(h, "target.assistRange"), need(h, "callout.busyWithin"), h.dist("target.leaderBonus"));
+                    (int) need(h, "target.forgetTicks"), (int) need(h, "target.considerEvery"), need(h, "target.assistRange"), need(h, "callout.busyWithin"), h.dist("target.leaderBonus"));
             leaderMemory = (int) need(h, "target.leaderMemoryTicks");
-            threat = new io.github.noncontextual.playerecho.brain.core.ThreatTable(io.github.noncontextual.playerecho.brain.core.ThreatTable.Params.read(k -> need(h, "target.threat." + k)));
             simple = new SimpleTargetPolicy(params.forgetTicks());
         }
 

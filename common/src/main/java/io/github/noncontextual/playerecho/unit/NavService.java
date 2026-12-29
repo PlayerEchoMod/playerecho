@@ -278,7 +278,7 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
             }
         }
         var geometry = new FightGeometry(p.level(), target, Mt.blocks, body, grounded, noPhysics, eye, targetEye,
-                clearUnstick, ray, fightMotion, SoldierHands.draftFightWeapon(p, u.habits.profile()));
+                clearUnstick, ray, fightMotion, SoldierHands.draftFightWeapon(context.snap, p, u.habits.profile()));
         return apply -> {
             if (!geometry.valid(p, u.target)) return false;
             activeFight = geometry;
@@ -322,6 +322,15 @@ final class NavService implements NavPort, io.github.noncontextual.playerecho.br
         Step[] r = {Step.NONE};
         segment.accept(() -> r[0] = u.dragonWaitStep(p, motionKind == FightStyle.Motion.MACE), o);
         return r[0];
+    }
+
+    /** Keep the same chase input and goal while a different owner has the hands and look. */
+    void fightFeet(IntentOwner owner, Vec3 seen) {
+        if (u.target == null) return;
+        segment.accept(() -> {
+            u.meleeKeys.chaseInput(p, u.target);
+            u.meleeKeys.approach(p, u.target, vec(seen));
+        }, owner);
     }
 
     @Override

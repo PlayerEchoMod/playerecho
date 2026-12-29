@@ -3,8 +3,10 @@ package io.github.noncontextual.playerecho.brain;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Decl;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Fate;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Interrupt;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
+import io.github.noncontextual.playerecho.brain.skill.style.FightStyle;
+import io.github.noncontextual.playerecho.brain.core.Snapshot;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,8 +37,23 @@ public final class SkillGates {
     /** 每条声明、每行：上次问门时抢占方在不在做 / 这一行此刻把它挂起着 */
     private final Map<Decl, boolean[][]> state = new IdentityHashMap<>();
 
-    public SkillGates(SkillClaims.Facts facts) {
-        this.facts = facts;
+    private final java.util.function.Supplier<Snapshot> snapshot;
+
+    public SkillGates(SkillClaims.Facts facts) { this(facts, () -> null); }
+
+    public SkillGates(SkillClaims.Facts facts, java.util.function.Supplier<Snapshot> snapshot) {
+        this.snapshot = snapshot;
+        this.facts = view(facts);
+    }
+
+    private SkillClaims.Facts view(SkillClaims.Facts source) {
+        return new SkillClaims.Facts() {
+            public boolean is(SkillClaims.Fact f) { return source.is(f); }
+            public Set<Resource> held(SkillClaims.Holds h) {
+                Skill skill = skills.get(h.skill());
+                return skill == null || h.resources().isEmpty() ? h.resources() : skill.held(h.resources(), snapshot.get());
+            }
+        };
     }
 
     /** 打断表一行生效时交出 (被抢方, 抢占方, 结局)；null = 不报（DebugCat.CLAIM 开时宿主接 ClaimCensus） */
@@ -70,13 +87,32 @@ public final class SkillGates {
         return this;
     }
 
+    private final Map<String, FightStyle> attacks = new HashMap<>();
+
+    void attack(FightStyle style) {
+        String id = style.id();
+        if (id.isBlank() || id.contains("#") || SkillClaims.of(id) != null || attacks.putIfAbsent(id, style) != null)
+            throw new IllegalArgumentException("invalid or duplicate attack id: " + id);
+    }
+
+    private SkillClaims.Plan plan(String id) {
+        return SkillClaims.plan(attacks.containsKey(id) ? SkillClaims.ATTACK : id);
+    }
+
+    private Set<Resource> requested(SkillClaims.Plan pl, FightStyle style) {
+        Set<Resource> claims = pl.decl().claims();
+        Skill source = style != null ? style : skills.get(pl.decl().id());
+        return source == null ? claims : source.requested(claims, snapshot.get());
+    }
+
     public BooleanSupplier gate(String id) {
-        SkillClaims.Plan pl = SkillClaims.plan(id);
+        SkillClaims.Plan pl = plan(id);
+        FightStyle style = attacks.get(id);
         if (pl == null) throw new IllegalArgumentException("skill gates: no declaration " + id);
         Runnable p = prepare.get(id);
         return () -> {
             if (p != null) p.run();
-            return evaluate(pl);
+            return evaluate(pl, style);
         };
     }
 
@@ -91,42 +127,50 @@ public final class SkillGates {
      * 让给这一条的可让位载体（SkillClaims yield 行，R6-2）同样当作放下，连同它的续做事实。只看不动：不跑准备、不更新打断表。
      */
     public java.util.function.Predicate<Set<Skill>> start(String id) {
-        SkillClaims.Plan pl = SkillClaims.plan(id);
-        return pl == null ? null : released -> canStart(pl, released);
+        SkillClaims.Plan pl = plan(id);
+        FightStyle style = attacks.get(id);
+        return pl == null ? null : released -> canStart(pl, released, requested(pl, style));
     }
 
-    private boolean canStart(SkillClaims.Plan pl, Set<Skill> released) {
+    private boolean canStart(SkillClaims.Plan pl, Set<Skill> released, Set<Resource> requested) {
         if (pl.running(facts)) return true;
         Decl d = pl.decl();
         if (held(d)) return false;
         SkillClaims.Facts f = without(released, d);
-        return d.always().eval(f) && pl.derived(f);
+        return d.always().eval(f) && pl.derived(f, requested);
     }
 
     /** 事实视图：released 里技能实例（按 underlying 认）的占用来源、让给 d 的载体（SkillClaims.yielded）记为假，其余照读 */
     private SkillClaims.Facts without(Set<Skill> released, Decl d) {
         Set<SkillClaims.Fact> off = SkillClaims.yielded(d, facts);
-        for (Map.Entry<String, ? extends Skill> e : skills.entrySet())
-            if (released.contains(e.getValue().underlying()))
-                for (SkillClaims.Holds h : SkillClaims.holdsOf(e.getKey())) off.add(h.fact());
-        return off.isEmpty() ? facts : x -> !off.contains(x) && facts.is(x);
+        if (!released.isEmpty()) {
+            for (Map.Entry<String, ? extends Skill> e : skills.entrySet())
+                if (released.contains(e.getValue().underlying()))
+                    for (SkillClaims.Holds h : SkillClaims.holdsOf(e.getKey())) off.add(h.fact());
+        }
+        return off.isEmpty() ? facts : view(x -> !off.contains(x) && facts.is(x));
     }
 
     /** 判门（更新打断表状态，不跑准备） */
     public boolean open(String id) {
-        SkillClaims.Plan pl = SkillClaims.plan(id);
-        return pl == null || evaluate(pl);
+        SkillClaims.Plan pl = plan(id);
+        return pl == null || evaluate(pl, attacks.get(id));
     }
 
     /** 只看不动：用当前的挂起状态判门（日志、对照用，不更新打断表、不跑准备） */
     public boolean peek(Decl d) {
-        return SkillClaims.plan(d).gate(facts, held(d));
+        return peek(d.id());
+    }
+
+    public boolean peek(String id) {
+        SkillClaims.Plan pl = plan(id);
+        return pl != null && pl.gate(facts, held(pl.decl()), requested(pl, attacks.get(id)));
     }
 
     /** 这一条此刻被打断表挂起着（不更新） */
     public boolean suspended(String id) {
-        Decl d = SkillClaims.of(id);
-        return d != null && held(d);
+        SkillClaims.Plan pl = plan(id);
+        return pl != null && held(pl.decl());
     }
 
     /** ，除 except 这些技能键外有没有谁持有 r（外部回读：鞘翅接网、俯冲交接） */
@@ -273,8 +317,9 @@ public final class SkillGates {
         return false;
     }
 
-    private boolean evaluate(SkillClaims.Plan pl) {
-        return pl.gate(facts, suspend(pl));
+    private boolean evaluate(SkillClaims.Plan pl, FightStyle style) {
+        Set<Resource> request = requested(pl, style);
+        return pl.gate(facts, suspend(pl, request), request);
     }
 
     /** W5R-D1、W5R-D2（waves/W5.md） */
@@ -291,27 +336,27 @@ public final class SkillGates {
             if (seen == null) seen = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
             if (!seen.add(d)) return false;
             if (pl == null) pl = SkillClaims.plan(d);
-            if (on(pl, i, seen)) return true;
+            if (on(pl, i, seen, requested(pl, null))) return true;
             seen.remove(d);
         }
         return false;
     }
 
     /** W5R-D2（waves/W5.md） */
-    private boolean on(SkillClaims.Plan pl, int i, Set<Decl> seen) {
-        if (!pl.triggered(i, facts)) return false;
+    private boolean on(SkillClaims.Plan pl, int i, Set<Decl> seen, Set<Resource> request) {
+        if (!pl.triggered(i, facts, request)) return false;
         Decl p = SkillClaims.of(pl.rows().get(i).preempting());
         return p == null || !held(p, seen);
     }
 
     /** 打断表执行器：更新这一条的每一行，返回此刻是否挂起 */
-    private boolean suspend(SkillClaims.Plan pl) {
+    private boolean suspend(SkillClaims.Plan pl, Set<Resource> request) {
         var rows = pl.rows();
         if (rows.isEmpty()) return false;
         boolean[][] s = state.computeIfAbsent(pl.decl(), k -> new boolean[2][rows.size()]);
         boolean running = pl.running(facts), any = false;
         for (int i = 0; i < rows.size(); i++) {
-            boolean on = on(pl, i, null);
+            boolean on = on(pl, i, null, request);
             if (!on) s[1][i] = false;
             else if (!s[0][i] && running) {
                 Interrupt r = rows.get(i);

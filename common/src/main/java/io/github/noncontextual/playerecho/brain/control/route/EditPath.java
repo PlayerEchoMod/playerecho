@@ -22,8 +22,9 @@ public final class EditPath implements Means {
         List<Candidate> out = new ArrayList<>();
         if (c.edit != null) out.add(Candidate.of(MeansKind.EDIT_PATH, c.goal, "path", c.edit.bridged() + c.edit.pillared()));
         else for (Affordances.Gap g : a.gaps) out.add(Candidate.of(MeansKind.EDIT_PATH, g.far(), "gap" + g.width(), g.width()));
+        if (c.edit != null || !c.noRoad) return out;
         Affordances.Ledge wall = PitEscape.wall(a, c.from);
-        if (c.edit == null && wall != null && PitEscape.pillar(c.noRoad, wall.rise(), c.stock.n(Stock.Item.BLOCKS)))
+        if (wall != null && PitEscape.pillar(c.noRoad, wall.rise(), c.stock.n(Stock.Item.BLOCKS)))
             out.add(Candidate.of(MeansKind.EDIT_PATH, wall.top(), PitEscape.DETAIL, PitEscape.blocks(wall.rise())));
         return out;
     }
@@ -36,13 +37,13 @@ public final class EditPath implements Means {
         if ("path".equals(cand.detail()) && c.edit != null) {
             RouteContext.EditPlan e = c.edit;
             blocks = e.bridged() + e.pillared();
-            time = e.walkTicks() + Primitives.time(Prim.PLACE_BRIDGE, e.bridged(), c) + Primitives.time(Prim.PLACE_PILLAR, e.pillared(), c)
-                    + Primitives.time(Prim.BREAK, e.mined(), c);
+            time = e.walkTicks() + Primitives.edits(e.bridged(), e.pillared(), e.mined(), c);
             exposed = e.exposed();
         } else if (PitEscape.DETAIL.equals(cand.detail())) {
             // 走到墙根、垫到坑沿、沿上走到目标；柱子贴着墙，不算悬空
             blocks = (int) cand.span();
-            Vec3 base = new Vec3(cand.via().x(), c.from.y(), cand.via().z());
+            // PITDECK1228
+            Vec3 base = new Vec3(cand.via().x(), cand.via().y() - (blocks - PitEscape.SPARE), cand.via().z());
             time = Primitives.walk(c.from, base, c) + Primitives.time(Prim.PLACE_PILLAR, blocks, c) + Primitives.rest(cand.via(), c.goal, c);
             exposed = 0;
         } else {

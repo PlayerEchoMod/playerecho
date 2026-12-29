@@ -25,7 +25,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 防爆的决策表（design/blast_defence.md §4、§5）：不理 / 跑 / 举盾（副手、主手）/ 尽量拉开 / 轰炸按并集跑 / 档 0 只看眼前 / 轰炸区 / 每兵关 */
+/** 防爆的决策表（design/blast_defence.md §4、§5）：不理 / 跑 / 举盾（副手、主手）/ 尽量拉开 / 档 0 只看眼前 / 轰炸区 / 每兵关 */
 class BlastDefenceTest {
     static final Dist JUDGE = ContentRegistry.get().skill("reaction").tier("3").dist("judge");
 
@@ -176,14 +176,37 @@ class BlastDefenceTest {
     }
 
     @Test
-    void bombardmentRunsInsteadOfShielding() {
+    void aBlastThatOnlyHurtsWhereItWouldRunCounts() {
         Snapshot s = self();
-        s.inv.offhand = ItemIds.SHIELD;
-        Out o = run(prof(3, 1), s, 30, 6, t -> {
-            for (int i = 0; i < 4; i++) s.blast.list.add(tnt(10 + i, new Vec3(2 * i - 3, 0, 3), 60, t, true));
+        SkillDef d = ContentRegistry.get().skill("blastDefence");
+        BlastDefence b = new BlastDefence(JUDGE, a -> 1, t -> d.tier(String.valueOf(t)), null, null);
+        SkillContext c = new SkillContext(s, null, null, prof(3, 0), null, Rng.seeded(6));
+        BlastDefence.Threat front = new BlastDefence.Threat(1, Blast.Kind.TNT, new Vec3(0, 0, 3), new Vec3(0, 0, 3), 25, 4, 20, false, 0);
+        BlastDefence.Threat behind = new BlastDefence.Threat(2, Blast.Kind.TNT, new Vec3(0, 0, -9), new Vec3(0, 0, -9), 25, 4, 0, false, 0);
+        b.decide(List.of(front), s, b.params(c.habit), c, 0);
+        assertTrue(b.runDir()[1] < -0.9, "alone: straight away from it");
+        b.decide(List.of(front, behind), s, b.params(c.habit), c, 0);
+        assertTrue(Math.abs(b.runDir()[0]) > 0.6, "the second one is out of range here but not there: " + b.runDir()[0] + "," + b.runDir()[1]);
+    }
+
+    @Test
+    void harmlessNewcomersDoNotReopenTheChoiceEveryTick() {
+        Snapshot s = self();
+        Out o = run(prof(3, 0), s, 40, 2, t -> {
+            s.blast.list.add(tnt(1, new Vec3(0, 0, 3), 80, t, true));
+            for (int i = 0; i <= t; i++) s.blast.list.add(tnt(10 + i, new Vec3(0, 0, 20 + i), 80, t, true));
         });
-        assertEquals(BlastDefence.Choice.RUN, o.first, "four carts: leave instead of shielding (" + o.trace + ")");
-        assertFalse(has(o, Channel.MOUSE_R, Button.HOLD));
+        assertEquals(BlastDefence.Choice.RUN, o.first, o.trace.toString());
+        assertTrue(o.trace.stream().filter(x -> x.matches("\\d+:[A-Z]+:\\d+:\\d+")).count() <= 40 / BlastDefence.REPICK, o.trace.toString());
+    }
+
+    @Test
+    void blastsInsideTheHurtGuardOnlyAddTheDifference() {
+        List<BlastDefence.Threat> salvo = new ArrayList<>();
+        for (int i = 0; i < 4; i++) salvo.add(new BlastDefence.Threat(i, Blast.Kind.TNT_CART, Vec3.ZERO, Vec3.ZERO, 20 + i, 4, 6 + i, false, 0));
+        assertEquals(9, BlastDefence.merged(salvo, BlastDefence.Threat::here), 1e-9);
+        salvo.add(new BlastDefence.Threat(9, Blast.Kind.TNT_CART, Vec3.ZERO, Vec3.ZERO, 40, 4, 5, false, 0));
+        assertEquals(14, BlastDefence.merged(salvo, BlastDefence.Threat::here), 1e-9);
     }
 
     @Test
@@ -323,22 +346,20 @@ class BlastDefenceTest {
     }
 
     @Test
-    void tierThreeWallsNextToTheExplosiveTierTwoInFrontOfItsFeet() {
-        java.util.Set<String> placed = new java.util.TreeSet<>();
-        Out o = wallRun(3, true, true, placed);
-        assertEquals(BlastDefence.Choice.WALL, o.first, o.trace.toString());
-        assertTrue(has(o, Channel.HOTBAR, ItemIds.BLOCK) && has(o, Channel.MOUSE_R, Button.CLICK), o.trace.toString());
-        assertTrue(placed.contains("0,0,2") && !placed.contains("0,0,1"), "tier 3 picks the nearest of the cells that block everything: " + placed);
-        placed.clear();
-        o = wallRun(2, true, true, placed);
-        assertEquals(BlastDefence.Choice.WALL, o.first, o.trace.toString());
-        assertTrue(placed.contains("0,0,1") && !placed.contains("0,0,2"), "tier 2 only knows the cell in front of its feet: " + placed);
+    void theBlockGoesWhereItStopsTheMost() {
+        for (int tier = 2; tier <= 3; tier++) {
+            java.util.Set<String> placed = new java.util.TreeSet<>();
+            Out o = wallRun(tier, true, true, placed);
+            assertEquals(BlastDefence.Choice.WALL, o.first, o.trace.toString());
+            assertTrue(has(o, Channel.HOTBAR, ItemIds.BLOCK) && has(o, Channel.MOUSE_R, Button.CLICK), o.trace.toString());
+            assertTrue(placed.contains("0,0,2") && !placed.contains("0,0,1"), "the nearest of the cells that block everything: " + placed);
+        }
     }
 
     @Test
     void noWallWithoutBlocksPermissionOrTheSkill() {
         assertEquals(BlastDefence.Choice.PARTIAL, wallRun(3, false, true, null).first, "no block in the hotbar");
         assertEquals(BlastDefence.Choice.PARTIAL, wallRun(3, true, false, null).first, "squad may not place");
-        assertTrue(wallRun(1, true, true, null).first != BlastDefence.Choice.WALL, "tier 1 does not know the move");
+        assertTrue(wallRun(0, true, true, null).first != BlastDefence.Choice.WALL, "tier 0 does not know the move");
     }
 }

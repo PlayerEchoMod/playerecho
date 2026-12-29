@@ -46,6 +46,91 @@ class ElytraFireworkRequestTest {
                 && new HotbarSlot(r.f.s.mace.firework).equals(i.get(Channel.HOTBAR))), r.events.toString());
     }
 
+    private static Rig roofed() {
+        Rig r = new Rig();
+        var s = r.f.s;
+        r.f.h.override("firework.mace", 1);
+        r.f.h.override("dive.cruiseAbove", 13.2);
+        s.need = Need.FIGHT;
+        r.at(12, 0);
+        s.self.eye = new Vec3(0, 12.4, 0);
+        s.mace.headroom = 2.6;
+        s.mace.groundY = s.mace.targetGroundY = 0;
+        var t = s.target();
+        t.pos = new Vec3(50, 13, 0);
+        t.eye = new Vec3(50, 13.4, 0);
+        t.gliding = true;
+        t.onGround = t.inReach = t.crosshair = false;
+        r.flight.beginFromGlide(r.c);
+        return r;
+    }
+
+    @Test void ordinaryPursuitDoesNotRepurchaseHeightBeyondTheRoof() {
+        var r = roofed();
+        var s = r.f.s;
+        assertNull(r.flight.scores(s, r.f.h).climb());
+        for (int i = 0; i < 5; i++) {
+            r.tick();
+            assertEquals("dive", r.flight.phase());
+            assertNoRocket(r);
+        }
+        s.mace.headroom = MaceView.HEADROOM_OPEN;
+        assertNotNull(r.flight.scores(s, r.f.h).climb());
+        r.first();
+        assertTrue(r.flight.fireworkRequest().pending());
+    }
+
+    @Test void theSameLowRoofCanStillLeaveHeightOverADescendingTarget() {
+        var r = roofed();
+        r.f.s.target().estVel = new Vec3(0, -.3, 0);
+        r.first();
+        assertTrue(r.flight.fireworkRequest().pending());
+    }
+
+    @Test void turningCannotCarryTheBodyThroughASolidRoof() {
+        var r = roofed();
+        var s = r.f.s;
+        s.self.vel = new Vec3(.5, 1, 0);
+        s.lift.flightTurnTicks = angle -> 5;
+        assertEquals(14.4, ElytraTiming.glideCeiling(s), 1e-9);
+        assertSame(GlideChoice.Offer.NONE, GlideChoice.flight(s, r.f.h, 1, 0).dive());
+        s.mace.headroom = MaceView.HEADROOM_OPEN;
+        assertTrue(Double.isInfinite(ElytraTiming.glideCeiling(s)));
+        assertNotSame(GlideChoice.Offer.NONE, GlideChoice.flight(s, r.f.h, 1, 0).dive());
+    }
+
+    @Test void losingUpwardSpeedAgainstTheRoofCanBringTheDropIntoReach() {
+        var r = roofed();
+        var s = r.f.s;
+        var t = s.target();
+        t.pos = new Vec3(0, 11, 2);
+        t.eye = new Vec3(0, 12.62, 2);
+        t.gliding = false;
+        t.onGround = true;
+        t.dist = Math.sqrt(5);
+        double[] swap = {0, 12, 0, 0, .8, 0, 0, 0};
+        s.mace.headroom = 1.4;
+        assertNotNull(DivePlan.immediate(s, swap, 2, 0));
+        s.mace.headroom = MaceView.HEADROOM_OPEN;
+        assertNull(DivePlan.immediate(s, swap, 2, 0));
+    }
+
+    @Test void anAttachedTailDoesNotPromiseAnUnseenFullLife() {
+        var r = new Rig();
+        var s = r.f.s;
+        s.self.fireworkBoostLeft = 1;
+        assertEquals(1, r.flight.boostLeft(s));
+        s.self.fireworkBoostLeft = 0;
+        r.first();
+        s.report.consumed = ItemIds.ROCKET;
+        s.mace.rocketStock--;
+        s.self.fireworkBoostLeft = 1;
+        r.tick();
+        assertEquals(Math.round(Ballistics.fireworkLifeMean(s.mace.fireworkFlight)), r.flight.boostLeft(s));
+        s.self.fireworkBoostLeft = 0;
+        assertEquals(0, r.flight.boostLeft(s));
+    }
+
     @Test void maceFireworksOffLeavesWindTakeoffButNotRocketTakeoff() {
         var f = new MaceSkillsTest();
         f.s.mace.wind = -1;
@@ -55,6 +140,270 @@ class ElytraFireworkRequestTest {
         f.s.mace.wind = 6;
         assertTrue(ElytraFlight.takeoffStocked(f.s, f.ctx.habit));
         assertEquals(-1, ElytraFlight.flight(f.s, f.h));
+    }
+
+    @Test void handOfferUsesTheCurrentBodyAndDoesNotConsumeRandomDraws() {
+        var r = new Rig();
+        var s = r.f.s;
+        r.f.h.override("dive.boost.use", 0);
+        r.flight.beginAirborne(r.c);
+        r.at(14, -.2);
+        s.self.fireworkBoostLeft = 1;
+        int draws = r.rng.calls;
+        assertTrue(r.flight.steering(s));
+        assertTrue(r.flight.steering(s));
+        assertEquals(draws, r.rng.calls);
+        r.tick();
+        assertEquals("coast", r.flight.phase());
+        r.at(36, 1.4);
+        s.self.fireworkBoostLeft = 0;
+        assertFalse(r.flight.steering(s), "this frame needs armor even though the previous one coasted");
+        s.parallel = "borrower";
+        s.steeringOnly = true;
+        r.tick();
+        assertTrue(r.f.out.stream().noneMatch(i -> i.has(Channel.HOTBAR) || i.has(Channel.MOUSE_R)));
+        s.parallel = null;
+        s.steeringOnly = false;
+        r.tick();
+        assertTrue(r.chest(), "a deferred gear action must not consume its retry interval");
+        r.at(14, -.2);
+        s.self.fireworkBoostLeft = 1;
+        assertTrue(r.flight.steering(s), "an old armor request cannot reserve the new coast");
+    }
+
+    private static GlideChoice.Climb startTurn(Rig r) {
+        var s = r.f.s;
+        r.f.h.override("firework.mace", 1);
+        r.f.h.override("dive.boost.use", 0);
+        r.f.h.override("dive.cruiseAbove", 13.2);
+        r.at(18, -1.1);
+        s.self.vel = new Vec3(0, -1.1, .4);
+        s.self.pitch = 60;
+        s.need = Need.FIGHT;
+        s.lift.flightTurnTicks = angle -> Math.max(1, (angle + 24) / 25);
+        var t = s.target();
+        t.pos = new Vec3(0, 0, 3);
+        t.eye = new Vec3(0, 1.62, 3);
+        t.onGround = true;
+        t.inReach = t.crosshair = false;
+        r.flight.beginFromGlide(r.c);
+        var turn = r.flight.scores(s, r.f.h).climb();
+        assertNotNull(turn);
+        assertTrue(turn.turn() > 2);
+        r.flight.climb(s, turn, s.tick + 1);
+        r.tick();
+        assertEquals("climb", r.flight.phase());
+        t.visible = false;
+        t.remembered = true;
+        return turn;
+    }
+
+    @Test void lookingUpFinishesOnlyTheTurnAlreadyPriced() {
+        Rig r = new Rig();
+        var s = r.f.s;
+        long start = s.tick;
+        var turn = startTurn(r);
+        s.target().pos = new Vec3(-8, 0, 1);
+        for (; s.tick < start + turn.turn();) {
+            r.tick();
+            assertEquals("climb", r.flight.phase());
+            var aim = r.f.out.stream().filter(i -> i.has(Channel.LOOK)).map(i -> (Aim) i.get(Channel.LOOK)).findFirst().orElseThrow();
+            assertEquals(MaceKit.along(s, turn.yaw(), turn.pitch()), aim.at());
+            assertNoRocket(r);
+        }
+        r.tick();
+        assertEquals("dive", r.flight.phase());
+        assertNoRocket(r);
+    }
+
+    @Test void aPricedRocketCanUseTheLastInputTickAndHoldUntilTheFirstImpulse() {
+        Rig r = new Rig();
+        var s = r.f.s;
+        r.f.h.override("tier.firework", 3);
+        long start = s.tick;
+        var turn = startTurn(r);
+        assertEquals(s.mace.fireworkFlight, turn.flight());
+        while (s.tick < start + turn.turn() - Ballistics.THRUST_DELAY) {
+            r.tick();
+            assertNoRocket(r);
+        }
+        s.self.pitch = (float) turn.pitch();
+        s.target().pos = new Vec3(-7, 0, 5);
+        long sent = r.tick();
+        assertTrue(r.flight.fireworkRequest().pending(), r.events.toString());
+        assertTrue(r.f.out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.CLICK
+                && new HotbarSlot(s.mace.firework).equals(i.get(Channel.HOTBAR))));
+        assertFalse(r.flight.firedFirework());
+        assertEquals(start + turn.turn(), sent + Ballistics.THRUST_DELAY);
+        s.report.consumed = ItemIds.ROCKET;
+        s.mace.firework = -1;
+        s.mace.rocketStock = 0;
+        for (; s.tick <= sent + Ballistics.THRUST_DELAY;) {
+            if (s.tick == sent + Ballistics.THRUST_DELAY) s.self.fireworkBoostLeft = 1;
+            r.tick();
+            assertTrue(r.flight.firedFirework());
+            assertFalse(r.click());
+            assertEquals("climb", r.flight.phase());
+            var aim = r.f.out.stream().filter(i -> i.has(Channel.LOOK)).map(i -> (Aim) i.get(Channel.LOOK)).findFirst().orElseThrow();
+            assertEquals(MaceKit.along(s, turn.yaw(), turn.pitch()), aim.at());
+        }
+        r.tick();
+        assertEquals("coast", r.flight.phase());
+        assertFalse(r.flight.fireworkRequest().pending());
+    }
+
+    @Test void rejectedClickCannotSpendTheSameOffscreenOfferAgain() {
+        Rig r = new Rig();
+        var s = r.f.s;
+        r.f.h.override("tier.firework", 3);
+        var turn = startTurn(r);
+        s.self.pitch = (float) turn.pitch();
+        long at = r.tick();
+        assertTrue(r.flight.fireworkRequest().pending());
+        IntentOwner blocker = new IntentOwner() {
+            public Band band() { return Band.REFLEX; }
+            public int regOrder() { return 0; }
+            public void denied(Intent i) {}
+        };
+        var intents = new ArrayList<>(r.f.out);
+        intents.add(Intent.of(blocker).put(Channel.MOUSE_R, Button.RELEASE));
+        var arb = new Arbiter();
+        arb.resolve(at, intents, List.of(r.run, blocker));
+        assertTrue(arb.granted().stream().anyMatch(i -> i.owner() == r.run && i.has(Channel.LOOK)));
+        for (int i = 0; i < turn.turn(); i++) {
+            r.tick();
+            assertNoRocket(r);
+            assertFalse(r.flight.firedFirework());
+        }
+    }
+
+    @Test void lateAlignmentCooldownOrAnExistingTailCannotBuyAnExtraRocket() {
+        Rig r = new Rig();
+        var s = r.f.s;
+        r.f.h.override("tier.firework", 3);
+        long start = s.tick;
+        var turn = startTurn(r);
+        while (s.tick < start + turn.turn() - Ballistics.THRUST_DELAY) r.tick();
+        s.self.pitch = (float) turn.pitch();
+        s.self.itemCooldowns.put(ItemIds.ROCKET, 1);
+        r.tick();
+        assertNoRocket(r);
+        s.self.itemCooldowns.clear();
+        r.tick();
+        assertEquals("dive", r.flight.phase());
+        assertNoRocket(r);
+
+        r = new Rig();
+        s = r.f.s;
+        r.f.h.override("tier.firework", 3);
+        startTurn(r);
+        s.target().visible = true;
+        var tail = GlideChoice.flight(s, r.f.h, 1, 24).climb();
+        assertNotNull(tail);
+        assertTrue(tail.flight() < 0);
+        r.flight.climb(s, tail, s.tick + 1);
+        s.self.fireworkBoostLeft = 1;
+        r.tick();
+        s.self.fireworkBoostLeft = 0;
+        s.self.pitch = (float) tail.pitch();
+        s.target().visible = false;
+        r.tick();
+        assertNoRocket(r);
+        assertEquals("dive", r.flight.phase());
+    }
+
+    @Test void aTurnExpiresOnLostMemoryChangedHandsEquipmentOrRecovery() {
+        for (var change : List.<java.util.function.Consumer<Snapshot>>of(
+                s -> s.target().remembered = false, s -> s.mace.firework = -1, s -> s.mace.inventoryBusy = true,
+                s -> s.need = Need.HEAL, s -> s.descend.glideVoid = true, s -> s.mace.fireworkFlight++,
+                s -> s.self.usingItem = true, s -> s.steeringOnly = true, s -> s.parallel = "borrower",
+                s -> { s.target().id++; s.target().visible = true; })) {
+            Rig r = new Rig();
+            r.f.h.override("tier.firework", 3);
+            r.f.s.self.pitch = (float) startTurn(r).pitch();
+            change.accept(r.f.s);
+            r.tick();
+            assertNotEquals("climb", r.flight.phase());
+            assertNoRocket(r);
+        }
+    }
+
+    @Test void seeingAContactAgainAllowsTheChestSwapOnThatFrame() {
+        Rig r = new Rig();
+        var s = r.f.s;
+        startTurn(r);
+        r.tick();
+        assertEquals("climb", r.flight.phase());
+        s.target().visible = true;
+        r.at(4, -1);
+        s.self.vel = new Vec3(0, -1, .6);
+        s.self.pitch = 50;
+        s.self.fallDistance = 12;
+        r.tick();
+        assertTrue(r.chest(), r.events.toString());
+    }
+
+    @Test void pendingThrustPreventsBothDirectionsOfGearChangeUntilProof() {
+        var r = new Rig();
+        r.first();
+        var s = r.f.s;
+        r.at(36, 1.4);
+        r.tick();
+        assertTrue(r.flight.fireworkRequest().pending());
+        assertFalse(r.chest());
+        s.self.fireworkBoostLeft = 1;
+        r.tick();
+        assertTrue(r.chest());
+        assertFalse(r.flight.fireworkRequest().pending());
+
+        r = new Rig();
+        r.first();
+        s = r.f.s;
+        s.self.gliding = s.mace.wearingElytra = false;
+        s.mace.elytraHotbar = 2;
+        r.flight.beginAirborne(r.c);
+        r.tick();
+        assertTrue(r.flight.fireworkRequest().pending());
+        assertFalse(r.click());
+        s.mace.wearingElytra = true;
+        r.tick();
+        assertTrue(r.flight.fireworkRequest().pending());
+        assertTrue(r.f.out.stream().anyMatch(i -> Boolean.TRUE.equals(i.get(Channel.JUMP))));
+        assertFalse(r.click());
+    }
+
+    @Test void scoutAndFlyShareOneNativeJumpEdgeAndNeverSubmitContradictoryKeys() {
+        var r = new Rig();
+        var s = r.f.s;
+        s.self.gliding = false;
+        s.target().id++;
+        s.target().visible = false;
+        for (int offset : new int[]{0, 1, 4, 5, 9}) {
+            s.tick = offset;
+            if (offset == 5) s.target().visible = true;
+            r.tick();
+            var keys = r.f.out.stream().filter(i -> i.has(Channel.JUMP)).toList();
+            assertEquals(1, keys.size());
+            assertEquals(offset != 1 && offset != 5, keys.getFirst().get(Channel.JUMP));
+        }
+    }
+
+    @Test void ordinaryBoostDefersToTheSelectedHandButDodgeReclaimsItBeforeFiring() {
+        var r = new Rig();
+        var s = r.f.s;
+        s.parallel = "borrower";
+        r.tick();
+        assertNoRocket(r);
+        s.self.usingItem = true;
+        r.flight.beginDodge(r.c, s.self.yaw, s.self.pitch, true, 3);
+        assertFalse(r.flight.steering(s));
+        r.tick();
+        assertTrue(r.f.out.stream().anyMatch(i -> i.get(Channel.MOUSE_R) == Button.RELEASE && !i.has(Channel.HOTBAR)));
+        assertNoRocket(r);
+        s.self.usingItem = false;
+        r.tick();
+        assertTrue(r.flight.fireworkRequest().pending());
+        assertTrue(r.click());
     }
 
     @Test void maceFireworksOffNeverClimbsOnRockets() {
@@ -98,8 +447,7 @@ class ElytraFireworkRequestTest {
         assertTrue(arb.granted().stream().anyMatch(i->i.owner()==r.run&&i.has(Channel.MOVE_PLANAR)));
         assertFalse(arb.granted().stream().anyMatch(i->i.owner()==r.run&&i.get(Channel.MOUSE_R)==Button.CLICK));
         r.run.deniedTicks=0; // A successful sibling intent may reset the run-level counter in normal scheduling.
-        for(int i=1;i<REPORT_WINDOW;i++){r.tick();assertFalse(r.click());}
-        assertEquals(first+REPORT_WINDOW,r.tick());assertTrue(r.click());assertFalse(r.flight.firedFirework());
+        assertEquals(first+1,r.tick());assertTrue(r.click(),"a denied click never ran: ask again at once");assertFalse(r.flight.firedFirework());
     }
     @Test void aGrantedClickClearedBeforeNativeExecutionStillRetriesInsteadOfLockingForever(){
         var r=new Rig();long first=r.first();var arb=new Arbiter();arb.resolve(first,r.f.out,List.of(r.run));

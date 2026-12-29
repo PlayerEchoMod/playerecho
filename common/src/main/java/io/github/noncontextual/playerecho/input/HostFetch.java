@@ -3,10 +3,6 @@ package io.github.noncontextual.playerecho.input;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
 import io.github.noncontextual.playerecho.brain.control.Fetch;
-import io.github.noncontextual.playerecho.brain.control.WorkSlots;
-import io.github.noncontextual.playerecho.brain.core.InvTxn;
-import io.github.noncontextual.playerecho.brain.core.Snapshot.Outcome;
-import io.github.noncontextual.playerecho.brain.core.Snapshot.InventoryView;
 import io.github.noncontextual.playerecho.brain.control.LoadoutPlan;
 import io.github.noncontextual.playerecho.brain.perception.ItemFacts;
 import java.util.Map;
@@ -17,58 +13,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 
-/** design/hotbar_v2.md §2、design/item_categories.md §9a.3 */
+/** design/hotbar_v2.md §2、design/item_categories.md §10 */
 public final class HostFetch {
     private static final Map<UUID, HostFetch> ALL = new ConcurrentHashMap<>();
     private ServerPlayer p;
     private Fetch fetch;
-    private final WorkSlots work = new WorkSlots();
-
-    private ItemStack stack(int slot) {
-        ItemStack s = p.getInventory().getItem(slot);
-        return s.isEmpty() ? null : s;
-    }
-
-    void swapped(InvTxn.Work action, int source, int hot) {
-        boolean borrow = action == InvTxn.Work.BORROW || action == InvTxn.Work.PREFETCH;
-        ItemStack fetched = borrow ? stack(hot) : null;
-        work.swapped(action, source, hot, borrow ? stack(source) : null, fetched,
-                hot == flexSlot && fetched != null && ItemCaps.block(fetched), p.tickCount);
-    }
-
-    /** design/item_categories.md §9d.2 */
-    void observeTransaction(Runnable click) {
-        int mask = work.mask();
-        if (mask == 0) {
-            click.run();
-            return;
-        }
-        var inv = p.getInventory();
-        ItemStack[] before = new ItemStack[9];
-        for (int h = 0; h < 9; h++) if ((mask & (1 << h)) != 0) before[h] = inv.getItem(h).copy();
-        click.run();
-        for (int h = 0; h < 9; h++)
-            if (before[h] != null && !ItemStack.matches(before[h], inv.getItem(h))) work.returned(h);
-    }
-
-    public void snapshot(InventoryView inv) {
-        work.release(p.tickCount, false);
-        var move = work.next(this::stack);
-        inv.returnFrom = move == null ? -1 : move.from();
-        inv.returnTo = move == null ? -1 : move.to();
-        inv.borrowed = work.mask();
-        inv.forgetLoan = -1;
-        inv.releasePrefetch = false;
-    }
-
-    public void settle(InventoryView inv) {
-        if (inv.forgetLoan >= 0) work.returned(inv.forgetLoan);
-        if (inv.releasePrefetch) work.release(p.tickCount, true);
-    }
-
-    boolean canReturn(int source, int hot) {
-        return work.source(hot, this::stack) == source;
-    }
 
     private int flexSlot = -1;
     /** 上一笔没做成时换到的快捷栏格：下一笔先避开它（同 Brain 统一前奏的重试，TODO 4zal）；−1 = 没有 */
@@ -98,9 +47,6 @@ public final class HostFetch {
     public void observe(ServerPlayer p) {
         this.p = p;
         if (flexSlot < 0) flexSlot = detectFlex(p);
-        var report = BotInput.report(p);
-        if (report.attack == Outcome.EXECUTED || report.use == Outcome.EXECUTED)
-            work.used(p.getInventory().getSelectedSlot());
     }
 
     /** 每 tick：在做的取物重交 */
@@ -156,7 +102,12 @@ public final class HostFetch {
         if (src < 0) return -1;
         LoadoutPlan.Inv kinds = new LoadoutPlan.Inv();
         var unit = BotInput.host.unit(p);
-        if (unit != null) kinds.hold(unit.heldSlot());
+        var seen = unit == null ? null : unit.seen();
+        if (seen != null) {
+            kinds.hold(seen.heldSlot());
+            kinds.demand = seen.demand;
+            kinds.now = seen.tick;
+        }
         for (int i = 0; i < 36; i++) kinds.kinds[i] = ItemFacts.kind(inv.getItem(i));
         // 穿着鞘翅时快捷栏里的胸甲是落地换回用的，取物不挤（R7-1，同 Inv.of 的锤视图 chestHotbar）
         if (ItemCaps.glider(p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST)))
@@ -165,16 +116,18 @@ public final class HostFetch {
                     kinds.hold(h);
                     break;
                 }
+        var ctx = new io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx(unit == null ? null : unit.inputHabits(),
+                io.github.noncontextual.playerecho.brain.core.ItemCategories.Ctx.carried(kinds.kinds, null, false));
         int dst = -1;
         if (failedTo >= 0 && failedTo < 9) {
             boolean was = kinds.held[failedTo];
             kinds.hold(failedTo);
-            dst = LoadoutPlan.target(kinds, kinds.kinds[src], inv.getSelectedSlot());
+            dst = LoadoutPlan.target(kinds, inv.getSelectedSlot(), ctx);
             kinds.held[failedTo] = was;
         }
-        if (dst < 0) dst = LoadoutPlan.target(kinds, kinds.kinds[src], inv.getSelectedSlot());
+        if (dst < 0) dst = LoadoutPlan.target(kinds, inv.getSelectedSlot(), ctx);
         if (dst < 0) return -1;
-        start(Fetch.of(src, dst, fetchTicks(p), why, null).borrow(), now);
+        start(Fetch.of(src, dst, fetchTicks(p), why, null), now);
         return -1;
     }
 
@@ -184,9 +137,6 @@ public final class HostFetch {
         start(Fetch.swap(a < 9 ? 36 + a : a, b < 9 ? 36 + b : b, fetchTicks(p), why, null), now);
         return true;
     }
-
-    /** design/item_categories.md §9a.3 */
-    public void mined(int slot, long now) {}
 
     private void start(Fetch f, long now) {
         fetch = f;

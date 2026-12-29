@@ -45,7 +45,7 @@ public final class TargetMemory {
         maceGlint = glint;
     }
 
-    public boolean remembersGlint(long tick) { return remembersMace(tick) && maceGlint; }
+    public boolean remembersGlint() { return maceGlint; }
 
     private long poppedAt = Long.MIN_VALUE;
 
@@ -55,9 +55,17 @@ public final class TargetMemory {
     /** 弹起的速度掉到 0.6 以后，到开始下落还有约 9 tick */
     public boolean rising(long tick) { return poppedAt != Long.MIN_VALUE && tick - poppedAt <= 10; }
 
-    public boolean remembersMace(long tick) {
-        return maceAt != Long.MIN_VALUE && tick - maceAt <= 600; // 30 seconds of weapon recognition, independent of position
-    }
+    /** 见过他的锤，就一直当他带着 */
+    public boolean remembersMace() { return maceAt != Long.MIN_VALUE; }
+
+    // CONTACT1228
+    public boolean mayMace() { return remembersMace() || winged(); }
+
+    public boolean winged() { return descent != null && descent.winged(); }
+
+    /** 五分钟没再见到他拿锤的记录可以清掉 */
+    public boolean stale(long tick) { return !recent(tick) && (!remembersMace() || tick - maceAt > 6000); }
+
     private boolean seen, arrived, checked;
     private long glancedAt = Long.MIN_VALUE;
     private long lookUntil = Long.MIN_VALUE;
@@ -113,7 +121,21 @@ public final class TargetMemory {
         clearPosition();
     }
 
+    private MaceWatch descent;
+
+    public void landed(MaceWatch.Swoops seen, long now, boolean held) {
+        seen.landed(descent, now, held);
+    }
+
+    public double descent(Snapshot.ThreatView view, long now) {
+        if (descent == null || descent.id != view.id || now - descent.lastSeen() > MaceWatch.LOST_TICKS)
+            descent = new MaceWatch(view.id);
+        descent.update(view, now, true);
+        return descent.fallEst();
+    }
+
     public void clearPosition() {
+        descent = null;
         holdOrientation(null, Long.MIN_VALUE, Long.MIN_VALUE);
         fix = null;
         flight = null;

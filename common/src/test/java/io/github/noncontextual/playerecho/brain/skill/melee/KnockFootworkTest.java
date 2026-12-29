@@ -1,16 +1,24 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
+import io.github.noncontextual.playerecho.brain.CandidateSets;
+import io.github.noncontextual.playerecho.brain.core.Knockback;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Band;
 import io.github.noncontextual.playerecho.brain.core.Channel;
+import io.github.noncontextual.playerecho.brain.core.Contact;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.Move;
+import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 import io.github.noncontextual.playerecho.brain.skill.SkillRun;
 import io.github.noncontextual.playerecho.brain.skill.Status;
+import io.github.noncontextual.playerecho.brain.skill.style.CritStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.KnockStyle;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,6 +34,200 @@ class KnockFootworkTest {
     private SprintHit sprint;
     private SkillContext c;
     private SkillRun run, tail;
+
+    // SIDESTEP1228
+    @Test
+    void lateralKeysRespectWallsAndKeepTheSameForwardKey() {
+        var c = f.ctx(Fix.SPRINT);
+        f.snap.wallMask = Snapshot.side(-1, 0);
+        assertEquals(new Steer(1, 0), Footwork.lane(c, 0, 1, 0, 1, 0, false));
+        assertEquals(new Steer(-.4, 1), Footwork.lane(c, 0, 1, 1, .4, 0, false));
+        assertEquals(1, Footwork.tap(c, -1));
+        f.snap.wallMask = Snapshot.side(1, 0);
+        assertEquals(-1, Footwork.tap(c, 1));
+        f.snap.wallMask = 0;
+        assertEquals(-1, Footwork.tap(c, -1));
+    }
+
+    @Test
+    void theSameCrossingCanBeAnOpeningOrAnIncomingHit() {
+        var c = f.ctx(Fix.SPRINT);
+        reach(2.99);
+        var t = f.target();
+        t.mainHandClass = f.snap.self.mainHandClass = "sword";
+        t.estVel = new Vec3(.2, 0, 0);
+        assertEquals(1, Footwork.lane(c, 0, 1, 0, 1, 1, false).dx());
+        f.snap.report.hitEntity = true;
+        f.snap.report.hitId = t.id;
+        assertTrue(t.reachDist + Exchange.motion(f.snap, t).nextX() > ChaseUtility.REACH);
+        assertEquals(-1, Footwork.lane(c, 0, 1, 0, 1, 1, false).dx());
+        f.snap.report.reset();
+        t.swingAgo = 100;
+        assertEquals(-1, Footwork.lane(c, 0, 1, 0, -1, 12, false).dx());
+        t.estVel = Vec3.ZERO;
+        reach(2.1);
+        assertEquals(-1, Footwork.lane(c, 0, 1, 0, 1, 1, false).dx());
+        assertEquals(1, Footwork.lane(c, 0, 1, 0, -1, 1, false).dx());
+    }
+
+    /** 刚打中他、画面还没照出来的那几 tick：照样知道他正往外飞；画面照出来以后按看到的算，前后差不到一格 */
+    @Test
+    void theBlowIsRememberedUntilTheViewShowsIt() {
+        f.ctx(Fix.SPRINT);
+        var t = f.target();
+        t.estVel = new Vec3(0, 0, -.28);
+        t.onGround = true;
+        t.viewDelay = 5;
+        reach(2.5);
+        assertTrue(Exchange.motion(f.snap, t).speed() < 0, "he is coming");
+        f.snap.report.hitEntity = f.snap.report.sprintImpact = true;
+        f.snap.report.hitId = t.id;
+        double before = SprintHit.edgeView(f.snap).ahead();
+        for (int since = 1; since <= t.viewDelay; since++) {
+            f.snap.report.reset();
+            double ahead = SprintHit.edgeView(f.snap).ahead();
+            assertTrue(ahead > before, "tick " + since);
+            before = ahead;
+        }
+        f.snap.report.reset();
+        assertTrue(Exchange.motion(f.snap, t).speed() < 0, "the view has caught up: believe it");
+    }
+
+    /** 刚打中他、他正飞出去：现在离得近也不往后退 */
+    @Test
+    void noStepBackWhileHeIsFlyingOut() {
+        knockBot();
+        var t = f.target();
+        t.onGround = true;
+        t.viewDelay = 5;
+        reach(2.5);
+        cooldown(1);
+        var e = SprintHit.edgeView(f.snap);
+        assertTrue(Exchange.move(c, e, 11, 2.9, 3.3, true).radial() < 0, "他站着：退回圈上");
+        f.snap.report.hitEntity = f.snap.report.sprintImpact = true;
+        f.snap.report.hitId = t.id;
+        assertTrue(Exchange.move(c, SprintHit.edgeView(f.snap), 11, 2.9, 3.3, true).radial() >= 0, "他在飞出去：不退");
+    }
+
+    /** 我自己刚被打离地：落地前刹不住，到能出手时比站在地上时离他远 */
+    @Test
+    void aManKnockedOffHisFeetDriftsUntilHeLands() {
+        var c = f.ctx(Fix.SPRINT);
+        f.habits.nums.put("crit.chase.weight", 1.0);
+        f.habits.nums.put("crit.chase.horizon", 40.0);
+        var me = f.snap.self;
+        var t = f.target();
+        t.onGround = true;
+        reach(2.5);
+        me.attackProgress = 0;
+        me.vel = new Vec3(0, 0, -.46);
+        assertEquals(0, Exchange.airborne(f.snap));
+        double standing = ChaseUtility.prepare(c).start().gap() + ChaseUtility.prepare(c).start().tick() * .28;
+        me.onGround = false;
+        me.vel = new Vec3(0, .3136, -.46);
+        int land = Exchange.airborne(f.snap);
+        assertTrue(land >= 8 && land <= 12, "lands after " + land);
+        var flying = ChaseUtility.prepare(c).start();
+        assertTrue(flying.gap() + flying.tick() * .28 > standing + .5, flying + " against " + standing);
+    }
+
+    /** 他在圈外迎面跑来：现在起跳正好落到他身上；同一距离他跑开就不跳 */
+    @Test
+    void takesOffFromOutsideReachWhenTheFallMeetsHim() {
+        var c = f.ctx(Fix.CRIT);
+        var me = f.snap.self;
+        var t = f.target();
+        me.onGround = me.canSprint = t.onGround = true;
+        me.attackProgress = 1;
+        me.vel = new Vec3(0, 0, .13);
+        reach(4.6);
+        t.inReach = false;
+        t.estVel = new Vec3(0, 0, -.13);
+        var leap = ChaseUtility.leap(c);
+        assertTrue(leap != null && leap.from() == 0 && leap.arrival().gap() <= 3, "comes at me: " + leap);
+        t.estVel = new Vec3(0, 0, .28);
+        assertFalse(ChaseUtility.springs(c), "runs away: " + ChaseUtility.leap(c));
+    }
+
+    /** 抽到的出手延迟只推迟起跳；跳起来之后只等武器好 */
+    @Test
+    void theDrawnDelayDoesNotHoldBackTheBlowInTheAir() {
+        var c = f.ctx(Fix.CRIT);
+        var me = f.snap.self;
+        me.attackProgress = 1;
+        me.sinceSwing = 13;
+        me.onGround = true;
+        var crit = new CritTiming(Fix.AIM);
+        f.habits.nums.put("crit.shieldJump.use", 0.0);
+        f.habits.nums.put("crit.postHitJump", 0.0);
+        var r = crit.start(c);
+        r.param("critDelay", 20);
+        assertTrue(crit.due(r, c) > 0, "on the ground the slow hand waits");
+        r.param("leapt", 1);
+        me.onGround = false;
+        assertEquals(0, crit.due(r, c), "in the air only the weapon does");
+    }
+
+    /** 站着的人挨一下疾跑击退：第一步之后吃的是地面摩擦，录像 144 次的第二步是 0.32 格 */
+    @Test
+    void aManStandingOnTheGroundSlidesLikeTheRecordings() {
+        var path = new Knockback(0, 0, 0, Double.POSITIVE_INFINITY, true);
+        ChaseUtility.strike(path, ChaseUtility.Option.SPRINT);
+        double first = path.speed();
+        path.advance(0);
+        assertEquals(first * Knockback.GROUND_DRAG, path.speed(), 1e-9);
+        path.advance(0);
+        assertEquals(first * Knockback.GROUND_DRAG * Ballistics.AIR_DRAG, path.speed(), 1e-9);
+    }
+
+    @Test
+    void aMateCanBlockTheHitEvenWhenBothLanesHaveRoom() {
+        var c = f.ctx(Fix.SPRINT);
+        reach(2.5);
+        f.snap.self.eye = new Vec3(0, 1.62, 0);
+        f.snap.host.friends.add(new Contact.Body(new Vec3(-.3, 0, 1.5), Vec3.ZERO, Contact.exposed(false)));
+        assertEquals(1, Footwork.lane(c, 0, 1, 0, 1, 1, false).dx());
+        f.snap.host.friends.clear();
+        assertEquals(-1, Footwork.lane(c, 0, 1, 0, 1, 1, false).dx());
+    }
+
+    /** 击退流和暴击流 = 走过去砍 − 顺着的那种出手少拿的：差出平手带才换，在带里抖不来回换，换了人不拿旧账算 */
+    @Test
+    void theFootworkFollowsTheSwingThatBringsMoreAndIgnoresJitter() {
+        reach(2.9);
+        var t = f.target();
+        t.id = 7;
+        t.visible = true;
+        f.snap.inv.bestMeleeDmg = 8;
+        f.snap.inv.bestMeleeCd = 12.5f;
+        Skill knock = new KnockStyle().footwork(fw);
+        Skill crit = new CritStyle().footwork(fw);
+        var c = f.ctx(Fix.SPRINT);
+        assertEquals(knock.value(c), crit.value(c), 1e-9, "not compared yet: the same walk");
+        var sets = new CandidateSets(java.util.List.of(
+                new CandidateSets.Entry(knock, null, () -> true, () -> 0, () -> knock.holdsSelection(c), () -> knock.value(c)),
+                new CandidateSets.Entry(crit, null, () -> true, () -> 0, () -> crit.holdsSelection(c), () -> crit.value(c))));
+        var rng = CandidateSets.stream(1);
+        Skill running = sets.choose(Need.FIGHT, f.snap, null, rng, null);
+        var first = running;
+        for (int i = 0; i < 400; i++) {
+            f.next();
+            if (i % 13 == 0) fw.compared(bids(1, i % 2 == 0 ? 1.1 : .9), f.snap);
+            running = sets.choose(Need.FIGHT, f.snap, null, rng, running);
+            assertSame(first, running, "tick " + i);
+        }
+        fw.compared(bids(.4, 1.2), f.snap);
+        assertEquals(.8 * 8, crit.value(c) - knock.value(c), 1e-9);
+        assertSame(crit, sets.choose(Need.FIGHT, f.snap, null, rng, knock));
+        fw.compared(bids(1.2, .4), f.snap);
+        assertSame(knock, sets.choose(Need.FIGHT, f.snap, null, rng, crit));
+        t.id = 8;
+        assertEquals(knock.value(c), crit.value(c), 1e-9, "someone else");
+    }
+
+    private static ChaseUtility.Prepared bids(double sprint, double crit) {
+        return new ChaseUtility.Prepared(null, null, 8, sprint, 0, crit, 0, 0, null);
+    }
 
     private void knockBot() {
         f.habits.nums.put("knock.edge", 2.9);
@@ -93,10 +295,7 @@ class KnockFootworkTest {
         reach(4.0);
         tick();
         assertTrue(tailSteer().dz() > 0, "圈外：走回等待圈");
-        assertEquals(Boolean.FALSE, tailWith(Channel.SPRINT).get(Channel.SPRINT), "离圈不到 1 格只走");
-        reach(4.6);
-        tick();
-        assertEquals(Boolean.TRUE, tailWith(Channel.SPRINT).get(Channel.SPRINT), "离圈超过 1 格疾跑跟上");
+        assertEquals(Boolean.TRUE, tailWith(Channel.SPRINT).get(Channel.SPRINT), "在圈外就跑回去：估价也是按跑算的");
         assertTrue(sprint.continuesOutsideReach(), "6 格内续跑，不交给旧近战段");
     }
 
@@ -124,8 +323,10 @@ class KnockFootworkTest {
         assertEquals(Boolean.TRUE, tailWith(Channel.SPRINT).get(Channel.SPRINT), "对手站着：离出手 6 tick 就进场");
         f.target().estVel = new Vec3(0, 0, -0.3);
         tick();
-        assertEquals(Boolean.FALSE, tailWith(Channel.SPRINT).get(Channel.SPRINT), "对手迎面来：晚点进场（等待段只走回圈）");
-        assertTrue(tailSteer().dz() > 0);
+        assertEquals(0, tailSteer().dz(), 1e-9, "他自己走过来，刹住之前就到圈上：站着等");
+        reach(3.3);
+        tick();
+        assertTrue(tailSteer().dz() <= 0, "对手迎面走到圈边：不再往里");
     }
 
     @Test
@@ -423,6 +624,8 @@ class KnockFootworkTest {
             assertNull(tailWith(Channel.LOOK));
         }
         assertFalse(fw.knock(f.snap.tick), "不盖章：Strafe、KeepRange 照暴击流的样子出");
+        fw.style(Footwork.CRIT);
+        reach(3.4);
         run = sprint.start(c);
         f.next();
         sprint.tail().tick(tail, c, f);

@@ -1,13 +1,16 @@
 package io.github.noncontextual.playerecho.move;
 
+import io.github.noncontextual.playerecho.brain.control.nav.Moves;
 import io.github.noncontextual.playerecho.brain.control.nav.Path;
 import io.github.noncontextual.playerecho.brain.control.nav.PathSearch;
+import io.github.noncontextual.playerecho.brain.control.nav.Swim;
 import io.github.noncontextual.playerecho.brain.control.route.Candidate;
 import io.github.noncontextual.playerecho.brain.control.route.Features;
 import io.github.noncontextual.playerecho.brain.control.route.MeansFamily;
 import io.github.noncontextual.playerecho.brain.control.route.MeansKind;
 import io.github.noncontextual.playerecho.brain.control.route.MoveIntent;
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.control.route.RouteContext;
 import io.github.noncontextual.playerecho.brain.control.route.RouteScorer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import java.util.EnumMap;
@@ -48,8 +51,10 @@ public final class GroundIntent {
     int holdUntil = Integer.MIN_VALUE;
 
     /** 第一次 moveTo 时补上兵名（unreachable 事件与 [m0] 行的 who = 这个对象，打印成兵名） */
-    void name(String who) {
+    void begin(String who, int target) {
         this.who = who;
+        if (target != chasing) adopted = null;
+        chasing = target;
     }
 
     @Override
@@ -80,7 +85,10 @@ public final class GroundIntent {
 
     /** 路的手段：有放 / 垫 = 搭，只挖 = 挖，其余走 */
     public static MeansKind kindOf(Path path) {
-        var ep = RouteInputs.editPlan(path, Primitives.walkTicks(path, 0));
+        return kindOf(RouteInputs.editPlan(path, 0));
+    }
+
+    private static MeansKind kindOf(RouteContext.EditPlan ep) {
         return ep.bridged() + ep.pillared() > 0 ? MeansKind.EDIT_PATH : ep.mined() > 0 ? MeansKind.DIG : MeansKind.WALK;
     }
 
@@ -150,10 +158,72 @@ public final class GroundIntent {
 
     // ---------------------------------------------------------------- 采纳、到达、#26 没路
 
-    /** 采纳一条路 = M0 的当前计划（T 只出自 Primitives.pathTime） */
+    // ROUTEREACH1228 / GROUNDROUTE1228
+    private int chasing = -1;
+    private Path adopted;
+    private final Primitives.PathTimes times = new Primitives.PathTimes();
+    private double[] elapsed;
+    double swimTicks = Primitives.SWIM;
+
+    Swim.Caps swim(Swim.Caps caps) {
+        swimTicks = caps == null ? Moves.SWIM : caps.ticksPerBlock();
+        return caps;
+    }
+
+    static void priceGround(Navigator nav, RouteContext c, double tail, int now) {
+        if (nav.bridging(now)) c.noRoad = true;
+        if (nav.following() && !nav.replan()) nav.m0.price(nav.follow.path(), nav.follow.index(), c, tail);
+    }
+
+    public static double chaseTicks(Navigator nav, int target, Vec3 from, Vec3 foe, long tick) {
+        if (!nav.following() || nav.replan() || tick - nav.plan.tickNow > 1) return Double.NaN;
+        return nav.m0.remaining(nav.follow.path(), nav.follow.index(), target, from, foe);
+    }
+
     void commit(Path path, PathSearch.Goal goal, int now) {
-        if (path == null || path.size() == 0 || goal == null) return;
-        intent.commit(cand(kindOf(path), goal, PATH, Primitives.pathTime(path, 0, Primitives.SWIM, null)), vec(goal), now);
+        adopted = path;
+        if (path == null || path.size() == 0) return;
+        boolean pursuit = chasing >= 0 && path.complete();
+        if (pursuit && (elapsed == null || elapsed.length < path.size())) elapsed = new double[path.size()];
+        double ticks = times.measure(path, swimTicks, pursuit ? elapsed : null);
+        if (goal == null) return;
+        var kind = kindOf(times.remaining(0, 0, swimTicks, 0, null));
+        intent.commit(cand(kind, goal, PATH, ticks), vec(goal), now);
+    }
+
+    private static double walked(Path path, int index, Vec3 from) {
+        var here = path.get(index);
+        var next = path.get(index + 1);
+        if (next.kind() != Moves.Kind.WALK || next.y() > here.y()) return 0;
+        double dx = next.x() - here.x(), dz = next.z() - here.z();
+        double length = Math.hypot(dx, dz);
+        if (length == 0) return 0;
+        double distance = ((from.x() - here.x() - .5) * dx + (from.z() - here.z() - .5) * dz) / length;
+        return Math.clamp(distance, 0, length);
+    }
+
+    void price(Path path, int index, RouteContext c, double tail) {
+        if (adopted == null || adopted != path || index >= path.size() - 1) return;
+        var plan = times.remaining(index, walked(path, index, c.from), swimTicks, tail, c);
+        switch (kindOf(plan)) {
+            case EDIT_PATH -> {
+                c.noRoad = true;
+                c.edit = plan;
+            }
+            case DIG -> {
+                c.noRoad = true;
+                c.digTicks = plan.walkTicks() + Primitives.edits(0, 0, plan.mined(), c);
+            }
+            default -> c.walkTicks = plan.walkTicks();
+        }
+    }
+
+    double remaining(Path path, int index, int target, Vec3 from, Vec3 foe) {
+        if (adopted == null || adopted != path || !path.complete() || chasing < 0 || chasing != target || index >= path.size() - 1
+                || intent.plan() == null || !MoveIntent.sameGoal(intent.plan().goal(), foe)) return Double.NaN;
+        var end = path.last();
+        double ticks = elapsed[path.size() - 1] - elapsed[index] - walked(path, index, from) * Primitives.SPRINT;
+        return ticks + Primitives.walk(new Vec3(end.x() + .5, end.y(), end.z() + .5), foe, null);
     }
 
     void arrived(int now) {

@@ -14,7 +14,7 @@ public final class WindPearl implements Means {
     public MeansKind kind() { return MeansKind.WIND_PEARL; }
 
     public boolean available(RouteContext c) {
-        return c.stock.n(Stock.Item.PEARL) > 0 && c.stock.n(Stock.Item.WIND) > 0 && c.onGround && c.pearlAllowed()
+        return c.stock.n(Stock.Item.PEARL) > 0 && c.stock.n(Stock.Item.WIND) > 0 && c.onGround
                 && RouteParams.pearlSurvives(c.hp, Pearl.damage(c));
     }
 
@@ -31,8 +31,9 @@ public final class WindPearl implements Means {
         double fly = Primitives.pearlFlight(c.from, rise(), cand.via(), false);
         if (!Double.isFinite(fly)) return Features.NONE;
         Tuning t = Tuning.get();
-        double time = Primitives.time(Prim.WIND_JUMP, 1, c) + fly + Primitives.rest(cand.via(), c.goal, c); // replay_fix_1121 A2；W5R-S2
-        return new Features(time, Pearl.landingHurt(c) + t.risk(MeansKind.WIND_PEARL, Math.min(c.tiers.pearl(), c.tiers.wind()), 1), t.keep(c, 1), 2);
+        double arrival = Primitives.time(Prim.WIND_JUMP, 1, c) + fly;
+        double risk = t.risk(MeansKind.WIND_PEARL, Math.min(c.tiers.pearl(), c.tiers.wind()), 1);
+        return Pearl.priced(c, cand.via(), arrival, Pearl.landingHurt(c) + risk, t.keep(c, 1), 2);
     }
 
     @Override

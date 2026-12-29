@@ -34,10 +34,9 @@ public final class TeamCache {
         return epoch;
     }
 
-    /** = e.getScoreboardTeam() */
+    /** = e.getScoreboardTeam(). A brain worker reads the scoreboard itself: the memo belongs to the server thread. */
     public static PlayerTeam team(Entity e) {
-        io.github.noncontextual.playerecho.brain.core.MtGuard.check("TeamCache.team");
-        if (!(e instanceof Player)) return e.getTeam();
+        if (!(e instanceof Player) || io.github.noncontextual.playerecho.brain.core.MtGuard.onWorker()) return e.getTeam();
         Object v = MEMO.get(e.getId(), epoch);
         if (v == null) MEMO.put(e.getId(), v = box(e.getTeam()));
         return v == NONE ? null : (PlayerTeam) v;

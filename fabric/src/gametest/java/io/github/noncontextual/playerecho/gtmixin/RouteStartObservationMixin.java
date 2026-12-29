@@ -29,6 +29,6 @@ abstract class RouteStartObservationMixin {
     @ModifyExpressionValue(method="canStart", at=@At(value="INVOKE", target="Lio/github/noncontextual/playerecho/brain/SkillClaims$Expr;eval(Lio/github/noncontextual/playerecho/brain/SkillClaims$Facts;)Z"))
     private boolean routeAlways(boolean r,@Local(argsOnly=true) SkillClaims.Plan plan) {return routeResult("always",r,plan);}
 
-    @ModifyExpressionValue(method="canStart", at=@At(value="INVOKE", target="Lio/github/noncontextual/playerecho/brain/SkillClaims$Plan;derived(Lio/github/noncontextual/playerecho/brain/SkillClaims$Facts;)Z"))
+    @ModifyExpressionValue(method="canStart", at=@At(value="INVOKE", target="Lio/github/noncontextual/playerecho/brain/SkillClaims$Plan;derived(Lio/github/noncontextual/playerecho/brain/SkillClaims$Facts;Ljava/util/Set;)Z"))
     private boolean routeDerived(boolean r,@Local(argsOnly=true) SkillClaims.Plan plan) {return routeResult("derived",r,plan);}
 }

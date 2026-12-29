@@ -250,7 +250,7 @@ public final class GlideCall {
         boolean crossWorld = !WorldScope.same(actor, leader);
         boolean staged = actor.getTags().contains(StrikeJob.DEPLOY_TAG);
         Entry entry = crossWorld ? entry(leader, actor, leaderAt) : null;
-        if (crossWorld && entry == null) return "首领周围没有合法的远处起飞空域或落点";
+        if (crossWorld && entry == null) return "首领周围没有能落脚的地方";
         var record = record(call, "enroute");
         if (entry != null) { record.addProperty("x", entry.start().x()); record.addProperty("y", entry.start().y()); record.addProperty("z", entry.start().z()); }
         var previous = batches().get(call.id());
@@ -272,20 +272,22 @@ public final class GlideCall {
             roster.prepareOrder(call.army(), unit, actor, leader.level().getServer().getTickCount());
             unit.command.travelArrived();
         }, staged);
-        if (entry != null) unit.nav().prepareFlight(leaderAt, entry.route(), leader.level().getServer().getTickCount());
+        boolean flown = entry != null && !entry.route().isEmpty();
+        if (flown) unit.nav().prepareFlight(leaderAt, entry.route(), leader.level().getServer().getTickCount());
         else unit.nav().flightDone();
         traceOpening("route-prepared",call,unit,actor);
         var launched=new Call(call.id(), unit.id, call.name(), call.army(), call.owner(), unit.incarnation, call.world(), call.started(),
-                leader.level().getServer().getTickCount(), false, entry != null, call.order());
+                leader.level().getServer().getTickCount(), false, flown, call.order());
         LIVE.put(unit.id,launched);
         traceOpening("live-registered",launched,unit,actor);
-        if(entry!=null)OPENING.put(unit.id,new Opening(launched.id(),launched.life(),launched.world(),launched.entered(),
+        if(flown)OPENING.put(unit.id,new Opening(launched.id(),launched.life(),launched.world(),launched.entered(),
                 unit.nav().flightEntryToken(launched.entered())));
-        if (entry != null) {
+        if (flown) {
             Opening opening = OPENING.get(unit.id);
             ElytraNet.rebindPrepared(actor, (current, player, tick) -> matchesPreparedOpening(opening, current, player, tick));
         }
         traceOpening("opening-registered",launched,unit,actor);
+        ModLog.LOG.info("[call] {} 出发：{} 离首领 {} 格{}", call.name(), actor.blockPosition().toShortString(), Math.round(actor.distanceTo(leader)), crossWorld ? " (cross-world)" : "");
         return "已召来 " + call.name() + "，正在赶来";
     }
 
@@ -317,7 +319,9 @@ public final class GlideCall {
             var route = FlightRoutes.plan(world, actor, start, leaderAt, 192);
             if (!route.isEmpty() && route.stream().allMatch(point -> point.y() + 34 <= top)) return new Entry(start, route);
         }
-        return null;
+        // CALL1226
+        var sites = StealthSites.find(world, net.minecraft.core.BlockPos.containing(StealthDeployment.groundAnchor(leader)), 1, actor, StealthSites.DEFAULT_SPACING);
+        return sites.isEmpty() ? null : new Entry(new Vec3(sites.getFirst().x, sites.getFirst().y, sites.getFirst().z), List.of());
     }
 
     private static void tick(MinecraftServer server) {
@@ -351,6 +355,9 @@ public final class GlideCall {
             if (state != null) {
                 LIVE.remove(call.actor(), call);
                 OPENING.remove(call.actor());
+                ModLog.LOG.info("[call] {} {}：用时 {} tick，Bot {}，首领 {}", call.name(), state, server.getTickCount() - call.started(),
+                        actor == null ? "-" : WorldScope.id(actor) + " " + actor.blockPosition().toShortString() + (actor.isFallFlying() ? " gliding" : ""),
+                        leader == null ? "-" : WorldScope.id(leader) + " " + leader.blockPosition().toShortString());
                 if (batches().get(call.id()) instanceof JsonObject record) { record.addProperty("state", state); WorldState.save(); }
                 DeploymentReservations.invalidate();
                 if (!call.waiting() && unit != null && unit.incarnation.equals(call.life())) {

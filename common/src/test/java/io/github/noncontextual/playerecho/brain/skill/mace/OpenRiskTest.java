@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** BILI1207 B1″：起跳宏开场打断风险 r 只看快照事实；窗口按家族取实测暴露时长；刚挨的那一下按自己的 hurtTime 重算对手冷却 */
 class OpenRiskTest {
+    private static final double SHORT = 10, LONG = 28;
+
     static Snapshot snap(double dist, float cooldown, int swingAgo, Vec3 vel) {
         Snapshot s = Tier3WindTest.snap();
         s.targets.clear();
@@ -24,25 +26,25 @@ class OpenRiskTest {
 
     @Test
     void readyInReachIsHighRisk() {
-        assertEquals(1, OpenRisk.risk(snap(2.5, 1f, 40, Vec3.ZERO), Primitives.WIND_LIFT_EXPOSE, 0), 1e-9);
+        assertEquals(1, OpenRisk.risk(snap(2.5, 1f, 40, Vec3.ZERO), SHORT, 0), 1e-9);
     }
 
     @Test
     void outOfReachAndStillIsNoRisk() {
-        assertEquals(0, OpenRisk.risk(snap(8, 1f, 40, Vec3.ZERO), Primitives.PEARL_LIFT_EXPOSE, 0), 1e-9);
+        assertEquals(0, OpenRisk.risk(snap(8, 1f, 40, Vec3.ZERO), LONG, 0), 1e-9);
     }
 
     @Test
     void pearlWindowSeesAnApproachTheWindWindowDoesNot() {
         // 6 格外以 0.2 格 / tick 走近：缺口 2.7 格约 13.5 tick 进触及，在风弹锤窗口外、pearlWind 窗口内
         Snapshot s = snap(6, 1f, 40, new Vec3(-0.2, 0, 0));
-        assertEquals(0, OpenRisk.risk(s, Primitives.WIND_LIFT_EXPOSE, 0), 1e-9);
-        assertEquals(1, OpenRisk.risk(s, Primitives.PEARL_LIFT_EXPOSE, 0), 1e-9);
+        assertEquals(0, OpenRisk.risk(s, SHORT, 0), 1e-9);
+        assertEquals(1, OpenRisk.risk(s, LONG, 0), 1e-9);
     }
 
     @Test
     void justSwungInViewIsLowRiskForWind() {
-        assertEquals(0, OpenRisk.risk(snap(2.5, 0f, 0, Vec3.ZERO), Primitives.WIND_LIFT_EXPOSE, 0), 1e-9);
+        assertEquals(0, OpenRisk.risk(snap(2.5, 0f, 0, Vec3.ZERO), SHORT, 0), 1e-9);
     }
 
     @Test
@@ -50,19 +52,19 @@ class OpenRiskTest {
         // 视图里对手 40 tick 没挥手（冷却满），但我这一 tick 刚挨打（hurtTime 9 = 1 tick 前）：剑 12.5 tick 冷却还剩约 11.5 tick，超出风弹锤窗口
         Snapshot s = snap(2.5, 1f, 40, Vec3.ZERO);
         s.self.hurtTime = 9;
-        assertEquals(0, OpenRisk.risk(s, Primitives.WIND_LIFT_EXPOSE, 0), 1e-9);
-        assertEquals(1, OpenRisk.risk(s, Primitives.PEARL_LIFT_EXPOSE, 0), 1e-9);
+        assertEquals(0, OpenRisk.risk(s, SHORT, 0), 1e-9);
+        assertEquals(1, OpenRisk.risk(s, LONG, 0), 1e-9);
         // 不在触及里就不是它打的，不改它的冷却
         Snapshot far = snap(8, 1f, 40, Vec3.ZERO);
         far.self.hurtTime = 9;
-        assertEquals(0, OpenRisk.risk(far, Primitives.WIND_LIFT_EXPOSE, 0), 1e-9);
+        assertEquals(0, OpenRisk.risk(far, SHORT, 0), 1e-9);
     }
 
     @Test
     void ownRunUpClosesTheGap() {
         Snapshot s = snap(4.5, 1f, 40, Vec3.ZERO);
-        assertEquals(0, OpenRisk.risk(s, Primitives.WIND_LIFT_EXPOSE, 0), 1e-9);
-        assertTrue(OpenRisk.risk(s, Primitives.WIND_LIFT_EXPOSE, 0.8 / Primitives.SPRINT) > 0.9);
+        assertEquals(0, OpenRisk.risk(s, SHORT, 0), 1e-9);
+        assertTrue(OpenRisk.risk(s, SHORT, 0.8 / Primitives.SPRINT) > 0.9);
     }
 
     @Test

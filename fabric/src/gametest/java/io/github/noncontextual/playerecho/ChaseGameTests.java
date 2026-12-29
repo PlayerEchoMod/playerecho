@@ -1206,7 +1206,7 @@ public class ChaseGameTests {
                 r.pearlAt = age;
                 r.pearlInAir = !p.onGround();
                 var sn = BrainProbe.of(u).legacy("shadow.snap",io.github.noncontextual.playerecho.brain.core.Snapshot.class);
-                r.seenAtThrow = sn == null ? -1 : io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.visibleEnemies(sn).size();
+                r.seenAtThrow = sn == null ? -1 : io.github.noncontextual.playerecho.brain.skill.escape.PearlPlan.knownEnemies(sn).size();
             }
             if (r.pearlAt >= 0 && r.tpAt < 0) {
                 var flying = ctx.getLevel().getEntitiesOfClass(net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl.class, p.getBoundingBox().inflate(64), e -> e.getOwner() == p);

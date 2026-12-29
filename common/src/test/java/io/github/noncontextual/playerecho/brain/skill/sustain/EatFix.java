@@ -38,7 +38,6 @@ final class EatFix implements IntentSink {
         final Map<String, String> strs = new HashMap<>();
 
         Habits() {
-            nums.put("eatInterrupt.dist", 3.5);
             nums.put("eatInterrupt.k.golden_apple", 32.0);
             nums.put("eatInterrupt.k.enchanted_golden_apple", 32.0);
             nums.put("retreatHp.enter", 8.0);
@@ -48,9 +47,6 @@ final class EatFix implements IntentSink {
             nums.put("select.failCooldown", 0.0);
             nums.put("strafe.reversalTicks.0", 8.0);
             nums.put("strafe.reversalTicks.1", 20.0);
-            // Q5 每兵阈值取中心（AC-C6-3 的 3.5 / 6 格）
-            nums.put("gapGate.near", 3.5);
-            nums.put("gapGate.far", 6.0);
             strs.put("heal.moveWhileEating", "back");
             strs.put("heal.facing", "toward");
             strs.put("heal.jump", "false");
@@ -95,6 +91,21 @@ final class EatFix implements IntentSink {
         e.pos = new Vec3(0, 64, d);
         e.eye = new Vec3(0, 65.62, d);
         snap.targets.add(e);
+        return e;
+    }
+
+    static Snapshot.EnemyView swordsman(double d) {
+        Snapshot.EnemyView e = new Snapshot.EnemyView();
+        e.id = 7;
+        e.visible = true;
+        e.onGround = true;
+        e.mainHandClass = "sword";
+        e.dist = d;
+        e.reachDist = Math.max(0, d - 0.3);
+        e.inReach = d <= 3;
+        e.facingDot = 1;
+        e.pos = new Vec3(0, 64, d);
+        e.eye = new Vec3(0, 65.62, d);
         return e;
     }
 

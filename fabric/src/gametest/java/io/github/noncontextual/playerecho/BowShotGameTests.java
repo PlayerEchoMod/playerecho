@@ -317,7 +317,7 @@ public class BowShotGameTests {
                     actor.getInventory().setItem(8, new ItemStack(Items.BOW));
                     actor.getInventory().setItem(9, new ItemStack(Items.ARROW, 64));
                     NullArmy.unitOf(actor).habits.profile().set("tier.bowShot", tier);
-                    for (String style : java.util.List.of("chase", "knock", "crit", "skirmish")) NullArmy.unitOf(actor).habits.profile().set("style." + style, 0);
+                    for (String style : java.util.List.of("knock", "crit", "skirmish")) NullArmy.unitOf(actor).habits.profile().set("style." + style, 0);
                     initialUses = actor.getStats().getValue(net.minecraft.stats.Stats.ITEM_USED.get(Items.BOW));
                     previousX = actor.getX();
                 }
@@ -494,6 +494,106 @@ public class BowShotGameTests {
                 throw error(ctx, "AC-BOW-1: no arrow hit in %d ticks (shots %d, cancels %d, fails %d, close hits %d, nearest %.1f, main %s, using %s %d)",
                         WITHIN, bow == null ? -1 : bow.shots(), bow == null ? -1 : bow.cancels(), bow == null ? -1 : bow.fails(), close[0], nearest[0],
                         p.getMainHandItem().getItem(), p.isUsingItem(), p.getTicksUsingItem());
+            }
+        });
+    }
+
+    /** 每种走法、每种瞄法射多久 */
+    static final int ROUND = 2100;
+
+    /** 靶子的走法：0 直跑，1 边跑边跳，2 随机左右横移加跳；都在 14 格长的靶道里 */
+    static Vec3[] path(int kind) {
+        var rng = new java.util.Random(12281 + kind);
+        var out = new Vec3[ROUND];
+        double z = 7, y = 0, vy = 0, v = 0;
+        int side = 1, left = 0;
+        for (int i = 0; i < ROUND; i++) {
+            if (kind == 2 && left-- <= 0) {
+                side = -side;
+                left = 6 + rng.nextInt(11);
+            }
+            if (z < 1) side = 1;
+            if (z > SPAN - 1) side = -1;
+            v += ((kind == 2 ? 0.216 : 0.28) * side - v) * (y > 0 ? 0.09 : 0.454);
+            z += v;
+            if (kind > 0 && y == 0) vy = 0.42;
+            y = Math.max(0, y + vy);
+            vy = y == 0 ? 0 : (vy - 0.08) * 0.98;
+            out[i] = new Vec3(35.5, 1 + y, 33.5 + z);
+        }
+        return out;
+    }
+
+    /** 兵钉在原地，隔 15 格射同一条轨迹：看准头，新瞄法对旧瞄法（旧瞄法 = 不让它记住靶子的走法） */
+    @GameTest(environment = "fakesoldiers-gametest:ac_bow_lead_run", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2 * ROUND + 400)
+    public void bowLeadsRunner(GameTestHelper ctx) {
+        leads(ctx, 0);
+    }
+
+    @GameTest(environment = "fakesoldiers-gametest:ac_bow_lead_hop", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2 * ROUND + 400)
+    public void bowLeadsSprintJumper(GameTestHelper ctx) {
+        leads(ctx, 1);
+    }
+
+    @GameTest(environment = "fakesoldiers-gametest:ac_bow_lead_strafe", structure = "fakesoldiers-gametest:arena_open", maxTicks = 2 * ROUND + 400)
+    public void bowLeadsStrafingJumper(GameTestHelper ctx) {
+        leads(ctx, 2);
+    }
+
+    private static void leads(GameTestHelper ctx, int kind) {
+        reset(ctx, 12281);
+        arena(ctx, 8);
+        Vec3 origin = ctx.absoluteVec(new Vec3(20.5, 1, 40.5));
+        spawn(ctx, new Vec3(20.5, 1, 40.5), -90f, TroopFixture.SOLDIER, null);
+        ctx.failIfEver(new Runnable() {
+            ServerPlayer actor;
+            Husk target;
+            int round, age, fired;
+            boolean done;
+            final Vec3[] path = path(kind);
+            final int[] shots = new int[2], hits = new int[2];
+
+            @Override public void run() {
+                if (done) return;
+                if (actor == null) {
+                    actor = unit(ctx);
+                    if (actor == null) return;
+                    actor.getInventory().clearContent();
+                    actor.getInventory().setItem(0, new ItemStack(Items.BOW));
+                    for (int i = 9; i < 20; i++) actor.getInventory().setItem(i, new ItemStack(Items.ARROW, 64));
+                    NullArmy.unitOf(actor).habits.profile().set("tier.perfect", 1);
+                    target = dummy(ctx, path[0]);
+                    target.setSilent(true);
+                    fired = used();
+                }
+                actor.snapTo(origin.x, origin.y, origin.z, actor.getYRot(), actor.getXRot());
+                actor.setDeltaMovement(Vec3.ZERO);
+                Vec3 at = ctx.absoluteVec(path[age]);
+                target.snapTo(at.x, at.y, at.z, 0f, 0f);
+                target.setDeltaMovement(Vec3.ZERO);
+                target.setOnGround(path[age].y == 1);
+                target.invulnerableTime = 0;
+                if (target.getHealth() < 1024f) hits[round]++;
+                target.setHealth(1024f);
+                if (round == 1) BrainProbe.of(actor).legacy("shadow.bow", io.github.noncontextual.playerecho.brain.skill.ranged.BowShot.class)
+                        .lead.see(Integer.MIN_VALUE + 1, 0, io.github.noncontextual.playerecho.brain.core.Vec3.ZERO, true);
+                if (++age < ROUND) return;
+                shots[round] = used() - fired;
+                log("BOW-LEAD path=%d %s shots=%d hits=%d", kind, round == 0 ? "new" : "old", shots[round], hits[round]);
+                fired = used();
+                age = 0;
+                if (++round < 2) return;
+                done = true;
+                double now = hits[0] / (double) shots[0], was = hits[1] / (double) shots[1];
+                double error = 1.96 * Math.sqrt(now * (1 - now) / shots[0] + was * (1 - was) / shots[1]);
+                // 直跑两种瞄法本来就一样准，只要求不更差；跳起来的必须更准
+                ctx.assertTrue(kind == 0 ? now >= was - error : now > was + error, "path " + kind + ": new " + now + ", old " + was + ", error " + error);
+                target.discard();
+                finish(ctx);
+            }
+
+            private int used() {
+                return actor.getStats().getValue(Stats.ITEM_USED.get(Items.BOW));
             }
         });
     }

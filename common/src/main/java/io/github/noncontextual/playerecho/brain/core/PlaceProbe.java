@@ -18,6 +18,14 @@ public interface PlaceProbe {
 
     default Vec3 nearbyWater() { return null; }
 
+    default boolean poursNow(Vec3 cell) { return false; }
+
+    default Object dimension() { return null; }
+
+    enum Drain { WAIT, AIMED, GONE }
+
+    default Drain drain(Vec3 cell, Fluid kind) { return Drain.WAIT; }
+
     default boolean drainsNow(Vec3 source) { return false; }
 
     /**
@@ -32,7 +40,7 @@ public interface PlaceProbe {
     /** 这名兵现在许不许放方块（编队的「放置」权限，design/web_play.md §8） */
     boolean placeAllowed();
 
-    /** 抽水反制（VexBot WebDrain）：目标 pos 周围 2 格内（上下 ±1）从 eye 可及且直视可达的水源格中心；没有为 null */
+    /** WATER1226 */
     default Vec3 drainSpot(Vec3 pos, Vec3 eye) {
         return null;
     }

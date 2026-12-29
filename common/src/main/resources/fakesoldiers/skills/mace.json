@@ -27,7 +27,6 @@
     "glide",
     "firework",
     "armorSwap",
-    "maceSmash",
     "quickSwap",
     "axeBreak",
     "pearlThrow"
@@ -39,5 +38,5 @@
     "3": {}
   },
   "evidence": "docs/MACE.md sections 6, 7; owner timing in research/owner_elytra_mace.md",
-  "status": "P2. 0.8.0 part 3: tier 3 = perfect form (owner 10-29 'tier 3 is the perfect form, design tier 3 first then derive downwards'; docs/design/tier3_perfect_table.md): execution errors 0, same-tick rates 1.0, mistakes 0, timings fixed at the vanilla minimum verified by javap (axeBreak.g 1, glide.openDelay 1, firework.gap 0, armorSwap.* 1, windThrow.settle 0, pearlThrow.settle 0); maceSmash.swapHeightSigma 0.15 approximates the 'last in-crosshair tick' rule. Tier 2 = owner where owner data exists (axeBreak.g stump distribution n = 148, maceSameTick 36/37, axeReachSameTick 172/189, maceSmash.swapHeight* AC-SF-4); quickSwap.lungeClickEarly / maceClickEarly tier 2 = owner bad-state 13/28 and 14/68 (coordinator ruling B, float_skill_design 3.4), tier 1/0 = excess x 1.6 (not read: tier < 2 never tries same-tick). pearlThrow.aimSd is the single source for pearl angle spread (descend.json inherits it); tiers 0-2 took the smaller of the two former tables. Other tier 0-2 values: design values by the primary model."
+  "status": "P2. 0.8.0 part 3: tier 3 = perfect form (owner 10-29 'tier 3 is the perfect form, design tier 3 first then derive downwards'; docs/design/tier3_perfect_table.md): execution errors 0, same-tick rates 1.0, mistakes 0, timings fixed at the vanilla minimum verified by javap (axeBreak.g 1, glide.openDelay 1, firework.gap 0, armorSwap.* 1, windThrow.settle 0, pearlThrow.settle 0). Tier 2 = owner where owner data exists (axeBreak.g stump distribution n = 148, maceSameTick 36/37, axeReachSameTick 172/189); quickSwap.lungeClickEarly / maceClickEarly tier 2 = owner bad-state 13/28 and 14/68 (coordinator ruling B, float_skill_design 3.4), tier 1/0 = excess x 1.6 (not read: tier < 2 never tries same-tick). pearlThrow.aimSd is the single source for pearl angle spread (descend.json inherits it); tiers 0-2 took the smaller of the two former tables. Other tier 0-2 values: design values by the primary model."
 }

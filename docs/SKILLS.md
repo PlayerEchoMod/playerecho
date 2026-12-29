@@ -291,7 +291,7 @@ targetDir = 延迟视图位置 + estVel × (d + leadTicks)      技能照旧申�
 | B1 条目 | 落点 |
 |---|---|
 | W-tap（0.85 松疾跑、0.95 出手） | `SprintHit` 的习惯参数 `releaseAt`、`hitAt`（`_base` 默认 0.85 / 0.95） |
-| 按挥手预举盾 | `ShieldUse` 读 `targets[i].estCooldown`（档 2 起） |
+| 按挥手预举盾 | `ShieldUse` 读看得见的挥手间隔与 `targets[i].estCooldown`，档位是看准的把握 |
 | 预判跳跃卸力 | `JumpReset`，成功与否由反应 tick 是否落进窗口自然决定（§7.2 表 J） |
 | 弧线接近 | `ArcApproach` |
 | 被连 2 下跳、4 下扔珍珠 | `JumpReset` 触发条件 `hitsInRow ≥ habit.jumpReset.triggerHitsInRow`（`_base` 2）；ESCAPE 的进入条件含 `hitsInRow ≥ habit.escapeExtraTrigger.hitsInRow`（`_base` 4），见 §6.1 分类伪码 |
@@ -346,7 +346,7 @@ END_SERVER_TICK  BrainSystem.tick
 | 事件 | 首次可观测 | 进决策 | 用在 |
 |---|---|---|---|
 | 对手开始用盾（`raising`：在用、物品是盾） | t − 2 帧里第一次看见 | + r_judge（每次举盾在 `AxeBreak.start` 抽一次） | `AxeBreak` 的档位做法：`raiseTicks ≥ r_judge` 才出斧。录像口径从"开始用盾"算（replay §2：law 的 `using` + 盾），格挡要再过 5 tick 才生效，真人看的是举盾动画；所以门控从 `blocking` 改为 `raising`，出斧时格挡还没生效就是一下普通斧击 |
-| 被敌人打中（HIT_BY） | 受击位置与掉血 | 未锁敌时按反应延迟送达 | 有有效交战目标时，`ThreatTable` 按伤害、命中次数、距离和保持时间判断是否切换，见 AC-HITBY-1。明确指定的追猎和攻击命令优先。 |
+| 被敌人打中（HIT_BY） | 受击位置与掉血 | 未锁敌时按反应延迟送达 | 有有效交战目标时，换过去净赚更多才换（§6.10），见 AC-HITBY-1。明确指定的追猎和攻击命令优先。 |
 | 自己血量越线（图腾） | 当 tick（自己的 HUD） | + r_judge | `OffhandSwap` 的反应倒计时改抽本兵的 r_judge（§3.7.4） |
 
 **注意到（Notice）与每个命中间隔只掷一次**：周期检查（PERIODIC）只在"注意到的"候选里找另一名：候选在 t − 2 帧相对本兵 t − 2 帧朝向的水平夹角 ≤ `noticeFovDeg`（60°，AI 助手代定：原版默认视野 70° 在 16:9 屏幕上的水平半角约 51°，PvP 玩家多开 90–110°；0.6.0 起改为每兵的视野设置换算的视锥，§3.9），且 t − 2 − r_judge 帧也在视野内；一个命中间隔只掷一次：打中后（STRUCK）那一次开始新的间隔，间隔里已经掷过（打中后、HIT_BY、喊话、周期检查任一）就到下次打中前不再掷，除非已经 2 × `considerEvery` tick 没打中过（不在连续出手）且离上次掷过了 `considerEvery` tick。打中后、HIT_BY、喊话不受注意限制。依据：replay §3 "远处几乎必换目标"（Δ ≥ 2 格时 111/122，真人 0.68–0.78）。`target.switchByDelta` 是按真人"相邻两次命中之间换没换"拟合的，已经含了真人自己的注意与反应；一次命中间隔里旧代码掷 1–3 次（打中后一次 + 周期检查），按 0.68 掷两次就是 0.90。所以 B1 的做法是让一个命中间隔只掷一次（打中后那一次），周期检查只用于没在连续出手、又注意到更近敌人的时候。首轮开发服把注意门控也加在打中后的考虑上，0.5–2 格档换目标率从 0.33（n = 60）掉到 0.05（n = 37），低于真人 0.27：注意被算了两遍，第二轮改成"注意只管周期检查、打中后 20 tick 内不做周期检查"；第四轮（REG 场景）Δ ≥ 2 格仍是 16/16（同一间隔里 HIT_BY、喊话、周期检查各自还能再掷），改成现在"一个间隔一次"。
@@ -355,7 +355,7 @@ END_SERVER_TICK  BrainSystem.tick
 
 | 档 | r_simple | r_judge | 依据 |
 |---|---|---|---|
-| 1 | exgauss(μ 2.5, σ 0.7, τ 1.3)，截断 [1, 8] | exgauss(μ 3.0, σ 1.2, τ 2.4)，截断 [1, 20] | 设计值；judge 开发服首轮校准 |
+| 1 | exgauss(μ 3.5, σ 0.8, τ 1.8)，截断 [1, 8]（12-25，原 (2.5, 0.7, 1.3)） | exgauss(μ 4.5, σ 1.4, τ 3.5)，截断 [1, 20]（12-25，原 (3.0, 1.2, 2.4)） | 设计值；作者 12-25「把 t1 以下的反应调慢点吧」「t1 不变」。T4 = 档 1.5，按插值慢一半；T2、T3 不动，档 2 有作者实测 |
 | 2 | exgauss(2.0, 0.6, 0.9) | exgauss(2.3, 1.3, 1.3)（0.7.9 part 6，原 (2.5, 1.1, 1.6)） | judge 档 2 ≈ 作者：举盾 → 切斧链 P(≤ 5) 0.28 vs 作者木桩 p25 5.25 ≈ 0.25（AC-PA-3）；simple 未核 |
 | 3 | exgauss(1.5, 0.4, 0.3)（0.8.0 part 3，原 (1.5, 0.5, 0.6)） | exgauss(1.8, 0.9, 0.5)（0.8.0 part 3，原 (1.8, 1.2, 1.0)） | 完美体：μ 已是顶尖真人量级（simple + observe 1 + interp 1 ≈ 3.5 tick ≈ 175 ms），不前移；σ、τ（走神长尾）削掉。judge σ 取 0.9 不取 0.7：AC-B1-6 的单一值占比按混合档算，离线 0.191（`最高档验收表` §6）；P(链 ≤ 5) ≈ 0.59 |
 
@@ -399,13 +399,14 @@ END_SERVER_TICK  BrainSystem.tick
 | 习惯 | 取值 | 临时抽取（每兵） | 状态 |
 |---|---|---|---|
 | `offhand.default` | shield / totem / mixed | 类别 {shield 0.4, totem 0.3, mixed 0.3} | **临时**设计值：三种都抽得到，不按任何一个人匹配（作者 10-26：副手是习惯，作者自己的份额只是一个人的习惯，不作目标）。完整分布 S3 |
-| `offhand.totemAt` | 血量（含吸收）线 | Normal(9, 1.5) 截断 [5, 12] | **临时**；作者空 → 图腾的触发之一是 HP ≤ 10 且对手 ≤ 8 格（20 / 147 次）；legacy 原为 6 |
+| `offhand.totemAt` | 换图腾的早晚（折成使用代价，不是线） | Normal(9, 1.5) 截断 [5, 12] | **临时**；作者空 → 图腾的触发之一是 HP ≤ 10 且对手 ≤ 8 格（20 / 147 次）；legacy 原为 6 |
 | `offhand.mixedEngage` | 距离 | 8 格 | 作者空 → 盾的主要情境是对手 ≤ 8 格（14 / 26 次）；另一个触发"24 格内无人时补图腾"（64 / 147 次）已由 mixed 的"目标不在 8 格内就图腾"覆盖 |
 
 换手策略（`TotemSwap` + `EquipmentNormalizer` 共用的 `OffhandSwap` 序列，选格 → 下一 tick F）：
 
-- 要图腾：自己 HUD 的血量（含吸收）≤ max(`offhand.totemAt`, 最近单下最大掉血)。两项都是兵自己看得到、感觉得到的：血条，和刚挨那一下掉了多少（`Survival.observe` 的 `maxHit`，按 0.998/tick 衰减）。"再挨一下同样重的就死"是真人会做的推断；不读"这一下会不会致命"。重锤下坠预判（看到对手滑翔且朝我、高于 5 格）是 B4 `MaceThreatReact` 的挂点，本步不做（0.8.0 part 7 已由 `MaceDefence` 实现，含估计致死时的主手图腾层，见 design/mace_defence_drift_design.md、验收记录 §17b）。
-- 已拿着图腾时保持到血量回到 max(`safeFloor` 10, 线 + `safeMargin` 2)（现行）。
+- 没有接触时间的危险，取窗口 40 tick 内看得见、记得在哪的人要打的、正要摔的、记得的最重一下（`Survival.observe`）三者最重的一个，算出致死概率；图腾值 = 致死概率 ×（死的代价 − 一个图腾）。这个数大过副手那面盾挡下的血、能立刻打出的一刀、快吃完的苹果，再加换手代价，才以 REFLEX 换。没有血量线。
+- 已反应的来锤或有落地时间的摔伤按各自的接触时间比较图腾、已举盾和手上动作的后果。
+- `offhand.totemAt` 低于人群中心的兵只是更不愿意换（同偏好代价），`offhand.default` 同理。已经换上的少付一个近似平手带。主手图腾防锤仍见 验收记录 §17b。
 - 常态 home：shield → 盾；totem → 图腾（快捷栏没有图腾时退回盾）；mixed → 目标在 `mixedEngage` 格内时盾，否则图腾。
 - 每次换手的反应倒计时抽本兵的 r_judge（§3.7.2），替换 L 档固定的 U[2, 4]。
 
@@ -707,10 +708,7 @@ denied 连续 > maxDenied（默认 3 tick）→ FAILURE
 | 门控 | 快捷栏同时有斧和锤；目标举盾 ≥ 5 tick（blockDelay）；自己在空中下落；预测出锤时 fallDistance > 1.5；斧击时准星落在目标上；预测出锤时目标仍在 3.0 格内 |
 | 时间线 | §4.2 |
 | 参数 | `gapTicks`：作者木桩分布 {2:2, 3:99, 4:44, 5:3}（n = 148，按效果计时）是档 2 水平的参照；StunSlam 只在档 3 存在，档 3 = {2:20, 3:110, 4:18}（收窄、略快，AI 助手代定，0.7.9 part 4；代码读 `skills/mace.json` `axeBreak.g`，那里是唯一数值源，stunSlam.json 0.7.9 part 5 起不再抄这组数；同表档 1 {2:1, 3:60, 4:60, 5:20, 6:7}、档 0 {3:40, 4:60, 5:35, 6:15} 比作者慢而散，AI 助手代定）；`landingCheck`：档 3 = 0（作者 31% 的挥锤前已落地） |
-| 习惯 | 条件满足时想不想用：`prefs.engage` 的 `targetBlocking ∧ airborne` 桶 |
-| 与 AxeBreak 的取舍 | 按 prefs 权重抽，不是 triple_swap §3.1 的"下落且 fall 达标时 StunSlam 优先"确定性规则。理由是保住"会但不爱用"；这一偏离列入 §13-17 |
-| 空中桶的替代项 | 人在空中不能"等盾放下"，所以 `targetBlocking ∧ airborne` 桶里不放 `waitOut`；替代项是 `maceSmash`（砸在盾上被挡，落地后回到地面桶）。份额无数据 |
-| 0.9.4 F8（现行，覆盖上面的阶梯与参数行） | 作者 11-12「破盾锤是下落的时候 1tick 用斧头破盾，下一 tick 用锤砸，参考地面破盾做完全体」。判断一处 `brain/skill/mace/StunSlam`，数值 `skills/stunSlam.json`：档 = min(`tier.axeBreak`, `tier.quickSwap`)；完全体 decide 1 / 下一 tick 1；档 3 1 / 0.85（否则 2 tick）；档 2 0.5（没长矛 × 0.3）/ 0（间隔按 `mace.json` `axeBreak.g`）；档 0–1 不会。每兵习惯 `stunSlam.use`（伯努利 0.85，取代 `stun.use`）。出斧前按自由下落推：第 g tick 还在空中、够得着才做，否则照普通锤击。见 盾斧对抗设计 F8、AC-STUN-SLAM-1 |
+| 0.9.4 F8（做不做那部分 12-27 已删，见 design/utility_unify_1211.md「选招」） | 作者 11-12「破盾锤是下落的时候 1tick 用斧头破盾，下一 tick 用锤砸，参考地面破盾做完全体」。判断一处 `brain/skill/mace/StunSlam`，数值 `skills/stunSlam.json`：档 = min(`tier.axeBreak`, `tier.quickSwap`)；完全体 decide 1 / 下一 tick 1；档 3 1 / 0.85（否则 2 tick）；档 2 0.5（没长矛 × 0.3）/ 0（间隔按 `mace.json` `axeBreak.g`）；档 0–1 不会。每兵习惯 `stunSlam.use`（伯努利 0.85，取代 `stun.use`）。出斧前按自由下落推：第 g tick 还在空中、够得着才做，否则照普通锤击。见 盾斧对抗设计 F8、AC-STUN-SLAM-1 |
 
 #### WindJump
 
@@ -761,13 +759,12 @@ denied 连续 > maxDenied（默认 3 tick）→ FAILURE
 按住右键那一步每 tick 检查（§7.1b"吃到一半敌人接近"）：
 
 ```java
-// 按住步：目标在 habit.eatInterrupt.dist 内，且剩余 tick > k 才放下
-boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
-        && self.useLeft > habit("eatInterrupt.k." + item, habit("eatInterrupt.k.food"));   // item = 金苹果写 golden_apple
+// 按住步：放不放由需要层按分数定；剩余 tick ≤ k 的吃完
+boolean mayDrop = self.useLeft > habit("eatInterrupt.k." + item, habit("eatInterrupt.k.food"));   // item = 金苹果写 golden_apple
 ```
 
 - **k 的口径是剩余 tick**（REALISM §7.1b："剩余 tick 少于 k 就吃完，否则逃"）：剩余 ≤ k 吃完，> k 放下。现行代码按"已吃 < k 就放下"写；默认 kit 的金苹果和牛排都是 32 tick，两种口径在 k 金苹果 32 / 食物 16 时逐 tick 相同（金苹果剩余永远 ≤ 32 → 开吃就吃完；牛排已吃 < 16 ⟺ 剩余 > 16）。kit 换成别的时长的食物（干海带 16 tick、蜂蜜瓶 40 tick）时两者不同，以剩余 tick 为准。
-- 默认值复现现行代码：金苹果 k = 32（附魔金苹果同为 32 tick，`eatInterrupt.k.enchanted_golden_apple` = 32，开吃就吃完）；食物 k = 16、距离 3.5 格；`_base` 与 legacy 同值（legacy 原来的 `k.golden_apple = 0` 是"已吃"口径的写法，C6 删除）。作者数据只有"食用持续 p25 = 8 tick、约四分之一被打断"（style_profiles §1，n = 805），没有按距离和剩余 tick 拆，k 的个体分布待测。
+- 默认值复现现行代码：金苹果 k = 32（附魔金苹果同为 32 tick，`eatInterrupt.k.enchanted_golden_apple` = 32，开吃就吃完）；食物 k = 16；`_base` 与 legacy 同值（legacy 原来的 `k.golden_apple = 0` 是"已吃"口径的写法，C6 删除）。作者数据只有"食用持续 p25 = 8 tick、约四分之一被打断"（style_profiles §1，n = 805），没有按距离和剩余 tick 拆，k 的个体分布待测。
 - 察觉接近暂按 0 反应 tick（现行）；B1a 的 `EventLatch` 落地后改走判断性反应（熟练度），k 相同时低档兵晚几 tick 放下。
 - 放下那一 tick 回到情境层重选（决策点 E1）：残血而没有空档时回落 ENGAGE，近战段当 tick 照常跑（现行"放下后照常近战"）。
 
@@ -781,15 +778,15 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 | `heal.enchantedApple ∈ {emergency, save, topUp}` | 附魔金苹果什么时候吃（每兵抽，2026-10-26 作者：有人留着，有人早早就吃；份额见 §8.6 表）。三种都是普通金苹果优先，快捷栏没有普通的就吃附魔的；血量（health + 吸收，同逃逸线口径）≤ `retreatHp.enter` 时 emergency / topUp 直接吃附魔的（`#heal.enchanted`），save 照样先吃普通的；topUp 另在满血、吸收 0、有目标且 Sustain 空档成立时吃附魔的补吸收（Purpose BUFF，AC-PA-2②，作者录像 5 段）。在按下那一 tick 判断（`Eat.healSelector`）。MaceFighter 的旧回血路径不吃附魔金苹果 |
 | `heal.shieldInterleave: bool` | **未实现（C6 定：先不做，档案里只能是 false，加载时校验）**。理由：要动 Eat 的让出、legacy 近战门（Sustain 接管时 `ShieldUse` 读不到交战门）和 §5.5 的盾 / 吃交替，牵动 C7 之前的门控结构；没有任何录像数据支撑这个习惯。设计如下，留到有数据时做：举盾间隔着吃：`Eat` 在对手冷却将满时让出 MOUSE_R（主动结束按住右键步，记 YIELD 不记 FAILURE），`ShieldUse` 举盾；对手出手后 `Eat` 重新开始。MOUSE_R 同 tick 只能一方持有，交替由 §5.5 的 lookahead 规则保证（eat 视同"持续使用物品"）；下一口要从头吃，这是原版代价 |
 | `eat:heal` | 门控：快捷栏有回血物（金苹果或附魔金苹果）、不在滑翔；适合度见 §6.3（需先拉开到 `heal.gapDistance`；`Retreat` 落地前按 `gap()`） |
-| `eat:feed` | 门控：饥饿值 < `feedBelow`（14），或 < `feedHurtBelow`（18）且没满血；目标不在 `feedEnemyDist`（12）格内；快捷栏有食物；在用的物品不是盾以外的东西（拉弩不打断，举盾先松）。现行 `feed()`。它是生存底线，不参加权重抽签：HEAL 没接管时在任何情境都检查（门控已排除交战距离，所以实际只在 IDLE，或目标 12 格外的 APPROACH / CHASE 成立） |
+| `eat:feed` | 打分：这一口给的（饱食、能回的血，减去装不下的饱食和食物本身的价）大于吃的这 32 tick 会挨的、会死的、少打出去的，才吃；吃到一半按剩下的 tick 再比。快捷栏有食物；在用的物品不是盾以外的东西（拉弩不打断，举盾先松）。HEAL 没接管时在任何情境都检查 |
 | `eat:buff` | 门控：快捷栏有普通金苹果（附魔的不拿来做增益）；hp ≥ 18；APPROACH 且 dist > 8；吸收值为 0。份额原写在 `prefs.approach` 的 `eat:buff` 权重里（该表没有代码读，12-16 UESC1216 删除），不另设 `habits.buff` |
 
 #### MendRepair（经验修补，pvp_skills_0806 §3）
 
 | 项 | 内容 |
 |---|---|
-| 门控 / 节奏 | 已穿的带经验修补的护甲任一件 ≤ `startBelow` 开修、全部 > `stopAbove` 停（滞回）；看得见的敌人在 `noRepairRange` 内不修（交战优先）；非危急件、敌人在 `retreatRange` 内先背离 `retreatTicks` 再修；首瓶 `windup`、之后每 `interval` tick 一瓶，效果确认与失败记忆见 `skills/mendRepair.json` 的 note（参数只在那里） |
-| 跑着修（0.9.2 第二批 E2，AC-MEND-KITE-1） | 修甲期间只要有看得见的敌人在 `kiteRange`（40）格内，就一直背离敌人跑着扔：方向经 StepAtom 避墙 / 悬崖（同后撤），能疾跑就疾跑（饥饿 ≤ 6 回落到走），着地按每兵 `mend.kiteJump`（true 0.6）跑跳，跑跳的空中照扔（腾空只在站着修时挡）；视线顺着跑的方向、俯仰 `pitchKite`（± 8°、朝向偏跑的方向 30° 内才扔），瓶落在前方、跑过去吸经验球。没有看得见的敌人时照旧站住低头（`pitchStill`）扔。作者 11-11「一边用经验瓶一边跑 / 跑跳拉扯远离」「经验瓶投掷角度可以不一样」 |
+| 门控 / 节奏 | 已穿的带经验修补的护甲任一件 ≤ `startBelow` 开修、全部 > `stopAbove` 停（滞回）；修甲与拉开按预计损伤、耐久和消耗比较，选中后可以边退边扔，见 brain_model.md EFFECT1227。首瓶 `windup`、之后每 `interval` tick 一瓶，效果确认与失败记忆见 `skills/mendRepair.json` 的 note（参数只在那里） |
+| 跑着修（0.9.2 第二批 E2，AC-MEND-KITE-1） | 修完再过一个窗口之前会有人打到身上，就一直背离他跑着扔：方向经 StepAtom 避墙 / 悬崖（同后撤），能疾跑就疾跑（饥饿 ≤ 6 回落到走），着地按每兵 `mend.kiteJump`（true 0.6）跑跳，跑跳的空中照扔（腾空只在站着修时挡）。他修完也走不到就站住，朝开阔的一边扔。两种都低头到自己视野（`view.fov`）的一半：地平线留在屏幕上沿，走近的人看得见，球自己飞回来。作者 11-11「一边用经验瓶一边跑 / 跑跳拉扯远离」「经验瓶投掷角度可以不一样」 |
 
 #### SpearPoke
 
@@ -809,9 +806,9 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 |---|---|
 | 原版（design §1，javap） | 网的碰撞形状为空、轮廓整格：能放进有人站着的格（对手脚格、自己身上）；点对手脚下方块的顶面就放进他脚格；服务端只查眼睛到点击格 < 4.5 + 1、不查视线、没有冷却。网里：速度每次 move 清零、位移 × (0.25, 0.05, 0.25)，击退只生效一次 × 1/4，摔落距离每 tick 清零（不能暴击、锤没加伤、落点格有网落伤 0）。准星先打网的整格轮廓：网里那一截身体打不到，眼睛在网里打不到任何人。珍珠、箭不被网减速也不被挡 |
 | 执行器 `WebPlacer`（各用法共用） | 选网 → 准星转到一个能把网放进目标格的面（宿主 `WebPlaceProbe.face`：邻格实心方块或网朝目标格那一面，眼睛直视得到、方块触及内、没被活体挡着，地面优先）→ 准星此刻真会把方块放进目标格（`placesNow` = 输入层客户端准星）才右键 → 原子 `place` 看见网 = 放下 → 切回原格。前提：许放方块（编队「放置」权限）、有网（背包主区的先取上来）、目标格空。`aimPatience` 内没点出去 = 失败，失败记忆 (PLACE, 格) |
-| W-A 打中之后网落点（`WebPlay`，反射挂载，ESCAPE band） | 自己一刀打中目标、10 tick 内看见它腾空背离我飞开（≥ 0.2 格 / tick，视图延迟那一帧的差分速度）→ `WebPredict` 按原版空中运动推它落在哪一格 → 朝那一格走（不疾跑，离格中心 1.6 格停）、点那一格脚下方块的顶面放网；它落地后改网它此刻脚下。只在需要 = 交战、自己没被网住、在地上、目标还没在网里时；每一刀只判一次（`webPlay.use × webPlay.hit`），放过一张后 `webPlay.cooldown` tick 内不再放 |
+| W-A 打中之后网落点（`WebPlay`，反射挂载，ESCAPE band） | 自己一刀打中目标、10 tick 内看见它腾空背离我飞开（≥ 0.2 格 / tick，视图延迟那一帧的差分速度）→ `WebPredict` 按原版空中运动推它落在哪一格 → 朝那一格走（不疾跑，离格中心 1.6 格停）、点那一格脚下方块的顶面放网；它落地后改网它此刻脚下。只在需要 = 交战、自己没被网住、在地上、目标还没在网里时；每一刀只判一次（`webPlay.use × webPlay.hit`）。没有刚打飞的目标时每 8 tick 问一次它走到的那一格，脚已在网里就问头那一格。放不放只看报价，没有距离、速度档和冷却 |
 | W-B 用网拉开（`WebGap`，`EscapeSlot` 的拉开做法，兜底层 0） | 避险（残血被贴身 = 应急网）与回血（拉开再吃）的候选之一：网放在追兵脚格（在跑按速度往前推 3 / 6 tick），够不着放在我和它之间离我 2.5 / 1.5 格的地面；不朝它走；放下即成功，交回需要层（对手脚在网里、在近门外 = 开吃空档，`Sustain.gap`）。偏好 `webPlay.use × webPlay.gap`；拉开要有收益（sword_092 D1）照旧。档表 `enclose`（接着网追兵头格）写了、缺省关。GameTest 里对档 3 剑兵看不出比不放网开吃更多（design §11.3）。疾跑击退拉开、出一手开窗口对脚在网里的对手不可行（击退被网吃掉） |
-| W-C 接落 | 失足自救的 BLOCK 做法（`Descend.CLUTCH_BLOCKS` 含蛛网）已有，不另写 |
+| W-C 接落 | 失足自救的 BLOCK 做法（`McBlockGrid.cushion` 含蛛网）已有，不另写 |
 | 对手在网里 | `EnemyView.webFeet / webHead`（看到的那一帧脚格 / 头格是网）；瞄准点避开网里那一截（`boxPoint`）；偏好表 `targetWebbed` 一行（排最前）：跳劈 1.0、平砍 0.2、还手 2.0、pCrit 0.5，不选疾跑击退 / 击退位移 |
 | 档 `tier.webPlace`（`skills/webPlay.json`） | 0 不放；1 只会应急网；2 加打中之后网落点、回血前用网拉开，落点误差 sd 0.6 格、看见击退后 3 tick 才开始；3 完美体（误差 0、1 tick、26 tick 时限）。会哪些用整数档 |
 | 习惯（`defaults.json` habits.webPlay，末尾、各一条流） | `use`（分布以 `defaults.json` `habits.webPlay.use` 为准：现值 20% 为 0、其余 Beta(4, 1.5)，作者 12-09 定八成兵会用网；旧值 60% 为 0、其余 Beta(2, 3)）、`hit` Beta(3, 2)、`gap` Beta(2, 2)、`cooldown` U[140, 220]；`bestBot` 全 1 / 140 |
@@ -854,18 +851,17 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 
 | 项 | 内容 |
 |---|---|
-| 用途 | ENGAGE 并行：等冷却时卡在对手触及外的边缘；被连击时按住 S 拉开（S-hold） |
+| 用途 | ENGAGE 并行：等冷却时卡在对手触及外的边缘 |
 | 形态 | 控制器，常驻挂载（ENGAGE `parallel`），不进 MainSlot 抽签。每个出手周期（自己挥一次手 = 一个周期）开始时按习惯 `keepRange.use` 抽一次本周期做不做；出手仍由 MainSlot 当前技能完成 |
-| 门控 | `tier.keepRange` ≥ 1；快捷栏有剑或斧；旧近战段在跑（`legacy.melee`）且不在游击后撤；目标看得见；dist ≤ 本周期等待距离 + 1.5 |
+| 门控 | `tier.keepRange` ≥ 1；快捷栏有武器；旧近战段在跑（`legacy.melee`）且不在游击后撤；目标看得见 |
 | 推算出手剩余 | 自己冷却到 0.9 还要几 tick（`Mechanics.ticksToReady`）。不读 MainSlot 抽的 k（技能不读别的技能的运行，§2.3）；剑的 0.9 在第 11 tick，k 众数 12，差 1 tick |
-| WAIT | 周期开始到"出手剩余 ≤ 进场 tick"之前：径向 `Steer`，dist < d_w − 0.15 后退、> d_w + 0.15 前进、其间沿侧移方向横移；松疾跑。MAIN、subPriority 1：压过旧接近段的走路（MAIN、0）和 `Strafe`（PARALLEL），压不过疾跑尾段（同为 1，尾段挂载在前），所以疾跑击退之后先走完重置、再卡边距。试过让 WAIT 压过尾段：卡边距的周期不再续疾跑，开发服默认档案 120 s 里 20 tick 内不重置率升到 0.41（n = 119），偏离真人均值 0.22，撤回。另一捆每 tick 申请松右键（同 band）：举盾时移动 ×0.2，1b 首轮开发服里 WAIT 段平均距离只有 2.06 格，就是盾举着退不出去；ShieldUse 在对手出手将满时的 REFLEX 举盾照样压过它 |
+| WAIT | 周期开始到"出手剩余 ≤ 进场 tick"之前：着地时每 tick 用 `Exchange` 比往外、停、往里各要在他够得着的地方待几 tick、误多少出手，分不出高下才按 d_w 走（dist < d_w − 0.15 后退、> d_w + 0.15 前进）；径向不动时沿侧移方向横移；松疾跑。挨了几下不另看。MAIN、subPriority 1：压过旧接近段的走路（MAIN、0）和 `Strafe`（PARALLEL），压不过疾跑尾段（同为 1，尾段挂载在前），所以疾跑击退之后先走完重置、再卡边距。试过让 WAIT 压过尾段：卡边距的周期不再续疾跑，开发服默认档案 120 s 里 20 tick 内不重置率升到 0.41（n = 119），偏离真人均值 0.22，撤回。另一捆每 tick 申请松右键（同 band）：举盾时移动 ×0.2，1b 首轮开发服里 WAIT 段平均距离只有 2.06 格，就是盾举着退不出去；ShieldUse 在对手出手将满时的 REFLEX 举盾照样压过它 |
 | ADVANCE | 出手剩余 ≤ 进场 tick 后按 W 走进到 d_hit（不按疾跑：跳劈出手时服务端要非疾跑；疾跑一击自己在出手前 3 tick 续疾跑，MAIN 压过这里），之后保持在 d_hit（径向修正 + 横移，`Strafe` 的 2.4 格下限会把兵推回去，所以这一段由 keepRange 接管）直到这一周期出手。PARALLEL、subPriority 1：只压过 `Strafe`，出手技能的前压和旧接近段照常优先。进场 tick = ⌈(dist − d_hit) / 0.22⌉ + 1（行走 0.216 格 / tick） |
-| S-HOLD | hitsInRow ≥ 2（连挨两下没打回）且出手剩余 > 2 tick：本次按 `keepRange.use` 抽中时，按 `keepRange.sHoldTicks` 按住 S、松疾跑、松右键（MAIN、subPriority 1）。S 只叠加移动加速度、不减击退，作用是拉开距离（melee#18） |
-| 档位 | 0：不卡边距（`Strafe` 保持 2.4–3.0 格，C5 行为）；1：固定等待距离 + S-hold，d_w 每周期误差 sd 0.35；2：加对手冷却估计（对手 swingAgo ≤ 2 即刚挥过手 → 提前进场；对手推算冷却 ≥ 0.9 且朝向我 → d_w 不小于 3.4，即在对手触及外），sd 0.2；3：同 2，sd 0.1。全部设计值 |
-| 习惯 | `keepRange.use`：每兵 Beta(1.5, 4.5)，均值 0.25。外推：8 名真人出手间隙距离中位里只有作者剑 3.92 / 空手 3.49 在触及外，其余 7 人 2.11–3.03 在触及内（style_profiles §2、§4）。`keepRange.waitDistance`：每兵 Normal(3.6, 0.2) 截断 [3.3, 4.2]，外推（作者剑 3.92、空手 3.49）。d_hit = `spacing.hitDistance`：改为每兵 Normal(1.95, 0.3) 截断 [1.4, 2.6]，有据（8 人出手距离中位 1.47–2.53、均值 1.95，远端 ±2 tick）。`keepRange.sHoldTicks`：Uniform[4, 10]，设计值 |
+| 档位 | 0：不卡边距（`Strafe` 保持 2.4–3.0 格）；1、2、3：做法相同，d_w 每周期误差 sd 0.35 / 0.2 / 0.05。设计值 |
+| 习惯 | `keepRange.use`：每兵 Beta(1.5, 4.5)，均值 0.25。外推：8 名真人出手间隙距离中位里只有作者剑 3.92 / 空手 3.49 在触及外，其余 7 人 2.11–3.03 在触及内（style_profiles §2、§4）。`keepRange.waitDistance`：每兵 Normal(3.6, 0.2) 截断 [3.3, 4.2]，外推（作者剑 3.92、空手 3.49）。d_hit = `spacing.hitDistance`：改为每兵 Normal(1.95, 0.3) 截断 [1.4, 2.6]，有据（8 人出手距离中位 1.47–2.53、均值 1.95，远端 ±2 tick）。|
 | 机制依据 | 准星实体触及 3.0（REALISM §2）；对手触及外 = 对手眼到我碰撞箱 > 3.0，同高平地约中心距 3.3 |
-| 交战边界 | 记着当前目标；目标换人或门控失效（看不见、不在近战段、游击后撤、没武器）时周期、S-hold、统计标志一起作废，不带进下一次交战。S-hold 的一 tick 被仲裁拒了就不算（还回去，§6.6 I1），连续被拒超过 3 次放弃这次 S-hold |
-| 记录 | 触发 = 进入 WAIT 的周期数；另记 S-hold 次数、WAIT 段平均距离、周期结束那一击的出手距离（AC-1b-11） |
+| 交战边界 | 记着当前目标；目标换人或门控失效（看不见、不在近战段、游击后撤、没武器）时周期、统计标志一起作废，不带进下一次交战 |
+| 记录 | 触发 = 进入 WAIT 的周期数；另记 WAIT 段平均距离、周期结束那一击的出手距离（AC-1b-11） |
 
 #### HitSelect（1b，techniques #24）
 
@@ -873,7 +869,7 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 |---|---|
 | 用途 | ENGAGE 出手（MainSlot 候选）：冷却好了不先出手，等对手先打我，挨打后立刻疾跑满蓄力反打 |
 | 机制 | 客户端疾跑且蓄力 > 0.9 出手打玩家时 `knockbackTarget` 把自身水平速度 ×0.6（BotInput.click 已按客户端规则实现）；在刚吃到击退速度的那一 tick 出手，受到的击退剩 60%。晚 k tick 出手削掉的是剩余速度的 40% |
-| 门控 | `tier.hitSelect` ≥ 2；快捷栏有剑或斧；有目标 |
+| 门控 | `tier.hitSelect` ≥ 2；快捷栏有武器；有目标 |
 | 适合度 | 对手看得见、朝向我（facingDot > `shield.faceDot`）、dist ≤ 3.6 时 1，否则 0（对手不会马上打我时等也白等） |
 | 时间线 | k 照三种出手的抽法（§7.2 C 下方）。冷却未到：拿武器，最后 `wtapTicks`（3）tick 按 W + 疾跑续疾跑。到出手时刻：按 W + A/D 斜走保持疾跑（不往对手身上撞；本次 start 抽一侧），不出手，等快照 `freshHit`；挨打后再过本次抽的偏移 o tick、准星在目标上就出手（o = 0 = 受击 END 决策、下一 tick HEAD 执行，对应客户端"收到速度包的同一 tick 出手"）。到出手时刻后 maxWait tick 仍没挨打就照常出手（记 timeout）。出手时在疾跑 → 交给 SprintHit 尾段重置 |
 | 档位 | 0、1：不会（冷却到就出手，techniques 档 1 不会）；2：o ~ Uniform{0, 1, 2}，maxWait 8；3：o ∈ {0: 0.6, 1: 0.4}，maxWait 10。设计值（techniques：窗口最优 0，档 2 ±2、档 3 ±1） |
@@ -904,17 +900,18 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 | 不抢 | 当前在跑的是 `hitSelect`（有意等对手先打，挨打后它自己出手）时不启动（`Skill.defersTo`）。机会候选按挂载顺序问，`tradeHit` 在 `pCrit` 之前：同一 tick 两个机会都出现时先问还手；边沿先全部更新，没轮到的机会算用掉，下一 tick 不再抢刚开始的那个 |
 | 时间线 | 不抽 k。被抽中后准星对上（`aimed`）就出手（出手捆 subPriority 1，同 pCrit）；每 tick 能疾跑就按 W + 疾跑（带得上击退就带，不为等疾跑续上而拖），在空中下落（`fallDistance` > 0）且没在疾跑时不按（原版这一下就是暴击）；抽中起 `giveUp` tick 内没出手、或离开触及 → FAILURE。出手在疾跑时照常交给疾跑尾段重置 |
 | 档位 | 0：不会；1：d ~ Uniform{2..6}；2：d ~ Uniform{1..3}；3：d ~ Uniform{0, 1}；各档 `window` 3、`giveUp` 4（档 1 / 2 的 window / giveUp 稿里没给，同档 3）。AI 助手代定；11-11 改为反应先于接手（档 1 原先抽中后再等 2–6 tick，压住了被它换掉的技能本来会出的手） |
-| 偏好 | `prefs.engage.w.tradeHit = 2.0`：只在机会出现那一 tick 与当前技能比；对跳劈 0.6 同档时换过去 ≈ 0.77。`when` 各行（举盾、追击暴击、抄前、包围外）不带它 |
+| 偏好 | `prefs.engage.w.tradeHit = 2.0`：只在机会出现那一 tick 与当前技能比（§6.5 E5） |
 | 记录 | 触发 = 出手被执行（`tradeHit`） |
 
 #### Backstab（1b，地面绕背，techniques #23）
 
 | 项 | 内容 |
 |---|---|
-| 用途 | ENGAGE 出手，对手举盾时（`targetBlocking` 桶） |
+| 用途 | ENGAGE 出手，对手举盾时 |
 | 机制 | 挡不挡看攻击者脚底位置相对格挡者 headYaw 的水平夹角 ≤ 90°：1.21.11 `LivingEntity.getDamageBlockedAmount` 取 acos(水平单位向量(攻击者 − 格挡者) · `getRotationVector(0, headYaw)`)（javap 核对）。快照的对手视图新增 `headYaw`（头朝向看得见） |
 | 门控 | `tier.backstab` ≥ 2；剑 / 斧；对手举盾 |
-| 适合度 | dist ≤ 3.5 且看得见时 1；对手最近 20 tick 一直正面跟着我（它头朝向与「它 → 我」的水平夹角每 tick < 60°，与盾判定同一个 `behindAngle`）时 0（0.9.3 F5c：它会转身跟着，背后那一点跟着转，绕背成了转圈的发动机，盾斧对抗设计 F5 原因 3） |
+| 门控 | 看得见 |
+| 估价 | 绕到盾外、回头瞄准和等蓄力取较晚的，收益 × `slips` = 要绕的 tick ÷ (要绕的 tick + 他已经正面跟住我的 tick)。他会转身跟着时绕背不值（盾斧对抗设计 F5 原因 3） |
 | 时间线 | RUN：看向对手背后一点（对手位置 − 1.8 × 对手头朝向，再向选定一侧转 30°），W + 疾跑（MAIN）；进入背后半平面（夹角 > 90° + margin）后 TURN：转回对手；准星在目标上且出手时刻到 → 出手，疾跑中则交尾段。对手放下盾 → FAILURE（交回常规出手）；超过 40 tick → FAILURE；开始后对手连续跟着我（夹角 < 60°）超过 15 tick → 放弃（FAILURE，失败冷却 100 tick，其余失败仍是 `select.failCooldown` 10；0.9.3 F5c）。「跟着我」的连续计数由 MainSlot 每 tick 调 `Skill.watch` 记，断一 tick 或换目标从头数 |
 | 档位 | 0、1：不会；2：随机一侧，margin 20°；3：转得少的一侧（两侧各算一个背后点，取离我近的；round 2 前用转向符号判，符号反了、选的是远的一侧），margin 10°。鞘翅背刺俯冲（techniques 档 3）属 P2，不做。设计值 |
 | 记录 | 触发 = 开始绕背；成功 = 出手时在背后半平面且被执行 |
@@ -945,7 +942,7 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 
 #### AxeBreak 的档位做法（1b）
 
-现行 L 档（对手举盾就同 tick 切斧砍）保留给没有 `tier.axeBreak` 的档案；legacy 档案从 1b 起按档：
+用哪件破、值不值得破按原版属性估血，下面的「斧」指挑中的那件。现行 L 档（对手举盾就同 tick 切斧砍）保留给没有 `tier.axeBreak` 的档案；legacy 档案从 1b 起按档：
 
 | 档 | 做法 | 依据 |
 |---|---|---|
@@ -1001,9 +998,9 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 #### 防锤的主手举盾（0.9.4 F7，盾斧对抗设计 F7，AC-MACE-SHIELD-1）
 
 作者 11-12：「上方有危险时主手切到盾举」。图腾一直在副手，盾放快捷栏。写在防锤（`MaceDefence`，层 3 保命，REFLEX）里，不另开技能：
-- 需要：防锤现有的俯冲威胁判定（看得见、在空中、手里锤、比我高 ≥ `maceDef.height`；档 2–3 推演有接触、档 3 读起手；伤害估计 < `ignoreFrac` × 血量的不算）。
-- 可行（`MaceDefence.mainShield`）：锤视图（`host.maceMode`）、副手不是盾、快捷栏有盾不在冷却、没在用别的物品、他此刻没拿斧且过了斧记忆、每兵习惯 `maceShield.use`（伯努利 0.8）、`tier.maceDefence` ≥ 1；档 2–3 另要 ETA ≥ max(转头, 5) + 1（来不及照现行侧闪等），档 1 不推演、看见下落就举。
-- 选择：可行就举（不按 `maceDef.response` 抽）。动作：档 3 先盯住预测接触时他的水平位置，ETA 到「max(转头, 5) + 4」时同一 tick 选盾格（转头和举盾同时做） + 按住右键；举到这段结束后再 4 tick（`SHIELD_AFTER` = 主手图腾的收尾），切回举盾前的格；他空中切斧就直接切回。
+- 可行（`DefenceHands.shield`，只查物理前提）：副手不是盾、快捷栏或背包有盾且不在冷却、主手没被姿态管着、他此刻没拿斧、来得及转头并举满。
+- 选择：和走开、突进、珍珠、放网这些一起折成血比（mace_defence_drift_design.md A3），`maceShield.use` 只加使用代价。
+- 动作：档 3 先盯住预测接触时他的水平位置，到来得及的最后几 tick 选盾格并按住右键（转头和举盾同时做）；举到这段结束后再 4 tick，切回举盾前的格；他空中切斧就直接切回。
 - 原版（F7.1 javap）：主手盾与副手盾格挡相同；锤击可挡、锤不打掉盾；只看水平角，正上方由他命中时脚下相对我的水平偏移定；挡下后他不反弹、不清摔落。代价：切盾、切回各清一次攻击计时，放下后下一击要等武器一整个冷却。
 - kit：`null:commander` / `jamato:commander` 快捷栏 4、`null:slicee` 快捷栏 3 放盾；`null:wraith` 没加（满了，等作者定）。锤兵排法：盾被挤进背包、饱食 ≥ 18 时拿回快捷栏。
 
@@ -1012,9 +1009,9 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 作者 11-12：「让 bot 学会举盾（副手/主手）防爆（各种爆炸物）或远离爆炸物」。新反射挂载 `blastDefence`（层 3 保命，REFLEX，注册表末尾 TAIL 70，两视图同一条，无门；自己一条流 `blast`）：
 - 原版（javap，设计稿 §1）：盾挡住全部爆炸类伤害（explosion / player_explosion / fireworks / bad_respawn_point 都不在 `#bypasses_shield`），按头偏航与**爆炸物实体的脚**的水平夹角 ≤ 90°、举满 5 tick；**不挡爆炸击退**（`ExplosionImpl.damageEntities` 丢掉 damage 结果后无条件加速度）；爆炸不停用盾。半径内暴露度 0 也挨 1。
 - 感知：`Snapshot.blast`（宿主 `ExplosiveIndex.perceive`）= 视图延迟那一帧里视线通的爆炸物（≤ 8 个）：点燃的 TNT、在掉或点燃的 TNT 矿车（宿主推落点）、膨胀的苦力怕、末影水晶、凋灵之首 / 恶魂火球（宿主推撞点）、带星的弩射烟花、生成中的凋灵；「在看的方向里」= 水平视野半角内。共享索引每世界每 tick 一份，空表时每兵零开销；剖析段 `blast:index`、`host:blast`。
-- 判断：每个看见的爆炸物估爆心、剩余 tick（帧龄已扣）、站在原地挨多少（`Blast.damage`：原版公式 × 难度 → 自己的甲与爆炸保护，暴露度问宿主 3 点射线）。低于 `ignoreHp` 不理；否则过 r_judge × reactMul 后按 跑（活路方向 `RetreatDir`，T − 转身 − margin 内跑到不疼的距离）→ 掩体（档 ≥ 2）→ 举盾（副手或快捷栏切主手 `MainHandShield`，T ≥ 提前量）→ 尽量拉开、最后一刻起跳。跑和盾都行时按每兵习惯 `blast.shieldPref` 抽；≥ 3 个爆点或本军轰炸区按并集跑、不举盾。
+- 判断：每个看见的爆炸物估爆心、剩余 tick（帧龄已扣）、站在原地挨多少（`Blast.damage`：原版公式 × 难度 → 自己的甲与爆炸保护，暴露度问宿主 3 点射线）。都不疼就不理；否则过 r_judge × reactMul 后把 跑（活路方向 `RetreatDir` 和八个方向里挨得最少的）、掩体、举盾（副手或快捷栏切主手 `MainHandShield`）、放一块挡住、接着打 各折成血，亏得最少的先做。每兵习惯 `blast.shieldPref` 低的举盾多扣一份使用代价；本军轰炸区一定离开、不举盾。
 - 本军轰炸区：兵的首领有进行中的 TNT 矿车轰炸（`TntBombard.dangerZone`）时，区里的兵离开到 R + 1（R = 落点散布 + 按自己的甲算的安全距离），区外的不走进去；结束后照命令回来。坚守原地的兵也躲（`overrideHold` 1，作者可改）。
-- 档：`skills/blastDefence.json`（档 0 只对眼前的反应、愣住 25%；档 3 估准、举盾等到最后一刻）；`tier.blastDefence` 在 tierKeys 末尾。开关 `-Dplayerecho.blastDefence=false`，每兵 `blast.off`。注意力档加满档原因 `T0:blast`。
+- 档：`skills/blastDefence.json`（档 0 只对眼前的反应、反应慢一倍；档 3 估准、举盾等到最后一刻）；`tier.blastDefence` 在 tierKeys 末尾。开关 `-Dplayerecho.blastDefence=false`，每兵 `blast.off`。注意力档加满档原因 `T0:blast`。
 
 #### Idle（b1fix 最小版 2026-10-26；同日改为半马尔可夫链 + 社交层）
 
@@ -1029,7 +1026,7 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 | WALK 慢走 | 走到为止（80 tick 超时） | 同 b1fix：目标点在阵位 0.5 格到跟随半径 − 0.7 格内；先原地转向，朝向偏差 < 20° 才按前进；锁航向，偏差 > 25° 才重新对准；离目标点 < 0.35 格或已在身后就松键；不疾跑 |
 | JUMP 原地跳 | LogNormal(2, 0.6) 次 | 着地时按空格，一串连着跳 |
 | CROUCH 蹲 | LogNormal(1.5, 0.8) 次（≥ 3 次就是连蹲） | 每次按住潜行 2–4 tick 再松 2–4 tick；看得见队友 / 首领时对着他蹲（打招呼），这时 CROUCH 的吸引力 × 2 |
-| HOTBAR 滚快捷栏 | LogNormal(2, 0.6) 格 | 每 3–8 tick 往一个方向滚一格（空格也经过），滚完切回剑（没有剑用斧） |
+| HOTBAR 滚快捷栏 | LogNormal(2, 0.6) 格 | 每 3–8 tick 往一个方向滚一格（空格也经过），滚完切回主武器 |
 | EAT 吃东西 | 吃完或 45 tick | 只在饥饿 < 20 且快捷栏有吃的时可选；选食物按住右键，吃完切回武器 |
 | SWING 对空挥手 | 1–3 下，间隔 4–9 tick | 左键；4.5 格内有自己人就不选、已在挥的也停（不会误打到人） |
 | UPDOWN 看地 / 看天 | LogNormal(20, 0.4) tick | pitch 转到 ±45–80°（低头 0.6、抬头 0.4） |
@@ -1083,7 +1080,7 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 
 人群份额（`ResetMethodsTest`，2,000 兵 × 20 次命中、副手是盾）：W 0.79、S 0.135、shift 0.028、shield 0.046；会 shift-tap 的兵 7.6%、会 shield-tap 的 14.2%。作者自己 shift 0 / 357，只是一个样本。
 
-**剑切破甲锤（0.9.3 F4，AC-BREACH-SWAP-1）**：跳劈的下落出手与疾跑一击的出手，对看得见护甲 ≥ 3 件钻石 / 下界合金的对手，同一捆数字键切到快捷栏的破甲锤再左键，下一 tick 由主技能槽切回剑（`BreachSwap`，条件与原版依据见 `盾斧对抗设计` F4 实施记录）。每兵 `breachSwap.use`，档位门 `quickSwap ≥ 2`（档 3 每次、档 2 一半）。其余出手照旧拿剑。
+**剑切破甲锤（0.9.3 F4，AC-BREACH-SWAP-1）**：出手当拍在可暴击的下落段或疾跑，锤上破甲多打的血够抵切换让下一击晚的 2 tick 时，同一捆数字键切到快捷栏的破甲锤再左键，下一 tick 由主技能槽切回剑（`BreachSwap`，条件与原版依据见 `盾斧对抗设计` F4 实施记录）。每兵 `breachSwap.use`，档位门 `quickSwap ≥ 2`（档 3 每次、档 2 一半）。其余出手照旧拿剑。
 
 开发服统计按已确认执行并命中实体的 `SprintHit.Plan` 分 W / S / SHIFT / SHIELD，`noReset` 另列。`SprintHit.resets` 只累计 SHIFT / SHIELD 持键 tick，不含 W / S，不能直接除出做法份额；`HumanStats` 当前报告总体重新疾跑间隔，没有按这四种做法拆开的现成行。`CritTiming.shieldJumps` 是选中该做法的次数，`shieldRiseTicks` 是技能上升段持盾的 tick；原版 `isBlocking` 与同趟暴击仍须另观测，不能把这两个计数直接当成实际挡住 / 成功暴击次数。
 
@@ -1092,7 +1089,7 @@ boolean drop = target != null && target.dist < habit("eatInterrupt.dist")
 近身时 A / D 快速、不规则地交替（让自己难打中、扰乱对方瞄准）。`brain/control/Strafe`（PARALLEL band）里的一个模式，不是新技能；KeepRange、HitSelect 等 MAIN 技能申请 MOVE_PLANAR 时照旧压过它，视角仍归 AimModel。
 
 - 谁会：`strafe.adTap.use` Bernoulli(0.28)（临时）。
-- 什么时候做：不在模式里时每 tick 以 0.25 × `strafe.adTap.intensity`（Beta(3, 3)）× logistic((对手看起来的蓄力 − 0.7) / 0.1) 的概率进入（3.5 格外 × 0.2），在模式里每 tick 以 0.08 + 0.2 × (1 − 同一 logistic) 的概率退出：对手快能出手时多做、刚出过手时少做。对手蓄力是看得见的估计（`EnemyView.estCooldown`，按看到的挥手推算）。
+- 什么时候做：不在模式里时每 tick 以 0.25 × `strafe.adTap.intensity`（Beta(3, 3)）× logistic((对手看起来的蓄力 − 0.7) / 0.1) 的概率进入（只在他够得着我时），在模式里每 tick 以 0.08 + 0.2 × (1 − 同一 logistic) 的概率退出：对手快能出手时多做、刚出过手时少做。对手蓄力是看得见的估计（`EnemyView.estCooldown`，按看到的挥手推算）。
 - 换向间隔：LogNormal(每兵 median U(3, 6), 每兵 sigma U(0.3, 0.6))，取整截到 [2, 12] tick（`StrafeAdTapTest`：median 4、sigma 0.45 时均值 4.45、变异系数 0.46；人群里每兵平均间隔 q10 / 50 / 90 = 3.7 / 5.0 / 6.2）。普通侧移仍是 `strafe.reversalTicks` 8–20 tick 均匀。
 - 按不按 W：`strafe.adTap.holdW` Bernoulli(0.5)：按 W 的兵走 W + A / W + D，疾跑不停；不按的纯 A / D 会停疾跑（原版机制，见上节）。
 - GameTest `ac_ad_tap`（AC-AD-1）。
@@ -1162,6 +1159,8 @@ Flashback .zip → tools/replay（已有）→ 逐 tick JSONL
 
 ### 4.10 捡东西 `pickupNeeded`（补给需要；M5-S 起挂补给，AC-M5S-5）
 
+EFFECT1227 的近敌窗口、取物与合成见 [大脑模型 §14](design/brain_model.md#14-动作的属性如何进入决策effect1227)。近敌时只捡能直接走到、无需腾格的刚需品。quiet 从挨打算起。
+
 地上有缺的东西 = 情境 `wantedItemNearby`（`situations.json`，谓词 `PickupRequests.Params.wantedNearby`），是补给需要的前提之一、+0.4（现值，以 `needs.json` `weights.wantedItemNearby` 为准；M5-S 初稿写 +0.6）；塞不塞得下、走不走得到、有没有失败过是手段，归 `PickupNeeded.feasible`。缺 = 视距 `sight`（12 格，水平）内有看得见的掉落物，其种类在背包里少于 `want`（`skills/pickupNeeded.json`），且有用得上它的东西（`requires`）。
 
 **执行命令或在打时方块按低水位算**（作者 11-12 裁定「执行跟随 / 归队类命令、方块还够用的兵不去捡方块；闲着或快用完时再捡」，AC-PICKUP-COMMANDED-1）：
@@ -1205,13 +1204,13 @@ Flashback .zip → tools/replay（已有）→ 逐 tick JSONL
 | `ESCAPE` | 90 | ESCAPE 情境的主技能及其清理 |
 | `COMMAND` | 70 | 命令执行技能（`Recall` 的移动等；C7 起无目标时的跟随 / 归队、游击后撤窗口由 `legacyCommand` 发，§6.7） |
 | `MAIN` | 50 | 其他情境的主技能及其清理 |
-| `PARALLEL` | 30 | `Strafe`、`ShieldUse` 的常态举盾（对手 3 格内且其挥手冷却将满时升为 REFLEX，见下） |
+| `PARALLEL` | 30 | `Strafe`、`ShieldUse` 的常态举盾（看得出对手下一刀落在盾挡得住的时候升为 REFLEX，见下） |
 | `BASELINE` | 10 | `AimTrack`、`EquipmentNormalizer` 的常规不变量、`Wander` |
 
 - 同 band 内按 `subPriority`，再按固定注册顺序（可复现）。
-- 对手正举着盾（看得见举盾动画 `raising`）时 `ShieldUse` 不为它举（0.9.3 F5a，盾斧对抗设计）：举着盾的它打不了我，两人对举谁都不出手是 NULL 对打僵持的来源之一；它放下盾、或推算冷却将满（上一条的 REFLEX 条件）时照旧，已升 REFLEX 的盾照旧按满 SHIELD_DELAY。
+- 对手正举着盾（看得见举盾动画 `raising`）时 `ShieldUse` 不为它举（0.9.3 F5a，盾斧对抗设计）：举着盾的它打不了我，两人对举谁都不出手是 NULL 对打僵持的来源之一；它放下盾、或推算冷却将满时照旧。
 - ESCAPE 情境不挂 `ShieldUse` 并行，且逃逸技能 band 高于举盾，所以不会出现"举着盾扔不出珍珠"（修 `[D2]`）。
-- 自保优先于命令（REALISM §7.1a："自保类（图腾、举盾）优先级高于命令层的移动约束"）：`ShieldUse` 在"对手 3 格内、看得见、`estCooldown` ∈ [0.9, 1)"（挥手冷却将满）时以 REFLEX 申请 MOUSE_R，盖过出手技能的 lookahead（§5.5），其余时候在 PARALLEL。`estCooldown` = 1 是对手冷却早已满着（一直没挥手），不算"将满"：否则一个不出手的目标会让兵一直举盾、永远不出手（C5 审计修正时定，AI 助手代定）。命令执行技能只在真正需要的那一 tick 申请 MOUSE_R / HOTBAR（§6.7），不连续占用，所以命令期间举盾照常可用。
+- 自保优先于命令（REALISM §7.1a："自保类（图腾、举盾）优先级高于命令层的移动约束"）：`ShieldUse` 每 tick 比两笔血：举到放下能少挨多少（`ShieldContact`：看清了挥手节奏的那一刀够不够得着、盾来不来得及举满；没看清的按平均频次估），和自己的下一剑因此晚出多少。前者大才举。看得出那一刀什么时候到时用 REFLEX 申请 MOUSE_R，盖过出手技能的 lookahead（§5.5），其余时候在 PARALLEL。剑先转好、砍完再举也来得及的，先砍。对手冷却早已满着（一直没挥手）按平均频次估，不会把兵一直压在盾后面。命令执行技能只在真正需要的那一 tick 申请 MOUSE_R / HOTBAR（§6.7），不连续占用，所以命令期间举盾照常可用。
 
 ### 5.3 分配算法（捆贪心）
 
@@ -1338,7 +1337,7 @@ near ⇔ ∃ s ∈ ESCAPE 候选：s.countsForNear()
 | 情境 | 回落顺序 | 说明 |
 |---|---|---|
 | ESCAPE | → HEAL 候选 → ENGAGE（桶 `hpBand = low`） | 逃逸物品都在冷却、或适合度全为 0 |
-| HEAL | → ENGAGE（桶 `hpBand = low`） | 两步，不按权重抽（B1"回血先拉开到 12 格"）：dist < `heal.gapDistance` 时只有 `retreat:gap` 有适合度（目标距离 = `gapDistance`）；达到后 `eat:heal` 适合度 = 1。`Retreat:gap` 拉不开（FAILURE）时，`eat:heal` 退回现行 `gap()` 判据（无敌人 / 敌人 6 格外 / 3.5 格外且对手 hurtTime ≥ 5）；仍不满足则回落。`eat:heal` 另要求不在滑翔。legacy `gapDistance = 0`：第一步直接跳过，等于现行行为。C6 现状：`Retreat` 是 S2 的技能，还没有，所以 `eat:heal` 只按 `gap()`；回落 ENGAGE = legacy 近战段当 tick 照常跑 |
+| HEAL | → ENGAGE（桶 `hpBand = low`） | 两步，不按权重抽（B1"回血先拉开到 12 格"）：dist < `heal.gapDistance` 时只有 `retreat:gap` 有适合度（目标距离 = `gapDistance`）；达到后 `eat:heal` 适合度 = 1。`Retreat:gap` 拉不开（FAILURE）时回落。现状：不看距离，接着退、原地吃、飞走按 `NeedValue` 的分比（utility_unify_1211.md「往哪飞、什么时候吃」） |
 | ENGAGE / APPROACH / CHASE | → `PlainHit` / `ArcApproach` / `Pursue` | 这三个是基线技能，门控恒真（PlainHit 需手持任意物） |
 
 - 情境标签不变，只是本次选择从回落情境的候选里抽；因此分类不抖动。
@@ -1347,29 +1346,14 @@ near ⇔ ∃ s ∈ ESCAPE 候选：s.countsForNear()
 
 ### 6.4 选择器
 
-> 已由 docs/design/param_layers.md 取代（待作者批后生效）
+近战一下一下怎么出手（`MainSlot`）和选打法、避险、回血（`CandidateSets`）用同一条规则：
 
-对当前情境（或回落情境）的每个候选 (skill, purpose)：
+1. 去掉做不到的：`ready` 为假、`suitability` 为 0、在失败冷却里、熟练度 0（不会）、偏好表没列。
+2. 每招报这一轮净赚的生命点。报不出（NaN）的不参加比较，只按偏好参加第 4 步。
+3. 扣使用代价 `prefCost × max(0, 1 − p / p̂)`：p 是这名兵的偏好，p̂ 是人群中心。
+4. 比最好的低超过 `tieBand` 的去掉，剩下的按 偏好 × 熟练度 ÷ 3 × 失败记忆的把握 抽一个。偏好 0 不否决唯一做得到的招。
 
-```
-g_i  = skill.ready(ctx) ∧ 不在 failCooldown                    ∈ {0, 1}
-s_i  = skill.suitability(ctx)                                  ∈ [0, 1]，只含机制因素
-w_i  = prefs[情境][桶解析结果][skill:purpose]                    习惯；缺键 = 0
-w_i *= f(关键原子档)，f = {0: 0.5, 1: 1, 2: 1.8, 3: 3}         熟练度系数（ROADMAP §7 第 6a 条，10-27）
-w_i *= combo 加成（前一技能 SUCCESS 且在窗口内：1 + combo.use）
-w_i *= 承诺加成（仅在 E2 情境切换时：正在运行且可让出的技能也在新候选里 → 1 + c）[T6]
-剔除：g_i = 0，或 s_i < cutFrac × max_j(g_j · s_j)              只按适合度，权重不参与剔除 [T1][U2]
-抽签：P(i) = w_i / Σ_j w_j                                      在剩下的候选里归一 = §7.1a 重新归一
-```
-
-- **剔除只看适合度**（data 异议 1）：按总分剔除时，作者的 axeBreak 0.036 < 0.1 × 0.964 会被确定性删掉，"会但不爱用"在兵身上变成"从不用"，违反 §7.1b"使用倾向接近 0 ≠ 档 0"。`cutFrac` 默认 0.25（Dill 的剔除比例，AI 助手代定），作用于机制适合度，含义是"明显不合适的不考虑"。
-- **适合度只做过滤，不乘进抽签概率**：这样运行时的选择规则和录像拟合时的规则同形（可选集合 = 门控 ∧ 未被剔除，Luce 只估 w），权重不会把适合度算两次（research 异议 3）。这是对 §7.1a"情境适合度 × 档案偏好权重"的一种解释，见 §13-4。
-- **承诺加成只在情境切换时生效**：本稿只在决策点抽签，平时正在运行的技能不参与重抽，所以 tree 原写法的"每次抽签给正在运行的技能加分"永远用不上（`[T6]`）。改为：情境切换（例如 APPROACH → ENGAGE）时，正在运行且可让出的技能如果也是新情境的候选，乘 1 + c（默认 0.3，AI 助手代定），避免刚起手的 LungeSwap 因为跨过距离线被换掉。
-- **权重为 0 但所有候选都为 0**：当作均匀分布在剩下的候选里抽（档案没写这个情境 = 没有偏好）。
-- **嵌套重新归一**：`prefs` 可声明 `groups`（例如珍珠和风弹同属"抢高"组），`renorm: nested` 时先在组内归一、组份额不变；默认 `flat`，即 §7.1a 现行规则。见 §13-6。
-- **熟练度系数**（2026-10-27 作者「士兵应该习惯用最熟练的」，ROADMAP §7 第 6a 条）：MainSlot 与 Engage 决策点 `EngageSlot`（原 MaceSlot）把偏好权重乘 f(候选关键原子在这名兵身上的档)，多个关键原子取系数平均；C5 的跳劈 / 疾跑 / 普通出手没有每兵档，按 `tier.base`，所以它们之间的比例不变（AC-C5 的跳劈 : 疾跑节奏不受影响），只有高于 / 低于底子档的 1b 技巧被偏向 / 冷落。实现 `brain/skill/Proficiency`，单元测试 `MainSlot1bTest.proficiencyShiftsShareTowardHighestTierTechnique`；只测"频率跟权重"的旧测试把系数关成 1。
-- 每次抽签写一条 `UtilityTrace`（候选、g、s、w、选中项），用于 §12 的权重反推测试。
-- **Engage 决策点**（一套大脑 S4，design/one_brain.md §3）：有锤的单位，空战入口（鞘翅、风弹跳、珍珠风弹、矛突进、风弹长矛）与地面近战组（本节 MainSlot 的九个近战候选，手上是锤就用锤打）是同一个决策点（`EngageSlot`，S5 由 MaceSlot 改名）的候选，选法照 param_layers §4.1 三步；近了时组权重 `engage.air`（空战组）/ 1 − `engage.air`（地面组）。地面组选中后的每一击仍由 MainSlot 按本节抽；锤兵单独的地面平砍 `GroundMace` 删除。逃生两项归逃生决策 `EscapeSlot`（与士兵的残血珍珠拉开同一个挂载，按物品过滤）。没锤的单位空战组全被滤掉，Engage 就是 MainSlot。S5 起有锤与没锤的单位挂同一个 MainSlot 实例；地面组 / 直接追击时的接近、绕位、游击后撤是士兵近战段那一份（`BotUnit.melee`），锤兵原来的 `Pursue` 走位删除。
+`prefCost`、`tieBand` 在 `needs.json`。估价见 追击估值设计 §3、§16–24，锤兵空战入口见 design/one_brain.md §3。
 
 ### 6.5 决策点（只在这些时刻抽签）
 
@@ -1379,7 +1363,8 @@ w_i *= 承诺加成（仅在 E2 情境切换时：正在运行且可让出的技
 | E2 | 情境切换，且主技能当前步允许让出（I2 / I3） |
 | E3 | 运行的是回落技能，到达可让出的步骤边界，且原情境候选集合重新非空 |
 | E4 | 命令改变 |
-| E5 | 机会候选（`Skill.opportunistic()`，1b：pCrit；sword_092 D2：tradeHit，排在 pCrit 之前问）由"门控假或适合度 0"变为"门控真且适合度 > 0"的那一 tick，当前技能可让出（ANY）且本次还没交出手捆：在 {当前技能, 机会候选} 之间按权重抽一次，抽中机会候选就换（当前运行作废，不进失败冷却）。按边沿触发，一次机会只抽一次；没有运行中的技能时，分母换成其余可用候选的权重和。机会候选**只**经 E5 抽，平时的决策点（E1–E4）不把它放进候选（round 2 前它在 E5 落选后还能在同一 tick 的普通抽签里再中一次，0.5 对 1 的权重实际被选中 55.6% 而不是 33.3%） |
+| E5 | 机会候选（`Skill.opportunistic()`：pCrit、tradeHit）由做不到变为做得到的那一 tick，当前技能可让出（ANY）且本次还没交出手捆：和当前技能（没有时是其余做得到的招）按 §6.4 比一次，选中就换（当前运行作废，不进失败冷却）。一次机会只比一次；平时的决策点不把它放进候选 |
+| E6 | 会让各招后果跳变的事变了：对手举盾 / 放盾、他进网 / 出网、我能不能疾跑，或破盾、绕背刚变得可行。当前技能可让出时重比一次，落后超过两倍 `tieBand` 才换 |
 
 不每 tick 抽签：每 tick 抽时，"60% 暴击"变成每 tick 掷骰，会出现跳到一半改主意；现行 `critPlan` 也是每次出手后才重抽，语义相同。
 
@@ -1389,7 +1374,7 @@ w_i *= 承诺加成（仅在 E2 情境切换时：正在运行且可让出的技
 |---|---|---|---|
 | I1 抢占 | 更高 band 的捆占了同一通道 | 整捆不生效，步骤不前进；连续 > 3 tick → FAILURE | `slotLock` |
 | I2 步骤可打断性 | 情境改变或选择器想换技能 | `NEVER`：只让 REFLEX 抢，情境切换等到本步结束；`AT_STEP_END`：本步结束后让出；`ANY`：立即让出 | `stunPending`；`MaceFighter` 不在 GROUND 不吃 |
-| I3 情境切换 | 新情境 ≠ 技能开始时的情境 | `onSituationChange` → CONTINUE / YIELD（默认 YIELD） | 金苹果吃完 / 食物 3.5 格内放下 |
+| I3 情境切换 | 新情境 ≠ 技能开始时的情境 | `onSituationChange` → CONTINUE / YIELD（默认 YIELD） | 剩余 tick ≤ k 的吃完 |
 | I4 前置 / 后置失效 | `require` / `post` 不满足；物品耗尽或损坏；目标丢失或换人 | 按步骤的处理，默认 FAILURE；目标丢失或换人是中止（运行 `onAbort`，不进失败冷却：失败属于原目标，不属于技能），参数、计数、抽好的 k 一起作废 | `critWait > 12` 放弃 |
 | I5 事件 | `EventLatch` 释放：被打、图腾触发、己方盾被破、对手举盾 | 只改变快照，后果由 I1–I4 处理 | `Survival.observe` |
 | I6 清理 | 任何中止 | 运行 `onAbort`；之后 `EquipmentNormalizer` 兜底 | 无（新增） |
@@ -1516,25 +1501,15 @@ REALISM §7.1b 把重锤连招写成阶段图：准备 / 拉升 / 下坠（接�
 
 **获取**（没有目标或刚放弃）：候选须敌对、存活、未标记不可达；范围与可感知条件见 §3.9，获取优先级与信息来源见 §3.8.5。`Hunt` 命令目标有效时直接使用，不经下面的自愿换目标规则。
 
-**换目标**：只在下列时刻考虑，平时不重算最近者。每次考虑时取 Δ = d(当前目标) − d(候选)，按分段概率换：
-
-| Δ（格） | < −1 | −1 到 0.5 | 0.5 到 2 | 2 到 5 | ≥ 5 |
-|---|---|---|---|---|---|
-| 换的概率 | 0.036 | 0.10 | 0.26 | 0.61 | 0.61 |
-| 真人 n（原目标活着且在 6 格内） | 5/140 | 9/89 | 16/61 | 19/31 | 并入 2–5，无独立样本 |
+**换目标**：只在下面三种时刻考虑。比的是接下来 40 tick 去打谁净赚更多生命点（`NeedValue.engage`，公式见 `威胁评估设计` §FOE1228），比当前目标多出 1 生命点（`needs.json` 的 `tieBand`）才换。没有保持时间，也没有倍数门槛。
 
 | 时刻 | 候选 | 说明 |
 |---|---|---|
-| 自己出手打中当前目标之后 | 6 格内离自己最近的另一名敌人（0.6.0 起只在注意到或听到过的里找，§3.7.9） | 与 fit §4 的口径一致（相邻两次命中之间换不换） |
-| 左键落在另一名敌人身上（0.6.0，`XHAIR`） | 被打中的那一名 | 准星扫到挡在中间的人；打中谁自己知道 |
-| 被另一名敌人 X 打中 | X | P3 的复仇；用同一张分段表，不另设 `switchMargin` |
-| 每 20 tick 一次（按兵错峰），且 Δ ≥ 2 | 最近的另一名敌人 | "另一名明显更近"；Δ < 2 时不在这一时刻考虑 |
-| 到达目标记忆的估计位置，且当前目标看不见、名牌看不见、也没听见（SR1210） | 已感知到、并且此刻看得见（在屏幕上、视线通，同「看见」的判定）的另一名敌人（按获取优先级）；获取到的人也在屏幕外就不换，接着找（TURN1212） | 不走分段概率，直接换（`BotUnit` 选目标处）；见 `搜索与重新选敌` |
+| 每 20 tick 一次（按兵错峰） | 看得见的敌人，按距离最多查 4 个的视线 | `target.considerEvery` |
+| 被另一名敌人打中，过了自己的反应时间 | 最近 60 tick 打过我的人 | 看不见他时只知道他在哪、一下多疼 |
+| 到达目标记忆的估计位置，且当前目标看不见、名牌看不见、也没听见（SR1210） | 已感知到、并且此刻看得见的另一名敌人；获取到的人也在屏幕外就不换，接着找（TURN1212） | 直接换；见 `搜索与重新选敌` |
 
-- 分段概率对应 `styles.json` 的 `target.switchByDelta`，只拟合原目标仍活着且在 6 格内的真人对；原目标死亡 / 跑远的强制换目标不再重复算入（§3.7.7）。按个体抖动尚未校准。
-- 同一 tick 只考虑一次（出手、被打、周期三者取第一个）。抽签用每兵 Rng。
-- 开销：适配器只在需要完整候选的 tick 扫放弃半径（没有当前目标、打中之后、周期检查 tick、当前目标失效或不可达、快要因看不见被放弃）；其余 tick 只验当前目标本身和打中自己的那名敌人（`TargetSelector.retainOnly`），决策与给完整列表相同（JUnit 逐 tick 对照）。候选表复用，不每 tick 新建。
-- 不做的：威胁累积（P13）。
+命令指定的目标、Boss 锁定、只自卫时的筛选都在比较之前。真人的分段换目标概率表（Δ 格数对换的概率）12-28 起不再读。
 
 **首领目标先验（C7；2026-10-26 第二轮按审计改）**：依据 vanilla_ai P3 / P4（狼先打饲主的攻击者、再打饲主正在打的目标）。先验不是硬命令，只是让首领的目标在同一套规则里"可能显得近一些"：
 
@@ -1644,13 +1619,12 @@ REALISM §7.1b 把重锤连招写成阶段图：准备 / 拉升 / 下坠（接�
 
 **J. `jumpReset`**
 
-原写法"被打的事件经判断性反应后按空格"机制上不可能成功：被击退后下一 tick 人已离地，反应 ≥ 2 tick 一定落空；真人卸力是预判出来的（fit §1）。旧 L 档"看到受击下一 tick 就跳"只在攻击方比兵晚处理的那一 tick 顺序下赶得上（同服假人按加入顺序），真人的攻击包总在实体更新之前处理，必然晚一 tick。C5 改为**预判模型**：每次受击（着地、目标在 `maxDist` 内）对应一个结果，受击时就抽好下一次的：
+原写法"被打的事件经判断性反应后按空格"机制上不可能成功：被击退后下一 tick 人已离地，反应 ≥ 2 tick 一定落空；真人卸力是预判出来的（fit §1）。旧 L 档"看到受击下一 tick 就跳"只在攻击方比兵晚处理的那一 tick 顺序下赶得上（同服假人按加入顺序），真人的攻击包总在实体更新之前处理，必然晚一 tick。C5 改为**预判模型**：每次受击（着地、目标在 `maxDist` 内）对应一个手感，受击时就抽好下一次的。到了那一 tick 跳不跳看 `Footwork.compareImpactJump`：按原版击退推四拍，跳起来比站着挨更够得着下一剑就跳，更够不着就不跳；比不出高下（条件不齐或两边一样）才按习惯 `jumpReset.use` 抽：
 
 | 结果 | 含义 | 实现 |
 |---|---|---|
-| 不尝试 | 概率 1 − `jumpReset.use`（每兵习惯，§8.6） | 不起跳 |
-| 准 | 尝试且 P(准 \| 尝试) 按档 | 在预判的出手 tick 的 HEAD 按空格。预判的出手 tick = 上次看到的挥手 + 看到的挥手间隔的指数平均（快照 `swingInterval`，权重 0.3，另记平均绝对偏差 `swingSpread`；中间有看不见的 tick 或超过 60 tick 的间隔不计）。看到的间隔不足 2 个时退回按武器冷却推算：推算冷却（`estCooldown`，相邻两 tick 外推一 tick）下一 tick 到 `anticipateFull` = 0.9 时起跳 |
-| 早 | 尝试且未准，早 : 晚 = 1 : 1 | 比预判的出手 tick 早 `earlyTicksMin`–`earlyTicksMax` = 1–2 tick（抽签时均匀取整，fit §1「提前 1–2 tick」），变成二段峰；退回冷却推算时为下一 tick 到 `anticipateCooldown` = 0.75 |
+| 准 | P(准) 按档 | 在预判的出手 tick 的 HEAD 按空格。预判的出手 tick = 上次看到的挥手 + 看到的挥手间隔的指数平均（快照 `swingInterval`，权重 0.3，另记平均绝对偏差 `swingSpread`；中间有看不见的 tick 或超过 60 tick 的间隔不计）。看到的间隔不足 2 个时退回按武器冷却推算：推算冷却（`estCooldown`，相邻两 tick 外推一 tick）下一 tick 到 `anticipateFull` = 0.9 时起跳 |
+| 早 | 未准，早 : 晚 = 1 : 1 | 比预判的出手 tick 早 `earlyTicksMin`–`earlyTicksMax` = 1–2 tick（抽签时均匀取整，fit §1「提前 1–2 tick」），变成二段峰；退回冷却推算时为下一 tick 到 `anticipateCooldown` = 0.75 |
 | 晚 | 同上 | 不起跳（按晚了人已离地，按了也没用） |
 
 尝试的前提（以下全部成立，否则这一轮不尝试，结果留到用掉或重抽）：对手在它的触及内（`maxDist` 3.5 = 3.0 眼到碰撞箱换算的中心距离）、朝向我（`facingDot` > 0.5）、看得见；自己着地、在疾跑、面朝对手（自身朝向与指向对手的水平点积 > `selfFaceDot` 0.5）。疾跑这一条来自原版机制：1.21.11 `LivingEntity.jump()` 先把 vy 设为 max(跳跃速度, vy)，只在 `isSprinting()` 时再沿自身 yaw 加 0.2 的水平速度（javap 核对 yarn 1.21.11+build.6 的 `LivingEntity.jump`；techniques.md §9 卡片），所以只有疾跑且面朝攻击方时起跳才抵消击退，做卸力的人都是边冲边跳。档位决定的是准 / 早 / 晚的分布（P(准 \| 尝试) 与早的 tick 数），预判点本身来自看到的节奏（2026-10-26 AI 助手定，取代"冷却到 0.9 就出手"的单一预判：C5 开发服里 VexBot perfect 的命中间隔多在 16–21 tick、NULL 士兵多在 13–23 tick，按 0.9 预判的起跳几乎全部早到）。
@@ -1665,16 +1639,16 @@ REALISM §7.1b 把重锤连招写成阶段图：准备 / 拉升 / 下坠（接�
 | 3 | 1.0（完美体：按预判 tick 恒准，落空只来自对手偏离自己的节奏；0.8.0 part 3，原 0.62） | 设计值（机制） |
 | L | 0.45（S3 之前所有兵按档 2 的准确率） | AI 助手代定；旧"`freshHit` 必跳"（use = 1.0）删除 |
 
-想不想做是习惯 `jumpReset.use`（零膨胀 Beta，每兵一个值），做不做得准是档位。总体目标：受击 tick 起跳率约 2%（真人远端 2.2%，n = 1,345 / 146 人；作者 1.9%），bot 改前 6.6–18%。
+做不做得准是档位；比不出高下时想不想做是习惯 `jumpReset.use`（零膨胀 Beta，每兵一个值）。总体目标（只管比不出高下的那些）：受击 tick 起跳率约 2%（真人远端 2.2%，n = 1,345 / 146 人；作者 1.9%），bot 改前 6.6–18%。
 
 **H. `shieldUse` / `shieldReact`**
 
 | 档 | 举盾 | 对手出斧时放盾 | 状态 |
 |---|---|---|---|
 | 0 | 不举 | — | — |
-| 1 | 对手进入预举距离时举，冷却好了放 | 判断性反应 | 设计值 |
-| 2 | 加：按 `SwingWatcher` 估计的对手冷却预举 | 同上 | 设计值 |
-| 3 | 同 2，预举时机误差 0（完美体） | 同上 | 设计值（0.8.0 part 3）；作者 = 档 2（举盾样本 77% 来自一个录像） |
+| 1 | 看挥手节奏的把握 1/3，其余按平均频次估 | 判断性反应 | 设计值 |
+| 2 | 把握 2/3 | 同上 | 设计值 |
+| 3 | 把握 1（完美体） | 同上 | 设计值（0.8.0 part 3）；作者 = 档 2（举盾样本 77% 来自一个录像） |
 | L | 4.5 格内、朝向点积 > 0.5、等冷却时举；对手拿斧放盾 | — | 现行 `guard()` |
 
 **X. `axeBreak`（含 StunSlam，§7.1b 阶梯）**
@@ -1687,9 +1661,11 @@ REALISM §7.1b 把重锤连招写成阶段图：准备 / 拉升 / 下坠（接�
 | 3 | 同 tick 切斧 + 接锤 | 0.85（0.9.3 F2，作者 11-11「最高档破盾确实太强了可以考虑稍微削弱」：取作者木桩值；原 1.0 = 0.8.0 part 3 完美体）；完全体（`tier.perfect`）照旧 1.0 | 斧 → 锤间隔 = 机制下限 1 tick（mace.json `axeBreak.g` fixed 1；javap 核：斧击当 tick 盾进冷却，下一 tick 锤击在受击无敌窗里按全额结算，`最高档验收表` §6）；landingCheck 0 | 设计值（机制，0.8.0 part 3） |
 | L | 现行"举盾就切斧"；锤兵 stun gap = 1 | — | gap = 1 | 现行 |
 
+「斧」= 身上能破盾、破开最划算的那件：看原版组件 `minecraft:weapon` 的 `disable_blocking_for_seconds`，不看物品名；破开多打的血抵不过两次换手就不破。
+
 验收目标（不是参数）：档 3 在木桩场景下 smash 命中率与作者 47%（n = 317）对比；按 §7.1 档 3 应 > 作者，现行照报。
 
-每次看见举盾切不切斧（C6，`decideBase`）：档 1 / 2 / 3 = 0.02 / 0.05 / 0.15（档 3 0.9.3 F2 前为 0.25），完全体恒切；对手持续举盾时每 `decideEvery`（20）tick 再掷，0.9.3 F5b 起每多撑一段重掷概率 × `decideGrowth`（2，上限 1）：档 1 约 100 tick 后 0.64、档 2 约 80 tick 后 0.8、档 3 40 tick 后 0.6。第一次仍是 `decideBase`，瞬时破盾率不变；起作用要对手连续举盾 ≥ 20 tick（作者陪练平均每次 14 tick），针对的是两名 NULL 对举的龟缩盾（盾斧对抗设计 F5 原因 2）。
+切不切斧不掷骰子（12-28）：看清举盾（`reaction` 档的 `judge`）之后，破开多打的血抵得过两次换手就破。各档的差别是看清要多久、换手快不快。原来每次举盾按 0.02 / 0.05 / 0.4 掷，对手一直举着时每 20 tick 再掷。
 
 **N. `lungeSwap`**
 
@@ -1708,8 +1684,8 @@ REALISM §7.1b 把重锤连招写成阶段图：准备 / 拉升 / 下坠（接�
 |---|---|---|---|
 | 0 | `tier0Fallback: plainHit`（锤当普通武器） | 不会 | §7.1b |
 | 1 | 下落时出手，空中不修正落点 | 地面穿鞘翅 + 烟花起飞，直线俯冲 | 设计值 |
-| 2 | 空中按 WASD 修正落点（加速度 ≤ 0.02 / 0.026）；误差、持来源武器切锤高度 = 作者（AC-SF-4） | 加：俯冲角瞄准误差减小 | 设计值；切锤高度有据（n = 37） |
-| 3 | 完美体：在"目标下一 tick 仍在准星内"的最后一个 tick 同 tick 切锤出手（规则；现架构用 AC-SF-4 的 LogNormal σ 0.15 近似，`最高档验收表` §1.4 注 a） | 两段式（空中切胸甲粗瞄 → 切回鞘翅重新滑翔精瞄）+ 续接回边 | 验收目标：真人锤砸 216 次，87% 前置鞘翅，落地命中 89.4%；滑翔中主手拿胸甲 62.5%（n = 22,780） |
+| 2 | 空中按 WASD 修正落点（加速度 ≤ 0.02 / 0.026）；误差 = 作者 | 加：俯冲角瞄准误差减小 | 设计值 |
+| 3 | 完美体：在"目标下一 tick 仍在准星内"的最后一个 tick 同 tick 切锤出手（由现在砸和再落一拍的比较得出，AC-SF-4） | 两段式（空中切胸甲粗瞄 → 切回鞘翅重新滑翔精瞄）+ 续接回边 | 验收目标：真人锤砸 216 次，87% 前置鞘翅，落地命中 89.4%；滑翔中主手拿胸甲 62.5%（n = 22,780） |
 
 P2 之前 `MaceFighter` 用 `setVelocity`、`equipStack`、直接生成烟花，违反 §2，不迁移进新模块（§11）。
 
@@ -1777,7 +1753,6 @@ B1a 起图腾没有自己的档：换手的反应读本兵 `reaction` 档的 r_j
 | `cooldownPatience` | 目标值 | 武器 | 0.9（现行） | 想等到多少蓄力再出手；能不能踩准是 `critTiming` 档位的时机误差（§13-7）。C5 起三种出手改按 `attack.clickK` 定出手时刻，本字段只剩 legacy 接近段的松盾判据和重锤手在用 |
 | `tap.noResetRate`、`tap.sShare`、`tap.releaseOnset`、`tap.releaseTicks`、`tap.strafeHold` | 每兵比例 / 每兵比例 / 分布 / 分布 / 比例 | — | perUnit（§8.6） | `SprintHit` 尾段（§7.2 S）。旧 `tap.mode` / `tap.sTicks` 删除；draft 的 `tap.sRate` 映射为 `tap.sShare` |
 | `attack.clickK.<武器>` | 分布（每兵参数） | 武器（sword / axe） | perUnit（§8.6） | 出手时刻 k（§7.2 C 下方）；取代 `cooldownTarget` 在三种出手里的作用 |
-| `target.switchByDelta` | 分段概率 | — | 0.036 / 0.10 / 0.27 / 0.68 / 0.78 | `TargetSelector` 换目标（§6.10）；真人合并，不分个体 |
 | `target.leaderBonus` / `assistRange` / `leaderMemoryTicks` | 分布（每次比较抽）/ 距离 / tick | — | N(1.35, 2) / 48 / 100 | 首领目标先验（§6.10，C7）；等距时选首领目标 ≈ 0.75；AI 助手代定，待录像校准 |
 | `callout.delay` / `cooldown` / `busyWithin` / `lookTicks` / `runBeyond` / `arriveWithin` / `answerSpeed` | 分布 / tick / 距离 / tick / 距离 / 距离 / 格每秒 | — | 均匀 4–12 / 40 / 4.5 / 40 / 12 / 4 / 4.3 | 呼救（§6.10，C7 / C9）；半径不是习惯 = 首领视距 80%（C9 起，原 `callout.radius` 12）；首领冷却 20 tick 是常量；busyWithin 只剩旧 TargetSelector 用；delay 是 B1 反应延迟的占位，待测 |
 | `regroup.delay` / `followRadius` | 每兵 tick / 距离 | — | perUnit（§8.6）/ 2.5（现行） | 失去目标后停多久再归队（§6.7，C7） |
@@ -1790,13 +1765,13 @@ B1a 起图腾没有自己的档：换手的反应读本兵 `reaction` 档的 r_j
 | `shield.*` | 举盾占比 `raiseFraction`、预举距离、朝向、`raiseOnApproach`（接近阶段是否举）、`raiseDurationTicks`（单次举盾时长目标） | — | 4.5 格、朝向 0.5、false、18 | `ShieldUse` 的参数。draft 的 `shield.carryFraction`（kit 里带不带盾）不是习惯，标 `evalOnly`，留给 `Assignment` 选 kit 变体 |
 | `spacing.hitDistance` / `waitDistance` | 距离 | 武器 | hitDistance 每兵 Normal(1.95, 0.3) 截断 [1.4, 2.6]（1b，8 人出手距离中位 1.47–2.53）；waitDistance 3.0 | hitDistance 是 keepRange 进场的终点（§4.7）。draft 里另外 6 人的 `spacing.engageDistance` 与 `waitDistance` 同口径（出手间隙的距离中位），导入时同义改名 |
 | `spacing.hitTolerance`、`spacing.closeTicks` | 距离 / tick | — | 0.4 / 10 | 出手距离约束（§4.7）：d_hit + 容差之外先走近，最多走这么多 tick |
-| `keepRange.use`、`keepRange.waitDistance`、`keepRange.sHoldTicks` | 每兵比例 / 每兵距离 / 分布 | — | Beta(1.5, 4.5) / Normal(3.6, 0.2) 截断 [3.3, 4.2] / Uniform[4, 10] | 近战卡边距（§4.7 KeepRange） |
+| `keepRange.use`、`keepRange.waitDistance` | 每兵比例 / 每兵距离 | — | Beta(1.5, 4.5) / Normal(3.6, 0.2) 截断 [3.3, 4.2] | 近战卡边距（§4.7 KeepRange） |
 | `tier.<id>` | 档位（过渡） | — | 出兵时按 `tier.draw` 抽（§8.6） | 1b 新技能与 axeBreak 的档；S3 的 Assignment 接管后删除 |
 | `retreatHp` / `healAt` | 进入 / 退出两条线 | kit | `retreatHp` 8 / 14；`healAt` perUnit（§8.6，C6） | `healAt` 比 health（不含吸收，§6.1） |
 | `heal.moveWhileEating`、`heal.gapDistance` | 类别 / 距离 | — | perUnit（§8.6）/ 12（legacy 0） | |
 | `heal.facing`、`heal.jump`、`heal.shieldInterleave` | 类别 / 类别 "true" / "false" / bool | — | perUnit（§8.6）/ perUnit / false（未实现，只能 false） | §4.7 Eat 习惯项 |
 | `heal.enchantedApple` | 类别 | — | perUnit（§8.6） | 附魔金苹果紧急时吃不吃（§4.7 Eat 习惯项） |
-| `eatInterrupt.k`、`eatInterrupt.dist` | tick / 距离 | 物品 | 金苹果 32、附魔金苹果 32、食物 16；3.5 格 | k = 剩余 tick ≤ k 就吃完（§4.7 EatInterrupt） |
+| `eatInterrupt.k` | tick | 物品 | 金苹果 32、附魔金苹果 32、食物 16 | k = 剩余 tick ≤ k 就吃完（§4.7 EatInterrupt） |
 | `pearl.escapeTarget`、`pearl.engageTarget`、`pearl.arc` | 类别权重 | — | away / behindTarget / low | 12-16 删：一直没有读取方 |
 | `offhand.default` / `offhand.totemAt` / `offhand.mixedEngage` | 每兵类别 / 每兵血量线 / 距离 | — | perUnit 临时抽取 / perUnit / 8（§3.7.4） | 副手常态与换图腾线（2026-10-26 作者裁决：副手是习惯）；完整分布 S3 按录像测 |
 | `gait.style` / `gait.dwellScale` / `gait.walkWithin` / `gait.chaseCrit` | 每兵类别 / 系数 / 距离 / 比例 | — | 出兵时由 `assign/GaitDraw` 按 `gait.draw` 抽（另一条随机流） | 赶路方式（步态习惯，NAVIGATION.md §5.1）：风格 {walk 0.15, sprint 0.35, mixed 0.30, sprintJump 0.20}、驻留缩放 LogNormal(1, 0.3) 截断 [0.5, 2]、回阵位短途走路的距离 5–12 格、追击留暴击概率（40% 为 0，其余 Beta(4, 3)）；全部临时设计值 |
@@ -1812,48 +1787,38 @@ B1a 起图腾没有自己的档：换手的反应读本兵 `reaction` 档的 r_j
 | `lungeSwap.carrier` | 物品 | — | 主武器 | |
 | `lungeSwap.methodPref` | 类别权重 {sameTick, hold} | — | 0.5 / 0.5 | 只在会的做法里抽（§4.7）；draft 的 `spear.holdRatio` 映射到 hold 权重 |
 | `spearFall.mainU` / `spearFall.loyalty` | 每兵 U[0, 1) / 每兵 Beta(36, 4) | — | GaitDraw 末尾（0.7.9 part 4） | 秒切锤武器是习惯（作者 10-29「一个士兵使用的秒切锤武器最好比较固定，但是整体分散分布」）：主武器 = `spearFall.hold` 基础权重 {spear 0.95, sword 0.03, axe 0.02, mace 0.05} 累积分布上 mainU 处；每段按 loyalty 用主武器，否则在其余可用项里按基础权重抽（AC-SF-5） |
-| `spearFall.heightHabit` | 每兵 LogNormal(1, 0.2) | — | GaitDraw 末尾 | 切锤高度 h_ep 中位的个体倍数；h_ep = LogNormal(1.3 × heightHabit × 档倍数, 档 σ)，档按 maceSmash（AC-SF-4） |
 | `strike.retryGap` / `strike.patience` / `strike.giveUpCone` | 每兵 U{3..5} / U{1..3} / N(25°, 3°) 截 [19°, 31°] | — | MaceDraw 末尾（0.7.9 part 4，AC-PA-1） | 锤兵 timed 打空再点、准星没压上时等几 tick、凑合出手的偏角；中位 = 原固定值 4 / 2 / 25°，散度 AI 助手代定 |
 | `retreatHp.enter` / `retreatHp.exit` | 每兵 N(8, 1) 截 [6.5, 9.5] / N(14, 1) 截 [12.5, 15.5] | — | GaitDraw 末尾（AC-PA-1） | 逃逸线，原全军 8 / 14 |
 | `elytraDive.twoStageRate` | 比例 | — | 0 | 下坠槽两段式做法的比例 |
 | `combo.<id>.use` | 加成 | — | 0 | |
 | `mainWeapon` | 物品选择器 | kit | kit 第一格武器 | `EquipmentNormalizer` 用 |
-| `select.cutFrac` / `commitment` / `failCooldown` | 选择器参数 | — | 0.25 / 0.3 / 10 | legacy：commitment 0、cutFrac 0（复现现行 `critPlan`） |
+| `select.failCooldown` | 失败后多少 tick 不再选这招 | — | 10 | |
 
 `critRatio` 不单独存：它就是 `prefs.engage` 里 `critTiming : sprintHit` 的比例。§7 表的字段名作为报告名保留，加载器把 `habits.critRatio` 翻译成这组权重；同一档案两处都写时报加载错误（同一事实不写两处）。
 
 ### 8.2 `prefs` 的结构与解析顺序
 
-> 已由 docs/design/param_layers.md 取代（待作者批后生效）
-
-结构示意（`…` 为省略，不是可解析的 JSON；完整示例见 §10.3）：
+每组偏好一张表：
 
 ```json
 "prefs": {
   "engage": {
-    "w":        { "critTiming": 0.6, "sprintHit": 0.4 },
-    "byWeapon": { "sword": { … }, "axe": { … }, "hand": { … } },
-    "byKit":    { "mace": { … } },
-    "when":     [ { "if": { "targetBlocking": true, "airborne": true }, "w": { … } },
-                  { "if": { "targetBlocking": true }, "w": { … } } ],
-    "groups":   { "height": ["windJump:height", "pearlWindBoost:approach"] },
-    "renorm":   "flat"
+    "w":     { "critTiming": 0.6, "sprintHit": 0.4 },
+    "share": { "habit": "knockShare", "a": "sprintHit", "b": "critTiming" },
+    "mul":   { "plainHit": 2 }
   }
 }
 ```
 
-解析（每次抽签，对当前情境）：
+| 键 | 作用 |
+|---|---|
+| `w` | 各招的偏好。沿 兵种 → 时期 → 阵营 → 全局 取第一个写了 `w` 的层，整张用它。整条链都没写 = 候选均匀 |
+| `share` | a、b 两项按本兵的习惯重分成 p : 1 − p，两项之和不变 |
+| `mul` | 倍数。各层的 `mul` 相乘，只乘 `w` 里已有的招 |
 
-1. 本档案 `when` 里按顺序第一个条件全部成立的条目 → 用它的 `w`，**整张替换**，不与上层合并（修 `[X8]` 的"替换还是合并"未定义）；
-2. 否则 `byWeapon[当前主手武器类]`，再否则 `byKit[kitClass]`，再否则 `w`；
-3. 本档案都没有 → 沿 `extends` 链到父档案重复 1–2；
-4. 链尽头仍没有 → 候选均匀。
+表里写别的键会被拒绝加载，下面几节和 §10 示例里的 `when`、`byWeapon`、`byKit`、`groups`、`renorm` 是旧格式。局面怎么影响选招由估价决定（§6.4），偏好只写口味。
 
-**桶变量是封闭集合**，只用情境层自己用到的量：`hpBand`（low / high，定义见 §6.1）、`distBand`、`targetBlocking`、`airborne`、`kitClass`、`weapon`、`prevAttack`（crit / sprint / plain / none，§3.1）、`justPopped`（图腾后 100 tick 内）、`chaseCrit`（追击最后一跳松了疾跑、在空中，NAVIGATION.md §5.1；快照 `host.chaseCrit`）。
-
-**节奏**（REALISM §7："P(本击类型 | 上一击类型, 距离)"）由 `prevAttack` 桶表达，写法如 `{"if": {"weapon": "hand", "prevAttack": "sprint"}, "w": {"sprintHit": …, "critTiming": …}}`。作者数据暂不能直接填：REALISM 给的"空手疾跑击退后下一击仍是疾跑击退 53.5%（n = 299）"和本稿空手份额 sprintHit 0.92 不能同时出自同一检测口径（平稳分布 0.92 要求 P(sprint | crit) = 0.92 × 0.465 / 0.08 ≈ 5.3 > 1），所以两者口径不同，转移矩阵要用 `detect.py` 按同一口径重算后再写，当前标待测。`detect.py` 按同一变量切分可选集合。`justPopped` 让图腾后的进食 / 扔珍珠倾向可以单独分桶。不允许任意表达式（"测量的桶 = 运行时查的桶"，research §2.4）。
-
-**加载校验**（修 `[X8]`）：`prefs.<情境>` 里的每个键必须是该情境候选表中的 `skill[:purpose]`，否则加载失败并报出文件和 JSON 路径；`when.if` 的键必须属于桶变量集合；同一档案 `critRatio` 与 `prefs.engage` 不能同时写，`stunSlam.use` / `lungeSwap.use` 与对应 prefs 权重同理；`prefs.phase.<槽>` 的键必须属于该槽候选。tree 原档案里的 `waitOut`、`axeHit` 不在候选表这类错误，加载时就会被拦下。
+`prefs.<组>` 里的每个键必须是该组候选表中的 `skill[:purpose]`，否则拒绝加载并报出文件和 JSON 路径。同一档案不能同时写 `critRatio` 和 `prefs.engage`。
 
 ### 8.3 从录像估权重
 
@@ -1948,7 +1913,7 @@ B1a 起图腾没有自己的档：换手的反应读本兵 `reaction` 档的 r_j
 - 写法：档案习惯 `tier.draw = {pyramid, jitter, skills}`（legacy 档案继承 `_base`）。`HabitDraw` 抽完 perUnit 后，若有 `tier.draw`：底子 base ~ `pyramid`（§9.3 的 1 : 2 : 3 = 55 : 35 : 10），`skills` 里每个技能 t = clamp(base + j + tierShift, 0, maxTier)，j ~ `jitter`（P(−1) = P(+1) = 0.15，AI 助手代定），tierShift 与 maxTier 取该技能 JSON。结果写成习惯树的数值叶子 `tier.<id>`，抽值进 `[habits]` 日志；`/playerecho unit <兵|all> habit tier.<id> <n>` 可强制。
 - 覆盖：keepRange、hitSelect、pCrit、backstab、kbDisplacement、hitBait、axeBreak。tierShift：keepRange、axeBreak 为 0，其余五个为 −1（P1 / P2 技巧，普通兵多为档 0）。按上式，档 ≥ 1 约 48%、档 ≥ 2 约 14%；keepRange 档 ≥ 1 约 92%。
 - 其余 C5 技能（critTiming、sprintHit、shieldUse、strafe、jumpReset）仍读 L 档，行为不变。没有 `tier.<id>` 的档案（其他原型、测试桩），axeBreak 走 L 档，新技能门控为假。
-- 调试：`/playerecho unit <兵|all> pref <偏好表> <候选> <权重>` 改某兵这张偏好表里一个候选的权重（覆盖解析结果，`when` / `byWeapon` 命中哪张都生效），开发服按场景强制选中某技能用。
+- 调试：`/playerecho unit <兵|all> pref <偏好表> <候选> <权重>` 改某兵这张偏好表里一个候选的权重（覆盖解析结果），开发服按场景强制选中某技能用。
 
 新增的分布写法（§10.2）：`{"dist":"beta","a":…,"b":…}`、`{"dist":"zeroInflatedBeta","p0":…,"a":…,"b":…}`、`{"dist":"lognormal","median":…,"sigma":…}`（`mu` = ln median）、`{"dist":"bucketPmf","buckets":{"0-2":0.47,…}}`；`exgauss` 加 `"int": true` 表示取整（离散 ex-Gaussian）；分布的数值参数位置都可以写 `{"perUnit": <分布>}`。"12 + N(−0.5, 0.75)"在 JSON 里写成 `normal(11.5, 0.75)`，原式留在 `evidence`。
 
@@ -2202,7 +2167,7 @@ src/main/resources/fakesoldiers/
         "spacing": { "hitDistance": 2.2, "waitDistance": 3.0 },
         "retreatHp": { "enter": 8, "exit": 14 }, "healAt": { "enter": 8, "exit": 14 },
         "heal": { "moveWhileEating": "back", "gapDistance": 12 },
-        "eatInterrupt": { "dist": 3.5, "k": { "golden_apple": 32, "food": 16 } },
+        "eatInterrupt": { "k": { "golden_apple": 32, "food": 16 } },
         "escapeExtraTrigger": { "hitsInRow": 4 },
         "select": { "cutFrac": 0.25, "commitment": 0.3, "failCooldown": 10 }
       },
@@ -2465,8 +2430,8 @@ src/main/resources/fakesoldiers/
 | `observe`（`freshHit`、`maxHit`） | 快照自身事件 |
 | `stillEating` / `startEating` / `cancelEating` | `Eat` 时间线（C6 起士兵 / 将军走 `Eat`；`Survival.heal` / `feed` 只剩重锤手 / 指挥官的 `MaceFighter` 在用，P2 删） |
 | `heal` 滞回（≤ 8 / ≥ 14） | `healAt`、`retreatHp`（legacy 都是 8/14） |
-| `gap`（6 格外，或 3.5 格外且对手 hurtTime ≥ 5） | `eat:heal` 的适合度 |
-| 食物 3.5 格内且吃不到 16 tick 放下 / 金苹果吃完 | `Eat.onSituationChange`，k 与距离来自档案 |
+| 吃的这段时间会挨多少（`NeedValue.eatHere`） | `eat:heal` 的分 |
+| 剩余 tick ≤ k 的吃完，其余由需要层按分数放下 | `Eat.line`，k 来自档案 |
 | `backOff` | `heal.moveWhileEating = back`（`EatMove`） |
 | `feed`（12 格内不吃） | `eat:feed` 门控 |
 | `place` / `pillar` / `bridge` / `mine` / `bestTool` | `mech/TerrainTools` |

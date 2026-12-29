@@ -1,0 +1,6 @@
+[
+    {"id": "TNT_CART", "start": 4, "match": ["item:minecraft:tnt_minecart"], "want": 6, "requires": ["RAIL"], "box": 14, "stacks": 4, "supplyOrder": 8, "below": 0.25,
+     "value": [5.0, 4, 0.18], "aliases": ["minecraft:tnt_minecart"]},
+    {"id": "RAIL", "start": 3.9, "match": ["item:minecraft:rail"], "want": 16, "requires": ["TNT_CART"], "box": 15, "supplyOrder": 7, "below": 0.25,
+     "value": [2.2, 8, 0.12], "aliases": ["minecraft:rail"]}
+]

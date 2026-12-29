@@ -25,6 +25,7 @@ public final class CombatScope {
 
     /** 本 tick 新挨的那一下的攻击者（敌人），没有为 null */
     LivingEntity freshAttacker;
+    float directDrop;
     /** 只自卫（跟随视距圈或牵引区，v3_contracts §7）：当前目标是只自卫放行的，或没有目标时处在只自卫 */
     public boolean combatDefendOnly() { return unit.targets.defendOnly(unit.target == null ? null : unit.target.getUUID()); }
 
@@ -55,25 +56,28 @@ public final class CombatScope {
         s.situationState.bind(facts.habit);
         ServerPlayer p = unit.lastPlayer;
         s.leaderElsewhere = facts.leaderElsewhere;
-        s.walledSides = preparedWalls != null ? preparedWalls : p == null ? 0 : walledSides(p);
+        s.wallMask = preparedWalls != null ? preparedWalls : p == null ? 0 : wallMask(p);
+        s.walledSides = Integer.bitCount(s.wallMask);
         s.outOfScope = facts.outOfScope;
         s.targetHitAgo = facts.hitAgo;
+        s.directDrop = directDrop;
+        s.struckBy = freshAttacker != null && directDrop > 0 ? freshAttacker.getId() : -1;
         s.leashCentre = facts.leashCentre;
         s.command = facts.command;
         if (p != null) unit.followCombat.arrived(BotUnit.vec(p.position()), s.command.anchor(), p.onGround());
     }
 
-    /** 身体四周（东南西北）脚那格与头那格都有碰撞箱的方向数：情境 trapped（被围） */
-    static int walledSides(ServerPlayer p) {
+    /** STEP1226 */
+    static int wallMask(ServerPlayer p) {
         var w = p.level();
-        return walledSides(p.blockPosition(), pos -> w.getBlockState(pos).getCollisionShape(w, pos).isEmpty());
+        return wallMask(p.blockPosition(), pos -> w.getBlockState(pos).getCollisionShape(w, pos).isEmpty());
     }
 
-    static int walledSides(net.minecraft.core.BlockPos feet, java.util.function.Predicate<net.minecraft.core.BlockPos> empty) {
+    static int wallMask(net.minecraft.core.BlockPos feet, java.util.function.Predicate<net.minecraft.core.BlockPos> empty) {
         int n = 0;
         for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             net.minecraft.core.BlockPos f = feet.relative(d), h = f.above();
-            if (!empty.test(f) && !empty.test(h)) n++;
+            if (!empty.test(f) && !empty.test(h)) n |= Snapshot.side(d.getStepX(), d.getStepZ());
         }
         return n;
     }

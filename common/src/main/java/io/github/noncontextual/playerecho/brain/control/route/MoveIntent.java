@@ -201,7 +201,7 @@ public final class MoveIntent {
         return c.kind() + "@" + (v == null ? "-" : (long) Math.floor(v.x()) + "," + (long) Math.floor(v.y()) + "," + (long) Math.floor(v.z()));
     }
 
-    static boolean sameGoal(Vec3 a, Vec3 b) {
+    public static boolean sameGoal(Vec3 a, Vec3 b) {
         return a != null && b != null && a.sub(b).length() <= GOAL_SLACK;
     }
 
@@ -331,8 +331,13 @@ public final class MoveIntent {
 
     /** I2 */
     private void rejectRefused(RouteScorer.Choice ch, long tick) {
-        for (int i = 0; i < ch.checked().size(); i++)
-            if (ch.checked().get(i).status() == Candidate.Status.INFEASIBLE) reject(ch.checked().get(i), ch.reasons().get(i), tick, VERIFY_TTL);
+        for (int i = 0; i < ch.checked().size(); i++) {
+            Candidate c = ch.checked().get(i);
+            if (c.status() != Candidate.Status.INFEASIBLE || RouteScorer.Verdict.DEFERRED.reason().equals(ch.reasons().get(i))) continue;
+            // 同一起柱格每轮只能验一个高度。只记两轮会在两个被挡的低柱之间循环。
+            int ttl = c.kind() == MeansKind.BUILD_GLIDE ? Math.max(VERIFY_TTL, BuildGlide.maxHeight() * Affordances.PERIOD) : VERIFY_TTL;
+            reject(c, ch.reasons().get(i), tick, ttl);
+        }
     }
 
     /** I4 */

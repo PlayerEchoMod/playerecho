@@ -90,12 +90,12 @@ class CodexFindingsTest {
         assertEquals(0, io.github.noncontextual.playerecho.brain.core.Mechanics.seenBlocking(7, true, false));
     }
 
-    // ---------------- pCrit 只经 E5 抽 ----------------
+    // ---------------- pCrit 只在机会出现时比 ----------------
 
     @Test
-    void pCritIsDrawnOnlyThroughE5() {
+    void pCritEntersTheComparisonWhenLaunched() {
         f.rng = Rng.seeded(5);
-        int n = 4000, picked = 0;
+        int n = 400, picked = 0;
         for (int i = 0; i < n; i++) {
             ResolvedProfile p = legacy(i);
             Fix.flatProficiency(p);
@@ -121,8 +121,7 @@ class CodexFindingsTest {
             slot.tick(mount, new SkillContext(f.snap, null, null, p, null, f.rng, 7), f);
             if (slot.current() != null && slot.current().skill.id().equals("pCrit")) picked++;
         }
-        double rate = picked / (double) n, expect = 0.5 / (0.5 + 1.0);
-        assertEquals(expect, rate, 3 * Math.sqrt(expect * (1 - expect) / n), "E5 一次：w_pCrit / (w_pCrit + 其余可用权重)");
+        assertTrue(picked > 0, "被打飞的那一 tick 和跳劈、疾跑一击一起比");
     }
 
     // ---------------- Backstab 选近的一侧（镜像两个位置） ----------------
@@ -273,48 +272,23 @@ class CodexFindingsTest {
         assertEquals("pCrit", slot.current().skill.id(), "新目标的机会不能被旧目标留下的边沿状态压住");
     }
 
-    // ---------------- KeepRange：换目标 / 被拒不前进 ----------------
+    // ---------------- KeepRange：换目标 ----------------
 
-    private KeepRange sHolding() {
+    @Test
+    void keepRangeCycleEndsWithItsTarget() {
         tier("keepRange", 1);
         f.habits.nums.put("keepRange.use", 1.0);
         KeepRange kr = new KeepRange(tiers("keepRange"), log);
         cooldown(2);
         f.snap.report.swung = true;
-        f.snap.self.hitsInRow = 2;
-        return kr;
-    }
-
-    @Test
-    void keepRangeDropsSHoldOnTargetChange() {
-        KeepRange kr = sHolding();
         SkillRun r = kr.start(ctx());
         kr.tick(r, ctx(), f);
-        assertEquals(new Move(-1, 0), f.get(Channel.MOVE_PLANAR));
+        assertTrue(kr.active());
         f.next();
         f.snap.report.swung = false;
         f.target().id = 42;
-        f.snap.self.hitsInRow = 0;
         kr.tick(r, ctx(), f);
-        assertNotEquals(new Move(-1, 0), f.get(Channel.MOVE_PLANAR), "换了对手：上一个对手的 S-hold 作废");
-    }
-
-    @Test
-    void keepRangeDeniedSHoldTicksDoNotAdvance() {
-        KeepRange kr = sHolding();
-        SkillRun r = kr.start(ctx());
-        kr.tick(r, ctx(), f);
-        int planned = kr.sHoldLeft() + 1;
-        Intent s = f.with(Channel.MOVE_PLANAR);
-        r.denied(s);  // 仲裁器回调：SkillRun.denied → KeepRange.denied
-        int granted = 0;
-        for (int i = 0; i < 40 && (kr.sHoldLeft() > 0 || i == 0); i++) {
-            f.next();
-            f.snap.report.swung = false;
-            kr.tick(r, ctx(), f);
-            if (new Move(-1, 0).equals(f.get(Channel.MOVE_PLANAR))) granted++;
-        }
-        assertEquals(planned, granted, "被拒的那一 tick 不算：S-hold 实际按满抽到的 tick 数");
+        assertFalse(kr.active(), "换了对手：上一个对手的那一周期作废");
     }
 
     // ---------------- 疾跑尾段：出手执行后才换计划 ----------------

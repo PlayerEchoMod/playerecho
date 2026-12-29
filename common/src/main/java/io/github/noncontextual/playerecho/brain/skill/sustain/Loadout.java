@@ -7,26 +7,20 @@ import io.github.noncontextual.playerecho.brain.control.LoadoutPlan;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.skill.*;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 
 
 /**
- * 背包整理（v3_contracts §9 设计 3、4；收编原锤列换装 MaceLoadout）：所有兵、两个视图都挂，维持类（姿态），不随当前需要切换。
- * 快捷栏与计划（LoadoutPlan）不符且安全时（地面、不在用物品、不滑翔、没穿着鞘翅、无界面、6 格内无看得见的目标、8 格内无敌、没在挨连击）开玩家背包，
- * 一次事务挪一件（拿起来源 → 点目标格 → 点回来源，被挤下来的东西回来源格），被打断就关背包放弃，下次安全再来。
- * 护甲补位（SKILLS.md §5.6，11-07）：护甲格空着、背包里有能补的 → 同一套安全条件下先穿上（一次一件，ArmorPick），不等 moving。
- * 应急（作者 11-05 夜选「没武器就当场开背包拿」）：有目标、快捷栏里没有本兵任何打法能用的武器、背包里有 → 不论安全与否只拿武器这一件，
- * 拿的途中挨打不放弃（只有超时放弃）；其余等安全再整理。
- * R3-15（AI 助手代定（11-05 夜，作者授权））：非应急整理只在不需要走的时候开始（{@link #moving}）——开着背包走不了路，原来归队 / 跟随途中也开，
- * 占着腿让命令段停下。事务没做成（失败、被放弃、一直被拒、界面关不上）都退避一段再试，不立刻重开。
- * R6-9：每笔事务带来源格复核（InvTxn.expect）：执行器点第一下前来源格已不是计划时那种东西（背包在计划与执行之间被换了）→ 关背包放弃（PREMISE_LOST source）
- * 不重做同一步：刚做成的一步（同一对格）在 BACKOFF tick 内又被算出来 = 有别人把它换回去了（r6a2：解饿取食物与整理来回换 11 / 7 两格），退避不跟着来回
- * 仪态高于保命（作者 11-08）：姿态车道还在摆手（Snapshot.handsSettling）时一笔都不开；主手归姿态车道（Snapshot.handMain 不是照常：仪态设了主手、或要扔喷隐身）时
- * 不开碰选中格的那一步（应急拿武器也一样），已交还没开背包的那一笔放弃。保命物必上（图腾 / 金苹果 / 珍珠进快捷栏）照排，只是不进 / 不出手上那一格
+ * 开背包做的三件事，一次一件：有目标而快捷栏没武器 → 拿一把（不论安全，挨打不放弃）；护甲格空着、背包里有能补的 → 穿上；风弹能合就合。
+ * 快捷栏放什么不在这里，在 BrainFetch.prefetch（design/item_categories.md §10）。
+ * 没做成（失败、被放弃、一直被拒、界面关不上）都退避一段再试；每笔带来源格复核（InvTxn.expect），来源变了就放弃。
+ * 姿态车道还在摆手时一笔都不开，主手归姿态时不碰选中格。
  */
 public final class Loadout implements Skill {
     private int step;
     private long started;
-    private boolean groundWings, urgent;
+    private boolean urgent;
+    private double craftGain;
     /** 进行中的整理事务；结果出来前每 tick 重交 */
     private InvTxn txn;
     /** step 2 = 事务已结束或放弃、等界面关上；closingSince = 进 step 2 的 tick */
@@ -37,9 +31,6 @@ public final class Loadout implements Skill {
     private LoadoutPlan.Move current;
     /** 带事务的意图被仲裁拒掉的累计次数 / 上一 tick 看到的值 / 连续被拒的 tick 数 */
     private int denials, seenDenials, denyStreak;
-    /** 上一笔做成的一步与做成的 tick（不重做同一步） */
-    private LoadoutPlan.Move lastDone;
-    private long lastDoneAt=Long.MIN_VALUE/2;
     /** 上一次报的"没开始"原因（只在变了时报） */
     private String skipWhy;
     private Listener listener=Listener.NONE;
@@ -54,7 +45,7 @@ public final class Loadout implements Skill {
 
     /**
      * 诊断（[loadout] 行，宿主在 InputSession.debug 时打）：what = start / end / giveUp / skip；move = 这一笔挪哪两格（skip 为 null）；
-     * why = start 的种类（arrange / wings / urgent）、end 的结果（done / 失败原因）、giveUp 与 skip 的原因
+     * why = start 的种类（armor / craft / urgent）、end 的结果（done / 失败原因）、giveUp 与 skip 的原因
      */
     public interface Listener {
         void event(long tick, String what, LoadoutPlan.Move move, String why);
@@ -92,36 +83,22 @@ public final class Loadout implements Skill {
         if(s.host.opening)return "digging";
         return null;
     }
-    @Override public int[] prefetchSlot(SkillContext c){
-        Snapshot s=c.snap;
-        var inv=LoadoutPlan.Inv.of(s).hold(s.inv.returnTo).hold(s.heldSlot());
-        var ctx=Ctx.of(s,c.habit,false,inv.kinds);
-        if(s.mace.wearingElytra)
-            for(int i=9;i<36;i++)if(ItemCategories.get().armor(inv.kinds[i]))inv.kinds[i]=null;
-        // 计划里放进此刻空着的快捷栏格、来源在背包主区的第一格（不看计划下一步：下一步可能是快捷栏内部挪格）
-        int[] perm=LoadoutPlan.plan(inv,ctx).perm();
-        for(int h=0;h<9;h++)if(s.inv.mainKinds[h]==null && h!=s.mace.backpackFlex && perm[h]>=9 && perm[h]<36 && s.inv.mainKinds[perm[h]]!=null)return new int[]{perm[h],h};
-        return null;
-    }
     public Status tick(SkillRun r,SkillContext c,IntentSink out){
         Snapshot s=c.snap;
         boolean combo=s.self.hitsInRow>0;
         if(denials!=seenDenials){denyStreak+=denials-seenDenials;seenDenials=denials;}
         else denyStreak=0;
         if(step==0){
+            craftGain=0;
             if(s.tick<retryAt)return Status.RUNNING;
             if(s.handsSettling()){skip(s,null,"posture");return Status.RUNNING;}
             // 逃命时不开背包（red_ledger §7，AI 助手代定）：上一次决策授予了 ESCAPE 以上的捆（防爆、拉开、防锤……）时不开始穿甲 / 整理 / 应急取武器——
             // 背包界面开着原版不认移动键，防爆跑到一半穿甲站住 7 tick（AC-BLAST-3 盐 0：离目标 4.4 格停下，第一辆落地时 6.3 格）
             if(s.compose.escape){skip(s,null,"escape");return Status.RUNNING;}
-            groundWings=s.mace.elytraHotbar<0 && s.mace.elytraInv>=0
-                    && s.inv.cursorEmpty && s.inv.slotLock==0
-                    && io.github.noncontextual.playerecho.brain.skill.reflex.GroundElytraPreference.desired(s,c.habit);
             var inv=LoadoutPlan.Inv.of(s);
-            var ctx=Ctx.of(s,c.habit,groundWings,inv.kinds);
+            var ctx=Ctx.of(s,c.habit,inv.kinds);
             LoadoutPlan.Move move=s.target()!=null?LoadoutPlan.weapon(inv,ctx):null;
             urgent=move!=null;
-            boolean returning=!urgent && s.inv.returnFrom>=0;
             if(touchesHand(s,move)){skip(s,move,"posture");return Status.RUNNING;}
             if(urgent){
                 // 应急只看点不点得了：别的背包事务 / 界面开着、光标上有东西、换副手按键序列在走，都等它完
@@ -129,11 +106,13 @@ public final class Loadout implements Skill {
             }else{
                 ArmorPick.Pick wear=s.need==Need.AVOID?null:ArmorPick.next(s.wear);
                 if(!s.self.onGround || s.self.usingItem || s.self.gliding || s.descend.screenOpen || s.mace.inventoryBusy
-                        || s.target()!=null && s.target().located() && s.target().dist<6 || enemyNear(s,8) || combo&&(wear!=null || !groundWings))return Status.RUNNING;
+                        || combo)return Status.RUNNING;
+                boolean close=s.target()!=null && s.target().located() && s.target().dist<6 || enemyNear(s,8);
+                if(close && wear!=null)return Status.RUNNING;
                 // 护甲补位（SKILLS.md §5.6，11-07）先于整理快捷栏；同一套安全条件，不等 moving（缺一件甲比停下几 tick 要紧），只在避险跑路时不穿
                 if(wear!=null){
                     skipWhy=null;
-                    step=1;started=s.tick;current=null;groundWings=false;denyStreak=0;
+                    step=1;started=s.tick;current=null;denyStreak=0;
                     listener.event(s.tick,"start",null,"armor:"+ArmorPick.NAMES[wear.equip()]);
                     int from=screen(wear.from());
                     txn=ArmorPick.wear(from,wear.equip());
@@ -145,9 +124,11 @@ public final class Loadout implements Skill {
                 }
                 if(s.need!=Need.AVOID && !s.restock.working && !s.host.opening){
                     WindCraft.Plan craft=WindCraft.plan(s,moving(s)==null);
-                    if(craft!=null){
+                    if(craft!=null && s.inv.cursorEmpty && s.inv.slotLock==0 && !s.self.freshHit
+                            && NeedValue.worth(s,craft.gain(s),craft.txn().duration(c.habit))>0){
+                        craftGain=craft.gain(s);
                         skipWhy=null;
-                        step=1;started=s.tick;current=null;groundWings=false;denyStreak=0;
+                        step=1;started=s.tick;current=null;denyStreak=0;
                         listener.event(s.tick,"start",null,"craft:wind");
                         txn=craft.txn();
                         emit(r,out,txn);
@@ -155,39 +136,13 @@ public final class Loadout implements Skill {
                         return Status.RUNNING;
                     }
                 }
-                if(s.mace.wearingElytra)return Status.RUNNING;
-                String why=moving(s);
-                if(why!=null){skip(s,null,why);return Status.RUNNING;}
-                s.inv.releasePrefetch=inv.borrowed!=0;
-                if(returning){
-                    move=new LoadoutPlan.Move(s.inv.returnFrom,s.inv.returnTo);
-                    if(LoadoutPlan.retain(inv,ctx,move)){
-                        s.inv.forgetLoan=move.to();
-                        inv.borrowed&=~(1<<move.to());
-                        returning=false;
-                    }else if(inv.held[move.to()] || touchesHand(s,move) || !s.mainHeld() && move.to()==s.inv.slotOf(ItemIds.SWORD)){
-                        // EquipmentNormalizer.moveItem requests the sword again as soon as it leaves the hotbar.
-                        inv.hold(move.to());
-                        returning=false;
-                    }
-                }
-                if(!returning)move=LoadoutPlan.plan(inv,ctx).next();
-                if(move==null){skipWhy=null;return Status.RUNNING;}
-                if(touchesHand(s,move)){skip(s,move,"posture");return Status.RUNNING;}
-                if(!returning && move.equals(lastDone) && s.tick-lastDoneAt<=BACKOFF){
-                    listener.event(s.tick,"skip",move,"repeat");
-                    lastDone=null;backoff(s);return Status.RUNNING;
-                }
+                return Status.RUNNING;
             }
             skipWhy=null;
             step=1;started=s.tick;current=move;denyStreak=0;
-            listener.event(s.tick,"start",move,urgent?"urgent":returning?"return":groundWings?"wings":"arrange");
-            // 应急拿武器走取物原子（hotbar_v2 §2：开 → 换到计划给的格 → 关，inv.fetchTicks tick）；整理（B 批前照旧）拿起来源格 → 点目标格 → 点回来源格
-            int from=screen(move.from()),to=screen(move.to());
-            if(returning || urgent){
-                txn=Fetch.of(from,move.to(),Fetch.ticks(c.habit),returning?"return":"weapon",null).txn();
-                if(returning)txn.work(InvTxn.Work.RETURN);
-            }else txn=InvTxn.player(InvOp.pickup(from),InvOp.pickup(to),InvOp.pickup(from));
+            listener.event(s.tick,"start",move,"urgent");
+            int from=screen(move.from());
+            txn=Fetch.of(from,move.to(),Fetch.ticks(c.habit),"weapon",null).txn();
             // R6-9：计划按这一 tick 的快照算，执行器点第一下前复核来源格还是这种东西，不是（背包刚被换过）就关背包放弃、退避后按新背包重算
             String kind=s.inv.mainKinds[move.from()];
             if(kind!=null)txn.expect(from,kind);
@@ -200,7 +155,6 @@ public final class Loadout implements Skill {
             boolean done=res!=null && res.done();
             listener.event(s.tick,"end",current,done?"done":res==null?"lost":res.kind()+" "+res.reason());
             if(!done)backoff(s);
-            else{lastDone=txn.work()==InvTxn.Work.RETURN?null:current;lastDoneAt=s.tick;}
             txn=null;step=2;closingSince=s.tick;
             closing(r,s,out);
         }else{
@@ -208,7 +162,8 @@ public final class Loadout implements Skill {
             // 交了还没开背包（被拒着重交）时姿态车道开始摆手 / 选中格换到了这一步碰的格：放弃，不往手上那格放东西
             String quit=!s.descend.screenOpen && (s.handsSettling() || touchesHand(s,current))?"posture"
                     :s.tick-started>TIMEOUT?"timeout":denyStreak>=DENY_LIMIT?"denied":urgent?null
-                    :(groundWings?!s.self.onGround || s.self.hurtTime>0 || s.self.freshHit || s.self.hp<s.self.maxHp:combo)?"hit"
+                    :combo?"hit"
+                    :craftGain>0?(s.self.freshHit || NeedValue.worth(s,craftGain,Math.max(1,txn.duration(c.habit)-(s.tick-started)))<=0?"risk":null)
                     :enemyNear(s,4)?"enemyNear":null;
             if(quit!=null){
                 listener.event(s.tick,"giveUp",current,quit);

@@ -63,7 +63,7 @@ public final class BotTrace {
     }
 
     private record State(String need, String skill, String sit, int target, Item main, Item use, int slot) {
-        void writeTo(ServerPlayer p) {
+        void writeTo(ServerPlayer p, BotUnit u) {
             JsonObject row = row(p, "state");
             row.addProperty("need", need);
             row.addProperty("skill", skill == null ? "-" : skill);
@@ -72,6 +72,9 @@ public final class BotTrace {
             row.addProperty("main", BuiltInRegistries.ITEM.getKey(main).toString());
             row.addProperty("use", use == null ? "-" : BuiltInRegistries.ITEM.getKey(use).toString());
             row.addProperty("sel", slot);
+            // 估的，不是读的：和 duel-frames 记下的真实血量对着看估得准不准
+            var seen = target < 0 ? null : u.seen();
+            if (seen != null) row.addProperty("foe", Math.round(seen.foeEhp * 10) / 10.0);
             write(row);
         }
     }
@@ -80,7 +83,7 @@ public final class BotTrace {
         State last;
         int tick;
 
-        void sample(ServerPlayer p, int now) {
+        void sample(ServerPlayer p, BotUnit u, int now) {
             tick = now;
             var why = BrainSystem.why(p.getUUID());
             // need 后面的处境标签变得勤，进比较会把轨迹写爆；同 SelfPlayTrace 只留需要本身
@@ -88,7 +91,7 @@ public final class BotTrace {
                     why == null ? "-" : why.situation(), why == null ? -1 : why.targetId(), p.getMainHandItem().getItem(),
                     p.isUsingItem() ? p.getUseItem().getItem() : null, p.getInventory().getSelectedSlot());
             if (!state.equals(last)) {
-                state.writeTo(p);
+                state.writeTo(p, u);
                 last = state;
             }
         }
@@ -137,7 +140,7 @@ public final class BotTrace {
         int now = server.getTickCount();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             BotUnit u = NullArmy.unitOf(p);
-            if (u != null) trace(p, u).sample(p, now);
+            if (u != null) trace(p, u).sample(p, u, now);
         }
         online.values().removeIf(t -> t.tick != now);
         if (now % 20 == 0) {

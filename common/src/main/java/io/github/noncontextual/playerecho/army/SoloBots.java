@@ -249,6 +249,12 @@ public final class SoloBots {
                 new LeaderDispatcher.Action(FactionDefs.soloArmyId(bot), path, List.of(args), SQUAD));
     }
 
+    /** ffa 开关：和不同队伍的玩家、Bot 互为敌人（Relations.solo） */
+    public static CommandResult ffa(ServerPlayer bot, boolean on) {
+        LeaderArmy.ofUnit(NullArmy.unitOf(bot)).ffa = on;
+        return CommandResult.ok(on ? "自由混战开" : "自由混战关");
+    }
+
     /** 送走一名，连同它的军队 */
     public static void kill(MinecraftServer server, String bot) {
         WAITING.remove(bot.toLowerCase(Locale.ROOT));

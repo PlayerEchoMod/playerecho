@@ -89,9 +89,17 @@ public final class GateSkills {
         return field + stagedTarget(count, field, maintain, override);
     }
 
-    /** 突袭每批开几座：基础门数与「要过门的 Bot 两人一座」取大，1–RAID_MAX_GATES */
-    public static int raidGates(int base, int travellers) {
-        return Math.clamp(Math.max(base, (travellers + 1) / 2), 1, RAID_MAX_GATES);
+    /** 补兵与图腾弹出波开几座：两人一座，不超过军队文件的 gates */
+    public static int waveGates(int most, int bots) {
+        return Math.clamp((bots + 1) / 2, 1, Math.max(1, most));
+    }
+
+    // GROUP1226
+    public static final double RAID_SPREAD = 0.3, RAID_AIR = 0.35;
+
+    /** 突袭每批开几座：两人一座，上下浮动 RAID_SPREAD（roll 0–1）；1–RAID_MAX_GATES */
+    public static int raidGates(int travellers, double roll) {
+        return Math.clamp(Math.round((travellers + 1) / 2 * (1 - RAID_SPREAD + 2 * RAID_SPREAD * roll)), 1, RAID_MAX_GATES);
     }
 
     /** 世界此刻：各行在场（生存、活着、不在待命）与待命（含已排队待生成的）人数，突袭门批次被 Bot 用过几次 */

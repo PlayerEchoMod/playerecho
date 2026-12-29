@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
+import io.github.noncontextual.playerecho.brain.core.ShotReceipt;
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
@@ -42,6 +43,7 @@ final class WindLift {
     private int settle, count, delta, tier;
     private long placedAt;
     private double pitchErr, yawAt, tol, lastErr, lastPitch;
+    private final ShotReceipt.Release wind = ShotReceipt.WIND.track();
     private long started, throwAt, jumpAt, readyAt;
     private boolean thrown, noJump, runUp, launching, holdSmallHop;
     /** MOVING：绕着目标跑的方向（+1 / −1）与这一趟跑的朝向（度） */
@@ -52,6 +54,16 @@ final class WindLift {
 
     WindLift(TierTable tiers) {
         this.tiers = tiers;
+    }
+
+    // DIRECTROUTE1228
+    static boolean missingOnGround(Snapshot s) {
+        return !s.lift.airEntry && s.self.onGround && !stocked(s);
+    }
+
+    static boolean travelReady(Snapshot s) {
+        double gap = s.mace.height(s.self.pos.y());
+        return !s.lift.airEntry && available(s) && gap >= -.1 && gap <= .6;
     }
 
     static boolean available(Snapshot s) {
@@ -67,6 +79,10 @@ final class WindLift {
     }
 
     /** W4 R2 L6：available 去掉身体此刻的门（着地、没在用物品） */
+    static boolean stocked(Snapshot s, io.github.noncontextual.playerecho.brain.data.HabitView h, Use use) {
+        return stocked(s) && s.mace.headroom >= 12 && (use == Use.HEIGHT || MaceKit.tier(h, "windThrow") >= 2);
+    }
+
     static boolean stocked(Snapshot s) {
         MaceView m = s.mace;
         return m.probed && m.wind >= 0 && !s.self.itemCooldowns.containsKey(ItemIds.WIND);
@@ -112,6 +128,7 @@ final class WindLift {
         started = c.snap.tick;
         count = 0;
         thrown = launching = false;
+        wind.reset();
         yawAt = Double.NaN;
         side = rng.nextDouble() < 0.5 ? 1 : -1;
         heading = Double.NaN;
@@ -247,10 +264,10 @@ final class WindLift {
             }
             launching = true;
         }
-        if (!thrown && now > throwAt && (s.self.itemCooldowns.containsKey(ItemIds.WIND) || ItemIds.WIND.equals(s.report.consumed))) thrown = true;
+        thrown = wind.observe(s);
         // 扔之前离地了、又不是自己按的跳（被击飞）：不扔（4y）
-        if (!thrown && !s.self.onGround && !s.self.inWater && (jumpAt == Long.MAX_VALUE || now <= jumpAt)) return fail("offGroundLaunch");
-        if (!thrown && now >= throwAt) MaceKit.use(r, out, m.wind);
+        if (!thrown && !wind.pending() && !s.self.onGround && !s.self.inWater && (jumpAt == Long.MAX_VALUE || now <= jumpAt)) return fail("offGroundLaunch");
+        if (!thrown && !wind.pending() && now >= throwAt) wind.submit(s, MaceKit.use(r, out, m.wind));
         move(r, out, s, run, now == jumpAt);
         if (thrown && !s.self.onGround && s.self.vel.y() > 0.1) return Out.AIRBORNE;
         if (now - readyAt > 12) return fail("launchTimeout");

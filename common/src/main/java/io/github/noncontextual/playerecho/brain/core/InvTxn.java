@@ -12,15 +12,6 @@ import java.util.List;
 public final class InvTxn {
     public enum Menu { PLAYER, CONTAINER }
 
-    public enum Work { NONE, BORROW, PREFETCH, RETURN }
-    private Work work = Work.NONE;
-
-    public Work work() { return work; }
-    public InvTxn work(Work work) {
-        this.work = work;
-        return this;
-    }
-
     private final Menu menu;
     private final List<InvOp> clicks;
     private final AtomResult.Listener listener;
@@ -72,9 +63,26 @@ public final class InvTxn {
         return menu;
     }
 
+    /** 定长事务以开窗为第 0 步，关窗为 clicks + 1 步。 */
+    public static int offset(int ticks, int clicks, int step) {
+        return (int) ((long) step * (ticks - 1) / (clicks + 1));
+    }
+
     /** 整笔占几 tick；0 = 按每兵 inv.stepGap */
     public int ticks() {
         return ticks;
+    }
+
+    // EFFECT1227
+    public int duration(HabitNumbers h) {
+        if (ticks > 0) return ticks;
+        if (menu == Menu.PLAYER) return 1 + (clicks.size() + 1) * gap(h, "inv.stepGap", 0);
+        return 1 + gap(h, "inv.container.look", 1) + Math.max(0, clicks.size() - 1) * gap(h, "inv.container.click", 1)
+                + gap(h, "inv.container.leave", 1);
+    }
+
+    private static int gap(HabitNumbers h, String key, int min) {
+        return h == null ? min : Math.max(min, (int) Math.round(h.required(key)));
     }
 
     /**

@@ -1,13 +1,12 @@
 package io.github.noncontextual.playerecho.brain.skill.sustain;
 
+import io.github.noncontextual.playerecho.brain.skill.style.Composition;
 import io.github.noncontextual.playerecho.brain.core.HealingFood;
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
 import io.github.noncontextual.playerecho.brain.core.Selector;
 import io.github.noncontextual.playerecho.brain.core.Situation;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.data.HabitView;
-import io.github.noncontextual.playerecho.brain.data.ProfParams;
 import io.github.noncontextual.playerecho.brain.core.Purpose;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import io.github.noncontextual.playerecho.brain.skill.web.MealCover;
@@ -21,11 +20,9 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
  * （同旧 heal() / feed() 返回 true）。每 tick：
  * 1. 在按住的 Eat 先 tick：还在吃就到此为止；结束了（吃完 / 放下 / 外部中止 / 卡死）就清掉。
  * 2. 重新决定（决策点 E1；还没按住的 Eat 每 tick 重新确认，同旧代码每 tick 从头判断）：被需要层 + 候选集选为回血的主技能（v3_contracts §6 M5-A，
- *    Snapshot.primary；不再自己按情境 HEAL / ESCAPE 判）→ eat:heal（不再要空档，UTIL1211：贴脸吃的代价在候选集的期望血量差）；否则习惯 topUp 的兵满血、吸收 0、有目标且有空档 → eat:buff
- *    （附魔金苹果补吸收，AC-PA-2②）；否则 eat:feed（生存底线，不参加权重抽签，门控含
- *    "目标不在 feedEnemyDist 内"，所以只在 IDLE / 远处的 APPROACH、CHASE 成立）；都不成立 = lowFallback，本 tick 交给近战段（ENGAGE）。
+ *    Snapshot.primary；不再自己按情境 HEAL / ESCAPE 判）→ eat:heal（不再要空档，UTIL1211：贴脸吃的代价在候选集的期望血量差）；否则习惯 topUp 的兵满血、吸收 0、有目标 → eat:buff
+ *    （附魔金苹果补吸收，AC-PA-2②）；否则 eat:feed。后两样按 Eat.worth 打分，不划算就不吃；都不成立 = lowFallback，本 tick 交给近战段（ENGAGE）。
  * 3. 放下（EatInterrupt）的那一 tick 不再开吃：松右键先生效。进食卡死记失败记忆，半衰期 select.failCooldown（legacy 0），前提 = 食物在快捷栏的格号（backoff_audit_1207 §6.7 a9）。
- * eat 的 共用段参数：gapHurtTime（旧 gap()；近 / 远门 0.8.3 起是每兵习惯 gapGate），feedEnemyDist / feedBelow / feedHurtBelow（旧 feed()）。
  */
 public final class Sustain implements Skill {
     /** 拟人统计（HumanStats）：开吃、结束、按住的每 tick、HEAL 段进出 */
@@ -76,6 +73,8 @@ public final class Sustain implements Skill {
     private final Selector cooldowns = new Selector();
     private final Listener listener;
     private SkillRun run;
+    private Purpose quoted;
+    private long quotedAt = Long.MIN_VALUE;
     /** 连续几口回血没按上（卡死），吃上一口（按住 / 吃完 / 被打断）清零；到 HEAL_STUCK_STREAK 起卡死冷却有下限（11-07 B3） */
     private int healStuck;
     private SkillContext ctx;
@@ -97,11 +96,17 @@ public final class Sustain implements Skill {
         this.eat = new Eat(grid, walking);
     }
 
-    /**
-     * 边走边吃（作者 11-06 晚「赶路中、身边没有交战目标时，进食只占手，腿照常跟随；交战中进食照旧走 EatMove」）：travelling = 命令赶路（跟随 / 移动到 / 归队）
-     * 这一 tick 或上一 tick 动过腿；交战目标 = 目标层有当前目标（只自卫的也算）。成立时进食只占手（门事实 EAT_WALK）、不挂起赶路、不跑 EatMove；
-     * 原版用物品的减速与不能疾跑照旧，不另加
-     */
+    private static final java.util.Set<Resource> HANDS = java.util.Set.of(Resource.HANDS);
+
+    @Override public java.util.Set<Resource> requested(java.util.Set<Resource> declared, Snapshot s) {
+        return s != null && s.steeringOnly ? HANDS : declared;
+    }
+
+    @Override
+    public java.util.Set<Resource> held(java.util.Set<Resource> declared, Snapshot s) {
+        return eat.walking() || s != null && s.steeringOnly ? HANDS : declared;
+    }
+
     public static boolean walkEat(boolean travelling, Snapshot s) {
         return travelling && s.targetFacts.id() < 0;
     }
@@ -129,10 +134,38 @@ public final class Sustain implements Skill {
         return HealingFood.healPays(c.snap) && ready(c, Purpose.HEAL);
     }
 
+    @Override public boolean handsFeasible(SkillContext c) {
+        return run != null || feasible(c) || maintenance(c, Purpose.BUFF) || maintenance(c, Purpose.FEED);
+    }
+
+    @Override public boolean holdsSelection(SkillContext c) {
+        return run != null && run.step >= Eat.CONFIRM && active(c.snap.tick);
+    }
+
+    @Override public void registerActions(SkillContext c) {
+        Composition.add(c, this, Composition.SEPARATION | Composition.HANDS | Composition.HEALTH, null, (ctx, w) -> {
+            double wait = delay(ctx, Purpose.HEAL, w.time());
+            if (wait >= 0 && (wait == 0 || !w.live())) Composition.meal(ctx, w, wait);
+        }, ignored -> quote(c, Purpose.HEAL));
+        registerFood(c, Purpose.FEED, HealingFood.Kind.FOOD);
+        registerFood(c, Purpose.BUFF, HealingFood.Kind.ENCHANTED_APPLE);
+    }
+
+    private void registerFood(SkillContext c, Purpose p, HealingFood.Kind kind) {
+        Composition.add(c, this, Composition.HANDS, s -> s.steeringOnly, (ctx, w) -> {
+            if (wanted(ctx, p)) Composition.consume(ctx, w, Eat.selector(ctx, p), kind);
+        }, ignored -> quote(c, p));
+    }
+
+    private void quote(SkillContext c, Purpose p) {
+        quotedAt = c.snap.tick;
+        quoted = p;
+    }
+
     @Override
     public double value(SkillContext c) {
         double direct = io.github.noncontextual.playerecho.brain.skill.style.NeedValue.eatHere(c.snap);
-        return run == null && cover != null ? direct + cover.benefit(c) : direct;
+        return run == null && cover != null && !c.snap.steeringOnly ? direct + cover.benefit(c) : direct;
     }
 
     @Override
@@ -178,7 +211,8 @@ public final class Sustain implements Skill {
     @Override
     public boolean maintains(io.github.noncontextual.playerecho.brain.skill.SkillContext c) {
         Snapshot s = c.snap;
-        return feedGate(s, c.prof) || topUpGate(s) && Eat.topUp(c) && gap(s.target(), c.prof, c.habit) && ready(c, Purpose.BUFF);
+        if (run == null && !chosen(c) && (s.handAssigned() || s.steeringOnly)) return false;
+        return maintenance(c, Purpose.FEED) || maintenance(c, Purpose.BUFF);
     }
 
     /**
@@ -234,7 +268,7 @@ public final class Sustain implements Skill {
         lastTick = s.tick;
         listener.heal(s.situation == Situation.HEAL, s.self.hp, s.self.absorption, s.inv.count(ItemIds.GOLDEN_APPLE) + s.inv.count(ItemIds.ENCHANTED_APPLE));
         active = false;
-        if (webDefence.getAsBoolean() || io.github.noncontextual.playerecho.brain.skill.style.CombatPriority.retreating(s)) {
+        if (webDefence.getAsBoolean() || !chosen(c) && io.github.noncontextual.playerecho.brain.skill.style.CombatPriority.retreating(s)) {
             suspend(mount, c);
             return Status.RUNNING;
         }
@@ -264,12 +298,12 @@ public final class Sustain implements Skill {
         // 这一口要的东西只在背包主区：由 Brain 的统一前奏先取（moveItem）；前奏取物没做成在退避的 tick 不按一口必然按空的（按下前提 noItem = 进食卡死），
         // 11-07 实机 TODO 4zal：Wraith 食物只在背包，NULL 阵营 failCooldown 0，每 tick 开吃、卡死、打一行 [eat] STUCK，单人 16 分钟 6165 行
         if (run == null && Eat.item(c, want) != null) return Status.RUNNING;
-        if (run == null && want == Purpose.HEAL && cover != null && cover.tick(mount, c, out)) {
+        if (run == null && !s.steeringOnly && want == Purpose.HEAL && cover != null && cover.tick(mount, c, out)) {
             active = true;
             return Status.RUNNING;
         }
         if (run == null) {
-            ctx = new SkillContext(s, c.prof, c.habit, want, c.rng, mount.regOrder(), c.fails);
+            ctx = c.child(c.prof, want, mount.regOrder());
             run = eat.start(ctx);
             listener.started(want, s.self.hp, dist(s));
         }
@@ -312,26 +346,32 @@ public final class Sustain implements Skill {
         if (run != null || webDefence.getAsBoolean()) return null;
         Purpose p = decide(c);
         String food = p == null ? null : Eat.item(c, p);
-        return food == null && p == Purpose.HEAL && cover != null ? cover.item(c) : food;
+        return food == null && !c.snap.steeringOnly && p == Purpose.HEAL && cover != null ? cover.item(c) : food;
     }
 
     /** 被选为回血的主技能 → HEAL；否则 topUp（补吸收）与 feed（解饿）里成立的，两个都成立时按食物统一效用比（HealingFood.foodUtility，UTIL1211）；否则 null */
     Purpose decide(SkillContext c) {
         Snapshot s = c.snap;
+        if (run == null && !chosen(c) && (s.handAssigned() || s.steeringOnly)) return null;
+        if (s.steeringOnly && id().equals(s.parallel) && quotedAt == s.tick) return quoted;
         if (chosen(c) && HealingFood.healPays(s) && ready(c, Purpose.HEAL)) return Purpose.HEAL;
-        boolean buff = topUpGate(s) && Eat.topUp(c) && gap(s.target(), c.prof, c.habit) && ready(c, Purpose.BUFF);
-        boolean feed = feedGate(s, c.prof) && ready(c, Purpose.FEED);
-        if (buff && feed) return HealingFood.foodUtility(s, HealingFood.Kind.GOLDEN_APPLE, 0) >= HealingFood.foodUtility(s, HealingFood.Kind.FOOD, 0)
+        boolean buff = maintenance(c, Purpose.BUFF), feed = maintenance(c, Purpose.FEED);
+        if (buff && feed) return HealingFood.foodUtility(s, HealingFood.Kind.ENCHANTED_APPLE, 0) >= HealingFood.foodUtility(s, HealingFood.Kind.FOOD, 0)
                 ? Purpose.BUFF : Purpose.FEED;
         return buff ? Purpose.BUFF : feed ? Purpose.FEED : null;
     }
 
-    /**
-     * 解饿在等手（门事实 EAT_PENDING，R6-7 后续）：feed 门成立且身上有吃的，背包普通整理就不开始——解饿要先把吃的取上快捷栏，
-     * 整理同时在挪会把它换回背包（r6a2：整理与取食物来回换同两格 300 tick 没吃上）。开吃后是 SUSTAIN 在挡；prof 为空（还没建好）不挡
-     */
-    public static boolean feedPending(Snapshot s, ProfParams prof) {
-        return prof != null && feedGate(s, prof) && s.inv.has(ItemIds.FOOD);
+    private boolean maintenance(SkillContext c, Purpose p) {
+        return wanted(c, p) && Eat.worth(c.snap, p, HealingFood.remaining(c.snap, Eat.selector(c, p)));
+    }
+
+    private boolean wanted(SkillContext c, Purpose p) {
+        Snapshot s = c.snap;
+        return (p == Purpose.FEED ? hungry(s) : topUpGate(s) && Eat.topUp(c)) && ready(c, p);
+    }
+
+    public static boolean feedPending(Snapshot s) {
+        return hungry(s) && s.inv.has(ItemIds.FOOD) && Eat.worth(s, Purpose.FEED, HealingFood.remaining(s, ItemIds.FOOD));
     }
 
     /** 习惯 topUp 的满血补吸收（AC-PA-2②）：满血、吸收 0、有目标；空档与快捷栏另判 */
@@ -341,7 +381,7 @@ public final class Sustain implements Skill {
 
     /** 身上还有此刻能吃上的回血物（Eat.ready 的 HEAL：快捷栏不在冷却，或在背包主区），不看失败冷却与换副手锁（进行中的这一口不因此被判不可行） */
     private boolean healMeans(SkillContext c) {
-        return eat.ready(new SkillContext(c.snap, c.prof, c.habit, Purpose.HEAL, c.rng, c.regOrder, c.fails));
+        return Eat.delay(c, Purpose.HEAL, 0) == 0;
     }
 
     /**
@@ -350,9 +390,17 @@ public final class Sustain implements Skill {
      * Wraith 攥着药水站住不动，GameTest ac_ground_sword_wraith）
      */
     private boolean ready(SkillContext c, Purpose p) {
+        return delay(c, p, 0) == 0;
+    }
+
+    /** 从现在起第 at tick 想开吃，还要等几 tick；吃不上为负。锁和冷却会自己过去，算等待；没东西吃、还在失败冷却里才算吃不上 */
+    private double delay(SkillContext c, Purpose p, double at) {
         bind(c);
-        return (c.snap.inv.slotLock == 0 || run != null && run.purpose == p) && !cooldowns.cooling(key(p), c.snap.tick)
-                && eat.ready(new SkillContext(c.snap, c.prof, c.habit, p, c.rng, c.regOrder, c.fails));
+        Snapshot s = c.snap;
+        if (cooldowns.cooling(key(p), s.tick + (long) at)
+                || run == null && c.actions != null && !c.actions.available(this, Eat.selector(c, p))) return -1;
+        double food = Eat.delay(c, p, at);
+        return food < 0 || run != null && run.purpose == p ? food : Math.max(food, s.inv.slotLock - at);
     }
 
     /** 进食失败的前提（backoff_audit_1207 §6.7 a9）：食物、回血物在快捷栏的格号；回血的重试代价按血量降，其余不降 */
@@ -368,17 +416,9 @@ public final class Sustain implements Skill {
         return p == Purpose.FEED ? FEED_KEY : p == Purpose.BUFF ? BUFF_KEY : HEAL_KEY;
     }
 
-    /** 旧 gap()：没有目标、目标在远门外，或在近门外且正被击退（hurtTime ≥ gapHurtTime）；近 / 远门是每兵习惯 gapGate（Q5，param_layers §6） */
-    public static boolean gap(Snapshot.EnemyView t, ProfParams prof, HabitView h) {
-        // 对手脚在网里（design/web_play.md §5 W-B）：走不过来，在近门外就同被击退一样算空档
-        return t == null || t.dist > h.need("gapGate.far") || t.dist > h.need("gapGate.near") && (t.hurtTime >= prof.need("gapHurtTime") || t.visible && t.webFeet);
-    }
-
-    /** 旧 feed() 的门控：目标不在 feedEnemyDist 内；饥饿值 < feedBelow，或 < feedHurtBelow 且没满血；在用的物品只能是盾（举盾可以先松） */
-    static boolean feedGate(Snapshot s, ProfParams prof) {
-        Snapshot.EnemyView t = s.target();
-        if (t != null && t.dist < prof.need("feedEnemyDist")) return false;
-        if (s.self.food >= prof.need("feedHurtBelow") || s.self.food >= prof.need("feedBelow") && s.self.hp >= s.self.maxHp) return false;
+    /** 肚子没满，手里没在用别的（举盾可以先松） */
+    static boolean hungry(Snapshot s) {
+        if (s.self.food >= 20) return false;
         // 解饿是维持类：补给这一趟在做（放盒 / 开盒 / 敲盒 / 捡盒）时不开吃，免得两边每 tick 抢快捷栏（换手会清掉挖掘进度、打断进食）
         // 补给是当前主技能（真在执行）时才挡；补给被挂起时阶段还在，但不该挡解饿（M5-S 交接：挂起时 working 仍真，最长挡 400–600 tick）
         if ("restock".equals(s.primary)) return false;

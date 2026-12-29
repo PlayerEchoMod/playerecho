@@ -11,6 +11,16 @@ public record DiveLine(FlightPlan plan, Vec3 target, double yaw, double blockedA
         return Math.max(0, hv * 10 - 3);
     }
 
+    /**
+     * 滑翔中朝 yaw 飞 dist 格、水平速度 hv，撞墙要掉多少血（过保护）：没转过去就先撞上正前方的，按现在的速度算。
+     * 墙看 DescendView.walls；没看（站在地上）当没有墙
+     */
+    public static double crash(Snapshot s, double yaw, double dist, double hv) {
+        double now = s.self.vel.horizontalLength(), course = Ballistics.yawTo(s.self.vel.x(), s.self.vel.z());
+        boolean late = now > 0 && s.descend.wall(course) < now * Ballistics.turnTicks(s.lift.flightTurnTicks, Math.abs(Angles.wrap(yaw - course)));
+        return Ballistics.protect(late ? wallDamage(now) : dist > s.descend.wall(yaw) ? wallDamage(hv) : 0, s.mace.protection);
+    }
+
     /** 从 at 沿这条线还有几格撞上（不在线上 / 没挡 = ∞） */
     public double ahead(Vec3 at) {
         if (!Double.isFinite(blockedAt)) return Double.POSITIVE_INFINITY;

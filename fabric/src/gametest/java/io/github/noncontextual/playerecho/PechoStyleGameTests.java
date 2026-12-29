@@ -6,7 +6,6 @@ import com.google.gson.JsonPrimitive;
 import io.github.noncontextual.playerecho.army.EntryStore;
 import io.github.noncontextual.playerecho.army.PresetCatalog;
 import io.github.noncontextual.playerecho.army.Styles;
-import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
 import io.github.noncontextual.playerecho.ui.HomeModel;
 import io.github.noncontextual.playerecho.ui.EntryPanel;
 import io.github.noncontextual.playerecho.ui.PanelClick;
@@ -135,13 +134,11 @@ public class PechoStyleGameTests {
             GtFixtures.click(p, HomeModel.Dest.PREFERENCE.slot);
             GtFixtures.click(p, entry(ctx, p, "preset:troop:null_soldier.spoke"));
             GtFixtures.click(p, named(ctx, p, "style.prefs"));
-            int context = named(ctx, p, "pref.context");
-            GtFixtures.click(p, context);
             List<String> results = LoreAsserts.lines(p.containerMenu.getSlot(named(ctx, p, "pref.result")).getItem());
             List<String> weights = LoreAsserts.lines(p.containerMenu.getSlot(named(ctx, p, "pref.weight")).getItem());
             double sum = 0;
             int candidates = 0;
-            for (int slot = context + 1; slot < named(ctx, p, "pref.weight"); slot++) {
+            for (int slot = named(ctx, p, "pref.idleFidget") + 1; slot < named(ctx, p, "pref.weight"); slot++) {
                 var stack = p.containerMenu.getSlot(slot).getItem();
                 String cand = stack.getHoverName().getString(), share = field(stack, tr("pref.result"));
                 if (share == null) continue;
@@ -151,7 +148,7 @@ public class PechoStyleGameTests {
                 ctx.assertTrue(weights.contains(tr("hint.field", cand, field(stack, tr("pref.weight")))), cand + " weight matches the weight column");
                 GtFixtures.click(p, slot);
             }
-            ctx.assertTrue(candidates > 0 && Math.abs(sum - 100) < 0.5, "shares of one table add up to 100%: " + sum);
+            ctx.assertTrue(candidates > 0 && Math.abs(sum - 100) < 0.5, "shares add up to 100%: " + sum);
             ctx.assertTrue(WorldState.players().read(p.getUUID()).toString().equals(before), "browsing preferences writes nothing");
         });
     }
@@ -207,16 +204,14 @@ public class PechoStyleGameTests {
     }
 
     @GameTest(environment = "fakesoldiers-gametest:ac_name_2", structure = "fakesoldiers-gametest:arena", maxTicks = 100)
-    public void preferenceEditScopesWhen(GameTestHelper ctx) {
+    public void preferenceEditWritesOneKey(GameTestHelper ctx) {
         asOp(ctx, "GtStyleWhen", p -> {
-            newStyle(ctx, p, "条件偏好");
+            newStyle(ctx, p, "改偏好");
             GtFixtures.click(p, named(ctx, p, "style.prefs"));
-            int context = named(ctx, p, "pref.context");
-            GtFixtures.click(p, context);
             int cell = -1;
-            for (int slot = context + 1; slot < named(ctx, p, "pref.weight") && cell < 0; slot++)
+            for (int slot = named(ctx, p, "pref.idleFidget") + 1; slot < named(ctx, p, "pref.weight") && cell < 0; slot++)
                 if (field(p.containerMenu.getSlot(slot).getItem(), tr("styleb.own")) != null) cell = slot;
-            ctx.assertTrue(cell >= 0, "the selected when table lists candidates");
+            ctx.assertTrue(cell >= 0, "the group lists its candidates");
             String cand = p.containerMenu.getSlot(cell).getItem().getHoverName().getString();
             for (String want : List.of("×2", "×0", "×0.5", "×1")) {
                 GtFixtures.click(p, cell);
@@ -234,23 +229,11 @@ public class PechoStyleGameTests {
             var rows = EntryStore.list(p.getUUID(), EntryStore.STYLES);
             ctx.assertTrue(rows.size() == 1, "one custom style is written: " + rows.size());
             var s = rows.getFirst().value();
-            ctx.assertTrue(s.prefs().size() == 1, "exactly one preference key: " + s.prefs());
-            String key = s.prefs().keySet().iterator().next();
-            var k = ResolvedProfile.PrefKey.parse(key);
-            ctx.assertTrue(k.group().equals("engage") && k.table() != null && k.table().startsWith("when[") && k.candidate().equals(cand)
-                    && s.prefs().get(key) == 1.25, "the key targets one when table: " + key);
+            ctx.assertTrue(s.prefs().equals(Map.of("engage." + cand, 1.25)), "exactly one preference key: " + s.prefs());
             var root = PresetCatalog.profile("preset:troop:null_soldier.spoke");
-            var plain = root.prefTables("engage");
-            var edited = root.withMul(s.prefs()).prefTables("engage");
-            ctx.assertTrue(plain.size() == edited.size() && plain.size() > 1, "the group has several tables");
-            for (int i = 0; i < plain.size(); i++) {
-                double before = plain.get(i).mul().getOrDefault(cand, 1.0), after = edited.get(i).mul().getOrDefault(cand, 1.0);
-                boolean target = plain.get(i).hit().equals(k.table());
-                ctx.assertTrue(target ? Math.abs(after - before * 1.25) < 1e-9 : after == before,
-                        "only the target table changes: " + plain.get(i).hit() + " " + before + " -> " + after);
-            }
-            var stale = new Styles.Style("失效条件", null, "preset:troop:null_soldier.spoke", Map.of(), Map.of("engage.when[{\"noSuchCondition\":true}]." + cand, 2.0), List.of());
-            ctx.assertTrue(EntryStore.create(p.getUUID(), EntryStore.STYLES, stale) == 0, "a key for a table that is not on the chain is refused");
+            var plain = root.prefPreview("engage");
+            root.withMul(s.prefs()).prefPreview("engage").forEach((how, x) -> ctx.assertTrue(
+                    Math.abs(x.mul() - plain.get(how).mul() * (how.equals(cand) ? 1.25 : 1)) < 1e-9, "only the edited candidate changes: " + how + " " + x));
         });
     }
 

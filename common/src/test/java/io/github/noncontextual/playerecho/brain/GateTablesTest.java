@@ -6,7 +6,7 @@ import io.github.noncontextual.playerecho.brain.SkillClaims.Facts;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Holds;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Ignore;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Interrupt;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +57,9 @@ class GateTablesTest {
             Decl p = SkillClaims.of(r.preempting());
             if (p == null) return false;
             if (r.when() != null && !r.when().eval(f)) return false;
-            for (Holds h : SkillClaims.holds()) if (h.skill().equals(p.skill()) && f.is(h.fact()) && !ignoredByLine(x, h, f, true)) return true;
+            for (Holds h : SkillClaims.holds()) if (h.skill().equals(p.skill()) && f.is(h.fact()) && !ignoredByLine(x, h, f, true)) {
+                if (h.resources().stream().noneMatch(x.claims()::contains) || f.held(h).stream().anyMatch(x.claims()::contains)) return true;
+            }
             return r.event() != null && r.event().eval(f);
         }
 
@@ -78,7 +80,7 @@ class GateTablesTest {
         static boolean free(Decl x, Facts f) {
             for (Holds h : SkillClaims.holds()) {
                 if (h.skill().equals(x.skill()) || Collections.disjoint(h.resources(), x.claims())) continue;
-                if (f.is(h.fact()) && !ignored(x, h, f)) return false;
+                if (f.is(h.fact()) && !ignored(x, h, f) && !Collections.disjoint(f.held(h), x.claims())) return false;
             }
             return true;
         }
@@ -96,21 +98,32 @@ class GateTablesTest {
             boolean body = false;
             for (Holds h : SkillClaims.holds())
                 if (h.skill().equals(skill) && f.is(h.fact())) {
-                    out.addAll(h.resources());
-                    body |= !Collections.disjoint(h.resources(), SkillClaims.BODY);
+                    out.addAll(f.held(h));
+                    body |= !Collections.disjoint(f.held(h), SkillClaims.BODY);
                 }
             return body ? out : EnumSet.noneOf(Resource.class);
         }
+    }
+
+    private static void roll(Random r, boolean[] v) {
+        double p = new double[]{0.03, 0.1, 0.3, 0.6, 0.9}[r.nextInt(5)];
+        for (int i = 0; i < v.length; i++) v[i] = r.nextDouble() < p;
     }
 
     /** 随机事实 + 读事实记录 */
     static final class Rec implements Facts {
         final boolean[] v = new boolean[Fact.values().length];
         final List<Fact> log = new ArrayList<>();
+        boolean reduced;
 
-        void roll(Random r) {
-            double p = new double[]{0.03, 0.1, 0.3, 0.6, 0.9}[r.nextInt(5)];
-            for (int i = 0; i < v.length; i++) v[i] = r.nextDouble() < p;
+        @Override
+        public Set<Resource> held(Holds h) {
+            if (!reduced) return h.resources();
+            return switch (h.fact()) {
+                case LIFT, SLOT -> Set.of(Resource.CARRIER, Resource.LEGS, Resource.LOOK);
+                case SUSTAIN -> Set.of(Resource.HANDS);
+                default -> h.resources();
+            };
         }
 
         @Override
@@ -140,7 +153,8 @@ class GateTablesTest {
         skills.add("nobody");
         long combos = 0;
         for (int trial = 0; trial < 20_000; trial++) {
-            f.roll(rnd);
+            roll(rnd, f.v);
+            f.reduced = (trial & 1) != 0;
             for (Decl x : SkillClaims.decls()) {
                 SkillClaims.Plan p = SkillClaims.plan(x);
                 assertSame(x, p.decl());
@@ -211,23 +225,32 @@ class GateTablesTest {
         for (Interrupt r : SkillClaims.interrupts()) {
             gates.onAbandon(r.holder(), () -> calls.add(r.holder()));
         }
-        List<Decl> declarations = SkillClaims.decls();
-        List<BooleanSupplier> mounts = declarations.stream().map(d -> gates.gate(d.id())).toList();
-        List<Predicate<Set<Skill>>> starts = declarations.stream().map(d -> gates.start(d.id())).toList();
+        var mountsByPolicy = SkillLayoutTest.registry(gates).entries().stream().collect(
+                java.util.stream.Collectors.groupingBy(SkillRegistry.Entry::decl));
+        List<String> ids = new ArrayList<>();
+        for (Decl d : SkillClaims.decls()) {
+            var entries = mountsByPolicy.get(d);
+            if (entries == null) ids.add(d.id());
+            else for (var entry : entries) ids.add(entry.id());
+        }
+        List<BooleanSupplier> mounts = ids.stream().map(gates::gate).toList();
+        List<Predicate<Set<Skill>>> starts = ids.stream().map(gates::start).toList();
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         StringBuilder trace = new StringBuilder();
-        f.roll(rnd);
+        roll(rnd, f.v);
         for (int tick = 0; tick < 20_000; tick++) {
             for (int k = rnd.nextInt(4); k > 0; k--) f.v[rnd.nextInt(f.v.length)] ^= true;
-            if (rnd.nextInt(200) == 0) f.roll(rnd);
-            for (int i = 0; i < declarations.size(); i++) {
+            if (rnd.nextInt(200) == 0) roll(rnd, f.v);
+            for (int i = 0; i < ids.size(); i++) {
                 recordGate(trace, mounts.get(i).getAsBoolean(), f);
-                recordGate(trace, gates.open(declarations.get(i).id()), f);
+                recordGate(trace, gates.open(ids.get(i)), f);
             }
-            for (var start : starts) recordGate(trace, start.test(Set.of()), f);
-            for (Decl d : declarations) {
-                recordGate(trace, gates.peek(d), f);
-                recordGate(trace, gates.suspended(d.id()), f);
+            for (int i = 0; i < starts.size(); i++) {
+                recordGate(trace, starts.get(i).test(Set.of()), f);
+            }
+            for (String id : ids) {
+                recordGate(trace, gates.peek(id), f);
+                recordGate(trace, gates.suspended(id), f);
             }
             trace.append(calls).append('\n');
             calls.clear();

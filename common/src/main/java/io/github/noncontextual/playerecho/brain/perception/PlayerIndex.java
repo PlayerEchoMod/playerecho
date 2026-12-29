@@ -87,17 +87,10 @@ public final class PlayerIndex {
         if (g != null) g.queryHorizontal(x, y, z, r, height, out);
     }
 
-    static boolean querySnapshotThreats(ServerLevel w, double x, double y, double z, double radius, long tick,
-                                        Object team, Function<LivingEntity, Object> teamOf, Consumer<LivingEntity> out) {
+    /** Null outside a snapshot batch */
+    static WorldTape.ThreatRoster threatRoster(ServerLevel w, long tick) {
         ensure(w.getServer());
-        var candidates = WorldTape.threatCandidates(w, tick, ORDER.getOrDefault(w, List.of()));
-        if (candidates == null) return false;
-        double r2 = radius * radius;
-        for (var entry : candidates) {
-            double dx = entry.x() - x, dy = entry.y() - y, dz = entry.z() - z;
-            if (dx * dx + dz * dz + dy * dy <= r2 && (team == null || teamOf.apply(entry.ref()) != team)) out.accept(entry.ref());
-        }
-        return true;
+        return WorldTape.threatRoster(w, tick, ORDER.getOrDefault(w, List.of()));
     }
 
     @FunctionalInterface
@@ -106,14 +99,14 @@ public final class PlayerIndex {
     }
 
     /** The frame queries these columns only until all snapshot tasks have exited. */
-    public static SnapshotQuery snapshotMates(ServerLevel w, double x, double y, double z) {
+    public static SnapshotQuery snapshotNear(ServerLevel w, double x, double y, double z, double radius) {
         ensure(w.getServer());
         var view = DECISIONS.view();
         SpatialGrid grid = GRIDS.get(w);
         if (grid != null) grid.prepareReadOnly();
         return out -> {
-            if (view != null && view.query(w, x, y, z, PlayerProximity.MATES, null, out)) return;
-            if (grid != null) grid.<LivingEntity>query(x, y, z, PlayerProximity.MATES, e -> out.accept(e.ref()));
+            if (view != null && view.query(w, x, y, z, radius, null, out)) return;
+            if (grid != null) grid.<LivingEntity>query(x, y, z, radius, e -> out.accept(e.ref()));
         };
     }
 

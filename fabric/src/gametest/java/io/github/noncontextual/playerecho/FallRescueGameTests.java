@@ -117,12 +117,13 @@ public class FallRescueGameTests {
                 SoldierGameTests.maceFixPrep(pack, "windJumpSmash:height");
                 configured[0] = true;
             }
-            if (pack.slot.airRunning() && !p.onGround() && p.getDeltaMovement().y < -0.15
-                    && ctx.relativeVec(p.position()).y > 2) falling[0] = true;
+            if (!p.onGround() && p.getDeltaMovement().y < -0.6 && ctx.relativeVec(p.position()).y > 4) falling[0] = true;
             if (falling[0]) {
-                ctx.assertTrue(DescendLog.EVENTS.stream().noneMatch(e -> e.bot().equals(p.getName().getString())
-                        && e.what().startsWith("rescue ")), "AC-S2C-RES-1: Descend attempted a rescue during the wind jump");
-                if (p.onGround()) SoldierGameTests.finish(ctx);
+                var rescue = DescendLog.EVENTS.stream().filter(e -> e.bot().equals(p.getName().getString())).map(DescendLog.Event::what)
+                        .filter(e -> e.startsWith("rescue ") && !e.startsWith("rescue none")).toList();
+                ctx.assertTrue(rescue.isEmpty(), "AC-S2C-RES-1: Descend attempted a rescue on the way to a smash: " + rescue);
+                // 砸中就被风爆弹回去，不一定落地
+                if (p.onGround() || p.getDeltaMovement().y > 0.5) SoldierGameTests.finish(ctx);
             }
         });
     }

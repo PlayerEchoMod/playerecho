@@ -77,10 +77,12 @@ public final class Styles {
             return key.startsWith(OPENER) && ContentRegistry.get().prefCandidates.getOrDefault("maceOpener", Set.of()).contains(key.substring(OPENER.length()));
         }
 
-        /** UESC1216 删掉的 12 个习惯键（珍珠落点 / 弧线、下落顺序、随之缩短的 choiceJitter 清单）：旧打法里出现只丢这一项，别的未知键照旧报错 */
+        /** 删掉的习惯键（UESC1216 珍珠落点 / 弧线、下落顺序、choiceJitter 清单；EM1228 选招的温度、剔除线和按档截断）：旧打法里出现只丢这一项，别的未知键照旧报错 */
         private static final Set<String> RETIRED_HABITS = Set.of("pearl.escapeTarget.away", "pearl.escapeTarget.cover", "pearl.escapeTarget.ally",
                 "pearl.engageTarget", "pearl.arc", "descend.order", "choiceJitter.prefs.1", "choiceJitter.prefs.2", "choiceJitter.prefs.3",
-                "choiceJitter.prefs.4", "choiceJitter.prefs.5", "choiceJitter.items.3");
+                "choiceJitter.prefs.4", "choiceJitter.prefs.5", "choiceJitter.items.3", "elytraStun.use", "stunSlam.use",
+                "crit.chase.edgeHits", "crit.chase.temper.0", "crit.chase.temper.1", "crit.chase.temper.2", "crit.chase.temper.3",
+                "select.cutFrac", "select.commitment", "select.k");
         /** UESC1216 删掉的偏好组 */
         private static final Set<String> RETIRED_PREF_GROUPS = Set.of("escape", "heal", "approach", "chase", "idle");
 
@@ -152,13 +154,14 @@ public final class Styles {
             return null;
         }
 
-        /** 偏好键见 ResolvedProfile.PrefKey；组和做法须在注册表的候选表里，倍率有限且 ≥ 0 */
+        /** 偏好键见 ResolvedProfile.PrefKey；组和做法须在注册表的候选表里，倍率有限且 ≥ 0。只在一种情境里生效的旧键（组.when[条件].做法、组.byWeapon.武器.做法）没有表可作用，丢掉 */
         static Map<String, Double> checkedPrefs(Map<String, Double> prefs) {
             Map<String, Double> p = new TreeMap<>();
             var candidates = ContentRegistry.get().prefCandidates;
             for (var e : (prefs == null ? Map.<String, Double>of() : prefs).entrySet()) {
-                var key = ResolvedProfile.PrefKey.parse(e.getKey());
-                if (RETIRED_PREF_GROUPS.contains(key.group())) {
+                boolean located = e.getKey().contains(".when[") || e.getKey().contains(".byWeapon.");
+                var key = located ? null : ResolvedProfile.PrefKey.parse(e.getKey());
+                if (located || RETIRED_PREF_GROUPS.contains(key.group())) {
                     ModLog.dataRetired("prefs." + e.getKey());
                     continue;
                 }
@@ -166,7 +169,7 @@ public final class Styles {
                 if (!group.contains(key.candidate()))
                     throw new IllegalArgumentException("pref " + e.getKey() + ": " + key.group() + " has no candidate " + key.candidate());
                 if (e.getValue() == null || !(e.getValue() >= 0) || e.getValue().isInfinite()) throw new IllegalArgumentException("pref " + e.getKey() + " must be a finite number >= 0");
-                p.put(e.getKey(), e.getValue());
+                p.merge(key.toString(), e.getValue(), (a, b) -> a * b);
             }
             return Collections.unmodifiableMap(p);
         }
@@ -214,16 +217,11 @@ public final class Styles {
 
     /**
      * 存自建打法与加载数据包打法共用的整链检查（C4）：self 以 ref 身份接到 lookup 上，沿 base 走到预设根，
-     * 再查单表偏好的表在根档案里存在、各层同键偏好的乘积有限；没问题为 null
+     * 再查各层同键偏好的乘积有限；没问题为 null
      */
     static Problem chainProblem(String ref, Style self, Function<String, Style> lookup) {
         Walk w = walk(ref, at -> at.equals(ref) ? self : lookup.apply(at));
         if (w.problem() != null) return w.problem();
-        ResolvedProfile rp = PresetCatalog.profile(w.layers().getLast().preset().root());
-        for (String key : self.prefs().keySet()) {
-            var k = ResolvedProfile.PrefKey.parse(key);
-            if (k.table() != null && !rp.hasPrefTable(k.group(), k.table())) return new Problem("KEY", "prefs." + key + ": no such table", null);
-        }
         Map<String, Double> product = new TreeMap<>();
         for (Layer l : w.layers()) (l.custom() != null ? l.custom().prefs() : l.preset().prefs()).forEach((k, x) -> product.merge(k, x, (a, b) -> a * b));
         for (var e : product.entrySet())

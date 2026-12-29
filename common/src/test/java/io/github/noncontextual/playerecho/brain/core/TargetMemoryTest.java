@@ -329,9 +329,33 @@ class TargetMemoryTest {
         m.saw(100, Vec3.ZERO, Vec3.ZERO);
         m.clearPosition();
         assertFalse(m.known());
-        assertTrue(m.remembersMace(220));
+        assertTrue(m.remembersMace());
+        assertFalse(m.stale(220));
         m.track(8);
-        assertFalse(m.remembersMace(220));
+        assertFalse(m.remembersMace());
+        assertTrue(m.stale(220));
+    }
+
+    /** 没见过他的锤：展翅扑下来、快到了才换回胸甲，照样当他有；落了地就不算 */
+    @Test
+    void aManWhoSwoopsDownIsTakenToHaveAMace() {
+        var m = new TargetMemory(M);
+        m.track(7);
+        var v = new Snapshot.ThreatView();
+        v.id = 7;
+        v.visible = v.gliding = true;
+        v.mainHandClass = "other";
+        for (int t = 0; t < 12; t++) {
+            v.pos = new Vec3(0, 100 - 1.7 * t, 0);
+            v.vel = v.vel3 = new Vec3(0, -1.7, 0);
+            v.gliding = t < 6;
+            m.descent(v, 100 + t);
+            assertTrue(m.mayMace());
+            assertFalse(m.remembersMace());
+        }
+        v.onGround = true;
+        m.descent(v, 112);
+        assertFalse(m.mayMace());
     }
 
     @Test

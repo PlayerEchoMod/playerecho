@@ -72,6 +72,26 @@ class UtilityFactorsTest {
         assertEquals(4 + 4, HealingFood.healGain(s), 1e-9);
     }
 
+    /** The apple's saturation heals through a full stomach, and adds nothing when the stomach is full of it already */
+    @Test
+    void appleCountsWhatItsSaturationHeals() {
+        Snapshot s = baseSnap();
+        s.self.hp = 6f;
+        s.self.food = 20;
+        s.inv.counts.put(ItemIds.GOLDEN_APPLE, 8);
+        s.inv.slots.put(ItemIds.HEAL, 0);
+        double unknown = HealingFood.healGain(s);
+        s.self.saturation = 0;
+        assertEquals(unknown + 9.6 * 2 / 3, HealingFood.healGain(s), 1e-9);
+        s.self.saturation = 20;
+        s.self.hp = 14f;
+        assertEquals(4, HealingFood.healGain(s), 1e-9, "a full stomach heals the six points by itself, only absorption is left");
+        s.self.food = 10;
+        assertEquals(unknown, HealingFood.healGain(s), 1e-9);
+        assertEquals(0, HealingFood.fed(17, 5, 1000), 1e-9);
+        assertEquals(4, HealingFood.fed(20, 20, 40), 1e-9);
+    }
+
     @Test
     void foodUtilityPrefersPlainAppleNormallyAndEnchantedUnderBurstWithoutChainEating() {
         // 1) 普通掉血（14/20 HP，无爆发威胁）：普通金苹果优于附魔金苹果

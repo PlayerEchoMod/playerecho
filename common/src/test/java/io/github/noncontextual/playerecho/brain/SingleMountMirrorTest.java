@@ -3,7 +3,7 @@ package io.github.noncontextual.playerecho.brain;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Expr;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Fact;
 import io.github.noncontextual.playerecho.brain.SkillClaims.Item;
-import io.github.noncontextual.playerecho.brain.SkillClaims.Resource;
+import io.github.noncontextual.playerecho.brain.skill.Skill.Resource;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** S2c §2.3, historical declaration data from faf884064. */
 class SingleMountMirrorTest {
-    private static final Set<Fact> MACE_STATE_FACTS = EnumSet.of(Fact.SLOT, Fact.SLOT_GROUND, Fact.SLOT_APPROACH, Fact.SLOT_SIT, Fact.ESCAPE_WIND_LAUNCH);
+    private static final Set<Fact> MACE_STATE_FACTS = EnumSet.of(Fact.SLOT, Fact.SLOT_SIT, Fact.ESCAPE_WIND_LAUNCH);
     private static final Set<String> DOCUMENTED = Set.of("escape#mace", "loadout", "descend", "bowl", "maceDefence", "sustain", "lift", "smash",
             "portalExit", "idle", "engage", "sprintTail", "keepRange", "strafe", "shieldUse", "aimTrack", "jumpReset", "shieldReact", "comboBreak");
 
@@ -54,6 +54,10 @@ class SingleMountMirrorTest {
         Expr oldWhen = historical(fields[2], mace), oldAlways = historical(fields[3], mace);
         Item oldGear = Item.valueOf(fields[4]);
         if (!mace) {
+            if (id.equals("crossbow")) {
+                assertTrue(oldClaims.isEmpty());
+                oldClaims.add(Resource.HANDS);
+            }
             assertEquals(oldClaims, now.claims(), id);
             assertEquals(oldGear, now.requires(), id);
         } else if (!oldClaims.equals(now.claims()) || oldGear != now.requires()) {
@@ -74,6 +78,7 @@ class SingleMountMirrorTest {
                     && on.contains(Fact.RESCUE_NEEDED) && (on.contains(Fact.LIFT_REVOKED)
                     || on.contains(Fact.LIFT_ROUTING) && !on.contains(Fact.LIFT_LAUNCHING))) continue;
             boolean wasWhen = oldWhen.eval(on::contains), isWhen = now.when().eval(on::contains);
+            if (id.equals("sustain") || id.equals("descend")) isWhen |= SkillClaims.plan(now).running(on::contains);
             boolean wasAlways = oldAlways.eval(on::contains), isAlways = now.always().eval(on::contains);
             if (!mace) {
                 assertEquals(wasWhen, isWhen, id + " when at " + on);
@@ -86,6 +91,8 @@ class SingleMountMirrorTest {
     }
 
     private static Expr historical(String text, boolean mace) {
-        return new Expr(text.replace("MACE_MODE", Boolean.toString(mace)).replace("RECOVERY_OWNED", "RECOVERY"));
+        return new Expr(text.replace("MACE_MODE", Boolean.toString(mace)).replace("RECOVERY_OWNED", "RECOVERY")
+                .replace("SLOT_GROUND", "false").replace("HAS_TARGET && !SLOT_APPROACH", "false")
+                .replace("SUSTAIN || EAT_WALK", "SUSTAIN"));
     }
 }

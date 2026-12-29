@@ -172,37 +172,36 @@ class SustainTest {
         var s = new io.github.noncontextual.playerecho.brain.core.Snapshot();
         s.self.hp = 20;
         s.self.food = 13;
-        assertFalse(Sustain.feedPending(s, EatFix.EAT_L), "nothing to eat");
+        assertFalse(Sustain.feedPending(s), "nothing to eat");
         s.inv.packSlots.put(ItemIds.FOOD, 11);
-        assertTrue(Sustain.feedPending(s, EatFix.EAT_L), "food only in the pack still counts");
-        assertFalse(Sustain.feedPending(s, null), "no eat parameters yet: never blocks");
-        s.self.food = 14;
-        assertFalse(Sustain.feedPending(s, EatFix.EAT_L), "full health, food 14: not hungry");
+        s.inv.counts.put(ItemIds.FOOD, 16);
+        assertTrue(Sustain.feedPending(s), "food only in the pack still counts");
+        s.self.food = 19;
+        assertFalse(Sustain.feedPending(s), "almost full: most of the meal would be wasted");
         s.self.food = 13;
-        var t = new io.github.noncontextual.playerecho.brain.core.Snapshot.EnemyView();
-        t.dist = 5;
+        var t = EatFix.swordsman(3);
         s.targets.add(t);
-        assertFalse(Sustain.feedPending(s, EatFix.EAT_L), "an enemy within feedEnemyDist: the feed gate is shut");
+        assertFalse(Sustain.feedPending(s), "a sword in reach costs more than the meal gives");
     }
 
-    /** AC-C6-12：feed 的门控（饥饿、12 格、弩、盾） */
+    /** 解饿：饿到不浪费才吃，有人打得到就不吃，拉弩不打断，举盾先松 */
     @Test
     void feedGate() {
         f.snap.situation = Situation.CHASE;
         f.snap.self.hp = 20;
-        f.snap.self.food = 15;
+        f.snap.self.food = 19;
         f.enemy(20);
-        assertFalse(tick(), "满血、饥饿 15 ≥ 14：不吃");
-        f.snap.self.hp = 19;
-        assertTrue(tick(), "掉了血、饥饿 15 < 18：吃");
+        assertFalse(tick(), "差一点就满，吃了大半浪费");
+        f.snap.self.food = 13;
+        assertTrue(tick(), "饿了，没人够得着：吃");
         assertEquals(ItemIds.FOOD, f.get(Channel.HOTBAR));
 
         Sustain s2 = new Sustain(Sustain.SILENT);
         f.next();
         f.snap.self.food = 10;
-        f.enemy(11.9);
+        f.snap.targets.set(0, EatFix.swordsman(3));
         s2.tick(mount, new SkillContext(f.snap, null, EatFix.EAT_L, f.habits, null, f.rng, 3), f);
-        assertFalse(s2.active(), "12 格内有敌人");
+        assertFalse(s2.active(), "拿剑的就在跟前");
         f.noEnemy();
         f.snap.situation = Situation.IDLE;
         f.using(CROSSBOW);
@@ -227,7 +226,7 @@ class SustainTest {
         assertTrue(tick());
         f.next();
         f.eating(BEEF, 30);
-        f.enemy(3.0);
+        f.snap.targets.add(EatFix.swordsman(3));
         assertFalse(tick(), "放下：交给近战段");
         assertEquals(Button.RELEASE, f.get(Channel.MOUSE_R));
         assertEquals(1, f.out.size());

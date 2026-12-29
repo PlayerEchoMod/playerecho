@@ -12,15 +12,13 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 打法声明（v3_contracts §1.4 / §1.6，M3a）：每个打法服务 FIGHT、偏好读 style.&lt;name&gt;、档读现有档键（0 不进候选）、情境修正按标签名查；
+ * 打法声明（v3_contracts §1.4 / §1.6，M3a）：每个打法服务 FIGHT、偏好读 style.&lt;name&gt;、档读现有档键（0 不进候选）；
  * 零件（侧移、瞄准）不声明服务（它们不是候选）
  */
 class StyleDeclTest {
@@ -34,12 +32,6 @@ class StyleDeclTest {
         };
     }
 
-    static long tags(int... bits) {
-        long t = 0;
-        for (int b : bits) if (b >= 0) t |= 1L << b;
-        return t;
-    }
-
     @Test
     void everyStyleServesFightAndPartsDoNot() {
         assertEquals(Need.FIGHT, new BowShot(t -> null).serves());
@@ -49,7 +41,7 @@ class StyleDeclTest {
         assertEquals(Need.FIGHT, new KnockStyle().serves());
         assertEquals(Need.FIGHT, new CritStyle().serves());
         assertEquals(Need.FIGHT, new SkirmishStyle().serves());
-        assertNull(FightSlot.of(new Approach(null), null).serves(), "the fight mount hosts the styles, it is not a candidate itself");
+        assertNull(new AttackRoster().add(new CritStyle()).mount(new Approach(null)).fight().serves(), "the fight mount hosts the styles, it is not a candidate itself");
         assertNull(new Strafe().serves(), "parts are not candidates");
         assertNull(new AimTrack().serves(), "parts are not candidates");
     }
@@ -63,8 +55,10 @@ class StyleDeclTest {
         assertEquals(FightStyle.DRAGON, new DragonWaitStyle().fallback(Need.FIGHT));
         for (var k : List.of(new KnockStyle(), new CritStyle(), new SkirmishStyle())) assertEquals(FightStyle.ATTACK, k.fallback(Need.FIGHT), k.id());
         assertTrue(FightStyle.ATTACK < FightStyle.DRAGON);
-        assertEquals(List.of("crossbowStyle", "dragonWaitStyle", "skirmishStyle", "knockStyle", "critStyle", "chaseStyle"),
-                FightSlot.of(new Approach(null), null).techniques().stream().map(k -> k.id()).toList());
+        var roster = new AttackRoster().add(new KnockStyle()).add(new CrossbowStyle());
+        assertEquals(List.of("knockStyle", "crossbowStyle"),
+                roster.mount(new Approach(null)).fight().techniques().stream().map(k -> k.id()).toList());
+        assertThrows(IllegalArgumentException.class, () -> roster.add(new KnockStyle()));
     }
 
     @Test
@@ -142,57 +136,5 @@ class StyleDeclTest {
         assertEquals(2, StyleDecl.CROSSBOW.tier(habits(Map.of("tier.crossbowVolley", 2.4, "tier.bowShot", 0.0))));
         assertEquals(3, StyleDecl.DRAGON_WAIT.tier(habits(Map.of())));
         for (StyleDecl d : ALL) assertEquals(3, d.tier(null), d.name());
-    }
-
-    @Test
-    void tagWeightsReadTagsByName() {
-        int reach = StyleDecl.IN_REACH, near = StyleDecl.NEAR, air = StyleDecl.AIRBORNE;
-        assertTrue(reach >= 0 && near >= 0 && air >= 0, "targetInReach / enemyNear / airborne are in the tag table");
-        assertEquals(1, StyleDecl.KNOCK.tagWeight(tags(reach, near)));
-        assertEquals(1, StyleDecl.KNOCK.tagWeight(tags(near)));
-        assertEquals(1, StyleDecl.SKIRMISH.tagWeight(0));
-        assertEquals(1, StyleDecl.BOW.tagWeight(0));
-        assertEquals(1, StyleDecl.BOW.tagWeight(tags(near, air)), 1e-12);
-        assertEquals(1, StyleDecl.CROSSBOW.tagWeight(tags(near)), 1e-12);
-        assertEquals(1, StyleDecl.MACE.tagWeight(tags(air)));
-        assertEquals(1, StyleDecl.MACE.tagWeight(tags(reach)));
-        assertEquals(0.1, StyleDecl.DRAGON_WAIT.tagWeight(-1L));
-        // 情境表里还没有的标签（targetBlocking 待 M2）= 不修正
-        assertFalse(StyleDecl.has(-1L, -1));
-    }
-
-    /** 作者 11-06 傍晚 tagWeight：血少（lowHealth / hpBand）偏击退流，贴脸 ∧ 对手在进攻 ∧ 不残血偏暴击流；两者只改同层的比例 */
-    @Test
-    void knockLeansToLowHealthAndCritLeansToHealthyTrades() {
-        int reach = StyleDecl.IN_REACH, atk = StyleDecl.ATTACKING, low = StyleDecl.LOW_HEALTH, band = StyleDecl.HP_BAND;
-        assertTrue(low >= 0 && band >= 0 && atk >= 0, "lowHealth / hpBand / targetAttacking are in the tag table");
-        assertEquals(StyleDecl.KNOCK.tagWeight(tags(reach, atk)), StyleDecl.CRIT.tagWeight(tags(reach, atk)) / StyleDecl.LEAN, 1e-12,
-                "in reach, being hit, healthy: crit leans");
-        assertEquals(StyleDecl.KNOCK.tagWeight(tags(reach)), StyleDecl.CRIT.tagWeight(tags(reach)), 1e-12, "in reach but the target is not attacking: even");
-        assertEquals(StyleDecl.KNOCK.tagWeight(tags(atk)), StyleDecl.CRIT.tagWeight(tags(atk)), 1e-12, "being hit but out of reach: even");
-        assertEquals(StyleDecl.LEAN, StyleDecl.KNOCK.tagWeight(tags(reach, atk, low)) / StyleDecl.CRIT.tagWeight(tags(reach, atk, low)), 1e-12,
-                "low health: knock leans, crit does not");
-        assertEquals(StyleDecl.LEAN, StyleDecl.KNOCK.tagWeight(tags(reach, atk, band)) / StyleDecl.CRIT.tagWeight(tags(reach, atk, band)), 1e-12,
-                "hp band: knock leans, crit does not");
-        assertEquals(StyleDecl.KNOCK.tagWeight(0), StyleDecl.CRIT.tagWeight(0), 1e-12, "out of reach, healthy: even");
-    }
-
-    /** S2c §3 */
-    @Test
-    void rangedOutweighsDragonWaitOutweighsFarMeleeUnderEveryTagCombination() {
-        List<Integer> bits = new ArrayList<>();
-        for (int b : new int[]{StyleDecl.IN_REACH, StyleDecl.NEAR, StyleDecl.AIRBORNE, StyleDecl.BLOCKING}) if (b >= 0) bits.add(b);
-        Map<String, Double> min = new HashMap<>();
-        for (int mask = 0; mask < 1 << bits.size(); mask++) {
-            long t = 0;
-            for (int i = 0; i < bits.size(); i++) if ((mask & 1 << i) != 0) t |= 1L << bits.get(i);
-            for (StyleDecl d : ALL) min.merge(d.name(), d.tagWeight(t), Math::min);
-            if ((t & 1L << StyleDecl.IN_REACH) == 0) {
-                min.merge("farMeleeMax", StyleDecl.KNOCK.tagWeight(t), Math::max);
-                min.merge("farMeleeMax", StyleDecl.CRIT.tagWeight(t), Math::max);
-            }
-        }
-        assertTrue(min.get("bow") > min.get("dragonWait"), min.toString());
-        assertTrue(min.get("crossbow") > min.get("dragonWait"), min.toString());
     }
 }

@@ -2,6 +2,8 @@ package io.github.noncontextual.playerecho.brain.mech;
 
 import io.github.noncontextual.playerecho.brain.mech.ItemCaps;
 import io.github.noncontextual.playerecho.brain.core.MaceView;
+import io.github.noncontextual.playerecho.brain.core.WeaponProfile;
+import net.minecraft.world.item.component.KineticWeapon;
 import io.github.noncontextual.playerecho.mixin.FireworkRocketEntityAccessor;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
@@ -74,6 +76,10 @@ public final class MaceProbe {
                 InvPrint.check("probeItems", diff == null, diff);
             }
         } else items(m, p, heldAtTickStart, w);
+        if (!m.weapons.isEmpty()) {
+            var speed = p.getKnownSpeed();
+            m.velocity = new io.github.noncontextual.playerecho.brain.core.Vec3(speed.x, speed.y, speed.z);
+        }
         io.github.noncontextual.playerecho.brain.core.Prof.lap("probe:items", pt);
     }
 
@@ -123,7 +129,10 @@ public final class MaceProbe {
         t.rocketStock = f.rocketStock;
         t.emptySlot = f.emptySlot;
         t.mace = f.mace; t.maceBreach = f.maceBreach; t.axe = f.axe; t.sword = f.sword; t.spear = f.spear;
-        t.lunge = f.lunge; t.spearMinReach = f.spearMinReach; t.spearReach = f.spearReach;
+        t.weapons = f.weapons;
+        t.strikes = f.strikes;
+        t.glideChange = f.glideChange;
+        t.lunge = f.lunge; t.spearUses = f.spearUses; t.spearMinReach = f.spearMinReach; t.spearReach = f.spearReach;
         t.riptideSlot = f.riptideSlot; t.riptideStrength = f.riptideStrength;
         t.throwTridentSlot = f.throwTridentSlot; t.tridentReturns = f.tridentReturns;
         t.wind = f.wind; t.winds = f.winds;
@@ -133,13 +142,16 @@ public final class MaceProbe {
         t.elytraHotbar = f.elytraHotbar; t.chestHotbar = f.chestHotbar;
         t.windBurst = f.windBurst; t.density = f.density; t.breach = f.breach;
         t.wearingElytra = f.wearingElytra; t.elytraInv = f.elytraInv; t.elytraUsable = f.elytraUsable; t.elytraDurability = f.elytraDurability;
-        t.spearInv = f.spearInv; t.lungeInv = f.lungeInv; t.maceBreachInv = f.maceBreachInv; t.foodInv = f.foodInv;
+        t.spearInv = f.spearInv; t.maceBreachInv = f.maceBreachInv; t.foodInv = f.foodInv;
         t.fed = f.fed;
         t.heldReach = f.heldReach;
     }
 
     /** snapVerify：两份 MaceView 的全部基本类型字段逐个比（Double.compare 口径，NaN 相等）；相同返回 null */
     static String diff(MaceView a, MaceView b) {
+        if (!a.weapons.equals(b.weapons)) return "weapons";
+        if (!a.strikes.equals(b.strikes)) return "strikes";
+        if (!a.glideChange.equals(b.glideChange)) return "glideChange";
         for (java.lang.reflect.Field f : MaceView.class.getFields()) {
             if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || !f.getType().isPrimitive()) continue;
             try {
@@ -159,6 +171,7 @@ public final class MaceProbe {
         Registry<Enchantment> ench = w.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
         var inv = p.getInventory();
         int maceAny = -1, density = -1, breach = -1;
+        java.util.List<WeaponProfile> weapons = null, strikes = null;
         for (int i = 0; i < 9; i++) {
             ItemStack s = inv.getItem(i);
             trident(m, p, i, s, ench);
@@ -166,6 +179,23 @@ public final class MaceProbe {
             if (s.isEmpty()) {
                 if (m.emptySlot < 0) m.emptySlot = i;
                 continue;
+            }
+            double base = ItemCaps.meleeBase(s);
+            var weapon = Double.isNaN(base) ? null : WeaponReader.read(p, p, s, i, 0);
+            if (weapon != null && (weapon.piercing() || weapon.damage() > 1)) {
+                if (strikes == null) strikes = new java.util.ArrayList<>();
+                strikes.add(weapon);
+            }
+            if (weapon != null && (weapon.piercing() || weapon.kinetic() != null)) {
+                if (weapons == null) weapons = new java.util.ArrayList<>();
+                weapons.add(weapon);
+                if (ItemCaps.spear(s) && (m.spear < 0 || weapon.lunge() > m.lunge)) {
+                    m.spear = i;
+                    m.lunge = weapon.lunge();
+                    m.spearUses = s.isDamageableItem() ? s.getMaxDamage() - s.getDamageValue() : Integer.MAX_VALUE;
+                    m.spearMinReach = weapon.minReach();
+                    m.spearReach = weapon.maxReach();
+                }
             }
             if (ItemCaps.mace(s)) {
                 if (maceAny < 0) maceAny = i;
@@ -175,14 +205,6 @@ public final class MaceProbe {
                 if (m.axe < 0) m.axe = i;
             } else if (ItemCaps.sword(s)) {
                 if (m.sword < 0) m.sword = i;
-            } else if (ItemCaps.spear(s)) {
-                if (m.spear < 0 || level(ench, Enchantments.LUNGE, s) > m.lunge) {
-                    m.spear = i;
-                    m.lunge = level(ench, Enchantments.LUNGE, s);
-                    double[] r = reach(s);
-                    m.spearMinReach = r[0];
-                    m.spearReach = r[1];
-                }
             } else if (ItemCaps.windCharge(s)) {
                 if (m.wind < 0) m.wind = i;
                 m.winds += s.getCount();
@@ -217,6 +239,8 @@ public final class MaceProbe {
         }
         if (m.maceBreach >= 0) m.breach = level(ench, Enchantments.BREACH, inv.getItem(m.maceBreach));
         else if (m.mace >= 0) m.breach = level(ench, Enchantments.BREACH, inv.getItem(m.mace));
+        m.weapons = weapons == null ? java.util.List.of() : java.util.List.copyOf(weapons);
+        m.strikes = strikes == null ? java.util.List.of() : java.util.List.copyOf(strikes);
         ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
         m.wearingElytra = ItemCaps.glider(chest);
         ItemStack elytra = m.wearingElytra ? chest : m.elytraHotbar >= 0 ? inv.getItem(m.elytraHotbar) : ItemStack.EMPTY;
@@ -227,15 +251,17 @@ public final class MaceProbe {
             }
         }
         m.elytraUsable = !elytra.isEmpty() && LivingEntity.canGlideUsing(elytra, EquipmentSlot.CHEST);
+        if (m.elytraUsable && !m.wearingElytra) {
+            var protection = ench.getOrThrow(Enchantments.PROTECTION);
+            m.glideChange = ArmorProbe.measure(elytra, EquipmentSlot.CHEST, protection)
+                    .minus(ArmorProbe.measure(chest, EquipmentSlot.CHEST, protection));
+        }
         m.elytraDurability = elytra.isEmpty() || !elytra.isDamageableItem() ? 1 : 1 - (double) elytra.getDamageValue() / elytra.getMaxDamage();
         for(int i=9;i<36;i++){
             ItemStack stack=inv.getItem(i);
             trident(m, p, i, stack, ench);
             if(ItemCaps.flightFirework(stack))m.rocketStock+=stack.getCount();
-            if(m.spearInv<0 && ItemCaps.spear(stack)){
-                m.spearInv=i;
-                m.lungeInv=level(ench, Enchantments.LUNGE, stack);
-            }
+            if (m.spearInv < 0 && ItemCaps.spear(stack)) m.spearInv = i;
             if(m.maceBreachInv<0 && ItemCaps.mace(stack) && hasBreach(ench, stack))m.maceBreachInv=i;
             if(m.foodInv<0 && ItemCaps.food(stack))m.foodInv=i;
         }
@@ -321,17 +347,11 @@ public final class MaceProbe {
     /** 胸甲综合强度分（护甲点 > 韧性 > 保护附魔 > 剩余耐久），防止下界合金胸甲被后捡到的钻石胸甲盖掉 */
     private static double chestScore(ItemStack s, net.minecraft.core.Registry<net.minecraft.world.item.enchantment.Enchantment> ench) {
         if (s == null || s.isEmpty()) return -1;
-        double[] attr = {0, 0};
-        var mods = s.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
-        if (mods != null) mods.forEach(EquipmentSlot.CHEST, (a, m) -> {
-            if (a.equals(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)) attr[0] += m.amount();
-            else if (a.equals(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS)) attr[1] += m.amount();
-        });
-        int prot = level(ench, Enchantments.PROTECTION, s);
+        var armor = ArmorProbe.measure(s, EquipmentSlot.CHEST, ench.getOrThrow(Enchantments.PROTECTION));
         int rem = s.isDamageableItem() ? s.getMaxDamage() - s.getDamageValue() : Integer.MAX_VALUE;
         double durFrac = s.isDamageableItem() ? (double) rem / Math.max(1, s.getMaxDamage()) : 1.0;
         // 濒碎惩罚（剩余 < 15 点或 < 5%）：避免选只剩 1 点耐久的下界合金胸甲压过满耐久钻石胸甲
         double fragilePenalty = (s.isDamageableItem() && (rem < 15 || durFrac < 0.05)) ? 120.0 : 0.0;
-        return attr[0] * 100.0 + attr[1] * 25.0 + prot * 10.0 + durFrac - fragilePenalty;
+        return armor.points() * 100.0 + armor.toughness() * 25.0 + armor.protection() * 10.0 + durFrac - fragilePenalty;
     }
 }

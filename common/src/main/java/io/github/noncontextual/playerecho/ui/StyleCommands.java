@@ -85,15 +85,12 @@ final class StyleCommands {
                 }).then(pref)))));
     }
 
-    /** 面板偏好页的全部键：整组的 组.做法，和只在一种情境里生效的 组.情境.做法 */
+    /** 面板偏好页的全部键「组.做法」 */
     private static Set<String> prefs(UUID owner, Styles.Style style) {
         var archive = StyleEditor.Chain.of(owner, new StyleEditor.Shown(null, style)).archive();
         if (archive == null) throw new IllegalArgumentException("底打法读不出来");
         Set<String> out = new LinkedHashSet<>();
-        for (String g : StylePrefPage.GROUPS) {
-            for (String c : archive.prefCandidates(g)) out.add(g + "." + c);
-            for (var t : archive.prefTables(g)) for (String c : t.base().keySet()) out.add(g + "." + t.hit() + "." + c);
-        }
+        for (String g : StylePrefPage.GROUPS) for (String c : archive.prefPreview(g).keySet()) out.add(g + "." + c);
         return out;
     }
 

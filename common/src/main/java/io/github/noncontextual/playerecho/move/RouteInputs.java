@@ -1,6 +1,8 @@
 package io.github.noncontextual.playerecho.move;
 
 import io.github.noncontextual.playerecho.brain.control.nav.Moves;
+import io.github.noncontextual.playerecho.brain.skill.mace.TravelPearl;
+import io.github.noncontextual.playerecho.brain.skill.style.NeedValue;
 import io.github.noncontextual.playerecho.brain.control.nav.Path;
 import io.github.noncontextual.playerecho.brain.control.route.MeansFamily;
 import io.github.noncontextual.playerecho.brain.control.route.RouteContext;
@@ -10,6 +12,8 @@ import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ResolvedProfile;
+import io.github.noncontextual.playerecho.brain.skill.flight.FlightActions;
+import io.github.noncontextual.playerecho.brain.skill.mace.TravelLunge;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -51,9 +55,16 @@ public final class RouteInputs {
         c.from = s.self.pos;
         c.goal = leader;
         c.stock = Stock.of(s, blocks, wings);
+        if (wings) {
+            c.launch = launch(s, habits, leader, c.stock.n(Stock.Item.ROCKET) > 0);
+            c.cutHp = s.self.hp;
+        }
         c.situation = Situation.FOLLOW;
         c.hp = s.self.hp + s.self.absorption;
         c.maxHp = s.self.maxHp;
+        c.pearlDamage = TravelPearl.damage(s);
+        if (s.target() != null && s.target().visible && !s.ceasefire && !s.combatDefendOnly)
+            c.arrivalExchange = (feet, arrival, walk) -> NeedValue.arrivalExchange(s, feet, arrival, walk);
         // 选的是路线：疾跑跳腾空的那几 tick 也按在地上评（执行时等落地）；滑翔中不算
         c.onGround = !gliding;
         c.walkTicks = walkTicks;
@@ -64,6 +75,7 @@ public final class RouteInputs {
         c.keepFollow = habits.num("route.keepFollow", Double.NaN);
         c.keepChase = habits.num("route.keepChase", Double.NaN);
         c.bodies = bodies(s);
+        TravelLunge.offer(s, habits, c);
         return c;
     }
 
@@ -73,6 +85,19 @@ public final class RouteInputs {
         for (Snapshot.EnemyView e : s.targets) out.add(e.pos);
         for (Snapshot.IdleView.Mate m : s.idle.mates) out.add(m.eye.sub(new Vec3(0, io.github.noncontextual.playerecho.brain.core.Ballistics.EYE, 0)));
         return out;
+    }
+
+    // DIRECTROUTE1228
+    private static RouteContext.Launch launch(Snapshot s, HabitView habits, Vec3 goal, boolean rocket) {
+        var start = rocket ? FlightActions.estimate(s, habits, true, !s.self.gliding) : null;
+        boolean cut = s.mace.chestHotbar >= 0 || !s.mace.wearingElytra && s.self.chestSlot != null;
+        int ready = start == null || !start.rocket() ? Integer.MAX_VALUE : start.delay();
+        if (goal != null && ready != Integer.MAX_VALUE) {
+            double yaw = io.github.noncontextual.playerecho.brain.core.Ballistics.yawTo(s.self.pos, goal);
+            var delta = io.github.noncontextual.playerecho.brain.core.Angles.signedDiff(yaw, s.self.yaw);
+            ready = Math.max(ready, io.github.noncontextual.playerecho.brain.core.Ballistics.turnTicks(s.lift.flightTurnTicks, Math.hypot(delta, s.self.pitch + 30)));
+        }
+        return new RouteContext.Launch(ready, s.mace.fireworkFlight, cut, s.lift.flightTurnTicks);
     }
 
     public static double windThrowTier(HabitView habits) {

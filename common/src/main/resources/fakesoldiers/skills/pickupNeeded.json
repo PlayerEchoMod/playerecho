@@ -11,6 +11,6 @@
   "dropPatience": 20,
   "pickupPatience": { "base": 60, "perBlock": 15 },
   "lostGrace": 10,
-  "note": "sight = 掉落物水平距离上限（格）；direct = 这么近时直接按 W 走过去，更远交给寻路；quiet = 有目标 / 挨打 / 逃生后静默多少 tick；retryAfter = 同一个掉落物 / 丢物失败后多久再试（原子失败记忆）；dropPatience = drop 原子等掉落物出现的耐心（tick）；pickupPatience = pickup 原子的耐心 base + perBlock × 距离（含原版 40 tick 捡起延迟）；lostGrace = 物品暂时看不见时按最后看到的位置继续走多少 tick；拾取目标、前提与忙时方块线见 item_categories.json；背包满时丢哪一组按 brain/core/ItemValue 的边际损失（SA1210 §9，不在这里另立价值表），种类名 = SnapshotBuilder.kind",
+  "note": "sight = 掉落物水平距离上限（格）；direct = 这么近时直接按 W 走过去，更远交给寻路；quiet = 刚挨打后静默多少 tick，近敌时只估价能直接走到且无需腾格的刚需品；retryAfter = 同一个掉落物 / 丢物失败后多久再试（原子失败记忆）；dropPatience = drop 原子等掉落物出现的耐心（tick）；pickupPatience = pickup 原子的耐心 base + perBlock × 距离（含原版 40 tick 捡起延迟）；lostGrace = 物品暂时看不见时按最后看到的位置继续走多少 tick；拾取目标、前提与忙时方块线见 item_categories.json；背包满时丢哪一组按 brain/core/ItemValue 的边际损失（SA1210 §9，不在这里另立价值表），种类名 = SnapshotBuilder.kind",
   "evidence": "first_principles_1104 D6（#21 烟花用完、背包满，捡不了首领扔来的烟花然后乱走）", "status": "设计值（AI 助手 11-04 晚定，未核）"
 }

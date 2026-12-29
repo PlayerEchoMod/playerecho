@@ -8,7 +8,19 @@ import io.github.noncontextual.playerecho.brain.core.Need;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.data.ProfParams;
+import io.github.noncontextual.playerecho.brain.core.IntentSink;
+import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.skill.Skill;
+import io.github.noncontextual.playerecho.brain.skill.SkillContext;
+import io.github.noncontextual.playerecho.brain.skill.SkillRun;
+import io.github.noncontextual.playerecho.brain.skill.Status;
+import io.github.noncontextual.playerecho.brain.skill.ranged.TntCart;
+import io.github.noncontextual.playerecho.brain.skill.ranged.TridentThrow;
+import io.github.noncontextual.playerecho.brain.skill.style.Approach;
+import io.github.noncontextual.playerecho.brain.skill.style.AttackRoster;
+import io.github.noncontextual.playerecho.brain.skill.style.CrossbowStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.FightStyle;
+import io.github.noncontextual.playerecho.brain.skill.style.KnockStyle;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -19,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SkillLayoutTest {
     /** 没锤视图（档位全有）：技能 band role 流 习惯 参数（= 改前士兵列） freeze gated（第 3 步起） */
     private static final String OLD_SOLDIER = """
-            totem REFLEX REFLEX unit unit totem - -
+            totem REFLEX REFLEX unit unit - - -
             maceDefence REFLEX REFLEX defence unit - - -
             normalizer BASELINE POSTURE unit unit - - -
             buff COMMAND POSTURE unit unit - - -
@@ -44,6 +55,9 @@ class SkillLayoutTest {
             postureKeep MAIN BACKGROUND unit unit - - -
             tntCart MAIN R_FIGHT tntCart unit - - tntCart@SOLDIER
             tridentThrow MAIN R_FIGHT tridentThrow unit - - tridentThrow@SOLDIER
+            reachAttack MAIN POSTURE unit unit - - reachAttack@SOLDIER
+            kineticUse MAIN POSTURE unit unit - - kineticUse@SOLDIER
+            pearlCatch MAIN POSTURE unit unit - - pearlCatch@SOLDIER
             fight MAIN R_FIGHT unit unit - - fight@SOLDIER
             endRing COMMAND R_STATION unit unit - - -
             portalFollow COMMAND R_COMMAND unit unit - - -
@@ -77,10 +91,10 @@ class SkillLayoutTest {
 
     private static final List<String> SKILLS = List.of("escape", "totem", "maceDefence", "normalizer", "loadout", "descend", "bowl", "smash",
             "recovery", "slot", "buff", "sustain", "retreat", "restock", "invisibility", "lift", "bow", "fight", "idle", "jumpReset", "shieldReact",
-            "comboBreak", "engage", "sprintTail", "crowd", "keepRange", "strafe", "aimTrack", "shieldUse", "crossbow", "compose", "pickup", "webEscape", "mend", "buffHeal", "ceremony",
+            "comboBreak", "engage", "sprintTail", "crowd", "keepRange", "strafe", "aimTrack", "reachAttack", "kineticUse", "pearlCatch", "shieldUse", "crossbow", "compose", "pickup", "webEscape", "mend", "buffHeal", "ceremony",
             "endRing", "portalFollow", "follow", "moveTo", "regroup", "stand", "wander", "portalExit", "postureKeep", "blastDefence", "webPlay", "tntCart", "tridentThrow", "douse");
     private static final List<String> STREAMS = List.of("unit", "recovery", "smash", "slot", "defence", "idle", "compose", "web", "crowd", "blast", "webPlay", "tntCart", "tridentThrow");
-    private static final List<String> PROFS = List.of("totem", "eat", "combo", "shield", "aim", "jumpReset", "strafe");
+    private static final List<String> PROFS = List.of("eat", "combo", "shield", "aim", "jumpReset", "strafe");
     /** N3 §2.1 起每个 NEED 角色只服务一个需要（改前 R_HEAL / R_ENGAGE 是同一个 {HEAL, FIGHT}，表里记作 R_HEAL_FIGHT） */
     private static final Map<MountRole, String> ROLES = roles();
     private static Map<MountRole, String> roles() {
@@ -100,14 +114,23 @@ class SkillLayoutTest {
         final Map<String, Rng> rngs = new HashMap<>();
         final Map<String, ProfParams> profs = new HashMap<>();
         final Map<String, HabitView> habits = new HashMap<>();
-        /** 注册表门的桩：条目@视图（always 另加 :always），同名同一对象 */
-        final Map<String, BooleanSupplier> gates = new HashMap<>();
+        final SkillGates gates;
         final Map<Object, String> name = new IdentityHashMap<>();
 
         Stubs(boolean allTiers) {
+            this(allTiers, null);
+        }
+
+        Stubs(boolean allTiers, SkillGates supplied) {
+            gates = supplied == null ? new SkillGates(facts::contains) : supplied;
             for (String id : SKILLS) {
+                if (id.equals("fight")) continue;
                 Skill s = switch (id) {
-                    case "fight" -> io.github.noncontextual.playerecho.brain.skill.style.FightSlot.of(new io.github.noncontextual.playerecho.brain.skill.style.Approach(null), null);
+                    case TntCart.ID -> new TntCart(null, null);
+                    case TridentThrow.ID -> new TridentThrow(null);
+                    case "reachAttack" -> new io.github.noncontextual.playerecho.brain.skill.style.ReachAttack();
+                    case "kineticUse" -> new io.github.noncontextual.playerecho.brain.skill.style.KineticUse();
+                    case "pearlCatch" -> new io.github.noncontextual.playerecho.brain.skill.mace.PearlCatch();
                     default -> SkillRegistryTest.skill(id);
                 };
                 skills.put(id, s);
@@ -142,16 +165,15 @@ class SkillLayoutTest {
             return o == null ? "-" : name.getOrDefault(o, "?" + o);
         }
 
-        private BooleanSupplier named(String n) {
-            return gates.computeIfAbsent(n, k -> {
-                // 捕获 k：不捕获的 lambda 是同一个单例，按对象反查名字会全部撞成最后一个
-                BooleanSupplier g = () -> k != null;
-                name.put(g, k);
-                return g;
-            });
-        }
-
-        SkillRegistry build() {
+        SkillRegistry build(AttackRoster.Attack... extra) {
+            var attacks = new AttackRoster().add(new CrossbowStyle()).add(new KnockStyle());
+            for (String id : List.of(TntCart.ID, TridentThrow.ID))
+                attacks.add((FightStyle) skills.get(id), rngs.get(id));
+            for (String id : List.of("reachAttack", "kineticUse", "pearlCatch"))
+                attacks.add((FightStyle) skills.get(id), rngs.get("unit"));
+            for (var a : extra) attacks.add(a.style(), a.rng());
+            var mounts = attacks.mount(new Approach(null));
+            put(skills, "fight", mounts.fight());
             return SkillLayout.register(new SkillRegistry(SkillRegistryTest.Frozen::new), new SkillLayout.Parts() {
                 public Skill skill(String id) { return skills.get(id); }
 
@@ -161,12 +183,8 @@ class SkillLayoutTest {
 
                 public HabitView habit(String key) { return habits.get(key); }
 
-                public BooleanSupplier gate(String id) { return named(id); }
-
-                public BooleanSupplier maceGear(boolean finish) { return new SkillGates(facts::contains).maceGear(finish); }
-
-                public Predicate<Set<Skill>> start(String id) { return released -> true; }
-            });
+                public SkillGates gates() { return gates; }
+            }, mounts);
         }
     }
 
@@ -198,7 +216,11 @@ class SkillLayoutTest {
     }
 
     static SkillRegistry registry() {
-        return new Stubs(true).build();
+        return registry(null);
+    }
+
+    static SkillRegistry registry(SkillGates gates) {
+        return new Stubs(true, gates).build();
     }
 
     private static final Set<String> MACE_ONLY = Set.of("smash", "engageSlotEscape", "engageSlot");
@@ -216,7 +238,7 @@ class SkillLayoutTest {
             if (!MACE_ONLY.contains(r.ordered().get(i).id())) shared.add(actual.get(i));
         assertEquals(soldier.stream().map(SkillLayoutTest::structure).toList(),
                 shared.stream().map(SkillLayoutTest::structure).toList());
-        assertEquals(51, actual.size());
+        assertEquals(54, actual.size());
         assertSame(k.rngs.get("smash"), r.entry("smash").rng());
         assertSame(k.rngs.get("slot"), r.entry("engageSlot").rng());
         assertSame(r.entry("engageSlot").rng(), r.entry("engageSlotEscape").rng());
@@ -279,12 +301,42 @@ class SkillLayoutTest {
     void needMountsExceptCommandAndIdleCarryAFeasibilityStartGate() {
         for (Mount m : registry().list()) {
             boolean need = m.role() != null && m.role().kind() == MountRole.Kind.NEED;
-            assertEquals(need && !m.role().serves(Need.COMMAND) && !m.role().serves(Need.IDLE), m.start() != null, m.skill().id());
+            assertEquals(m.skill().underlying() instanceof Skill.HandOffer || need && !m.role().serves(Need.COMMAND) && !m.role().serves(Need.IDLE), m.start() != null, m.skill().id());
         }
     }
 
     @Test
-    void everyEntryHasAResourceDeclaration() {
-        assertEquals(List.of(), registry().undeclared());
+    void oneRegistrationSuppliesBothGatesAndASelectableAttack() {
+        class Example implements FightStyle {
+            boolean aiming;
+            public String id() { return "testAttack"; }
+            public boolean ready(SkillContext c) { return true; }
+            public SkillRun start(SkillContext c) { throw new UnsupportedOperationException(); }
+            public Status tick(SkillRun r, SkillContext c, IntentSink out) { return Status.RUNNING; }
+            public Set<Resource> requested(Set<Resource> declared, Snapshot s) {
+                return aiming ? Set.of(Resource.LOOK) : Set.of(Resource.HANDS);
+            }
+        }
+        var style = new Example();
+        Stubs k = new Stubs(true);
+        var attack = new AttackRoster.Attack(style, Rng.seeded(42));
+        var registry = k.build(attack);
+        assertEquals(List.of(), registry.undeclared());
+        var mount = registry.list().stream().filter(m -> m.skill() == style).findFirst().orElseThrow();
+        assertSame(attack.rng(), mount.rng());
+        assertEquals(SkillLayout.R_FIGHT, mount.role());
+        assertEquals(5, SkillClaims.layer(registry.entry(style.id()).decl().id()));
+        var candidates = new CandidateSets(List.of(new CandidateSets.Entry(style, mount.habit(),
+                () -> mount.start().test(Set.of()), () -> 0)));
+        k.facts.addAll(Set.of(SkillClaims.Fact.LOADOUT, SkillClaims.Fact.FIGHTING, SkillClaims.Fact.RETREAT));
+        assertTrue(mount.gate().getAsBoolean());
+        assertTrue(k.gates.peek(style.id()));
+        assertSame(style, candidates.choose(Need.FIGHT, new Snapshot(), mount.habit(), mount.rng(), null));
+        style.aiming = true;
+        assertFalse(mount.gate().getAsBoolean());
+        assertFalse(k.gates.open(style.id()));
+        assertFalse(k.gates.peek(style.id()));
+        assertNull(candidates.choose(Need.FIGHT, new Snapshot(), mount.habit(), mount.rng(), style));
+        assertThrows(IllegalArgumentException.class, () -> new Stubs(true).build(attack, attack));
     }
 }

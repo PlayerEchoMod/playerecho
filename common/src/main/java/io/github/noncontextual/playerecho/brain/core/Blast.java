@@ -46,6 +46,11 @@ public final class Blast {
 
     /** 同上，从 (bx, by, bz) 往上叠 height 格 */
     public static double blockShare(Vec3 centre, Vec3 feet, int bx, int by, int bz, int height) {
+        return blockShare(centre, feet, TrialGround.EMPTY.column(bx, by, bz, height));
+    }
+
+    public static double blockShare(Vec3 centre, Vec3 feet, TrialGround ground) {
+        if (!ground.hasBlocks()) return 0;
         final double w = 0.6, h = 1.8;
         double dx = 1 / (w * 2 + 1), dy = 1 / (h * 2 + 1);
         double off = (1 - Math.floor(1 / dx) * dx) / 2;
@@ -55,7 +60,7 @@ public final class Blast {
                 for (double kz = 0; kz <= 1; kz += dx) {
                     double px = feet.x() - w / 2 + kx * w + off, py = feet.y() + ky * h, pz = feet.z() - w / 2 + kz * w + off;
                     all++;
-                    if (segmentHitsCell(px, py, pz, centre.x(), centre.y(), centre.z(), bx, by, bz, height)) hit++;
+                    if (ground.shields(px, py, pz, centre)) hit++;
                 }
         return all == 0 ? 0 : hit / (double) all;
     }

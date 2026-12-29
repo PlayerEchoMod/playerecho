@@ -16,7 +16,6 @@ KitFeedbackGameTests.java 5
 KitTrashGameTests.java 3
 LeaderClientGameTest.java 4
 LeaderPanelGameTests.java 33
-LoadoutGameTests.java 1
 MobOrbitalGameTests.java 4
 MultiArmyGameTests.java 1
 NetDiveGameTests.java 1

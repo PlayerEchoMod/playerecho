@@ -2,7 +2,8 @@ package io.github.noncontextual.playerecho.brain.skill.sustain;
 
 import io.github.noncontextual.playerecho.brain.control.DropAtom;
 import io.github.noncontextual.playerecho.brain.control.PickupAtom;
-import io.github.noncontextual.playerecho.brain.control.nav.Moves;
+import static io.github.noncontextual.playerecho.brain.skill.sustain.SupplyPlan.hv;
+import static io.github.noncontextual.playerecho.brain.skill.sustain.SupplyPlan.ownTripCost;
 import io.github.noncontextual.playerecho.brain.core.*;
 import io.github.noncontextual.playerecho.brain.data.PickupRequests;
 import io.github.noncontextual.playerecho.brain.skill.*;
@@ -26,7 +27,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
     /** 掉落的盒子离盒位多远内算本趟的（同 SupplyJobs.dropped 的 Box(site).expand(4)，按轴量） */
     static final double DROP_REACH=4;
     /** 补给手段的安全：看得见的敌人或当前目标在这么多格内、刚挨打 → 不开始、不接着做 */
-    public static final double SAFE_RANGE=MovementPolicy.supplySafeRange();
+    public static final double SAFE_RANGE=SupplyPlan.SAFE_RANGE;
     /** 威胁之后安静这么多 tick 才开始 / 接着做 */
     static final int QUIET=30;
     /** 拉开到安全距离后等补给接手的上限（tick）：安静期 + 一次扫描（RetreatGap 与士兵珍珠为补给拉开共用） */
@@ -34,11 +35,15 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
     /** 敲盒的耐心（档 3，tick）：在 BREAK 里实际在敲（含取镐、等选格）累计超过 BREAK_TICKS ×（1 + (3 − tier.reaction) / 3）还没敲掉 → 这一趟失败 */
     static final int BREAK_TICKS=120;
     /** 末影箱补给（restock_gates_auto_1115 §一）另用的两类资源：药水（饮用 / 喷溅 / 滞留合一类）、附魔金苹果；潜影盒补给不扫这两类 */
-    public static final int ENDER_POTION=10, ENDER_GAPPLE=11;
+    public static final int ENDER_POTION=10, ENDER_GAPPLE=SupplyPlan.ENDER_GAPPLE;
     /** 金苹果（末影箱补给与附魔金苹果分开算，作者 11-17） */
-    public static final int ENDER_GOLDEN=12;
-    /** SA1210 §4：存放一趟（只存不取）的资源号 = ShulkerProbe.KINDS */
-    public static final int STASH=17;
+    public static final int ENDER_GOLDEN=SupplyPlan.ENDER_GOLDEN;
+    /** ROSTER1226 */
+    public static final int STASH=ItemCategories.STASH;
+
+    public static boolean knownResource(int id) {
+        return id >= 0 && (id <= STASH || ItemCategories.get().box(id) != null);
+    }
     /** SA1210 §3：留下末影箱时队友算「附近」的半径（格，同现成箱子的查表半径 MAP_RANGE）；效用参数是习惯 supply.*（defaults.json） */
     static final double LEAVE_RADIUS=16;
     /**
@@ -161,9 +166,9 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
      * H3 站点失败记忆：AtomFailMemory(RESTOCK_SITE, 盒位格 Moves.pack) 记录口径，DEADLINE 作半衰期、前提 0（backoff_audit_1207 §6.9 a44：同一站点再失败等待翻倍）；
      * fails 为 null（单测）时不记不查
      */
-    public static long siteKey(Vec3 site) { return Moves.pack((int)Math.floor(site.x()),(int)Math.floor(site.y()),(int)Math.floor(site.z())); }
+    public static long siteKey(Vec3 site) { return SupplyPlan.siteKey(site); }
     public static void failSite(AtomFailMemory fails,Vec3 site,long now) { if(fails!=null && site!=null) fails.record(AtomFailMemory.Kind.RESTOCK_SITE,siteKey(site),0,(int)now,DEADLINE); }
-    public static boolean siteFailed(AtomFailMemory fails,Vec3 site,long now) { return fails!=null && site!=null && !fails.worth(AtomFailMemory.Kind.RESTOCK_SITE,siteKey(site),0,(int)now,AtomFailMemory.RETRY_COST); }
+    public static boolean siteFailed(AtomFailMemory fails,Vec3 site,long now) { return SupplyPlan.siteFailed(fails,site,now); }
     /**
      * 别的玩家（友军、首领）够得着这一格掉落的盒子吗：原版玩家每 tick 捡 碰撞箱外扩 (1, 0.5, 1) 内的掉落物（半宽 0.3 → 中心外 1.3 格）；
      * 敲掉的盒子从格心 ±0.25 弹出、10 tick 捡取延迟里再漂 ≤ 0.6 格、自身半宽 0.125 → 离格心 ≤ 0.975。两者相加 2.275，取 2.3（按轴量）。
@@ -196,12 +201,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
     }
 
     /** 补给手段安不安全（不看要不要补给）：刚挨打，或看得见的敌人 / 当前目标在 SAFE_RANGE 格内。PickupNeeded 用同一条 */
-    public static boolean threatened(Snapshot s) {
-        if (s.self.freshHit) return true;
-        Snapshot.EnemyView t=s.target();
-        for (Snapshot.EnemyView e:s.targets) if (e.located() && e.dist<=SAFE_RANGE) return true;
-        return false;
-    }
+    public static boolean threatened(Snapshot s) { return SupplyPlan.threatened(s); }
     /**
      * 补给只被近敌 / 安静期挡着（RetreatGap 为补给拉开的前提）：没在跑一趟、本次扫描有缺的东西且身上有装着它的盒 / 末影箱（sources 非空：
      * 只有 wantedItemNearby 的捡东西、续隐身都不算）、有没失败过的落点、放得下补给许可、腾得出格。扫描之间 sources 为空，只在扫描 tick 成立
@@ -210,7 +210,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
     @Override public boolean gapWorth(SkillContext c) {
         Snapshot s=c.snap; var v=s.restock;
         if (phase!=IDLE || !(threatened(s) || s.tick<quietUntil)) return false;
-        return v.allowed && choice(s)!=null && v.candidate!=null && canMakeRoom(s) && !siteFailed(c.fails,v.candidate,s.tick);
+        return v.allowed && SupplyPlan.carried(s)!=null && v.candidate!=null && canMakeRoom(s) && !siteFailed(c.fails,v.candidate,s.tick);
     }
     /** RetreatGap 为补给拉开的最近一 tick：宿主据此报 RestockView.clearing（上一 tick 还在拉开才算） */
     private long clearingAt=Long.MIN_VALUE/2;
@@ -218,9 +218,8 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
     public boolean clearing(long now) { return now-clearingAt<=1 && now>=clearingAt; }
     /** 交战中：补给的安全判断不成立（近处敌人、刚挨打后的安静期），或有交战目标 */
     private boolean combat(Snapshot s) { return threatened(s) || s.tick<quietUntil || s.target()!=null; }
-    /** 这次取哪一种：残血时只取回血物（取什么是手段的内容，不是要不要补给） */
-    private static Snapshot.RestockView.Source choice(Snapshot s) {
-        return s.restock.sources.stream().filter(src->!s.hpLow || restorative(src.resource(),s)).findFirst().orElse(null);
+    private SupplyPlan plan(SkillContext c) {
+        return SupplyPlan.choose(c.snap,c.habit,values,c.fails,combat(c.snap));
     }
     /**
      * 可行性（只看手段，v3.1 §2.5、作者裁定①）：此刻安全（没有近处敌人、刚挨打后的安静期已过）；没在做时 = 身上有装着缺的东西的盒（本次扫描）、
@@ -229,12 +228,12 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
      */
     @Override public boolean feasible(SkillContext c) {
         Snapshot s=c.snap; var v=s.restock;
-        if (threatened(s) || s.tick<quietUntil) return false;
+        if ((threatened(s) || s.tick<quietUntil) && !canFinishTake(c)) return false;
         if (phase!=IDLE && map) return !v.mapGone && handsFree(s) && !(v.mapDistance>MAP_RANGE);
         if (phase!=IDLE) return v.available && v.allowed && (v.ownedBox || handsFree(s)) && !(v.ownedBox && !recoverable(v.boxDistance,v.leaderToBox,recoverRange));
         boolean now=s.tick>=next && canMakeRoom(s) && handsFree(s) && !v.otherMenu && !s.descend.screenOpen && s.inv.cursorEmpty && s.self.onGround && !s.self.gliding
                 && !s.self.inWater && !s.self.usingItem && s.inv.slotLock==0;
-        return now && !groundFirst(s,c.habit,c.fails) && (mapReady(s,c.fails,c.habit) || v.allowed && choice(s)!=null && v.candidate!=null && !siteFailed(c.fails,v.candidate,s.tick));
+        return now && plan(c)!=null;
     }
     /**
      * 现成箱子这一刻用得上：宿主报了一个（16 格内、开得了、旁边有站的格、有缺的东西），离得够近（交战中 6 格），残血时补的是回血物，这一格没失败过
@@ -243,38 +242,10 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
     /** SA1210 §3：走过去的代价不高于自己放一趟（身上没有能放的时同一个数当「这次不补」的代价）；缺省平衡点 = MAP_RANGE 16 格 / 交战 MAP_COMBAT_RANGE 6 格（restock_gates_auto_1115 §四） */
     boolean mapReady(Snapshot s,AtomFailMemory fails,io.github.noncontextual.playerecho.brain.data.HabitView h) {
         var v=s.restock;
-        return v.mapSite!=null && walkCost(v.mapDistance,combat(s),h)<=ownTripCost(h) && (!s.hpLow || restorative(v.mapResource,s)) && !siteFailed(fails,v.mapSite,s.tick);
+        return SupplyPlan.usable(s,fails,walkCost(v.mapDistance,combat(s),h),ownTripCost(h));
     }
-    /** 资源号 → 地上掉落物的种类（ItemFacts.kind 口径），下标 = 资源号 0–16 */
-    static final String[][] RESOURCE_KINDS={{"TOTEM"},{"APPLE","ENCHANTED_APPLE"},{"FOOD"},{"FIREWORK","FLIGHT_FIREWORK"},{"PEARL"},{"WIND","BREEZE_ROD"},{"INVIS_POTION"},
-            {"BLOCKS"},{"FLIGHT_FIREWORK"},{"XP_BOTTLE"},{"POTION","INVIS_POTION"},{"ENCHANTED_APPLE"},{"APPLE"},{"BOX"},{"TNT_CART"},{"RAIL"},{"ARROW"}};
-    /**
-     * SA1210 §4 缺货先捡地上的：这次要补的种类（或装着它的潜影盒）地上看得见，走过去比这一趟（现成箱子取走过去的代价、否则自己放一趟）省 → 这次不开箱，
-     * 交给 PickupNeeded（同属补给需要）去捡；只算 PickupNeeded 会捡的（缺、没在失败记忆里）
-     */
-    boolean groundFirst(Snapshot s,io.github.noncontextual.playerecho.brain.data.HabitView h,AtomFailMemory fails) {
-        var v=s.restock; var src=choice(s);
-        int res=mapReady(s,null,h) ? v.mapResource : src==null ? -1 : src.resource();
-        if (res<0 || res>=RESOURCE_KINDS.length || s.items.isEmpty()) return false;
-        double trip=mapReady(s,null,h) ? walkCost(v.mapDistance,combat(s),h) : ownTripCost(h);
-        for (var it:s.items) {
-            boolean match=false;
-            for (String k:RESOURCE_KINDS[res]) if (k.equals(it.kind) || "BOX".equals(it.kind) && it.contents.contains(k)) match=true;
-            if (match && values.neededItem(s,it) && (fails==null || fails.worth(AtomFailMemory.Kind.PICKUP,it.id,AtomFailMemory.cell(it.pos),(int)s.tick,AtomFailMemory.RETRY_COST))
-                    && walkCost(Math.hypot(it.pos.x()-s.self.pos.x(),it.pos.z()-s.self.pos.z()),combat(s),h)<trip) return true;
-        }
-        return false;
-    }
-    /** 习惯数值；没有习惯（单测）取 defaults.json 的内置值 */
-    static double hv(io.github.noncontextual.playerecho.brain.data.HabitView h,String key) { return h==null ? HabitNumbers.builtInDefault(key) : h.required(key); }
-    /** 走 d 格去现成箱子的代价（tick）：交战中乘 supply.combatWalk */
     static double walkCost(double d,boolean combat,io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        return d*hv(h,"supply.walkTicks")*(combat ? hv(h,"supply.combatWalk") : 1);
-    }
-    /** 自己放一趟的代价（tick）：supply.ownTripTicks ×（1 + (2 − tier.reaction) / 6），档 2 = 原值 */
-    static double ownTripCost(io.github.noncontextual.playerecho.brain.data.HabitView h) {
-        double tier=Math.max(0,Math.min(3,hv(h,"tier.reaction")));
-        return hv(h,"supply.ownTripTicks")*(1+(2-tier)/6);
+        return SupplyPlan.walkCost(d,combat,h);
     }
     /**
      * SA1210 §3：取完以后自己放的末影箱留给别人的净值（&gt; 0 留）：附近队友 × supply.allyUse + 刚在这里交过战 × supply.returnGain
@@ -354,10 +325,25 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         return st;
     }
 
+    // EFFECT1227
+    private boolean canFinishTake(SkillContext c) {
+        var s=c.snap;
+        var v=s.restock;
+        if ((phase!=OPEN && !(phase==PLACE && v.ownedBox)) || resource==STASH || s.self.freshHit
+                || !v.near || !map && !v.ownedBox || drop!=null || v.otherMenu) return false;
+        if (txn!=null && txn.finished()) return txn.result().done();
+        if (full(s) && txn==null) return false;
+        if (txn==null && (v.boxAim==null || !v.canTouch)) return false;
+        String kind=takeKind();
+        double gain=ItemValue.marginal(kind,s.inv.kindCount(kind),s.inv);
+        int duration=(txn==null ? openTxn(s) : txn).duration(c.habit);
+        double left=txn==null ? duration+Math.max(0,CLICK_GAP-(s.tick-sent)) : Math.max(1,duration-(s.tick-sent));
+        return io.github.noncontextual.playerecho.brain.skill.style.NeedValue.worth(s,gain,left)>0;
+    }
+
     private Status step(SkillRun r, SkillContext c, IntentSink out) {
         Snapshot s=c.snap; var v=s.restock; active=false; returning=null;
         if(phase==PICKUP && v.recovered) {finishTrip(s.tick);return Status.SUCCESS;}
-        var choice=choice(s);
         boolean threat=threatened(s);
         if(threat) { quietUntil=s.tick+QUIET; lastThreat=s.tick; }
         if(phase!=IDLE && !v.available) {
@@ -367,7 +353,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         if(unavailableAt>=0) {started+=s.tick-unavailableAt;unavailableAt=-1;}
         // 只看手段（M5-S）：残血先回血（改前 healFirst）、交战 / 逃生让路（改前 target / ESCAPE 自判）都归需要层；这里只剩此刻做不做得了
         boolean calm=handsFree.getAsBoolean() && !s.self.gliding && !s.self.inWater && !s.self.usingItem
-                && !threat && s.inv.slotLock==0 && s.tick>=quietUntil;
+                && s.inv.slotLock==0 && (!threat && s.tick>=quietUntil || canFinishTake(c));
         boolean safe=calm && s.self.onGround;
         if (phase!=IDLE && s.tick-started>DEADLINE) {
             // The whole interaction ran out: this stage failed. Give the job up (box stays, identity kept) instead of looping back to BREAK.
@@ -376,8 +362,8 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
             return Status.FAILURE;
         }
         // 现成箱子优先（作者 11-16「补给优先用地图里现成的」）：距离内就走过去开，不自己放
-        boolean ground=phase==IDLE && groundFirst(s,c.habit,c.fails);
-        if (phase==IDLE && !ground && safe && chosen(c) && s.tick>=next && !s.descend.screenOpen && s.inv.cursorEmpty && !v.otherMenu && mapReady(s,c.fails,c.habit)) {
+        SupplyPlan selected=phase==IDLE && safe && chosen(c) && s.tick>=next && !s.descend.screenOpen && s.inv.cursorEmpty && !v.otherMenu ? plan(c) : null;
+        if (selected!=null && selected.mapped()) {
             map=true; site=v.mapSite; mapStand=v.mapStand; resource=v.mapResource; source=dest=-1; approach=s.self.pos; generation++;
             started=s.tick; sent=Long.MIN_VALUE/2; phase=OPEN; breakTicks=0; toolTried=false;
         }
@@ -410,7 +396,8 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         }
         if (phase==IDLE) {
             // 做法只在被选为主技能时开始（M5-A，Snapshot.primary）
-            if (ground || !chosen(c) || s.tick<next || s.descend.screenOpen || !s.inv.cursorEmpty || choice==null || v.candidate==null || siteFailed(c.fails,v.candidate,s.tick)) return Status.RUNNING;
+            if (selected==null) return Status.RUNNING;
+            var choice=selected.carried();
             source=choice.slot(); dest=choice.destination(); resource=choice.resource(); site=v.candidate; approach=s.self.pos; generation++;
             started=s.tick; sent=Long.MIN_VALUE/2; phase=source<9 ? PLACE : FETCH; breakTicks=0; toolTried=false;
         }
@@ -422,6 +409,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
             else if (phase==OPEN && done) {
                 if (v.ender && leaveWorth(s,c.habit)>0) { abandoned=new Abandon(LEFT,site); finish(s.tick); return Status.SUCCESS; }
                 phase=BREAK;
+                if (threat || s.tick<quietUntil) {active=false; return Status.RUNNING;}
             }
         }
         if (phase==PLACE && v.ownedBox) phase=OPEN;
@@ -431,7 +419,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
             // 取盒走取物原子（hotbar_v2 §2：唯一的开背包换物入口）；落格是补给计划给的放盒格
             if (txn==null) {
                 if (source<9 || source>35 || dest<0 || dest>8) { finish(s.tick); return Status.RUNNING; }
-                txn=io.github.noncontextual.playerecho.brain.control.Fetch.of(source,dest,io.github.noncontextual.playerecho.brain.control.Fetch.ticks(c.habit),"box",null).borrow().txn();
+                txn=io.github.noncontextual.playerecho.brain.control.Fetch.of(source,dest,io.github.noncontextual.playerecho.brain.control.Fetch.ticks(c.habit),"box",null).txn();
             }
             out.submit(Intent.of(r).put(Channel.HOTBAR,txn));
         } else if (phase==OPEN && txn!=null) {
@@ -596,7 +584,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         return HOLD;
     }
     /** 开箱要取的那一类（腾格时与丢掉的那组比边际值，SA1210 §9） */
-    private String takeKind() { return resource>=0 && resource<RESOURCE_KINDS.length ? RESOURCE_KINDS[resource][0] : "BOX"; }
+    private String takeKind() { return SupplyPlan.kind(resource); }
     /** 背离箱子、略抬头的瞄点：原版 Ctrl-Q 初速约 0.3 格 / tick，平视落点约 3 格外，在原版拾取范围（中心外 1.3 格）之外 */
     static Aim awayAim(Snapshot s,Vec3 box) {
         double dx=box==null ? -Math.sin(Math.toRadians(s.self.yaw)) : s.self.pos.x()-box.x(), dz=box==null ? Math.cos(Math.toRadians(s.self.yaw)) : s.self.pos.z()-box.z();
@@ -626,7 +614,7 @@ public final class ShulkerRestock implements Skill, io.github.noncontextual.play
         if (aim!=null) hold.put(Channel.LOOK,aim);
         out.submit(hold);
     }
-    static boolean restorative(int resource,Snapshot s) { return resource==1 || resource==ENDER_GAPPLE || resource==ENDER_GOLDEN || resource==2 && s.self.food<20; }
+    static boolean restorative(int resource,Snapshot s) { return SupplyPlan.restorative(resource,s); }
     /** 开着的是自己的界面：自己的盒子菜单，或取盒 / 取镐的玩家背包事务开着的背包 */
     private boolean ownMenu(Snapshot s) {
         return s.restock.menuOwned || (phase==FETCH || phase==BREAK && txn!=null) && !s.restock.otherMenu && s.descend.screenOpen;

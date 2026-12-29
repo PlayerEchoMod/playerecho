@@ -62,7 +62,7 @@ public class TotemReserveGameTests {
                     ctx.assertTrue(source>=9,"actual default reserve totems must already exist in the main inventory");
                     var original=actor.getInventory().getItem(source);var data=original.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
                     data.putString("gt-totem-reserve","preserve-original");original.set(DataComponents.CUSTOM_DATA,CustomData.of(data));reserve[0]=original.copy();
-                    int flex=HostFetch.of(actor).flexSlot();ctx.assertTrue(flex>=0&&ItemCaps.block(actor.getInventory().getItem(flex)),"real flex slot starts with the character's original building blocks");
+                    int flex=HostFetch.of(actor).flexSlot();ctx.assertTrue(flex>=0,"a full hotbar still has a slot to give up");
                     var originalBlock=actor.getInventory().getItem(flex);var blockData=originalBlock.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
                     blockData.putString("gt-block-reserve","preserve-displaced");originalBlock.set(DataComponents.CUSTOM_DATA,CustomData.of(blockData));
                     block[0]=originalBlock.copy();total[0]=totems(actor);ctx.assertTrue(total[0]>=2,"real default supplies include a consumable and an existing reserve");
@@ -177,7 +177,6 @@ public class TotemReserveGameTests {
     @GameTest(environment="fakesoldiers-gametest:ac_totem_reserve_air",structure="fakesoldiers-gametest:arena",maxTicks=250)
     public void existingHotbarTotemStillReachesOffhandViaNativeInputDuringAnActualJump(GameTestHelper ctx) {
         var skill=new TotemSwap(new OffhandSwap(new Dist.Fixed(0)));var view=new Snapshot();var intents=new ArrayList<Intent>();
-        var profile=ContentRegistry.get().skill("totemSwap").shared();
         var run=new SkillRun(skill,null,Band.REFLEX,0,0,null);var random=Rng.of(new java.util.Random(19));
         ItemStack[] original={null};boolean[] airborne={false};
         external(ctx,"gt_totem_air",(player,tick)->{
@@ -198,7 +197,7 @@ public class TotemReserveGameTests {
             airborne[0]=true;view.self.hp=player.getHealth();view.self.absorption=player.getAbsorptionAmount();view.self.maxHit=4;
             view.self.onGround=player.onGround();view.self.gliding=player.isFallFlying();view.inv.selected=player.getInventory().getSelectedSlot();view.inv.cursorEmpty=true;
             view.inv.slots.clear();int slot=BotInput.hotbar(player,ItemCaps::totem);if(slot>=0)view.inv.slots.put(ItemIds.TOTEM,slot);
-            intents.clear();skill.tick(run,new SkillContext(view,null,profile,habit(9),null,random),intents::add);
+            intents.clear();skill.tick(run,new SkillContext(view,null,null,habit(9),null,random),intents::add);
             InputWriter.write(player,input,intents,java.util.Map.of());return false;
         });
     }

@@ -128,7 +128,10 @@ public final class Mouse {
         if (piercing != null && !p.isSpectator()) {
             // onPlayerAction(STAB)，随后 onHandSwing；刺击不使用准星，也不走普通 attack。
             BotInput.of(p).packets.action(p, ServerboundPlayerActionPacket.Action.STAB, BlockPos.ZERO, Direction.DOWN);
-            if (self != null) self.sprinting.serverIs(p.isSprinting());
+            if (self != null) {
+                self.sprinting.serverIs(p.isSprinting());
+                self.report.stab = true;
+            }
             swing(p);
             return;
         }
@@ -163,8 +166,9 @@ public final class Mouse {
             // knockbackTarget，强度 = 击退属性 / 2（客户端世界不算附魔）+ 疾跑且蓄力 > 0.9 时 0.5，> 0 就自身水平速度 ×0.6、清自己的疾跑
             boolean clientDamage = e instanceof Player || e.hurtClient(p.damageSources().playerAttack(p));
             boolean sprinting = in != null ? in.sprinting.client() : p.isSprinting();
-            boolean clientKb = clientDamage && (p.getAttributeValue(Attributes.ATTACK_KNOCKBACK) > 0
-                    || sprinting && p.getAttackStrengthScale(0.5f) > 0.9f);
+            boolean charged = sprinting && p.getAttackStrengthScale(0.5f) > 0.9f;
+            boolean clientKb = clientDamage && (p.getAttributeValue(Attributes.ATTACK_KNOCKBACK) > 0 || charged);
+            if (in != null) in.report.sprintImpact = clientDamage && charged;
             if (in != null) clientAttacker = p;
             // 客户端按插值碰撞箱判中、发出攻击包；服务端 onPlayerInteractEntity 用真实碰撞箱验距离（触及 + 3.0），不过就丢弃，等于打空
             try {

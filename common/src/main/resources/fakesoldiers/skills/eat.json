@@ -1,6 +1,6 @@
 {
   "id": "eat", "purposes": ["HEAL", "FEED", "BUFF"], "channels": ["HOTBAR", "MOUSE_R", "MOVE_PLANAR", "LOOK"], "maxTier": 3, "assignMin": 1,
-  "shared": { "gapHurtTime": 5, "feedEnemyDist": 12, "feedBelow": 14, "feedHurtBelow": 18, "healEnter": 8, "healExit": 14 },
+  "shared": { "healEnter": 8, "healExit": 14 },
   "tiers": {
     "0": null,
     "1": { "method": "standStill", "status": "设计值" },

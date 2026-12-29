@@ -91,7 +91,7 @@ public class AtomS32GameTests {
                 Vec3 h = ctx.absoluteVec(home);
                 p.snapTo(h.x, h.y, h.z, -90, 0);
                 p.setDeltaMovement(Vec3.ZERO);
-                // 上一回合的金苹果留下吸收 4：6 + 4 = 10 高过逃逸线，作者 11-08「满血不扔，血低才扔」后不在线下就不扔（同 AC-PE-2 夹具 6bf4cd37）
+                // 清掉上一回合金苹果留下的吸收：血多一截，扔珍珠就可能不划算，几回合要同一个起点
                 p.removeAllEffects();
                 p.setAbsorptionAmount(0f);
                 p.setHealth(6f);
@@ -220,7 +220,7 @@ public class AtomS32GameTests {
     /**
      * 持锤假人（MaceDefenceGameTests.diver：敌对、无重力、位置逐 tick 摆）先站在士兵 3.5 格外地上 30 tick（跟着士兵挪，一直在 4 格内），
      * 然后从那里按原版弹道小跳（竖直初速 0.9 的风弹小跳，水平初速朝起跳时士兵的位置）砸下来，第一个可接触 tick（摔落 &gt; 1.5、眼睛到士兵碰撞箱 ≤ 3）按原版锤击结算。
-     * 防御组：档 3、习惯钉成后撤、maceDef.height 钉 6；对照组：maceDef.off。各 20 回合：防御组挡住或躲开的回合 &gt; 0，且离他水平 &lt; 2.5 格的 tick 比例低于对照组
+     * 防御组：档 3、爱走开不爱举盾；对照组：maceDef.off。各 20 回合：防御组挡住或躲开的回合 &gt; 0，且离他水平 &lt; 2.5 格的 tick 比例低于对照组
      */
     @GameTest(environment = "fakesoldiers-gametest:ac_s32_ground_mace", structure = "fakesoldiers-gametest:arena_open", maxTicks = 9000)
     public void ac_s32_ground_mace_hop_defence(GameTestHelper ctx) {
@@ -234,15 +234,15 @@ public class AtomS32GameTests {
         ServerPlayer[] dv = MaceDefenceGameTests.diver(ctx, home.add(3.5, 0, 0), true);
         ServerPlayer[] bot = {null};
         boolean[] configured = {false};
-        int[] phase = {0}, age = {0}, done = {0, 0}, defended = {0, 0}, close = {0, 0}, ticks = {0, 0}, groundActs = {0, 0};
+        int[] phase = {0}, age = {0}, done = {0, 0}, defended = {0, 0}, close = {0, 0}, ticks = {0, 0}, acts = {0, 0};
         DiveForecast.Body[] st = {null};
         double[] fall = {0}, dir = {1, 0};
         Vec3[] origin = {null};
         boolean[] hit = {false};
         MaceDefence.Listener lst = new MaceDefence.Listener() {
             @Override
-            public void groundActed(long tick, MaceDefence.Choice c, boolean hop) {
-                groundActs[done[0] < trials ? 0 : 1]++;
+            public void acted(long tick, MaceDefence.Choice c) {
+                acts[done[0] < trials ? 0 : 1]++;
             }
         };
         GtInput.maceDefenceLog = lst;
@@ -261,10 +261,7 @@ public class AtomS32GameTests {
                 // 走位组（作者 11-04：跑跳到背后 / 斜走）；正后方退躲不开（触及 3 格、后退 ≈ 0.2 格 / tick，11-04 实测 0/20）
                 h.override("maceDef.response.shield", 0);
                 h.override("maceDef.response.sidestep", 1);
-                h.override("maceDef.response.cover", 0);
                 h.override("maceDef.mainTotemUse", 0);
-                // 小跳顶点约 4.3 格：俯冲那一层的门钉在 6，这一跳只归地面那一层（旧代码：门以下一律不防）
-                h.override("maceDef.height", 6);
             }
             int group = done[0] < trials ? 0 : 1;
             u.habits.profile().set("maceDef.off", group == 0 ? 0 : 1);
@@ -315,7 +312,7 @@ public class AtomS32GameTests {
                     diver.snapTo(at.x, at.y, at.z, diver.getYRot(), 40);
                     if (group == 0 && done[0] < 4) log("AC-S32-MACE step trial=%d age=%d him=(%.1f %.1f %.1f) me=(%.1f %.1f %.1f) vel=(%.2f %.2f) yaw=%.0f sprint=%s %s", done[0] + 1, age[0],
                             at.x - origin[0].x, n.y(), at.z - origin[0].z, p.getX() - origin[0].x, p.getY() - origin[0].y, p.getZ() - origin[0].z,
-                            p.getDeltaMovement().x, p.getDeltaMovement().z, p.getYRot(), p.isSprinting(), MacePack.LIVE.get(p.getUUID()) == null ? "-" : MacePack.LIVE.get(p.getUUID()).maceDefence.traceState(0));
+                            p.getDeltaMovement().x, p.getDeltaMovement().z, p.getYRot(), p.isSprinting(), MacePack.LIVE.get(p.getUUID()) == null ? "-" : MacePack.LIVE.get(p.getUUID()).maceDefence.traceState());
                     diver.setOnGround(false);
                     boolean contact = fall[0] > DiveForecast.MIN_FALL
                             && DiveForecast.eyeToBox(at.x, at.y + DiveForecast.EYE, at.z, p.getX(), p.getY(), p.getZ()) <= DiveForecast.REACH;
@@ -351,8 +348,8 @@ public class AtomS32GameTests {
             if (done[1] >= trials) {
                 GtInput.maceDefenceLog = null;
                 double rd = close[0] / (double) Math.max(1, ticks[0]), rc = close[1] / (double) Math.max(1, ticks[1]);
-                log("AC-S32-MACE defence defended=%d/%d close=%.3f (%d/%d) groundActs=%d | control defended=%d/%d close=%.3f (%d/%d) groundActs=%d",
-                        defended[0], done[0], rd, close[0], ticks[0], groundActs[0], defended[1], done[1], rc, close[1], ticks[1], groundActs[1]);
+                log("AC-S32-MACE defence defended=%d/%d close=%.3f (%d/%d) acts=%d | control defended=%d/%d close=%.3f (%d/%d) acts=%d",
+                        defended[0], done[0], rd, close[0], ticks[0], acts[0], defended[1], done[1], rc, close[1], ticks[1], acts[1]);
                 ctx.assertTrue(defended[0] > 0, "AC-S32-MACE: defence group never avoided or blocked the hop smash");
                 // 贴近率只报：起跳前假人跟着士兵挪（夹具），提前拉开距离在这里测不出
                 finish(ctx);

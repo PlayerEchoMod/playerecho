@@ -27,11 +27,16 @@ public final class NetFlightSafety {
     }
 
     public static Forecast forecast(Vec3 pos, Vec3 velocity, double yaw, double pitch, int boost, Probe probe) {
+        return forecast(pos, velocity, yaw, pitch, boost, 0, probe);
+    }
+
+    public static Forecast forecast(Vec3 pos, Vec3 velocity, double yaw, double pitch, int boost, int coast, Probe probe) {
+        Vec3 look = Ballistics.direction(yaw, pitch);
         double[] v = {velocity.x(), velocity.y(), velocity.z()};
         int samples = 0;
         double distance = 0;
         for (int tick = 0; tick < TICKS; tick++) {
-            Ballistics.glideStep(v, yaw, pitch);
+            Ballistics.glideStep(v, look);
             Vec3 delta = new Vec3(v[0], v[1], v[2]);
             double len = delta.length();
             if (!Double.isFinite(len)) return new Forecast(End.BLOCKED, samples, distance);
@@ -49,7 +54,7 @@ public final class NetFlightSafety {
                     ? End.CLEAR : End.UNKNOWN_BUDGET, samples, distance);
             pos = pos.add(delta);
             // Normal same-world own rockets tick after the player's glide movement; their impulse affects the next position step.
-            if (tick < boost) Ballistics.fireworkStep(v, Ballistics.direction(yaw, pitch));
+            Ballistics.carryFirework(v, look, tick + 1 - coast, boost);
         }
         return new Forecast(End.CLEAR, samples, distance);
     }

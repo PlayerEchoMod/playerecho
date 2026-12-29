@@ -13,6 +13,8 @@ import io.github.noncontextual.playerecho.brain.perception.WorldTape;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
 import io.github.noncontextual.playerecho.brain.core.TargetSelector;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.skill.style.FoeChoice;
+import io.github.noncontextual.playerecho.brain.core.ArrowProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,7 +24,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** 选目标：看得见的、打过我的、首领标记的，按距离和能不能打排 */
+/** 选目标：看得见的、打过我的、首领标记的，按接下来一窗打谁净赚更多排 */
 public final class TargetPick {
     private final BotUnit unit;
 
@@ -97,10 +99,9 @@ public final class TargetPick {
         CallOut.Heard heard = unit.callOut.poll(now);
         unit.heardAttackCallout(heard);
         CallOut.Heard acquiringCall = unit.calloutAnswer.listen(p, heard, retain ? cur : null, now, tp);
-        long acquired = unit.targeting.simple.lastAcquiredTick();
-        boolean pinned = searching || bossLock != null || unit.targeting.source() == SimpleTargetPolicy.Source.EXPLICIT; SimpleTargetPolicy.Choice near = retain && !unit.hostAirBusy && !pinned && !curAir && cur.onGround() && Math.floorMod(now + p.getId(), Math.max(1, tp.considerEvery())) == 0 ? nearestAcquisition(p, now, tp, rays, acquiringCall) : null; int nearId = near != null && near.id() >= 0 && near.id() != cur.getId() && p.level().getEntity(near.id()) instanceof LivingEntity ne && unit.bodySeen(p, ne) ? near.id() : -1;
-        int threatTo = !retain || unit.hostAirBusy ? -1 : unit.targeting.threat.challenger(cur.getId(), now, acquired == Long.MIN_VALUE ? Long.MAX_VALUE : now - acquired, t -> t == cur.getId() && pinned ? 0 : t == nearId || t == cur.getId() ? p.distanceTo(t == nearId ? p.level().getEntity(t) : cur) : unit.hitFrom.containsKey(t) ? p.position().distanceTo(unit.hitFrom.get(t).at()) : Double.MAX_VALUE,
-                t -> t == nearId || threatLegal(p, t, now), nearId);
+        boolean due = Math.floorMod(now + p.getId(), Math.max(1, tp.considerEvery())) == 0;
+        boolean pinned = searching || bossLock != null || unit.targeting.source() == SimpleTargetPolicy.Source.EXPLICIT; SimpleTargetPolicy.Choice near = retain && !unit.hostAirBusy && !pinned && !curAir && cur.onGround() && due ? nearestAcquisition(p, now, tp, rays, acquiringCall) : null; int nearId = near != null && near.id() >= 0 && near.id() != cur.getId() && p.level().getEntity(near.id()) instanceof LivingEntity ne && unit.bodySeen(p, ne) ? near.id() : -1;
+        int threatTo = !retain || unit.hostAirBusy || !due && unit.hitBy < 0 ? -1 : challenger(p, cur, nearId, now);
         SimpleTargetPolicy.Choice found = retain && threatTo < 0 && arrived ? nearestAcquisition(p, now, tp, rays, acquiringCall) : null, instead = found == null || found.id() < 0 || found.id() == cur.getId() || p.level().getEntity(found.id()) instanceof LivingEntity alt && unit.bodySeen(p, alt) ? found : null; // SR1210 TURN1212
         var choice = SimpleTargetPolicy.chooseNearest(() -> -1,
                 () -> retain && threatTo < 0 && (instead == null || instead.id() < 0 || instead.id() == before) ? before : -1,
@@ -118,7 +119,80 @@ public final class TargetPick {
         return chosen;
     }
 
-    /** 仇恨换目标的候选：知道它在哪（受击位置记录在）、是敌人、战斗设置允许打、值得打、不是受限空中目标 */
+    /** 换去打谁更划算（FOE1228）：正在打的、最近看见的、刚打过我的，交给 FoeChoice 比；接着打 cur 为 -1 */
+    private int challenger(ServerPlayer p, LivingEntity cur, int nearId, int now) {
+        var ids = new java.util.ArrayList<Integer>();
+        ids.add(cur.getId());
+        if (nearId >= 0) ids.add(nearId);
+        for (int id : unit.hitFrom.keySet()) if (id != cur.getId() && id != nearId && threatLegal(p, id, now)) ids.add(id);
+        int pick = worthiest(p, ids, now);
+        return pick == 0 ? -1 : ids.get(pick);
+    }
+
+    /** 这几个敌人里打谁净赚最多，第一个占平手的便宜；返回下标 */
+    private int worthiest(ServerPlayer p, java.util.List<Integer> ids, int now) {
+        Snapshot s = unit.shadow == null ? null : unit.shadow.snap;
+        if (s == null || ids.size() < 2) return 0;
+        var foes = new java.util.ArrayList<FoeChoice.Foe>();
+        for (int id : ids) {
+            if (!(p.level().getEntity(id) instanceof LivingEntity e)) {
+                foes.add(null);
+                continue;
+            }
+            Snapshot.EnemyView v = s.host.shots == null && s.target() != null && s.target().id == id ? s.target() : view(p, e, s, now);
+            foes.add(v == null ? null : new FoeChoice.Foe(v, v.dist * Math.sqrt(unit.favor.scale(e, now))));
+        }
+        return FoeChoice.pick(s, foes);
+    }
+
+    /** 本兵此刻知道的 e：看得见按延迟画面；看不见只知道他在哪，护甲按和我一样 */
+    private Snapshot.EnemyView view(ServerPlayer p, LivingEntity e, Snapshot s, int now) {
+        var v = new Snapshot.EnemyView();
+        v.id = e.getId();
+        v.visible = unit.bodySeen(p, e);
+        if (v.visible) {
+            WorldTape.Frame f = WorldTape.at(e, now, now - io.github.noncontextual.playerecho.brain.perception.SnapshotBuilder.OBSERVE), prev = WorldTape.at(e, now, f.tick - 3);
+            double dt = Math.max(1, f.tick - prev.tick);
+            v.pos = new Vec3(f.x, f.y, f.z);
+            v.estVel = new Vec3((f.x - prev.x) / dt, (f.y - prev.y) / dt, (f.z - prev.z) / dt);
+            f.appearance(v);
+            if (s.host.shots != null) {
+                v.eye = new Vec3(f.x, f.y + f.eyeHeight, f.z);
+                v.viewDelay = (int) (now - f.tick);
+                v.raising = f.raising;
+                ranged(s, v, f, BotUnit.vec(p.position()));
+                return v;
+            }
+        } else {
+            v.pos = lastKnown(v.id, now);
+            if (v.pos == null) return null;
+            v.armor = s.self.armor;
+            v.toughness = s.self.toughness;
+        }
+        v.dist = v.pos.sub(BotUnit.vec(p.position())).length();
+        return v;
+    }
+
+    static void ranged(Snapshot s, Snapshot.EnemyView v, WorldTape.Frame f, Vec3 me) {
+        Snapshot.EnemyView last = null;
+        for (var prior : s.visibleEnemies()) if (prior.id == v.id) {
+            last = prior;
+            break;
+        }
+        v.dist = v.pos.sub(me).length();
+        f.ranged(v, last, last == null ? 1 : f.tick - (s.tick - last.viewDelay), true);
+        ArrowProfile.observeArrow(v);
+    }
+
+    private Vec3 lastKnown(int id, int now) {
+        BotUnit.HitFrom hit = unit.hitFrom.get(id);
+        if (hit != null) return BotUnit.vec(hit.at());
+        if (unit.memory.id() == id && unit.memory.known()) return unit.memory.belief(now);
+        KnownTarget seen = acquisitionKnown.get(id);
+        return seen == null ? null : seen.at();
+    }
+
+    /** 换目标的候选：知道它在哪（受击位置记录在）、是敌人、战斗设置允许打、值得打、不是受限空中目标 */
     boolean threatLegal(ServerPlayer p, int id, int now) {
         return unit.hitFrom.containsKey(id) && p.level().getEntity(id) instanceof LivingEntity e && e.isAlive() && CalloutAnswer.enemyOf(p, e) && !unit.targeting.simple.marked(id, now) && unit.targets.allows(p, e, true) && unit.targets.worth(p, e) && !airRestricted(p, e, now);
     }
@@ -174,7 +248,7 @@ public final class TargetPick {
                 : new TargetOffer(old.entity(), old.at(), old.observedAt(), old.source(), old.contact(), scanIndex, distanceSquared));
     }
 
-    /** Merge known clues and bounded spatial identities, then spend visibility rays in distance order. */
+    /** Merge known clues and bounded spatial identities, spend visibility rays in distance order, then take the one worth most. */
     SimpleTargetPolicy.Choice nearestAcquisition(ServerPlayer p, int now, TargetSelector.Params tp, int[] rays, CallOut.Heard heardCall) {
         var world = p.level();
         boolean probe = BotUnit.observer.scanEnabled();
@@ -249,6 +323,11 @@ public final class TargetPick {
         if (scan != null) for (int i = 0; i < scan.size() && examined[i]; i++) scan.examined(i);
         if (viable.size() == 0) return new SimpleTargetPolicy.Choice(-1, SimpleTargetPolicy.Source.NONE);
         var picked = viable.get(0);
+        if (viable.size() > 1) {
+            var ids = new java.util.ArrayList<Integer>();
+            for (int i = 0; i < viable.size(); i++) ids.add(viable.get(i).id());
+            picked = viable.get(worthiest(p, ids, now));
+        }
         if (picked.source() == SimpleTargetPolicy.Source.CALLOUT) BotUnit.observer.commandEvent(p, UnitObserver.Cmd.SEEN);
         if (unit.calloutAnswer.leaderAttacker != null && picked.id() == unit.calloutAnswer.leaderAttacker.getId()) leaderAttackerPicks++;
         return new SimpleTargetPolicy.Choice(picked.id(), picked.source());

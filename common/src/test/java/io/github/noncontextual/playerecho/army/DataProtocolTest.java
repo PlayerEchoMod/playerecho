@@ -105,29 +105,23 @@ class DataProtocolTest {
         assertEquals(0, add(root, PLANS, json("{\"name\":\"x\",\"base\":\"preset:extreme\",\"changes\":{}}")), "unknown preset base");
     }
 
-    @Test void stylesTakeThePublicDistributionsAndLocatedPrefs() {
+    @Test void stylesTakeThePublicDistributionsAndDropLocatedPrefs() {
         String base = SOLDIER;
         for (String bad : List.of("{\"dist\":\"beta\",\"a\":2,\"b\":2}", "{\"dist\":\"uniform\",\"lo\":3,\"hi\":1}",
                 "{\"dist\":\"uniform\",\"lo\":1,\"hi\":3,\"mu\":2}", "\"left\"", "true"))
             assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, base,
                     Map.of("offhand.totemAt", JsonParser.parseString(bad)), Map.of(), List.of()), bad);
         assertThrows(IllegalArgumentException.class, () -> new Styles.Style("bad", null, base, Map.of(), Map.of(), List.of("fly")));
-        var key = ResolvedProfile.PrefKey.parse("engage.when[{\"targetWebbed\":true}].critTiming");
-        assertEquals(new ResolvedProfile.PrefKey("engage", "when[{\"targetWebbed\":true}]", "critTiming"), key);
-        assertEquals(new ResolvedProfile.PrefKey("engage", "byWeapon.mace", "smash"), ResolvedProfile.PrefKey.parse("engage.byWeapon.mace.smash"));
-        assertEquals(new ResolvedProfile.PrefKey("phase.ascend", null, "x"), ResolvedProfile.PrefKey.parse("phase.ascend.x"));
+        assertEquals(new ResolvedProfile.PrefKey("engage", "critTiming"), ResolvedProfile.PrefKey.parse("engage.w.critTiming"));
+        assertEquals(new ResolvedProfile.PrefKey("phase.ascend", "x"), ResolvedProfile.PrefKey.parse("phase.ascend.x"));
         ResolvedProfile rp = RosterFixtures.tree(PresetCatalog.styles().get(base));
-        var w = rp.prefs("engage", Map.of());
-        if (rp.hasPrefTable("engage", "w") && !w.isEmpty()) {
-            String how = w.keySet().iterator().next();
-            var located = rp.withMul(Map.of("engage.w." + how, 0.0));
-            assertEquals(0.0, located.prefs("engage", Map.of()).get(how));
-            var elsewhere = rp.withMul(Map.of("engage.byWeapon.none." + how, 0.0));
-            assertEquals(w.get(how), elsewhere.prefs("engage", Map.of()).get(how), "a table that was not hit does not multiply");
-        }
-        String any = rp.prefCandidates("engage").iterator().next();
-        var root = new JsonObject();
-        assertEquals(0, add(root, STYLES, new Styles.Style("missing table", null, base, Map.of(), Map.of("engage.byWeapon.none." + any, 2.0), List.of())));
-        assertEquals(1, add(root, STYLES, new Styles.Style("whole group", null, base, Map.of(), Map.of("engage." + any, 2.0), List.of())));
+        String how = rp.prefCandidates("engage").iterator().next();
+        assertEquals(0.0, rp.withMul(Map.of("engage." + how, 0.0)).prefs("engage").get(how));
+        // 旧打法里只对一种情境生效的键：没有那张表了，丢掉这一项，打法照用
+        var saved = new Styles.Style("old", null, base, Map.of("select.cutFrac", new com.google.gson.JsonPrimitive(0.2)), Map.of("engage.when[{\"targetBlocking\":true}]." + how, 0.0,
+                "engage.byWeapon.sword." + how, 0.0, "engage.w." + how, 2.0, "engage." + how, 3.0), List.of());
+        assertEquals(Map.of("engage." + how, 6.0), saved.prefs());
+        assertTrue(saved.habits().isEmpty());
+        assertEquals(1, add(new JsonObject(), STYLES, saved));
     }
 }

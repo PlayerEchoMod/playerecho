@@ -130,8 +130,6 @@ final class GlobalSwitches {
                 v -> io.github.noncontextual.playerecho.brain.skill.mobility.BowlRefuge.ENABLED = v);
         sw("ShulkerRestock.debug", () -> io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.debug,
                 v -> io.github.noncontextual.playerecho.brain.skill.sustain.ShulkerRestock.debug = v);
-        sw("MainSlot.driftProbe", () -> io.github.noncontextual.playerecho.brain.skill.melee.MainSlot.driftProbe,
-                v -> io.github.noncontextual.playerecho.brain.skill.melee.MainSlot.driftProbe = v);
         sw("MainSlot.decisionProbe", () -> io.github.noncontextual.playerecho.brain.skill.melee.MainSlot.decisionProbe,
                 v -> io.github.noncontextual.playerecho.brain.skill.melee.MainSlot.decisionProbe = v);
         sw("LosCache.budget", () -> io.github.noncontextual.playerecho.brain.perception.LosCache.budget,

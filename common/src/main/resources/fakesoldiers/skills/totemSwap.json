@@ -1,11 +1,10 @@
 {
   "tierAnchor": "未核：无作者数据（AC-PA-3）", "id": "totemSwap", "purposes": [], "channels": ["HOTBAR"], "maxTier": 3,
-  "shared": { "lethalFloor": 6, "safeFloor": 10, "safeMargin": 2 },
   "tiers": {
     "0": null,
-    "1": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；新架构的图腾反应读 reaction.json judge" },
-    "2": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；新架构的图腾反应读 reaction.json judge" },
-    "3": { "status": "非权威（0.8.0 part 3 收口）：代码只读共用段（shared）；新架构的图腾反应读 reaction.json judge" }
+    "1": { "refill": {"dist": "uniform", "lo": 40, "hi": 80, "int": true}, "status": "只有补货等待按档；换不换按血量比（TotemDemand），反应读 reaction.json judge" },
+    "2": { "refill": {"dist": "uniform", "lo": 30, "hi": 50, "int": true}, "status": "只有补货等待按档；换不换按血量比（TotemDemand），反应读 reaction.json judge" },
+    "3": { "refill": {"dist": "fixed", "v": 0}, "status": "只有补货等待按档；换不换按血量比（TotemDemand），反应读 reaction.json judge" }
   },
-  "evidence": "SKILLS §7.2 G 表", "status": "AI 助手代定"
+  "refillStatus": "REAL1225 §1：副手图腾爆掉后，从背包主区补下一个之前要等的 tick（快捷栏里的不等）；按 tier.armorSwap 取档。真人中位 73、最快 25（pvp_human_utility_1223.md §2，几乎只有作者一人）；档 3 照旧","evidence": "SKILLS §7.2 G 表", "status": "AI 助手代定"
 }

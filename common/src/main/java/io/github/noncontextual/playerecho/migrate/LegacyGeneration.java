@@ -50,6 +50,14 @@ public final class LegacyGeneration {
         return report.unresolved().size();
     }
 
+    /** 0.9.8 及更早的编队模板 {name, soldier, general, commander, wraith, counts, persons} → {name, positions}；不是旧模板不动 */
+    static void template(JsonObject o, String faction, String era, Report report, String where) {
+        if (o.has("positions") || !o.has("name") || !o.has("soldier") || !o.has("persons")) return;
+        for (String rank : List.of("soldier", "general", "commander")) if (o.has(rank)) o.add(rank + "s", o.remove(rank));
+        upgrade(o, faction, era, report, where);
+        o.remove("botTemplates");
+    }
+
     /** 兵种按这支军队与时期查（faction 不是有兵种表的阵营时按 NULL 优先） */
     static void upgrade(JsonObject o, String faction, String era, Report report, String where) {
         StrikeSettings s = new StrikeSettings();

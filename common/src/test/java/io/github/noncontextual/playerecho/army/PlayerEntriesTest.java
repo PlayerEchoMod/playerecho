@@ -98,7 +98,7 @@ class PlayerEntriesTest {
         ResolvedProfile rp = RosterFixtures.tree(PresetCatalog.styles().get(base));
         String group = null, how = null;
         for (String g : ContentRegistry.get().defaultsBlock("prefs").keySet()) {
-            var w = rp.prefs(g, Map.of());
+            var w = rp.prefs(g);
             var hit = w.entrySet().stream().filter(x -> x.getValue() > 0).findFirst();
             if (hit.isPresent()) {
                 group = g;
@@ -121,7 +121,7 @@ class PlayerEntriesTest {
         double at = (Double) r.habits().get("offhand.totemAt");
         assertTrue(at >= 6 && at <= 6.5);
         assertEquals(3.0, r.prefs().get(group + "." + how), 1e-12);
-        assertEquals(rp.prefs(group, Map.of()).get(how) * 3.0, RosterFixtures.tree(r).prefs(group, Map.of()).get(how), 1e-9);
+        assertEquals(rp.prefs(group).get(how) * 3.0, RosterFixtures.tree(r).prefs(group).get(how), 1e-9);
         assertNull(Styles.resolve("custom:9", Rng.seeded(3), saved::get));
         var loop = new Styles.Style("loop", null, "custom:1", Map.of(), Map.of(), java.util.List.of());
         assertNull(Styles.resolve("custom:1", Rng.seeded(3), no -> loop), "a base cycle stops");

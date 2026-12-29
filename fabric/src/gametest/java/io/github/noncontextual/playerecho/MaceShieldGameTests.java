@@ -139,10 +139,8 @@ public class MaceShieldGameTests {
                 groundOnly(p);
                 ctx.assertTrue(giveShield(p) >= 0, "no free hotbar slot for the shield");
                 h.override("tier.maceDefence", tier);
-                h.override("maceDef.height", 3);
                 h.override("maceDef.mainTotemUse", 0);
                 h.override("maceDef.response.sidestep", 0);
-                h.override("maceDef.response.cover", 0);
             }
             if (group[0] >= groups) return;
             h.override("maceShield.use", use[group[0]]);
@@ -275,7 +273,7 @@ public class MaceShieldGameTests {
                 u.habits.profile().override("maceShield.use", 1);
                 var h = u.habits.profile();
                 for (String opener : List.of("elytraDive", "windJumpSmash:height", "windJumpSmash:approach", "windJumpSmash:moving",
-                        "pearlWind:height", "pearlWind:approach", "lungeChase", "windLunge:entry", "elytraSpear")) h.overridePref("mace", opener, 0);
+                        "pearlWind:height", "lungeChase", "windLunge:entry", "elytraSpear")) h.overridePref("mace", opener, 0);
                 h.overridePref("mace", "groundMelee", 1);
                 h.overridePref("mace", "pursue", 1);
                 ctx.assertTrue(giveShield(p) >= 0, "no free hotbar slot for the shield");

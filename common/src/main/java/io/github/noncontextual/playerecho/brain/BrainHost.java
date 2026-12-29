@@ -43,30 +43,35 @@ public interface BrainHost {
      * start = 需要层可行性用的开始门（brain_v3_target §2.4，M1-c；SkillGates.start）：参数 = 换需要时会被挂起的技能实例（它们的占用不算挡）；null = 不判
      */
     record Mount(Skill skill, Band band, ProfParams prof, HabitView habit, Rng rng, java.util.function.BooleanSupplier gate, MountRole role,
-                 java.util.function.Predicate<Snapshot> feasible, java.util.function.Predicate<java.util.Set<Skill>> start) {
+                 java.util.function.Predicate<Snapshot> feasible, java.util.function.Predicate<java.util.Set<Skill>> start,
+                 java.util.Set<Skill.Resource> claims) {
         public Mount(Skill skill, Band band, ProfParams prof, HabitView habit, Rng rng) {
-            this(skill, band, prof, habit, rng, null, null, null, null);
+            this(skill, band, prof, habit, rng, java.util.Set.of());
+        }
+
+        public Mount(Skill skill, Band band, ProfParams prof, HabitView habit, Rng rng, java.util.Set<Skill.Resource> claims) {
+            this(skill, band, prof, habit, rng, null, null, null, null, java.util.Set.copyOf(claims));
         }
 
         /** 再加一道门（与已有的门取与） */
         public Mount gated(java.util.function.BooleanSupplier g) {
             return new Mount(skill, band, prof, habit, rng, gate == null ? g : GateChain.and(gate, g),
-                    role, feasible, start);
+                    role, feasible, start, claims);
         }
 
         /** 标注角色（门不变） */
         public Mount as(MountRole r) {
-            return new Mount(skill, band, prof, habit, rng, gate, r, feasible, start);
+            return new Mount(skill, band, prof, habit, rng, gate, r, feasible, start, claims);
         }
 
         /** 声明可行性（门与角色不变） */
         public Mount feasible(java.util.function.Predicate<Snapshot> f) {
-            return new Mount(skill, band, prof, habit, rng, gate, role, f, start);
+            return new Mount(skill, band, prof, habit, rng, gate, role, f, start, claims);
         }
 
         /** 声明可行性用的开始门（门、角色、可行性前提不变） */
         public Mount start(java.util.function.Predicate<java.util.Set<Skill>> g) {
-            return new Mount(skill, band, prof, habit, rng, gate, role, feasible, g);
+            return new Mount(skill, band, prof, habit, rng, gate, role, feasible, g, claims);
         }
     }
 

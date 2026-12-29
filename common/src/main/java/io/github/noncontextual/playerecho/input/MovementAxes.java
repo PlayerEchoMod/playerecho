@@ -10,6 +10,10 @@ import net.minecraft.world.item.component.UseEffects;
 public final class MovementAxes {
     private MovementAxes() {}
 
+    public static boolean useAllowsSprint(ServerPlayer p) {
+        return !p.isUsingItem() || p.getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).canSprint();
+    }
+
     public static void apply(ServerPlayer p, int fwd, int str) {
         float x = str, y = fwd;
         float len = Mth.sqrt(x * x + y * y);

@@ -25,6 +25,9 @@ class DigVsDetourTest {
         Snapshot s = new Snapshot();
         s.self.pos = FROM;
         s.self.hp = 20;
+        s.self.onGround = true;
+        s.mace.wearingElytra = s.mace.elytraUsable = true;
+        s.mace.firework = 0;
         s.inv.counts.put("minecraft:firework_rocket", 16);
         RouteContext c = RouteInputs.followContext(s, habits, GOAL, 0, true, false, walkTicks, false);
         c.mouths = List.of(new RouteContext.Mouth(new Vec3(65.5, 15, 40.5), new Vec3(66.5, 15, 40.5), List.of("stone", "stone", "stone", "stone"), 14));
@@ -51,6 +54,7 @@ class DigVsDetourTest {
         assertEquals(0.3, context(digger, Double.NaN).digVsDetour, 1e-12, "the habit reaches the decision context");
         assertEquals(3.0, context(careful, Double.NaN).digVsDetour, 1e-12);
         double ud = RouteScorer.utility(mouth(plate(context(digger, Double.NaN))), od), uc = RouteScorer.utility(mouth(plate(context(careful, Double.NaN))), oc);
+        assertTrue(Double.isFinite(ud) && Double.isFinite(uc), "both soldiers can take off after digging");
         assertEquals(4 * RouteParams.get().breakPenalty() * 2.7, ud - uc, 1e-6, "4 blocks × breakPenalty × Δ digVsDetour");
         // 绕路的用时取在两名兵的挖口 U 中间
         double walk = od.get(MeansFamily.WALK) - (ud + uc) / 2;

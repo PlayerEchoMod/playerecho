@@ -20,6 +20,18 @@ public record FallModel(double safe, double mult, double protection, int resista
         public static final Landing NORMAL = new Landing(1, 1), NONE = new Landing(1, 0), HAY = new Landing(1, 0.2f);
     }
 
+    /**
+     * 落地那一下接得住人的东西，宿主照原版读（方块 McBlockGrid.cushion，手上的物品 DescendProbe.cushions）：landing 怎么减摔伤；
+     * sticks 粘住人；bounces 把人弹起来；back 用完收得回来；thrown 往下扔出去的，不是放在落点上
+     */
+    public record Cushion(Landing landing, boolean sticks, boolean bounces, boolean back, boolean thrown) {
+        public static final Cushion WATER = new Cushion(Landing.NONE, false, false, true, false), BLAST = new Cushion(Landing.NONE, false, false, false, true);
+
+        public Cushion(Landing landing, boolean sticks, boolean bounces) {
+            this(landing, sticks, bounces, false, false);
+        }
+    }
+
     /** 下落 distance 格落在 landing 上受到的伤害（已减免，未取整：原版减免后不再取整） */
     public double damage(double distance, Landing landing) {
         int raw = (int) Math.floor((distance * landing.distanceFactor() + 1e-6 - safe) * landing.multiplier() * mult);

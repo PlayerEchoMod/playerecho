@@ -1,6 +1,7 @@
 package io.github.noncontextual.playerecho.input;
 
 import io.github.noncontextual.playerecho.brain.core.Ballistics;
+import io.github.noncontextual.playerecho.brain.core.Mechanics;
 import io.github.noncontextual.playerecho.brain.core.ModLog;
 
 import io.github.noncontextual.playerecho.brain.control.ClientSprint;
@@ -233,7 +234,7 @@ public final class BotInput extends InputTable.Entry {
     /** 换副手按键序列进行中：这几 tick 里 AI 的 hold() 不能抢选格 */
     public int slotLock, slotLockBand = Integer.MAX_VALUE; public String slotLockBy; // SHORT1211 §4
     public Entity firingSeat;
-    int drawSlot = -1; String drawItem; boolean drawFire;
+    int drawSlot = -1; String drawItem; boolean drawFire, drawOffhand;
     ItemStack drawingItem = ItemStack.EMPTY;
     /** 客户端点空后的 attackCooldown：左键一直按着（在挖方块）时这几 tick 左键和挖方块都不响应，松开即清零 */
     int missLock;
@@ -601,7 +602,7 @@ public final class BotInput extends InputTable.Entry {
         arb.load(jump, sprint, sneak);
         ch.load(f.forward(), f.strafe(), f.look(), f.yaw(), f.pitch(), select, swap, f.useHeld());
         chMirror();
-        drawSlot = f.drawHoldSlot(); drawItem = f.drawItem(); drawFire = false;
+        drawSlot = f.drawHoldSlot(); drawItem = f.drawItem(); drawFire = drawOffhand = false;
     }
 
     /** 动作在下一 tick 移动之前执行（真人客户端先处理点击再移动） */
@@ -844,10 +845,7 @@ public final class BotInput extends InputTable.Entry {
     }
 
     static int movementToward(double dx, double dz, double fx, double fz) {
-        double len = Math.hypot(dx, dz);
-        if (len < 1e-6) return BodySweep.pack(0, 0);
-        double f = (dx * fx + dz * fz) / len, s = (dx * fz - dz * fx) / len;
-        return BodySweep.pack(f > 0.383 ? 1 : f < -0.383 ? -1 : 0, s > 0.383 ? 1 : s < -0.383 ? -1 : 0);
+        return BodySweep.movementToward(dx, dz, fx, fz);
     }
 
     public static int movementToward(double dx, double dz, float yaw) {
@@ -928,8 +926,14 @@ public final class BotInput extends InputTable.Entry {
     }
 
     public static void proposeUse(ServerPlayer p, String by) {
-        of(p).proposeUseHeld(by, true);
-        of(p).act(Kind.USE, Mouse::doItemUse);
+        requestUse(p, by);
+    }
+
+    public static Action requestUse(ServerPlayer p, String by) {
+        var in = of(p);
+        in.proposeUseHeld(by, true);
+        in.act(Kind.USE, Mouse::doItemUse);
+        return in.actions.getLast();
     }
 
     /** 按住右键：itemUseCooldown（每次 doItemUse 设 4）归零且没在用物品时自动再用一次；每 tick 要继续按住就重调 */
@@ -1064,11 +1068,8 @@ public final class BotInput extends InputTable.Entry {
     static int otherSlot(ServerPlayer p) {
         var inv = p.getInventory();
         int cur = inv.getSelectedSlot();
-        for (int i = 1; i < 9; i++) {
-            int k = (cur + i) % 9;
-            if (!inv.getItem(k).isEmpty() && !ItemStack.isSameItem(inv.getItem(k), inv.getItem(cur))) return k;
-        }
-        return (cur + 1) % 9;
+        return Mechanics.cancelSlot(cur, 9, k -> !inv.getItem(k).isEmpty()
+                && !ItemStack.isSameItem(inv.getItem(k), inv.getItem(cur)));
     }
 
     public static void selectSlot(ServerPlayer p, int slot) {

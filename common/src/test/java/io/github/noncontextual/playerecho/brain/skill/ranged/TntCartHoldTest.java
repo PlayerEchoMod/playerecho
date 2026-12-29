@@ -27,7 +27,7 @@ class TntCartHoldTest {
     private final TntCart.Plan plan = new TntCart.Plan(new Vec3(4, 0, 0), new Vec3(4, 0, 0), new Vec3(4, 0.1, 0), new Vec3(5, 0, 0), new Vec3(1, 0, 0));
 
     private final TntCart.Port port = new TntCart.Port() {
-        public TntCart.Plan plan(Snapshot s, boolean crossbow, double distance, double protectedRadius) { return plan; }
+        public TntCart.Plan plan(Snapshot s, boolean crossbow, java.util.function.ToDoubleFunction<Vec3> worth, double protectedRadius) { return plan; }
         public boolean admit(long tick) { return true; }
         public TntCart.Click place(TntCart.Plan p, TntCart.Stage stage, boolean observeCart) { return new TntCart.Click(p.cartAim(), true, false); }
         public boolean preshot(TntCart.Plan p, double speed) { events.add("check preshot"); return false; }
@@ -48,6 +48,7 @@ class TntCartHoldTest {
         TierTable tiers = t -> reg.skill("tntCart").tier(String.valueOf(t));
         TntCart cart = new TntCart(tiers, port);
         Snapshot s = new Snapshot();
+        s.primary = TntCart.ID;
         s.tick = 100;
         s.self.pos = Vec3.ZERO;
         s.self.eye = new Vec3(0, 1.62, 0);
@@ -107,6 +108,7 @@ class TntCartHoldTest {
         TierTable tiers = t -> ContentRegistry.get().skill("tntCart").tier(String.valueOf(t));
         TntCart cart = new TntCart(tiers, port);
         Snapshot s = new Snapshot();
+        s.primary = TntCart.ID;
         s.self.eye = new Vec3(0, 1.62, 0);
         s.self.activeItem = ItemIds.BOW;
         s.self.usingItem = true;
@@ -144,6 +146,7 @@ class TntCartHoldTest {
         for (var stage : List.of(TntCart.Stage.PRESHOT, TntCart.Stage.SHOOT)) {
             var cart = new TntCart(tiers, port);
             Snapshot s = new Snapshot();
+            s.primary = TntCart.ID;
             s.tick = 100;
             s.self.pos = new Vec3(-8, 0, 0);
             s.self.eye = new Vec3(-8, 1.62, 0);

@@ -25,7 +25,8 @@ public final class GateRide implements Means {
     public Features estimate(Candidate cand, RouteContext c) {
         GateOffer g = offer(cand, c);
         if (g == null) return Features.NONE;
-        double run = Primitives.time(Primitives.Prim.SPRINT, g.entry().sub(c.from).horizontalLength(), c);
+        // GROUNDROUTE1228
+        double run = Primitives.approach(c.from, g.entry(), c);
         return new Features(run + g.delay() + Primitives.rest(g.exit(), c.goal, c), 0, 0, 0);
     }
 

@@ -1,5 +1,6 @@
 package io.github.noncontextual.playerecho.brain.control.route;
 
+import io.github.noncontextual.playerecho.brain.core.Snapshot.LiftView.Dash;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 
 /**
@@ -7,13 +8,21 @@ import io.github.noncontextual.playerecho.brain.core.Vec3;
  */
 public final class RouteContext {
     public Vec3 from, goal;
+    public Dash stride, leap;
+    // LUNGEDRAW1228 同一方向可快切时，保留不带冲量的失手位移。
+    public record QuickDash(Dash step, Vec3 missed, int missTicks, double early) {}
+    public QuickDash quickStride, quickLeap;
     public Stock stock = Stock.EMPTY;
     public Situation situation = Situation.TRAVEL;
+    /** COMPOSE1227 */
+    public double chaseBalance;
     /** hp 含吸收 */
     public double hp = 20, maxHp = 20;
     /** 珍珠落地伤害（HP，宿主按护甲算）；NaN = 按 routeScore means.pearlHp */
     public double pearlDamage = Double.NaN;
     public boolean onGround = true;
+    // BUILDGLIDE1228
+    public boolean buildGlide, sprintLaunch;
     /** 移动速度属性 / 原版基值（Primitives.BASE_SPEED，含药水效果、不含疾跑加成）；宿主每次决策读一次（B3-2b） */
     public double speed = 1;
     /** 地面上现有路线的纯用时（不含罚分，Navigator.remainingWalk 口径）；NaN = 没有 */
@@ -27,6 +36,11 @@ public final class RouteContext {
     public Tiers tiers = Tiers.TOP;
     /** 航线排不排得出（FlightRoutes 现成的结果）；null = 没算 */
     public Boolean flightRoute;
+    // DIRECTROUTE1228
+    public record Launch(int ready, int flight, boolean chest, java.util.function.IntUnaryOperator turn) {}
+    public Launch launch;
+    // WINDGLIDE1228
+    public double cutHp = Double.NaN;
     /** W3-4：脚下这一格的洞口（Affordances.mouths，按格共享）；没有鞘翅或没查为空 */
     public java.util.List<Mouth> mouths = java.util.List.of();
     /** W3-4：这名兵挖一块（Mouth.dig 里的宿主方块对象）的原版 tick（按身上工具，不读世界）；null = 按 Prim.BREAK 均值；挖不动为 Integer.MAX_VALUE */
@@ -35,12 +49,13 @@ public final class RouteContext {
     public double digVsDetour = 1;
     /** 每兵 route.keepFollow / route.keepChase（Tuning.weight 的用途系数）；NaN = 群体值 */
     public double keepFollow = Double.NaN, keepChase = Double.NaN;
-    /** 追敌（situation = CHASE）时珍珠能不能用：宿主按 RouteParams.chasePearl 填；走不过去（noRoad）照扔，别的用途不看 */
-    public boolean chasePearl = true;
-
-    public boolean pearlAllowed() {
-        return situation != Situation.CHASE || chasePearl || noRoad;
+    // LANDING1228
+    public interface ArrivalExchange {
+        double exchange(Vec3 feet, double arrival, double walk);
     }
+
+    public ArrivalExchange arrivalExchange;
+
     /** BILI1207 B2-a：快照里别的实体（对手、自己人）的脚位置，落点格有没有被占按它判（不读世界） */
     public java.util.List<Vec3> bodies = java.util.List.of();
     /** gate_network_1210 §3：够得着的自家门（宿主填，最近几扇）；空 = 没有 */

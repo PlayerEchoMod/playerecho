@@ -54,7 +54,7 @@ public final class InventoryInput {
      */
     public static void clickSlot(ServerPlayer p, int slot, int button, ClickType type) {
         var expected = p.containerMenu;
-        BotInput.of(p).act(BotInput.Kind.INVENTORY, q -> { if (q.containerMenu == expected) HostFetch.of(q).observeTransaction(() -> ClientInventory.click(q, slot, button, type)); });
+        BotInput.of(p).act(BotInput.Kind.INVENTORY, q -> { if (q.containerMenu == expected) ClientInventory.click(q, slot, button, type); });
     }
 
 

@@ -2,7 +2,8 @@ package io.github.noncontextual.playerecho.brain.skill.melee;
 
 import io.github.noncontextual.playerecho.brain.core.ItemIds;
 import io.github.noncontextual.playerecho.brain.core.Band;
-import io.github.noncontextual.playerecho.brain.core.Button;
+import io.github.noncontextual.playerecho.brain.core.ItemUse;
+import io.github.noncontextual.playerecho.brain.core.UseAtom;
 import io.github.noncontextual.playerecho.brain.core.Channel;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
@@ -10,7 +11,6 @@ import io.github.noncontextual.playerecho.brain.core.Move;
 import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
-import io.github.noncontextual.playerecho.brain.core.Steer;
 import io.github.noncontextual.playerecho.brain.core.Vec3;
 import io.github.noncontextual.playerecho.brain.core.Dist;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
@@ -30,7 +30,10 @@ import io.github.noncontextual.playerecho.brain.skill.Status;
  * 前后微调不越过，横移方向读 Strafe；离出手 ≤ 从现在的速度疾跑走到边缘所需 tick 时 W + 疾跑进场，冷却没到不提前冲进边缘、到了边缘没出手也不再往里走（knockStep）；
  * 到点且出手那一 tick 的准星距离到了边缘（EdgeView.ahead，atEdge）才出手；重置尾段只在等待圈外或进场往前冲时才按回 W。6 格内续跑（continuesOutsideReach）不交给旧近战段疾跑直贴；对手持续在等待圈外 &gt; RELEASE_TICKS tick 放手照常追。
  */
-public final class SprintHit extends MeleeSkill {
+public final class SprintHit extends MeleeSkill implements ChaseUtility.Action {
+    @Override
+    public double bid(ChaseUtility.Prepared projection) { return projection.sprint(); }
+
     private static final String WTAP = "wtap";
     /** 尾段放弃：重置时刻之后这么多 tick 还没续上疾跑 */
     private static final int TAIL_GIVE_UP = 10;
@@ -138,24 +141,22 @@ public final class SprintHit extends MeleeSkill {
         return !Double.isNaN(c.habit.num("knock.edge", Double.NaN)) && !Double.isNaN(c.habit.num("knock.waitMargin", Double.NaN));
     }
 
-    /**
-     * 本 tick 是否按击退流控距（判定只在这里，尾段的控距按键、Footwork 盖章、出手段的进边缘都读它）：最近选中的出手是 sprintHit 且是对这个目标、本兵有控距习惯、快照有边缘距离读数、
-     * 旧近战段在跑且不在游击后撤 / 绕位 / 只自卫、目标看得见且在 6 格（MainSlot 触及外续跑的范围）内。不成立就放手（下次选中 sprintHit 再开始）。
-     * 另要正在跑的出手（{@link Footwork#attack()}，没在跑时为最近开始的那个）就是 sprintHit（pvp_092b E3 A2：走位跟着在跑的出手走）：
-     * 跳劈等别的出手在跑时控距不出键、腿交还侧移 / 卡距离 / 接近段，命中后的重置计划照常放完；这一条只停、不放手（同一目标下次选中 sprintHit 时 start 本来就会重新接上）
-     */
+    /** CHOICE1226 */
     boolean knock(SkillContext c) {
         if (knockTarget < 0) return false;
         Snapshot s = c.snap;
         Snapshot.EnemyView t = s.target();
-        boolean ok = footwork != null && Footwork.KNOCK.equals(footwork.style()) && t != null && t.id == knockTarget && t.visible
+        boolean ok = footwork != null && id().equals(footwork.attack()) && t != null && t.id == knockTarget && t.visible
                 && !Double.isNaN(t.reachDist) && knockHabits(c) && s.fight.melee() && !s.fight.retreat() && !s.encircle.encircling
                 && !s.combatDefendOnly && t.dist <= OUTSIDE_RANGE;
         if (!ok) {
             knockTarget = -1;
             knockOut = 0;
         }
-        return ok && id().equals(footwork.attack());
+        if (!ok || Footwork.KNOCK.equals(footwork.style())) return ok;
+        EdgeView view = edgeView(c);
+        double closing = view.approach() + view.inward();
+        return Exchange.pending(s, t) || view.ahead() - closing * Snapshot.EnemyView.CLIENT_LAG > Range.MELEE_REACH;
     }
 
     /** 调试钩子（-PgtDebug 时由宿主装）：击退流每 tick 的控距读数（11-07 回归修复：AC-MELEE-EDGE-1 档 3、AC-VEX-1 出手间隔查因用） */
@@ -206,15 +207,17 @@ public final class SprintHit extends MeleeSkill {
     }
 
     static EdgeView edgeView(SkillContext c) {
-        Snapshot.SelfView s = c.self();
-        Snapshot.EnemyView t = c.target();
+        return edgeView(c.snap);
+    }
+
+    static EdgeView edgeView(Snapshot snap) {
+        Snapshot.SelfView s = snap.self;
+        Snapshot.EnemyView t = snap.target();
         Vec3 to = t.pos.sub(s.pos);
         double h = Math.hypot(to.x(), to.z());
         double fx = h < 1e-6 ? 0 : to.x() / h, fz = h < 1e-6 ? 0 : to.z() / h;
-        Vec3 lead = t.lead();
-        double approach = -(lead.x() * fx + lead.z() * fz), inward = s.vel.x() * fx + s.vel.z() * fz;
-        double ahead = t.reachDist - approach * Math.max(0, t.viewDelay - Snapshot.EnemyView.CLIENT_LAG);
-        return new EdgeView(t.reachDist, ahead, inward, approach, fx, fz);
+        var he = Exchange.present(snap, t);
+        return new EdgeView(t.reachDist, t.reachDist + he.x, s.vel.x() * fx + s.vel.z() * fz, -he.speed(), fx, fz);
     }
 
     /** 到边缘了：这一 tick 出手比再冲一 tick 离 edge 近（合拢 closing 格 / tick 时取最近的那一 tick） */
@@ -344,7 +347,7 @@ public final class SprintHit extends MeleeSkill {
         observeAttack(c);
         if (c.target() == null) return Status.FAILURE;
         Snapshot.SelfView s = c.self();
-        String weapon = weapon(c);
+        Object weapon = weapon(c);
         int wtap = (int) c.prof.need("wtapTicks");
         // 饿到 ≤ 6 或失明时原版不让疾跑：续不上，冷却一满就直接出手
         boolean sprintable = s.canSprint;
@@ -406,7 +409,7 @@ public final class SprintHit extends MeleeSkill {
             hold(r, weapon, out);
             return Status.RUNNING;
         }
-        strikeSwap(r, c, weapon, out);
+        strike(r, c, weapon, out);
         if (knock) knockClickAt = c.snap.tick;
         if (s.sprinting) startTail(c);
         return Status.SUCCESS;
@@ -662,6 +665,8 @@ public final class SprintHit extends MeleeSkill {
         boolean pressFor = back && (due <= 1 || full);
         boolean sprintOk = s.canSprint && !s.usingItem && (reset == null || reset.move() != null || pressFor);
         Step st = knockStep(e, edge, circle, due, entered, knockClickAt == c.snap.tick, s.sprinting, sprintOk, back, full);
+        if (due > 1 && !full && knockClickAt != c.snap.tick && s.onGround)
+            st = Exchange.move(c, e, due, edge, circle, sprintOk);
         if (DEBUG != null) DEBUG.accept(String.format(java.util.Locale.ROOT, "[knock-edge] t%d due=%d entered=%s click=%s reach=%.2f ahead=%.2f edge=%.2f circle=%.2f inReach=%s inward=%.2f approach=%.2f radial=%d straight=%s sprint=%s sprinting=%s reset=%s",
                 c.snap.tick, due, entered, knockClickAt == c.snap.tick, e.reach(), e.ahead(), edge, circle, c.target().inReach, e.inward(), e.approach(), st.radial(), st.straight(), st.sprint(), s.sprinting, reset != null));
         if (footwork.waitTick() == c.snap.tick) {
@@ -675,43 +680,39 @@ public final class SprintHit extends MeleeSkill {
         int radial = st.radial(), dir = footwork.side();
         double fx = e.fx(), fz = e.fz();
         double lateral = st.straight() || radial > 0 && entered ? 0 : radial == 0 ? 1 : 0.4;
-        Object move = new Steer(fx * radial - fz * dir * lateral, fz * radial + fx * dir * lateral);
-        boolean sprint = st.sprint(), releaseUse = false, sneak = false, holdUse = false;
+        Object move = Footwork.lane(c, fx, fz, radial, dir * lateral, due, st.sprint());
+        boolean sprint = st.sprint();
         if (reset != null) {
             boolean forward = reset.move() != null && reset.move().forward() > 0;
             if (reset.move() == null) {
                 sprint = pressFor && sprint;
-            } else if (forward && !(radial > 0 && entered || !entered && e.ahead() > circle)) {
+            } else if (forward && radial <= 0) {
                 sprint = false;
-                releaseUse = reset.releaseUse();
-                sneak = reset.sneak();
-                holdUse = reset.holdUse();
             } else if (resetYieldsToStepBack(reset, radial)) {
                 // 重置的「松 W 停一下」那几 tick 正在边缘内（刚出手、冷却没好）：照控距往后退，S 一样松着 W、疾跑照样断（R4-10「冷却没好时停在触及外」，11-07 回归修复 C10）
                 sprint = reset.sprint();
-                releaseUse = reset.releaseUse();
-                sneak = reset.sneak();
-                holdUse = reset.holdUse();
             } else {
                 move = reset.move();
                 sprint = reset.sprint();
-                releaseUse = reset.releaseUse();
-                sneak = reset.sneak();
-                holdUse = reset.holdUse();
             }
         }
-        Intent it = Intent.of(r).motor(Intent.Motor.COMBAT).subPriority(1).put(Channel.SPRINT, sprint).put(Channel.MOVE_PLANAR, move);
-        if (releaseUse) it.put(Channel.MOUSE_R, Button.RELEASE);
-        if (sneak) it.put(Channel.SNEAK, true);
-        boolean canBlock = holdUse && io.github.noncontextual.playerecho.brain.core.UseAtom.blockPremise(c.snap) == null;
-        if (canBlock) it.put(Channel.MOUSE_R, Button.HOLD);
-        if ((sneak || canBlock) && p != null) resets.merge(p.how(), 1, Integer::sum);
-        out.submit(it);
+        out.submit(resetIntent(r, c.snap, reset, p).put(Channel.SPRINT, sprint).put(Channel.MOVE_PLANAR, move));
         // 拟真 R5 命中后起跳的那一 tick 按跳（单独一捆，同上）
         out.submit(Intent.of(r).subPriority(1).put(Channel.JUMP, jump));
         // 控距这段一直看着对手（11-07 回归修复 C9）：等待圈在触及外，打法的接近这时在走（寻路看路，MAIN），aimTrack 只在交战阶段跑、又是 BASELINE，
         // 原先没人瞄对手——到点时准星偏 15–35°，出手门等 1–3 tick 耐心就照点，AC-VEX-1 B 段剑的点空 12 / 22 全是这样。瞄准点与容差同出手段（trackTarget）
         out.submit(Intent.of(r).subPriority(1).put(Channel.LOOK, io.github.noncontextual.playerecho.brain.skill.melee.AimTrack.track(c, aimPoint(c), aim.need("leadTicks"))));
+    }
+
+    private Intent resetIntent(SkillRun r, Snapshot s, Keys keys, Plan p) {
+        boolean sneak = keys != null && keys.sneak();
+        boolean block = keys != null && keys.holdUse() && s.parallel == null
+                && (!s.self.usingItem || ItemUse.raising(s.self)) && ItemUse.blockPremise(s) == null;
+        boolean release = keys != null && keys.releaseUse() && s.parallel == null && ItemUse.raising(s.self);
+        Intent it = block ? ItemUse.offhandShield(s, r) : release ? UseAtom.release(r) : Intent.of(r);
+        if (sneak) it.put(Channel.SNEAK, true);
+        if ((sneak || block) && p != null) resets.merge(p.how(), 1, Integer::sum);
+        return it.motor(Intent.Motor.COMBAT).subPriority(1);
     }
 
     /** 重置尾段这一 tick只是松 W 停住（不往前也不往后）而控距要退：让给控距的后退（S 同样不按 W，重置照样成立） */
@@ -748,7 +749,7 @@ public final class SprintHit extends MeleeSkill {
                 knockOut = 0;
                 return Status.RUNNING;
             }
-            if (settle(snap) && footwork != null && ItemIds.SWORD.equals(weapon(c))) {
+            if (settle(snap) && footwork != null && blade(c)) {
                 // 拟真 R5：持剑疾跑一击确认命中的这一 tick 问一次跳不跳、第几 tick 跳
                 hitJump = footwork.postHitJump(c, false);
                 hitJumpSwing = snap.tick - snap.self.sinceSwing;
@@ -785,13 +786,8 @@ public final class SprintHit extends MeleeSkill {
             }
             if (jump) out.submit(Intent.of(r).subPriority(1).put(Channel.JUMP, true));
             if (keys == null) return Status.RUNNING;
-            Intent it = Intent.of(r).motor(Intent.Motor.COMBAT).subPriority(1).put(Channel.SPRINT, keys.sprint());
+            Intent it = resetIntent(r, snap, keys, p).put(Channel.SPRINT, keys.sprint());
             if (keys.move() != null) it.put(Channel.MOVE_PLANAR, keys.move());
-            if (keys.releaseUse()) it.put(Channel.MOUSE_R, Button.RELEASE);
-            if (keys.sneak()) it.put(Channel.SNEAK, true);
-            boolean canBlock = keys.holdUse() && io.github.noncontextual.playerecho.brain.core.UseAtom.blockPremise(c.snap) == null;
-            if (canBlock) it.put(Channel.MOUSE_R, Button.HOLD);
-            if (keys.sneak() || canBlock) resets.merge(p.how(), 1, Integer::sum);
             out.submit(it);
             return Status.RUNNING;
         }

@@ -59,7 +59,7 @@ class AirEscapeCourseTest {
         assertTrue(left > 0 && right > 0, "symmetric exits should both be used: " + left + "/" + right);
     }
 
-    @Test void visibleEnemyClosingFromTheSideChangesTheOpenCourse() {
+    @Test void visibleEnemyOnTheLineChangesTheOpenCourse() {
         var setup = new AirEscapeSteerTest();
         setup.f.h.override("tier.glide", 3);
         var s = setup.f.s;
@@ -68,18 +68,64 @@ class AirEscapeCourseTest {
         setup.tick(flight, 1);
         double initial = setup.look()[0];
         var enemy = new Snapshot.EnemyView();
-        enemy.id = 42; enemy.visible = true;
-        enemy.pos = new Vec3(2, 12, -5); enemy.eye = enemy.pos.add(new Vec3(0,1.6,0));
+        enemy.id = 42; enemy.visible = true; enemy.mainHandClass = "sword"; enemy.facingDot = 1;
+        enemy.pos = s.self.pos.add(Ballistics.direction(initial, 0).scale(5)); enemy.eye = enemy.pos.add(new Vec3(0,1.6,0));
         enemy.dist = enemy.pos.sub(s.self.pos).length();
         s.targets.add(enemy);
         boolean turnedAway = false;
         for (int t=2;t<=10;t++) {
             if (setup.tick(flight, t) != AirEscape.Out.RUNNING) break;
             double yaw = setup.look()[0];
-            if (Math.abs(AirEscapeSteerTest.yawDiff(yaw, initial)) > 20 &&
-                    Ballistics.direction(yaw,0).x() < -.2) turnedAway = true;
+            if (Math.abs(AirEscapeSteerTest.yawDiff(yaw, initial)) > 20) turnedAway = true;
         }
-        assertTrue(turnedAway, "the unobstructed heading must respond to the observed flanking enemy");
+        assertTrue(turnedAway, "the unobstructed heading must respond to the enemy seen on it");
+    }
+
+    /** 飞着的时候，正前方 8 格出现同一个敌人；返回之后偏开原来的航线多少度 */
+    private static double courseWith(String hand, double feltHit, double height, double falling) {
+        var setup = new AirEscapeSteerTest();
+        setup.f.h.override("tier.glide", 3);
+        var s = setup.f.s;
+        s.lift.flightTurnTicks = angle -> Math.max(1, (angle + 24) / 25);
+        var flight = setup.begin((a, b) -> false);
+        setup.tick(flight, 1);
+        double course = setup.look()[0];
+        s.self.yaw = (float) course; s.self.vel = Ballistics.direction(course, 0);
+        var enemy = new Snapshot.EnemyView();
+        enemy.id = 42; enemy.visible = true; enemy.onGround = falling == 0; enemy.facingDot = 1;
+        enemy.mainHandClass = hand; enemy.feltHit = feltHit;
+        enemy.pos = s.self.pos.add(Ballistics.direction(course, 0).scale(8)).add(new Vec3(0, height, 0)); enemy.eye = enemy.pos.add(new Vec3(0, 1.62, 0));
+        enemy.estVel = new Vec3(0, -falling, 0);
+        enemy.dist = enemy.pos.sub(s.self.pos).length();
+        s.targets.add(enemy);
+        if (falling > 0) {
+            var view = new Snapshot.ThreatView();
+            view.id = 42; view.visible = true; view.mainHandClass = hand; view.pos = enemy.pos;
+            view.vel = view.vel3 = enemy.estVel; view.observedFall = 6;
+            s.threats.add(view);
+        }
+        for (int t = 2; t <= 7; t++) {
+            if (!s.threats.isEmpty()) s.threats.getFirst().frame = t;
+            // 防锤那边每 tick 写的「哪一 tick 砸到、掉多少血」
+            var diver = BurstThreat.diver(s);
+            s.smashDue = diver == null ? Long.MIN_VALUE : t + diver.contact().etaMin();
+            s.smashDamage = s.smashGlideDamage = diver == null ? 0 : diver.pain();
+            assertEquals(AirEscape.Out.RUNNING, setup.tick(flight, t));
+        }
+        return Math.abs(AirEscapeSteerTest.yawDiff(setup.look()[0], course));
+    }
+
+    /** 同一个敌人只换手里的东西和高度：脚下空手的从他头上飞过去，头顶拿重锤砸下来的绕开 */
+    @Test void theSameEnemyBendsTheCourseOnlyWhereHeCanHurt() {
+        double below = courseWith(null, 0, -7, 0), above = courseWith("mace", 0, 9, .6);
+        assertEquals(0, below, 1, "a bare hand far below is flown over");
+        assertTrue(above > 20, "the smash coming down on this line bends it: " + above);
+    }
+
+    /** 叫不出名字的东西也一样：只有「挨过他一下掉多少血」这个数不同 */
+    @Test void anUnknownWeaponBendsTheCourseByWhatItsBlowsCost() {
+        double weak = courseWith("modded:glaive", .5, 0, 0), strong = courseWith("modded:glaive", 14, 0, 0);
+        assertTrue(strong > weak, "the harder it hits the further the course bends: " + weak + " / " + strong);
     }
 
     @Test void previewsForThreeOwnersShareAWorldRequestAndBoundTheFullSearch() {

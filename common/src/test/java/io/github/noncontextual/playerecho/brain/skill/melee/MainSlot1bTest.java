@@ -17,11 +17,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 1b 接进 MainSlot：机会候选（§6.5 E5）、触及外继续（§6.6）、legacy 档案 + 1b 候选的抽中频率（AC-1b-15 选择器集成） */
+/** 1b 接进 MainSlot：机会候选（§6.5 E5）、触及外继续（§6.6）、多招同场时按净生命点选 */
 class MainSlot1bTest {
     private final ContentRegistry reg;
     private final Fix f = new Fix();
@@ -44,6 +43,105 @@ class MainSlot1bTest {
 
     private SkillContext ctx(ResolvedProfile p) {
         return new SkillContext(f.snap, null, null, p, null, f.rng, 7);
+    }
+
+    // MELEEBID1228
+    @Test
+    void frontGuardChangesTheBidForTheSameSwordAndAxe() {
+        var profile = legacy(4);
+        Fix.flatProficiency(profile);
+        var c = ctx(profile);
+        var me = f.snap.self;
+        var t = f.target();
+        me.mainHandClass = t.mainHandClass = "sword";
+        f.snap.inv.bestMeleeDmg = 7;
+        t.onGround = true;
+        var axe = new AxeBreak(Fix.AIM);
+        var flank = new Backstab(Fix.AIM, tiers("backstab"), null, null);
+        assertTrue(Double.isNaN(ChaseUtility.prepare(c).value(flank, c)));
+        t.reachDist = 2.2;
+        var open = ChaseUtility.prepare(c);
+        t.blocking = t.raising = true;
+        t.raiseTicks = 20;
+        f.snap.lift.flightTurnTicks = angle -> 1;
+        var guard = ChaseUtility.prepare(c);
+        assertTrue(axe.ready(c));
+        assertTrue(guard.ground() < open.ground());
+        assertTrue(guard.value(axe, c) > guard.ground() * guard.hit());
+        double front = guard.value(flank, c);
+        t.headYaw = 90;
+        assertTrue(ChaseUtility.prepare(c).value(flank, c) > front);
+        t.headYaw = 0;
+        assertEquals(open.ground(), ChaseUtility.prepare(c).ground(), 1e-9);
+        assertFalse(axe.ready(c));
+    }
+
+    @Test
+    void extraStepsCostTimeAndOnlyObservedKnockbackGetsTheEdge() {
+        var profile = legacy(5);
+        Fix.flatProficiency(profile);
+        var c = ctx(profile);
+        var me = f.snap.self;
+        var t = f.target();
+        me.mainHandClass = t.mainHandClass = "sword";
+        f.snap.inv.bestMeleeDmg = 7;
+        t.onGround = me.sprinting = me.canSprint = true;
+        t.reachDist = 2.2;
+        t.swingAgo = 0;
+        var wait = new HitSelect(Fix.AIM, tiers("hitSelect"), null, null);
+        var flick = new KbDisplacement(Fix.AIM, tiers("kbDisplacement"), null, null);
+        var bait = new HitBait(Fix.AIM, tiers("hitBait"), null, null);
+        var p = ChaseUtility.prepare(c);
+        double hold = p.value(wait, c);
+        me.freshHit = true;
+        assertTrue(p.value(wait, c) > hold);
+        me.freshHit = false;
+        // 他随时能打、我也随时能打：先挨一刀换不来便宜
+        t.swingAgo = 20;
+        p = ChaseUtility.prepare(c);
+        assertTrue(p.value(wait, c) < p.sprint() * p.hit());
+        t.swingAgo = 0;
+        t.facingDot = 0;
+        f.snap.lift.flightTurnTicks = angle -> 1;
+        p = ChaseUtility.prepare(c);
+        double quick = p.value(flick, c);
+        f.snap.lift.flightTurnTicks = angle -> 5;
+        assertTrue(p.value(flick, c) < quick);
+        f.snap.lift.flightTurnTicks = angle -> 1;
+        t.pushEdge = 1;
+        var edge = ChaseUtility.prepare(c);
+        assertTrue(edge.sprint() > p.sprint());
+        assertEquals(quick, edge.value(flick, c), 1e-9);
+        t.pushEdge = Double.POSITIVE_INFINITY;
+        t.facingDot = 1;
+        t.mainHandClass = "bow";
+        t.estCooldown = 1;
+        me.attackProgress = 0.1f;
+        me.sinceSwing = 1;
+        p = ChaseUtility.prepare(c);
+        assertTrue(bait.ready(c));
+        assertTrue(p.value(bait, c) < p.ground() * p.hit());
+    }
+
+    @Test
+    void borrowedCritNeedsContactBeforeLandingWhenTheGapIsKnown() {
+        var profile = legacy(6);
+        Fix.flatProficiency(profile);
+        var c = ctx(profile);
+        var pc = new PCrit(Fix.AIM, tiers("pCrit"), null, null);
+        f.snap.tick = 100;
+        f.snap.self.freshHit = true;
+        assertFalse(pc.ready(c));
+        f.next();
+        f.snap.self.freshHit = f.snap.self.onGround = false;
+        f.snap.self.pos = new Vec3(0, 0.4, 0);
+        f.snap.self.vel = new Vec3(0, 0.3, 0);
+        f.target().reachDist = 2.2;
+        assertEquals(1, pc.suitability(c));
+        f.snap.self.vel = new Vec3(0, 0.3, -1.3);
+        assertEquals(0, pc.suitability(c));
+        f.target().reachDist = Double.NaN;
+        assertEquals(1, pc.suitability(c));
     }
 
     /** 0.9.3 F5c：运行写了 SkillRun.FAIL_COOLDOWN 的 FAILURE 按它进失败冷却（绕背放弃 100），没写的照旧 select.failCooldown；watch 每 tick 都调 */
@@ -72,18 +170,14 @@ class MainSlot1bTest {
     }
 
     @Test
-    void opportunisticCandidateGetsOneDrawPerOpportunity() {
+    void opportunisticCandidateIsComparedOncePerOpportunity() {
         f.rng = Rng.seeded(9);
-        int n = 2000, switched = 0;
-        for (int i = 0; i < n; i++) {
+        int switched = 0;
+        for (int i = 0; i < 500; i++) {
             ResolvedProfile p = legacy(i);
             Fix.flatProficiency(p);
-            p.override("tier.pCrit", 3);
-            p.overridePref("engage", "sprintHit", 0);
-            p.overridePref("engage", "pCrit", 0.6);
             Triggers log = new Triggers();
             MainSlot slot = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("critTiming", new CritTiming(Fix.AIM), Fix.CRIT),
-                    new MainSlot.Candidate("sprintHit", new SprintHit(Fix.AIM), Fix.SPRINT),
                     new MainSlot.Candidate("pCrit", new PCrit(Fix.AIM, tiers("pCrit"), log, null), null)), p, s -> s.fight.engage(), log);
             f.snap.tick = 100;
             f.snap.self.onGround = true;
@@ -94,35 +188,29 @@ class MainSlot1bTest {
             f.snap.self.sinceSwing = 0;
             f.snap.self.attackProgress = 1;
             slot.tick(mount, ctx(p), f);
-            assertEquals("critTiming", slot.current().skill.id(), "还在地上：只有跳劈可抽");
+            assertEquals("critTiming", slot.current().skill.id(), "还在地上：没有借力的机会");
             f.snap.self.freshHit = false;
             f.snap.self.onGround = false;
             f.snap.self.pos = new Vec3(0, 0.4, 0);
             f.snap.self.vel = new Vec3(0, 0.3, 0);
+            int first = 0;
             for (int t = 0; t < 5; t++) {
                 f.next();
-                f.out.clear();
                 slot.tick(mount, ctx(p), f);
-                if (slot.current() != null && slot.current().skill.id().equals("pCrit")) break;
+                if (t == 0) first = log.get("chance:pCrit");
             }
-            if (slot.current() != null && slot.current().skill.id().equals("pCrit")) switched++;
-            assertTrue(log.get("chance:pCrit") <= 1);
+            assertEquals(first, log.get("chance:pCrit"), "机会出现的那一 tick 比一次，之后不再比");
+            switched += first;
         }
-        double rate = switched / (double) n, sd = Math.sqrt(0.25 / n);
-        // 一次机会只抽一次：w_pCrit / (w_pCrit + w_crit) = 0.6 / 1.2；每 tick 重抽的话 5 tick 内会到 0.97
-        assertEquals(0.5, rate, 3 * sd);
+        assertTrue(switched > 0);
     }
 
     @Test
     void continuingSkillRunsOutsideReachOthersPause() {
         ResolvedProfile p = legacy(1);
         p.override("tier.hitBait", 1);
-        p.overridePref("engage", "critTiming", 0);
-        p.overridePref("engage", "sprintHit", 0);
-        p.overridePref("engage", "hitBait", 1);
         Triggers log = new Triggers();
-        MainSlot slot = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("critTiming", new CritTiming(Fix.AIM), Fix.CRIT),
-                new MainSlot.Candidate("hitBait", new HitBait(Fix.AIM, tiers("hitBait"), log, null), null)), p, s -> s.fight.engage(), log);
+        MainSlot slot = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("hitBait", new HitBait(Fix.AIM, tiers("hitBait"), log, null), null)), p, s -> s.fight.engage(), log);
         f.snap.self.sinceSwing = 1;
         f.snap.self.attackProgress = 0.1f;
         f.target().inReach = true;
@@ -158,20 +246,18 @@ class MainSlot1bTest {
         assertTrue(f.out.isEmpty(), "跳劈不在触及外运行");
     }
 
-    /** legacy 档案 + 全部 1b 候选：档够时按权重抽（适合度只剔除），档 0 时只剩跳劈 / 疾跑 6 : 4 */
+    // LOOP1226
     @Test
-    void selectionFrequenciesFollowWeightsAmongTierGatedCandidates() {
+    void unlearnedOrImpossibleMovesNeverShowAndTheRestStayNearTheBest() {
         f.rng = Rng.seeded(21);
-        f.target().inReach = true;
-        f.target().estCooldown = 1f;  // 档 ≥ 2 的诱刀要对手将能出手
+        f.snap.self.mainHandClass = f.target().mainHandClass = "sword";
+        f.snap.inv.bestMeleeDmg = 7;
         f.snap.self.sinceSwing = 1;
         f.snap.self.attackProgress = 0.1f;
-        Map<String, Double> w = Map.of("critTiming", 0.6, "sprintHit", 0.4, "hitSelect", 0.1, "kbDisplacement", 0.05, "hitBait", 0.03);
-        double total = w.values().stream().mapToDouble(Double::doubleValue).sum();
+        f.target().reachDist = 2.2;
+        var table = io.github.noncontextual.playerecho.brain.core.NeedLayer.Table.get();
         for (int tier : new int[]{3, 0}) {
-            Map<String, Integer> picks = new java.util.HashMap<>();
-            int n = 20_000;
-            for (int i = 0; i < n; i++) {
+            for (int i = 0; i < 500; i++) {
                 ResolvedProfile p = legacy(1000 + i);
                 Fix.flatProficiency(p);
                 for (String id : new String[]{"hitSelect", "pCrit", "backstab", "kbDisplacement", "hitBait"}) p.override("tier." + id, tier);
@@ -185,63 +271,45 @@ class MainSlot1bTest {
                         new MainSlot.Candidate("kbDisplacement", new KbDisplacement(Fix.AIM, tiers("kbDisplacement"), null, null), null),
                         new MainSlot.Candidate("hitBait", new HitBait(Fix.AIM, tiers("hitBait"), null, null), null)));
                 MainSlot slot = new MainSlot("engage", "engage", cands, p, s -> s.fight.engage(), null);
+                var c = ctx(p);
                 f.out.clear();
-                slot.tick(mount, ctx(p), f);
-                picks.merge(slot.current().skill.id(), 1, Integer::sum);
+                var u = ChaseUtility.prepare(c);
+                double best = Math.max(u.value(cands.get(0).skill(), c), Math.max(u.value(cands.get(1).skill(), c), u.value(cands.get(2).skill(), c)));
+                slot.tick(mount, c, f);
+                var key = slot.currentKey();
+                assertFalse(java.util.Set.of("pCrit", "backstab", "axeBreak").contains(key), "没被打飞、对手没举盾: " + key);
+                if (tier == 0) assertTrue(java.util.Set.of("critTiming", "sprintHit", "plainHit").contains(key), "档 0 = 不会: " + key);
+                assertTrue(u.value(slot.current().skill, c.child(null, null, 7)) >= best - table.tieBand() - table.prefCost(), key);
             }
-            if (tier == 3) {
-                for (Map.Entry<String, Double> e : w.entrySet()) {
-                    double expect = e.getValue() / total, sd = Math.sqrt(expect * (1 - expect) / n);
-                    assertEquals(expect, picks.getOrDefault(e.getKey(), 0) / (double) n, 3 * sd, e.getKey());
-                }
-            } else {
-                assertEquals(0.6, picks.getOrDefault("critTiming", 0) / (double) n, 3 * Math.sqrt(0.24 / n));
-                assertEquals(n, picks.getOrDefault("critTiming", 0) + picks.getOrDefault("sprintHit", 0), "档 0：1b 技巧一次都不抽");
-            }
-            assertNull(picks.get("pCrit"), "没被打飞：机会候选不在决策点出现");
-            assertNull(picks.get("backstab"), "对手没举盾");
         }
     }
 
-    /**
-     * 选招三步（作者 10-30「熟练度决定打的好不好且优先使用」，k = 0 作者 10-31 Q8；AC-PARAM-6②⑦、AC-FSK-2 改写稿）：同样的偏好权重，只抽整数档最高的招；
-     * 最高档的招用不了（门控为假）时落到下一档，在那一档里按偏好抽
-     */
+    /** 局面变了就换招，没有一条「举盾用这几招」的名单：盾举起来换破盾，放下来换回去；对手的盾一直漏就不再理它 */
     @Test
-    void highestTierTechniqueOnly() {
-        f.rng = Rng.seeded(33);
-        f.target().inReach = true;
-        f.target().estCooldown = 1f;
-        f.snap.self.sinceSwing = 1;
-        f.snap.self.attackProgress = 0.1f;
-        for (int top : new int[]{3, 0}) {
-            Map<String, Integer> picks = new java.util.HashMap<>();
-            int n = 12_000;
-            for (int i = 0; i < n; i++) {
-                ResolvedProfile p = legacy(5000 + i);
-                p.override("tier.hitSelect", top);
-                p.override("tier.kbDisplacement", 1);
-                p.override("tier.jumpCrit", 1);
-                for (String id : new String[]{"sprintHit", "plainHit", "axeBreak", "pCrit", "backstab", "hitBait"}) p.overridePref("engage", id, 0);
-                for (String id : new String[]{"critTiming", "hitSelect", "kbDisplacement"}) p.overridePref("engage", id, 0.3);
-                List<MainSlot.Candidate> cands = new ArrayList<>(List.of(new MainSlot.Candidate("critTiming", new CritTiming(Fix.AIM), Fix.CRIT),
-                        new MainSlot.Candidate("sprintHit", new SprintHit(Fix.AIM), Fix.SPRINT),
-                        new MainSlot.Candidate("hitSelect", new HitSelect(Fix.AIM, tiers("hitSelect"), null, null), null),
-                        new MainSlot.Candidate("kbDisplacement", new KbDisplacement(Fix.AIM, tiers("kbDisplacement"), null, null), null)));
-                MainSlot slot = new MainSlot("engage", "engage", cands, p, s -> s.fight.engage(), null);
-                f.out.clear();
-                slot.tick(mount, ctx(p), f);
-                picks.merge(slot.current().skill.id(), 1, Integer::sum);
-            }
-            double hs = picks.getOrDefault("hitSelect", 0) / (double) n, kb = picks.getOrDefault("kbDisplacement", 0) / (double) n;
-            if (top == 3) {
-                assertEquals(1.0, hs, 0.0, "档 3 独占最高档");
-                assertEquals(0.0, kb, 0.0, "档 1 的招不出现");
-            } else {
-                // hitSelect 档 0 = 不会（门控为假）：剩下 critTiming / kbDisplacement 同为档 1，按 0.3 : 0.3
-                assertEquals(0.0, hs, 0.0);
-                assertEquals(0.5, kb, 4.89 * Math.sqrt(0.25 / n), "同档按偏好");
-            }
+    void theBlockItselfDecidesWhetherToBreakIt() {
+        ResolvedProfile p = legacy(4);
+        Fix.flatProficiency(p);
+        var me = f.snap.self;
+        var t = f.target();
+        me.mainHandClass = t.mainHandClass = "sword";
+        me.sinceSwing = 20;
+        f.snap.inv.bestMeleeDmg = 7;
+        t.reachDist = 2.2;
+        for (int leaks : new int[]{0, 8}) {
+            MainSlot slot = new MainSlot("engage", "engage", List.of(new MainSlot.Candidate("critTiming", new CritTiming(Fix.AIM), Fix.CRIT),
+                    new MainSlot.Candidate("sprintHit", new SprintHit(Fix.AIM), Fix.SPRINT),
+                    new MainSlot.Candidate("axeBreak", new AxeBreak(Fix.AIM), Fix.NONE)), p, s -> s.fight.engage(), null);
+            t.blocking = t.raising = false;
+            t.shieldLeaks = leaks;
+            f.next();
+            slot.tick(mount, ctx(p), f);
+            assertNotEquals("axeBreak", slot.currentKey());
+            t.blocking = t.raising = true;
+            t.raiseTicks = 5;
+            f.next();
+            slot.tick(mount, ctx(p), f);
+            if (leaks == 0) assertEquals("axeBreak", slot.currentKey());
+            else assertNotEquals("axeBreak", slot.currentKey(), "这面盾从来没挡住过");
         }
     }
 }

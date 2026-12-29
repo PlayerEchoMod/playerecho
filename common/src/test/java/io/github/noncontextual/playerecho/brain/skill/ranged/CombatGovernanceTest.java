@@ -62,31 +62,6 @@ class CombatGovernanceTest {
     }
 
     @Test
-    void tntCartRecognizesMultiEnemyCluster() throws Exception {
-        var reg = ContentRegistry.load(ContentRegistry.classpath());
-        TierTable tiers = t -> reg.skill("tntCart").tier(String.valueOf(t));
-        TntCart cart = new TntCart(tiers, null);
-        Snapshot s = new Snapshot();
-        s.tick = 100;
-        s.self.pos = Vec3.ZERO;
-        s.self.onGround = true;
-        s.inv.slots.put(ItemIds.RAIL, 2);
-        s.inv.slots.put(ItemIds.TNT_CART, 3);
-        s.inv.slots.put(ItemIds.FLAME_BOW, 4);
-        s.inv.arrows = 16;
-
-        Snapshot.EnemyView t1 = enemy(1, 5, 0, 5);
-        t1.estVel = new Vec3(0.3, 0, 0);
-        Snapshot.EnemyView t2 = enemy(2, 6.5, 1.0, 6.6);
-        s.targets.add(t1);
-        s.mace.others.add(t2);
-
-        HabitView h = habit(Map.of("tier.aim", 3.0));
-        SkillContext ctx = new SkillContext(s, null, null, h, null, null, 0, null);
-        assertEquals(1.0, cart.suitability(ctx), 1e-6, "目标 3.5 格内聚团 >= 2 敌时应给出满分出车价值");
-    }
-
-    @Test
     void multiEnemyOpenRiskCreditsHurtTimeOnlyToClosestAttacker() {
         Snapshot s = new Snapshot();
         s.self.pos = Vec3.ZERO;

@@ -1,14 +1,27 @@
 package io.github.noncontextual.playerecho.brain.skill.melee;
 
+import io.github.noncontextual.playerecho.brain.control.nav.BodySweep;
 import io.github.noncontextual.playerecho.brain.control.route.Primitives;
+import io.github.noncontextual.playerecho.brain.core.Ballistics;
 import io.github.noncontextual.playerecho.brain.core.Ceiling;
 import io.github.noncontextual.playerecho.brain.core.Channel;
+import io.github.noncontextual.playerecho.brain.core.Contact;
+import io.github.noncontextual.playerecho.brain.core.DiveForecast;
+import io.github.noncontextual.playerecho.brain.core.GroundSpot;
 import io.github.noncontextual.playerecho.brain.core.Intent;
 import io.github.noncontextual.playerecho.brain.core.IntentOwner;
 import io.github.noncontextual.playerecho.brain.core.IntentSink;
+import io.github.noncontextual.playerecho.brain.core.Knockback;
+import io.github.noncontextual.playerecho.brain.core.Mechanics;
 import io.github.noncontextual.playerecho.brain.core.Move;
+import io.github.noncontextual.playerecho.brain.core.MoveGuard;
+import io.github.noncontextual.playerecho.brain.core.Range;
 import io.github.noncontextual.playerecho.brain.core.Rng;
+import io.github.noncontextual.playerecho.brain.core.ShieldFront;
 import io.github.noncontextual.playerecho.brain.core.Snapshot;
+import io.github.noncontextual.playerecho.brain.core.Steer;
+import io.github.noncontextual.playerecho.brain.core.Vec3;
+import io.github.noncontextual.playerecho.brain.core.WeaponProfile;
 import io.github.noncontextual.playerecho.brain.data.HabitView;
 import io.github.noncontextual.playerecho.brain.skill.SkillContext;
 
@@ -62,6 +75,28 @@ public final class Footwork {
             else out.submit(Intent.of(waitOwner).put(Channel.MOVE_PLANAR, Move.NONE));
         }
         waitOwner = null;
+    }
+
+    private ChaseUtility.Prepared compared;
+    private int comparedFoe = -1;
+    private long comparedAt;
+
+    /** 主手出手槽刚比过的各招净生命点 */
+    void compared(ChaseUtility.Prepared bids, Snapshot s) {
+        var t = s.target();
+        if (bids == null || t == null) return;
+        compared = bids;
+        comparedFoe = t.id;
+        comparedAt = s.tick;
+    }
+
+    /** 走位顺着 id 那种出手，比顺着另一种每下少拿多少净生命点；ChaseUtility 往后看的那段时间里没跟这个人比过为 0 */
+    public double behind(String id, Snapshot s) {
+        var t = s.target();
+        if (compared == null || t == null || t.id != comparedFoe || s.tick - comparedAt > ChaseUtility.SIM) return 0;
+        double own = CRIT.equals(id) ? compared.crit() : compared.sprint(), other = CRIT.equals(id) ? compared.sprint() : compared.crit();
+        double less = (other - own) * compared.hit();
+        return less > 0 && Double.isFinite(less) ? less : 0;
     }
 
     /** MainSlot 选中开始一次出手（MeleeSkill.start） */
@@ -209,6 +244,200 @@ public final class Footwork {
     /** W3-6：开阔地照本兵习惯（jumpLead / J 按开阔地录像定）；被顶截短的一跳要 gain &gt; 0 */
     public static boolean pays(Primitives.Jump j, int due) {
         return j.equals(OPEN) || gain(j, due) > 0;
+    }
+
+    // SIDESTEP1228
+    static Steer lane(SkillContext c, double fx, double fz, double radial, double side, int due, boolean sprint) {
+        double dx = fx * radial - fz * side, dz = fz * radial + fx * side;
+        if (side != 0) {
+            double yaw = Math.toRadians(c.self().yaw), x = -Math.sin(yaw), z = Math.cos(yaw);
+            double ax = fx * radial + fz * side, az = fz * radial - fx * side;
+            int key = BodySweep.movementToward(dx, dz, x, z), alt = BodySweep.movementToward(ax, az, x, z);
+            if (key != alt && better(c, x, z, key, alt, due, sprint)) return new Steer(ax, az);
+        }
+        return new Steer(dx, dz);
+    }
+
+    static int tap(SkillContext c, int side) {
+        double yaw = Math.toRadians(c.self().yaw);
+        return better(c, -Math.sin(yaw), Math.cos(yaw), BodySweep.pack(1, side), BodySweep.pack(1, -side),
+                -1, c.self().sprinting) ? -side : side;
+    }
+
+    private static boolean better(SkillContext c, double fx, double fz, int key, int alt, int due, boolean sprint) {
+        var s = c.snap;
+        var t = c.target();
+        int f = BodySweep.forward(key), a = BodySweep.strafe(key), g = BodySweep.forward(alt), b = BodySweep.strafe(alt);
+        double u = Math.hypot(f, a), v = Math.hypot(g, b);
+        if (u == 0 || v == 0) return false;
+        double dx = (f * fx + a * fz) / u, dz = (f * fz - a * fx) / u;
+        double ax = (g * fx + b * fz) / v, az = (g * fz - b * fx) / v;
+        if (s.wallMask != 0 || !s.host.friends.isEmpty()) {
+            double free = GroundSpot.space(s, dx, dz), other = GroundSpot.space(s, ax, az);
+            if (free != other || free == 0) return other > free;
+        }
+        if (t == null || !t.visible || !Double.isFinite(t.reachDist) || Exchange.pending(s, t) || !s.self.onGround
+                || s.self.usingItem || s.self.inWater || s.web.trapped) return false;
+        var held = s.mace.weapon(s.inv.selected);
+        WeaponProfile w = held != null && held.piercing() ? held : null;
+        if (due < 0) due = w == null ? TechniqueSkill.ticksTo09(s.self) : Exchange.due(c, w);
+        int ready = Math.max(due, t.hurtTime), reply = Exchange.answer(t);
+        if (Math.min(ready, reply) > GroundSpot.AHEAD) return false;
+        double hit = w == null ? Exchange.hit(s, t, 1) : t.meleeTaken(w.damage(), 0);
+        if (!(hit > 0)) return false;
+        double counter = Exchange.danger(s, t, hit), reverse = TechniqueSkill.opponentReach(c);
+        double base = BodySweep.acceleration(f, sprint, 1), swap = BodySweep.acceleration(g, sprint, 1);
+        return outcome(s, t, w, ready, reply, reverse, counter, ax * swap, az * swap)
+                > outcome(s, t, w, ready, reply, reverse, counter, dx * base, dz * base);
+    }
+
+    private static double outcome(Snapshot s, Snapshot.EnemyView t, WeaponProfile w, int ready, int reply,
+                                  double reverse, double counter, double ax, double az) {
+        Vec3 from = s.self.pos, drift = t.lead();
+        double x = 0, z = 0, vx = s.self.vel.x(), vz = s.self.vel.z();
+        double dx = t.pos.x() - from.x(), dz = t.pos.z() - from.z(), before = Math.hypot(dx, dz);
+        int open = 0;
+        for (int i = 1; i <= GroundSpot.AHEAD; i++) {
+            x += vx + ax;
+            z += vz + az;
+            vx = (vx + ax) * Knockback.GROUND_DRAG;
+            vz = (vz + az) * Knockback.GROUND_DRAG;
+            double change = Math.hypot(dx + drift.x() * i - x, dz + drift.z() * i - z) - before;
+            double gap = t.reachDist + change, back = reverse + change;
+            if (i >= reply && Exchange.reaches(t, back)) open++;
+            if (i < ready || !(w == null ? gap <= Range.MELEE_REACH : w.reaches(gap))) continue;
+            if (clear(s, t, drift, x, 0, z, i)) return 1 - Exchange.risk(open, Exchange.spread(t)) * counter;
+        }
+        return -Exchange.risk(open, Exchange.spread(t)) * counter;
+    }
+
+    // RESETSTEP1228
+    public static int compareImpactJump(SkillContext c) {
+        var s = c.snap;
+        var me = s.self;
+        var t = c.target();
+        long plan = s.compose.plannedAttack;
+        if (!s.fight.engage() || !s.compose.melee || s.compose.moveHigh || s.compose.escape
+                || plan <= s.tick || plan - s.tick > GroundSpot.AHEAD || s.handAssigned() || s.steeringOnly
+                || !me.onGround || !me.sprinting || !me.canSprint || me.inWater || me.vehicle || me.gliding || me.climbing
+                || me.usingItem || me.slowFalling || me.freshHit || me.hurtTime > 0 || s.web.trapped || s.wallMask != 0
+                || s.combatDefendOnly || s.ceasefire || s.mainHeld() || !s.handsFree() || !s.mace.column
+                || t == null || !t.visible || !t.onGround || !t.inReach || !t.crosshair || t.allyInCrosshair || t.clearTicks > 0
+                || !Double.isFinite(t.reachDist) || t.large || t.webFeet || t.webHead || t.raising || t.blocking
+                || t.riding || t.eating || t.mainHandClass == null
+                || Mechanics.ranged(t.mainHandClass) || t.minReach() > 0 || Exchange.pending(s, t)
+                || !Exchange.reaches(t, TechniqueSkill.opponentReach(c))) return 0;
+        var arm = Arms.main(s, c.habit);
+        if (arm == null || arm.slot() != s.inv.selected || !(arm.hit(t) > 0)) return 0;
+        double room = jumpRoom(s);
+        double x = me.pos.x() - t.pos.x(), z = me.pos.z() - t.pos.z(), len = Math.hypot(x, z);
+        if (!(room > 0 && len > 0)) return 0;
+        for (var w : s.mace.strikes) {
+            if (w.slot() != arm.slot() || !w.selectable(s) || w.piercing()) continue;
+            int ready = Math.max((int) (plan - s.tick), Math.max(t.hurtTime, MeleeSkill.ticksToReady(c)));
+            if (ready > GroundSpot.AHEAD) return 0;
+            Vec3 ray = Ballistics.direction(me.yaw, me.pitch).scale(w.maxReach());
+            Vec3 base = Knockback.groundHit(me.vel, x / len, z / len, ChaseUtility.BASE_KB);
+            double turn = Math.toRadians(t.headYaw);
+            Vec3 sprint = Knockback.groundHit(base, -Math.sin(turn), Math.cos(turn), ChaseUtility.SPRINT_KB);
+            double one = jumpAdvantage(s, t, w, ready, room, base, ray);
+            double two = jumpAdvantage(s, t, w, ready, room, sprint, ray);
+            if (one <= 0 && two <= 0 && one + two < 0) return -1;
+            if (one >= 0 && two >= 0 && one + two > 0) return 1;
+            return 0;
+        }
+        return 0;
+    }
+
+    private static double jumpAdvantage(Snapshot s, Snapshot.EnemyView t, WeaponProfile w, int ready,
+                                        double room, Vec3 hit, Vec3 ray) {
+        return swingWindow(s, t, w, ready, 0, 0, room, true, hit, ray)
+                - swingWindow(s, t, w, ready, 0, 0, room, false, hit, ray);
+    }
+
+    private static double jumpRoom(Snapshot s) {
+        return s.mace.headroom + s.self.eye.y() - s.self.pos.y() - MoveGuard.HEIGHT;
+    }
+
+    // BREAKHOP1228
+    public static boolean shouldHopAfterHit(SkillContext c) {
+        var s = c.snap;
+        var t = c.target();
+        if (!s.mace.column || s.web.trapped || s.ceasefire || s.mainHeld() || t == null || !t.visible || !t.onGround
+                || !Double.isFinite(t.reachDist) || t.large || t.webFeet || t.webHead || Exchange.pending(s, t)) return true;
+        double room = jumpRoom(s);
+        if (!(room > 0)) return true;
+        for (var w : s.mace.strikes) {
+            if (w.slot() != s.inv.selected || !w.selectable(s)) continue;
+            int ready = Exchange.due(c, w), reply = Math.max(s.self.hurtTime, Exchange.answer(t));
+            if (Math.min(ready, reply) > GroundSpot.AHEAD || ready == 0 && w.reaches(t.reachDist)) return true;
+            double hit = t.meleeTaken(w.damage(), 0);
+            if (!(hit > 0)) return true;
+            double counter = Exchange.danger(s, t, hit);
+            return swingWindow(s, t, w, ready, reply, counter, room, true, s.self.vel, null)
+                    >= swingWindow(s, t, w, ready, reply, counter, 0, false, s.self.vel, null);
+        }
+        return true;
+    }
+
+    private static double swingWindow(Snapshot s, Snapshot.EnemyView t, WeaponProfile w, int ready, int reply,
+                                       double counter, double room, boolean jump, Vec3 speed, Vec3 ray) {
+        var me = s.self;
+        Vec3 drift = t.lead();
+        double yaw = Math.toRadians(me.yaw), fx = -Math.sin(yaw), fz = Math.cos(yaw);
+        double impulse = jump && me.sprinting ? MoveGuard.SPRINT_JUMP : 0;
+        double x = 0, y = 0, z = 0, vx = speed.x() + impulse * fx, vz = speed.z() + impulse * fz;
+        double vy = jump ? Math.max(speed.y(), MoveGuard.JUMP) : speed.y();
+        int open = 0;
+        boolean turn = false;
+        for (int i = 1; i <= GroundSpot.AHEAD; i++) {
+            boolean air = y > 0;
+            double drag = air ? Ballistics.AIR_DRAG : Knockback.GROUND_DRAG;
+            double accel = !me.sprinting ? 0 : air ? Ballistics.AIR_ACCEL_SPRINT : BodySweep.acceleration(1, true, 1);
+            vx += fx * accel;
+            vz += fz * accel;
+            x += vx;
+            z += vz;
+            vx *= drag;
+            vz *= drag;
+            y += vy;
+            if (y > room) { y = room; vy = 0; }
+            if (y <= 0) { y = 0; vy = 0; }
+            else vy = Ballistics.nextFallVy(vy);
+            double dx = x - drift.x() * i, dz = z - drift.z() * i;
+            if (ray == null && i >= reply) {
+                double back = DiveForecast.eyeToBox(t.eye.x(), t.eye.y(), t.eye.z(), me.pos.x() + dx, me.pos.y() + y, me.pos.z() + dz);
+                if (Exchange.reaches(t, back)) open++;
+            }
+            if (i < ready) continue;
+            double gap = Math.sqrt(DiveForecast.distanceSquared(me.eye.x() + dx, me.eye.y() + y, me.eye.z() + dz,
+                    t.pos.x(), t.pos.y(), t.pos.z(), t.height(), 0));
+            if (!w.reaches(gap) || !clear(s, t, drift, x, y, z, i)) continue;
+            if (ray == null) return 1 - Exchange.risk(open, Exchange.spread(t)) * counter;
+            if (Double.isFinite(Contact.enter(me.eye.x() + dx - t.pos.x(), me.eye.y() + y - t.pos.y(),
+                    me.eye.z() + dz - t.pos.z(), ray.x(), ray.y(), ray.z(), t.height(), w.margin()))) return 1;
+            turn = true;
+        }
+        return turn ? Double.NaN : -Exchange.risk(open, Exchange.spread(t)) * counter;
+    }
+
+    private static boolean clear(Snapshot s, Snapshot.EnemyView t, Vec3 drift, double x, double y, double z, int tick) {
+        Vec3 from = s.self.pos;
+        if ((t.blocking || t.raising && t.raiseTicks + tick >= Mechanics.SHIELD_DELAY)
+                && ShieldFront.inFront(t, new Vec3(from.x() + x - drift.x() * tick, from.y() + y, from.z() + z - drift.z() * tick))) return false;
+        var mates = s.host.friends;
+        Vec3 eye = s.self.eye;
+        x += eye.x();
+        y += eye.y();
+        z += eye.z();
+        for (int i = 0; i < mates.size(); i++) {
+            var mate = mates.get(i);
+            Vec3 p = mate.pos(), v = mate.velocity();
+            if (Double.isFinite(Contact.enter(x - p.x() - v.x() * tick, y - p.y() - v.y() * tick, z - p.z() - v.z() * tick,
+                    t.eye.x() + drift.x() * tick - x, t.eye.y() + drift.y() * tick - y, t.eye.z() + drift.z() * tick - z,
+                    DiveForecast.HEIGHT, 0))) return false;
+        }
+        return true;
     }
 
     /** Strafe 当前横移方向（1 / −1，还没开始为 0） */

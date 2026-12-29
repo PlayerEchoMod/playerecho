@@ -1,4 +1,4 @@
-// Frozen pre-optimization production reference; source SHA256 1120ae839e8940f34b93d5cb9433406b4edd0ee781103c065b99b629373243fd
+// THRUST1228, base SHA256 1120ae839e8940f34b93d5cb9433406b4edd0ee781103c065b99b629373243fd
 package io.github.noncontextual.playerecho.brain.skill.mace;
 
 import io.github.noncontextual.playerecho.brain.skill.MaceKit;
@@ -138,23 +138,23 @@ final class DivePlanReference {
         return t <= 0 ? 0 : t * t * t * (10 - 15 * t + 6 * t * t);
     }
 
-    /** 滑翔一 tick（航向按 YAW_RATE 转向目标；先烟花推进，再原版滑翔速度，再移动；vy &gt; −0.5 时摔落压到 1）；返回剩余推进 tick */
+    // THRUST1228
     private static int glide(Snapshot s, double[] st, int n, double pitch, int boost) {
         Vec3 tp = target(s, n);
         double want = Ballistics.yawTo(tp.x() - st[0], tp.z() - st[2]);
         st[7] += Math.max(-YAW_RATE, Math.min(YAW_RATE, Angles.signedDiff(want, st[7])));
         double yaw = st[7];
         double[] v = {st[3], st[4], st[5]};
-        if (boost > 0) Ballistics.fireworkStep(v, Ballistics.direction(yaw, pitch));
         Ballistics.glideStep(v, yaw, pitch);
         st[0] += v[0];
         st[1] += v[1];
         st[2] += v[2];
+        if (v[1] < 0) st[6] -= v[1];
+        if (v[1] > Ballistics.GLIDE_SAFE_VY && st[6] > 1) st[6] = 1;
+        if (boost > 0) Ballistics.fireworkStep(v, Ballistics.direction(yaw, pitch));
         st[3] = v[0];
         st[4] = v[1];
         st[5] = v[2];
-        if (v[1] < 0) st[6] -= v[1];
-        if (v[1] > Ballistics.GLIDE_SAFE_VY && st[6] > 1) st[6] = 1;
         return Math.max(0, boost - 1);
     }
 
@@ -165,55 +165,66 @@ final class DivePlanReference {
     static double[] contact(Snapshot s, double[] st, int t0, int g, double pitch) {
         double px = st[0], py = st[1], pz = st[2], vx = st[3], vy = st[4], vz = st[5], fd = st[6], yaw = st[7];
         Snapshot.EnemyView t = s.target();
-        double eyeH = Math.max(0.5, t.eye.y() - t.pos.y()), top = eyeH / 0.9, floor = ground(s);
+        double top = t.height(), floor = ground(s);
         Vec3 at0 = target(s, t0);
         double h0 = Math.hypot(px - at0.x(), pz - at0.z()), above0 = py - at0.y();
         int window = 0, first = -1;
-        double dmin = Double.POSITIVE_INFINITY, turn = 0;
+        double dmin = Double.POSITIVE_INFINITY;
         for (int k = 1; k <= FALL_TICKS; k++) {
             px += vx;
             py += vy;
             pz += vz;
-            if (vy < 0) fd -= vy;
+            if (vy > 0) fd = 0;
+            else fd -= vy;
             if (py <= floor) break;
-            Vec3 at = target(s, t0 + k);
+            Vec3 at = target(s, t0 + k - Math.min(3, Math.max(0, t.viewDelay)));
             double ex = px, ey = py + Ballistics.EYE, ez = pz;
             double dx = Math.max(0, Math.abs(ex - at.x()) - 0.3), dz = Math.max(0, Math.abs(ez - at.z()) - 0.3);
             double dy = ey < at.y() ? at.y() - ey : Math.max(0, ey - (at.y() + top));
             // 换甲后空中 WASD 能补的水平位移（Ballistics.airSteer，按七成算：八方向量化、转头后才按得准）
             double hz = Math.max(0, Math.hypot(dx, dz) - STEER_USE * Ballistics.airSteer(k - 1, false));
             double d = Math.sqrt(hz * hz + dy * dy);
+            if (d <= REACH && t.viewDelay > 0) {
+                var real = target(s, t0 + k);
+                double x = Math.max(0, Math.abs(ex - real.x()) - 0.3), z = Math.max(0, Math.abs(ez - real.z()) - 0.3);
+                double y = Math.max(0, Math.max(real.y() - ey, ey - real.y() - top));
+                double horizontal = Math.max(0, Math.hypot(x, z) - STEER_USE * Ballistics.airSteer(k - 1, false));
+                d = Math.max(d, Math.hypot(horizontal, y) - 3);
+            }
             dmin = Math.min(dmin, d);
             if (k >= g && d <= REACH && vy < 0 && fd > Ballistics.SMASH_MIN_FALL + 0.1) {
-                window++;
-                if (first < 0) {
-                    first = k;
-                    // 换甲时的视线 → 接触时目标上半身的方向：AimModel 一次甩动约 10°/tick，第 1 tick 不动
-                    double ty = at.y() + eyeH * 0.8 - ey, th = Math.hypot(at.x() - ex, at.z() - ez);
-                    double needPitch = -Math.toDegrees(Math.atan2(ty, th)), needYaw = Ballistics.yawTo(at.x() - ex, at.z() - ez);
-                    turn = Math.hypot(Angles.signedDiff(yaw, needYaw) * Math.cos(Math.toRadians(needPitch)), needPitch - pitch);
+                if (window == 0) {
+                    Vec3 look = t.boxPoint(new Vec3(ex, ey, ez), at);
+                    double ty = look.y() - ey, th = Math.hypot(look.x() - ex, look.z() - ez);
+                    double needPitch = -Math.toDegrees(Math.atan2(ty, th)), needYaw = Ballistics.yawTo(look.x() - ex, look.z() - ez);
+                    double turn = Math.hypot(Angles.signedDiff(yaw, needYaw) * Math.cos(Math.toRadians(needPitch)), needPitch - pitch);
+                    if (turn <= 15 + 10 * (k - 1)) first = k;
                 }
+                if (first > 0) window++;
             }
             vx *= 0.91;
             vz *= 0.91;
             vy = Ballistics.nextFallVy(vy);
         }
         double miss = Math.max(0, dmin - REACH);
-        if (window == 0 || turn > 15 + 10 * (first - 1)) return new double[]{Double.NEGATIVE_INFINITY, miss};
+        if (window == 0) return new double[]{Double.NEGATIVE_INFINITY, miss};
         double score = Math.min(window, 4) + 0.6 * (REACH - dmin) - 0.1 * Math.abs(first - OWNER_K) + (wanted > 1 && window >= wanted ? 2 : 0);
         // 作者换甲点只当轻偏好（同样能砸时贴近它）
         score -= 0.05 * Math.min(6, Math.abs(h0 - OWNER_H) + Math.abs(above0 - OWNER_ABOVE));
         return new double[]{score, miss};
     }
 
-    /** 目标在 n tick 后的服务端位置：看到的是 viewDelay tick 前，按看到的速度外推，总外推不超过 LEAD_CAP */
     static Vec3 target(Snapshot s, int n) {
         Snapshot.EnemyView t = s.target();
-        return MaceKit.ahead(s, t, Math.min(LEAD_CAP, Math.max(0, t.viewDelay) + n));
+        int cap = s.predictTier >= 3 && !t.onGround ? t.gliding ? 15 : 30 : LEAD_CAP;
+        return MaceKit.ahead(s, t, Math.min(cap, Math.max(0, t.viewDelay) + n));
     }
 
-    /** 脚下地面高度（MaceView 探到的；没探到按目标脚下） */
     static double ground(Snapshot s) {
+        if (!s.target().onGround) {
+            if (s.self.onGround) return s.self.pos.y();
+            return s.mace.groundY <= s.self.pos.y() ? s.mace.groundY : Double.NEGATIVE_INFINITY;
+        }
         double h = s.mace.height(s.self.pos.y()), t = s.target().pos.y() - 0.01;
         return Double.isNaN(h) ? t : Math.min(t, s.self.pos.y() - h);
     }

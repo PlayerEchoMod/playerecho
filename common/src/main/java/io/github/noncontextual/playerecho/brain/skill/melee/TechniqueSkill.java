@@ -41,7 +41,7 @@ abstract class TechniqueSkill extends MeleeSkill {
         return t < minTier ? null : io.github.noncontextual.playerecho.brain.skill.TierLerp.at(tiers, c.habit.num("tier." + id(), -1));
     }
 
-    /** 门控的共同部分：会（档够）、有目标、快捷栏有剑或斧 */
+    /** 门控的共同部分：会（档够）、有目标、快捷栏有武器 */
     protected final boolean capable(SkillContext c) {
         return params(c) != null && c.target() != null && weapon(c) != null;
     }
@@ -89,7 +89,7 @@ abstract class TechniqueSkill extends MeleeSkill {
     }
 
     /** 这一 tick 就要出手：准星跟上目标；右键还按着（举盾 / 吃东西）就先松开，这一 tick 不出手，返回 false */
-    protected final boolean readyToStrike(SkillRun r, SkillContext c, String weapon, IntentSink out) {
+    protected final boolean readyToStrike(SkillRun r, SkillContext c, Object weapon, IntentSink out) {
         r.plannedAttack = c.snap.tick;
         trackTarget(r, c, out);
         if (!c.self().usingItem) return true;

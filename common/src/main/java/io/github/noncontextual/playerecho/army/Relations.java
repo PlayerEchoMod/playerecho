@@ -48,11 +48,8 @@ public final class Relations {
                 return Relations.friendly(player, master, owner, target);
             }
 
-            @Override public java.util.function.Predicate<Player> possibleFriends(ServerPlayer player, BotUnit unit, Player master, UUID owner) {
-                var team = TeamCache.team(player);
-                var army = unit.standalone() ? null : LeaderArmy.ofUnit(unit);
-                return target -> target == master || target.getUUID().equals(owner) || (team != null && team == target.getTeam())
-                        || army != null && army.possiblyEnrolled(target);
+            @Override public void publish() {
+                for (LeaderArmy a : LeaderArmy.all()) a.root();
             }
 
             @Override public boolean friendlyOrSoldier(ServerPlayer player, Entity target) {

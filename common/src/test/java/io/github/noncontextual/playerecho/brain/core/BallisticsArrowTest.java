@@ -95,4 +95,20 @@ class BallisticsArrowTest {
         if (d < -180) d += 360;
         return d;
     }
+
+    /** AIM1226：弩射横着疾跑的目标，烟花直线提前量和箭的提前量都落在他身上 */
+    @Test
+    void crossbowLeadsARunner() {
+        for (double dist : new double[]{8, 15, 24}) for (double side : new double[]{-.281, .281}) {
+            double[] rocket = Ballistics.straightAim(0, -.57, dist, side, 0, 1, 1.6);
+            Vec3 at = Ballistics.direction(rocket[0], rocket[1]).scale(1.6 * rocket[2]);
+            assertEquals(side * (1 + rocket[2]), at.x(), 1e-6);
+            assertEquals(-.57, at.y(), 1e-6);
+            assertEquals(dist, at.z(), 1e-6);
+            double[] bolt = Ballistics.arrowAim(0, -.62, dist, side, 0, 0, 1, Ballistics.CROSSBOW_ARROW_SPEED);
+            double ground = Math.hypot(dist, side * (1 + bolt[2]));
+            assertEquals(-.62, Ballistics.arrowAt(bolt[1], ground, Ballistics.CROSSBOW_ARROW_SPEED)[0], .05);
+            assertEquals(Ballistics.yawTo(side * (1 + bolt[2]), dist), bolt[0], .05);
+        }
+    }
 }

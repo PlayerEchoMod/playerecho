@@ -258,7 +258,7 @@ public final class ElytraNet {
                 ||!Float.isFinite(in.yaw)||!Float.isFinite(in.pitch)||p.getYRot()!=in.yaw||p.getXRot()!=in.pitch
                 ||InventoryInput.inventoryBusy(p)||in.slotLock>0||!p.containerMenu.getCarried().isEmpty()
                 // 接网租约看的是 owned（挂起的空中恢复也算）；别的技能占着手 / 身体改问注册表（X1 第 3 步，不再点名，让出的是 Engage 自己）
-                ||pack.recovery.owned()||unit.shadow.holdsExcept(io.github.noncontextual.playerecho.brain.SkillClaims.Resource.HANDS,"slot","recovery")
+                ||pack.recovery.owned()||unit.shadow.holdsExcept("slot","recovery")
                 ||pack.snap==null||now<pack.snap.tick||now-pack.snap.tick>1)return;
         var lease=new Object();
         if(pack.slot.yieldRecoveryToNet(lease,pack.snap,true)){

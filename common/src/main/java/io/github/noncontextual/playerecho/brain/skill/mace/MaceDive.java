@@ -71,12 +71,17 @@ public final class MaceDive implements Descend.DiveHook {
 
     /** Recheck the receiver's current body and equipment, not the sender's old inventory scan. */
     public static boolean netReady(Snapshot s,HabitView habit){
-        var m=s.mace;var t=s.target();
+        var t=s.target();
+        return t!=null&&t.visible&&glideReady(s,habit);
+    }
+
+    static boolean glideReady(Snapshot s,HabitView habit){
+        var m=s.mace;
         return !s.combatDefendOnly&&!s.self.onGround&&!s.self.inWater&&s.self.gliding&&m.probed&&m.wearingElytra&&m.elytraUsable
                 &&m.mace>=0&&m.chestHotbar>=0&&!m.inventoryBusy&&s.inv.cursorEmpty&&s.inv.slotLock<=0
                 &&MaceKit.tier(habit,"glide")>=1&&MaceKit.tier(habit,"maceSmash")>=1
                 &&s.situation!=io.github.noncontextual.playerecho.brain.core.Situation.HEAL
-                &&s.situation!=io.github.noncontextual.playerecho.brain.core.Situation.ESCAPE&&t!=null&&t.visible;
+                &&s.situation!=io.github.noncontextual.playerecho.brain.core.Situation.ESCAPE;
     }
 
     public MaceDive(HabitView habit) {

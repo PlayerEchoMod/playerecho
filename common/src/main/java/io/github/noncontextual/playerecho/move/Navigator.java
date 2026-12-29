@@ -867,7 +867,7 @@ public final class Navigator {
             plan.intentP = p;
             ShadowHost.heartbeat(p);
         }
-        m0.name(p.getName().getString());
+        m0.begin(p.getName().getString(), target == null ? -1 : target.getId());
         NavBudget.begin(now, P());
         if (trace.enabled()) traceCaller(p, dest, edits, now);
         // 泡在岩浆里：岩浆格是危险格，寻路从这里起不了步（四邻也是岩浆），以前就原地站到死 / 站到超时（群友 11-13「null 泡岩浆里会卡住」）。
@@ -993,7 +993,7 @@ public final class Navigator {
                 .jumpRule(DescendWish.fallModel(p), rule, p.getHealth(), false, DescendWish.totem(p))
                 .failedEdges(plan.fails, now).cutWebs(editOk)
                 .failedDigs(c -> atomFails != null && atomFails.blocked(io.github.noncontextual.playerecho.brain.core.AtomFailMemory.Kind.DIG, c, now))
-                .swim(swim.caps(p)).straightOverVoid(() -> !mateBuildingNear(p, bridgeToward, now)).laneSpread(LANE_BASE * climb.crowd);
+                .swim(m0.swim(swim.caps(p))).straightOverVoid(() -> !mateBuildingNear(p, bridgeToward, now)).laneSpread(LANE_BASE * climb.crowd);
         if (stuckDigging.stuckDig(g, p, dest, (target != null || mayEdit) && !walkOnly, now)) return;
         boolean roadAllowed=editOk && target==null && !exactNow && !bridging(now);
         if (road(p,dest,roadAllowed,false,now)) return;
